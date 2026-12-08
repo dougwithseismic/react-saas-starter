@@ -80,10 +80,10 @@ export function runningTotal(
   return { values, labels };
 }
 
-/** Everyone on the site at each minute, and the minutes' names. */
+/** Visitors on the site at each minute, and the minutes' names. */
 export function minuteTotals(minutes: LiveMinute[]) {
   return {
-    values: minutes.map((minute) => minute.listed + minute.unlisted),
+    values: minutes.map((minute) => minute.visitors),
     labels: minutes.map((minute, index) =>
       index === minutes.length - 1 ? "Now" : clock.format(new Date(minute.at)),
     ),
@@ -108,9 +108,17 @@ const people = (count: number) =>
   count === 1 ? "1 visitor" : `${count.toLocaleString()} visitors`;
 
 /**
- * The last half hour a minute at a time: listed visitors at the foot of
- * each column, those counted only (no yes to cookies) stacked on top.
- * Hovering or tapping a column reads it out beside it.
+ * Tabs open before their visitor answered the opt-in cookie banner, in
+ * words: pages, not people.
+ */
+export const unlistedPages = (count: number) =>
+  `${count.toLocaleString()} ${count === 1 ? "page" : "pages"} open, no cookie answer yet`;
+
+/**
+ * The last half hour a minute at a time: a column of visitors for each.
+ * Tabs open before an answer to the cookie banner are tabs, not people, so
+ * they're read out beside a column, never stacked on it. Hovering or
+ * tapping a column reads it out beside it.
  */
 export function MinuteChart({
   minutes,
@@ -122,28 +130,15 @@ export function MinuteChart({
   className?: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const totals = minutes.map((minute) => minute.listed + minute.unlisted);
+  const totals = minutes.map((minute) => minute.visitors);
   const peak = Math.max(0, ...totals);
   const top = axisTop(peak);
-  const counted = minutes.some((minute) => minute.unlisted > 0);
   const last = minutes.length - 1;
   const shown = hover === null ? null : minutes[hover];
   const span = minutes.length;
   const dim = (index: number) => hover !== null && hover !== index;
   return (
     <div className={cn("grid min-w-0 gap-2", className)}>
-      {counted && (
-        <div className="flex items-center gap-3 text-(--fr-text-muted) text-[11px]">
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden className="size-2 rounded-[2px] bg-tint" />
-            Listed
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden className="size-2 rounded-[2px] bg-tint/35" />
-            Counted only
-          </span>
-        </div>
-      )}
       <div className="relative" style={{ height }}>
         {/* Gridlines at half and the top, labelled in the gutter. */}
         {[top, top / 2].map((tick) => (
@@ -170,33 +165,25 @@ export function MinuteChart({
           >
             {minutes.map((minute, index) => (
               <div
-                key={minute.at}
+                // A column per minute of the half hour, oldest first.
+                // biome-ignore lint/suspicious/noArrayIndexKey: the slots are fixed
+                key={index}
                 aria-hidden
                 data-minute={index}
-                className="flex h-full min-w-0 flex-1 cursor-default flex-col-reverse gap-0.5"
+                className="flex h-full min-w-0 flex-1 cursor-default flex-col-reverse"
                 onPointerEnter={() => setHover(index)}
                 onPointerDown={() => setHover(index)}
               >
-                {minute.listed > 0 && (
+                {minute.visitors > 0 && (
                   <span
                     className={cn(
                       "block w-full rounded-t-[3px] bg-tint transition-[height,opacity] duration-500",
-                      minute.unlisted > 0 && "rounded-t-none",
                       dim(index) && "opacity-40",
                     )}
-                    style={{ height: `${(minute.listed / top) * 100}%` }}
+                    style={{ height: `${(minute.visitors / top) * 100}%` }}
                   />
                 )}
-                {minute.unlisted > 0 && (
-                  <span
-                    className={cn(
-                      "block w-full rounded-t-[3px] bg-tint/35 transition-[height,opacity] duration-500",
-                      dim(index) && "opacity-40",
-                    )}
-                    style={{ height: `${(minute.unlisted / top) * 100}%` }}
-                  />
-                )}
-                {minute.listed + minute.unlisted === 0 && (
+                {minute.visitors === 0 && (
                   // Nobody: a stub on the baseline, so the minute still shows.
                   <span className="block h-0.5 w-full rounded-full bg-(--fr-input)" />
                 )}
@@ -218,12 +205,11 @@ export function MinuteChart({
                 {hover === last ? "Now" : clock.format(new Date(shown.at))}
               </span>
               <span className="font-[550] tabular-nums">
-                {people(shown.listed + shown.unlisted)}
+                {people(shown.visitors)}
               </span>
-              {counted && (
+              {shown.unlistedTabs > 0 && (
                 <span className="text-(--fr-text-muted) tabular-nums">
-                  {shown.listed.toLocaleString()} listed ·{" "}
-                  {shown.unlisted.toLocaleString()} counted only
+                  {unlistedPages(shown.unlistedTabs)}
                 </span>
               )}
             </div>

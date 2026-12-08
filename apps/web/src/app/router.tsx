@@ -3,6 +3,7 @@ import {
   isCompareShareFrame,
   isPreviewLinkPath,
   isReadOnly,
+  isSitePath,
   siteLanguage,
 } from "@repo/contracts";
 import { Button, EmptyState, Toaster } from "@repo/ui";
@@ -592,17 +593,26 @@ function Root() {
         : undefined,
     [pathname, session.isSuccess, tracked],
   );
-  // Without a yes from the opt-in banner, the tab is counted in Admin →
-  // Live's total and never listed (PRD 141); a yes lists it instead.
-  // Admins aren't counted, as analytics doesn't count them.
+  // Before an answer to the opt-in banner, the tab is counted in Admin →
+  // Live, apart from its visitors, and never listed (PRD 141); a yes lists
+  // the visitor instead, and a no counts nothing. Admins aren't counted, as
+  // analytics doesn't count them, and the read-only demo only on the
+  // site's pages, as its events are.
+  const siteOnly = isReadOnly(session.data?.user.role);
   const unlisted =
     session.isSuccess &&
     session.data?.user.role !== "admin" &&
     !untracked &&
     !tracked &&
-    consent.mode !== null &&
-    consent.mode !== "off";
-  useEffect(() => (unlisted ? watchPresence() : undefined), [unlisted]);
+    consent.mode === "opt-in" &&
+    consent.required !== false &&
+    consent.choice !== "yes" &&
+    consent.choice !== "no" &&
+    (!siteOnly || isSitePath(analyticsPath(pathname)));
+  useEffect(
+    () => (unlisted ? watchPresence({ site: siteOnly }) : undefined),
+    [unlisted, siteOnly],
+  );
   const theme = useUiStore((state) => state.theme);
   useEffect(() => {
     if (framed) return;

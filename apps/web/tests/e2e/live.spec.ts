@@ -79,9 +79,8 @@ async function expectNoSideways(page: BrowserPage) {
 
 const live: AdminLive = {
   at: now.toISOString(),
-  visitors: 5,
-  listed: 2,
-  unlisted: 3,
+  visitors: 2,
+  unlistedTabs: 3,
   rows: [
     {
       id: "session_a",
@@ -127,8 +126,8 @@ const live: AdminLive = {
     // A busy half hour that ends on the counts above.
     minutes: Array.from({ length: 30 }, (_, index) => ({
       at: ago((29 - index) * 60),
-      listed: index === 29 ? 2 : 1 + (index % 4),
-      unlisted: index === 29 ? 3 : index % 3,
+      visitors: index === 29 ? 2 : 1 + (index % 4),
+      unlistedTabs: index === 29 ? 3 : index % 3,
     })),
     hours: Array.from({ length: hoursToday }, (_, hour) => ({
       at: new Date(midnight + hour * 3_600_000).toISOString(),
@@ -178,8 +177,8 @@ test("Overview says what's happening right now, and Live lists who's on the site
   await page.goto("/admin");
 
   const strip = page.getByRole("link", { name: /^On the site/ });
-  await expect(strip).toContainText("5");
-  await expect(strip).toContainText("3 counted only");
+  await expect(strip).toContainText("2");
+  await expect(strip).toContainText("+ 3 pages open, no cookie answer yet");
   await expect(
     strip.getByRole("img", { name: /On the site each minute/ }),
   ).toBeVisible();
@@ -208,12 +207,14 @@ test("Overview says what's happening right now, and Live lists who's on the site
   await expect(table).toBeVisible();
   // Everyone now, the half hour a minute at a time, and where they are.
   const hero = page.getByRole("region", { name: "On the site now" });
-  await expect(hero.locator("[data-now]")).toHaveText("5");
-  await expect(hero).toContainText("2 listed · 3 counted only");
+  await expect(hero.locator("[data-now]")).toHaveText("2");
+  await expect(hero).toContainText("+ 3 pages open, no cookie answer yet");
   await expect(hero).toContainText("Phone 50%");
   await expect(hero).toContainText("Desktop 50%");
-  await hero.locator("[data-minute='29']").hover();
-  await expect(hero).toContainText("2 listed · 3 counted only");
+  await hero.locator("[data-minute='26']").hover();
+  const readout = hero.locator("[data-readout]");
+  await expect(readout).toContainText("3 visitors");
+  await expect(readout).toContainText("2 pages open, no cookie answer yet");
   await expect(page.getByRole("region", { name: "Pages" })).toContainText(
     "/pricing",
   );
@@ -225,7 +226,7 @@ test("Overview says what's happening right now, and Live lists who's on the site
   );
   await expect(
     page.getByText(
-      "5 visitors with a page open in the last 5 minutes. 3 of them haven't said yes to cookies, so they're counted, not listed.",
+      "2 visitors with a page open in the last 5 minutes. Besides them, 3 pages are open in tabs whose visitor hasn't answered the cookie banner: counted per tab, never listed.",
     ),
   ).toBeVisible();
   const rows = table.getByRole("row");

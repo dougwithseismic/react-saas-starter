@@ -7,6 +7,7 @@ import {
   analyticsIngestSchema,
   analyticsOverviewSchema,
   analyticsWindowSchema,
+  consentCookie,
   contentQuerySchema,
   deviceClass,
   experimentSpeedSchema,
@@ -14,6 +15,7 @@ import {
   firstTouchResponseSchema,
   isReadOnly,
   isSitePath,
+  liveBeatSchema,
   presenceSchema,
   revenueQuerySchema,
   revenueReportSchema,
@@ -25,9 +27,11 @@ import {
   vitalsIngestSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
+import { getCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { Environment } from "../../config/env.js";
+import { addressBlock, CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
 import { privacyOf } from "../../lib/demo-privacy.js";
 import {
@@ -55,6 +59,12 @@ const adminErrors = {
 
 // A browser flushes every few seconds while a page is open.
 export const ingestLimit = { limit: 120, windowMs: 60_000 };
+/**
+ * Admin → Live's beats and tabs (PRD 141): one a minute from each visible
+ * tab, so a budget of their own per address block (an IPv6 /64 as one),
+ * apart from the events', which they'd otherwise starve behind one NAT.
+ */
+export const liveLimit = { limit: 300, windowMs: 60_000 };
 
 export function analyticsRoutes(
   auth: Auth,
@@ -70,6 +80,7 @@ export function analyticsRoutes(
     countryHeader?: CountryHeader;
   } = {},
   limits = ingestLimit,
+  beats = liveLimit,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -77,7 +88,8 @@ export function analyticsRoutes(
   const presence = live.presence ?? createPresence();
   app.use("/events", rateLimit(limits));
   app.use("/vitals", rateLimit(limits));
-  app.use("/presence", rateLimit(limits));
+  app.use("/events/beat", rateLimit({ ...beats, key: addressBlock }));
+  app.use("/presence", rateLimit({ ...beats, key: addressBlock }));
 
   /**
    * Who's counted: a customer by their account, a visitor by the cookie
@@ -124,12 +136,13 @@ export function analyticsRoutes(
         if (bot || !id || !input.events.length) return c.body(null, 204);
         const visitor = await customer(c);
         if (!visitor) return c.body(null, 204);
-        const events = visitor.siteOnly
-          ? input.events.filter((event) => {
-              const path = cleanPath(event.path);
-              return !!path && isSitePath(path);
-            })
-          : input.events;
+        const events = input.events.filter((event) => {
+          // Beats come on their own (`/events/beat`), with their budget.
+          if (event.name === "engagement") return false;
+          if (!visitor.siteOnly) return true;
+          const path = cleanPath(event.path);
+          return !!path && isSitePath(path);
+        });
         if (!events.length) return c.body(null, 204);
         void store.enqueue(
           clientEvents(
@@ -151,6 +164,47 @@ export function analyticsRoutes(
     .openapi(
       createRoute({
         method: "post",
+        path: "/events/beat",
+        tags,
+        request: {
+          body: { required: true, content: json(liveBeatSchema) },
+        },
+        responses: {
+          204: {
+            description:
+              "The beat (PRD 141): a page stayed visible another minute, stored as an `engagement` event in the visit the browser names, so Admin → Live keeps a reader on one page. Taken only from a visitor analytics already counts (the exp_vid cookie and, with the opt-in banner, a yes); it never sets the cookie. Bots, signed-in admins and impersonations are ignored; a read-only account's count on site pages only. Its own budget per address, apart from /events. Public.",
+          },
+          400: errorResponse("The request is not valid"),
+          429: errorResponse("Too many requests from this address"),
+        },
+      }),
+      async (c) => {
+        const { sessionId, path: sent } = c.req.valid("json");
+        const headers = c.req.raw.headers;
+        // A beat never makes a visitor: only one analytics already counts.
+        const id = c.get("untracked") ? null : visitorId(headers.get("cookie"));
+        if (!id || isBot(headers.get("user-agent"))) return c.body(null, 204);
+        const visitor = await customer(c);
+        const path = cleanPath(sent);
+        if (!visitor || !path) return c.body(null, 204);
+        if (visitor.siteOnly && !isSitePath(path)) return c.body(null, 204);
+        void store.enqueue(
+          clientEvents(
+            { events: [{ name: "engagement", sessionId, path }] },
+            { visitorId: id, userId: visitor.userId },
+            env.APP_ORIGIN,
+          ),
+        );
+        const kind = deviceClass(headers.get("user-agent"));
+        void visitorCountry(headers, live.countryHeader)
+          .catch(() => null)
+          .then((country) => presence.seen(id, { country, device: kind }));
+        return c.body(null, 204);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
         path: "/presence",
         tags,
         request: {
@@ -159,23 +213,38 @@ export function analyticsRoutes(
         responses: {
           204: {
             description:
-              "A tab the opt-in cookie banner hasn't had a yes from is open, or (`left`) closed (PRD 141): counted in Admin → Live's total, never listed. Only the tab's random id, made when the page loaded and kept in its memory, is taken; it's held in this server's memory for 5 minutes and nothing is stored. Ignored from visitors analytics already counts, bots, signed-in admins and impersonations. Sets no cookie. Public.",
+              "A tab whose visitor hasn't answered the opt-in cookie banner is open, or (`left`) closed (PRD 141): counted as a tab in Admin → Live, apart from its visitors, and never listed. Only the tab's random id, made when the page loaded and kept in its memory, is taken; it's held in this server's memory for 5 minutes and nothing is stored, 20 tabs from one address at most. Ignored after a no, from visitors analytics already counts, bots, signed-in admins and impersonations, and from a read-only account off the site's pages (`site`). Sets no cookie. Its own budget per address. Public.",
           },
           400: errorResponse("The request is not valid"),
           429: errorResponse("Too many requests from this address"),
         },
       }),
       async (c) => {
-        const { tab, left } = c.req.valid("json");
-        // Gone, whoever asks: a yes moves the visitor to the list.
+        const { tab, left, site } = c.req.valid("json");
+        // Gone, whoever asks: an answer takes the tab off the count.
         if (left) {
           presence.left(tab);
           return c.body(null, 204);
         }
-        // A visitor analytics may count is listed from their events.
-        if (!c.get("untracked") || isBot(c.req.header("user-agent")))
+        // A visitor analytics may count is listed from their events; one
+        // who said no isn't counted at all.
+        if (
+          !c.get("untracked") ||
+          getCookie(c, consentCookie) === "no" ||
+          isBot(c.req.header("user-agent"))
+        )
           return c.body(null, 204);
-        if (await customer(c)) presence.here(tab);
+        const visitor = await customer(c);
+        if (!visitor) return c.body(null, 204);
+        // The read-only demo counts on the site's pages only.
+        if (visitor.siteOnly && !site) {
+          presence.left(tab);
+          return c.body(null, 204);
+        }
+        presence.here(
+          tab,
+          addressBlock(c.req.header(CLIENT_IP_HEADER) ?? "unknown"),
+        );
         return c.body(null, 204);
       },
     )

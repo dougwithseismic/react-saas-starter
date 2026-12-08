@@ -71,3 +71,25 @@ test("the half-hour chart counts unlisted tabs a minute at a time", () => {
   now = (50 + liveLimits.nowMinutes + liveLimits.trendMinutes) * minute + 1;
   assert.deepEqual(presence.unlistedAt([now - minute]), [0]);
 });
+
+test("one address block holds at most 20 tabs; past that its oldest go", () => {
+  let now = 0;
+  const presence = createPresence(() => now);
+  presence.here("elsewhere", "198.51.100.0");
+  for (let tab = 0; tab < liveLimits.tabsPerBlock + 5; tab += 1) {
+    presence.here(`flood-${tab}`, "2001:db8:1:2::");
+    now += 1;
+  }
+  assert.equal(presence.unlisted(), liveLimits.tabsPerBlock + 1);
+  // The block's newest stay; its first five went, and the other block kept
+  // its tab.
+  presence.left("flood-0");
+  presence.left("flood-4");
+  assert.equal(presence.unlisted(), liveLimits.tabsPerBlock + 1);
+  presence.left("elsewhere");
+  presence.left(`flood-${liveLimits.tabsPerBlock + 4}`);
+  assert.equal(presence.unlisted(), liveLimits.tabsPerBlock - 1);
+  // A closed tab gives up its place before an open one.
+  presence.here("flood-new", "2001:db8:1:2::");
+  assert.equal(presence.unlisted(), liveLimits.tabsPerBlock);
+});

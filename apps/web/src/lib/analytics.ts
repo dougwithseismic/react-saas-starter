@@ -132,8 +132,10 @@ export { analyticsPath } from "./analytics-core";
  * beats (`engagement`) after each further minute it stays visible, so
  * Admin → Live keeps a reader on one page among those on the site now
  * (PRD 141). Only visible seconds count: a hidden tab sends nothing. Like
- * every event, nothing goes unless analytics is allowed. Returns a cleanup
- * for when the visitor moves to another page.
+ * every event, nothing goes unless analytics is allowed; the first-party
+ * plugin sends beats on their own and only while the visit's session is
+ * live, without keeping it alive. Returns a cleanup for when the visitor
+ * moves to another page.
  */
 export function watchEngagement(path: string) {
   let visible = 0;

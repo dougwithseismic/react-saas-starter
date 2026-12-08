@@ -17,7 +17,13 @@ import {
 import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { dashboardOptions } from "../experiments/queries";
-import { Change, LiveDot, minuteTotals, runningTotal } from "./live-charts";
+import {
+  Change,
+  LiveDot,
+  minuteTotals,
+  runningTotal,
+  unlistedPages,
+} from "./live-charts";
 import { liveOptions, overviewOptions, setupOptions } from "./queries";
 
 const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
@@ -129,7 +135,7 @@ function RightNow() {
     );
   const {
     visitors,
-    unlisted,
+    unlistedTabs,
     today,
     yesterday,
     trend,
@@ -207,9 +213,9 @@ function RightNow() {
             value={visitors.toLocaleString()}
             to="/admin/live"
             note={
-              <span className="truncate text-(--fr-text-muted)">
-                {unlisted
-                  ? `${unlisted.toLocaleString()} counted only`
+              <span className="text-(--fr-text-muted)">
+                {unlistedTabs
+                  ? `+ ${unlistedPages(unlistedTabs)}`
                   : `In the last ${liveLimits.nowMinutes} minutes`}
               </span>
             }

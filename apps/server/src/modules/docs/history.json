@@ -1,14 +1,14 @@
 {
   "version": 1,
   "base": {
-    "commit": "068236c470",
-    "date": "2026-12-08T14:41:21.000Z"
+    "commit": "10264ed0a9",
+    "date": "2026-12-08T16:02:14.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
       "hash": "3a3796be714f1c5bd16b45ed6be39f65d31cadbb",
-      "date": "2026-12-08T14:28:24.000Z",
-      "commit": null
+      "date": "2026-12-08T15:47:58.000Z",
+      "commit": "7de468e208"
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "f2426912f97371e97de352acea25fe05173d5250",
@@ -27,8 +27,8 @@
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "cd869b38bcf9b0bb55ae7141df8ec5efdd0b5efd",
-      "date": "2026-12-08T14:28:24.000Z",
-      "commit": null
+      "date": "2026-12-08T15:47:58.000Z",
+      "commit": "7de468e208"
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "6935f386a2a0f61cc690d55161a8cf8b7901f6a6",
@@ -131,9 +131,9 @@
       "commit": "7d54b94f29"
     },
     "docs/public/41-analytics-and-the-audience.md": {
-      "hash": "6ebe5c3524aa2f20d51c99057afd6388022da28d",
-      "date": "2026-12-07T03:47:19.000Z",
-      "commit": "c602694333"
+      "hash": "ef8d92af6a7aeeb1206778126400f57027fe7097",
+      "date": "2026-12-08T16:25:09.738Z",
+      "commit": null
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -176,9 +176,9 @@
       "commit": "fe7b11332a"
     },
     "docs/public/50-the-admin-panel.md": {
-      "hash": "5ede9adb31d1db092f3c3e31a55d6fb0ecc39347",
-      "date": "2026-12-07T19:24:02.000Z",
-      "commit": "04b9b8e24c"
+      "hash": "fc9daeaf459e13976f33ab4cb47d2f8de17815ac",
+      "date": "2026-12-08T16:25:00.000Z",
+      "commit": null
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "9bc657f249371c259ab2e6310f3c93164ea14a37",
@@ -278,17 +278,31 @@
   },
   "changes": [
     {
-      "file": "docs/public/01-whats-in-the-starter.md",
-      "date": "2026-12-08T14:28:24.000Z",
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-12-08T16:25:09.738Z",
       "commit": null,
-      "line": "Rename the product to WithSeismic Starter",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/50-the-admin-panel.md",
+      "date": "2026-12-08T16:25:00.000Z",
+      "commit": null,
+      "line": "Chart the live visitors and the Right now strip",
+      "added": false
+    },
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-08T15:47:58.000Z",
+      "commit": "7de468e208",
+      "line": "Merge pull request #288 from dougwithseismic/autopilot/withseismic-starter-name",
       "added": false
     },
     {
       "file": "docs/public/10-sign-in-and-accounts.md",
-      "date": "2026-12-08T14:28:24.000Z",
-      "commit": null,
-      "line": "Rename the product to WithSeismic Starter",
+      "date": "2026-12-08T15:47:58.000Z",
+      "commit": "7de468e208",
+      "line": "Merge pull request #288 from dougwithseismic/autopilot/withseismic-starter-name",
       "added": false
     },
     {
@@ -2689,6 +2703,13 @@
   "stale": {
     "docs/public/02-run-it-locally.md": [
       {
+        "commit": "7de468e208",
+        "date": "2026-12-08T15:47:58.000Z",
+        "line": "Merge pull request #288 from dougwithseismic/autopilot/withseismic-starter-name",
+        "files": ["apps/server/.env.example", "apps/server/src/config/env.ts"],
+        "more": 0
+      },
+      {
         "commit": "75fd3c07c9",
         "date": "2026-12-07T19:04:29.000Z",
         "line": "Bring one feature across from upstream with pnpm starter:take",
@@ -2711,6 +2732,13 @@
       }
     ],
     "docs/public/03-deploy-to-railway.md": [
+      {
+        "commit": "7de468e208",
+        "date": "2026-12-08T15:47:58.000Z",
+        "line": "Merge pull request #288 from dougwithseismic/autopilot/withseismic-starter-name",
+        "files": ["apps/server/src/config/env.ts", "deploy/RAILWAY.md"],
+        "more": 0
+      },
       {
         "commit": "769e6a1796",
         "date": "2026-12-07T21:33:16.000Z",
@@ -2740,6 +2768,15 @@
           "packages/starter-take/src/take.ts",
           "packages/starter-take/src/upstream.ts"
         ],
+        "more": 0
+      }
+    ],
+    "docs/public/12-email.md": [
+      {
+        "commit": "7de468e208",
+        "date": "2026-12-08T15:47:58.000Z",
+        "line": "Merge pull request #288 from dougwithseismic/autopilot/withseismic-starter-name",
+        "files": ["packages/emails/src/template.ts"],
         "more": 0
       }
     ],
@@ -2895,6 +2932,13 @@
       }
     ],
     "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "7de468e208",
+        "date": "2026-12-08T15:47:58.000Z",
+        "line": "Merge pull request #288 from dougwithseismic/autopilot/withseismic-starter-name",
+        "files": ["packages/contracts/src/seo.ts"],
+        "more": 0
+      },
       {
         "commit": "349c9612e4",
         "date": "2026-12-08T14:37:17.000Z",
@@ -3089,35 +3133,14 @@
         "more": 0
       }
     ],
-    "docs/public/50-the-admin-panel.md": [
+    "docs/public/51-agents-and-the-api.md": [
       {
-        "commit": "349c9612e4",
-        "date": "2026-12-08T14:37:17.000Z",
-        "line": "Merge pull request #289 from dougwithseismic/autopilot/140-support-chat",
-        "files": [
-          "apps/server/src/modules/admin/service.ts",
-          "apps/web/src/features/admin-search/registry.ts",
-          "apps/web/src/features/admin/nav.ts",
-          "packages/contracts/src/admin.ts"
-        ],
+        "commit": "7de468e208",
+        "date": "2026-12-08T15:47:58.000Z",
+        "line": "Merge pull request #288 from dougwithseismic/autopilot/withseismic-starter-name",
+        "files": ["apps/server/src/modules/agent-tools/mcp.ts"],
         "more": 0
       },
-      {
-        "commit": "140f3846ac",
-        "date": "2026-12-07T20:53:25.000Z",
-        "line": "Simplify the code from today's five PRs, and open a content editor's grid card once",
-        "files": [
-          "apps/server/src/middleware/content-editor.ts",
-          "apps/web/src/features/admin-search/fuzzy.ts",
-          "apps/web/src/features/admin-search/places.ts",
-          "apps/web/src/features/admin-search/recent.ts",
-          "apps/web/src/features/admin-search/records.tsx",
-          "apps/web/src/features/shell/command-menu.tsx"
-        ],
-        "more": 0
-      }
-    ],
-    "docs/public/51-agents-and-the-api.md": [
       {
         "commit": "c9af740e61",
         "date": "2026-12-07T10:22:09.000Z",

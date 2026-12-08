@@ -30,7 +30,13 @@ import { Monitor, Smartphone, Tablet } from "lucide-react";
 import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { EmptyRow, ListToolbar } from "./list";
-import { LiveDot, MinuteChart, RankList, rank } from "./live-charts";
+import {
+  LiveDot,
+  MinuteChart,
+  RankList,
+  rank,
+  unlistedPages,
+} from "./live-charts";
 import { liveOptions } from "./queries";
 
 const devices: Record<LiveDevice, { label: string; icon: typeof Monitor }> = {
@@ -67,11 +73,12 @@ export function liveSummary(data: AdminLive) {
   const parts = [
     `${people(data.visitors)} with a page open in the last ${minutes} minutes.`,
   ];
-  if (data.unlisted > 0)
+  const tabs = data.unlistedTabs;
+  if (tabs > 0)
     parts.push(
-      `${data.unlisted.toLocaleString()} of them haven't said yes to cookies, so they're counted, not listed.`,
+      `Besides them, ${tabs.toLocaleString()} ${tabs === 1 ? "page is" : "pages are"} open in tabs whose visitor hasn't answered the cookie banner: counted per tab, never listed.`,
     );
-  if (data.listed > data.rows.length)
+  if (data.visitors > data.rows.length)
     parts.push(
       `Showing the ${data.rows.length.toLocaleString()} seen most recently.`,
     );
@@ -206,14 +213,14 @@ function Now({ data }: { data: AdminLive }) {
           {data.visitors.toLocaleString()}
         </span>
         <span className="text-(--fr-text-muted)">
-          {data.unlisted > 0
-            ? `${data.listed.toLocaleString()} listed · ${data.unlisted.toLocaleString()} counted only`
+          {data.unlistedTabs > 0
+            ? `+ ${unlistedPages(data.unlistedTabs)}`
             : `In the last ${liveLimits.nowMinutes} minutes`}
         </span>
         {known > 0 && (
           <div className="grid gap-1.5 pt-3">
             <ShareBar
-              aria-label="Devices of those listed"
+              aria-label="Devices of the visitors"
               segments={devicesSeen}
             />
             <ChartLegend
@@ -310,7 +317,7 @@ export default function AdminLivePage() {
               <TableBody>
                 {live.data.rows.length === 0 && (
                   <EmptyRow columns={7}>
-                    {live.data.unlisted > 0
+                    {live.data.unlistedTabs > 0
                       ? "Nobody who said yes to cookies is on the site right now."
                       : "Nobody's on the site right now."}
                   </EmptyRow>

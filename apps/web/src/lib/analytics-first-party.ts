@@ -2,10 +2,15 @@
  * First-party capture (PRD 31): every tracked event is queued and posted to
  * /api/events, our own table, whether or not PostHog is set up. The session
  * id lives in sessionStorage and rotates after 30 minutes without an event.
+ * The `engagement` beat (PRD 141) is the exception: it goes straight to
+ * /api/events/beat, on a budget of its own, in the session as it stands,
+ * and never moves the session's idle clock, so a tab left open doesn't
+ * stretch a visit. Once the session has gone idle, beats stop.
  */
 import {
   analyticsLimits,
   formClickIdKeys,
+  type LiveBeat,
   type UtmKey,
   utmKeys,
 } from "@repo/contracts";
@@ -47,6 +52,33 @@ export function sessionId(
   return id;
 }
 
+/**
+ * The session as it stands, without counting this as activity: its id
+ * while it's live, null once it has gone 30 minutes without an event.
+ */
+export function currentSession(
+  now = Date.now(),
+  storage: Pick<Storage, "getItem"> | null = safeSessionStorage(),
+) {
+  const idle = analyticsLimits.sessionIdleMinutes * 60 * 1000;
+  try {
+    const current: unknown = JSON.parse(storage?.getItem(sessionKey) ?? "null");
+    if (
+      current &&
+      typeof current === "object" &&
+      "id" in current &&
+      "at" in current &&
+      typeof current.id === "string" &&
+      typeof current.at === "number" &&
+      now - current.at < idle
+    )
+      return current.id;
+  } catch {
+    /* Unreadable: no live session. */
+  }
+  return null;
+}
+
 function safeSessionStorage() {
   try {
     return window.sessionStorage;
@@ -85,12 +117,17 @@ export function campaignTags(query: string) {
 export function firstPartyPlugin(
   options: {
     send?: (events: Sent[]) => void;
+    beat?: (body: LiveBeat) => void;
+    session?: () => string | null;
     path?: () => string;
     referrer?: () => string;
     search?: () => string;
   } = {},
 ): ClientAnalyticsPlugin & { flush(): void } {
   const deliver = options.send ?? send;
+  const beat =
+    options.beat ?? ((body: LiveBeat) => postJson("/api/events/beat", body));
+  const live = options.session ?? (() => currentSession());
   const path = options.path ?? (() => window.location.pathname);
   const referrer = options.referrer ?? (() => document.referrer);
   const search = options.search ?? (() => window.location.search);
@@ -126,6 +163,16 @@ export function firstPartyPlugin(
     name: "first-party",
     flush,
     track(name, properties) {
+      if (name === "engagement") {
+        const session = live();
+        if (session)
+          beat({
+            sessionId: session,
+            path:
+              typeof properties.path === "string" ? properties.path : path(),
+          });
+        return;
+      }
       const event: Queued = {
         name,
         at: Date.now(),

@@ -121,7 +121,8 @@ background, so analytics never holds up a request, then calls each listener regi
 `Root` in `app/router.tsx` tracks `page_viewed` on each new pathname and starts
 `watchEngagement` for it, which sends `page_engaged` after 10 visible seconds and an
 `engagement` beat after every 60 (`liveLimits.beatSeconds`); a hidden tab counts no seconds and
-sends nothing. PostHog doesn't get the beat. `watchLinkClicks` (one capture-phase listener) tracks every followed
+sends nothing. PostHog doesn't get the beat, and the first-party plugin sends it on its own (see
+Who's on the site now), never in a batch. `watchLinkClicks` (one capture-phase listener) tracks every followed
 link. `track` drops sensitive keys and non-scalar values before any plugin sees them.
 `analytics.pause` drops every call while an admin impersonates someone or the address is a
 preview link (`/preview/*`, PRD 81 part B), so neither records anything.
@@ -541,31 +542,48 @@ read-only demo gets the same rows with signed-in people's names and their worksp
 (`privacyOf`); pages, countries and devices are left as they are.
 
 - **On the site now** is a visitor with a stored browser event in the last
-  `liveLimits.nowMinutes` (5). One row per visitor id, the most recently seen first, at most
-  `rows` (200; `listed` counts all of them): the path of their latest event, page views in that
-  visit (its session id), the visit's first campaign (`utm_source · utm_campaign`) or else its
+  `liveLimits.nowMinutes` (5). One row per visit, the most recently seen first, at most `rows`
+  (200; `visitors` counts all of them): each visitor id's latest event gives the visit (its
+  session id, which is the row's `id`), the path and the account (none once they've signed
+  out), and a visit seen under two visitor ids counts once, as the later. Each row has page
+  views in that visit, the visit's first campaign (`utm_source · utm_campaign`) or else its
   first referring host, the time from the visit's first event to their latest, and when signed
   in their name, plan and workspace (one with an entitled subscription first), linking to
   Admin → Users and Admin → Organisations. Admins are never stored, so they never show.
 - **The beat** keeps a reader on one page listed: `engagement` each visible minute, sent only
-  where analytics is allowed, like every event. Someone who closes the tab leaves within 5
-  minutes and a beat.
+  where analytics is allowed, like every event, but on its own to `POST /api/events/beat
+  {sessionId, path}` (`liveBeatSchema`) with its own budget, `liveLimit` (300 a minute per
+  address block, `addressBlock`, so an IPv6 /64 is one), so beats never spend the 120 a minute
+  `/api/events` gives a visitor's real events; `/api/events` drops any `engagement` sent to it.
+  The browser sends it in the visit as it stands (`currentSession`, which reads
+  `sessionStorage` without touching it) and not at all once that visit has gone 30 minutes
+  without an event, so a tab left open never keeps a visit alive; the next real event starts a
+  new one. The server takes it only from a visitor analytics already counts (`exp_vid` and,
+  under opt-in, a yes), never sets the cookie, ignores bots, admins and impersonations, and
+  takes the demo's on site pages only. Someone who closes the tab leaves within 5 minutes and a
+  beat.
 - **Country and device** aren't stored on events. Ingest notes them in the server's memory for
   each visitor id it takes events from (the country from the header Site settings names, PRD 61,
   and kept when a request lacks it; the device class from the user agent), forgotten 5 minutes
   after the last.
-- **Counted, never listed.** Under an opt-in banner a visitor who hasn't said yes sends no
-  events, so `Root` starts `watchPresence` (`lib/presence.ts`) for them instead (not for admins):
-  `POST /api/presence {tab}` with a random id made when the page loaded and kept in that page's
-  memory only (no cookie, no storage, no page or referrer), once the tab is visible and then
-  each visible minute, and `{tab, left: true}` on `pagehide` or when they say yes and their
-  events list them. `createPresence` counts tabs heard from in the last 5 minutes, in memory, at
-  most `liveLimits.tabs`, oldest dropped first; nothing is written. It keeps each tab's stay
-  (first heard, last heard, closed) for the chart's half hour as well, so `unlistedAt` can say
-  how many were here at each minute; a tab quiet for 5 minutes starts a new stay when it's back. It ignores a tracked
-  visitor, bots and admins, and `left` always takes the tab off. `unlisted` is that count and
-  `visitors` is `listed + unlisted`. The read-only middleware lets a viewer send it as a
-  visitor. The count lives in one server process: a second replica would need a shared store.
+- **Tabs, counted apart.** Under an opt-in banner a visitor who hasn't answered sends no events,
+  so `Root` starts `watchPresence` (`lib/presence.ts`) for them instead (not for admins, and
+  not once they've said no: a no counts nothing): `POST /api/presence {tab}` with a random id
+  made when the page loaded and kept in that page's memory only (no cookie, no storage, no page
+  or referrer), when the tab is or becomes visible (and on `pageshow` back from the back-forward
+  cache), then each visible minute, and `{tab, left: true}` on `pagehide` or when they answer.
+  The read-only demo sends `{tab, site: true}` on site pages only and stops off them, as its
+  events do. `createPresence` counts tabs heard from in the last 5 minutes, in memory, at most
+  `liveLimits.tabs` in all and `tabsPerBlock` (20) from one address block, the block's closed
+  tabs and then its longest unheard dropped first; nothing is written. The route has its own
+  `liveLimit` budget per block too. It keeps each tab's stay (first heard, last heard, closed)
+  for the chart's half hour as well, so `unlistedAt` can say how many were here at each
+  minute; a tab quiet for 5 minutes starts a new stay when it's back. It ignores a tracked
+  visitor, a `site_consent=no` cookie, bots and admins, and `left` always takes the tab off.
+  `unlistedTabs` is that count. A tab isn't a person (one visitor may have several open), so
+  it's never added to `visitors`: Live and the strip show it beside them as pages open with no
+  cookie answer yet. The read-only middleware lets a viewer send it as a visitor. The count
+  lives in one server process: a second replica would need a shared store.
 - **Today** is the UTC day, counted with Admin → Analytics' own queries: sign-ups are
   `account.created` from `eventCounts` (the events table's), orders and takings less refunds
   from `paidOrders` (the store funnel's). Beside them: the community event on now (published,
@@ -576,17 +594,19 @@ read-only demo gets the same rows with signed-in people's names and their worksp
   (`eventCounts` and `paidOrders` take an `until`), so "Up 2 on yesterday" compares like with
   like.
 - **Trend.** `trend.minutes` is the last `liveLimits.trendMinutes` (30) minutes: for each minute
-  of the clock, listed visitors with an event in the 5 minutes before its end (one SQL pass over
-  `generate_series`) and `unlistedAt` that instant. The last minute ends now and carries
-  `listed` and `unlisted` themselves, so the chart ends on the big number. `trend.hours` is
+  of the clock, `visitors` with an event in the 5 minutes before its end, one per visit as above
+  (one SQL pass over `generate_series`), and `unlistedTabs` at that instant. The last minute
+  ends now and carries `visitors` itself, so the chart ends on the big number; on the very
+  millisecond a minute turns, the minutes end on the one before, so no two end at once. `trend.hours` is
   today's hours so far: sign-ups from `eventCountsByHour` and orders and takings by currency
   from `paidOrdersByHour`, each with the same filters as the totals, so the hours add up to
   today exactly. The strip draws running totals from midnight (UTC) to now.
 - Admin → Live asks every 10 seconds (`refreshMs`), the strip every 30 (`stripRefreshMs`); they
   share one query, so opening Live from the strip shows the strip's figures at once.
 - **How they're drawn** (`features/admin/live-charts.tsx`): Live opens with the number on the
-  site now beside the half hour's columns (listed at the foot, counted only stacked on top,
-  read out on hover or tap), the devices of those listed as a share bar, then the top pages,
+  site now (with the pages open with no cookie answer beside it) and the half hour's columns of
+  visitors, read out on hover or tap with that minute's unanswered tabs, the devices of the
+  visitors as a share bar, then the top pages,
   sources and countries of the listed rows. The strip's four tiles are on the site (with the
   half hour as a sparkline), sign-ups, orders and takings today, each with its change on
   yesterday and a running total sparkline; takings are in the currency that took most, with
@@ -696,8 +716,9 @@ guard checks it.
 - Never add amounts in different currencies, and never convert them for MRR.
 - Nothing about MCP calls leaves the server without `POSTHOG_PROJECT_KEY` and the Agents →
   Analytics switch, and never with an email as the distinct id.
-- A visitor who hasn't said yes is counted in Live, never listed: their tab sends its random id
-  and nothing else, and the server never writes it down. Today's figures in Live reuse
+- A visitor who hasn't answered the opt-in banner is counted in Live by their open tabs, apart
+  from the visitors and never listed: their tab sends its random id and nothing else, and the
+  server never writes it down. After a no, nothing is sent. A beat never extends a visit. Today's figures in Live reuse
   Analytics' queries; don't count them a second way.
 
 ## Check it
@@ -716,7 +737,7 @@ pnpm --filter @repo/web exec playwright test tests/e2e/ad-returns.spec.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/revenue.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/revenue.test.ts
 pnpm --filter @repo/web exec playwright test tests/e2e/revenue-report.spec.ts
-pnpm --filter @repo/server exec tsx --test tests/unit/live-presence.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/live-presence.test.ts tests/unit/live-beat.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/live.test.ts
 pnpm --filter @repo/web exec vitest run tests/live.test.tsx
 pnpm --filter @repo/web exec playwright test tests/e2e/live.spec.ts
@@ -758,14 +779,21 @@ pnpm --filter @repo/web exec playwright test tests/e2e/live.spec.ts
   admin and for a viewer, and billing switched off. `tests/e2e/revenue-report.spec.ts` drives the view: loaded, by keyboard, on a
   phone, empty, as the demo login and failing.
 - Who's on the site now: `live-presence.test.ts` (unit) covers the tab count's 5 minutes, its
-  limit and a visitor's country and device. The integration test, on a database, checks 401
-  and 403 for signed out, a content editor and a member; a visitor from a campaign listed once
-  on the page they're on with pages, campaign, referrer, country and device; a signed-in
-  member's name, plan and workspace, and the demo's initials; today's sign-ups, orders and
-  takings moving by one sign-up and one part-refunded order; the open incident; and under
-  opt-in a tab counted, not listed, bots, admins and tracked visitors ignored, and `left`.
-  `tests/live.test.tsx` covers the beat and the tab's ping (visible only, once a minute, only
-  its id) and draws the table; `tests/e2e/live.spec.ts` drives the strip and Live on desktop
+  limits (20 a block, closed tabs first) and a visitor's country and device;
+  `live-beat.test.ts` covers the beat stored in the named visit, its path cleaned, never
+  making a visitor, `/api/events` dropping beats, and the beat's and the tab's own budget by
+  address block. The integration test, on a database, checks 401 and 403 for signed out, a
+  content editor and a member; a visitor from a campaign listed once on the page they're on
+  with pages, campaign, referrer, country and device, kept there by a beat in the same visit;
+  one visit under two visitor ids counted once; a
+  signed-in member's name, plan and workspace, the demo's initials, and no account once signed
+  out; today's sign-ups, orders and takings moving by one sign-up and one part-refunded order;
+  thirty distinct minute ends on a minute's turn; the open incident; and under opt-in a tab
+  counted apart from the visitors, a beat ignored, a no, bots, admins and tracked visitors
+  ignored, the demo counted on site pages only, and `left`. `tests/live.test.tsx` covers the
+  beat (on its own, in the visit as it stands, never past 30 idle minutes) and the tab's ping
+  (on becoming visible, back from the cache, once a visible minute, only its id) and draws the
+  table; `tests/e2e/live.spec.ts` drives the strip and Live on desktop
   and a phone.
 - By hand: open the site in a private window, click around for a minute, then check Admin →
   Analytics. The events table should show `page_viewed`, `page_engaged` and `link_clicked`.

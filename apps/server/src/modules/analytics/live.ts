@@ -6,9 +6,11 @@
  *   `liveLimits.nowMinutes`, so only those analytics may count (the cookie
  *   banner's yes, where it asks). The analytics client's `engagement` beat
  *   keeps a reader on one page among them.
- * - Unlisted: tabs open without that yes. They say so with a random id the
- *   page holds in memory; `createPresence` counts the ids here, in this
- *   server's memory, for the same 5 minutes, and stores nothing.
+ * - Unlisted: tabs whose visitor hasn't answered the opt-in banner. They
+ *   say so with a random id the page holds in memory; `createPresence`
+ *   counts the ids here, in this server's memory, for the same 5 minutes,
+ *   and stores nothing. A tab isn't a person, so they're counted apart
+ *   from the visitors, never added to them.
  * - Country and device aren't stored with events: ingest notes them here,
  *   in memory, for the visitors it hears from (`seen`).
  * - Today's sign-ups and orders are Admin → Analytics' own queries
@@ -49,39 +51,59 @@ export type VisitorFacts = {
   device: LiveDevice | null;
 };
 
-/** An unlisted tab: when this stay began, last heard, and when it closed. */
-type Tab = { first: number; last: number; gone: number | null };
+/**
+ * An unlisted tab: when this stay began, last heard, when it closed, and
+ * the address block it was heard from.
+ */
+type Tab = { first: number; last: number; gone: number | null; block: string };
 
 /**
  * What only this server's memory holds about who's here: unlisted tabs,
  * and the country and device of visitors it took events from, each for
  * `liveLimits.nowMinutes`. Tabs are kept for the chart's half hour too,
- * so it can say how many were here a minute at a time. With several
- * replicas each holds its own.
+ * so it can say how many were here a minute at a time. One address block
+ * keeps `perBlock` tabs at most, so made-up tabs from one source can't
+ * push everyone else's out. With several replicas each holds its own.
  */
 export function createPresence(
   now: () => number = () => Date.now(),
   limit: number = liveLimits.tabs,
+  perBlock: number = liveLimits.tabsPerBlock,
 ) {
   const tabs = new Map<string, Tab>();
+  // Each block's tabs, in the order last heard.
+  const blocks = new Map<string, Set<string>>();
   const visitors = new Map<string, VisitorFacts & { at: number }>();
+  function dropTab(id: string) {
+    const tab = tabs.get(id);
+    if (!tab) return;
+    tabs.delete(id);
+    const block = blocks.get(tab.block);
+    block?.delete(id);
+    if (block?.size === 0) blocks.delete(tab.block);
+  }
   // Each map is in the order last heard: re-adding moves a key to the end,
   // so the stale ones are at the front, and past the limit the longest
   // unheard go first.
-  function keep<T>(map: Map<string, T>, key: string, value: T) {
+  function keep<T>(
+    map: Map<string, T>,
+    key: string,
+    value: T,
+    drop: (key: string) => void = (key) => map.delete(key),
+  ) {
     map.delete(key);
     map.set(key, value);
     while (map.size > limit) {
       const first = map.keys().next();
       if (first.done) break;
-      map.delete(first.value);
+      drop(first.value);
     }
   }
   function prune() {
     const since = now() - nowMs;
     for (const [key, tab] of tabs) {
       if (tab.last >= since - trendMs) break;
-      tabs.delete(key);
+      dropTab(key);
     }
     for (const [key, facts] of visitors) {
       if (facts.at >= since) break;
@@ -102,13 +124,33 @@ export function createPresence(
     return counts;
   }
   return {
-    /** An unlisted tab is open. */
-    here(id: string) {
+    /** An unlisted tab is open, heard from this address block. */
+    here(id: string, from = "unknown") {
       const at = now();
       const known = tabs.get(id);
       // Back after closing or going quiet: a new stay.
       const stays = known && known.gone === null && known.last >= at - nowMs;
-      keep(tabs, id, { first: stays ? known.first : at, last: at, gone: null });
+      const block = known?.block ?? from;
+      const mine = blocks.get(block) ?? new Set<string>();
+      mine.delete(id);
+      mine.add(id);
+      blocks.set(block, mine);
+      keep(
+        tabs,
+        id,
+        { first: stays ? known.first : at, last: at, gone: null, block },
+        dropTab,
+      );
+      // Past the block's share, its closed tabs go first (they only kept
+      // the half hour's history), then its longest unheard.
+      for (const other of mine) {
+        if (mine.size <= perBlock) break;
+        if (tabs.get(other)?.gone != null) dropTab(other);
+      }
+      for (const oldest of mine) {
+        if (mine.size <= perBlock) break;
+        dropTab(oldest);
+      }
     },
     /** An unlisted tab closed, or its visitor said yes. */
     left(id: string) {
@@ -180,8 +222,10 @@ export async function liveReport(
   const yesterday = new Date(today.getTime() - 24 * hourMs);
   const dayAgo = new Date(now.getTime() - 24 * hourMs);
   // The chart's minutes end on each minute of the clock, the last one now.
+  // On the very millisecond a minute turns, that minute is the one before,
+  // so no two end at once.
   const span = liveLimits.trendMinutes;
-  const minute = Math.floor(now.getTime() / minuteMs) * minuteMs;
+  const minute = Math.floor((now.getTime() - 1) / minuteMs) * minuteMs;
   const ends = Array.from({ length: span }, (_, index) =>
     Math.min(minute + (index - span + 2) * minuteMs, now.getTime()),
   );
@@ -205,20 +249,28 @@ export async function liveReport(
   ] = await Promise.all([
     db.execute<Row>(sql`
         with recent as (
+          -- Who: their latest event's visit, page and account (none once
+          -- they've signed out).
           select visitor_id,
             max(occurred_at) as last_seen_at,
             (array_agg(session_id order by occurred_at desc))[1] as session_id,
             (array_agg(path order by occurred_at desc))[1] as path,
-            (array_agg(user_id order by occurred_at desc)
-              filter (where user_id is not null))[1] as user_id
+            (array_agg(user_id order by occurred_at desc))[1] as user_id
           from analytics_events
           where source = 'client' and visitor_id is not null
             and occurred_at >= ${since}
           group by visitor_id
         ),
-        listed as (
-          select recent.*, count(*) over () as total
+        people as (
+          -- One visit seen under two visitor ids (a no, then a yes, in one
+          -- tab) is one person: the latest of them.
+          select distinct on (coalesce(session_id, visitor_id)) *
           from recent
+          order by coalesce(session_id, visitor_id), last_seen_at desc
+        ),
+        listed as (
+          select people.*, count(*) over () as total
+          from people
           order by last_seen_at desc, visitor_id
           limit ${liveLimits.rows}
         )
@@ -291,10 +343,11 @@ export async function liveReport(
       .orderBy(desc(schema.statusIncidents.createdAt))
       .limit(1),
     openChats().catch(() => null),
-    // Listed visitors at the end of each minute, counted as now is: an
-    // event in the 5 minutes before.
+    // Visitors at the end of each minute, counted as now is: an event in
+    // the 5 minutes before, one person per visit.
     db.execute<{ i: unknown; visitors: unknown }>(sql`
-        select e.i, count(distinct a.visitor_id) as visitors
+        select e.i,
+          count(distinct coalesce(v.session_id, v.visitor_id)) as visitors
         from generate_series(0, ${span - 1}::int) as e(i)
         cross join lateral (
           select least(
@@ -302,11 +355,17 @@ export async function liveReport(
               + (e.i - ${span - 2}::int) * interval '1 minute',
             ${now}::timestamptz) as t
         ) b
-        left join analytics_events a
-          on a.source = 'client' and a.visitor_id is not null
-          and a.occurred_at >= b.t - ${liveLimits.nowMinutes}::int
-            * interval '1 minute'
-          and a.occurred_at <= b.t
+        left join lateral (
+          select a.visitor_id,
+            (array_agg(a.session_id order by a.occurred_at desc))[1]
+              as session_id
+          from analytics_events a
+          where a.source = 'client' and a.visitor_id is not null
+            and a.occurred_at >= b.t - ${liveLimits.nowMinutes}::int
+              * interval '1 minute'
+            and a.occurred_at <= b.t
+          group by a.visitor_id
+        ) v on true
         group by e.i
         order by e.i`),
     eventCountsByHour(db, today, ["account.created"]),
@@ -320,6 +379,7 @@ export async function liveReport(
       .filter(Boolean)
       .join(" · ");
     return liveVisitorSchema.parse({
+      // One row per visit (see `people`), so the id is unique.
       id: row.session_id ?? row.visitor_id,
       path: row.path,
       pages: int(row.pages),
@@ -349,7 +409,7 @@ export async function liveReport(
     });
   });
   const listed = int(visitors.rows[0]?.total);
-  const unlisted = presence.unlisted();
+  const unlistedTabs = presence.unlisted();
   const event = events[0];
   const listedAt = new Map(
     minutes.rows.map((row) => [int(row.i), int(row.visitors)]),
@@ -375,9 +435,8 @@ export async function liveReport(
   });
   return {
     at: now.toISOString(),
-    visitors: listed + unlisted,
-    listed,
-    unlisted,
+    visitors: listed,
+    unlistedTabs,
     rows,
     today: {
       signUps: int(signUps[0]?.count),
@@ -394,8 +453,8 @@ export async function liveReport(
         at: new Date(end).toISOString(),
         // The last minute is now: the same count as above, whatever the
         // 200-row limit.
-        listed: index === span - 1 ? listed : (listedAt.get(index) ?? 0),
-        unlisted: unlistedAt[index] ?? 0,
+        visitors: index === span - 1 ? listed : (listedAt.get(index) ?? 0),
+        unlistedTabs: unlistedAt[index] ?? 0,
       })),
       hours: trendHours,
     },

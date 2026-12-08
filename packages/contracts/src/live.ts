@@ -5,11 +5,14 @@
  * - A visitor is "now" with a stored browser event in the last
  *   `liveLimits.nowMinutes`. While a tab is visible, the analytics client
  *   sends an `engagement` beat at most once every `beatSeconds`, only where
- *   analytics is allowed, so a reader on one page stays "now".
- * - Visitors the opt-in cookie banner hasn't had a yes from are counted,
- *   never listed: their tab says it's open (`presenceSchema`) with a random
- *   number held in the page's memory, nothing else, and the server keeps
- *   the count in memory alone.
+ *   analytics is allowed and only while the visit's session is live, so a
+ *   reader on one page stays "now". Beats have their own endpoint and
+ *   budget (`liveBeatSchema`) and never extend the session.
+ * - Tabs of visitors who haven't answered the opt-in cookie banner are
+ *   counted apart, never listed: the tab says it's open (`presenceSchema`)
+ *   with a random number held in the page's memory, nothing else, and the
+ *   server keeps the count in memory alone. They're tabs, not people, so
+ *   they're never added to the visitors. A no sends nothing.
  * - Today is the UTC day, as in Admin → Analytics.
  */
 import { z } from "zod";
@@ -27,20 +30,40 @@ export const liveLimits = {
   stripRefreshMs: 30_000,
   /** Unlisted tabs the server keeps count of at most. */
   tabs: 10_000,
+  /**
+   * Unlisted tabs kept from one address (an IPv6 /64 as one): past this
+   * its longest unheard goes, so one source can't push the rest out.
+   */
+  tabsPerBlock: 20,
   /** Minutes the on-the-site chart looks back over. */
   trendMinutes: 30,
 } as const;
 
 /**
- * An unlisted visitor's tab (no yes from the opt-in banner): a random id
- * made when the page loaded and kept in its memory only, and `left` when
- * the tab closes or the visitor says yes (and is listed from then on).
+ * An unlisted visitor's tab (the opt-in banner not answered yet): a random
+ * id made when the page loaded and kept in its memory only, and `left` when
+ * the tab closes or the visitor answers. `site`: the tab is on a site page,
+ * not the app or the admin screens, which is all the read-only demo counts
+ * on.
  */
 export const presenceSchema = z.object({
   tab: z.string().uuid(),
   left: z.boolean().optional(),
+  site: z.boolean().optional(),
 });
 export type Presence = z.infer<typeof presenceSchema>;
+
+/**
+ * The beat (`engagement`): the page at `path` stayed visible another
+ * minute, in the visit `sessionId`, read from the browser without moving
+ * the session's idle clock. Its own endpoint, so beats never spend the
+ * events' budget.
+ */
+export const liveBeatSchema = z.object({
+  sessionId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
+  path: z.string().max(1200),
+});
+export type LiveBeat = z.infer<typeof liveBeatSchema>;
 
 export const liveDevices = ["desktop", "tablet", "phone"] as const;
 export type LiveDevice = (typeof liveDevices)[number];
@@ -90,13 +113,13 @@ const tally = z.object({
 
 /**
  * On the site at `at`, the end of one minute of the clock: visitors with an
- * event in the 5 minutes before, as now is counted. The last is now, so it
- * matches `listed` and `unlisted`.
+ * event in the 5 minutes before, as now is counted, and unlisted tabs open
+ * then. The last is now, so it matches `visitors` and `unlistedTabs`.
  */
 export const liveMinuteSchema = z.object({
   at,
-  listed: z.number().int(),
-  unlisted: z.number().int(),
+  visitors: z.number().int(),
+  unlistedTabs: z.number().int(),
 });
 export type LiveMinute = z.infer<typeof liveMinuteSchema>;
 
@@ -106,12 +129,16 @@ export type LiveHour = z.infer<typeof liveHourSchema>;
 
 export const adminLiveSchema = z.object({
   at,
-  /** Everyone on the site now: listed and unlisted. */
+  /**
+   * Visitors on the site now who allowed analytics, each counted once (all
+   * of them, though `rows` stops at 200).
+   */
   visitors: z.number().int(),
-  /** Those who allowed analytics (all of them, though `rows` stops at 200). */
-  listed: z.number().int(),
-  /** Tabs open without a yes from the opt-in banner: counted, not listed. */
-  unlisted: z.number().int(),
+  /**
+   * Pages open in tabs whose visitor hasn't answered the opt-in banner:
+   * counted per tab, not per person, so never added to `visitors`.
+   */
+  unlistedTabs: z.number().int(),
   rows: z.array(liveVisitorSchema),
   /** Today, the UTC day, counted as Admin → Analytics counts it. */
   today: tally,

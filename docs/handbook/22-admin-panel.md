@@ -731,8 +731,8 @@ returns every page, and `features/admin/pages.tsx` filters by `q` in the browser
 **Overview.** `features/admin/overview.tsx` opens with Right now (PRD 141, part A), from
 `GET /api/admin/live` every 30 seconds and drawn apart from the rest, so it neither waits for
 nor breaks the cards. Four tiles, each a big figure, a line under it and a sparkline: visitors
-on the site now (to Live, with how many are counted only, and the last half hour minute by
-minute), sign-ups today (to Analytics), orders today and takings less refunds today (to
+on the site now (to Live, with the pages open with no cookie answer yet beside it, never added,
+and the last half hour minute by minute), sign-ups today (to Analytics), orders today and takings less refunds today (to
 Analytics → Store), each with its change on yesterday by this time and a running total from
 midnight. Under them, only while there is one, a row for the community event on now (to
 Community) and the open incident (to Status). Today is the UTC day, counted with Analytics' own

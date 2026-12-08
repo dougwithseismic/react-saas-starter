@@ -44,6 +44,8 @@ const allowed = [
   /^\/api\/auth\/admin\/stop-impersonating$/,
   /^\/api\/experiments\/(assign|convert)$/,
   /^\/api\/events$/,
+  // Admin → Live's beat (PRD 141): an `engagement` event, as above.
+  /^\/api\/events\/beat$/,
   /^\/api\/site\/lock-check$/,
   /^\/api\/admin\/analytics\/conversion$/,
   /^\/api\/mcp$/,

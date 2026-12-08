@@ -6,6 +6,10 @@ import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAnalytics } from "../../src/modules/analytics/analytics.js";
+import {
+  createPresence,
+  liveReport,
+} from "../../src/modules/analytics/live.js";
 import { createEventStore } from "../../src/modules/analytics/store.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { testIp } from "./client-ip.js";
@@ -100,26 +104,56 @@ test("Admin → Live lists who's on the site now, for admins only", {
       properties?: object;
       referrer?: string;
     }[],
-    options: { cookie?: string; agent?: string; country?: string } = {},
+    options: {
+      cookie?: string;
+      agent?: string;
+      country?: string;
+      session?: string;
+    } = {},
   ) {
-    const session = `live-${suffix}-${crypto.randomUUID().slice(0, 8)}`;
-    const response = await call("POST", "/api/events", {
-      cookie: options.cookie,
-      agent: options.agent,
-      headers: options.country ? { "cf-ipcountry": options.country } : {},
-      body: {
-        events: steps.map((step, index) => ({
-          sessionId: session,
-          age: (steps.length - index) * 1000,
-          ...step,
-        })),
-      },
-    });
-    assert.equal(response.status, 204);
-    const visitor = response.headers
-      .get("set-cookie")
-      ?.match(/exp_vid=([^;]+)/)?.[1];
-    if (visitor) visitors.push(visitor);
+    const session =
+      options.session ?? `live-${suffix}-${crypto.randomUUID().slice(0, 8)}`;
+    const headers: Record<string, string> = options.country
+      ? { "cf-ipcountry": options.country }
+      : {};
+    const events = steps.filter((step) => step.name !== "engagement");
+    let visitor: string | undefined;
+    if (events.length) {
+      const response = await call("POST", "/api/events", {
+        cookie: options.cookie,
+        agent: options.agent,
+        headers,
+        body: {
+          events: events.map((step, index) => ({
+            sessionId: session,
+            age: (events.length - index) * 1000,
+            ...step,
+          })),
+        },
+      });
+      assert.equal(response.status, 204);
+      visitor = response.headers
+        .get("set-cookie")
+        ?.match(/exp_vid=([^;]+)/)?.[1];
+      if (visitor) visitors.push(visitor);
+    }
+    // A page that stays visible beats on its own, in the same visit.
+    for (const step of steps.filter((item) => item.name === "engagement")) {
+      const response = await call("POST", "/api/events/beat", {
+        cookie: [options.cookie, visitor && `exp_vid=${visitor}`]
+          .filter(Boolean)
+          .join("; "),
+        agent: options.agent,
+        headers,
+        body: { sessionId: session, path: step.path },
+      });
+      assert.equal(response.status, 204);
+      // Never hands out a visitor id (the banner may take one back).
+      assert.doesNotMatch(
+        response.headers.get("set-cookie") ?? "",
+        /exp_vid=[^;]/,
+      );
+    }
     await store.flush();
     // Country and device are noted once the header's been read.
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -165,7 +199,7 @@ test("Admin → Live lists who's on the site now, for admins only", {
     await live(member.cookie, 403);
     const empty = await live(boss.cookie);
     assert.ok(empty);
-    assert.equal(empty.visitors, empty.listed + empty.unlisted);
+    assert.equal(empty.trend.minutes.at(-1)?.visitors, empty.visitors);
     assert.equal(empty.openChats, null);
 
     // The site's proxy names the country.
@@ -181,6 +215,7 @@ test("Admin → Live lists who's on the site now, for admins only", {
 
     // A visitor from a campaign who's read two pages, then stayed on the
     // second: listed on it, with where they came from.
+    const reading = `live-${suffix}-reader`;
     const reader = await visit(
       [
         {
@@ -192,7 +227,7 @@ test("Admin → Live lists who's on the site now, for admins only", {
         { name: "page_viewed", path: path("pricing") },
         { name: "engagement", path: path("pricing") },
       ],
-      { country: "DE" },
+      { country: "DE", session: reading },
     );
     assert.ok(reader);
     const first = await live(boss.cookie);
@@ -206,16 +241,59 @@ test("Admin → Live lists who's on the site now, for admins only", {
     assert.equal(listed.user, null);
     assert.equal(row(first, path("home")), undefined, "one row per visitor");
 
-    // A beat keeps them on the same row.
+    // A beat keeps them on the same row, in the same visit.
     await visit([{ name: "engagement", path: path("pricing") }], {
       cookie: reader,
+      session: reading,
     });
+    const beaten = await live(boss.cookie);
     assert.equal(
-      (await live(boss.cookie))?.rows.filter(
-        (item) => item.path === path("pricing"),
-      ).length,
+      beaten?.rows.filter((item) => item.path === path("pricing")).length,
       1,
     );
+    assert.equal(row(beaten, path("pricing"))?.id, reading);
+    assert.equal(row(beaten, path("pricing"))?.pages, 2);
+    // A beat needs the visitor's cookie: it never makes a visitor.
+    const lonely = `live-${suffix}-lonely`;
+    assert.equal(
+      (
+        await call("POST", "/api/events/beat", {
+          body: { sessionId: lonely, path: path("lonely") },
+        })
+      ).status,
+      204,
+    );
+    await store.flush();
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(schema.analyticsEvents)
+          .where(eq(schema.analyticsEvents.sessionId, lonely))
+      ).length,
+      0,
+    );
+
+    // One visit seen under two visitor ids (the cookie went between pages)
+    // is one person, listed once.
+    const counted = (await live(boss.cookie))?.visitors ?? 0;
+    const twice = `live-${suffix}-twice`;
+    await visit([{ name: "page_viewed", path: path("once") }], {
+      session: twice,
+    });
+    await visit([{ name: "page_viewed", path: path("twice") }], {
+      session: twice,
+    });
+    const once = await live(boss.cookie);
+    assert.ok(once);
+    assert.equal(once.visitors, counted + 1);
+    assert.equal(row(once, path("once")), undefined);
+    assert.equal(row(once, path("twice"))?.id, twice);
+    assert.equal(
+      new Set(once.rows.map((item) => item.id)).size,
+      once.rows.length,
+    );
+    assert.equal(once.trend.minutes.at(-1)?.visitors, once.visitors);
 
     // Signed in: who, their plan and their workspace.
     const organisation = `org_live_${suffix}`;
@@ -239,10 +317,10 @@ test("Admin → Live lists who's on the site now, for admins only", {
       status: "active",
       stripeEventAt: new Date(),
     });
-    await visit([{ name: "page_viewed", path: path("account") }], {
-      cookie: member.cookie,
-      agent: phone,
-    });
+    const memberVisitor = await visit(
+      [{ name: "page_viewed", path: path("account") }],
+      { cookie: member.cookie, agent: phone },
+    );
     const signedIn = row(await live(boss.cookie), path("account"));
     assert.ok(signedIn);
     assert.equal(signedIn.device, "phone");
@@ -262,6 +340,15 @@ test("Admin → Live lists who's on the site now, for admins only", {
     assert.equal(shown.user.organisation?.name, "F. S.");
     assert.ok(!JSON.stringify(masked).includes("Fairweather"));
     assert.equal(row(masked, path("pricing"))?.country, "DE");
+
+    // Signed out: the row goes by their latest event, with no account.
+    await visit([{ name: "page_viewed", path: path("signed-out") }], {
+      cookie: memberVisitor,
+      agent: phone,
+    });
+    const out = await live(boss.cookie);
+    assert.equal(row(out, path("account")), undefined);
+    assert.equal(row(out, path("signed-out"))?.user, null);
 
     // Today, counted as Admin → Analytics counts it: a sign-up and a paid
     // order add one each, and the order's takings less refunds.
@@ -331,8 +418,18 @@ test("Admin → Live lists who's on the site now, for admins only", {
     // The half-hour chart ends now, on the counts above.
     assert.equal(minutes.length, liveLimits.trendMinutes);
     assert.equal(minutes.at(-1)?.at, after.at);
-    assert.equal(minutes.at(-1)?.listed, after.listed);
-    assert.equal(minutes.at(-1)?.unlisted, after.unlisted);
+    assert.equal(minutes.at(-1)?.visitors, after.visitors);
+    assert.equal(minutes.at(-1)?.unlistedTabs, after.unlistedTabs);
+    // Thirty minutes, each ending once, even on the minute itself.
+    const turn = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+    const onTheMinute = await liveReport(db, {
+      presence: createPresence(),
+      now: turn,
+    });
+    const ends = onTheMinute.trend.minutes.map((item) => item.at);
+    assert.equal(new Set(ends).size, liveLimits.trendMinutes);
+    assert.equal(ends.at(-1), turn.toISOString());
+    assert.deepEqual([...ends].sort(), ends);
 
     // The newest open incident on /status.
     const incident = `inc_live_${suffix}`;
@@ -355,8 +452,8 @@ test("Admin → Live lists who's on the site now, for admins only", {
       .set({ status: "resolved" })
       .where(eq(schema.statusIncidents.id, incident));
     assert.notEqual((await live(boss.cookie))?.incident?.id, incident);
-    // Under an opt-in banner, a visitor who hasn't said yes is counted by
-    // their open tab and never listed.
+    // Under an opt-in banner, a visitor who hasn't answered is counted by
+    // their open tab, apart from the visitors, and never listed.
     assert.equal(
       (
         await call("PUT", "/api/admin/site/consent", {
@@ -371,35 +468,68 @@ test("Admin → Live lists who's on the site now, for admins only", {
       ).status,
       200,
     );
-    const counted = (await live(boss.cookie))?.unlisted ?? 0;
+    const opened = await live(boss.cookie);
+    assert.ok(opened);
+    const tabs = opened.unlistedTabs;
     const tab = crypto.randomUUID();
     assert.equal((await presence({ tab })).status, 204);
     // Saying it again counts the tab once.
     assert.equal((await presence({ tab })).status, 204);
     const unlisted = await live(boss.cookie);
     assert.ok(unlisted);
-    assert.equal(unlisted.unlisted, counted + 1);
-    assert.equal(unlisted.visitors, unlisted.listed + unlisted.unlisted);
-    assert.equal(unlisted.trend.minutes.at(-1)?.unlisted, counted + 1);
+    assert.equal(unlisted.unlistedTabs, tabs + 1);
+    assert.equal(unlisted.visitors, opened.visitors, "a tab isn't a visitor");
+    assert.equal(unlisted.trend.minutes.at(-1)?.unlistedTabs, tabs + 1);
+    assert.equal(
+      unlisted.trend.minutes.at(-1)?.visitors,
+      opened.visitors,
+      "nor in the chart",
+    );
     assert.equal(
       unlisted.rows.filter((item) => item.path?.startsWith(`/live-${suffix}/`))
         .length,
-      2,
+      3,
       "nothing was stored for the tab",
     );
-    // A visitor who said yes is listed from their events instead, and bots,
-    // admins and bad tabs aren't counted.
+    // A beat from a visitor who hasn't said yes is ignored too.
+    await visit([{ name: "engagement", path: path("pricing") }], {
+      cookie: reader,
+      session: `live-${suffix}-unanswered`,
+    });
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(schema.analyticsEvents)
+          .where(
+            eq(schema.analyticsEvents.sessionId, `live-${suffix}-unanswered`),
+          )
+      ).length,
+      0,
+    );
+    // A visitor who said yes is listed from their events instead; one who
+    // said no isn't counted at all; bots, admins and bad tabs aren't either.
     await presence(
       { tab: crypto.randomUUID() },
       { cookie: "site_consent=yes" },
     );
+    await presence({ tab: crypto.randomUUID() }, { cookie: "site_consent=no" });
     await presence({ tab: crypto.randomUUID() }, { agent: "Googlebot/2.1" });
     await presence({ tab: crypto.randomUUID() }, { cookie: boss.cookie });
     assert.equal((await presence({ tab: "not-a-tab" })).status, 400);
-    assert.equal((await live(boss.cookie))?.unlisted, counted + 1);
+    assert.equal((await live(boss.cookie))?.unlistedTabs, tabs + 1);
+    // The read-only demo counts on the site's pages only.
+    const demoTab = crypto.randomUUID();
+    await presence({ tab: demoTab }, { cookie: demo.cookie });
+    assert.equal((await live(boss.cookie))?.unlistedTabs, tabs + 1);
+    await presence({ tab: demoTab, site: true }, { cookie: demo.cookie });
+    assert.equal((await live(boss.cookie))?.unlistedTabs, tabs + 2);
+    // Off the site again, it's taken off.
+    await presence({ tab: demoTab }, { cookie: demo.cookie });
+    assert.equal((await live(boss.cookie))?.unlistedTabs, tabs + 1);
     // Closing the tab takes it off at once.
     assert.equal((await presence({ tab, left: true })).status, 204);
-    assert.equal((await live(boss.cookie))?.unlisted, counted);
+    assert.equal((await live(boss.cookie))?.unlistedTabs, tabs);
   } finally {
     await db.delete(schema.siteSettings);
     if (before.length) await db.insert(schema.siteSettings).values(before);

@@ -13,9 +13,11 @@
 - A signed-in visitor shows their name, plan and workspace, and a click opens them in
   **Users** or **Organisations**.
 - Someone reading one page for a long time stays on the list: while the page is visible it
-  says so once a minute, and a hidden tab says nothing.
-- Your cookie banner still decides. With an opt-in banner, visitors who haven't said yes are
-  counted in the total but never listed, and no new cookie is set.
+  says so once a minute, and a hidden tab says nothing. A tab left open for 30 minutes without
+  a click doesn't keep that visit going in Analytics.
+- Your cookie banner still decides. With an opt-in banner, pages open by visitors who haven't
+  answered yet are shown beside the count as pages, never added to it and never listed. Once
+  someone says no, their tabs aren't counted at all. No new cookie is set.
 - **Right now** at the top of **Overview** shows who's on the site, today's sign-ups, orders
   and takings (the same figures as Analytics for today), each with a small chart of the day so
   far and how it compares with yesterday by the same time. The community event on now or an
