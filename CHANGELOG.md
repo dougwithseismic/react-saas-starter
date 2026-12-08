@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-09
+
+### Tidier footer, Store tabs and Pages list on a phone · Fixed
+- The footer no longer links to X's or LinkedIn's home page while your social links are still
+  the template's placeholders. Each one shows once you set your own profile.
+- The Store's tabs wrap onto a second row on a phone instead of running off the screen.
+- On a phone, **Pages** shows each page's address under its title, so the title has room.
+- Try it: open **Admin → Pages** on your phone.
+
 ## 2026-12-08
 
 ### Say hi to someone on your site, and tell visitors you're here (PRD 141) · New

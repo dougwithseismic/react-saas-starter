@@ -24,6 +24,27 @@ export const socialIconOptions: [string, string][] = [
   ["mail", "Email"],
 ];
 
+// A network's own home page ("https://x.com") is the template's placeholder,
+// not the owner's profile, so it isn't shown on the site until one is set.
+const networkHomes = new Set([
+  "x.com",
+  "twitter.com",
+  "linkedin.com",
+  "instagram.com",
+  "github.com",
+]);
+
+export function isProfileLink(href?: string) {
+  if (!href?.trim()) return false;
+  try {
+    const url = new URL(href);
+    const host = url.hostname.replace(/^www\./, "");
+    return !(networkHomes.has(host) && url.pathname.replace(/\/+$/, "") === "");
+  } catch {
+    return true;
+  }
+}
+
 export function SocialMark({
   icon,
   size = 20,

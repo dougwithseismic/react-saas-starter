@@ -63,14 +63,14 @@ export type StoreTab = (typeof tabs)[number]["to"];
 
 /**
  * Products, Orders, Categories, Discounts, Feeds and Settings, as links
- * (each has its own address). On a phone they scroll sideways inside the toolbar rather than
- * widening the page.
+ * (each has its own address). On a phone they wrap onto a second row
+ * rather than widening the page or hiding past its edge.
  */
 export function StoreTabs({ current }: { current: StoreTab }) {
   return (
     <nav
       aria-label="Store"
-      className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&>a]:shrink-0"
+      className="flex min-w-0 flex-wrap items-center gap-0.5 [&>a]:shrink-0"
     >
       {tabs.map((tab) => (
         <Link

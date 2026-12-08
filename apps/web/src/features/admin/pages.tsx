@@ -90,6 +90,7 @@ import {
 import { type ReactNode, useRef, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
+import { useMediaQuery } from "../../lib/media-query";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { sessionOptions } from "../auth/queries";
 import { formatDate } from "../billing/copy";
@@ -696,6 +697,8 @@ export function PagesList({
   const go = useNavigate();
   const queryClient = useQueryClient();
   const list = useQuery(pagesOptions);
+  // On a phone the address sits under the title, not in its own column.
+  const phone = useMediaQuery("(max-width: 639px)");
   // A content editor (PRD 83, part B) opens pages to change their words
   // and pictures: no new pages, folders, settings or bulk changes.
   const session = useQuery(sessionOptions);
@@ -957,7 +960,8 @@ export function PagesList({
                       }
                     />
                     <TableHead>Title</TableHead>
-                    <TableHead>Address</TableHead>
+                    {/* On a phone the address sits under the title. */}
+                    <TableHead className="max-sm:hidden">Address</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="max-md:hidden">Edited</TableHead>
                   </TableRow>
@@ -1065,23 +1069,17 @@ export function PagesList({
                             <span className="truncate">{page.title}</span>
                             <PageOpenBy pageId={page.id} />
                           </span>
-                        </TableCell>
-                        <TableCell>
-                          {sitePartSlugs.includes(page.slug) ? (
-                            <Badge variant="component">Shared</Badge>
-                          ) : isModePageSlug(page.slug) ? (
-                            <Badge variant="label">Site status</Badge>
-                          ) : isStorePageSlug(page.slug) ? (
-                            <Badge variant="label">Store</Badge>
-                          ) : isNewsletterPageSlug(page.slug) ? (
-                            <Badge variant="label">Newsletter</Badge>
-                          ) : isMembersPageSlug(page.slug) ? (
-                            <Badge variant="label">Members</Badge>
-                          ) : isCommunityPageSlug(page.slug) ? (
-                            <Badge variant="label">Community</Badge>
-                          ) : (
-                            pagePath(page.slug)
+                          {phone && (
+                            <span
+                              className="mt-0.5 block truncate text-(--fr-text-muted) text-xs"
+                              style={indent(row.depth)}
+                            >
+                              <PageAddress slug={page.slug} />
+                            </span>
                           )}
+                        </TableCell>
+                        <TableCell className="max-sm:hidden">
+                          {!phone && <PageAddress slug={page.slug} />}
                         </TableCell>
                         <TableCell>
                           <PageStatus page={page} />
@@ -1319,7 +1317,7 @@ function FolderRow({
           )}
         </span>
       </TableCell>
-      <TableCell className="text-(--fr-text-muted)">
+      <TableCell className="text-(--fr-text-muted) max-sm:hidden">
         {pagePath(row.path)}/
       </TableCell>
       <TableCell className="text-(--fr-text-muted)">
@@ -1396,4 +1394,18 @@ function FolderMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** Where a page lives: its path, or what kind of page it is. */
+function PageAddress({ slug }: { slug: string }) {
+  if (sitePartSlugs.includes(slug))
+    return <Badge variant="component">Shared</Badge>;
+  if (isModePageSlug(slug)) return <Badge variant="label">Site status</Badge>;
+  if (isStorePageSlug(slug)) return <Badge variant="label">Store</Badge>;
+  if (isNewsletterPageSlug(slug))
+    return <Badge variant="label">Newsletter</Badge>;
+  if (isMembersPageSlug(slug)) return <Badge variant="label">Members</Badge>;
+  if (isCommunityPageSlug(slug))
+    return <Badge variant="label">Community</Badge>;
+  return <>{pagePath(slug)}</>;
 }
