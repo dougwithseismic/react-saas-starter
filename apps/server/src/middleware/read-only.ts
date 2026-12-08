@@ -44,6 +44,8 @@ const allowed = [
   /^\/api\/auth\/admin\/stop-impersonating$/,
   /^\/api\/experiments\/(assign|convert)$/,
   /^\/api\/events$/,
+  // Admin → Live's beat (PRD 141): an `engagement` event, as above.
+  /^\/api\/events\/beat$/,
   /^\/api\/site\/lock-check$/,
   /^\/api\/admin\/analytics\/conversion$/,
   /^\/api\/mcp$/,
@@ -91,6 +93,8 @@ const visitorWrites = [
   // The support chat (PRD 140): someone in the demo writes as a visitor,
   // and can ask for a person instead of the agent (PRD 142).
   /^\/api\/support\/(messages|read|contact|person)$/,
+  // An unlisted tab saying it's open (PRD 141): counted, nothing stored.
+  /^\/api\/presence$/,
   // A video's view (PRD 132), kept by the visitor cookie alone.
   /^\/api\/videos\/views$/,
 ];

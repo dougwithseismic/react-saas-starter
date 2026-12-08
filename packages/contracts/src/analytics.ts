@@ -94,6 +94,16 @@ export const analyticsEvents = {
     goalFilter: "path",
     properties: [],
   },
+  // PRD 141: keeps a reader on one page "on the site now" in Admin → Live.
+  engagement: {
+    label: "Still on the page",
+    description:
+      "The page has stayed visible another minute. Sent at most once a minute while the tab is visible, never from a hidden one.",
+    source: "client",
+    category: "site",
+    goal: false,
+    properties: [],
+  },
   link_clicked: {
     label: "Clicked a link",
     description:

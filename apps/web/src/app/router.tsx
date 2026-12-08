@@ -3,6 +3,7 @@ import {
   isCompareShareFrame,
   isPreviewLinkPath,
   isReadOnly,
+  isSitePath,
   siteLanguage,
 } from "@repo/contracts";
 import { Button, EmptyState, Toaster } from "@repo/ui";
@@ -59,6 +60,8 @@ const AdminAgentAnalyticsPage = lazy(
   () => import("../features/admin/agents-analytics"),
 );
 const AdminAnalyticsPage = lazy(() => import("../features/admin/analytics"));
+// Who's on the site now (PRD 141).
+const AdminLivePage = lazy(() => import("../features/admin/live"));
 const AdminAuditPage = lazy(() => import("../features/admin/audit"));
 const AdminSetupPage = lazy(() => import("../features/admin/setup"));
 const AdminAlertsPage = lazy(() => import("../features/admin/alerts"));
@@ -529,6 +532,7 @@ import {
 import { onRemoteAuthChange } from "../lib/auth-events";
 import { useConsent } from "../lib/consent";
 import { routeHead } from "../lib/head";
+import { watchPresence } from "../lib/presence";
 import { queryClient } from "../lib/query-client";
 import { isBrowser, siteOrigin, useHydrated } from "../lib/ssr";
 import { ResponseShapeError, reloadOntoNewBuild } from "../lib/stale-build";
@@ -588,6 +592,26 @@ function Root() {
         ? watchEngagement(analyticsPath(pathname))
         : undefined,
     [pathname, session.isSuccess, tracked],
+  );
+  // Before an answer to the opt-in banner, the tab is counted in Admin →
+  // Live, apart from its visitors, and never listed (PRD 141); a yes lists
+  // the visitor instead, and a no counts nothing. Admins aren't counted, as
+  // analytics doesn't count them, and the read-only demo only on the
+  // site's pages, as its events are.
+  const siteOnly = isReadOnly(session.data?.user.role);
+  const unlisted =
+    session.isSuccess &&
+    session.data?.user.role !== "admin" &&
+    !untracked &&
+    !tracked &&
+    consent.mode === "opt-in" &&
+    consent.required !== false &&
+    consent.choice !== "yes" &&
+    consent.choice !== "no" &&
+    (!siteOnly || isSitePath(analyticsPath(pathname)));
+  useEffect(
+    () => (unlisted ? watchPresence({ site: siteOnly }) : undefined),
+    [unlisted, siteOnly],
   );
   const theme = useUiStore((state) => state.theme);
   useEffect(() => {
@@ -1330,6 +1354,12 @@ const adminAnalytics = createRoute({
   path: "analytics",
   component: AdminAnalyticsPage,
   validateSearch: (search) => analyticsSearch.parse(search),
+});
+// Who's on the site now (PRD 141, part A).
+const adminLive = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "live",
+  component: AdminLivePage,
 });
 const adminExperiments = createRoute({
   getParentRoute: () => adminRoute,
@@ -2175,6 +2205,7 @@ const routeTree = root.addChildren([
     adminOverlayResults,
     adminMedia,
     adminAnalytics,
+    adminLive,
     adminExperiments,
     adminNewExperiment,
     adminExperiment,

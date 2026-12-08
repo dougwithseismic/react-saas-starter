@@ -3,11 +3,11 @@ title: Analytics and the audience
 summary: First-party analytics stored in your own database, the content report and funnel, real visitors' page speed, MRR and revenue by plan, PostHog as an option, and email sign-ups, enquiries and gated downloads.
 section: Growth
 covers-features: analytics, audience
-covers-screens: /admin/analytics, /admin/audience
+covers-screens: /admin/analytics, /admin/live, /admin/audience
 covers-tools: course_funnel, revenue_report
 covers-api: Analytics, Audience, Audience admin
 covers-env: CONTACT_EMAIL, POSTHOG_PROJECT_KEY, POSTHOG_HOST
-sources: apps/server/src/modules/analytics/**, apps/server/src/modules/audience/**, packages/contracts/src/analytics.ts, packages/contracts/src/audience.ts, packages/contracts/src/vitals.ts, packages/contracts/src/revenue.ts, apps/web/src/features/audience/**, apps/web/src/features/admin/analytics.tsx, apps/web/src/features/admin/revenue-report.tsx
+sources: apps/server/src/modules/analytics/**, apps/server/src/modules/audience/**, packages/contracts/src/analytics.ts, packages/contracts/src/audience.ts, packages/contracts/src/vitals.ts, packages/contracts/src/revenue.ts, apps/web/src/features/audience/**, apps/web/src/features/admin/analytics.tsx, apps/web/src/features/admin/revenue-report.tsx, apps/web/src/features/admin/live.tsx, apps/web/src/lib/presence.ts, packages/contracts/src/live.ts
 ---
 
 The starter stores every analytics event in your own Postgres, from the browser and the server, so you can see traffic, bounces, sources and conversions with no third-party account. It also collects an audience without a form tool: email sign-ups with double opt-in, contact enquiries and gated downloads.
@@ -20,13 +20,22 @@ Admin → Analytics shows traffic, sessions, bounce rate, top pages, referrers a
 
 Videos on your pages are measured too: **Started a video**, **Watched part of a video** and **Finished a video** are events like any other, and Admin → Analytics → Videos shows each video's views, time watched, depth, completion, skips and most-replayed parts. See [Video analytics](/docs/video-analytics).
 
-- **Page views and engagement.** A page view on each new page, an engaged signal after 10 seconds visible, and every link followed.
+- **Page views and engagement.** A page view on each new page, an engaged signal after 10 seconds visible, a "still on the page" beat each further minute it stays visible (never from a hidden tab), and every link followed.
 - **Product events** from the browser and server: sign-ups and sign-ins, onboarding, organisations, billing (checkout and switching to yearly), affiliates, tool use, bookings, email sign-ups, downloads and enquiries.
 - **Sessions and bounces** follow GA4's rules. A session is engaged with two or more page views, an engaged signal or any other event; a bounce is a session that isn't engaged.
 
 Every event is named once, in a registry in code. Unregistered names and unexpected properties are dropped. Bots, admins and viewers are never stored from the browser. Paths have ids, queries and fragments removed, and referrers are reduced to a host. Events are kept for 400 days.
 
 > No personal data goes into events: no emails, names, tokens or full URLs. Analytics never slows or fails a request.
+
+## Who's on the site now
+
+Admin → Live opens with how many people are on the site now, the last half hour minute by minute (hover or tap a column to read it), which devices they're on, and their top pages, sources and countries. Under that it lists everyone with a page open in the last 5 minutes, the most recent first, and asks again every 10 seconds. Each row shows the page they're on, how many pages they've seen this visit, where they came from (a campaign's `utm_*` tags, else the referring site, else Direct), their country (when Site settings names your proxy's country header), their device and how long they've been on the site. A signed-in visitor shows their name, plan and workspace, linking to Admin → Users and Admin → Organisations.
+
+- **The cookie banner still decides.** With an opt-in banner, a visitor who hasn't answered yet is never listed and never added to the count: their tab says it's open with a random number it keeps in memory, nothing else, and Live shows those tabs beside the count as pages open with no cookie answer yet (one person can have several open). Once someone says no, their tabs say nothing. No new cookie is set.
+- **A long read doesn't keep a visit open forever.** A visible page says it's still open once a minute, but a visit with no click for 30 minutes ends as it always has, and the next click starts a new one.
+- **Admins only.** Content editors can't open it, and the read-only demo sees initials instead of names.
+- **Right now** at the top of Admin → Overview shows the same count, with its last half hour, beside today's sign-ups, orders and takings (counted exactly as Admin → Analytics counts them, for the UTC day). Each has a small chart of the day so far and how it compares with yesterday by the same time ("Up 2 on yesterday"). The community event on now and any open incident on your status page sit under them, each linking to its screen.
 
 ## Content report and funnel
 

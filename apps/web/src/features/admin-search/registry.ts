@@ -100,6 +100,17 @@ export const screens: Record<string, Info> = {
       "tracking",
     ],
   },
+  "/admin/live": {
+    label: "Live",
+    words: [
+      "real time",
+      "realtime",
+      "who's online",
+      "visitors now",
+      "active users",
+      "right now",
+    ],
+  },
   "/admin/experiments": {
     label: "Experiments",
     words: ["a/b tests", "ab testing", "split tests", "bandits", "variants"],

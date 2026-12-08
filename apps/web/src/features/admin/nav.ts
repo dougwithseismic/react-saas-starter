@@ -29,6 +29,7 @@ import {
   MessagesSquare,
   Newspaper,
   PanelsTopLeft,
+  Radio,
   ScrollText,
   Shapes,
   ShoppingBag,
@@ -138,6 +139,8 @@ export const adminGroups = [
         icon: ChartLine,
         count: null,
       },
+      // Who's on the site now (PRD 141); moves to Support with PRD 140.
+      { to: "/admin/live", label: "Live", icon: Radio, count: null },
       { to: "/admin/audience", label: "Audience", icon: Inbox, count: null },
       // Newsletter (PRD 100).
       {

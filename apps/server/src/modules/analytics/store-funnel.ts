@@ -16,6 +16,69 @@ const int = (value: unknown) => Number(value ?? 0);
 /** Paid, whatever has come back since. */
 const paidStatuses = sql`('paid', 'partially_refunded', 'refunded')`;
 
+/** The orders `paidOrders` counts: paid since `since`, before `until`. */
+const paidWhere = (since: Date, until?: Date) =>
+  sql`status in ${paidStatuses} and paid_at >= ${since} ${
+    until ? sql`and paid_at < ${until}` : sql``
+  }`;
+
+/**
+ * Store orders paid since `since` (and before `until`) and what they took
+ * less refunds, by currency: Analytics → Store's orders and takings, and
+ * Admin → Overview's orders today (PRD 141), so the two always agree.
+ */
+export async function paidOrders(db: Database, since: Date, until?: Date) {
+  const rows = (
+    await db.execute<{
+      currency: string;
+      orders: unknown;
+      amount: unknown;
+    }>(sql`
+      select currency, count(*) as orders,
+        coalesce(sum(total - amount_refunded), 0) as amount
+      from store_orders
+      where ${paidWhere(since, until)}
+      group by currency
+      order by amount desc`)
+  ).rows;
+  return {
+    orders: rows.reduce((sum, row) => sum + int(row.orders), 0),
+    revenue: rows.map((row) => ({
+      currency: row.currency,
+      amount: int(row.amount),
+    })),
+  };
+}
+
+/**
+ * `paidOrders` hour by hour from `since`, by currency: hour 0 starts at
+ * `since`. Hours with none are left out.
+ */
+export async function paidOrdersByHour(db: Database, since: Date) {
+  const rows = (
+    await db.execute<{
+      hour: unknown;
+      currency: string;
+      orders: unknown;
+      amount: unknown;
+    }>(sql`
+      select floor(extract(epoch from (paid_at - ${since}::timestamptz))
+          / 3600)::int as hour,
+        currency, count(*) as orders,
+        coalesce(sum(total - amount_refunded), 0) as amount
+      from store_orders
+      where ${paidWhere(since)}
+      group by 1, 2
+      order by amount desc`)
+  ).rows;
+  return rows.map((row) => ({
+    hour: int(row.hour),
+    currency: row.currency,
+    orders: int(row.orders),
+    amount: int(row.amount),
+  }));
+}
+
 export async function storeFunnel(
   db: Database,
   days: AnalyticsWindow,
@@ -45,13 +108,7 @@ export async function storeFunnel(
       where occurred_at >= ${since} and visitor_id is not null
         and name in ('store.product_viewed', 'store.added_to_cart',
           'store.checkout_started', 'store.purchased')`),
-    run<{ currency: string; orders: unknown; amount: unknown }>(sql`
-      select currency, count(*) as orders,
-        coalesce(sum(total - amount_refunded), 0) as amount
-      from store_orders
-      where status in ${paidStatuses} and paid_at >= ${since}
-      group by currency
-      order by amount desc`),
+    paidOrders(db, since),
     run<{
       id: string;
       title: string;
@@ -98,7 +155,7 @@ export async function storeFunnel(
       group by o.currency
       order by amount desc`),
   ]);
-  const orders = money.reduce((sum, row) => sum + int(row.orders), 0);
+  const { orders } = money;
   const withBundle = bundles.reduce((sum, row) => sum + int(row.orders), 0);
   const totals = steps[0];
   return {
@@ -110,10 +167,7 @@ export async function storeFunnel(
       purchased: int(totals?.purchased),
     },
     orders,
-    revenue: money.map((row) => ({
-      currency: row.currency,
-      amount: int(row.amount),
-    })),
+    revenue: money.revenue,
     bundles: {
       orders: withBundle,
       attachRate: orders ? withBundle / orders : 0,
