@@ -4,6 +4,8 @@
  * (within a minute) takes it into a conversation assigned to whoever said
  * it, which the row then links to. Never an email. Only where the bubble
  * is on their page; the read-only demo sees the column without the button.
+ * Someone with a chat open already gets a link to it instead: answer them
+ * there rather than say hi over their question.
  */
 import {
   type AdminLive,
@@ -39,16 +41,7 @@ export function SayHi({
 }) {
   const hello = row.hello;
   if (!hello) return <span className={muted}>—</span>;
-  if (hello.conversationId)
-    return (
-      <Link
-        to="/admin/support/$conversationId"
-        params={{ conversationId: hello.conversationId }}
-        className="whitespace-nowrap"
-      >
-        Open chat
-      </Link>
-    );
+  if (hello.conversationId) return <ChatLink id={hello.conversationId} />;
   if (hello.said === "waiting")
     return (
       <span
@@ -58,6 +51,13 @@ export function SayHi({
         Waiting for their tab
       </span>
     );
+  if (hello.openChat)
+    return (
+      <ChatLink
+        id={hello.openChat}
+        title="They have a chat open with the team: answer it in Support."
+      />
+    );
   if (!hello.can)
     return (
       <span className={muted} title="The chat bubble isn't on their page.">
@@ -66,6 +66,19 @@ export function SayHi({
     );
   if (readOnly) return <span className={muted}>—</span>;
   return <SayHiForm row={row} />;
+}
+
+function ChatLink({ id, title }: { id: string; title?: string }) {
+  return (
+    <Link
+      to="/admin/support/$conversationId"
+      params={{ conversationId: id }}
+      className="whitespace-nowrap"
+      title={title}
+    >
+      Open chat
+    </Link>
+  );
 }
 
 function SayHiForm({ row }: { row: LiveVisitor }) {

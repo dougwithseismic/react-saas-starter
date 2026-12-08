@@ -20,7 +20,7 @@
  * bubble ("We're here" while an admin has the admin open).
  */
 import { z } from "zod";
-import { supportLimits, supportMeSchema } from "./support.js";
+import { supportLimits, supportMeSchema, supportPagePath } from "./support.js";
 
 export const liveLimits = {
   /** A visitor with an event this recent is on the site now, in minutes. */
@@ -77,13 +77,16 @@ const at = z.string();
 
 /**
  * Say hi on a row of Live (part B): whether the chat bubble shows on their
- * page (`can`), and a hello said to them lately, waiting for their tab or
- * opened in their bubble as `conversationId`.
+ * page (`can`), a hello said to them lately, waiting for their tab or
+ * opened in their bubble as `conversationId`, and the conversation they
+ * already have open with the team (`openChat`), to answer in Admin →
+ * Support rather than say hi over it.
  */
 export const liveHelloStateSchema = z.object({
   can: z.boolean(),
   said: z.enum(["waiting", "opened"]).nullable(),
   conversationId: z.string().nullable(),
+  openChat: z.string().nullable(),
 });
 export type LiveHelloState = z.infer<typeof liveHelloStateSchema>;
 
@@ -201,6 +204,30 @@ export const liveChatLimits = {
   /** The peek above the chat button shows this much of a hello. */
   peek: 140,
 } as const;
+
+/**
+ * The app shell's screens by path (PRD 140), where the chat bubble shows to
+ * someone signed in while Chat in the app is on: the web decides by its
+ * routes (support/surface.ts), Live by these. Every route under the app
+ * shell is under one of them.
+ */
+export const supportAppPaths = [
+  "/dashboard",
+  "/account",
+  "/organisation",
+  "/affiliates",
+  "/invitations",
+] as const;
+
+/**
+ * Whether the app's bubble shows on this path: an app screen, never the
+ * app's Support page or one under it (it is the chat).
+ */
+export function supportAppPathShows(path: string) {
+  const under = (prefix: string) =>
+    path === prefix || path.startsWith(`${prefix}/`);
+  return !under(supportPagePath) && supportAppPaths.some(under);
+}
 
 /** What Say hi offers to send, before the admin changes it. */
 export const liveHelloDefault = "Hi! Anything we can help you with?";

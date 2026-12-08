@@ -9,6 +9,7 @@ import { and, createDatabase, eq, inArray, or, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
+import { fullView } from "../../src/lib/demo-privacy.js";
 import { createAnalytics } from "../../src/modules/analytics/analytics.js";
 import { createEventStore } from "../../src/modules/analytics/store.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
@@ -22,8 +23,11 @@ import { testIp } from "./client-ip.js";
  * admin says hi to a visitor listed in Live; the visitor's next beat says a
  * hello waits; their bubble takes it into a conversation assigned to that
  * admin, which Live links to and which is never emailed. Admins only, and
- * only where the bubble is on their page. An admin's open admin makes the
- * bubble say "We're here".
+ * only where the bubble is on their page. Into a question waiting on the
+ * team it leaves that open and unread, and a reply waiting to be emailed
+ * still goes. Live shows the chat a visitor already has open; the demo
+ * never sees a row's real id. An admin's open admin makes the bubble say
+ * "We're here".
  */
 
 const browser =
@@ -195,6 +199,7 @@ test("Say hi from Admin → Live, and the team's presence in the bubble", {
       can: true,
       said: null,
       conversationId: null,
+      openChat: null,
     });
     // Nothing waits for them yet.
     assert.equal((await beat(visitor, path("pricing"))).status, 204);
@@ -216,6 +221,7 @@ test("Say hi from Admin → Live, and the team's presence in the bubble", {
       can: true,
       said: "waiting",
       conversationId: null,
+      openChat: null,
     });
     assert.equal((await hello(boss.cookie, visitor.session)).status, 409);
     assert.equal(
@@ -244,6 +250,7 @@ test("Say hi from Admin → Live, and the team's presence in the bubble", {
     // Their bubble takes it: a conversation, a support cookie, the hello.
     const taken = await call("POST", "/api/support/hello", visitor.cookie);
     const answer = await ok(taken);
+    assert.equal(taken.headers.get("cache-control"), "private, no-store");
     assert.equal(answer.hello, true);
     const cookie = supportCookie(taken);
     assert.ok(cookie, "a visitor's first gets their support cookie");
@@ -266,6 +273,7 @@ test("Say hi from Admin → Live, and the team's presence in the bubble", {
       can: true,
       said: "opened",
       conversationId: thread.id,
+      openChat: null,
     });
     // It's theirs on the next page.
     const me = await ok(
@@ -285,6 +293,143 @@ test("Say hi from Admin → Live, and the team's presence in the bubble", {
     assert.equal(made?.assigneeId, boss.id);
     assert.equal(made?.startedPath, path("pricing"));
     assert.ok(made?.emailedAt);
+    // Their next beat carries their support cookie: Live knows the chat.
+    await beat(
+      { session: visitor.session, cookie: `${visitor.cookie}; ${cookie}` },
+      path("pricing"),
+    );
+    assert.equal(
+      rowOf(await live(boss.cookie), visitor.session)?.hello?.openChat,
+      thread.id,
+    );
+
+    // The demo sees Live with stand-ins for the rows' ids, which can be a
+    // visitor's own analytics cookie: nothing to take their hello with.
+    const masked = await live(demo.cookie);
+    assert.ok(masked.rows.length > 0);
+    for (const row of masked.rows) {
+      assert.match(row.id, /^[0-9a-f]{32}$/);
+      assert.ok(!visitors.includes(row.id));
+    }
+    assert.equal(rowOf(masked, visitor.session), undefined);
+
+    // A question waiting on the team: Live shows it on the asker's row, and
+    // a hello into it leaves it open and unread, as the inbox counts it.
+    const asker = await visit(path("pricing"));
+    const asked = await call("POST", "/api/support/messages", asker.cookie, {
+      body: "Does Pro include SSO?",
+      surface: "site",
+      path: path("pricing"),
+    });
+    const question = (await ok(asked)).thread;
+    const askerCookie = supportCookie(asked);
+    assert.ok(question && askerCookie);
+    const askerBrowser = {
+      session: asker.session,
+      cookie: `${asker.cookie}; ${askerCookie}`,
+    };
+    assert.equal((await beat(askerBrowser, path("pricing"))).status, 204);
+    assert.equal(
+      rowOf(await live(boss.cookie), asker.session)?.hello?.openChat,
+      question.id,
+    );
+    const openBefore = (await live(boss.cookie)).openChats;
+    await ok(await hello(boss.cookie, asker.session), 202);
+    assert.equal((await beat(askerBrowser, path("pricing"))).status, 200);
+    const greeted = await ok(
+      await call("POST", "/api/support/hello", askerBrowser.cookie),
+    );
+    assert.equal(greeted.hello, true);
+    assert.equal(greeted.me.thread.id, question.id, "into their question");
+    assert.equal(greeted.me.thread.messages.at(-1).body, liveHelloDefault);
+    const [stillOpen] = await db
+      .select()
+      .from(schema.supportConversations)
+      .where(eq(schema.supportConversations.id, question.id));
+    assert.equal(stillOpen?.status, "open", "still waiting on the team");
+    assert.equal(stillOpen?.teamReadAt, null, "still unread by the team");
+    assert.equal(stillOpen?.assigneeId, boss.id);
+    assert.equal((await live(boss.cookie)).openChats, openBefore);
+
+    // A reply waiting to be emailed still goes after a hello.
+    const writer = await account("hello-writer");
+    const wrote = await ok(
+      await call("POST", "/api/support/messages", writer.cookie, {
+        body: "Can I change my plan later?",
+        surface: "app",
+        path: "/dashboard",
+      }),
+    );
+    await support.reply(
+      wrote.thread.id,
+      boss.id,
+      { kind: "team", body: "Yes, any time.", attachments: [] },
+      fullView,
+    );
+    const writing = await visit("/dashboard", writer.cookie);
+    await ok(await hello(boss.cookie, writing.session, "Any luck?"), 202);
+    const toWriter = await ok(
+      await call("POST", "/api/support/hello", writer.cookie),
+    );
+    assert.equal(toWriter.me.thread.id, wrote.thread.id);
+    const [owed] = await db
+      .select({ emailedAt: schema.supportConversations.emailedAt })
+      .from(schema.supportConversations)
+      .where(eq(schema.supportConversations.id, wrote.thread.id));
+    assert.equal(owed?.emailedAt, null, "the reply's email still owed");
+    await support.emailUnread(new Date(Date.now() + 6 * 60_000));
+    assert.equal(
+      sent.filter((message) => message.email === writer.email).length,
+      1,
+      "the reply's email went",
+    );
+
+    // Someone who chatted as a visitor signs in and takes a hello first:
+    // their chats are theirs before it goes in, so there's still one open.
+    const before = await visit(path("pricing"));
+    const visitorChat = await call(
+      "POST",
+      "/api/support/messages",
+      before.cookie,
+      {
+        body: "Is there a free trial?",
+        surface: "site",
+        path: path("pricing"),
+      },
+    );
+    const firstChat = (await ok(visitorChat)).thread;
+    const visitorCookie = supportCookie(visitorChat);
+    assert.ok(firstChat && visitorCookie);
+    const joiner = await account("hello-joiner");
+    const joined = await visit("/dashboard", joiner.cookie);
+    await ok(await hello(boss.cookie, joined.session, "Welcome aboard!"), 202);
+    const claimed = await call(
+      "POST",
+      "/api/support/hello",
+      `${joiner.cookie}; ${visitorCookie}`,
+    );
+    const claimedAnswer = await ok(claimed);
+    assert.equal(claimedAnswer.hello, true);
+    assert.equal(claimedAnswer.me.thread.id, firstChat.id, "their open one");
+    assert.ok(
+      claimed.headers
+        .getSetCookie()
+        .some((line) => /^support_vid=;/.test(line)),
+      "the visitor's cookie goes",
+    );
+    const [joinerContact] = await db
+      .select({ id: schema.supportContacts.id })
+      .from(schema.supportContacts)
+      .where(eq(schema.supportContacts.userId, joiner.id));
+    assert.ok(joinerContact);
+    const joinerChats = await db
+      .select({ id: schema.supportConversations.id })
+      .from(schema.supportConversations)
+      .where(eq(schema.supportConversations.contactId, joinerContact.id));
+    assert.deepEqual(
+      joinerChats.map((row) => row.id),
+      [firstChat.id],
+    );
 
     // Not where the bubble isn't: a page it's kept off.
     const elsewhere = await visit(path("no-chat"));

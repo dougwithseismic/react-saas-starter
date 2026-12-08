@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { liveChatLimits, type SupportPlacement } from "@repo/contracts";
+import {
+  liveChatLimits,
+  type SupportPlacement,
+  supportAppPathShows,
+} from "@repo/contracts";
 import {
   bubbleOn,
   createHellos,
@@ -45,11 +49,18 @@ test("a hello waits for the browser, is taken once, and shows on its row", () =>
     said: "waiting",
     conversationId: null,
   });
+  assert.equal(hellos.pending("v1", null), true);
   const taken = hellos.take("v1", null);
   assert.ok(taken);
+  assert.equal(taken.state, "taking");
   assert.equal(hellos.take("v1", null), null, "a second tab gets nothing");
-  assert.equal(hellos.waiting("v1", null), false);
+  assert.equal(hellos.waiting("v1", null), false, "the beat goes quiet");
+  // Going in now: another would land as a second.
+  assert.equal(hellos.pending("v1", null), true);
+  assert.equal(hellos.ofRow("session-1").said, "waiting");
   hellos.opened(taken, "c1");
+  assert.equal(taken.state, "opened");
+  assert.equal(hellos.pending("v1", null), false);
   assert.deepEqual(hellos.ofRow("session-1"), {
     said: "opened",
     conversationId: "c1",
@@ -67,11 +78,13 @@ test("a hello that failed to go waits again; one that can't go is dropped", () =
   const taken = hellos.take("v1", null);
   assert.ok(taken);
   hellos.opened(taken, null);
+  assert.equal(taken.state, "waiting");
   assert.equal(hellos.waiting("v1", null), true);
   const again = hellos.take("v1", null);
   assert.ok(again);
   hellos.drop(again);
   assert.equal(hellos.waiting("v1", null), false);
+  assert.equal(hellos.pending("v1", null), false);
   assert.equal(hellos.ofRow("session-1").said, null);
 });
 
@@ -83,9 +96,12 @@ test("a signed-in visitor's hello is theirs on any browser", () => {
   assert.ok(hellos.take("other-browser", "u1"));
 });
 
-test("a second hello to the same visitor replaces the first", () => {
+test("a hello after one opened replaces it", () => {
   const hellos = createHellos(() => 0);
   hellos.say(said);
+  const first = hellos.take("v1", null);
+  assert.ok(first);
+  hellos.opened(first, "c1");
   hellos.say({ ...said, rowId: "session-2", body: "Hello again" });
   assert.equal(hellos.ofRow("session-1").said, null);
   assert.equal(hellos.take("v1", null)?.body, "Hello again");
@@ -132,5 +148,18 @@ test("the bubble shows by Support → Settings' placement", () => {
     null,
     "the chat page",
   );
+  assert.equal(
+    bubbleOn(all, member("/account/support/c1")),
+    null,
+    "a conversation on the chat page",
+  );
+  assert.equal(bubbleOn(all, member("/account/settings")), "app");
+  assert.equal(bubbleOn(all, member("/invitations/i1")), "app");
+  assert.equal(bubbleOn(all, member("/organisation/members")), "app");
+  // By whole segments: a site page named like an app screen is the site's.
+  assert.equal(supportAppPathShows("/account"), true);
+  assert.equal(supportAppPathShows("/accounts"), false);
+  assert.equal(supportAppPathShows("/account/supporters"), true);
+  assert.equal(supportAppPathShows("/account/support/c1"), false);
   assert.equal(bubbleOn(all, member("/admin/live")), null, "the admin");
 });

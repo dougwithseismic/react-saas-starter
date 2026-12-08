@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   type SupportMe,
   type SupportPages,
   type SupportWidget,
+  supportAppPathShows,
   supportLimits,
   supportNextOpen,
   supportWeekdays,
@@ -426,6 +429,24 @@ describe("where it shows", () => {
     expect(await screen.findByText("Support")).toBeInTheDocument();
     await settle();
     expect(screen.queryByRole("button", { name: /chat/i })).toBeNull();
+  });
+
+  it("is where Admin → Live says it is: every app screen, by path", () => {
+    // Live can't ask the router: it reads `supportAppPaths` (PRD 141 B).
+    const router = readFileSync(
+      join(process.cwd(), "src/app/router.tsx"),
+      "utf8",
+    );
+    const screens = [...router.matchAll(/createRoute\(\{([\s\S]*?)\n\}\)/g)]
+      .map(([, body]) => body ?? "")
+      .filter((body) => body.includes("getParentRoute: () => protectedRoute"));
+    expect(screens.length).toBeGreaterThan(4);
+    for (const body of screens) {
+      const path = body.match(/path: "([^"]+)"/)?.[1] ?? "";
+      const chat = body.includes("supportChat: true");
+      expect([path, supportAppPathShows(path)]).toEqual([path, !chat]);
+      expect(supportAppPathShows(`${path}/more`)).toBe(!chat);
+    }
   });
 });
 

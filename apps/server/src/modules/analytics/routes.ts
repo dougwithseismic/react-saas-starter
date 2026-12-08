@@ -208,8 +208,10 @@ export function analyticsRoutes(
           .catch(() => null)
           .then((country) => presence.seen(id, { country, device: kind }));
         // Said hi to from Live (part B): the bubble asks for it.
-        if (live.chat?.waiting(id, visitor.userId))
-          return c.json({ hello: true }, 200);
+        const hello = await live.chat
+          ?.beat(c, id, visitor.userId)
+          .catch(() => false);
+        if (hello) return c.json({ hello: true }, 200);
         return c.body(null, 204);
       },
     )

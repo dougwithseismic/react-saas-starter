@@ -48,7 +48,23 @@ export const usePeek = () =>
     () => null,
   );
 
-/** Takes a hello waiting for this browser while the bubble shows (`on`). */
+/** Their messages on the way now: every send goes through `whileSending`. */
+let sending = 0;
+export async function whileSending<T>(send: () => Promise<T>): Promise<T> {
+  sending += 1;
+  try {
+    return await send();
+  } finally {
+    sending -= 1;
+  }
+}
+
+/**
+ * Takes a hello waiting for this browser while the bubble shows (`on`),
+ * though not while a message of theirs is on its way: a visitor's first
+ * message and a hello at once would each make them a contact. The next
+ * beat says it waits again.
+ */
 export function useHelloArrivals(on: boolean, userId: string | null) {
   const client = useQueryClient();
   const now = useRef({ on, userId });
@@ -57,7 +73,7 @@ export function useHelloArrivals(on: boolean, userId: string | null) {
     let taking = false;
     return onHelloWaiting(() => {
       const { on, userId } = now.current;
-      if (!on || taking) return;
+      if (!on || taking || sending) return;
       taking = true;
       post("/api/support/hello", supportHelloAnswerSchema, {})
         .then(({ hello, me }) => {

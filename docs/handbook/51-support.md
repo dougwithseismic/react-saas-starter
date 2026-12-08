@@ -216,25 +216,40 @@ bubble takes a hello, so no migration.
 admin writes a line (it starts as "Hi! Anything we can help you with?") and
 `POST /api/admin/live/hello {visitor, body}` keeps it in the server's memory for that visitor's
 browser, keyed by their analytics cookie (`exp_vid`) or their account, for 30 minutes
-(`helloMinutes`), one per visitor (a later one replaces it), at most 1,000 in all
-(`hellos`, the oldest dropped first).
+(`helloMinutes`), at most 1,000 in all (`hellos`, the oldest dropped first). One at a time per
+visitor: a hello is waiting for their tab, then being taken by it, then opened, and another
+is refused (409) until the one before is in their conversation; one said after that replaces
+it in Live.
 
 - Admins only; editors, members and the demo get 403. It needs the step-up, is audited as
   `support.hello_said` with the page and the surface (never the words), and has a budget of 10
   a minute per admin (`hellosPerMinute`). It answers 404 when the visitor has left Live, 409
-  when the bubble doesn't show on their page or a hello already waits, else 202 with the row's
-  new state.
-- The visitor's next beat (once a visible minute) answers that a hello waits; the bubble then asks
-  `POST /api/support/hello`, which takes it (once) and answers `{hello, me}`. Only then is the
-  conversation made: the contact asking (their account's, the visitor their support cookie
-  names, else a new visitor, given the cookie), their open conversation, else a new one started
-  on that page. Only one is open at a time (part C): the hello takes the same per-contact lock
-  as a customer's message, so it never opens a second. It's assigned to whoever said hi when
-  nobody has it, the hello is the team's message from them, and it goes out on the real-time
-  channel as a reply does. It is never emailed: the conversation is marked emailed as it's said,
-  and the reply email only carries replies after that. A blocked contact's hello goes nowhere.
-  The read-only guard lets the demo's bubble take one as a visitor (`visitorWrites`).
-- Live shows the row "Waiting for their tab", then Open chat to the conversation.
+  when the bubble doesn't show on their page or a hello to them is waiting or being taken,
+  else 202 with the row's new state.
+- The visitor's next beat (once a visible minute on the site, counted across pages) answers that
+  a hello waits; the bubble then asks `POST /api/support/hello`, which takes it (once) and
+  answers `{hello, me}`. Someone signed in on a browser that chatted as a visitor has those
+  chats handed to their account first (`claim`, as `GET /api/support/me` does), so the hello
+  finds their open one. Only then does it go in, as the service's `hello` (`service.ts`): the
+  contact asking (their account's, the visitor their support cookie names, else a new visitor,
+  given the cookie), their open conversation, else a new one started on that page, waiting on
+  them. Only one is open at a time (part C): the hello takes the same per-contact lock as a
+  customer's message, so it never opens a second. It's the team's message from whoever said
+  hi, assigned to them when nobody has it, and goes through the same step as a reply
+  (`teamReplied`): the events, the agent's draft cleared (PRD 142), the real-time event.
+- A hello isn't an answer. Into a conversation waiting on the team (`open`) it leaves the status
+  and the team's read mark alone, so the question there still counts in Open chats, Right now
+  and the inbox's unread. It's never emailed or pushed: the conversation is marked emailed and
+  pushed as it goes in, unless a reply before it is still waiting to be, which then goes as it
+  would have (with the hello in it). A blocked contact's hello goes nowhere. The read-only
+  guard lets the demo's bubble take one as a visitor (`visitorWrites`).
+- Live shows the row "Waiting for their tab", then Open chat to the conversation. A visitor
+  who already has a chat that isn't resolved gets Open chat to it in place of Say hi: by their
+  account, or by the support cookie their beats carry (`createLiveChat` notes which contact each
+  browser is while they're listed).
+- The bubble doesn't take a hello while a message of theirs is on its way (`whileSending`): a
+  visitor's first message and a hello at once would each make them a contact. The next beat
+  asks again.
 - In the browser (`features/support/hello.ts`, `peek.tsx`, `peek.css`) the hello peeks above
   the chat button with who said it and the words (clipped at 140, `peek`), Open and Dismiss
   buttons, and a live region for screen readers; it never opens the panel by itself, and
@@ -248,12 +263,15 @@ here" with a green dot in place of the office hours, and doesn't ask for an emai
 message as it does when away. Presence and hellos live in one server process: a second replica
 would need a shared store.
 
-**Tests.** `apps/server/tests/unit/support-hello.test.ts` (the store, presence, where the bubble
-shows), `apps/server/tests/integration/live-hello.test.ts` (who may say hi, the audit, the
-beat's answer, the take, the cookie and the never-emailed conversation, a page without the
-bubble, a second hello into the open chat and a new one once it's resolved, presence),
-`apps/web/tests/support-hello.test.tsx` (the peek, opening and dismissing it, "We're here"), the
-Say hi tests in `apps/web/tests/live.test.tsx`, and the e2e specs
+**Tests.** `apps/server/tests/unit/support-hello.test.ts` (the store and its states, presence,
+where the bubble shows), `apps/server/tests/integration/live-hello.test.ts` (who may say hi, the
+audit, the beat's answer, the take, the cookie and the never-emailed conversation, the open chat
+on a row, the demo's stand-in ids, a hello into a question that stays open and unread, a reply's
+email that still goes, a visitor's chats claimed before a hello, a page without the bubble, a
+second hello into the open chat and a new one once it's resolved, presence),
+`apps/web/tests/support-hello.test.tsx` (the peek, opening and dismissing it, waiting out a
+send, "We're here"), the Say hi and beat tests in `apps/web/tests/live.test.tsx`, the app
+screens by path in `apps/web/tests/support-widget.test.tsx`, and the e2e specs
 `apps/web/tests/e2e/live-hello.spec.ts` and `live.spec.ts`.
 
 ## Your agent answers (PRD 142)

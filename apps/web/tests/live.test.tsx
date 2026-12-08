@@ -92,6 +92,37 @@ describe("the engagement beat", () => {
     vi.advanceTimersByTime(10 * 60_000);
     expect(beats()).toHaveLength(2);
   });
+
+  it("counts the minute across pages, so a reader moving on still beats", () => {
+    vi.useFakeTimers();
+    const track = vi
+      .spyOn(analytics, "track")
+      .mockImplementation(() => Promise.resolve() as never);
+    const beats = () =>
+      track.mock.calls.filter(([name]) => name === "engagement");
+    // The minute so far, from earlier tests: run it out on a page first.
+    let stop = watchEngagement("/");
+    while (!beats().length) vi.advanceTimersByTime(1000);
+    stop();
+    track.mockClear();
+    // A new page every 40 seconds.
+    stop = watchEngagement("/pricing");
+    vi.advanceTimersByTime(40_000);
+    stop();
+    stop = watchEngagement("/features");
+    vi.advanceTimersByTime(19_000);
+    expect(beats()).toHaveLength(0);
+    vi.advanceTimersByTime(1000);
+    expect(beats()).toEqual([["engagement", { path: "/features" }]]);
+    stop();
+    // Each page still counts as engaged on its own.
+    expect(
+      track.mock.calls.filter(([name]) => name === "page_engaged"),
+    ).toEqual([
+      ["page_engaged", { path: "/pricing" }],
+      ["page_engaged", { path: "/features" }],
+    ]);
+  });
 });
 
 describe("an unlisted tab", () => {
@@ -411,14 +442,25 @@ describe("Admin → Live", () => {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         said.push({ url: String(input), body: JSON.parse(String(init?.body)) });
         return new Response(
-          JSON.stringify({ can: true, said: "waiting", conversationId: null }),
+          JSON.stringify({
+            can: true,
+            said: "waiting",
+            conversationId: null,
+            openChat: null,
+          }),
           { status: 202, headers: { "Content-Type": "application/json" } },
         );
       }),
     );
     const { router } = renderLive("admin", [
-      { ...first, hello: { can: true, said: null, conversationId: null } },
-      { ...second, hello: { can: false, said: null, conversationId: null } },
+      {
+        ...first,
+        hello: { can: true, said: null, conversationId: null, openChat: null },
+      },
+      {
+        ...second,
+        hello: { can: false, said: null, conversationId: null, openChat: null },
+      },
     ]);
     await act(() => router.load());
     const table = await screen.findByRole("table", {
@@ -456,9 +498,17 @@ describe("Admin → Live", () => {
     const { router } = renderLive("viewer", [
       {
         ...first,
-        hello: { can: true, said: "opened", conversationId: "conv-1" },
+        hello: {
+          can: true,
+          said: "opened",
+          conversationId: "conv-1",
+          openChat: "conv-1",
+        },
       },
-      { ...second, hello: { can: true, said: null, conversationId: null } },
+      {
+        ...second,
+        hello: { can: true, said: null, conversationId: null, openChat: null },
+      },
     ]);
     await act(() => router.load());
     const table = await screen.findByRole("table", {
@@ -475,5 +525,42 @@ describe("Admin → Live", () => {
     expect(
       within(visitor).queryByRole("button", { name: "Say hi" }),
     ).toBeNull();
+  });
+
+  it("links to a chat they have open in place of Say hi", async () => {
+    const { router } = renderLive("admin", [
+      {
+        ...first,
+        hello: { can: true, said: null, conversationId: null, openChat: "q-1" },
+      },
+      {
+        ...second,
+        hello: {
+          can: false,
+          said: null,
+          conversationId: null,
+          openChat: "q-2",
+        },
+      },
+    ]);
+    await act(() => router.load());
+    const table = await screen.findByRole("table", {
+      name: "On the site now",
+    });
+    const [, signedIn, visitor] = within(table).getAllByRole("row") as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
+    expect(
+      within(signedIn).getByRole("link", { name: "Open chat" }),
+    ).toHaveAttribute("href", "/admin/support/q-1");
+    expect(
+      within(signedIn).queryByRole("button", { name: "Say hi" }),
+    ).toBeNull();
+    // Even where the bubble isn't: the chat's still theirs.
+    expect(
+      within(visitor).getByRole("link", { name: "Open chat" }),
+    ).toHaveAttribute("href", "/admin/support/q-2");
   });
 });

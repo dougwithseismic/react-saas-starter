@@ -61,7 +61,7 @@ browser's `analytics.track` accepts its client events (`ClientEventName`). A nam
 registered is a type error, and the ingest endpoint drops it.
 
 Browser events: `page_viewed`, `page_engaged` (10 seconds visible, once per page view),
-`engagement` (each further minute the page stays visible, PRD 141),
+`engagement` (each minute the site stays visible, counted across pages, PRD 141),
 `link_clicked` (`href`, `external`), `auth_flow_completed` (`action`, `method`), `signed_out`,
 `magic_link_requested`, `onboarding_step_completed` (`step`, `role`, `choice`, `invited`),
 `onboarding_completed`, `two_factor_enabled`, `account_deleted`, `account_action_completed`,
@@ -119,9 +119,10 @@ background, so analytics never holds up a request, then calls each listener regi
   with `$current_url`. Autocapture, recording and automatic page views stay off.
 
 `Root` in `app/router.tsx` tracks `page_viewed` on each new pathname and starts
-`watchEngagement` for it, which sends `page_engaged` after 10 visible seconds and an
-`engagement` beat after every 60 (`liveLimits.beatSeconds`); a hidden tab counts no seconds and
-sends nothing. PostHog doesn't get the beat, and the first-party plugin sends it on its own (see
+`watchEngagement` for it, which sends `page_engaged` after 10 visible seconds on the page and an
+`engagement` beat, with the page they're on, after every 60 visible seconds on the site
+(`liveLimits.beatSeconds`), counted across pages so someone moving on every 40 seconds still
+beats; a hidden tab counts no seconds and sends nothing. PostHog doesn't get the beat, and the first-party plugin sends it on its own (see
 Who's on the site now), never in a batch. `watchLinkClicks` (one capture-phase listener) tracks every followed
 link. `track` drops sensitive keys and non-scalar values before any plugin sees them.
 `analytics.pause` drops every call while an admin impersonates someone or the address is a
@@ -539,7 +540,9 @@ the Right now strip at the top of Admin → Overview read `GET /api/admin/live` 
 `analytics/live.ts`, `adminLiveSchema` and `liveLimits` in `packages/contracts/src/live.ts`).
 Admins only (`requireAdmin`): signed out gets 401, a content editor or a member 403. The
 read-only demo gets the same rows with signed-in people's names and their workspaces as initials
-(`privacyOf`); pages, countries and devices are left as they are.
+(`privacyOf`) and a stand-in for each row's id (an HMAC under a key the server makes at start),
+since a row's id can be a visitor's own analytics cookie; pages, countries and devices are left
+as they are.
 
 - **On the site now** is a visitor with a stored browser event in the last
   `liveLimits.nowMinutes` (5). One row per visit, the most recently seen first, at most `rows`
@@ -625,11 +628,17 @@ Part B joins Live to support (handbook page 51); the beat carries a greeting bac
 - **Say hi.** Each Live row carries `hello` (`liveHelloStateSchema`): `can`, whether the bubble
   shows on that visitor's page (`bubbleOn`: Chat on the site and Which pages for a site page,
   Chat in the app for a signed-in person's app screen, never the app's Support page), and
-  `said`, `waiting` or `opened` with the `conversationId` once their bubble took it. Live's
-  Chat column (`features/admin/live-say-hi.tsx`) shows Say hi, "Waiting for their tab", Open
-  chat (to the conversation) or "No chat here"; the read-only demo sees none of the buttons.
+  `said`, `waiting` or `opened` with the `conversationId` once their bubble took it, and
+  `openChat`, the conversation not resolved that they already have: by their account, or by the
+  support cookie their beats carry. Which screens are the app's is `supportAppPaths` in
+  contracts, by whole path segments (`supportAppPathShows`; a web test checks it against the
+  router). Live's Chat column (`features/admin/live-say-hi.tsx`) shows Say hi, "Waiting for
+  their tab", Open chat (to the hello's conversation, or to the one they have open, in place
+  of Say hi) or "No chat here"; the read-only demo sees none of the buttons.
 - **The beat answers.** `POST /api/events/beat` answers 200 `{hello: true}` (`liveBeatAnswerSchema`)
-  when a hello waits for that visitor (by `exp_vid`, or their account), else 204 as before. The
+  when a hello waits for that visitor (by `exp_vid`, or their account), else 204 as before.
+  Support reads the beat too (`LiveChat.beat`): the contact their support cookie names, kept
+  in memory while they'd be listed, for the row's `openChat`. The
   browser sends the beat with `fetch` (`sendBeat` in `lib/analytics-first-party.ts`), not
   `sendBeacon`, so it can read the answer, and passes it on (`helloWaiting` in
   `lib/live-hello.ts`) to the bubble, which takes the hello. The beat is sent only where

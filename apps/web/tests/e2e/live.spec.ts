@@ -262,8 +262,14 @@ test("Say hi from a Live row, and open chats on Overview", async ({ page }) => {
     AdminLive["rows"][number],
   ];
   let rows: AdminLive["rows"] = [
-    { ...ada, hello: { can: true, said: null, conversationId: null } },
-    { ...visitor, hello: { can: false, said: null, conversationId: null } },
+    {
+      ...ada,
+      hello: { can: true, said: null, conversationId: null, openChat: null },
+    },
+    {
+      ...visitor,
+      hello: { can: false, said: null, conversationId: null, openChat: null },
+    },
   ];
   const said: unknown[] = [];
   await page.route("**/api/admin/live", (route) =>
@@ -271,7 +277,12 @@ test("Say hi from a Live row, and open chats on Overview", async ({ page }) => {
   );
   await page.route("**/api/admin/live/hello", (route) => {
     said.push(route.request().postDataJSON());
-    const state = { can: true, said: "waiting", conversationId: null };
+    const state = {
+      can: true,
+      said: "waiting",
+      conversationId: null,
+      openChat: null,
+    };
     rows = rows.map((row) =>
       row.id === ada.id ? { ...row, hello: state as never } : row,
     );

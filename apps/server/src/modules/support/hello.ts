@@ -8,48 +8,50 @@
  *   in memory, for that visitor's browser: its next beat
  *   (`POST /api/events/beat`, once a visible minute) answers that one
  *   waits, and its bubble takes it (`POST /api/support/hello`) on a page
- *   where the bubble shows. Only then is the conversation made: in their
- *   open one if they have one (only one is open at a time, PRD 140 C),
- *   else a new one, so a hello nobody took leaves nothing in the inbox. It's never emailed: the conversation
- *   is marked emailed as it's said, and the reply email only carries
- *   replies after that.
- * - Open chats for the Right now strip, as the inbox counts them.
+ *   where the bubble shows. Only then does it go in, as the support
+ *   service's `hello` (service.ts): into their open conversation if they
+ *   have one (only one is open at a time, PRD 140 C), else a new one, so a
+ *   hello nobody took leaves nothing in the inbox. It's never emailed or
+ *   pushed, and it never answers a question waiting on the team.
+ * - Open chats for the Right now strip, as the inbox counts them, and on
+ *   each row of Live the chat its visitor already has open: by their
+ *   account, or by the support cookie their beats carry.
  *
  * A hello is keyed by the visitor's analytics cookie (`exp_vid`), or by
  * their account when they were signed in, and by the row it was said on, so
  * Live shows it waiting and then opened.
  */
-import { randomUUID } from "node:crypto";
 import {
   isSitePath,
   type LiveHelloState,
   liveChatLimits,
-  realtimeTopic,
+  liveLimits,
   type SupportPlacement,
   type SupportSurface,
-  supportLimits,
-  supportPagePath,
+  supportAppPathShows,
   supportPathShows,
+  supportVisitorCookie,
 } from "@repo/contracts";
-import { type Database, desc, eq, schema, sql } from "@repo/db";
-import type { LiveChat, LiveChatRow } from "../analytics/live.js";
-import type { Realtime } from "../realtime/hub.js";
-import { clip } from "../seo/og.js";
 import {
-  eventText,
-  type SupportWho,
+  and,
+  type Database,
+  desc,
+  eq,
+  inArray,
+  ne,
+  or,
+  schema,
+} from "@repo/db";
+import { getSignedCookie } from "hono/cookie";
+import type { LiveChat, LiveChatRow } from "../analytics/live.js";
+import {
+  type SupportHello,
   supportOpenCount,
   supportSettingsOf,
 } from "./service.js";
 
-const {
-  supportContacts: contacts,
-  supportConversations: conversations,
-  supportMessages: messages,
-  user,
-} = schema;
-
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+const { supportContacts: contacts, supportConversations: conversations } =
+  schema;
 
 /* The team's presence --------------------------------------------------- */
 
@@ -76,17 +78,17 @@ export type TeamPresence = ReturnType<typeof createTeamPresence>;
 
 /* Hellos waiting -------------------------------------------------------- */
 
-export type Hello = {
+export type Hello = SupportHello & {
   /** `visitor:<exp_vid>` or `user:<id>`. */
   key: string;
   /** The row of Live it was said on. */
   rowId: string;
-  body: string;
-  adminId: string;
-  path: string | null;
-  surface: SupportSurface;
   at: number;
-  /** Set once their bubble took it. */
+  /**
+   * Waiting for their tab; being taken by it (its bubble asked, and the
+   * conversation is being written); opened in `conversationId`.
+   */
+  state: "waiting" | "taking" | "opened";
   conversationId: string | null;
 };
 
@@ -115,12 +117,26 @@ export function createHellos(now: () => number = Date.now) {
   function prune() {
     for (const hello of byKey.values()) if (fresh(hello)) break;
   }
+  const any = (
+    visitorId: string | null,
+    userId: string | null,
+    states: Hello["state"][],
+  ) =>
+    keysOf(visitorId, userId).some((key) => {
+      const hello = fresh(byKey.get(key));
+      return !!hello && states.includes(hello.state);
+    });
 
   return {
     /** Keeps a hello for the visitor's tab, in place of one said before. */
-    say(hello: Omit<Hello, "at" | "conversationId">) {
+    say(hello: Omit<Hello, "at" | "state" | "conversationId">) {
       prune();
-      const kept: Hello = { ...hello, at: now(), conversationId: null };
+      const kept: Hello = {
+        ...hello,
+        at: now(),
+        state: "waiting",
+        conversationId: null,
+      };
       const before = byKey.get(kept.key);
       if (before) forget(before);
       byKey.set(kept.key, kept);
@@ -132,27 +148,33 @@ export function createHellos(now: () => number = Date.now) {
       }
       return kept;
     },
-    /** A hello waits for this browser and hasn't been taken. */
+    /** A hello waits for this browser's bubble to take it. */
     waiting(visitorId: string | null, userId: string | null) {
-      return keysOf(visitorId, userId).some(
-        (key) => fresh(byKey.get(key))?.conversationId === null,
-      );
+      return any(visitorId, userId, ["waiting"]);
     },
     /**
-     * The hello waiting for this browser, marked taken so a second tab
-     * doesn't take it too; `opened` names its conversation after.
+     * A hello for this browser isn't in its conversation yet: waiting, or
+     * being taken. Another would land as a second.
+     */
+    pending(visitorId: string | null, userId: string | null) {
+      return any(visitorId, userId, ["waiting", "taking"]);
+    },
+    /**
+     * The hello waiting for this browser, marked as being taken so a second
+     * tab doesn't take it too; `opened` names its conversation after.
      */
     take(visitorId: string | null, userId: string | null) {
       for (const key of keysOf(visitorId, userId)) {
         const hello = fresh(byKey.get(key));
-        if (hello?.conversationId !== null) continue;
-        hello.conversationId = "";
+        if (hello?.state !== "waiting") continue;
+        hello.state = "taking";
         return hello;
       }
       return null;
     },
     /** Where a taken hello went; null puts it back to waiting. */
     opened(hello: Hello, conversationId: string | null) {
+      hello.state = conversationId ? "opened" : "waiting";
       hello.conversationId = conversationId;
     },
     /** A hello that can't go anywhere (a blocked contact). */
@@ -163,7 +185,7 @@ export function createHellos(now: () => number = Date.now) {
     ofRow(rowId: string): Pick<LiveHelloState, "said" | "conversationId"> {
       const hello = fresh(byRow.get(rowId));
       if (!hello) return { said: null, conversationId: null };
-      return hello.conversationId
+      return hello.state === "opened"
         ? { said: "opened", conversationId: hello.conversationId }
         : { said: "waiting", conversationId: null };
     },
@@ -173,22 +195,12 @@ export type Hellos = ReturnType<typeof createHellos>;
 
 /* Where the bubble shows ------------------------------------------------ */
 
-// The app shell's screens, where the bubble shows to someone signed in
-// while Chat in the app is on (the web's `supportSurface` decides by the
-// route; this is the same list by path).
-const appShell = new Set([
-  "account",
-  "affiliates",
-  "dashboard",
-  "invitations",
-  "organisation",
-]);
-
 /**
  * Whether the bubble shows to this visitor on their page, and as what: on
  * a site page while Chat on the site is on and Which pages takes it, on
  * the app's screens for someone signed in while Chat in the app is on
- * (never on the app's Support page, which is the chat). Null: it doesn't.
+ * (never on the app's Support page or under it, which is the chat; the
+ * web decides by its routes, this by `supportAppPaths`). Null: it doesn't.
  */
 export function bubbleOn(
   placement: SupportPlacement,
@@ -199,179 +211,107 @@ export function bubbleOn(
     return placement.siteChat && supportPathShows(placement.pages, path)
       ? "site"
       : null;
-  if (!userId || !placement.appChat || path === supportPagePath) return null;
-  return appShell.has(path.split("/")[1] ?? "") ? "app" : null;
+  if (!userId || !placement.appChat) return null;
+  return supportAppPathShows(path) ? "app" : null;
 }
-
-/* Delivering a hello ---------------------------------------------------- */
-
-/**
- * Puts a hello the browser took into its conversation: the contact asking
- * (their account's, or the visitor their cookie names, else a new
- * visitor), their open conversation, else a new one assigned to whoever
- * said hi. Returns null for a blocked contact: the
- * hello goes nowhere, as their messages do.
- */
-export function createHelloDelivery(
-  db: Database,
-  { realtime }: { realtime: Pick<Realtime, "publish"> },
-) {
-  async function contactFor(who: SupportWho) {
-    if (who.userId) {
-      const [found] = await db
-        .select()
-        .from(contacts)
-        .where(eq(contacts.userId, who.userId))
-        .limit(1);
-      if (found) return found;
-      const [account] = await db
-        .select({ name: user.name, email: user.email })
-        .from(user)
-        .where(eq(user.id, who.userId))
-        .limit(1);
-      const [made] = await db
-        .insert(contacts)
-        .values({
-          id: randomUUID(),
-          userId: who.userId,
-          name: account?.name ?? null,
-          email: account?.email ?? null,
-        })
-        .onConflictDoNothing()
-        .returning();
-      if (made) return made;
-      const [raced] = await db
-        .select()
-        .from(contacts)
-        .where(eq(contacts.userId, who.userId))
-        .limit(1);
-      return raced ?? null;
-    }
-    if (who.visitorId) {
-      const [found] = await db
-        .select()
-        .from(contacts)
-        .where(eq(contacts.id, who.visitorId))
-        .limit(1);
-      if (found && !found.userId && !found.mergedIntoId) return found;
-    }
-    const [made] = await db
-      .insert(contacts)
-      .values({ id: randomUUID() })
-      .returning();
-    return made ?? null;
-  }
-
-  return {
-    async deliver(who: SupportWho, hello: Hello) {
-      const contact = await contactFor(who);
-      if (!contact || contact.blockedAt) return null;
-      const [admin] = await db
-        .select({ name: user.name })
-        .from(user)
-        .where(eq(user.id, hello.adminId))
-        .limit(1);
-      // The admin who said it has gone since: nobody to say it from.
-      if (!admin) return null;
-      const now = new Date();
-      let conversationId = "";
-      await db.transaction(async (tx) => {
-        // As a customer's message does (PRD 140 C): one at a time per
-        // contact, and into their open conversation if they have one, so
-        // a hello never opens a second.
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(140, hashtext(${contact.id}))`,
-        );
-        const [latest] = await tx
-          .select()
-          .from(conversations)
-          .where(eq(conversations.contactId, contact.id))
-          .orderBy(
-            sql`${conversations.status} = 'resolved'`,
-            desc(conversations.lastMessageAt),
-          )
-          .limit(1);
-        const into = latest && latest.status !== "resolved" ? latest : null;
-        conversationId = into?.id ?? randomUUID();
-        const assign = !into?.assigneeId;
-        if (!into)
-          await tx.insert(conversations).values({
-            id: conversationId,
-            contactId: contact.id,
-            surface: hello.surface,
-            startedPath: hello.path,
-            subject: clip(hello.body, supportLimits.subject),
-            createdAt: now,
-            lastMessageAt: now,
-          });
-        if (assign)
-          await tx.insert(messages).values({
-            id: randomUUID(),
-            conversationId,
-            kind: "event",
-            event: "assigned",
-            authorId: hello.adminId,
-            body: eventText("assigned", firstName(admin.name)),
-            createdAt: new Date(now.getTime() - 1),
-          });
-        await tx.insert(messages).values({
-          id: randomUUID(),
-          conversationId,
-          kind: "team",
-          authorId: hello.adminId,
-          body: hello.body,
-          createdAt: now,
-        });
-        await tx
-          .update(conversations)
-          .set({
-            status: "waiting",
-            resolvedAt: null,
-            lastMessageAt: now,
-            lastTeamAt: now,
-            teamReadAt: now,
-            // Never emailed: the reply email carries replies after this.
-            emailedAt: now,
-            ...(assign ? { assigneeId: hello.adminId } : {}),
-          })
-          .where(eq(conversations.id, conversationId));
-        await tx
-          .update(contacts)
-          .set({ lastSeenAt: now })
-          .where(eq(contacts.id, contact.id));
-        await realtime.publish(
-          [
-            realtimeTopic.support(conversationId),
-            ...(contact.userId ? [realtimeTopic.user(contact.userId)] : []),
-            realtimeTopic.staff("support"),
-          ],
-          "support.changed",
-          { conversationId },
-          tx,
-        );
-      });
-      return { contactId: contact.id, conversationId };
-    },
-  };
-}
-export type HelloDelivery = ReturnType<typeof createHelloDelivery>;
 
 /* Live's part ----------------------------------------------------------- */
 
-/** What Live asks of support: open chats, Say hi, hellos waiting. */
+// Browsers whose support cookie Live keeps, at most.
+const linksKept = 10_000;
+
+/**
+ * What Live asks of support: open chats, Say hi and each row's open chat,
+ * hellos waiting. Its beats tell it which support contact a visitor's
+ * browser is (`secret` reads their support cookie), for as long as they
+ * would be listed.
+ */
 export function createLiveChat(
   db: Database,
-  { hellos }: { hellos: Hellos },
+  {
+    hellos,
+    secret,
+    now = Date.now,
+  }: { hellos: Hellos; secret: string; now?: () => number },
 ): LiveChat {
+  const contactOf = new Map<string, { contactId: string; at: number }>();
+  const listed = liveLimits.nowMinutes * 60_000;
+
+  function note(visitorId: string, contactId: string) {
+    contactOf.delete(visitorId);
+    contactOf.set(visitorId, { contactId, at: now() });
+    // Oldest first: those gone from Live, and past the bound.
+    for (const [id, link] of contactOf) {
+      if (contactOf.size <= linksKept && now() - link.at < listed) break;
+      contactOf.delete(id);
+    }
+  }
+
+  /** The latest conversation not resolved, by account and by contact. */
+  async function openChats(rows: LiveChatRow[]) {
+    const byUser = new Map<string, string>();
+    const byContact = new Map<string, string>();
+    const userIds = [
+      ...new Set(rows.flatMap((row) => (row.userId ? [row.userId] : []))),
+    ];
+    const contactIds = [
+      ...new Set(
+        rows.flatMap((row) => {
+          const link = contactOf.get(row.visitorId);
+          return link ? [link.contactId] : [];
+        }),
+      ),
+    ];
+    if (!userIds.length && !contactIds.length) return { byUser, byContact };
+    const found = await db
+      .select({
+        id: conversations.id,
+        contactId: contacts.id,
+        userId: contacts.userId,
+      })
+      .from(conversations)
+      .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+      .where(
+        and(
+          ne(conversations.status, "resolved"),
+          or(
+            userIds.length ? inArray(contacts.userId, userIds) : undefined,
+            contactIds.length ? inArray(contacts.id, contactIds) : undefined,
+          ),
+        ),
+      )
+      .orderBy(desc(conversations.lastMessageAt));
+    for (const row of found) {
+      if (row.userId && !byUser.has(row.userId)) byUser.set(row.userId, row.id);
+      if (!byContact.has(row.contactId)) byContact.set(row.contactId, row.id);
+    }
+    return { byUser, byContact };
+  }
+
   return {
     openChats: () => supportOpenCount(db),
-    async hellos() {
-      const placement = await supportSettingsOf(db);
-      return (row) => ({
-        can: bubbleOn(placement, row) !== null,
-        ...hellos.ofRow(row.id),
-      });
+    async hellos(rows) {
+      const [placement, open] = await Promise.all([
+        supportSettingsOf(db),
+        openChats(rows),
+      ]);
+      return (row) => {
+        const link = contactOf.get(row.visitorId);
+        return {
+          can: bubbleOn(placement, row) !== null,
+          ...hellos.ofRow(row.id),
+          openChat:
+            (row.userId ? open.byUser.get(row.userId) : undefined) ??
+            (link ? open.byContact.get(link.contactId) : undefined) ??
+            null,
+        };
+      };
     },
-    waiting: (visitorId, userId) => hellos.waiting(visitorId, userId),
+    async beat(c, visitorId, userId) {
+      const contactId = await getSignedCookie(c, secret, supportVisitorCookie);
+      if (typeof contactId === "string" && contactId)
+        note(visitorId, contactId);
+      return hellos.waiting(visitorId, userId);
+    },
   };
 }

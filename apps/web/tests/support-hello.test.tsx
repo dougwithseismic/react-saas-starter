@@ -29,7 +29,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { hidePeek } from "../src/features/support/hello";
+import { hidePeek, whileSending } from "../src/features/support/hello";
 import { SupportLauncher } from "../src/features/support/host";
 import { closeSupport } from "../src/features/support/state";
 import { sendBeat } from "../src/lib/analytics-first-party";
@@ -263,6 +263,26 @@ describe("a hello from Admin → Live", () => {
       screen.getByRole("button", { name: "Open chat (1 unread)" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("waits while a message of theirs is on its way", async () => {
+    renderAt("/pricing");
+    await screen.findByRole("button", { name: "Chat with us" });
+    let sent = () => {};
+    const sending = whileSending(
+      () => new Promise<void>((resolve) => (sent = resolve)),
+    );
+    act(() => helloWaiting());
+    await settle();
+    expect(asked("/api/support/hello")).toEqual([]);
+    sent();
+    await sending;
+    // The next beat says it waits again.
+    act(() => helloWaiting());
+    expect(
+      await screen.findByRole("button", { name: "Dismiss Ana's message" }),
+    ).toBeInTheDocument();
+    expect(asked("/api/support/hello")).toHaveLength(1);
   });
 
   it("waits on a page without the bubble", async () => {

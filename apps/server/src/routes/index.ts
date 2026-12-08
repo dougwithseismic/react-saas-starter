@@ -349,7 +349,6 @@ import { supportAgentRoutes } from "../modules/support/agent-routes.js";
 import { supportFileRoutes } from "../modules/support/file-routes.js";
 import { createSupportFiles } from "../modules/support/files.js";
 import {
-  createHelloDelivery,
   createHellos,
   createLiveChat,
   createTeamPresence,
@@ -1265,7 +1264,6 @@ export function apiRoutes(
       supportHelloRoutes(auth, db, {
         support,
         hellos,
-        delivery: createHelloDelivery(db, { realtime }),
         team,
         cookies: supportCookies,
       }),
@@ -1429,7 +1427,10 @@ export function apiRoutes(
         env,
         attribution,
         createSpeed(db, { logger: createLogger(env) }),
-        { countryHeader, chat: createLiveChat(db, { hellos }) },
+        {
+          countryHeader,
+          chat: createLiveChat(db, { hellos, secret: supportCookies.secret }),
+        },
       ),
     )
     .route("/api", audienceRoutes(auth, audience, formBudget))

@@ -34,10 +34,11 @@ import { z } from "zod";
 import { api, post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { realtimeLive } from "../../lib/realtime";
+import { whileSending } from "./hello";
 import { supportKey, supportMeKey } from "./queries";
 
 export const sendSupportMessage = (input: SupportSend): Promise<SupportMe> =>
-  post("/api/support/messages", supportMeSchema, input);
+  whileSending(() => post("/api/support/messages", supportMeSchema, input));
 
 /** Marks a conversation of theirs read, else their latest (204). */
 export const readSupport = (conversationId?: string) =>

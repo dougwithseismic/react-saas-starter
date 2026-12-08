@@ -127,24 +127,30 @@ function load(key: string) {
 
 export { analyticsPath } from "./analytics-core";
 
+// Visible seconds on the site, across pages, for the beat.
+let beatSeconds = 0;
+
 /**
- * Counts the page as engaged once it has been visible for 10 seconds, then
- * beats (`engagement`) after each further minute it stays visible, so
- * Admin → Live keeps a reader on one page among those on the site now
- * (PRD 141). Only visible seconds count: a hidden tab sends nothing. Like
- * every event, nothing goes unless analytics is allowed; the first-party
- * plugin sends beats on their own and only while the visit's session is
- * live, without keeping it alive. Returns a cleanup for when the visitor
- * moves to another page.
+ * Counts the page as engaged once it has been visible for 10 seconds, and
+ * beats (`engagement`, with the page they're on) after each minute the
+ * site has been visible, counted across pages, so Admin → Live keeps a
+ * reader on one page among those on the site now (PRD 141) and a hello
+ * said to someone moving from page to page still reaches them. Only
+ * visible seconds count: a hidden tab sends nothing. Like every event,
+ * nothing goes unless analytics is allowed; the first-party plugin sends
+ * beats on their own and only while the visit's session is live, without
+ * keeping it alive. Returns a cleanup for when the visitor moves to
+ * another page.
  */
 export function watchEngagement(path: string) {
   let visible = 0;
   const timer = setInterval(() => {
     if (document.visibilityState !== "visible") return;
     visible += 1;
+    beatSeconds += 1;
     if (visible === analyticsLimits.engagedSeconds)
       analytics.track("page_engaged", { path });
-    if (visible % liveLimits.beatSeconds === 0)
+    if (beatSeconds % liveLimits.beatSeconds === 0)
       analytics.track("engagement", { path });
   }, 1000);
   return () => clearInterval(timer);

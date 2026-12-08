@@ -16,6 +16,8 @@
  * - Today's sign-ups and orders are Admin → Analytics' own queries
  *   (`eventCounts`, `paidOrders`) over today's UTC day.
  */
+
+import { createHmac, randomBytes } from "node:crypto";
 import {
   type AdminLive,
   type CountryCode,
@@ -38,6 +40,7 @@ import {
   schema,
   sql,
 } from "@repo/db";
+import type { Context } from "hono";
 import { fullView, type Privacy } from "../../lib/demo-privacy.js";
 import { eventCounts, eventCountsByHour, windowDays } from "./metrics.js";
 import { paidOrders, paidOrdersByHour } from "./store-funnel.js";
@@ -216,10 +219,13 @@ export type LiveChatRow = {
 export type LiveChat = {
   /** Conversations waiting for a reply. */
   openChats(): Promise<number>;
-  /** Say hi on a row: asked once a report, for every row. */
-  hellos(): Promise<(row: LiveChatRow) => LiveHelloState>;
-  /** A hello waits for this browser (its visitor cookie, or its account). */
-  waiting(visitorId: string | null, userId: string | null): boolean;
+  /** Say hi on each row, and its open chat: asked once a report. */
+  hellos(rows: LiveChatRow[]): Promise<(row: LiveChatRow) => LiveHelloState>;
+  /**
+   * A beat from this browser (its visitor cookie, its account): support
+   * notes the chats it has, and answers whether a hello waits for it.
+   */
+  beat(c: Context, visitorId: string, userId: string | null): Promise<boolean>;
 };
 
 export type LiveInput = {
@@ -260,6 +266,11 @@ export async function liveVisitorOf(
     : null;
 }
 
+// Per server: a masked row keeps its stand-in while the server runs.
+const rowMask = randomBytes(32);
+const maskedRow = (id: string) =>
+  createHmac("sha256", rowMask).update(id).digest("hex").slice(0, 32);
+
 export async function liveReport(
   db: Database,
   { presence, privacy = fullView, now = new Date(), chat }: LiveInput,
@@ -289,7 +300,6 @@ export async function liveReport(
     events,
     incidents,
     chats,
-    hellos,
     minutes,
     signUpsByHour,
     ordersByHour,
@@ -393,7 +403,6 @@ export async function liveReport(
       .limit(1),
     // Support's figures never hold Live up: without them, nothing shows.
     chat ? chat.openChats().catch(() => null) : null,
-    chat ? chat.hellos().catch(() => null) : null,
     // Visitors at the end of each minute, counted as now is: an event in
     // the 5 minutes before, one person per visit.
     db.execute<{ i: unknown; visitors: unknown }>(sql`
@@ -424,14 +433,26 @@ export async function liveReport(
     eventCounts(db, yesterday, ["account.created"], dayAgo),
     paidOrders(db, yesterday, dayAgo),
   ]);
-  const rows = visitors.rows.map((row) => {
+  const chatRows = visitors.rows.map(
+    (row): LiveChatRow => ({
+      // One row per visit (see `people`), so the id is unique.
+      id: row.session_id ?? row.visitor_id,
+      visitorId: row.visitor_id,
+      userId: row.user_id,
+      path: row.path,
+    }),
+  );
+  const hellos = chat ? await chat.hellos(chatRows).catch(() => null) : null;
+  const rows = visitors.rows.map((row, index) => {
     const facts = presence.facts(row.visitor_id);
+    const chatRow = chatRows[index] as LiveChatRow;
     const campaign = [row.utm_source, row.utm_campaign]
       .filter(Boolean)
       .join(" · ");
     return liveVisitorSchema.parse({
-      // One row per visit (see `people`), so the id is unique.
-      id: row.session_id ?? row.visitor_id,
+      // A read-only account gets a stand-in: a row's id can be a visitor's
+      // own analytics cookie.
+      id: privacy.masks ? maskedRow(chatRow.id) : chatRow.id,
       path: row.path,
       pages: int(row.pages),
       campaign: campaign || null,
@@ -440,12 +461,7 @@ export async function liveReport(
       device: facts?.device ?? null,
       startedAt: iso(row.started_at ?? row.last_seen_at),
       lastSeenAt: iso(row.last_seen_at),
-      hello: hellos?.({
-        id: row.session_id ?? row.visitor_id,
-        visitorId: row.visitor_id,
-        userId: row.user_id,
-        path: row.path,
-      }),
+      hello: hellos?.(chatRow),
       user: row.user_id
         ? {
             id: row.user_id,

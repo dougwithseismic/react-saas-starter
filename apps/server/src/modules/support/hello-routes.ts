@@ -12,9 +12,11 @@ import {
   liveHelloSchema,
   liveHelloStateSchema,
   supportHelloAnswerSchema,
+  supportVisitorCookie,
 } from "@repo/contracts";
 import type { Database } from "@repo/db";
 import type { Context } from "hono";
+import { deleteCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
@@ -29,12 +31,7 @@ import { fixedWindow } from "../../middleware/rate-limit.js";
 import { liveVisitorOf } from "../analytics/live.js";
 import type { Auth } from "../auth/auth.js";
 import { visitorId } from "../experiments/visitor.js";
-import {
-  bubbleOn,
-  type HelloDelivery,
-  type Hellos,
-  type TeamPresence,
-} from "./hello.js";
+import { bubbleOn, type Hellos, type TeamPresence } from "./hello.js";
 import { keepVisitor, whoOf } from "./routes.js";
 import { type Support, supportSettingsOf } from "./service.js";
 
@@ -47,13 +44,11 @@ export function supportHelloRoutes(
   {
     support,
     hellos,
-    delivery,
     team,
     cookies,
   }: {
-    support: Pick<Support, "me">;
+    support: Pick<Support, "claim" | "hello" | "me">;
     hellos: Hellos;
-    delivery: HelloDelivery;
     team: TeamPresence;
     cookies: { secret: string; secure: boolean };
   },
@@ -61,13 +56,13 @@ export function supportHelloRoutes(
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
-  for (const path of ["/admin/live/hello", "/admin/support/here"])
-    app.use(path, requireAdmin(auth));
-  for (const path of ["/admin/live/hello", "/support/hello"])
-    app.use(path, async (c, next) => {
-      await next();
-      c.header("Cache-Control", "private, no-store");
-    });
+  // supportRoutes, mounted before these, guards `/admin/support/*` and
+  // keeps `/support/*` and `/admin/support/*` out of caches.
+  app.use("/admin/live/hello", requireAdmin(auth));
+  app.use("/admin/live/hello", async (c, next) => {
+    await next();
+    c.header("Cache-Control", "private, no-store");
+  });
 
   const budgets = {
     hello: fixedWindow({
@@ -105,7 +100,7 @@ export function supportHelloRoutes(
           },
           404: errorResponse("They've left the site"),
           409: errorResponse(
-            "The chat bubble isn't on their page, or a hello already waits for them",
+            "The chat bubble isn't on their page, or a hello to them isn't in their chat yet",
           ),
           429: errorResponse("Too many hellos at once"),
         },
@@ -128,7 +123,8 @@ export function supportHelloRoutes(
           throw new HTTPException(409, {
             message: "The chat bubble isn't on their page.",
           });
-        if (hellos.waiting(found.visitorId, found.userId))
+        // One at a time: waiting for their tab, or going in now.
+        if (hellos.pending(found.visitorId, found.userId))
           throw new HTTPException(409, {
             message: "You've said hi already: it's waiting for their tab.",
           });
@@ -144,7 +140,12 @@ export function supportHelloRoutes(
         });
         c.set("auditDetails", { path: found.path, surface });
         return c.json(
-          { can: true, said: "waiting" as const, conversationId: null },
+          {
+            can: true,
+            said: "waiting" as const,
+            conversationId: null,
+            openChat: null,
+          },
           202,
         );
       },
@@ -177,7 +178,7 @@ export function supportHelloRoutes(
         responses: {
           200: {
             description:
-              "The bubble takes the hello the team said to this browser from Admin → Live (`hello`), known by its analytics cookie or its account: into their latest conversation unless it's resolved, else a new one. A visitor's first gets their support cookie. Then the bubble's state, as `GET /api/support/me` gives it.",
+              "The bubble takes the hello the team said to this browser from Admin → Live (`hello`), known by its analytics cookie or its account: into their open conversation, else a new one, never answering a question waiting on the team there and never emailed. A visitor's first gets their support cookie; someone signed in on a browser that chatted as a visitor has those chats handed to their account first, as `GET /api/support/me` does. Then the bubble's state, as that gives it.",
             content: json(supportHelloAnswerSchema),
           },
           429: errorResponse("Too many at once"),
@@ -185,6 +186,12 @@ export function supportHelloRoutes(
       }),
       async (c) => {
         const who = await whoOf(c, auth, cookies);
+        // Signed in on a browser that chatted as a visitor: theirs first,
+        // so the hello finds the open one there.
+        if (await support.claim(who)) {
+          deleteCookie(c, supportVisitorCookie, { path: "/" });
+          who.visitorId = null;
+        }
         const ip = c.req.header(CLIENT_IP_HEADER) ?? "unknown";
         spend(c, "take", who.userId ?? who.visitorId ?? ip);
         const browser = c.get("untracked")
@@ -193,9 +200,9 @@ export function supportHelloRoutes(
         const hello = hellos.take(browser, who.userId);
         if (!hello)
           return c.json({ hello: false, me: await support.me(who) }, 200);
-        let delivered: Awaited<ReturnType<HelloDelivery["deliver"]>>;
+        let delivered: Awaited<ReturnType<Support["hello"]>>;
         try {
-          delivered = await delivery.deliver(who, hello);
+          delivered = await support.hello(who, hello);
         } catch (error) {
           // Back to waiting: the next beat tries again.
           hellos.opened(hello, null);

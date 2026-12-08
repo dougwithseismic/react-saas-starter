@@ -8,6 +8,8 @@
   emailed.
 - You can only say hi where the chat bubble shows on the page they're reading. The row then
   says it's waiting, and **Open chat** once it has reached them.
+- Someone already chatting with you shows **Open chat** on their row instead, so you answer
+  their question in **Support**. A hello never marks a waiting question as answered.
 - While anyone on your team has the admin open, the bubble says **We're here** instead of
   your office hours.
 - **Right now** on **Overview** shows how many chats are waiting and opens **Support**.
