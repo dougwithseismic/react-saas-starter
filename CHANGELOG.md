@@ -26,6 +26,22 @@
 - Only admins can open Live. The read-only demo sees initials instead of names.
 - Try it: open **Admin → Overview**, then **On the site** to see who's there.
 
+### Your own agent answers support, and good answers become help pages (PRD 142) · New
+- Connect your own agent, such as Claude Code, and it can read your support conversations, look
+  the answer up in your docs and **Answers**, and reply under a name you give it, like "Ada, the
+  assistant". Nothing on the server calls an AI model, so there's no charge per answer.
+- Choose how much it does in **Support → Settings → Agent**: **Off**, **Approval** or **On**.
+  With Approval its reply waits above the reply box with **Send**, **Edit** and **Discard**, and
+  the customer sees nothing until you send it. With On it replies straight away.
+- Customers can always ask for a person, by writing "talk to a person" or with the button in the
+  chat. The conversation goes back to Open with nobody assigned, and the agent stops replying
+  there.
+- In a resolved conversation, **More → Make it an answer** drafts a page in **Answers** from the
+  question and your team's reply, with the customer's name, email and phone number taken out.
+  Edit it, then publish it when it's ready.
+- Try it: **Admin → Support → Settings**, pick **Approval**, and paste the prompt shown there
+  into Claude Code.
+
 ### The product is now called WithSeismic Starter (PRD 144) · Improved
 - The product has a new name, **WithSeismic Starter**. It was Operator Stack for three days, and
   that name turned out to belong to several other products, so search engines and AI assistants
@@ -55,22 +71,6 @@
 - Block a contact who spams you, and switch the bubble off on the site or in the app from
   **Support → Settings**.
 - Try it: the bubble on any page, then **Admin → Support**.
-
-### Your own agent answers support, and good answers become help pages (PRD 142) · New
-- Connect your own agent, such as Claude Code, and it can read your support conversations, look
-  the answer up in your docs and **Answers**, and reply under a name you give it, like "Ada, the
-  assistant". Nothing on the server calls an AI model, so there's no charge per answer.
-- Choose how much it does in **Support → Settings → Agent**: **Off**, **Approval** or **On**.
-  With Approval its reply waits above the reply box with **Send**, **Edit** and **Discard**, and
-  the customer sees nothing until you send it. With On it replies straight away.
-- Customers can always ask for a person, by writing "talk to a person" or with the button in the
-  chat. The conversation goes back to Open with nobody assigned, and the agent stops replying
-  there.
-- In a resolved conversation, **More → Make it an answer** drafts a page in **Answers** from the
-  question and your team's reply, with the customer's name, email and phone number taken out.
-  Edit it, then publish it when it's ready.
-- Try it: **Admin → Support → Settings**, pick **Approval**, and paste the prompt shown there
-  into Claude Code.
 
 ### Every feature underneath, your design on top · Improved
 - The home page and **Features** have a new section on making the site your own: every feature

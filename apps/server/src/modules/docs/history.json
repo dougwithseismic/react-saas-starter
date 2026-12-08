@@ -132,7 +132,7 @@
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "ef8d92af6a7aeeb1206778126400f57027fe7097",
-      "date": "2026-12-08T16:25:09.738Z",
+      "date": "2026-12-08T16:25:35.000Z",
       "commit": null
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
@@ -279,9 +279,9 @@
   "changes": [
     {
       "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-08T16:25:09.738Z",
+      "date": "2026-12-08T16:25:35.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Live review fixes",
       "added": false
     },
     {
