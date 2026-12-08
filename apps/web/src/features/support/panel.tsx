@@ -682,14 +682,16 @@ function Composer({
     mutationFn: async ({
       body,
       email: replyTo,
+      ids,
     }: {
       body: string;
       email: string | null;
+      ids: string[];
     }) => {
       const website = trap.current?.value;
       const next = await sendSupportMessage({
         body,
-        ...attachmentsOf(files.ids),
+        ...attachmentsOf(ids),
         surface,
         path: window.location.pathname.slice(0, 500),
         ...(website ? { website } : {}),
@@ -699,9 +701,9 @@ function Composer({
       if (!replyTo) return next;
       return saveSupportContact({ email: replyTo }).catch(() => next);
     },
-    onSuccess: (next, { body }) => {
+    onSuccess: (next, { body, ids }) => {
       message.sent(body);
-      files.clear();
+      files.sent(ids);
       setEmail("");
       client.setQueryData(supportMeKey(userId), next);
       if (!userId) setThreadHint(true);
@@ -723,7 +725,7 @@ function Composer({
       return;
     }
     setEmailProblem(null);
-    send.mutate({ body, email: replyTo || null });
+    send.mutate({ body, email: replyTo || null, ids: files.ids });
   };
   return (
     <form className="support-compose" onSubmit={submit}>

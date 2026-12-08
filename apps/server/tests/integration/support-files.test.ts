@@ -20,10 +20,11 @@ import { testIp } from "./client-ip.js";
  * Files and push in support chat (PRD 140, part B2), against a database,
  * with files kept in a temporary folder. A visitor attaches a photo and a
  * PDF before their first message; only they and the team can open them.
- * The team's note keeps its file from the customer. The demo, open by
- * design, opens files as the team does but can't upload. Unsent files are
- * swept after a day. A signed-in customer with notifications on
- * gets one push for an unread reply.
+ * The team's note keeps its file from the customer. A blocked contact's
+ * files aren't taken. Files picked before signing in still go. The demo,
+ * open by design, opens files as the team does but can't upload. Unsent
+ * files are swept after a day, their bytes before their rows. A signed-in
+ * customer with notifications on gets one push for an unread reply.
  */
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's loose read of JSON
@@ -171,6 +172,10 @@ test("support chat: files both ways, kept private, and a push for replies", {
     assert.ok(cookie);
     return { cookie, id: result.user.id as string };
   }
+  const visitorIdOf = (cookie: string) => {
+    const value = decodeURIComponent(cookie.slice("support_vid=".length));
+    return value.slice(0, value.lastIndexOf("."));
+  };
   function visitorCookie(response: Response) {
     const found = response.headers
       .getSetCookie()
@@ -297,6 +302,9 @@ test("support chat: files both ways, kept private, and a push for replies", {
     assert.equal(served.headers.get("content-type"), "image/webp");
     assert.equal(served.headers.get("cache-control"), "private, no-store");
     assert.equal(served.headers.get("x-content-type-options"), "nosniff");
+    // Opened on its own, an image can't run or load anything.
+    const sandboxed = "default-src 'none'; sandbox";
+    assert.equal(served.headers.get("content-security-policy"), sandboxed);
     const bytes = Buffer.from(await served.arrayBuffer());
     const meta = await sharp(bytes).metadata();
     assert.equal(meta.width, 1200);
@@ -314,6 +322,8 @@ test("support chat: files both ways, kept private, and a push for replies", {
       /^inline; filename\*=UTF-8''Invoice%20March\.pdf$/,
     );
     assert.deepEqual(new Uint8Array(await servedPdf.arrayBuffer()), pdf);
+    // Not a PDF: browsers show a blank page for one under that policy.
+    assert.equal(servedPdf.headers.get("content-security-policy"), null);
 
     const stranger = await arrive("Hello from someone else");
     for (const cookie of [undefined, stranger.cookie, ana.cookie, admin.cookie])
@@ -323,6 +333,7 @@ test("support chat: files both ways, kept private, and a push for replies", {
       admin.cookie,
     );
     assert.equal(forTeam.status, 200);
+    assert.equal(forTeam.headers.get("content-security-policy"), sandboxed);
     assert.equal(
       (await open(`/api/admin/support/attachments/${image.id}`, ana.cookie))
         .status,
@@ -338,6 +349,112 @@ test("support chat: files both ways, kept private, and a push for replies", {
         })
       ).status,
       400,
+    );
+
+    /* A blocked contact's files aren't taken ------------------------------ */
+
+    const before = await uploadOk(
+      "/api/support/attachments",
+      "before.pdf",
+      pdf,
+      stranger.cookie,
+    );
+    await ok(
+      await call(
+        "PUT",
+        `/api/admin/support/contacts/${visitorIdOf(stranger.cookie)}/block`,
+        admin.cookie,
+      ),
+      204,
+    );
+    const refused = await upload(
+      "/api/support/attachments",
+      "after.pdf",
+      pdf,
+      stranger.cookie,
+    );
+    assert.equal(refused.status, 403);
+    assert.equal(
+      (await refused.json()).error.message,
+      "Files can't be sent from this chat.",
+    );
+    assert.equal(
+      (
+        await call("POST", "/api/support/messages", stranger.cookie, {
+          body: "Here it is",
+          surface: "site",
+          attachments: [before.id],
+        })
+      ).status,
+      403,
+    );
+    // Words still go, kept for their own view as before.
+    await ok(
+      await call("POST", "/api/support/messages", stranger.cookie, {
+        body: "Hello?",
+        surface: "site",
+      }),
+    );
+    const [unclaimed] = await db
+      .select({ messageId: schema.supportAttachments.messageId })
+      .from(schema.supportAttachments)
+      .where(eq(schema.supportAttachments.id, before.id));
+    assert.equal(unclaimed?.messageId, null, "left for the sweep");
+
+    /* Files picked before signing in still go ----------------------------- */
+
+    // Signed in, the visitor's cookie still there.
+    const cy = await signup("cy");
+    const cyVisit = await arrive("Before I sign in");
+    const picked = await uploadOk(
+      "/api/support/attachments",
+      "picked.pdf",
+      pdf,
+      cyVisit.cookie,
+    );
+    const cySent = await ok(
+      await call(
+        "POST",
+        "/api/support/messages",
+        `${cy.cookie}; ${cyVisit.cookie}`,
+        { body: "", surface: "app", attachments: [picked.id] },
+      ),
+    );
+    assert.deepEqual(
+      cySent.thread.messages.at(-1).attachments.map((file: Json) => file.id),
+      [picked.id],
+    );
+    // And once the bubble has made the visitor's chat theirs, which takes
+    // the cookie away.
+    const di = await signup("di");
+    const diVisit = await arrive("Me again");
+    const waiting = await uploadOk(
+      "/api/support/attachments",
+      "waiting.pdf",
+      pdf,
+      diVisit.cookie,
+    );
+    const claimed = await call(
+      "GET",
+      "/api/support/me",
+      `${di.cookie}; ${diVisit.cookie}`,
+    );
+    await ok(claimed);
+    assert.match(
+      claimed.headers.get("set-cookie") ?? "",
+      /support_vid=;/,
+      "the visitor's cookie goes",
+    );
+    const diSent = await ok(
+      await call("POST", "/api/support/messages", di.cookie, {
+        body: "",
+        surface: "app",
+        attachments: [waiting.id],
+      }),
+    );
+    assert.deepEqual(
+      diSent.thread.messages.at(-1).attachments.map((file: Json) => file.id),
+      [waiting.id],
     );
 
     /* The team's files: a note's stays with the team ---------------------- */
@@ -462,10 +579,17 @@ test("support chat: files both ways, kept private, and a push for replies", {
 
     const unsent = await uploadOk("/api/support/attachments", "late.pdf", pdf);
     const fresh = await uploadOk("/api/support/attachments", "new.pdf", pdf);
+    const lately = await uploadOk("/api/support/attachments", "grace.pdf", pdf);
     await db
       .update(schema.supportAttachments)
-      .set({ createdAt: new Date(Date.now() - 25 * 3_600_000) })
+      .set({ createdAt: new Date(Date.now() - 26 * 3_600_000) })
       .where(eq(schema.supportAttachments.id, unsent.id));
+    // Past sending, but the sweep leaves it an hour longer, so it never
+    // removes the bytes of a file a message is taking that moment.
+    await db
+      .update(schema.supportAttachments)
+      .set({ createdAt: new Date(Date.now() - 24.5 * 3_600_000) })
+      .where(eq(schema.supportAttachments.id, lately.id));
     // Too old to send now.
     assert.equal(
       (
@@ -481,18 +605,73 @@ test("support chat: files both ways, kept private, and a push for replies", {
       .select({ key: schema.supportAttachments.key })
       .from(schema.supportAttachments)
       .where(eq(schema.supportAttachments.id, unsent.id));
+    const lateKey = late?.key as string;
+    // Storage refuses: the rows stay, so the bytes are tried again later.
+    const disk = diskStorage(dir);
+    const refusing = createSupportFiles(db, {
+      storage: {
+        ...disk,
+        remove: async () => {
+          throw new Error("Storage is down");
+        },
+      },
+    });
+    assert.equal(await refusing.sweep(), 0);
+    assert.equal(await disk.head(lateKey), true);
+    assert.equal(
+      (
+        await db
+          .select({ id: schema.supportAttachments.id })
+          .from(schema.supportAttachments)
+          .where(eq(schema.supportAttachments.id, unsent.id))
+      ).length,
+      1,
+    );
     assert.ok((await files.sweep()) >= 1);
     const left = await db
       .select({ id: schema.supportAttachments.id })
       .from(schema.supportAttachments)
       .where(
-        inArray(schema.supportAttachments.id, [unsent.id, fresh.id, image.id]),
+        inArray(schema.supportAttachments.id, [
+          unsent.id,
+          fresh.id,
+          lately.id,
+          image.id,
+        ]),
       );
     assert.deepEqual(
       left.map((row) => row.id).sort(),
-      [fresh.id, image.id].sort(),
+      [fresh.id, lately.id, image.id].sort(),
     );
-    assert.equal(await diskStorage(dir).head(late?.key as string), false);
+    assert.equal(await disk.head(lateKey), false);
+
+    // A file whose bytes couldn't be stored leaves no row behind.
+    const failing = createSupportFiles(db, {
+      storage: {
+        ...disk,
+        put: async () => {
+          throw new Error("Storage is down");
+        },
+      },
+    });
+    const owner = `visitor:never-${suffix}`;
+    await assert.rejects(
+      failing.store(
+        owner,
+        "lost.pdf",
+        new Request("http://localhost/upload", { method: "POST", body: pdf }),
+      ),
+      /Storage is down/,
+    );
+    assert.equal(
+      (
+        await db
+          .select({ id: schema.supportAttachments.id })
+          .from(schema.supportAttachments)
+          .where(eq(schema.supportAttachments.owner, owner))
+      ).length,
+      0,
+    );
 
     /* A push for an unread reply ------------------------------------------ */
 

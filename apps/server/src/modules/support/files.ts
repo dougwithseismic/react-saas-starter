@@ -10,7 +10,9 @@
  * kept as WebP, turned upright and without its metadata (location,
  * camera), with a smaller copy for the conversation; a PDF as it came.
  * Files never sent, and files whose message went (the conversation or the
- * account deleted: `message_id` is cleared), are swept after a day.
+ * account deleted: `message_id` is cleared), are swept after a day. A
+ * file's row is written before its bytes and deleted after them, so bytes
+ * are never left without a row that the sweep will find.
  */
 import { randomBytes } from "node:crypto";
 import {
@@ -27,6 +29,7 @@ import {
   type Database,
   eq,
   inArray,
+  isNotNull,
   isNull,
   lt,
   or,
@@ -57,7 +60,22 @@ export const fileOwner = {
   customer: (who: Who) =>
     who.userId ? `user:${who.userId}` : `visitor:${who.visitorId ?? ""}`,
   team: (userId: string) => `team:${userId}`,
+  /**
+   * Whose uploads a customer's message may send: theirs; a new visitor's,
+   * picked before they had a cookie; and, signed in, the visitor's their
+   * cookie still names (picked before they signed in).
+   */
+  senders: (who: Who) => [
+    ...new Set([
+      fileOwner.customer(who),
+      fileOwner.customer({ userId: null, visitorId: null }),
+      fileOwner.customer({ userId: null, visitorId: who.visitorId }),
+    ]),
+  ],
 };
+
+/** What a blocked contact hears when they attach a file. */
+export const supportFilesRefused = "Files can't be sent from this chat.";
 
 /** Who reads a message's files: its customer, or the team. */
 export type FileView = "customer" | "team";
@@ -71,6 +89,9 @@ export const isSupportUpload = (method: string, path: string) =>
 const readingBudget = 100 * 1024 * 1024;
 // The conversation's copy of an image.
 const thumbWidth = 640;
+// The sweep waits this long past the hour a file can no longer be sent, so
+// it never removes the bytes of one a message is taking that moment.
+const sweepGraceMs = 3_600_000;
 
 const hex = (bytes: number) => randomBytes(bytes).toString("hex");
 
@@ -108,6 +129,10 @@ export function createSupportFiles(
         request,
         reserve,
         "Files can be up to 10 MB; this one is larger.",
+        {
+          stallMs: supportFileLimits.stallSeconds * 1000,
+          totalMs: supportFileLimits.readSeconds * 1000,
+        },
       );
     } finally {
       reading -= reserve;
@@ -196,25 +221,32 @@ export function createSupportFiles(
     const size = main.data.length;
     const ext = prepared.kind === "pdf" ? "pdf" : "webp";
     const name = cleanFileName(filename, ext).slice(-supportFileLimits.name);
+    // The row first: if the server stops part way, the sweep finds it and
+    // removes whatever bytes were written. Its id isn't known to anyone
+    // until this answers, so nothing sends it before its bytes are there.
+    await db.insert(files).values({
+      id,
+      owner,
+      kind: prepared.kind,
+      name,
+      mime: prepared.kind === "pdf" ? mime : "image/webp",
+      size,
+      width: prepared.width,
+      height: prepared.height,
+      key: main.key,
+      thumbKey: thumb?.key ?? null,
+      createdAt: now(),
+    });
     try {
       await Promise.all(
         stored.map((each) => storage.put(each.key, each.data, each.type)),
       );
-      await db.insert(files).values({
-        id,
-        owner,
-        kind: prepared.kind,
-        name,
-        mime: prepared.kind === "pdf" ? mime : "image/webp",
-        size,
-        width: prepared.width,
-        height: prepared.height,
-        key: main.key,
-        thumbKey: thumb?.key ?? null,
-        createdAt: now(),
-      });
     } catch (error) {
-      await storage.remove(keys).catch(() => {});
+      // Bytes, then the row; left for the sweep if either fails.
+      await storage
+        .remove(keys)
+        .then(() => db.delete(files).where(eq(files.id, id)))
+        .catch(() => {});
       throw error;
     }
     return {
@@ -229,6 +261,34 @@ export function createSupportFiles(
 
   const unsentSince = () =>
     new Date(now().getTime() - supportFileLimits.unsentHours * 3_600_000);
+
+  /**
+   * Whether the asker is blocked: their account's contact, or the visitor's
+   * their cookie names (a block on either holds once they're one).
+   */
+  async function blocked(who: Who) {
+    const asker = or(
+      who.userId ? eq(contacts.userId, who.userId) : undefined,
+      who.visitorId
+        ? and(eq(contacts.id, who.visitorId), isNull(contacts.mergedIntoId))
+        : undefined,
+    );
+    if (!asker) return false;
+    const [found] = await db
+      .select({ id: contacts.id })
+      .from(contacts)
+      .where(and(asker, isNotNull(contacts.blockedAt)))
+      .limit(1);
+    return !!found;
+  }
+
+  /** Hands unsent uploads to another owner: a visitor who signed in. */
+  async function reown(tx: Transaction, from: string, to: string) {
+    await tx
+      .update(files)
+      .set({ owner: to })
+      .where(and(eq(files.owner, from), isNull(files.messageId)));
+  }
 
   /**
    * Gives a message the files its sender uploaded and hasn't sent yet.
@@ -306,6 +366,13 @@ export function createSupportFiles(
         "X-Content-Type-Options": "nosniff",
         // Same origin only: another site can't show a customer's file.
         "Cross-Origin-Resource-Policy": "same-origin",
+        // An image opened on its own can't run or load anything. Not a PDF:
+        // browsers show a blank page for one under any such policy, and
+        // their viewers keep a PDF's scripts away from the page (as the
+        // media library's PDFs).
+        ...(row.kind === "image"
+          ? { "Content-Security-Policy": "default-src 'none'; sandbox" }
+          : {}),
       },
       read: () => storage.get(key),
     };
@@ -359,49 +426,43 @@ export function createSupportFiles(
 
   /**
    * Deletes files never sent, and files whose message went, once they're
-   * a day old, in batches. Never throws: it runs on a timer.
+   * a day old, in batches: the bytes first, then the rows, so bytes that
+   * couldn't be removed are tried again next time. Never throws: it runs
+   * on a timer.
    */
   async function sweep() {
     if (!status.ready) return 0;
     let removed = 0;
     try {
+      const before = new Date(unsentSince().getTime() - sweepGraceMs);
       for (let batch = 0; batch < 100; batch++) {
-        const gone = await db
-          .delete(files)
-          .where(
-            and(
-              isNull(files.messageId),
-              inArray(
-                files.id,
-                db
-                  .select({ id: files.id })
-                  .from(files)
-                  .where(
-                    and(
-                      isNull(files.messageId),
-                      lt(files.createdAt, unsentSince()),
-                    ),
-                  )
-                  .limit(500),
-              ),
+        const due = await db
+          .select({ id: files.id, key: files.key, thumbKey: files.thumbKey })
+          .from(files)
+          .where(and(isNull(files.messageId), lt(files.createdAt, before)))
+          .limit(500);
+        if (!due.length) break;
+        try {
+          await storage.remove(
+            due.flatMap((row) =>
+              row.thumbKey ? [row.key, row.thumbKey] : [row.key],
             ),
-          )
-          .returning({ key: files.key, thumbKey: files.thumbKey });
-        if (gone.length)
-          await storage
-            .remove(
-              gone.flatMap((row) =>
-                row.thumbKey ? [row.key, row.thumbKey] : [row.key],
-              ),
-            )
-            .catch((error) =>
-              logger?.warn(
-                { err: error },
-                "Removing support files from storage failed",
-              ),
-            );
-        removed += gone.length;
-        if (gone.length < 500) break;
+          );
+        } catch (error) {
+          logger?.warn(
+            { err: error },
+            "Removing support files from storage failed",
+          );
+          break;
+        }
+        await db.delete(files).where(
+          inArray(
+            files.id,
+            due.map((row) => row.id),
+          ),
+        );
+        removed += due.length;
+        if (due.length < 500) break;
       }
     } catch (error) {
       logger?.warn({ err: error }, "Sweeping support files failed");
@@ -409,7 +470,17 @@ export function createSupportFiles(
     return removed;
   }
 
-  return { store, claim, ofMessages, shaped, forCustomer, forTeam, sweep };
+  return {
+    store,
+    blocked,
+    reown,
+    claim,
+    ofMessages,
+    shaped,
+    forCustomer,
+    forTeam,
+    sweep,
+  };
 }
 
 export type SupportFiles = ReturnType<typeof createSupportFiles>;

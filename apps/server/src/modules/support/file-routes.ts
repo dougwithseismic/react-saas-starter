@@ -4,11 +4,11 @@
  * the team under /api/admin/support. See files.ts for who may open what.
  */
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
-import { supportFileLimits, supportUploadSchema } from "@repo/contracts";
+import { supportUploadSchema } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import { addressBlock, CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
 import {
   errorResponse,
@@ -17,10 +17,10 @@ import {
   signedIn,
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
-import { fixedWindow } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
-import { fileOwner, type SupportFiles } from "./files.js";
+import { fileOwner, type SupportFiles, supportFilesRefused } from "./files.js";
 import { whoOf } from "./routes.js";
+import { createUploadLimits } from "./upload-limits.js";
 
 const tags = ["Support"];
 const adminTags = ["Admin: Support"];
@@ -34,6 +34,7 @@ const fileQuery = z.object({ size: z.enum(["thumb"]).optional() });
 const uploadQuery = z.object({ name: z.string().max(300).default("file") });
 const uploadErrors = {
   400: errorResponse("The file is empty"),
+  408: errorResponse("The upload stopped part way, or took too long"),
   413: errorResponse("Larger than 10 MB"),
   415: errorResponse("Not an image (JPEG, PNG, WebP, GIF or AVIF) or a PDF"),
   422: errorResponse("An image that couldn't be read"),
@@ -67,19 +68,7 @@ export function supportFileRoutes(
   app.use("/admin/support/attachments", requireAdmin(auth));
   app.use("/admin/support/attachments/*", requireAdmin(auth));
 
-  // Per server, in memory, by account, visitor or address.
-  const uploads = fixedWindow({
-    limit: supportFileLimits.perTenMinutes,
-    windowMs: 10 * 60_000,
-  });
-  function spend(c: Context<AppEnv>, key: string) {
-    const taken = uploads.take(key);
-    if (taken.ok) return;
-    c.header("Retry-After", String(taken.retryAfter));
-    throw new HTTPException(429, {
-      message: "That's a lot of files at once. Wait a little and try again.",
-    });
-  }
+  const limits = createUploadLimits();
 
   return app
     .openapi(
@@ -98,24 +87,40 @@ export function supportFileRoutes(
             content: json(supportUploadSchema),
           },
           ...uploadErrors,
-          429: errorResponse("Too many files at once"),
+          403: errorResponse("Files aren't taken from this chat"),
+          429: errorResponse(
+            "Too many files at once, or today, from this customer or address",
+          ),
         },
       }),
       async (c) => {
         const who = await whoOf(c, auth, cookies);
-        spend(
-          c,
-          who.userId ??
-            who.visitorId ??
-            c.req.header(CLIENT_IP_HEADER) ??
-            "unknown",
+        const address = addressBlock(
+          c.req.header(CLIENT_IP_HEADER) ?? "unknown",
         );
-        const file = await files.store(
-          fileOwner.customer(who),
-          c.req.valid("query").name,
-          c.req.raw,
+        const started = limits.start(
+          who.userId ?? who.visitorId ?? address,
+          address,
+          Number(c.req.header("content-length")) || 0,
         );
-        return c.json(file, 201);
+        if (!started.ok) {
+          c.header("Retry-After", String(started.retryAfter));
+          throw new HTTPException(429, { message: started.message });
+        }
+        let kept = 0;
+        try {
+          if (await files.blocked(who))
+            throw new HTTPException(403, { message: supportFilesRefused });
+          const file = await files.store(
+            fileOwner.customer(who),
+            c.req.valid("query").name,
+            c.req.raw,
+          );
+          kept = file.size;
+          return c.json(file, 201);
+        } finally {
+          started.finish(kept);
+        }
       },
     )
     .openapi(

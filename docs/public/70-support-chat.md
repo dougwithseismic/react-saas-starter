@@ -57,7 +57,7 @@ Open a conversation to read it and reply, with files if you need them. **Reply a
 
 A new site comes with one sample conversation, marked **Sample data**, so you can try the inbox before a customer writes. Resolve it when you're done; it doesn't come back.
 
-**Block** takes someone's conversations out of your inbox without telling them. **Unblock** brings them back.
+**Block** takes someone's conversations out of your inbox without telling them, and stops them sending files. **Unblock** brings them back.
 
 ## Settings
 
@@ -75,5 +75,5 @@ The demo account can look around but can't change these settings.
 
 - One person can send 20 messages a minute, and one address can start 5 new conversations an hour.
 - A message is up to 4,000 characters, and a greeting up to 280.
-- A file is up to 10 MB, a message carries up to four, and one person can upload 20 files in ten minutes.
+- A file is up to 10 MB, a message carries up to four, and one person can upload 20 files in ten minutes, two at a time (the rest wait their turn). One address can upload 40 files in ten minutes and 200 MB a day.
 - **Which pages** takes up to 50 paths.

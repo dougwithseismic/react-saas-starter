@@ -6,13 +6,14 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AttachButton,
   MessageFiles,
   PendingFileList,
 } from "../src/features/support/attachments";
-import { usePendingFiles } from "../src/features/support/files";
+import { inTurn, usePendingFiles } from "../src/features/support/files";
 import { useReplyNews } from "../src/features/support/news";
 import { ReplySoundToggle } from "../src/features/support/reply-alerts";
 import { useUiStore } from "../src/stores/ui-store";
@@ -102,12 +103,19 @@ describe("a message's files", () => {
 
 function Composer({ team = false }: { team?: boolean }) {
   const pending = usePendingFiles(team);
+  const [sending, setSending] = useState<string[]>([]);
   return (
     <>
       <AttachButton pending={pending} />
       <PendingFileList pending={pending} />
       <output data-testid="ids">{pending.ids.join(",")}</output>
       <output data-testid="holding">{String(pending.holding)}</output>
+      <button type="button" onClick={() => setSending(pending.ids)}>
+        Send
+      </button>
+      <button type="button" onClick={() => pending.sent(sending)}>
+        Sent
+      </button>
     </>
   );
 }
@@ -179,6 +187,58 @@ describe("files for the next message", () => {
     expect(
       screen.getByRole("button", { name: "Up to 4 files a message" }),
     ).toHaveProperty("disabled", true);
+  });
+
+  it("takes off only the files a message sent, not ones picked while it went", async () => {
+    const { container } = render(<Composer />);
+    pick(container, [file("first.png", "image/png")]);
+    await waitFor(() =>
+      expect(screen.getByTestId("ids").textContent).toMatch(/^[0-9a-f]{32}$/),
+    );
+    const first = screen.getByTestId("ids").textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    pick(container, [file("second.png", "image/png")]);
+    await waitFor(() =>
+      expect(screen.getByTestId("ids").textContent?.split(",")).toHaveLength(2),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sent" }));
+    const left = screen.getByTestId("ids").textContent;
+    expect(left).toMatch(/^[0-9a-f]{32}$/);
+    expect(left).not.toBe(first);
+    expect(screen.getByText("second.png")).toBeTruthy();
+    expect(screen.queryByText("first.png")).toBeNull();
+  });
+
+  it("uploads two files at a time, the rest in turn", async () => {
+    const turn = inTurn(2);
+    const started: number[] = [];
+    const finish: (() => void)[] = [];
+    const jobs = [0, 1, 2, 3].map((n) =>
+      turn(
+        () =>
+          new Promise<number>((done) => {
+            started.push(n);
+            finish[n] = () => done(n);
+          }),
+      ),
+    );
+    await act(async () => {});
+    expect(started).toEqual([0, 1]);
+    finish[1]?.();
+    await act(async () => {});
+    expect(started).toEqual([0, 1, 2]);
+    // A new one waits behind those already waiting.
+    const late = turn(async () => {
+      started.push(4);
+      return 4;
+    });
+    finish[0]?.();
+    await act(async () => {});
+    expect(started).toEqual([0, 1, 2, 3]);
+    finish[2]?.();
+    finish[3]?.();
+    expect(await Promise.all([...jobs, late])).toEqual([0, 1, 2, 3, 4]);
+    expect(started).toEqual([0, 1, 2, 3, 4]);
   });
 
   it("refuses a file over 10 MB", () => {

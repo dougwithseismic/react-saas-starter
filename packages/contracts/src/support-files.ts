@@ -19,6 +19,21 @@ export const supportFileLimits = {
   perMessage: 4,
   /** Files one customer (or address) may upload in ten minutes. */
   perTenMinutes: 20,
+  /** Files one customer uploads at once; the rest wait their turn. */
+  atOnce: 2,
+  /**
+   * One address, whatever cookies it sends: a few people behind one
+   * connection, but not a free file host.
+   */
+  fromAddress: {
+    atOnce: 4,
+    perTenMinutes: 40,
+    bytesPerDay: megabytes(200),
+  },
+  /** An upload that sends nothing for this long is dropped (seconds). */
+  stallSeconds: 20,
+  /** An upload still sending after this long is dropped (seconds). */
+  readSeconds: 120,
   /** A file not sent with a message within this long is deleted (hours). */
   unsentHours: 24,
   /** A file's name's characters. */

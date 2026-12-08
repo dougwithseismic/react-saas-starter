@@ -4,7 +4,8 @@
 
 ### Support chat takes pictures and PDFs, and tells customers when you reply (PRD 140) · Improved
 - Send images and PDFs both ways, up to 10 MB each: with the paperclip, or paste a screenshot.
-  Files stay private to the conversation, and a note's files stay with your team.
+  Files stay private to the conversation, and a note's files stay with your team. A blocked
+  customer can't send files, and one address can upload up to 200 MB a day.
 - Signed-in customers hear a short sound when you reply, and can mute it.
 - They can turn on notifications from the bubble or their Support page, so a reply they
   haven't seen reaches their phone or computer and opens the conversation.

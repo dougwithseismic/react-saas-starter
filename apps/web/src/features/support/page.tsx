@@ -916,10 +916,11 @@ function PageComposer({
     if (!files.sendable(body) || sending) return;
     setSending(true);
     setProblem(null);
+    const ids = files.ids;
     try {
-      await onSend(body, files.ids);
+      await onSend(body, ids);
       message.sent(body);
-      files.clear();
+      files.sent(ids);
     } catch (failure) {
       setProblem(problemOf(failure));
     } finally {

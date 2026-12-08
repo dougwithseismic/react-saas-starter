@@ -17,7 +17,7 @@
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "0473854a2dd0944c6a5eacca74c7491441ed90f7",
-      "date": "2026-12-08T19:53:04.000Z",
+      "date": "2026-12-08T19:54:49.000Z",
       "commit": null
     },
     "docs/public/04-take-new-features.md": {
@@ -276,22 +276,22 @@
       "commit": "f1e94882bc"
     },
     "docs/public/70-support-chat.md": {
-      "hash": "62de1f9132148e5d040ce2c1f3ac99b75415f806",
-      "date": "2026-12-08T19:53:04.000Z",
+      "hash": "4eaae97248781e2e600d318eb031ca0ef046eed0",
+      "date": "2026-12-08T20:20:03.078Z",
       "commit": null
     }
   },
   "changes": [
     {
-      "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-08T19:53:04.000Z",
+      "file": "docs/public/70-support-chat.md",
+      "date": "2026-12-08T20:20:03.078Z",
       "commit": null,
-      "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
+      "line": "Updated",
       "added": false
     },
     {
-      "file": "docs/public/70-support-chat.md",
-      "date": "2026-12-08T19:53:04.000Z",
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-08T19:54:49.000Z",
       "commit": null,
       "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
       "added": false

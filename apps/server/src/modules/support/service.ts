@@ -76,7 +76,12 @@ import type { TransactionalEmail } from "../auth/email.js";
 import type { PushMessage } from "../community/push.js";
 import type { Realtime } from "../realtime/hub.js";
 import { clip } from "../seo/og.js";
-import { type FileView, fileOwner, type SupportFiles } from "./files.js";
+import {
+  type FileView,
+  fileOwner,
+  type SupportFiles,
+  supportFilesRefused,
+} from "./files.js";
 
 const {
   supportContacts: contacts,
@@ -331,6 +336,12 @@ export function createSupport(
 
   async function moveVisitor(userId: string, visitor: ContactRow) {
     await db.transaction(async (tx) => {
+      // Files they picked as the visitor and haven't sent go with them.
+      await files?.reown(
+        tx,
+        fileOwner.customer({ userId: null, visitorId: visitor.id }),
+        fileOwner.customer({ userId, visitorId: null }),
+      );
       const [account] = await tx
         .select()
         .from(contacts)
@@ -654,6 +665,9 @@ export function createSupport(
   ): Promise<{ me: SupportMe; contactId: string }> {
     const contact = await contactOf(who, true);
     if (!contact) throw new HTTPException(500, { message: "Try again" });
+    // Their files aren't kept; uploads are refused the same way.
+    if (contact.blockedAt && input.attachments?.length)
+      throw new HTTPException(403, { message: supportFilesRefused });
     const now = new Date();
     const latest = input.conversationId
       ? await ownConversation(contact.id, input.conversationId)
@@ -705,14 +719,10 @@ export function createSupport(
         body: input.body,
         createdAt: now,
       });
-      // A new visitor's files were uploaded before they had a contact.
       await claimFiles(
         tx,
         input.attachments,
-        [
-          fileOwner.customer(who),
-          fileOwner.customer({ userId: null, visitorId: null }),
-        ],
+        fileOwner.senders(who),
         messageId,
       );
       await tx

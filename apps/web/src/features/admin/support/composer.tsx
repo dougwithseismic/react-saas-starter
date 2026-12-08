@@ -80,7 +80,8 @@ export function Composer({
     if (!ready || sending || off) return;
     setSending(resolve ? "resolve" : "send");
     setProblem(null);
-    const attachments = attachmentsOf(files.ids);
+    const ids = files.ids;
+    const attachments = attachmentsOf(ids);
     try {
       await onSend(
         resolve && !note
@@ -89,7 +90,7 @@ export function Composer({
       );
       // Clear only what was sent: anything typed while it went stays.
       setText((current) => (current.trim() === body ? "" : current));
-      files.clear();
+      files.sent(ids);
     } catch (failure) {
       setProblem(problemOf(failure));
     } finally {
@@ -194,7 +195,7 @@ export function Composer({
         <div className="flex flex-wrap items-center justify-end gap-1.5 px-2 pb-2">
           <AttachButton
             pending={files}
-            disabled={off}
+            disabled={off || !!sending}
             className="support-attach size-8 text-muted-foreground"
           />
           <span className="mr-auto flex items-center gap-1 pl-1 text-[11px] text-muted-foreground max-sm:hidden">

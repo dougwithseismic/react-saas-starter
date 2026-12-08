@@ -90,15 +90,27 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
 - **Files** (part B2): images (JPEG, PNG, WebP, GIF, AVIF) and PDFs, up to 10 MB each and four
   to a message, both ways and on notes (`supportFileLimits`, `supportFileTypes` in
   `packages/contracts/src/support-files.ts`). The paperclip or a paste (not a paste
-  that also carries text, as a spreadsheet's does) uploads each file at once, and the message
-  sends their ids (`attachments`); a message may be files alone. What a file is comes from its
+  that also carries text, as a spreadsheet's does) uploads each file at once (two at a time,
+  the rest in turn: `inTurn` in `features/support/files.ts`), and the message sends their ids
+  (`attachments`); a message may be files alone. A send takes off only the files it sent, so
+  one picked while it went stays, and the admin composer's paperclip waits while it sends. What a file is comes from its
   bytes, never its name or the browser's word. An image is kept as WebP, turned upright and
   without its metadata (location, camera), with a smaller copy for the conversation; a PDF is
   kept as it came. They're private: stored in media storage under `support/`, never in the
   media library, and opened only through the support routes, by the conversation's customer
-  (never a note's file) or the team. A file not sent within a day, or whose message went, is
-  swept hourly. One customer, or one address, may upload 20 files in ten minutes. Previews and
-  emails count files where there are no words ("Sent 2 files", `supportFilesText`).
+  (never a note's file) or the team. An image is served with `Content-Security-Policy:
+  default-src 'none'; sandbox`; a PDF isn't, since browsers show a blank page for one under any
+  such policy (the media library's PDFs are served the same way). A file's row is written
+  before its bytes, and a file not sent within a day, or whose message went, is swept hourly
+  (an hour after it can no longer be sent): its bytes first, then its row, so a failed removal
+  is tried again. Uploads are limited per server, in memory (`upload-limits.ts`): one customer
+  (account, visitor cookie, or address without either) 20 files in ten minutes and 2 at once;
+  one address, whatever cookies it sends, 40 in ten minutes, 4 at once and 200 MB a day; an
+  upload that stalls for 20 seconds, or runs past 2 minutes, is dropped (408). A blocked
+  contact's uploads are refused (403), and so is their message that sends files. A visitor's
+  files picked before signing in go with the account: the send takes the visitor's cookie's
+  uploads too, and signing in hands them over (`reown`). Previews and emails count files where
+  there are no words ("Sent 2 files", `supportFilesText`).
 - **A sound and a notification** (part B2): a signed-in customer's bubble and the app's Support
   page play a short two-tone sound when a team reply lands (`playReplySound`, from
   `useReplyNews`); the speaker in their header mutes it (`supportSoundMuted`, kept in the
@@ -120,7 +132,7 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
 | --- | --- |
 | Anyone, signed in or not | Write from the bubble, send and open their own files, read their own conversation, give an email |
 | Admins | Everything in Admin → Support: reply, note, assign, resolve, block, settings |
-| The read-only demo (viewer) | Reads Admin → Support with customers masked and every message's words hidden (`supportHiddenText`); its own bubble writes as a visitor, never as the shared account |
+| The read-only demo (viewer) | Reads Admin → Support with customers masked and every message's words hidden (`supportHiddenText`), but opens customers' files as the team does (open by design); its own bubble writes as a visitor, never as the shared account, under a visitor's upload limits |
 | Content editors | No Support: `requireAdmin` refuses `/api/admin/support/*` |
 
 Admin writes need the passkey step-up and are audited as `support.message_sent` (its kind,
@@ -268,10 +280,12 @@ new-conversation limit, the settings (a partial save, faces, bad hours and paths
 ways, Seen, and the app's Support page (its list, a new conversation, replying into an older
 one, and another customer's refused). `support-files.test.ts` covers files both ways (types
 by their bytes, the limits, a note's file kept from the customer, another customer's refused,
-the sweep) and the push, and `support-samples.test.ts` the sample conversation. The web side has `apps/web/tests/admin-support.test.tsx`
+the image's sandbox, a blocked contact's refused, files picked before signing in, the sweep's
+order and grace, a failed store leaving no row) and the push, `tests/unit/support-uploads.test.ts`
+the upload limits and the read timeouts, and `support-samples.test.ts` the sample conversation. The web side has `apps/web/tests/admin-support.test.tsx`
 (the inbox, typing in it), `support-widget.test.tsx` (the bubble: Which pages, the greeting
-and faces, office hours, suggestions, typing and Seen), `support-files.test.tsx` (files, the
-sound) and `support-settings.test.tsx` (the settings screen), with the e2e specs `admin-support.spec.ts`, `support-widget.spec.ts` and
+and faces, office hours, suggestions, typing and Seen), `support-files.test.tsx` (files, two
+uploads at a time, a send keeping files picked meanwhile, the sound) and `support-settings.test.tsx` (the settings screen), with the e2e specs `admin-support.spec.ts`, `support-widget.spec.ts` and
 `support-page.spec.ts` (the app's Support page, on a phone too) in `apps/web/tests/e2e/`.
 
 The agent (PRD 142): `apps/server/tests/integration/support-agent.test.ts` (the modes, the

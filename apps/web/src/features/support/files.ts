@@ -20,13 +20,38 @@ import {
 } from "react";
 import { upload } from "../../lib/api";
 
+/**
+ * Runs `most` jobs at once and the rest in turn, in the order they came.
+ * A finished job hands its place straight to the next one waiting.
+ */
+export function inTurn(most: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(job: () => Promise<T>): Promise<T> => {
+    if (running < most) running++;
+    else await new Promise<void>((go) => waiting.push(go));
+    try {
+      return await job();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
+    }
+  };
+}
+
+// The server takes a customer's files a few at a time; the rest wait here.
+const uploads = inTurn(supportFileLimits.atOnce);
+
 /** Uploads one file; the team's route for a teammate (it asks for a passkey). */
 function uploadSupportFile(file: File, team: boolean) {
   const path = team
     ? "/api/admin/support/attachments"
     : "/api/support/attachments";
   const name = encodeURIComponent(file.name || "file");
-  return upload(`${path}?name=${name}`, supportUploadSchema, file, "POST");
+  return uploads(() =>
+    upload(`${path}?name=${name}`, supportUploadSchema, file, "POST"),
+  );
 }
 
 /** A message's files as it sends them: nothing at all when there are none. */
@@ -51,7 +76,8 @@ const problemOf = (error: unknown) =>
 
 /**
  * The files a message is about to send: `add` uploads them, `ids` are the
- * ones ready to go, and `clear` empties the list once it's sent.
+ * ones ready to go, `sent` takes off the ones a message took (any picked
+ * while it went stay), and `clear` empties the list.
  */
 export function usePendingFiles(team: boolean) {
   const [files, setFiles] = useState<PendingFile[]>([]);
@@ -141,6 +167,21 @@ export function usePendingFiles(team: boolean) {
     setRefused(null);
   }, [forget]);
 
+  const sent = useCallback(
+    (ids: string[]) => {
+      const gone = new Set(ids);
+      setFiles((list) =>
+        list.filter((file) => {
+          if (!file.upload || !gone.has(file.upload.id)) return true;
+          forget(file.preview);
+          return false;
+        }),
+      );
+      setRefused(null);
+    },
+    [forget],
+  );
+
   const ids = files.flatMap((file) => (file.upload ? [file.upload.id] : []));
   /**
    * Not ready to send: uploading, or one failed (taken off or picked
@@ -168,6 +209,7 @@ export function usePendingFiles(team: boolean) {
     full: files.length >= supportFileLimits.perMessage,
     add,
     remove,
+    sent,
     clear,
   };
 }
