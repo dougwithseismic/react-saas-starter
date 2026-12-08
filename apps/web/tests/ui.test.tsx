@@ -58,6 +58,7 @@ describe("UI preferences storage", () => {
       shortcutsSeen: false,
       markdownKinds: [],
       lessonSpeed: 1,
+      supportSoundMuted: false,
     });
     useUiStore.getState().closeNavigation();
     useUiStore.getState().setCommandOpen(false);

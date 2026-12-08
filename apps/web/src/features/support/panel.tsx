@@ -50,16 +50,19 @@ import { openLayer } from "../../lib/layers";
 import { useMediaQuery } from "../../lib/media-query";
 import { wrapTab } from "../site/kit/focus";
 import { useScrollLock } from "../site/scroll-lock";
+import { AttachButton, MessageFiles, PendingFileList } from "./attachments";
 import {
   type HelpLink,
   saveSupportContact,
   sendSupportMessage,
   sendSupportTyping,
 } from "./chat-queries";
+import { attachmentsOf, usePendingFiles } from "./files";
 import { clock } from "./format";
 import { leftFrom, leftText, useMessageBox } from "./message-box";
 import { AskForPerson } from "./person";
 import { supportMeKey } from "./queries";
+import { ReplyPushOffer, ReplySoundToggle } from "./reply-alerts";
 import { setSkippedEmail, setThreadHint, skippedEmail } from "./state";
 import {
   arrange,
@@ -285,6 +288,7 @@ export default function Panel({
                 : "Ask us anything. We reply right here."}
           </p>
         </div>
+        {signedIn && <ReplySoundToggle className="support-close" />}
         <button
           type="button"
           className="support-close"
@@ -362,6 +366,7 @@ export default function Panel({
         {thread?.agentAnswering && thread.status !== "resolved" && (
           <AskForPerson userId={userId} />
         )}
+        {signedIn && thread && <ReplyPushOffer />}
         {loading && !me && (
           <p className="support-note" role="status">
             <LoaderCircle className="support-spin" aria-hidden="true" />
@@ -413,16 +418,24 @@ function MessageGroup({
       <div className="support-stack">
         {group.side === "team" && <span className="support-who">{who}</span>}
         {group.messages.map((message) => (
-          <p
-            key={message.id}
-            className="support-bubble"
-            data-new={fresh(message.id) ? "" : undefined}
-          >
-            {group.side === "customer" && (
-              <span className="support-sr">You: </span>
+          <Fragment key={message.id}>
+            {message.body ? (
+              <p
+                className="support-bubble"
+                data-new={fresh(message.id) ? "" : undefined}
+              >
+                {group.side === "customer" && (
+                  <span className="support-sr">You: </span>
+                )}
+                <Linked text={message.body} />
+              </p>
+            ) : (
+              group.side === "customer" && (
+                <span className="support-sr">You:</span>
+              )
             )}
-            <Linked text={message.body} />
-          </p>
+            <MessageFiles files={message.attachments} />
+          </Fragment>
         ))}
       </div>
       {last && (
@@ -661,6 +674,7 @@ function Composer({
     box: inputRef,
   });
   const { text, left } = message;
+  const files = usePendingFiles(false);
   const [email, setEmail] = useState("");
   const [emailProblem, setEmailProblem] = useState<string | null>(null);
   const trap = useRef<HTMLInputElement>(null);
@@ -675,6 +689,7 @@ function Composer({
       const website = trap.current?.value;
       const next = await sendSupportMessage({
         body,
+        ...attachmentsOf(files.ids),
         surface,
         path: window.location.pathname.slice(0, 500),
         ...(website ? { website } : {}),
@@ -686,6 +701,7 @@ function Composer({
     },
     onSuccess: (next, { body }) => {
       message.sent(body);
+      files.clear();
       setEmail("");
       client.setQueryData(supportMeKey(userId), next);
       if (!userId) setThreadHint(true);
@@ -695,7 +711,7 @@ function Composer({
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     const body = text.trim();
-    if (!body || send.isPending) return;
+    if (!files.sendable(body) || send.isPending) return;
     const replyTo = askEmail ? email.trim() : "";
     if (
       replyTo &&
@@ -747,7 +763,9 @@ function Composer({
           {problemOf(send.error)}
         </p>
       )}
+      <PendingFileList pending={files} />
       <div className="support-composer">
+        <AttachButton pending={files} disabled={send.isPending} />
         <label htmlFor={id} className="support-sr">
           Message
         </label>
@@ -768,6 +786,7 @@ function Composer({
           onKeyDown={(event) => {
             if (message.sends(event)) submit();
           }}
+          onPaste={(event) => files.paste(event, send.isPending)}
         />
         {/* People never see this field; a bot that fills it in is ignored. */}
         <input
@@ -783,7 +802,7 @@ function Composer({
           type="submit"
           className="support-send"
           aria-label="Send"
-          disabled={!text.trim() || send.isPending}
+          disabled={!files.sendable(text) || send.isPending}
         >
           {send.isPending ? (
             <LoaderCircle className="support-spin" aria-hidden="true" />

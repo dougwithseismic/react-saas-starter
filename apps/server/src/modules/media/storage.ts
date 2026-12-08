@@ -36,16 +36,17 @@ export type MediaStorage = {
 export type StoredFile = { key: string; modified: Date };
 
 // Library files at the root, form uploads under forms/, organisation logos
-// (PRD 90) under logos/, and Explore's design task images (PRD 109) under
-// design/. Only library files are ever public.
+// (PRD 90) under logos/, Explore's design task images (PRD 109) under
+// design/ and support chat's files (PRD 140) under support/. Only library
+// files are ever public.
 const keyPattern =
-  /^(?:forms\/|logos\/|design\/)?[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
+  /^(?:forms\/|logos\/|design\/|support\/)?[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
 const libraryKeyPattern =
   /^[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
 const byKey = (a: StoredFile, b: StoredFile) =>
   a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 
-const folderPattern = /^(?:forms\/|logos\/|design\/)?[0-9a-f]{32}\/$/;
+const folderPattern = /^(?:forms\/|logos\/|design\/|support\/)?[0-9a-f]{32}\/$/;
 
 export class MediaKeyError extends Error {}
 export function checkKey(key: string) {

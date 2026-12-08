@@ -1,6 +1,6 @@
 ---
 title: Support chat
-summary: A chat bubble on the site's pages and in the app, answered by admins from Admin → Support; visitors are known by a signed cookie and their conversation moves to their account when they sign in; notes stay with the team; replies unread for five minutes are emailed once with a link back; a greeting, office hours, page rules and help suggestions in Settings; typing and Seen; the app's Support page; live on the real-time channel.
+summary: A chat bubble on the site's pages and in the app, answered by admins from Admin → Support; visitors are known by a signed cookie and their conversation moves to their account when they sign in; notes stay with the team; replies unread for five minutes are emailed once with a link back; a greeting, office hours, page rules and help suggestions in Settings; typing and Seen; the app's Support page; images and PDFs both ways, kept private; a sound and a push for signed-in customers when the team replies; a sample conversation from the site template; live on the real-time channel.
 area: Product
 order: 51
 ---
@@ -8,7 +8,7 @@ order: 51
 ## What it does
 
 Anyone on the site or in the app can ask the team a question from the bubble in the corner.
-Admins answer from **Admin → Support**. Parts A and B1 of PRD 140.
+Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
 
 - **Who's asking** is a contact: a signed-in person's account, or a visitor known by the signed
   `support_vid` cookie (httpOnly, 180 days). The cookie is set when a visitor sends their first
@@ -31,7 +31,7 @@ Admins answer from **Admin → Support**. Parts A and B1 of PRD 140.
   support drafts are cleared on sign-out, in this tab or another; signing in keeps a visitor's.
 - **Statuses**: open (the team's turn), waiting (the customer's) and resolved. A customer's
   message makes a conversation open, and a team reply makes it waiting (or resolved, with
-  **Send and resolve**). The first reply assigns it to whoever sent it, if nobody had it.
+  **Reply and resolve**). The first reply assigns it to whoever sent it, if nobody had it.
 - **Message kinds**: customer, team (a reply), note (the team's alone) and event (assigned,
   unassigned, resolved, reopened, written for both sides). The customer sees replies and the
   resolved and reopened events. They never see notes, or who a conversation is assigned to.
@@ -87,29 +87,59 @@ Admins answer from **Admin → Support**. Parts A and B1 of PRD 140.
   says where. Add later hours always adds a window that closes after it opens (by 23:59), and is
   off when the day's first window closes at 23:59. Admin search finds each card (`support.*` in
   `apps/web/src/features/admin-search/registry.ts`).
+- **Files** (part B2): images (JPEG, PNG, WebP, GIF, AVIF) and PDFs, up to 10 MB each and four
+  to a message, both ways and on notes (`supportFileLimits`, `supportFileTypes` in
+  `packages/contracts/src/support-files.ts`). The paperclip or a paste (not a paste
+  that also carries text, as a spreadsheet's does) uploads each file at once, and the message
+  sends their ids (`attachments`); a message may be files alone. What a file is comes from its
+  bytes, never its name or the browser's word. An image is kept as WebP, turned upright and
+  without its metadata (location, camera), with a smaller copy for the conversation; a PDF is
+  kept as it came. They're private: stored in media storage under `support/`, never in the
+  media library, and opened only through the support routes, by the conversation's customer
+  (never a note's file) or the team. A file not sent within a day, or whose message went, is
+  swept hourly. One customer, or one address, may upload 20 files in ten minutes. Previews and
+  emails count files where there are no words ("Sent 2 files", `supportFilesText`).
+- **A sound and a notification** (part B2): a signed-in customer's bubble and the app's Support
+  page play a short two-tone sound when a team reply lands (`playReplySound`, from
+  `useReplyNews`); the speaker in their header mutes it (`supportSoundMuted`, kept in the
+  browser). Visitors hear nothing. The panel and the page offer **Turn on notifications**, the
+  community's web push (handbook page 45, `useDevicePush`); with it on, a reply still unread ten
+  seconds after it went is pushed once to their devices, linking to the conversation on the
+  app's Support page (`pushReplies`, every ten seconds; nothing older than an hour). A note
+  never pushes.
+- **The sample conversation** (part B2): the site template's (`templateSupport`), a visitor
+  asking from the pricing page, the team's reply and a note, and the visitor's next question,
+  still open, so Admin → Support isn't empty before a customer writes. The site patch, site
+  reset and Install site template add it once (`installSupportSample`, audited as
+  `support.sample_added`) and never put it back; the inbox and the conversation label it
+  **Sample data**, and the demo reads its words.
 
 ## Who can do what
 
 | Who | What |
 | --- | --- |
-| Anyone, signed in or not | Write from the bubble, read their own conversation, give an email |
+| Anyone, signed in or not | Write from the bubble, send and open their own files, read their own conversation, give an email |
 | Admins | Everything in Admin → Support: reply, note, assign, resolve, block, settings |
 | The read-only demo (viewer) | Reads Admin → Support with customers masked and every message's words hidden (`supportHiddenText`); its own bubble writes as a visitor, never as the shared account |
 | Content editors | No Support: `requireAdmin` refuses `/api/admin/support/*` |
 
 Admin writes need the passkey step-up and are audited as `support.message_sent` (its kind,
 never its words), `support.conversation_updated`, `support.contact_blocked`,
-`support.contact_unblocked` and `support.settings_updated`. A read mark or a typing signal
-isn't a change and is exempt from both.
+`support.contact_unblocked` and `support.settings_updated`. A read mark, a typing signal or
+a file waiting to go isn't a change and is exempt from both; the reply that sends files is
+audited with how many.
 
 ## How it works
 
-**Tables** (`packages/db/src/schema/support.ts`, migrations `0145_support` and
-`0146_support-settings`):
+**Tables** (`packages/db/src/schema/support.ts`, migrations `0145_support`,
+`0146_support-agent` (PRD 142), `0147_support-settings` and `0148_support-files`):
 `support_contacts` (an account's or a visitor's; `merged_into_id` once a visitor signs in),
 `support_conversations` (status, assignee, where it started, and each side's last message and
 read), `support_messages`, `support_email_links` (only the token's hash is kept) and
-`support_settings` (one row).
+`support_settings` (one row) and `support_attachments` (a file's kind, name, size and storage
+keys, its uploader, and its message once sent; part B2). `support_conversations.pushed_at`
+marks the last reply pushed, and an index on `last_team_at` keeps the push and email jobs'
+look for recent replies cheap.
 
 **Routes** (`apps/server/src/modules/support/routes.ts`; shapes in
 `packages/contracts/src/support.ts`):
@@ -118,11 +148,13 @@ read), `support_messages`, `support_email_links` (only the token's hash is kept)
   cookie on a visitor's first message), `POST /api/support/read` (their latest, or the one
   named), `PUT /api/support/contact`, `GET /api/support/link/:token` (a reply email's link),
   `GET /api/support/conversations`, `GET /api/support/conversations/:id` and
-  `POST /api/support/typing`.
+  `POST /api/support/typing`, `POST /api/support/attachments?name=` (the bytes as the body)
+  and `GET /api/support/attachments/:fileId` (`?size=thumb` for the smaller copy).
 - Team: `GET /api/admin/support/conversations`, `GET|PATCH
   /api/admin/support/conversations/:id`, `POST .../:id/messages`, `POST .../:id/read`,
   `POST .../:id/typing`, `PUT|DELETE /api/admin/support/contacts/:id/block`,
-  `GET|PUT /api/admin/support/settings` (a save changes only the fields it sends).
+  `GET|PUT /api/admin/support/settings` (a save changes only the fields it sends),
+  `POST /api/admin/support/attachments?name=` and `GET /api/admin/support/attachments/:fileId`.
 
 All of them answer `Cache-Control: private, no-store`. The read-only guard lets the demo make the
 customer's writes as a signed-out visitor (`visitorWrites` in `middleware/read-only.ts`).
@@ -234,10 +266,12 @@ assignment, both streams, the reply email and its link, resolve and reopen, the
 demo's masking and its visitor bubble, signing in taking the conversation, blocking, the
 new-conversation limit, the settings (a partial save, faces, bad hours and paths), typing both
 ways, Seen, and the app's Support page (its list, a new conversation, replying into an older
-one, and another customer's refused). The web side has `apps/web/tests/admin-support.test.tsx`
+one, and another customer's refused). `support-files.test.ts` covers files both ways (types
+by their bytes, the limits, a note's file kept from the customer, another customer's refused,
+the sweep) and the push, and `support-samples.test.ts` the sample conversation. The web side has `apps/web/tests/admin-support.test.tsx`
 (the inbox, typing in it), `support-widget.test.tsx` (the bubble: Which pages, the greeting
-and faces, office hours, suggestions, typing and Seen) and `support-settings.test.tsx` (the
-settings screen), with the e2e specs `admin-support.spec.ts`, `support-widget.spec.ts` and
+and faces, office hours, suggestions, typing and Seen), `support-files.test.tsx` (files, the
+sound) and `support-settings.test.tsx` (the settings screen), with the e2e specs `admin-support.spec.ts`, `support-widget.spec.ts` and
 `support-page.spec.ts` (the app's Support page, on a phone too) in `apps/web/tests/e2e/`.
 
 The agent (PRD 142): `apps/server/tests/integration/support-agent.test.ts` (the modes, the

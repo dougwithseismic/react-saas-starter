@@ -2607,8 +2607,10 @@ export const notChanges = [
   // Unread marks on notes (PRD 111), as on page comments.
   /^\/api\/admin\/design\/annotations\/read$/,
   // The team's read mark and typing signals on a support conversation
-  // (PRD 140).
+  // (PRD 140), and a file waiting to go with a reply (part B2): the reply
+  // is recorded, with how many files it sent.
   /^\/api\/admin\/support\/conversations\/[^/]+\/(read|typing)$/,
+  /^\/api\/admin\/support\/attachments$/,
   // A component's soft lock (PRD 78), as a page's.
   /^\/api\/admin\/components\/[^/]+\/presence(\/[^/]+)?$/,
   // An event's live room's heartbeat (PRD 118, part C), which writes

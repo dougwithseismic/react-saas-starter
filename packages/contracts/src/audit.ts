@@ -531,6 +531,7 @@ export const auditActions = {
   "support.draft_sent": "Sent a support reply the agent drafted",
   "support.draft_discarded": "Discarded a support reply the agent drafted",
   "support.answer_drafted": "Made a support conversation into a draft answer",
+  "support.sample_added": "Added the sample support conversation",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",

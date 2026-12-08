@@ -1,6 +1,7 @@
 import {
   boolean,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -66,11 +67,16 @@ export const supportConversations = pgTable(
     emailedAt: at("emailed_at"),
     // The customer asked for a person (PRD 142): the agent stops here.
     handedOverAt: at("handed_over_at"),
+    // Part B2: the last time a team reply was pushed to the customer's
+    // browsers, so each reply pushes once.
+    pushedAt: at("pushed_at"),
   },
   (t) => [
     index("support_conversations_status_idx").on(t.status, t.lastMessageAt),
     index("support_conversations_contact_idx").on(t.contactId, t.lastMessageAt),
     index("support_conversations_assignee_idx").on(t.assigneeId, t.status),
+    // Replies to push or email: the jobs look for recent team replies.
+    index("support_conversations_last_team_idx").on(t.lastTeamAt),
   ],
 );
 
@@ -144,3 +150,37 @@ export const supportSettings = pgTable("support_settings", {
   updatedAt: at("updated_at").defaultNow().notNull(),
   updatedBy: text("updated_by"),
 });
+
+// Part B2: a file on a message, an image or a PDF, kept privately in media
+// storage under support/ and opened only through the support routes. It's
+// uploaded first (`messageId` null) and sent with a message by its id; one
+// never sent is deleted after a day. When its message goes (the
+// conversation or the account deleted), `messageId` is cleared and the
+// same sweep deletes the file. An image's `key` is a WebP made from it
+// without its metadata, and `thumbKey` a smaller one.
+export const supportAttachments = pgTable(
+  "support_attachments",
+  {
+    id: text("id").primaryKey(),
+    messageId: text("message_id").references(() => supportMessages.id, {
+      onDelete: "set null",
+    }),
+    // Who uploaded it, so only they can send it: `user:<id>`,
+    // `visitor:<contactId>`, `visitor:` (a visitor who hasn't written yet)
+    // or `team:<id>`.
+    owner: text("owner").notNull(),
+    kind: text("kind").notNull(),
+    name: text("name").notNull(),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    key: text("key").notNull(),
+    thumbKey: text("thumb_key"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("support_attachments_message_idx").on(t.messageId),
+    index("support_attachments_created_idx").on(t.createdAt),
+  ],
+);

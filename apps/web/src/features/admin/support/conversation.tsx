@@ -7,6 +7,7 @@
  * it's saved, and what was typed stays until then.
  */
 import {
+  isSampleConversation,
   type SupportConversation,
   type SupportReply,
   type SupportStatus,
@@ -52,6 +53,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SampleDataBadge } from "../../../components/sample-data";
 import { problemOf } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { Composer } from "./composer";
@@ -325,8 +327,11 @@ function Loaded({ data }: { data: SupportConversation }) {
         <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-border border-b py-2 pr-2.5 pl-2 @min-[700px]/support:min-h-12.75 @min-[700px]/support:pl-4">
           <BackToList />
           <div className="grid min-w-0 flex-1 basis-40 leading-[1.3]">
-            <h2 className="truncate font-[550] text-[13px] text-foreground">
-              {conversation.subject}
+            <h2 className="flex min-w-0 items-center gap-1.5 font-[550] text-[13px] text-foreground">
+              <span className="truncate">{conversation.subject}</span>
+              {isSampleConversation(conversation.id) && (
+                <SampleDataBadge className="h-4 shrink-0 text-[10px]" />
+              )}
             </h2>
             <span className="truncate text-[11px] text-muted-foreground">
               {name} · {surfaceLabels[conversation.surface]}

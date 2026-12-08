@@ -2,6 +2,17 @@
 
 ## 2026-12-08
 
+### Support chat takes pictures and PDFs, and tells customers when you reply (PRD 140) · Improved
+- Send images and PDFs both ways, up to 10 MB each: with the paperclip, or paste a screenshot.
+  Files stay private to the conversation, and a note's files stay with your team.
+- Signed-in customers hear a short sound when you reply, and can mute it.
+- They can turn on notifications from the bubble or their Support page, so a reply they
+  haven't seen reaches their phone or computer and opens the conversation.
+- A new site's inbox starts with a sample conversation, marked **Sample data**, so you can try
+  it before a customer writes.
+- Support chat has its own page under Features, with a clip of it working.
+- Try it: **Admin → Support**, then reply to the sample conversation with a picture.
+
 ### Support chat greets people, keeps office hours and shows who's typing (PRD 140) · Improved
 - Write the bubble's greeting, say how quickly you usually reply and show your team's faces,
   from **Admin → Support → Settings**.

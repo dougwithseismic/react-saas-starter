@@ -340,6 +340,17 @@ export function createCommunityPush(
         .where(and(eq(s.userId, userId), eq(s.endpoint, endpoint)));
     },
 
+    /**
+     * One push to each of someone's browsers, for what another part of the
+     * app tells them (a support reply, PRD 140); nothing without push set
+     * up.
+     */
+    async send(userId: string, message: PushMessage) {
+      const run: CommunityPushRun = { sent: 0, failed: 0, removed: 0 };
+      if (live) await deliver(run, live.sender, userId, message);
+      return run;
+    },
+
     /** Every minute: pushes what's new in each subscribed member's bell. */
     async tick(): Promise<CommunityPushRun> {
       const run: CommunityPushRun = { sent: 0, failed: 0, removed: 0 };

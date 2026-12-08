@@ -16,6 +16,7 @@
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
+  isSampleConversation,
   realtimeTopic,
   type SupportConversation,
   type SupportCustomer,
@@ -38,12 +39,14 @@ import {
   type SupportUpdate,
   type SupportWidget,
   supportDefaultGreeting,
+  supportFilesText,
   supportHiddenText,
   supportHoursSchema,
   supportLimits,
   supportPagePath,
   supportPagesSchema,
   supportReplyTimeSchema,
+  templateSupport,
 } from "@repo/contracts";
 import {
   and,
@@ -70,8 +73,10 @@ import { fullView, type Privacy } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { TransactionalEmail } from "../auth/email.js";
+import type { PushMessage } from "../community/push.js";
 import type { Realtime } from "../realtime/hub.js";
 import { clip } from "../seo/og.js";
+import { type FileView, fileOwner, type SupportFiles } from "./files.js";
 
 const {
   supportContacts: contacts,
@@ -80,6 +85,8 @@ const {
   supportEmailLinks: links,
   supportSettings: settingsTable,
   supportDrafts: agentDrafts,
+  supportAttachments: attachments,
+  communityPushSubscriptions: pushSubscriptions,
   user,
   member,
   organization,
@@ -99,12 +106,28 @@ type ContactRow = typeof contacts.$inferSelect;
 type ConversationRow = typeof conversations.$inferSelect;
 type MessageRow = typeof messages.$inferSelect;
 
+/**
+ * The read-only demo doesn't read conversations' words, except the sample
+ * conversation's, which the template made up (PRD 140, part B2).
+ */
+const wordsHidden = (privacy: Privacy, conversationId: string) =>
+  privacy.masks && !isSampleConversation(conversationId);
+
 const staffTopic = realtimeTopic.staff("support");
+// Part B2: a team reply still unread this long after it went is pushed to a
+// signed-in customer's browsers, so one read on screen isn't pushed; older
+// than an hour, it isn't (keys set up later don't send old news).
+const pushAfterMs = 10_000;
+const pushWithinMs = 60 * 60_000;
 const minutes = (n: number) => n * 60_000;
 const hashOf = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 const iso = (value: Date) => value.toISOString();
+/** A message's files, counted: its words when it has none (part B2). */
+const fileCount = sql<number>`(select count(*)::int from ${attachments} where ${attachments.messageId} = ${messages.id})`;
+const wordsOf = (message: { body: string; files: number }) =>
+  message.body || supportFilesText(Math.max(message.files, 1));
 
 /** Event messages' words, for the customer and the team alike. */
 export function eventText(event: SupportEvent, who: string | null) {
@@ -133,6 +156,8 @@ export function createSupport(
     origin,
     teamName = () => Promise.resolve("The team"),
     logger,
+    files,
+    push,
   }: {
     realtime: Realtime;
     sendEmail?: (message: TransactionalEmail) => Promise<unknown>;
@@ -142,6 +167,10 @@ export function createSupport(
     /** Who the reply email says it's from ("Acme"). */
     teamName?: () => Promise<string>;
     logger?: Pick<Logger, "warn" | "info">;
+    /** Part B2: files on messages. Without it, messages carry none. */
+    files?: SupportFiles;
+    /** Part B2: a push to a signed-in customer's browsers. */
+    push?: (userId: string, message: PushMessage) => Promise<unknown>;
   },
 ) {
   // Who may hear a conversation: its customer (their account, or the
@@ -200,6 +229,25 @@ export function createSupport(
       on,
     );
   }
+
+  /** Gives a message its files, refused when they can't be had. */
+  async function claimFiles(
+    tx: Transaction,
+    ids: string[] | undefined,
+    owners: string[],
+    messageId: string,
+  ) {
+    if (!ids?.length) return;
+    if (!files)
+      throw new HTTPException(400, { message: "Files can't be sent here" });
+    await files.claim(tx, ids, owners, messageId);
+  }
+
+  /** The files on these messages, by message. */
+  const filesOf = async (rows: MessageRow[]) =>
+    files
+      ? files.ofMessages(rows.map((row) => row.id))
+      : new Map<string, never[]>();
 
   // ---- Settings ----
 
@@ -391,7 +439,15 @@ export function createSupport(
   function shaped(
     row: MessageRow,
     people: Map<string, { name: string; image: string | null }>,
-    { forCustomer, privacy }: { forCustomer: boolean; privacy: Privacy },
+    {
+      forCustomer,
+      privacy,
+      attached,
+    }: {
+      forCustomer: boolean;
+      privacy: Privacy;
+      attached: Awaited<ReturnType<typeof filesOf>>;
+    },
   ): SupportMessage {
     // The owner's agent's reply (PRD 142): under its name, to both sides.
     if (row.agentName)
@@ -401,6 +457,8 @@ export function createSupport(
         body: privacy.masks ? supportHiddenText : row.body,
         event: null,
         author: { id: "agent", name: row.agentName, image: null },
+        // The agent writes words only.
+        attachments: [],
         createdAt: iso(row.createdAt),
         byAgent: true,
       };
@@ -423,15 +481,19 @@ export function createSupport(
     const body =
       row.kind === "event"
         ? row.body
-        : privacy.masks
+        : wordsHidden(privacy, row.conversationId)
           ? supportHiddenText
           : row.body;
+    const view: FileView = forCustomer ? "customer" : "team";
     return {
       id: row.id,
       kind: row.kind as SupportMessageKind,
       body,
       event,
       author,
+      attachments: files
+        ? (attached.get(row.id) ?? []).map((file) => files.shaped(file, view))
+        : [],
       createdAt: iso(row.createdAt),
     };
   }
@@ -443,13 +505,20 @@ export function createSupport(
         message.kind !== "event" ||
         customerEvents.includes(message.event as SupportEvent),
     );
-    const people = await teamPeople(visible.map((message) => message.authorId));
+    const [people, attached] = await Promise.all([
+      teamPeople(visible.map((message) => message.authorId)),
+      filesOf(visible),
+    ]);
     const readAt = row.customerReadAt?.getTime() ?? 0;
     return {
       id: row.id,
       status: row.status as SupportStatus,
       messages: visible.map((message) =>
-        shaped(message, people, { forCustomer: true, privacy: fullView }),
+        shaped(message, people, {
+          forCustomer: true,
+          privacy: fullView,
+          attached,
+        }),
       ),
       unread: visible.filter(
         (message) =>
@@ -498,6 +567,7 @@ export function createSupport(
         .selectDistinctOn([messages.conversationId], {
           conversationId: messages.conversationId,
           body: messages.body,
+          files: fileCount,
         })
         .from(messages)
         .where(
@@ -524,7 +594,7 @@ export function createSupport(
         .groupBy(messages.conversationId),
     ]);
     const previews = new Map(
-      latest.map((row) => [row.conversationId, row.body]),
+      latest.map((row) => [row.conversationId, wordsOf(row)]),
     );
     const counts = new Map(
       unread.map((row) => [row.conversationId, row.unread]),
@@ -619,18 +689,32 @@ export function createSupport(
           contactId: contact.id,
           surface: input.surface,
           startedPath: input.path ?? null,
-          subject: clip(input.body, supportLimits.subject),
+          subject: clip(
+            input.body || supportFilesText(input.attachments?.length ?? 1),
+            supportLimits.subject,
+          ),
           createdAt: now,
           lastMessageAt: now,
         });
       }
+      const messageId = randomUUID();
       await tx.insert(messages).values({
-        id: randomUUID(),
+        id: messageId,
         conversationId,
         kind: "customer",
         body: input.body,
         createdAt: now,
       });
+      // A new visitor's files were uploaded before they had a contact.
+      await claimFiles(
+        tx,
+        input.attachments,
+        [
+          fileOwner.customer(who),
+          fileOwner.customer({ userId: null, visitorId: null }),
+        ],
+        messageId,
+      );
       await tx
         .update(conversations)
         .set({
@@ -721,7 +805,11 @@ export function createSupport(
   type ListRow = Awaited<ReturnType<typeof rowOf>>;
 
   /** Who a conversation is with: their account's details over the chat's. */
-  function customerOf(row: ListRow, privacy: Privacy): SupportCustomer {
+  function customerOf(row: ListRow, shown: Privacy): SupportCustomer {
+    // The sample's visitor is made up: the demo reads them whole.
+    const privacy = isSampleConversation(row.conversation.id)
+      ? fullView
+      : shown;
     const account = row.contactUserId ? row : null;
     return {
       contactId: row.contactId,
@@ -751,6 +839,7 @@ export function createSupport(
           conversationId: messages.conversationId,
           kind: messages.kind,
           body: messages.body,
+          files: fileCount,
         })
         .from(messages)
         .where(
@@ -774,7 +863,7 @@ export function createSupport(
       return {
         id: c.id,
         status: c.status as SupportStatus,
-        subject: privacy.masks ? supportHiddenText : c.subject,
+        subject: wordsHidden(privacy, c.id) ? supportHiddenText : c.subject,
         customer: customerOf(row, privacy),
         assignee:
           assignee && c.assigneeId
@@ -786,9 +875,9 @@ export function createSupport(
             : null,
         surface: c.surface as SupportListItem["surface"],
         startedPath: c.startedPath,
-        preview: privacy.masks
+        preview: wordsHidden(privacy, c.id)
           ? supportHiddenText
-          : clip(preview?.body ?? c.subject, 160),
+          : clip(preview ? wordsOf(preview) : c.subject, 160),
         previewKind: (preview?.kind ?? "customer") as SupportMessageKind,
         unread:
           !!c.lastCustomerAt &&
@@ -1032,13 +1121,16 @@ export function createSupport(
     privacy: Privacy,
   ): Promise<SupportConversation> {
     const row = await rowOf(conversationId);
-    const [[item], [all, people], panel] = await Promise.all([
+    const [[item], [all, people, attached], panel] = await Promise.all([
       listItems([row], privacy),
       messagesOf(conversationId, true).then(
         async (all) =>
           [
             all,
-            await teamPeople(all.map((message) => message.authorId)),
+            ...(await Promise.all([
+              teamPeople(all.map((message) => message.authorId)),
+              filesOf(all),
+            ])),
           ] as const,
       ),
       panelOf(row, privacy),
@@ -1046,7 +1138,7 @@ export function createSupport(
     return {
       conversation: item as SupportListItem,
       messages: all.map((message) =>
-        shaped(message, people, { forCustomer: false, privacy }),
+        shaped(message, people, { forCustomer: false, privacy, attached }),
       ),
       customerReadAt: row.conversation.customerReadAt
         ? iso(row.conversation.customerReadAt)
@@ -1103,6 +1195,12 @@ export function createSupport(
         body: input.body,
         createdAt: now,
       });
+      await claimFiles(
+        tx,
+        input.attachments,
+        [fileOwner.team(adminId)],
+        messageId,
+      );
       if (input.kind === "team") {
         const assign = !row.conversation.assigneeId;
         const wasResolved = row.conversation.status === "resolved";
@@ -1338,6 +1436,9 @@ export function createSupport(
           ),
           notEmailedSince(gap),
           sql`coalesce(${user.email}, ${contacts.email}) is not null`,
+          // The sample's visitor is made up (part B2): a reply to it is
+          // practice, and its address isn't anyone's.
+          ne(conversations.id, templateSupport.conversation.id),
         ),
       )
       .limit(50);
@@ -1351,6 +1452,7 @@ export function createSupport(
       const replies = await db
         .select({
           body: messages.body,
+          files: fileCount,
           authorId: messages.authorId,
           agentName: messages.agentName,
         })
@@ -1389,7 +1491,7 @@ export function createSupport(
           const person = reply.authorId ? people.get(reply.authorId) : null;
           const name =
             reply.agentName ?? (person ? firstName(person.name) : from);
-          return `${name}: ${reply.body}`;
+          return `${name}: ${wordsOf(reply)}`;
         })
         .join("\n\n");
       try {
@@ -1411,6 +1513,91 @@ export function createSupport(
       }
     }
     return sent;
+  }
+
+  // ---- Pushes (part B2) ----
+
+  /**
+   * Every few seconds: pushes each signed-in customer's team reply that's
+   * gone unread `pushAfterMs`, once, to the browsers they turned
+   * notifications on in. One push per conversation, which the next
+   * replaces on the device. Notes never push (they aren't `lastTeamAt`).
+   * Returns how many conversations were pushed.
+   */
+  async function pushReplies(now = new Date()) {
+    if (!push) return 0;
+    const settled = new Date(now.getTime() - pushAfterMs);
+    const notPushed = or(
+      isNull(conversations.pushedAt),
+      lt(conversations.pushedAt, conversations.lastTeamAt),
+    );
+    const rows = await db
+      .select({
+        id: conversations.id,
+        userId: contacts.userId,
+        lastTeamAt: conversations.lastTeamAt,
+      })
+      .from(conversations)
+      .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+      .where(
+        and(
+          isNotNull(contacts.userId),
+          isNull(contacts.blockedAt),
+          lte(conversations.lastTeamAt, settled),
+          gt(conversations.lastTeamAt, new Date(now.getTime() - pushWithinMs)),
+          or(
+            isNull(conversations.customerReadAt),
+            lt(conversations.customerReadAt, conversations.lastTeamAt),
+          ),
+          notPushed,
+          sql`exists (select 1 from ${pushSubscriptions} where ${pushSubscriptions.userId} = ${contacts.userId})`,
+        ),
+      )
+      .limit(50);
+    let pushed = 0;
+    const from = rows.length ? await teamName() : "";
+    for (const row of rows) {
+      // Ours once marked: another server's run that got here first has it.
+      const [taken] = await db
+        .update(conversations)
+        .set({ pushedAt: now })
+        .where(and(eq(conversations.id, row.id), notPushed))
+        .returning({ id: conversations.id });
+      if (!taken || !row.userId) continue;
+      const [latest] = await db
+        .select({
+          body: messages.body,
+          files: fileCount,
+          authorId: messages.authorId,
+          agentName: messages.agentName,
+        })
+        .from(messages)
+        .where(
+          and(eq(messages.conversationId, row.id), eq(messages.kind, "team")),
+        )
+        .orderBy(desc(messages.createdAt))
+        .limit(1);
+      if (!latest) continue;
+      // The agent's reply (PRD 142) comes under its name, as in the chat.
+      const author =
+        latest.agentName ??
+        (latest.authorId ? await nameOf(latest.authorId) : null);
+      try {
+        await push(row.userId, {
+          title: `${author ?? from} replied`,
+          body: clip(wordsOf(latest), 140),
+          url: `${supportPagePath}/${row.id}`,
+          tag: `support-${row.id}`,
+        });
+        pushed++;
+      } catch (error) {
+        logger?.warn(
+          { errorName: error instanceof Error ? error.name : "Error" },
+          "A support reply push couldn't be sent",
+        );
+      }
+    }
+    return pushed;
   }
 
   /**
@@ -1485,6 +1672,8 @@ export function createSupport(
     block,
     emailUnread,
     followLink,
+    pushReplies,
+    files,
   };
 }
 

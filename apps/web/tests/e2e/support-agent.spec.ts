@@ -52,6 +52,7 @@ const asked = (id: string): SupportMessage => ({
   body: "Can I pay yearly?",
   event: null,
   author: null,
+  attachments: [],
   createdAt: ago(5),
 });
 
@@ -194,6 +195,7 @@ async function stub(page: Page, role: "admin" | "viewer" = "admin") {
       body: input.body ?? state.draft?.body ?? "",
       event: null,
       author: { id: "agent", name: state.agent.name, image: null },
+      attachments: [],
       createdAt: new Date().toISOString(),
       byAgent: true,
     });

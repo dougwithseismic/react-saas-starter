@@ -144,6 +144,7 @@ const message = (
   body,
   event: kind === "event" ? "resolved" : null,
   author: kind === "event" ? null : author,
+  attachments: [],
   createdAt,
 });
 

@@ -186,6 +186,7 @@ import { storeOrderHooks } from "./modules/store/orders.js";
 import { storeOpens } from "./modules/store/routes.js";
 import { checkoutOn, createStore } from "./modules/store/service.js";
 import { storeSources } from "./modules/store/sources.js";
+import { isSupportUpload } from "./modules/support/files.js";
 import { type Support, supportSettingsOf } from "./modules/support/service.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks, type Webhooks } from "./modules/webhooks/service.js";
@@ -443,7 +444,8 @@ export function createApp(
     isNewsletterImportUpload(c.req.method, c.req.path) ||
     isDesignTaskUpload(c.req.method, c.req.path) ||
     isReviewShotsUpload(c.req.method, c.req.path) ||
-    isGlossaryImportUpload(c.req.method, c.req.path)
+    isGlossaryImportUpload(c.req.method, c.req.path) ||
+    isSupportUpload(c.req.method, c.req.path)
       ? next()
       : smallBodies(c, next),
   );

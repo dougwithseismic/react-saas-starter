@@ -142,11 +142,13 @@ bucket, signed with `aws4fetch` (Railway Buckets, S3, R2, MinIO), at
 or `S3_FORCE_PATH_STYLE=true`. Otherwise they're kept on disk in `MEDIA_DIR` (`.data/media` under
 the server's working directory when unset). Both check every key against one pattern first, so a
 key can't reach outside its asset's folder. Library files sit at the root, form uploads under
-`forms/` and organisation logos under `logos/` (see [Auth and organisations](auth-and-organisations)).
+`forms/`, organisation logos under `logos/` (see [Auth and organisations](auth-and-organisations))
+and support chat's files under `support/` (private, opened only through the support routes; see
+[Support](support)).
 `list(folder)` returns the keys in one asset's folder (`logos/<asset>/`; ListObjectsV2 on a
 bucket, following continuation tokens), which the logo service uses to delete replaced files.
-`listLibrary()` returns every library file (root keys only, never `forms/`, `logos/` or
-`design/`) with when it was written, for the sweep (see Replace).
+`listLibrary()` returns every library file (root keys only, never `forms/`, `logos/`,
+`design/` or `support/`) with when it was written, for the sweep (see Replace).
 Tests use the disk store in a temporary folder.
 
 `mediaStorageStatus()` says whether uploads can be kept. In production (`NODE_ENV=production`)

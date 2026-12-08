@@ -209,9 +209,10 @@ no patch reaches are the site's name in Admin → Site settings, `APP_NAME` on t
 was set by hand, and anything typed into a page, a post or an email in the admin.
 Sample content comes the same way, each only once and only where there's none: the sample
 course, the store's sample products, the community's sample spaces and events, the newsletter's first issue (on the web only, never
-emailed), the sample polls, the sample components and MCP analytics' sample calls. Each has a line in the report,
+emailed), the sample polls, the sample components, MCP analytics' sample calls and a sample
+support conversation (labelled Sample data in Admin → Support; no email goes out). Each has a line in the report,
 and all but the course have their own `--skip` (`community-samples`, `event-samples`, `newsletter-samples`, `poll-samples`,
-`sample-components`, `agent-samples`, `store-samples`).
+`sample-components`, `agent-samples`, `store-samples`, `support-samples`).
 
 ### Change browser analytics settings
 

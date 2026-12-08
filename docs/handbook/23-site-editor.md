@@ -2516,7 +2516,8 @@ so links point at real pages. Two ways to load it:
   and doesn't undo the install, the sample products and `installTemplateCommunity`
   (`modules/pages/template-samples.ts`): the community's sample spaces, posts and events, by the
   installing admin, the sample community poll, then the newsletter's first issue and its poll,
-  each only where that part is still empty, as the site patch adds them below;
+  each only where that part is still empty, as the site patch adds them below, and the sample
+  support conversation, once;
 - `pnpm --filter @repo/server site:reset` (`apps/server/scripts/site-reset.ts`) deletes and
   reinstalls every template slug in the `DATABASE_URL` database. Edits to template pages are
   lost; other pages are kept. For development only.
@@ -2627,6 +2628,7 @@ pnpm --filter @repo/server site:patch --skip pricing  # the same, leaving /prici
 pnpm --filter @repo/server site:patch --skip glossary # no template glossary terms
 pnpm --filter @repo/server site:patch --skip sample-components # no sample components
 pnpm --filter @repo/server site:patch --skip content-fixes # leave old words be
+pnpm --filter @repo/server site:patch --skip support-samples # no sample conversation
 pnpm --filter @repo/server site:patch --apply         # do it, in one transaction
 ```
 
@@ -2640,6 +2642,11 @@ posts, once (`installNewsletterSamples`; see [Newsletter](newsletter)), with one
 report. Then the sample polls, once each (`polls/samples.ts`): a post in the sample
 Announcements space, and a poll at the end of a first issue nobody has edited;
 `--skip poll-samples` leaves them out.
+It adds one sample conversation to Admin → Support, once (`installSupportSample`,
+`modules/support/samples.ts`; see [Support](support)): Sam Rivera's question from `/pricing`, a
+reply and a note by the first admin, labelled **Sample data** and still open, with a
+`support.sample_added` audit entry that keeps a second run (or one after the conversation was
+deleted) from adding it again. No email goes out; `--skip support-samples` leaves it out.
 A store that had the sample products before two of them showed PRD 126 gets the payment plan
 and the order bump, each once and only on a product that's still as it was added (`addOffers`;
 see [Store](store), Sample products); `--skip store-samples` leaves them out with the rest of

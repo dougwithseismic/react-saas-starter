@@ -34,6 +34,7 @@ const message = (
   body,
   event: kind === "event" ? "resolved" : null,
   author: kind === "team" ? ana : null,
+  attachments: [],
   createdAt: ago(minutes),
 });
 

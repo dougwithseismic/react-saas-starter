@@ -292,6 +292,7 @@ describe("the agent's replies in the conversation", () => {
             body: "Yes: open Billing.",
             event: null,
             author: { id: "agent", name: "Ada", image: null },
+            attachments: [],
             createdAt: at,
             byAgent: true,
           },

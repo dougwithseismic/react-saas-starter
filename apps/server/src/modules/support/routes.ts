@@ -479,6 +479,9 @@ export function supportRoutes(
           c.set("auditDetails", {
             messageId,
             kind: input.kind,
+            ...(input.attachments?.length
+              ? { files: new Set(input.attachments).size }
+              : {}),
             ...(input.resolve ? { resolve: true } : {}),
           });
           return c.json(conversation, 200);

@@ -117,6 +117,7 @@ It also adds samples, so each feature has something to show. It adds each one on
 | Sample polls with no votes: a post asking what the next live lesson should cover, and a poll at the end of the newsletter's first issue | A community with no polls, and a first issue you haven't edited | `--skip poll-samples` |
 | The sample components the about page's cards are made of | Unless you deleted them | `--skip sample-components` |
 | Sample agent activity in MCP analytics | Once | `--skip agent-samples` |
+| A sample support conversation in Admin → Support, labelled Sample data and still open | Once | `--skip support-samples` |
 | The forms the showcase pages use | With their pages | |
 
 To make a page the template's again even though someone edited it, add `--replace` and its slug, such as `--replace home`. It drops the page's unpublished changes, and the copy it replaces stays in the page's history to restore.

@@ -42,6 +42,8 @@ type UiState = {
   markdownKinds: string[];
   /** The speed this browser plays lessons at (PRD 128), for the next one too. */
   lessonSpeed: number;
+  /** Support chat's sound for a team reply is off in this browser (PRD 140). */
+  supportSoundMuted: boolean;
   setTheme: (theme: Theme) => void;
   toggleNavigation: () => void;
   closeNavigation: () => void;
@@ -58,6 +60,7 @@ type UiState = {
   seeShortcuts: () => void;
   setMarkdownKind: (kind: string, markdown: boolean) => void;
   setLessonSpeed: (speed: number) => void;
+  setSupportSoundMuted: (muted: boolean) => void;
 };
 export const useUiStore = create<UiState>()(
   persist(
@@ -77,6 +80,13 @@ export const useUiStore = create<UiState>()(
       shortcutsSeen: false,
       markdownKinds: [],
       lessonSpeed: 1,
+      supportSoundMuted: false,
+      setSupportSoundMuted: (muted) =>
+        set((state) =>
+          state.supportSoundMuted === muted
+            ? state
+            : { supportSoundMuted: muted },
+        ),
       setLessonSpeed: (speed) =>
         set((state) =>
           state.lessonSpeed === speed ? state : { lessonSpeed: speed },
@@ -143,6 +153,7 @@ export const useUiStore = create<UiState>()(
         shortcutsSeen: state.shortcutsSeen,
         markdownKinds: state.markdownKinds,
         lessonSpeed: state.lessonSpeed,
+        supportSoundMuted: state.supportSoundMuted,
       }),
     },
   ),

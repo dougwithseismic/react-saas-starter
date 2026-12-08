@@ -33,6 +33,10 @@
  */
 import { z } from "zod";
 import { timeZoneSchema } from "./overlay-rules.js";
+import {
+  supportAttachmentIdsSchema,
+  supportAttachmentSchema,
+} from "./support-files.js";
 
 export const supportLimits = {
   /** A message's characters. */
@@ -144,6 +148,8 @@ export const supportMessageSchema = z.object({
   event: supportEventSchema.nullable(),
   /** The teammate who wrote it, or null for the customer's and events. */
   author: supportTeammateSchema.nullable(),
+  /** Its files (part B2); the body may be empty when it has some. */
+  attachments: z.array(supportAttachmentSchema).default([]),
   createdAt: z.string(),
   /** Written by the owner's agent, under its name (PRD 142). */
   byAgent: z.boolean().optional(),
@@ -293,9 +299,19 @@ export const supportMeSchema = z.object({
 });
 export type SupportMe = z.infer<typeof supportMeSchema>;
 
+/** Words, files or both: a message is never empty. */
+const hasWordsOrFiles = (value: { body: string; attachments?: string[] }) =>
+  value.body.length > 0 || !!value.attachments?.length;
+const emptyMessage = {
+  message: "Write a message or attach a file",
+  path: ["body"],
+};
+
 export const supportSendSchema = z
   .object({
-    body: z.string().trim().min(1).max(supportLimits.body),
+    body: z.string().trim().max(supportLimits.body),
+    /** Files uploaded for it (part B2). */
+    attachments: supportAttachmentIdsSchema.optional(),
     surface: supportSurfaceSchema,
     /** The page they're on, path only. */
     path: z.string().max(500).optional(),
@@ -307,6 +323,7 @@ export const supportSendSchema = z
     fresh: z.boolean().optional(),
   })
   .strict()
+  .refine(hasWordsOrFiles, emptyMessage)
   .refine((value) => !(value.fresh && value.conversationId), {
     message: "Start a new conversation or reply to one, not both",
   });
@@ -434,13 +451,15 @@ export type SupportConversation = z.infer<typeof supportConversationSchema>;
 
 export const supportReplySchema = z
   .object({
-    body: z.string().trim().min(1).max(supportLimits.body),
+    body: z.string().trim().max(supportLimits.body),
+    attachments: supportAttachmentIdsSchema.optional(),
     /** A reply goes to the customer; a note stays with the team. */
     kind: z.enum(["team", "note"]),
     /** Resolve it as this reply goes. */
     resolve: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine(hasWordsOrFiles, emptyMessage);
 export type SupportReply = z.infer<typeof supportReplySchema>;
 
 export const supportUpdateSchema = z

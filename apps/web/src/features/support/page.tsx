@@ -65,6 +65,7 @@ import { useRealtime, useRealtimeEvent } from "../../lib/realtime";
 import { refreshLive } from "../../lib/refresh-live";
 import { sessionOptions } from "../auth/queries";
 import { AppPage } from "../shell/app-shell";
+import { AttachButton, MessageFiles, PendingFileList } from "./attachments";
 import {
   type HelpLink,
   helpOptions,
@@ -77,10 +78,12 @@ import {
   supportThreadsKey,
   useAfterSend,
 } from "./chat-queries";
+import { attachmentsOf, usePendingFiles } from "./files";
 import { clock, fullTime, shortTime } from "./format";
 import { leftFrom, leftText, useMessageBox } from "./message-box";
 import { useReplyNews } from "./news";
 import { supportMeKey, supportMeOptions } from "./queries";
+import { ReplyPushOffer, ReplySoundToggle } from "./reply-alerts";
 import type { AppSupportSearch } from "./search";
 import {
   arrange,
@@ -627,9 +630,9 @@ function Thread({
       });
     },
   });
-  // Said aloud: a reply that arrives, and a teammate starting to type (once
-  // until something else is said).
-  const [news, setNews] = useReplyNews(thread.messages);
+  // Said aloud: a reply that arrives (with its sound, unless muted), and a
+  // teammate starting to type (once until something else is said).
+  const [news, setNews] = useReplyNews(thread.messages, { chime: true });
   const typingLine = typing ? typingText(typing) : null;
   useEffect(() => {
     if (typingLine) setNews(typingLine);
@@ -661,6 +664,7 @@ function Thread({
         <Badge variant={statusBadges[thread.status]}>
           {statusWords[thread.status]}
         </Badge>
+        <ReplySoundToggle className="inline-grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:text-foreground [&_svg]:size-4" />
       </header>
       <section
         ref={scroller}
@@ -714,6 +718,7 @@ function Thread({
             This conversation is resolved. Write again to reopen it.
           </p>
         )}
+        <ReplyPushOffer className="support-push mt-3" />
       </section>
       {/* A live region rather than a status: the page's own status is the
           one it means. */}
@@ -726,9 +731,10 @@ function Thread({
         label="Reply"
         placeholder="Write a reply…"
         onTyping={() => sendSupportTyping(thread.id)}
-        onSend={async (body) => {
+        onSend={async (body, attachments) => {
           const me = await sendSupportMessage({
             body,
+            ...attachmentsOf(attachments),
             surface: "app",
             path: window.location.pathname.slice(0, 500),
             conversationId: thread.id,
@@ -777,18 +783,25 @@ function MessageGroup({
         )}
       >
         {messages.map((message, index) => (
-          <p
-            key={message.id}
-            className={cn(
-              "min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3 py-2 leading-[1.55] [overflow-wrap:anywhere] [&_a]:underline [&_a]:decoration-current/40 [&_a]:underline-offset-2",
-              mine ? "bg-tint text-white" : "bg-muted text-foreground",
-              index === messages.length - 1 &&
-                (mine ? "rounded-br-md" : "rounded-bl-md"),
+          <Fragment key={message.id}>
+            {message.body ? (
+              <p
+                className={cn(
+                  "min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3 py-2 leading-[1.55] [overflow-wrap:anywhere] [&_a]:underline [&_a]:decoration-current/40 [&_a]:underline-offset-2",
+                  mine ? "bg-tint text-white" : "bg-muted text-foreground",
+                  index === messages.length - 1 &&
+                    !message.attachments.length &&
+                    (mine ? "rounded-br-md" : "rounded-bl-md"),
+                )}
+              >
+                <span className="sr-only">{who}: </span>
+                <Linked text={message.body} />
+              </p>
+            ) : (
+              <span className="sr-only">{who}:</span>
             )}
-          >
-            <span className="sr-only">{who}: </span>
-            <Linked text={message.body} />
-          </p>
+            <MessageFiles files={message.attachments} />
+          </Fragment>
         ))}
         {last && (
           <span className="px-1 text-[11px] text-muted-foreground">
@@ -843,9 +856,10 @@ function NewConversation({ userId }: { userId: string | null }) {
         placeholder="What can we help with?"
         autoFocus
         onWords={suggest ? setWords : undefined}
-        onSend={async (body) => {
+        onSend={async (body, attachments) => {
           const next = await sendSupportMessage({
             body,
+            ...attachmentsOf(attachments),
             surface: "app",
             path: window.location.pathname.slice(0, 500),
             fresh: true,
@@ -879,7 +893,8 @@ function PageComposer({
   label: string;
   placeholder: string;
   autoFocus?: boolean;
-  onSend: (body: string) => Promise<unknown>;
+  /** The words, and the files uploaded for them. */
+  onSend: (body: string, attachments: string[]) => Promise<unknown>;
   /** Says they're typing (throttled); none for a new conversation. */
   onTyping?: () => void;
   /** What's typed, once they pause, for help suggestions. */
@@ -893,16 +908,18 @@ function PageComposer({
     maxHeight: 200,
   });
   const { box, text, left } = message;
+  const files = usePendingFiles(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const send = async () => {
     const body = text.trim();
-    if (!body || sending) return;
+    if (!files.sendable(body) || sending) return;
     setSending(true);
     setProblem(null);
     try {
-      await onSend(body);
+      await onSend(body, files.ids);
       message.sent(body);
+      files.clear();
     } catch (failure) {
       setProblem(problemOf(failure));
     } finally {
@@ -924,7 +941,9 @@ function PageComposer({
           Not sent: {problem}
         </p>
       )}
+      <PendingFileList pending={files} />
       <div className="flex items-end gap-2 rounded-xl border border-(--fr-card-border) bg-panel p-1.5 focus-within:border-tint/60">
+        <AttachButton pending={files} disabled={sending} />
         <label htmlFor={id} className="sr-only">
           {label}
         </label>
@@ -946,13 +965,14 @@ function PageComposer({
           onKeyDown={(event) => {
             if (message.sends(event)) void send();
           }}
+          onPaste={(event) => files.paste(event, sending)}
         />
         <Button
           type="submit"
           size="icon"
           aria-label="Send"
           loading={sending}
-          disabled={!text.trim() || sending}
+          disabled={!files.sendable(text) || sending}
         >
           <ArrowUp />
         </Button>

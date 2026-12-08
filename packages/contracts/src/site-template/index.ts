@@ -87,6 +87,7 @@ export {
   storeImages,
   templateStore,
 } from "./store.js";
+export { isSampleConversation, templateSupport } from "./support.js";
 
 export { competitors } from "./versus/competitors.js";
 export {

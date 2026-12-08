@@ -6,6 +6,7 @@
  * lines. "Seen" sits under the team's last message once the customer has
  * read it, and "Typing…" after the last while the customer types (part
  * B1). Text is plain; links are made clickable, nothing else is read.
+ * Files show under their message, a note's inside it (part B2).
  */
 import {
   linkParts,
@@ -15,6 +16,7 @@ import {
 import { Avatar, cn } from "@repo/ui";
 import { Bot, Lock } from "lucide-react";
 import { Fragment } from "react";
+import { MessageFiles } from "../../support/attachments";
 import { clock, dayLabel, fullTime, sameDay } from "../../support/format";
 import { EventLine, TypingBubble } from "../../support/thread";
 
@@ -112,31 +114,35 @@ function MessageItem({
           mine ? "justify-items-end" : "justify-items-start",
         )}
       >
-        <div
-          className={cn(
-            "min-w-0 whitespace-pre-wrap break-words px-3 py-2 leading-[1.55] [overflow-wrap:anywhere]",
-            note
-              ? "rounded-xl border border-warning/35 bg-warning-dimmed text-foreground"
-              : mine
-                ? "rounded-2xl bg-tint text-white"
-                : "rounded-2xl bg-muted text-foreground",
-            !note && byline && (mine ? "rounded-br-md" : "rounded-bl-md"),
-          )}
-        >
-          <span className="sr-only">
-            {note ? `Note from ${author}: ` : `${author}: `}
-          </span>
-          {note && (
-            <span
-              aria-hidden
-              className="mb-1 flex items-center gap-1 font-[550] text-[11px] text-warning"
-            >
-              <Lock className="size-2.5" />
-              Note — only the team sees this
+        {(message.body || note) && (
+          <div
+            className={cn(
+              "min-w-0 whitespace-pre-wrap break-words px-3 py-2 leading-[1.55] [overflow-wrap:anywhere]",
+              note
+                ? "rounded-xl border border-warning/35 bg-warning-dimmed text-foreground"
+                : mine
+                  ? "rounded-2xl bg-tint text-white"
+                  : "rounded-2xl bg-muted text-foreground",
+              !note && byline && (mine ? "rounded-br-md" : "rounded-bl-md"),
+            )}
+          >
+            <span className="sr-only">
+              {note ? `Note from ${author}: ` : `${author}: `}
             </span>
-          )}
-          <MessageText body={message.body} />
-        </div>
+            {note && (
+              <span
+                aria-hidden
+                className="mb-1 flex items-center gap-1 font-[550] text-[11px] text-warning"
+              >
+                <Lock className="size-2.5" />
+                Note — only the team sees this
+              </span>
+            )}
+            {message.body && <MessageText body={message.body} />}
+            {note && <MessageFiles files={message.attachments} />}
+          </div>
+        )}
+        {!note && <MessageFiles files={message.attachments} />}
         {byline && (
           <span className="px-1 text-[11px] text-muted-foreground">
             {message.byAgent && (
