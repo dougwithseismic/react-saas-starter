@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-08
+
+### Every feature underneath, your design on top · Improved
+- The home page and **Features** have a new section on making the site your own: every feature
+  stays underneath, and the look is code you change with Claude Code, down to the last pixel.
+  Then clients and teammates who don't code edit the pages in the browser.
+- The home page's **Websites** use now reads "A site designed in code, edited without it".
+- Both pages' questions answer "Can I make it look like my own?".
+- A site that's already running gets the new section when its site patch runs, unless you've
+  edited those pages.
+- Try it: open the home page and scroll past **Who it's for**.
+
 ## 2026-12-07
 
 ### The comparisons and the changelog in the Operator Stack look, and the changelog in pages on a phone (PRD 133) · Improved

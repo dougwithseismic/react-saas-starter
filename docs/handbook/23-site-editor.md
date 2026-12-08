@@ -2446,7 +2446,11 @@ take the row). A feature's badge opens it on the row's right in place of that cl
 clip, with what it does, its points and a link to its page under it at the clip's width (its
 badge again, or Escape, closes it); the template fills those from the feature catalogue. With none ticked, or Everything pressed,
 every row shows; the template opens on Everything. Uses marked "Ticked at first" show before anyone presses, so the server render
-and hydration agree; in the editor the badges are text and those rows show), `FeatureRows`
+and hydration agree; in the editor the badges are text and those rows show), `FeatureSplit`
+(`/#your-design`, `yourDesignSection` in `stack-home.ts`: every feature underneath and your design
+on top, the look being code changed with Claude Code and the editor how clients and teammates run
+the pages after; `/features` has it too, under the tour, and both pages' questions end with its
+`yourDesignQuestion`), `FeatureRows`
 (`feature-rows.tsx`, at `/#features`: every live feature as a row, biggest first by
 `stackFeatureRanking` (the newsletter, community, courses and store, then the editor, teams and
 billing, down to the headers file), with its line and its group at the row's end, in the
