@@ -549,7 +549,7 @@ A built-in support chat in place of Intercom or Crisp, on the plumbing the commu
 its own module: support is read by the whole team, DMs stay private. Market notes in
 `docs/MARKET.md` (Support chat).
 
-- [~] (merged 2026-12-08 349c9612, #289, migration 0145_support; deploying) PRD 140 part A — Support chat: a bubble on the site and in the app, Admin → Support's inbox with notes, assignment, resolve and the customer's account beside it, live both ways, an email when a reply goes unread. L.
+- [x] (LIVE 2026-12-08 349c9612 (#289), migration 0145_support; verified in production: the bubble on the site, Admin → Support's inbox, reply-email links and the admin check) PRD 140 part A — Support chat: a bubble on the site and in the app, Admin → Support's inbox with notes, assignment, resolve and the customer's account beside it, live both ways, an email when a reply goes unread. L.
 - [~] (building since 2026-12-08, lead; ports 4340/4341, gate db `starter_gate_140b`, migration numbered at merge) PRD 140 part B — Support settings (greeting, office hours, pages), offline mode, help suggestions from /docs and /answers, the app's Support page, push for customers, a sample conversation, `/features/support` and its clip, and the table stakes buyers expect from Intercom and Crisp: the team typing, seen marks and attachments (after 140 A). M.
 - [~] (building since 2026-12-08, side session "Live"; ports 8610/8611, gate db prefix `_l6`, no migration expected) PRD 141 part A — Who's on the site now (Admin → Live) and a Right now strip on Admin → Overview, from first-party analytics under the same consent. M.
 - [ ] PRD 141 part B — Say hi from Live into a visitor's bubble, open chats in the Right now strip, the team's presence in the widget (after 140 A). S–M.

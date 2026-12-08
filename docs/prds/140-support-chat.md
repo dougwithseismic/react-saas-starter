@@ -133,4 +133,53 @@ the handbook page and the changelog.
 
 ## Implementation Notes
 
-(Filled in after shipping.)
+### Part A — live 2026-12-08 (349c9612, #289, migration `0145_support`)
+
+What was built:
+- `apps/server/src/modules/support`: contacts, conversations, messages, internal notes,
+  assignment, resolve and block, with DTOs in `packages/contracts/src/support.ts` and the
+  schema in `packages/db/src/schema/support.ts`. Admin routes check `role` on the server.
+- Visitors are known by the `support_vid` cookie and stand in the inbox as `visitor-<contactId>`;
+  signed-in customers are their account, with plan, workspace and recent activity beside the
+  conversation.
+- Live both ways over the SSE hub: topic `support:<conversationId>` for the visitor and
+  `staff:support` for the inbox, one event (`support.changed`) that invalidates the queries.
+- `apps/web/src/features/support`: `host.tsx` mounts on every page and lazy-loads the launcher;
+  the panel loads on first open and stays mounted. The site bubble shows by default, the app
+  bubble is a setting (`widget.appChat`).
+- Blocking a contact keeps their messages but hides them from the inbox, so unblocking restores
+  the history and nothing they sent is lost.
+- Reply emails: a 60-second sweep with an in-flight guard claims unread staff replies atomically
+  (`notEmailedSince`), so each reply sends at most one email. The link token is stored as a
+  sha256 hash, lasts 14 days and stays reusable for 24 hours after its first use, because mail
+  scanners open links before people do. It sets the cookie and redirects to `?support=open`.
+
+What the full end-to-end run turned up (97 failures, fixed before merge):
+- On phones the bubble sat over the community Report and Mute popovers. It now steps aside while
+  any dialog, popover or sheet is open on the page (`:root:has(...)` in `launcher.css`), except
+  its own panel.
+- `useSiteChat` subscribed to the query cache directly, and the cache tells listeners at once,
+  even while another component renders, so React warned about an update during render. The
+  listener is now deferred with `notifyManager.batchCalls`, as TanStack's own hooks do.
+- A navigation could cut the launcher's code load short and reach the route's error boundary.
+  The lazy import now falls back to no bubble.
+- The reply announcer was an always-present `role="status"`, which made `getByRole('status')`
+  ambiguous in 12 specs. It renders only with a conversation, without the role.
+- WebKit logged `/api/support/me` fetches cut short by navigation; the shared `stubShell`
+  answers it with the app bubble off.
+- The rest were load timeouts that passed on rerun.
+
+Production checks (web and server deployed 14:38Z):
+- `GET /api/support/me` returns 200 with the widget settings and no contact for a new visitor.
+- A bad email link redirects 302 to `/?support=open` and sets no cookie.
+- The admin inbox endpoint returns 401 signed out.
+- Migrations are up to date.
+- The bubble opens on /pricing; Admin → Support renders its empty inbox; /changelog lists the
+  entry.
+- No test conversation was sent in production, to keep its data clean.
+
+Still open:
+- Part B (settings, offline mode, help suggestions, the app's Support page, push, the sample
+  conversation, `/features/support`, typing, seen marks and attachments).
+- UX rows from this build: the bubble against the install prompt and toasts on phones, Enter
+  sending on phones, and an app run with the app bubble on.
