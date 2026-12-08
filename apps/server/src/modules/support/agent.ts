@@ -49,7 +49,7 @@ import type { Privacy } from "../../lib/demo-privacy.js";
 import type { Answers } from "../answers/service.js";
 import type { Realtime } from "../realtime/hub.js";
 import { answerFrom } from "./answer-from.js";
-import { eventText } from "./service.js";
+import { eventText } from "./team.js";
 
 const {
   supportAgentSettings: settingsTable,

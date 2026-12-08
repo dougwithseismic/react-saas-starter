@@ -929,6 +929,20 @@ export const settings: readonly SettingInfo[] = [
     trail: ["Agent"],
     words,
   })),
+  {
+    key: "support.team",
+    label: "Who gets new conversations",
+    page: "/admin/support/settings",
+    trail: ["Team"],
+    words: ["round robin", "assignment", "available admins", "waiting email"],
+  },
+  {
+    key: "support.savedReplies",
+    label: "Saved replies",
+    page: "/admin/support/settings",
+    trail: ["Saved replies"],
+    words: ["canned responses", "macros", "snippets", "reply templates"],
+  },
   // Reviews → Settings
   ...(
     [

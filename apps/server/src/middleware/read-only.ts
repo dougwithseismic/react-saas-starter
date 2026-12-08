@@ -91,9 +91,10 @@ const visitorWrites = [
   /^\/api\/affiliates\/visits$/,
   /^\/api\/vitals$/,
   // The support chat (PRD 140): someone in the demo writes as a visitor,
-  // with a file if they like, says they're typing, and can ask for a
-  // person instead of the agent (PRD 142).
-  /^\/api\/support\/(messages|read|contact|typing|person|attachments)$/,
+  // with a file if they like, says they're typing, can ask for a person
+  // instead of the agent (PRD 142) and rates a resolved conversation
+  // (PRD 143).
+  /^\/api\/support\/(messages|read|contact|typing|person|attachments|rating)$/,
   // An unlisted tab saying it's open (PRD 141): counted, nothing stored.
   /^\/api\/presence$/,
   // The bubble taking a hello the team said from Live (PRD 141, part B),

@@ -125,6 +125,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit) {
         status: "open",
         unread: 0,
         teamReadAt: null,
+        rating: null,
         createdAt: at,
         messages: [
           {
@@ -154,6 +155,15 @@ async function answer(input: RequestInfo | URL, init?: RequestInit) {
     return new Response(null, { status: 204 });
   if (url.pathname === "/api/site/search")
     return json({ query: url.searchParams.get("q") ?? "", results: found });
+  if (url.pathname === "/api/support/rating") {
+    const rating = {
+      score: body.score,
+      comment: body.comment ?? null,
+      createdAt: at,
+    };
+    if (me.thread) me = { ...me, thread: { ...me.thread, rating } };
+    return json(rating);
+  }
   return json({ error: { message: "Not stubbed" } }, 404);
 }
 const asked = (path: string) => calls.filter((call) => call.path === path);
@@ -402,6 +412,7 @@ describe("where it shows", () => {
         status: "waiting",
         unread: 2,
         teamReadAt: null,
+        rating: null,
         createdAt: at,
         messages: [],
       },
@@ -482,6 +493,71 @@ describe("the panel", () => {
     ).toBeInTheDocument();
   });
 
+  it("asks how we did once it's resolved, with the email's answer picked", async () => {
+    me = {
+      widget,
+      contact: { email: "ana@example.com", name: "Ana", signedIn: false },
+      thread: {
+        id: "3f1c2a4e-8b7d-4c6e-9a1b-2d3e4f5a6b7c",
+        status: "resolved",
+        unread: 0,
+        teamReadAt: null,
+        rating: null,
+        createdAt: at,
+        messages: [],
+      },
+    };
+    const { router } = renderAt("/pricing?support=open&rate=okay");
+    expect(await screen.findByText("How did we do?")).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.href).toBe("/pricing"));
+    // The link picked Okay and recorded nothing.
+    expect(screen.getByRole("button", { name: "Okay" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(asked("/api/support/rating")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Good" }));
+    fireEvent.change(screen.getByLabelText(/Anything to add/), {
+      target: { value: "Quick and kind" },
+    });
+    fireEvent.click(
+      within(screen.getByRole("form", { name: "How did we do?" })).getByRole(
+        "button",
+        { name: "Send" },
+      ),
+    );
+    expect(
+      await screen.findByText("Thanks for telling us."),
+    ).toBeInTheDocument();
+    expect(asked("/api/support/rating")[0]?.body).toEqual({
+      conversationId: "3f1c2a4e-8b7d-4c6e-9a1b-2d3e4f5a6b7c",
+      score: "good",
+      comment: "Quick and kind",
+    });
+    expect(screen.queryByText("How did we do?")).not.toBeInTheDocument();
+  });
+
+  it("doesn't ask again once it's rated", async () => {
+    me = {
+      widget,
+      contact: null,
+      thread: {
+        id: "conv_1",
+        status: "resolved",
+        unread: 0,
+        teamReadAt: null,
+        rating: { score: "bad", comment: null, createdAt: at },
+        createdAt: at,
+        messages: [],
+      },
+    };
+    renderAt("/pricing?support=open");
+    expect(
+      await screen.findByText(/This chat is resolved/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("How did we do?")).not.toBeInTheDocument();
+  });
+
   it("keeps what was written when sending fails, and says why", async () => {
     sendFails = true;
     renderAt("/pricing", sitePage(true));
@@ -546,6 +622,7 @@ const myThread = (
   status: "open",
   unread: 0,
   teamReadAt: null,
+  rating: null,
   createdAt: at,
   messages: [
     {

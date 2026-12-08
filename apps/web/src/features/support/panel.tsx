@@ -68,6 +68,8 @@ import { clock } from "./format";
 import { leftFrom, leftText, useMessageBox } from "./message-box";
 import { AskForPerson } from "./person";
 import { supportMeKey } from "./queries";
+import { RatingAsk } from "./rating";
+import { takePickedRating } from "./rating-pick";
 import { ReplyPushOffer, ReplySoundToggle } from "./reply-alerts";
 import { setSkippedEmail, setThreadHint, skippedEmail } from "./state";
 import {
@@ -266,6 +268,12 @@ export default function Panel({
       );
     },
   });
+  // A rating email's answer is for a resolved conversation: one that's
+  // open again by now doesn't keep it for a later "How did we do?".
+  const ratable = thread?.status === "resolved" && !thread.rating;
+  useEffect(() => {
+    if (me && !ratable) takePickedRating();
+  }, [me, ratable]);
   // A visitor is asked where to reply just after their first message, so
   // what comes later (the team's answer) arrives below it.
   const firstMine = messages.find((message) => message.kind === "customer")?.id;
@@ -516,17 +524,20 @@ export default function Panel({
         )}
         {composing && links.length > 0 && <Suggestions links={links} />}
         {!past && thread?.status === "resolved" && (
-          <div className="support-note support-resolved">
-            <span>This chat is resolved. Write again any time.</span>
-            <button
-              type="button"
-              className="support-button"
-              data-quiet=""
-              onClick={() => go("new")}
-            >
-              Start a new chat
-            </button>
-          </div>
+          <>
+            <div className="support-note support-resolved">
+              <span>This chat is resolved. Write again any time.</span>
+              <button
+                type="button"
+                className="support-button"
+                data-quiet=""
+                onClick={() => go("new")}
+              >
+                Start a new chat
+              </button>
+            </div>
+            <RatingAsk thread={thread} userId={userId} />
+          </>
         )}
         {!past && thread?.agentAnswering && thread.status !== "resolved" && (
           <AskForPerson userId={userId} />

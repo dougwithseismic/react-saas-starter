@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -40,7 +41,8 @@ export const supportContacts = pgTable(
 );
 
 // A conversation. `status`: open (the team's turn), waiting (the
-// customer's) or resolved; a customer's message reopens it. Read markers
+// customer's), snoozed (put away until `snoozedUntil`, PRD 143) or
+// resolved; a customer's message reopens it. Read markers
 // for each side drive unread dots and the "unread for 5 minutes" email
 // (`emailedAt` is the last time one went, so a burst of replies sends one).
 export const supportConversations = pgTable(
@@ -70,6 +72,12 @@ export const supportConversations = pgTable(
     // Part B2: the last time a team reply was pushed to the customer's
     // browsers, so each reply pushes once.
     pushedAt: at("pushed_at"),
+    // PRD 143: when a snoozed conversation comes back as open; since when
+    // the customer has waited for the team (null when they aren't); and
+    // the start of the last wait the team was emailed about.
+    snoozedUntil: at("snoozed_until"),
+    awaitingSince: at("awaiting_since"),
+    alertedAt: at("alerted_at"),
   },
   (t) => [
     index("support_conversations_status_idx").on(t.status, t.lastMessageAt),
@@ -77,6 +85,13 @@ export const supportConversations = pgTable(
     index("support_conversations_assignee_idx").on(t.assigneeId, t.status),
     // Replies to push or email: the jobs look for recent team replies.
     index("support_conversations_last_team_idx").on(t.lastTeamAt),
+    // The minute tick's lookups (PRD 143): waits to email about, snoozes due.
+    index("support_conversations_awaiting_idx")
+      .on(t.awaitingSince)
+      .where(sql`${t.status} = 'open' and ${t.awaitingSince} is not null`),
+    index("support_conversations_snoozed_idx")
+      .on(t.snoozedUntil)
+      .where(sql`${t.status} = 'snoozed'`),
   ],
 );
 
@@ -147,6 +162,8 @@ export const supportSettings = pgTable("support_settings", {
     .default({ mode: "all", paths: [] }),
   teamFaces: boolean("team_faces").notNull().default(true),
   suggestions: boolean("suggestions").notNull().default(true),
+  // PRD 143: who gets new conversations, `none` or `round_robin`.
+  assignment: text("assignment").notNull().default("none"),
   updatedAt: at("updated_at").defaultNow().notNull(),
   updatedBy: text("updated_by"),
 });

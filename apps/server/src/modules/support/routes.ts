@@ -16,6 +16,8 @@ import {
   supportMyConversationsSchema,
   supportOpenParam,
   supportOpenValue,
+  supportRateParam,
+  supportRatingScoreSchema,
   supportReadSchema,
   supportReplySchema,
   supportSendSchema,
@@ -54,7 +56,7 @@ const conversationParams = z.object({ conversationId: z.uuid() });
 const contactParams = z.object({ contactId: z.uuid() });
 const busy = errorResponse("Too many messages at once: wait a little");
 
-type CookieOptions = { secret: string; secure: boolean };
+export type CookieOptions = { secret: string; secure: boolean };
 
 /** Who's asking, by their session or their visitor cookie. */
 export async function whoOf(
@@ -104,6 +106,29 @@ export function supportGuest(
   };
 }
 
+/** Takes one from a per-server budget, or answers 429. */
+export function spendFrom(
+  c: Context<AppEnv>,
+  budget: ReturnType<typeof fixedWindow>,
+  key: string,
+  message = "That's a lot at once. Wait a little and try again.",
+) {
+  const taken = budget.take(key);
+  if (taken.ok) return;
+  c.header("Retry-After", String(taken.retryAfter));
+  throw new HTTPException(429, { message });
+}
+const ipOf = (c: Context<AppEnv>) =>
+  c.req.header(CLIENT_IP_HEADER) ?? "unknown";
+/** Whose budget a customer's request spends. */
+export const keyOf = (c: Context<AppEnv>, who: SupportWho) =>
+  who.userId ?? who.visitorId ?? ipOf(c);
+export const adminOf = (c: Context<AppEnv>) => {
+  const session = c.get("session");
+  if (!session) throw new HTTPException(401, { message: "Sign in" });
+  return session.user.id;
+};
+
 export function supportRoutes(
   auth: Auth,
   support: Support,
@@ -138,31 +163,19 @@ export function supportRoutes(
     }),
   };
   const typedJustNow = (key: string) => !budgets.typing.take(key).ok;
-  function spend(
+  const spend = (
     c: Context<AppEnv>,
     budget: keyof typeof budgets,
     key: string,
-  ) {
-    const taken = budgets[budget].take(key);
-    if (taken.ok) return;
-    c.header("Retry-After", String(taken.retryAfter));
-    throw new HTTPException(429, {
-      message:
-        budget === "start"
-          ? "You've started a few conversations already. Try again in a while."
-          : "That's a lot at once. Wait a little and try again.",
-    });
-  }
-  const ipOf = (c: Context<AppEnv>) =>
-    c.req.header(CLIENT_IP_HEADER) ?? "unknown";
-  /** Whose budget a customer's request spends. */
-  const keyOf = (c: Context<AppEnv>, who: SupportWho) =>
-    who.userId ?? who.visitorId ?? ipOf(c);
-  const adminOf = (c: Context<AppEnv>) => {
-    const session = c.get("session");
-    if (!session) throw new HTTPException(401, { message: "Sign in" });
-    return session.user.id;
-  };
+  ) =>
+    spendFrom(
+      c,
+      budgets[budget],
+      key,
+      budget === "start"
+        ? "You've started a few conversations already. Try again in a while."
+        : undefined,
+    );
 
   const blockAs =
     (on: boolean) =>
@@ -359,7 +372,14 @@ export function supportRoutes(
           method: "get",
           path: "/support/link/{token}",
           tags,
-          request: { params: z.object({ token: z.string().max(100) }) },
+          request: {
+            params: z.object({ token: z.string().max(100) }),
+            // The rating email's answer: the panel opens with it chosen, and
+            // nothing is recorded until they send it (scanners open links).
+            query: z.object({
+              [supportRateParam]: z.string().optional(),
+            }),
+          },
           responses: {
             302: {
               description:
@@ -373,6 +393,10 @@ export function supportRoutes(
           if (found?.visitorId) await keepVisitor(c, found.visitorId, cookies);
           const url = new URL(path, "http://here");
           url.searchParams.set(supportOpenParam, supportOpenValue);
+          const rate = supportRatingScoreSchema.safeParse(
+            c.req.valid("query")[supportRateParam],
+          );
+          if (rate.success) url.searchParams.set(supportRateParam, rate.data);
           return c.redirect(`${url.pathname}${url.search}`, 302);
         },
       )

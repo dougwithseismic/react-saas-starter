@@ -43,6 +43,7 @@ function item(
     unread: false,
     lastMessageAt: ago(5),
     createdAt: ago(10),
+    snoozedUntil: null,
     ...overrides,
   };
 }
@@ -102,6 +103,7 @@ async function stub(page: Page, role: "admin" | "viewer" = "admin") {
         messages: [asked(`m_${each.id}`)],
         customerReadAt: null,
         panel: { customer: each.customer, account: null, others: [] },
+        rating: null,
       },
     ]),
   );
@@ -143,7 +145,7 @@ async function stub(page: Page, role: "admin" | "viewer" = "admin") {
       const all = [...records.values()].map((each) => each.conversation);
       const json: SupportInbox = {
         conversations: all,
-        counts: { open: 1, waiting: 0, mine: 0, unassigned: 1 },
+        counts: { open: 1, waiting: 0, snoozed: 0, mine: 0, unassigned: 1 },
         team: [me],
         hasMore: false,
       };

@@ -400,23 +400,8 @@ const support = createSupport(db, {
     feedSettings.current().then((saved) => saved.name || env.APP_NAME),
   logger,
 });
-// One run at a time: a slow mail server can make one outlast the minute.
-let emailingSupport = false;
-async function emailSupportReplies() {
-  if (emailingSupport) return;
-  emailingSupport = true;
-  try {
-    await support.emailUnread();
-  } catch (error) {
-    logger.warn(
-      { errorName: error instanceof Error ? error.name : "Error" },
-      "Emailing support replies failed; the next run retries",
-    );
-  } finally {
-    emailingSupport = false;
-  }
-}
-const supportEmails = setInterval(() => void emailSupportReplies(), 60 * 1000);
+// Snoozes and reply and waiting emails, every minute (PRD 143).
+const supportEmails = setInterval(() => void support.tick(), 60 * 1000);
 supportEmails.unref();
 let pushingSupport = false;
 async function pushSupportReplies() {

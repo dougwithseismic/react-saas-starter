@@ -1,12 +1,12 @@
 ---
 title: Support chat
-summary: Answer questions from anyone on your site or in your app through a chat bubble in the corner, with a greeting, office hours and your team's faces, and work every conversation from one inbox in Admin → Support.
+summary: Answer questions from anyone on your site or in your app through a chat bubble in the corner, with a greeting, office hours and your team's faces, and work every conversation from one inbox in Admin → Support, with saved replies, round robin, snoozes and a "How did we do?" once it's resolved.
 section: Operate
 covers-features: support
 covers-screens: /account/support, /admin/support, /admin/support/$conversationId, /admin/support/settings
 covers-settings: support
 covers-api: Support
-sources: apps/server/src/modules/support/**, packages/contracts/src/support.ts, apps/web/src/features/support/**, apps/web/src/features/admin/support/**
+sources: apps/server/src/modules/support/**, packages/contracts/src/support.ts, packages/contracts/src/support-team.ts, apps/web/src/features/support/**, apps/web/src/features/admin/support/**
 ---
 
 Anyone on your site or in your app can ask your team a question from the chat bubble in the corner. You answer from **Admin → Support**, and they see your reply in the bubble straight away, or by email if they've gone.
@@ -41,6 +41,10 @@ As they type a question (three letters or more), the panel suggests up to three 
 
 Signed-in members also have **Support** in the app's sidebar. It lists every conversation they've had, newest first. They can open one, read it and reply, which reopens it however long ago it was resolved, or start a **New conversation**. A search at the top looks through your help pages and answers. The bubble stays out of the way on this page.
 
+### How did we do?
+
+Once you resolve a conversation, the bubble and the Support page ask "How did we do?": **Good**, **Okay** or **Bad**, and a comment if they like. They answer once, and aren't asked again even if the conversation is reopened. The reply email after you resolve asks the same: its three answers open the chat with theirs picked, and nothing is recorded until they send it.
+
 ### Office hours
 
 Set a time zone and one or two windows per day. Outside them, the bubble says your team is away and when it's back, in the visitor's own time ("Back Monday at 09:00"), and asks for an email with their first message so you can answer later. Messages still arrive as usual. With no office hours set, the bubble always shows you as available.
@@ -49,15 +53,25 @@ Set a time zone and one or two windows per day. Outside them, the bubble says yo
 
 A reply someone hasn't read after five minutes is emailed to them with a link back to the conversation. Visitors are asked for an email after their first message. This needs email to be set up.
 
+Your team gets an email too: when a customer has waited 10 minutes for a reply, counted in your office hours, whoever has the conversation is emailed, or every admin when nobody has it. It's sent once a wait.
+
 ## Answering in Admin → Support
 
-The inbox lists conversations newest first. Filter it by status (**Open** is your turn, **Waiting** is theirs, **Resolved**) and by who has them (you, nobody or a teammate), or search by subject, name or email.
+The inbox lists conversations newest first. Filter it by status (**Open** is your turn, **Waiting** is theirs, **Snoozed**, **Resolved**) and by who has them (you, nobody or a teammate), or search by subject, name or email.
 
-Open a conversation to read it and reply, with files if you need them. **Reply and resolve** replies and closes it in one go. A **note** is for your team only and the customer never sees it, nor its files. The first person to reply is assigned the conversation if nobody had it. Beside the conversation is who's asking: for a member, their workspaces and plan, their orders, their courses and their other conversations.
+Open a conversation to read it and reply, with files if you need them. **Reply and resolve** replies and closes it in one go. A **note** is for your team only and the customer never sees it, nor its files. The first person to reply is assigned the conversation if nobody had it. Beside the conversation is who's asking: for a member, their workspaces and plan, their orders, their courses and their other conversations. Once they've said how you did, their answer and who had the conversation show at the top of it.
 
 A new site comes with one sample conversation, marked **Sample data**, so you can try the inbox before a customer writes. Resolve it when you're done; it doesn't come back.
 
 **Block** takes someone's conversations out of your inbox without telling them, and stops them sending files. **Unblock** brings them back.
+
+### Saved replies
+
+Type `/` at the start of a reply, or after a space, and a few letters of a title to put in a saved reply. `{first_name}` in it becomes the customer's first name. Everyone on the team shares them, and your own agent can read them too.
+
+### Snooze
+
+From a conversation's status, **Snooze** it for an hour, until tomorrow, for 3 days, until next week or until a date and time you pick. It leaves your inbox for **Snoozed** and comes back as open at that time, or as soon as the customer writes. The customer never sees it: to them it stays open.
 
 ## Settings
 
@@ -68,6 +82,8 @@ In **Admin → Support → Settings**:
 - **What it says**: your **Greeting**, your **Reply time** ("Usually replies in a few minutes", "in under an hour", "in a few hours" or "within a day") and **Team faces**, which shows up to three admins, those with a photo first, by first name.
 - **Office hours**: a **Time zone** and the windows for each day. Leave it off to always show you as available.
 - **Help suggestions**: on or off.
+- **Team**: who gets new conversations. **Nobody** leaves them for whoever answers first. **Round robin** gives each one to the available admin who got one least recently. Under **Available**, switch anyone off to skip them.
+- **Saved replies**: add, edit and remove your team's saved replies, each a title and the text.
 
 The demo account can look around but can't change these settings.
 
@@ -77,3 +93,5 @@ The demo account can look around but can't change these settings.
 - A message is up to 4,000 characters, and a greeting up to 280.
 - A file is up to 10 MB, a message carries up to four, and one person can upload 20 files in ten minutes, two at a time (the rest wait their turn). One address can upload 40 files in ten minutes and 200 MB a day.
 - **Which pages** takes up to 50 paths.
+- Up to 300 saved replies, each with a title of up to 80 characters.
+- A snooze goes up to 90 days ahead, and a rating's comment is up to 1,000 characters.

@@ -268,7 +268,7 @@ export type AgentToolServices = {
   docsCoverage?: Pick<DocsCoverageService, "report">;
   // Your agent answers support (PRD 142): the inbox, the agent's drafts
   // and replies, and the public docs it searches with Answers.
-  support?: Pick<Support, "inbox" | "conversation">;
+  support?: Pick<Support, "inbox" | "conversation" | "savedReplies">;
   supportAgent?: SupportAgent;
   publicDocs?: Pick<PublicDocs, "search">;
 };

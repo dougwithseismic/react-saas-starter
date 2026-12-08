@@ -1,4 +1,9 @@
-import type { SupportListItem, SupportMessage } from "@repo/contracts";
+import type {
+  SupportListItem,
+  SupportMessage,
+  SupportSavedReply,
+} from "@repo/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -9,6 +14,7 @@ import {
   MessageList,
   seenMessageId,
 } from "../src/features/admin/support/messages";
+import { savedRepliesKey } from "../src/features/admin/support/team-queries";
 import { clearTyping, markTyping } from "../src/features/admin/support/typing";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -56,6 +62,7 @@ const item = (overrides: Partial<SupportListItem> = {}): SupportListItem => ({
   preview: "Also, is there a discount?",
   previewKind: "customer",
   unread: false,
+  snoozedUntil: null,
   lastMessageAt: minutesAgo(2),
   createdAt: minutesAgo(30),
   ...overrides,
@@ -229,17 +236,37 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+const saved = (title: string, body: string): SupportSavedReply => ({
+  id: `r_${title}`,
+  title,
+  body,
+  updatedBy: ben,
+  updatedAt: minutesAgo(60),
+});
+const savedReplies = [
+  saved("Refunds", "{first_name}, refunds take 5 days."),
+  saved("Annual plan", "Annual is 2 months free."),
+  saved("Password reset", "Use Forgot password on the sign-in page."),
+];
+
 let drafts = 0;
 const composer = (props: Partial<Parameters<typeof Composer>[0]> = {}) => {
   const onSend = vi.fn<Parameters<typeof Composer>[0]["onSend"]>();
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY } },
+  });
+  client.setQueryData(savedRepliesKey, { replies: savedReplies });
   render(
-    <Composer
-      draftKey={`c_test_${++drafts}`}
-      customer="Nia Okafor"
-      canResolve
-      onSend={onSend}
-      {...props}
-    />,
+    <QueryClientProvider client={client}>
+      <Composer
+        draftKey={`c_test_${++drafts}`}
+        customer="Nia Okafor"
+        firstName="Nia Okafor"
+        canResolve
+        onSend={onSend}
+        {...props}
+      />
+    </QueryClientProvider>,
   );
   return {
     onSend: (props.onSend as typeof onSend | undefined) ?? onSend,
@@ -321,6 +348,54 @@ describe("the composer", () => {
     await user.type(screen.getByLabelText("Note for the team"), "VIP.");
     await user.click(screen.getByRole("button", { name: "Add note" }));
     expect(onSend).toHaveBeenCalledWith({ body: "VIP.", kind: "note" });
+  });
+
+  it("lists saved replies after / and puts one in, the first name filled", async () => {
+    const user = userEvent.setup();
+    const { box } = composer();
+    await user.type(box, "Thanks! /re");
+    const list = screen.getByRole("listbox", { name: "Saved replies" });
+    // Titles starting with what's typed come first.
+    expect(
+      within(list)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "/RefundsNia, refunds take 5 days.",
+      "/Password resetUse Forgot password on the sign-in page.",
+    ]);
+    // The box points at the list and the option ↑↓ is on.
+    const options = within(list).getAllByRole("option");
+    expect(box).toHaveAttribute("aria-controls", list.id);
+    expect(box).toHaveAttribute("aria-activedescendant", options[0]?.id);
+    await user.keyboard("{ArrowDown}");
+    expect(box).toHaveAttribute("aria-activedescendant", options[1]?.id);
+    await user.keyboard("{ArrowUp}{Enter}");
+    expect(box).toHaveValue("Thanks! Nia, refunds take 5 days.");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(box).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("keeps a $ in the customer's name as it is", async () => {
+    const user = userEvent.setup();
+    const { box } = composer({ firstName: "$'Jo" });
+    await user.type(box, "/ref");
+    await user.keyboard("{Enter}");
+    expect(box).toHaveValue("$'Jo, refunds take 5 days.");
+  });
+
+  it("lists nothing for a / inside a word, closes on Escape, and says there", async () => {
+    const user = userEvent.setup();
+    const { box } = composer({ firstName: null });
+    await user.type(box, "and/or");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await user.type(box, " /");
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await user.type(box, " /ref");
+    await user.click(screen.getByRole("option", { name: /Refunds/ }));
+    expect(box).toHaveValue("and/or / there, refunds take 5 days.");
   });
 
   it("says why nothing can be sent in the read-only demo", () => {

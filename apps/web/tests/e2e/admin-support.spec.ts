@@ -6,8 +6,12 @@ import {
   type SupportListItem,
   type SupportMessage,
   type SupportReply,
+  type SupportSavedReply,
+  type SupportSavedReplyInput,
   type SupportSettings,
   type SupportSettingsInput,
+  type SupportTeam,
+  type SupportTeamInput,
   type SupportTeammate,
   type SupportUpdate,
   templateSupport,
@@ -53,6 +57,7 @@ function row(
     preview: "",
     previewKind: "customer",
     unread: false,
+    snoozedUntil: null,
     lastMessageAt: ago(30),
     createdAt: ago(40),
     ...overrides,
@@ -255,11 +260,24 @@ async function inbox(page: Page, role: "admin" | "viewer" = "admin") {
       suggestions: false,
     } as SupportSettings,
     savedSettings: [] as SupportSettingsInput[],
+    // PRD 143: saved replies, who gets new conversations, ratings.
+    savedReplies: [] as SupportSavedReply[],
+    replyWrites: [] as SupportSavedReplyInput[],
+    team: {
+      assignment: "none",
+      members: [
+        { ...me, available: true, lastAssignedAt: null },
+        { ...ben, available: false, lastAssignedAt: null },
+      ],
+    } as SupportTeam,
+    teamWrites: [] as SupportTeamInput[],
+    ratings: new Map<string, SupportConversation["rating"]>(),
   };
   const detail = (record: Fixture): SupportConversation => ({
     conversation: record.item,
     messages: record.messages,
     customerReadAt: record.customerReadAt,
+    rating: state.ratings.get(record.item.id) ?? null,
     panel: { customer: record.item.customer, ...record.panel },
   });
   const open = () =>
@@ -362,6 +380,7 @@ async function inbox(page: Page, role: "admin" | "viewer" = "admin") {
         counts: {
           open: openItems.length,
           waiting: all.filter((item) => item.status === "waiting").length,
+          snoozed: all.filter((item) => item.status === "snoozed").length,
           mine: openItems.filter((item) => item.assignee?.id === me.id).length,
           unassigned: openItems.filter((item) => !item.assignee).length,
         },
@@ -435,13 +454,17 @@ async function inbox(page: Page, role: "admin" | "viewer" = "admin") {
         state.updates.push(input);
         if (input.status) {
           record.item.status = input.status;
+          record.item.snoozedUntil = input.snoozeUntil ?? null;
+          const event =
+            input.status === "resolved"
+              ? "resolved"
+              : input.status === "snoozed"
+                ? "snoozed"
+                : "reopened";
           record.messages.push({
             ...message(`e${record.messages.length}`, "event", "", 0),
-            event: input.status === "resolved" ? "resolved" : "reopened",
-            body:
-              input.status === "resolved"
-                ? "Ada resolved this"
-                : "Ada reopened this",
+            event,
+            body: `Ada ${event} this`,
           });
         }
         if (input.assigneeId !== undefined)
@@ -467,6 +490,40 @@ async function inbox(page: Page, role: "admin" | "viewer" = "admin") {
       return route.fulfill({ status: 204 });
     },
   );
+  await page.route(
+    (url) => url.pathname.startsWith("/api/admin/support/replies"),
+    (route) => {
+      const request = route.request();
+      if (request.method() === "GET")
+        return route.fulfill({ json: { replies: state.savedReplies } });
+      const input = request.postDataJSON() as SupportSavedReplyInput;
+      state.replyWrites.push(input);
+      const reply: SupportSavedReply = {
+        id: `r_${state.savedReplies.length + 1}`,
+        ...input,
+        updatedBy: me,
+        updatedAt: new Date().toISOString(),
+      };
+      state.savedReplies.push(reply);
+      return route.fulfill({ status: 201, json: reply });
+    },
+  );
+  await page.route("**/api/admin/support/team", (route) => {
+    if (route.request().method() === "PUT") {
+      const input = route.request().postDataJSON() as SupportTeamInput;
+      state.teamWrites.push(input);
+      state.team = {
+        assignment: input.assignment ?? state.team.assignment,
+        members: state.team.members.map((member) => ({
+          ...member,
+          available:
+            input.members?.find((each) => each.id === member.id)?.available ??
+            member.available,
+        })),
+      };
+    }
+    return route.fulfill({ json: state.team });
+  });
   await page.route("**/api/admin/support/settings", (route) => {
     if (route.request().method() === "PUT") {
       const input = route.request().postDataJSON() as SupportSettingsInput;
@@ -991,4 +1048,121 @@ test("the read-only demo sees Support's settings, disabled", async ({
     page.getByRole("button", { name: "Save", exact: true }),
   ).toBeDisabled();
   expect(state.savedSettings).toEqual([]);
+});
+
+test("an admin snoozes a conversation and finds it under Snoozed", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Once is enough");
+  const state = await inbox(page);
+  await page.goto("/admin/support/c_nia");
+  await page.getByRole("button", { name: "Status: Open" }).click();
+  // Snoozed isn't a status to pick: it takes a time.
+  await expect(
+    page.getByRole("menuitemradio", { name: "Snoozed" }),
+  ).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Snooze" }).click();
+  await page.getByRole("menuitem", { name: /For an hour/ }).click();
+  await expect(
+    page.getByRole("button", { name: /^Status: Snoozed until / }),
+  ).toBeVisible();
+  const [update] = state.updates;
+  expect(update?.status).toBe("snoozed");
+  const until = Date.parse(update?.snoozeUntil ?? "");
+  expect(until - Date.now()).toBeGreaterThan(55 * 60_000);
+  expect(until - Date.now()).toBeLessThan(61 * 60_000);
+  await expect(rowOf(page, "Nia Okafor")).toHaveCount(0);
+  await page.getByRole("radio", { name: /Snoozed/ }).click();
+  await expect(rowOf(page, "Nia Okafor")).toContainText("Until");
+
+  // Resolved, then undone: it's snoozed again until the same time.
+  await page.getByRole("button", { name: /^Status: Snoozed until / }).click();
+  await page.getByRole("menuitemradio", { name: "Resolved" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(
+    page.getByRole("button", { name: /^Status: Snoozed until / }),
+  ).toBeVisible();
+  expect(state.updates.slice(1)).toEqual([
+    { status: "resolved" },
+    { status: "snoozed", snoozeUntil: update?.snoozeUntil },
+  ]);
+
+  // Pick a time: one in the past can't be chosen.
+  await page.goto("/admin/support/c_visitor");
+  await page.getByRole("button", { name: "Status: Open" }).click();
+  await page.getByRole("menuitem", { name: "Snooze" }).click();
+  await page.getByRole("menuitem", { name: "Pick a time…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Snooze until" });
+  await dialog.getByLabel("Date and time").fill("2020-01-01T09:00");
+  await expect(
+    dialog.getByText("Pick a time that's still to come"),
+  ).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Snooze" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(state.updates).toHaveLength(3);
+});
+
+test("an admin shares conversations round the team and saves replies for the composer", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Once is enough");
+  const state = await inbox(page);
+  await page.goto("/admin/support/settings");
+
+  // Who gets new conversations, and who's available.
+  await page.getByRole("radio", { name: /Round robin/ }).click();
+  await expect(
+    page.locator("[data-sonner-toast]", {
+      hasText: "New conversations go round the available admins",
+    }),
+  ).toBeVisible();
+  await page.getByRole("switch", { name: "Ben Ito is available" }).click();
+  await expect(
+    page.getByRole("switch", { name: "Ben Ito is available" }),
+  ).toBeChecked();
+  expect(state.teamWrites).toEqual([
+    { assignment: "round_robin" },
+    { members: [{ id: ben.id, available: true }] },
+  ]);
+
+  // A saved reply, then put in from the composer with `/`.
+  await page.getByRole("button", { name: "Save a reply" }).click();
+  const dialog = page.getByRole("dialog", { name: "Save a reply" });
+  await dialog.getByLabel("Title").fill("Refunds");
+  await dialog.getByLabel("Words").fill("{first_name}, refunds take 5 days.");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("/Refunds")).toBeVisible();
+  expect(state.replyWrites).toEqual([
+    { title: "Refunds", body: "{first_name}, refunds take 5 days." },
+  ]);
+  expect(await overflowsSideways(page)).toBe(false);
+
+  await page.goto("/admin/support/c_nia");
+  const reply = page.getByRole("textbox", { name: "Reply to Nia Okafor" });
+  await reply.fill("Thanks! ");
+  await reply.pressSequentially("/ref");
+  await expect(page.getByRole("option", { name: /Refunds/ })).toContainText(
+    "Nia, refunds take 5 days.",
+  );
+  await reply.press("Enter");
+  await expect(reply).toHaveValue("Thanks! Nia, refunds take 5 days.");
+  expect(state.replies).toEqual([]);
+});
+
+test("a rated conversation shows how the customer rated it, and who had it", async ({
+  page,
+}) => {
+  const state = await inbox(page);
+  state.ratings.set("c_visitor", {
+    score: "good",
+    comment: "Quick and kind",
+    createdAt: ago(5),
+    assignee: ben,
+  });
+  await page.goto("/admin/support/c_visitor");
+  const rating = page.getByRole("region", { name: "The customer's rating" });
+  await expect(rating).toContainText("Rated Good");
+  await expect(rating).toContainText("Ben Ito had it");
+  await expect(rating).toContainText("“Quick and kind”");
+  expect(await overflowsSideways(page)).toBe(false);
 });

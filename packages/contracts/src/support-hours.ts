@@ -93,3 +93,32 @@ export function supportNextOpen(
     ? new Date(next.getTime() + drift * 60_000)
     : next;
 }
+
+/**
+ * Minutes in office hours from `from` to `to` (PRD 143), counted up to
+ * `enough`: a wait over a weekend counts only the open minutes on either
+ * side of it. No office hours: every minute counts.
+ */
+export function supportOpenMinutes(
+  hours: SupportHours | null,
+  from: Date,
+  to: Date,
+  enough = Number.POSITIVE_INFINITY,
+) {
+  const minute = 60_000;
+  if (!hours) return Math.max(0, (to.getTime() - from.getTime()) / minute);
+  let counted = 0;
+  let at = from.getTime();
+  while (at < to.getTime() && counted < enough) {
+    if (supportOpenNow(hours, new Date(at))) {
+      counted++;
+      at += minute;
+      continue;
+    }
+    // Closed: on to the next opening, a minute on when the clocks change.
+    const next = supportNextOpen(hours, new Date(at))?.getTime();
+    if (next === undefined) break;
+    at = next > at ? next : at + minute;
+  }
+  return counted;
+}

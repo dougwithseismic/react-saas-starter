@@ -1,6 +1,6 @@
 ---
 title: Support chat
-summary: A chat bubble on the site's pages and in the app, answered by admins from Admin → Support; visitors are known by a signed cookie and their conversation moves to their account when they sign in; notes stay with the team; replies unread for five minutes are emailed once with a link back; a greeting, office hours, page rules and help suggestions in Settings; typing and Seen; the app's Support page; images and PDFs both ways, kept private; a sound and a push for signed-in customers when the team replies; a sample conversation from the site template; several chats with one open at a time; live on the real-time channel.
+summary: A chat bubble on the site's pages and in the app, answered by admins from Admin → Support; visitors are known by a signed cookie and their conversation moves to their account when they sign in; notes stay with the team; replies unread for five minutes are emailed once with a link back; a greeting, office hours, page rules and help suggestions in Settings; typing and Seen; the app's Support page; images and PDFs both ways, kept private; a sound and a push for signed-in customers when the team replies; a sample conversation from the site template; several chats with one open at a time; live on the real-time channel. Saved replies, round robin, snooze, the 10-minute waiting email and "How did we do?" (PRD 143).
 area: Product
 order: 51
 ---
@@ -39,15 +39,16 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
   or an email link) says chat with the team is off, and loads nothing. On a phone the list and a
   conversation are views one after another (`apps/web/src/features/support/page.tsx`). Unsent
   support drafts are cleared on sign-out, in this tab or another; signing in keeps a visitor's.
-- **Statuses**: open (the team's turn), waiting (the customer's) and resolved. A customer's
-  message makes a conversation open, and a team reply makes it waiting (or resolved, with
-  **Reply and resolve**). The first reply assigns it to whoever sent it, if nobody had it.
+- **Statuses**: open (the team's turn), waiting (the customer's), snoozed (the team's alone, see
+  below) and resolved. A customer's message makes a conversation open, and a team reply makes
+  it waiting (or resolved, with **Reply and resolve**). The first reply assigns it to whoever
+  sent it, if nobody had it.
 - **Message kinds**: customer, team (a reply), note (the team's alone) and event (assigned,
-  unassigned, resolved, reopened, written for both sides). The customer sees replies and the
-  resolved and reopened events. They never see notes, or who a conversation is assigned to.
+  unassigned, resolved, reopened, snoozed, unsnoozed, written for both sides). The customer
+  sees replies and the resolved and reopened events. They never see notes, or who a conversation is assigned to.
   Customers see a teammate by first name only.
-- **The inbox** lists conversations newest first, filtered by status (open, waiting, resolved,
-  all) and by who has them (me, nobody, a teammate), with a search over the subject and the
+- **The inbox** lists conversations newest first, filtered by status (open, waiting, snoozed,
+  resolved, all) and by who has them (me, nobody, a teammate), with a search over the subject and the
   customer's name and email. Beside a conversation is its customer: for an account, their
   workspaces and plan, their store orders and spend, their courses and progress, and their
   community profile. Their other conversations are listed too.
@@ -136,20 +137,60 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
   `support.sample_added`) and never put it back; the inbox and the conversation label it
   **Sample data**, and the demo reads its words.
 
+### Running support well (PRD 143, part A)
+
+- **Saved replies** are titled words the whole team shares, kept in **Admin → Support →
+  Settings → Saved replies** (300 at most). In the composer, `/` at the start or after a space
+  lists the ones whose title holds what follows it, titles that start with it first. Enter, Tab
+  or a click puts one in place of the `/…`, with `{first_name}` filled with the customer's first
+  name, or "there" (`fillSavedReply` in `packages/contracts/src/support-team.ts`). Agents read
+  them with the `support_saved_replies` tool, `{first_name}` left for them to fill.
+- **Who gets new conversations** is in **Settings → Team**: **Nobody** (they wait in Unassigned,
+  as before) or **Round robin**. With round robin, a customer's message that makes a
+  conversation open with nobody on it gives it to the available admin who was given one least
+  recently, and records "Assigned to <first name>" for the team (`assignRoundRobin` in
+  `apps/server/src/modules/support/team.ts`, in the message's transaction, the admin's row
+  locked with `skip locked` so two at once go to two people). Nobody available: it stays
+  unassigned. Each admin is available or away, set there by any admin.
+- **The waiting email.** `awaiting_since` is when the customer started waiting: set by their
+  message, cleared by a team reply, a snooze, or the conversation leaving Open. Once they've
+  waited 10 minutes (`supportTeamLimits.unansweredMinutes`) counted in office hours
+  (`supportOpenMinutes` in `support-hours.ts`: a wait over a weekend counts only the open
+  minutes either side; every minute when there are none), the assignee is emailed, or every
+  admin when nobody has it. It
+  goes once a wait: `alerted_at` keeps the start of the last wait emailed about. Blocked,
+  snoozed and resolved conversations send none.
+- **Snooze** from a conversation's status menu: for an hour, until tomorrow at 9:00, for 3 days,
+  until next Monday at 9:00, or a date and time up to 90 days away. It leaves Open and Waiting
+  for **Snoozed** and comes back as Open within a minute of that time, with "Back from snooze"
+  for the team. A customer's message, or a teammate's reply, ends it at once. The customer
+  never sees it: their bubble and the app's Support page show the conversation as open
+  (`supportCustomerStatus`; the customer's schemas have no `snoozed`).
+- **"How did we do?"** A resolved conversation that isn't rated asks the customer in the bubble
+  and on the app's Support page: Good, Okay or Bad, and a comment if they like (one
+  `useRatingAsk` in `rating.tsx`, in each one's look). One rating a conversation
+  (`support_ratings`), with who had it then, and it's never asked again, even after it's
+  reopened and resolved again. A reply email for a resolved, unrated conversation asks too,
+  each answer a link (`?rate=good`) that opens the bubble with it picked, or the conversation on
+  the Support page for one started there (`rate` in its search). Nothing is recorded
+  until they press Send, because mail scanners open links. The team sees the rating, the
+  comment and who had it under the conversation's header.
+
 ## Who can do what
 
 | Who | What |
 | --- | --- |
 | Anyone, signed in or not | Write from the bubble, send and open their own files, read their own conversation, give an email |
-| Admins | Everything in Admin → Support: reply, note, assign, resolve, block, settings |
-| The read-only demo (viewer) | Reads Admin → Support with customers masked and every message's words hidden (`supportHiddenText`), but opens customers' files as the team does (open by design); its own bubble writes as a visitor, never as the shared account, under a visitor's upload limits |
+| Admins | Everything in Admin → Support: reply, note, assign, resolve, snooze, block, settings, saved replies, who gets new conversations |
+| The read-only demo (viewer) | Reads Admin → Support with customers masked and every message's words hidden (`supportHiddenText`), but opens customers' files as the team does (open by design); its own bubble writes as a visitor, never as the shared account, under a visitor's upload limits. Saved replies, the team and ratings are read as they are: the demo is open by design, and nothing new is masked |
 | Content editors | No Support: `requireAdmin` refuses `/api/admin/support/*` |
 
 Admin writes need the passkey step-up and are audited as `support.message_sent` (its kind,
 never its words), `support.conversation_updated`, `support.contact_blocked`,
-`support.contact_unblocked` and `support.settings_updated`. A read mark, a typing signal or
-a file waiting to go isn't a change and is exempt from both; the reply that sends files is
-audited with how many.
+`support.contact_unblocked`, `support.settings_updated`, `support.saved_reply_created`,
+`support.saved_reply_updated`, `support.saved_reply_deleted` (never the words) and
+`support.team_updated`. A read mark, a typing signal or a file waiting to go isn't a change and
+is exempt from both; the reply that sends files is audited with how many.
 
 ## How it works
 
@@ -162,6 +203,9 @@ read), `support_messages`, `support_email_links` (only the token's hash is kept)
 keys, its uploader, and its message once sent; part B2). `support_conversations.pushed_at`
 marks the last reply pushed, and an index on `last_team_at` keeps the push and email jobs'
 look for recent replies cheap.
+PRD 143 adds `snoozed_until`, `awaiting_since` and `alerted_at` to conversations, `assignment`
+to the settings, and `support_saved_replies`, `support_availability` and `support_ratings`
+(`packages/db/src/schema/support-team.ts`, migration `support-team`).
 
 **Routes** (`apps/server/src/modules/support/routes.ts`; shapes in
 `packages/contracts/src/support.ts`):
@@ -177,6 +221,16 @@ look for recent replies cheap.
   `POST .../:id/typing`, `PUT|DELETE /api/admin/support/contacts/:id/block`,
   `GET|PUT /api/admin/support/settings` (a save changes only the fields it sends),
   `POST /api/admin/support/attachments?name=` and `GET /api/admin/support/attachments/:fileId`.
+- PRD 143 (`team-routes.ts`; shapes in `packages/contracts/src/support-team.ts`): `POST
+  /api/support/rating` (10 a minute), `GET|POST /api/admin/support/replies`, `PATCH|DELETE
+  /api/admin/support/replies/:id`, `GET|PUT /api/admin/support/team`. A snooze is `PATCH
+  .../conversations/:id` with `status: "snoozed"` and `snoozeUntil`.
+
+**The minute tick** (`support.tick()`, scheduled in `apps/server/src/index.ts`) wakes snoozed
+conversations whose time has come (`wakeSnoozed`), sends reply emails (`emailUnread`) and the
+waiting email (`alertUnanswered`), one run at a time; one failing doesn't stop the others. Two
+partial indexes keep its lookups small: open conversations with a wait, and snoozed ones by
+time.
 
 All of them answer `Cache-Control: private, no-store`. The read-only guard lets the demo make the
 customer's writes as a signed-out visitor (`visitorWrites` in `middleware/read-only.ts`).
@@ -378,3 +432,11 @@ name or email left),
 `apps/server/tests/unit/support-agent.test.ts` (asking for a person, the scrubbing),
 `apps/web/tests/support-agent.test.tsx` and the e2e spec
 `apps/web/tests/e2e/support-agent.spec.ts`.
+
+Running support well (PRD 143): `apps/server/tests/integration/support-team.test.ts` (saved
+replies and who may write them, the agent tool, round robin in turn and with nobody available,
+the waiting email once a wait, snooze, waking and a reply ending it, and the rating with its
+email links). On the web, `admin-support.test.tsx` covers the `/` picker and
+`support-widget.test.tsx` the rating, picked from a link; `admin-support.spec.ts` and
+`support-widget.spec.ts` cover them end to end, and `support-page.spec.ts` the rating link on
+the app's Support page. `support-hours.test.ts` counts a wait's minutes in office hours.

@@ -16,6 +16,7 @@ import {
   docPath,
   type SupportAgentSettings,
   supportAnswerToolInputSchema,
+  supportFirstNameToken,
   supportListToolInputSchema,
   supportReadToolInputSchema,
   supportReplyToolInputSchema,
@@ -27,7 +28,12 @@ import type { Answers } from "../answers/service.js";
 import type { PublicDocs } from "../docs/service.js";
 import type { SupportAgent } from "../support/agent.js";
 import type { Support } from "../support/service.js";
-import { type AgentTool, AgentToolFailure, defineTool } from "./registry.js";
+import {
+  type AgentTool,
+  AgentToolFailure,
+  defineTool,
+  noInput,
+} from "./registry.js";
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
 const drafts = {
@@ -52,7 +58,7 @@ export function supportTools({
   docs,
   origin,
 }: {
-  support?: Pick<Support, "inbox" | "conversation">;
+  support?: Pick<Support, "inbox" | "conversation" | "savedReplies">;
   agent?: SupportAgent;
   answers?: Pick<Answers, "library">;
   docs?: Pick<PublicDocs, "search">;
@@ -126,6 +132,26 @@ export function supportTools({
           })),
           counts: inbox.counts,
           hasMore: inbox.hasMore || recent.length > rows.length,
+        };
+      },
+    }),
+    defineTool({
+      name: "list_support_saved_replies",
+      title: "List support's saved replies",
+      description: `The team's saved replies in Admin → Support (PRD 143), by title: each one's id, title and words. Use one when it answers what the customer asked, in its words. Fill ${supportFirstNameToken} with the customer's first name, or "there" when you don't know it.`,
+      audience: "admin",
+      input: noInput,
+      annotations: readOnly,
+      async handler(_input, { session }) {
+        if (!support)
+          throw new AgentToolFailure(
+            "TOOL_ERROR",
+            "Support isn't available here",
+            503,
+          );
+        const replies = await support.savedReplies(privacyFor(session.user));
+        return {
+          replies: replies.map(({ id, title, body }) => ({ id, title, body })),
         };
       },
     }),

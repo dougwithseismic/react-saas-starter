@@ -175,6 +175,7 @@ async function site(
             status: "open",
             unread: 0,
             teamReadAt: null,
+            rating: null,
             createdAt: now,
             messages: [...(me.thread?.messages ?? []), message],
           },
@@ -447,6 +448,7 @@ test("a resolved chat keeps its history, and a new one starts from it", async ({
       status: "resolved" as const,
       unread: 0,
       teamReadAt: at(60),
+      rating: null,
       createdAt: at(90),
       messages: [
         line("a1", "customer", "Where's my invoice?", 90),
@@ -459,6 +461,7 @@ test("a resolved chat keeps its history, and a new one starts from it", async ({
       status: "resolved" as const,
       unread: 0,
       teamReadAt: at(3000),
+      rating: null,
       createdAt: at(3100),
       messages: [
         line("b1", "customer", "Do you ship to Canada?", 3100),
@@ -525,6 +528,7 @@ test("a resolved chat keeps its history, and a new one starts from it", async ({
             status: "open",
             unread: 0,
             teamReadAt: null,
+            rating: null,
             createdAt: now,
             messages: [line("c1", "customer", body.body, 0)],
           },
@@ -597,6 +601,7 @@ test("the open chat is where they write, whichever the bubble showed", async ({
     status,
     unread: 0,
     teamReadAt: null,
+    rating: null,
     createdAt: at(minutes),
     messages: [
       {
