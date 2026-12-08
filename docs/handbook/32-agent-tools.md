@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms`, `request_capability` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `ad_returns`, `revenue_report`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `ad_returns`, `revenue_report`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage`, `list_support_conversations`, `read_support_conversation`, `search_help`, `draft_support_reply`, `send_support_reply`, `resolve_support_conversation`, `draft_answer_from_conversation` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -45,6 +45,14 @@ changes them at Admin → Agents (`/admin/agents`). A tool that writes has three
 tool's description, sees each tool's calls and errors over 30 days, reads the recent call log,
 and runs a tool as themselves. Agents → Analytics (`/admin/agents/analytics`, PRD 113) shows which
 agents call, how each tool holds up and what each agent session did; see "MCP analytics" below.
+
+The support tools that write (`draft_support_reply`, `send_support_reply`,
+`resolve_support_conversation`, `draft_answer_from_conversation`, PRD 142) are on in the registry
+(`on: true`), because support has a mode of its own that decides what they do: Off by default,
+in Admin → Support → Settings → Agent. Off, they refuse with `FORBIDDEN` and say where to turn
+it on. Under Approval a reply waits in the conversation, above the composer, for an admin's Send,
+which is where the people answering support look, rather than in Admin → Agents' proposals.
+Admin → Agents can still turn each one off, or make its calls wait there too.
 
 The growth tools (PRD 51) let an agent run the testing loop: `create_experiment` drafts a page
 test from one change (`headline`, `cta` or `pricing`, the experiment templates) with Variant B's
@@ -606,6 +614,21 @@ like Admin → Comments. `summarise_feedback` (reads) is one lesson's or post's 
 as plain text from the last 90 days (or `days`), most hearted first, marked when they ask
 something or come from its teacher or author, for drafting its update. The read-only demo
 account gets them masked like the site (`commentsView`). See [Members' home](members-home).
+
+The support tools (PRD 142, `support-tools.ts`) let the owner's agent answer support under a
+name the owner gives it. `list_support_conversations` (reads) is the inbox by status (default
+open), assignee (`me`, `none` or a teammate's id) and `since`, each with `handedOver`,
+`draftWaiting` and `agentAnswering`, and support's agent mode and name.
+`read_support_conversation` (reads) is one conversation oldest first, the team's notes marked
+`internal: true` and the agent's own replies `byAgent: true`, with the customer's panel and any
+draft. `search_help` (reads the site's own words, `demo: "content"`) searches the public
+docs and published Answers and gives absolute links. `draft_support_reply` saves a draft above
+the composer (a new one replaces the one waiting); `send_support_reply` sends under the agent's
+name with support's agent On, and saves a draft under Approval (`sent: false`);
+`resolve_support_conversation` resolves, with On only; `draft_answer_from_conversation` drafts an
+answer from a resolved conversation with names, emails and numbers taken out, marked "Drafted by
+an agent". The writers refuse (`CONFLICT`) a conversation someone on the team has, a blocked
+contact's, and one whose customer asked for a person. See [Support chat](support).
 
 ## How it works
 
@@ -1320,6 +1343,10 @@ add their props and where they're used. See [Design workspace](design-workspace)
   `annotation-tools.ts`: the three notes tools (PRD 111);
   `tool-images.ts`: images on a result; `packages/contracts/src/design-tasks.ts`: their input
   schemas and `designTaskPrompt`; `apps/server/src/modules/design-tasks/`: the tasks.
+- `apps/server/src/modules/agent-tools/support-tools.ts`: the support tools (PRD 142);
+  `packages/contracts/src/support-agent.ts`: their inputs, the mode, `asksForPerson` and the
+  prompt; `apps/server/src/modules/support/agent.ts`: the drafts, replies, handover and Make it
+  an answer they call.
 - `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,
   `apps/server/tests/unit/handbook.test.ts`, `apps/web/tests/e2e/agents.spec.ts`: tests.
 

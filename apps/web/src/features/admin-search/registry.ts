@@ -845,6 +845,34 @@ export const settings: readonly SettingInfo[] = [
     trail: ["Where the chat shows"],
     words,
   })),
+  // Support → Settings → Agent (PRD 142)
+  ...(
+    [
+      [
+        "supportAgent.mode",
+        "Agent answers support",
+        [
+          "ai support",
+          "support bot",
+          "auto reply",
+          "agent replies",
+          "approve agent replies",
+          "claude support",
+        ],
+      ],
+      [
+        "supportAgent.name",
+        "The agent's name",
+        ["bot name", "assistant name", "support agent name"],
+      ],
+    ] as const
+  ).map(([key, label, words]) => ({
+    key,
+    label,
+    page: "/admin/support/settings",
+    trail: ["Agent"],
+    words,
+  })),
   // Reviews → Settings
   ...(
     [
@@ -1179,6 +1207,9 @@ export const settingsHomes: Record<
   ship: { fields: { requireApproval: "ship.requireApproval" } },
   support: {
     fields: { siteChat: "support.siteChat", appChat: "support.appChat" },
+  },
+  "support-agent": {
+    fields: { mode: "supportAgent.mode", name: "supportAgent.name" },
   },
   site: {
     fields: {

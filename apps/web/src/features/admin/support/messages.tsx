@@ -12,7 +12,7 @@ import {
   supportHiddenText,
 } from "@repo/contracts";
 import { Avatar, cn } from "@repo/ui";
-import { Lock } from "lucide-react";
+import { Bot, Lock } from "lucide-react";
 import { Fragment } from "react";
 import { clock, dayLabel, fullTime, sameDay } from "../../support/format";
 
@@ -148,7 +148,14 @@ function MessageItem({
         </div>
         {byline && (
           <span className="px-1 text-[11px] text-muted-foreground">
-            {author} · {time}
+            {message.byAgent && (
+              <Bot
+                aria-hidden
+                className="mr-1 inline size-3 align-[-2px] text-tint"
+              />
+            )}
+            {author}
+            {message.byAgent && " (agent)"} · {time}
             {seen && <span className="text-foreground/70"> · Seen</span>}
           </span>
         )}

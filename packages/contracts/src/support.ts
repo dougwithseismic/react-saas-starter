@@ -100,6 +100,8 @@ export const supportEvents = [
   "unassigned",
   "resolved",
   "reopened",
+  // The customer asked for a person instead of the agent (PRD 142).
+  "handed_over",
 ] as const;
 export const supportEventSchema = z.enum(supportEvents);
 export type SupportEvent = z.infer<typeof supportEventSchema>;
@@ -122,6 +124,8 @@ export const supportMessageSchema = z.object({
   /** The teammate who wrote it, or null for the customer's and events. */
   author: supportTeammateSchema.nullable(),
   createdAt: z.string(),
+  /** Written by the owner's agent, under its name (PRD 142). */
+  byAgent: z.boolean().optional(),
 });
 export type SupportMessage = z.infer<typeof supportMessageSchema>;
 
@@ -133,6 +137,8 @@ export const supportThreadSchema = z.object({
   /** The team's messages after the customer last read. */
   unread: z.number().int(),
   createdAt: z.string(),
+  /** The agent is answering, so the chat offers a person (PRD 142). */
+  agentAnswering: z.boolean().optional(),
 });
 export type SupportThread = z.infer<typeof supportThreadSchema>;
 

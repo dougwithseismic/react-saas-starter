@@ -42,6 +42,7 @@ import { sessionOptions } from "../auth/queries";
 import { wrapTab } from "../site/kit/focus";
 import { useScrollLock } from "../site/scroll-lock";
 import { clock, dayLabel } from "./format";
+import { AskForPerson } from "./person";
 import {
   readSupport,
   saveSupportContact,
@@ -390,6 +391,9 @@ export default function Panel({
           <p className="support-note">
             This conversation is resolved. Write again any time.
           </p>
+        )}
+        {thread?.agentAnswering && thread.status !== "resolved" && (
+          <AskForPerson userId={userId} />
         )}
         {loading && !me && (
           <p className="support-note" role="status">

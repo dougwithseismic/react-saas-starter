@@ -63,6 +63,8 @@ export const supportConversations = pgTable(
     teamReadAt: at("team_read_at"),
     resolvedAt: at("resolved_at"),
     emailedAt: at("emailed_at"),
+    // The customer asked for a person (PRD 142): the agent stops here.
+    handedOverAt: at("handed_over_at"),
   },
   (t) => [
     index("support_conversations_status_idx").on(t.status, t.lastMessageAt),
@@ -87,6 +89,8 @@ export const supportMessages = pgTable(
     body: text("body").notNull(),
     event: text("event"),
     createdAt: at("created_at").defaultNow().notNull(),
+    // A reply the owner's agent wrote (PRD 142), under this name.
+    agentName: text("agent_name"),
   },
   (t) => [
     index("support_messages_conversation_idx").on(

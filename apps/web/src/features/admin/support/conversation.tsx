@@ -56,8 +56,10 @@ import { problemOf } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { Composer } from "./composer";
 import { CustomerPanel } from "./customer-panel";
+import { DraftStrip } from "./draft-strip";
 import { customerName, surfaceLabels } from "./format";
 import { useMe, useReadOnly, useTeam } from "./inbox";
+import { MakeAnswerItem } from "./make-answer";
 import { MessageList } from "./messages";
 import {
   blockContact,
@@ -489,6 +491,9 @@ function Loaded({ data }: { data: SupportConversation }) {
                 >
                   Copy link
                 </DropdownMenuItem>
+                {status === "resolved" && (
+                  <MakeAnswerItem conversationId={id} disabled={readOnly} />
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
             <Button
@@ -528,6 +533,14 @@ function Loaded({ data }: { data: SupportConversation }) {
             customerReadAt={data.customerReadAt}
           />
         </section>
+        <DraftStrip
+          conversationId={id}
+          customer={name}
+          readOnly={readOnly}
+          onSent={() => {
+            stick.current = true;
+          }}
+        />
         <Composer
           key={id}
           draftKey={id}

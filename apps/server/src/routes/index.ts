@@ -344,6 +344,8 @@ import {
   type Store,
 } from "../modules/store/service.js";
 import { storeSources } from "../modules/store/sources.js";
+import { createSupportAgent } from "../modules/support/agent.js";
+import { supportAgentRoutes } from "../modules/support/agent-routes.js";
 import { supportGuest, supportRoutes } from "../modules/support/routes.js";
 import {
   createSupport,
@@ -723,6 +725,8 @@ export function apiRoutes(
     secret: env.BETTER_AUTH_SECRET,
     secure: env.NODE_ENV === "production",
   };
+  // Your agent answers support (PRD 142), through the tools below.
+  const supportAgent = createSupportAgent(db, { realtime, answers });
   // Saved segments of people (part B), which sends and automations check.
   const peopleSegments = createPeopleSegments(db, {
     options: () => automationFlows.options(),
@@ -986,6 +990,9 @@ export function apiRoutes(
       status,
       ship,
       docsCoverage,
+      support,
+      supportAgent,
+      publicDocs,
     },
     {
       logger: createLogger(env),
@@ -1228,7 +1235,11 @@ export function apiRoutes(
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))
     .route("/api", communityPushRoutes(auth, community, communityPush))
     .route("/api", messageRoutes(auth, community, messages))
-    .route("/api", supportRoutes(auth, support, supportCookies))
+    .route("/api", supportRoutes(auth, support, supportCookies, supportAgent))
+    .route(
+      "/api",
+      supportAgentRoutes(auth, support, supportAgent, supportCookies),
+    )
     .route(
       "/api",
       realtimeRoutes(auth, realtime, {

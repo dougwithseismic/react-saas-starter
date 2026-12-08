@@ -2254,6 +2254,35 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/support/settings",
     action: "support.settings_updated",
   },
+  // Your agent answers support (PRD 142): its mode and name, its drafts
+  // sent or discarded (the words stay in the conversation), and Make it an
+  // answer.
+  {
+    method: "PUT",
+    path: "/api/admin/support/agent",
+    action: "support.agent_updated",
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/support/drafts/{draftId}/send",
+    action: "support.draft_sent",
+    target: { type: "support_conversation", response: "conversation.id" },
+    routeDetails: true,
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/support/drafts/{draftId}",
+    action: "support.draft_discarded",
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/support/conversations/{conversationId}/answer",
+    action: "support.answer_drafted",
+    target: { type: "support_conversation", param: "conversationId" },
+    routeDetails: true,
+  },
   // The community (PRD 102, part A1): Admin → Community.
   {
     method: "POST",

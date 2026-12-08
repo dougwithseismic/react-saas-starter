@@ -1051,8 +1051,14 @@ export function createAnswers(
      * doesn't change. Never publishes. A redraft needs the updatedAt the
      * agent read and is refused with CONFLICT when the answer moved since.
      * Links are checked by the caller, which knows the site's addresses.
+     * `byPerson`: a person made it (support's Make it an answer, PRD 142),
+     * so it isn't marked "Drafted by an agent".
      */
-    async draft(actorId: string, input: AnswerDraftInput) {
+    async draft(
+      actorId: string,
+      input: AnswerDraftInput,
+      { byPerson = false }: { byPerson?: boolean } = {},
+    ) {
       const at = now();
       const { answerId, updatedAt } = input;
       if (!answerId) {
@@ -1092,7 +1098,7 @@ export function createAnswers(
               body: input.body,
               sources: input.sources,
               authorId,
-              agentDraftedAt: at,
+              agentDraftedAt: byPerson ? null : at,
               updatedBy: actorId,
               createdAt: at,
               updatedAt: at,
