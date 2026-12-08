@@ -16,9 +16,14 @@ before they'd switch (`docs/MARKET.md`, Support chat).
   "How did we do?" (good, okay, bad, and a comment), once per conversation.
 - **Reports**: Admin → Support → Reports: conversations by day, first response time and time to
   resolve (median and 90th percentile, in office hours), ratings, and per admin; CSV.
-- **Leaving with it**: conversations in PRD 134's owner export, an import of past conversations
-  from a CSV in a documented shape, and a transcript the customer can email themselves. Account
-  deletion removes the person's conversations' messages and keeps the team's counts.
+- **Leaving with it**:
+  - Every conversation goes in an admin-only support export from Reports. It's built on one
+    collector that PRD 134's owner zip calls later, and no organisation owner gets support data.
+  - A person's own export (PRD 71) holds their conversations.
+  - An import adds past conversations from a CSV in a documented shape.
+  - A customer can email themselves a transcript, to the address the team already has for them.
+  - Account deletion anonymises the person's side of support and keeps the team's counts.
+  (Agreed 2026-12-08.)
 - **Snooze**: a conversation can be snoozed until a time, then comes back as Open.
 
 ## Parts
@@ -26,8 +31,10 @@ before they'd switch (`docs/MARKET.md`, Support chat).
 - **Part A, answering well**: saved replies, assignment and the unanswered email, snooze, and the
   "How did we do?" rating. One PR. Office hours, the composer and the customer's panel come from
   PRD 140 B1, so the pieces that need them land after it.
-- **Part B, knowing and leaving**: Reports with CSV, conversations in the owner export, the CSV
-  import, the emailed transcript, and account deletion. A fresh branch after part A is live.
+- **Part B1, knowing**: Reports with CSV, the support export and the emailed transcript, with no
+  migration. It's a fresh branch from main after part A is merged.
+- **Part B2, leaving**: the CSV import, account deletion and a person's own export, with a
+  migration. It goes after B1.
 
 ## Acceptance criteria
 
@@ -102,20 +109,211 @@ Part B:
   response and ratings.
 - WHEN they press **Download CSV** THEN they SHALL get the same figures, a row per day and a row
   per admin.
-- WHEN an owner downloads the owner export (PRD 134) THEN it SHALL hold every support
-  conversation with its messages, notes and ratings; until PRD 134 ships, Admin → Support →
-  Reports offers the same file on its own.
+- WHEN an admin presses **Download all conversations** in Reports THEN the system SHALL build a
+  support export and email them its link. The export holds every conversation with its messages,
+  notes, events and ratings, and its files' names, sizes and messages, without the files'
+  bytes.
+  - Only admins can ask for one. A content editor, the read-only demo, or an organisation's
+    owner who isn't an admin SHALL get 403.
+  - PRD 134's owner zip SHALL use the same collector when it ships.
+- WHEN a customer downloads their own data (PRD 71) THEN it SHALL hold their conversations and
+  the messages they could see: theirs and the team's replies, with the files' names, never the
+  bytes. It SHALL hold their ratings, and never notes or internal events. A snoozed conversation
+  SHALL show as open, as it does to them.
 - WHEN an admin checks a CSV in the documented shape (one row per message: conversation, time,
   from, customer email and name, teammate email, words, status) THEN the system SHALL list what
   it would add and each bad row's reason, and add nothing; WHEN they import it THEN it SHALL add
   those conversations with their times, as resolved unless the file says otherwise, and importing
   the same file again SHALL add nothing twice.
 - WHEN a customer asks the panel to email them the transcript THEN the system SHALL email the
-  conversation (their messages and the team's replies, never notes) to their email, at most 3 an
-  hour.
-- WHEN an account is deleted THEN the system SHALL delete the messages of that person's
-  conversations and their contact's details, and keep each conversation's times, status,
-  assignee and rating so the team's counts don't change.
+  conversation (their messages and the team's replies, never notes) at most 3 an hour. It SHALL
+  go only to the address the team already has for them, never one typed in the panel. A contact
+  with no address SHALL NOT be offered it.
+- WHEN an account is deleted THEN nothing on the customer's side of support SHALL identify them:
+  - Their contact SHALL be anonymised, not deleted: its name, email, user id and visitor id are
+    cleared, and `deleted_at` is set.
+  - Every message in their conversations SHALL keep its kind, time and author role, and lose its
+    words and files. A team member's messages keep the team member's id.
+  - Their ratings SHALL keep the score only, with any comment removed.
+  - Each conversation's times, status and assignee SHALL stay, so the team's counts and Reports
+    don't change.
+
+  (Agreed 2026-12-08.)
+
+## Part B plan
+
+Written 2026-12-08 while part A (#296) is in review, and agreed with the lead the same day. No
+code yet. B1 starts on a fresh branch from main once A is merged, and B2 starts after B1.
+
+### Why the criteria changed
+
+- **Deleting an account used to lose the counts.** `support_contacts.user_id` cascades, so the
+  contact, its conversations, their messages and their ratings all went. Reports count replies
+  and first responses from messages, so the messages now keep their kind, time and author and
+  lose their words and files. The contact is anonymised rather than deleted.
+- **There's no owner export to join.** PRD 134 is still open, and PRD 71's export is per person or
+  per organisation. Support belongs to the site, not to an organisation, so an organisation's zip
+  would hand every customer's chats to any organisation's owner. Part B builds an admin-only
+  support export instead.
+- **A person's own export left their chats out.** PRD 71's `collectAccount` reached
+  `support_contacts` through `user_id`, but not the conversations under it, though PRD 140 said
+  part B would add them.
+- **The transcript goes only to an address the team already has**, so it can't be used to send
+  mail to strangers.
+
+### Reports (B1)
+
+- `apps/server/src/modules/support/reports.ts`: `GET /api/admin/support/reports?days=7|30|90`
+  and `…/reports.csv`, with `role` checked on the server. The read-only demo can read both.
+  The DTOs go in `packages/contracts/src/support-reports.ts`, and JSON and CSV come from one
+  function so they can't disagree.
+- One read of the window's conversations, their customer and team message times (never notes or
+  events), their "resolved" events and their ratings. The figures:
+  - **Started per day** is by `created_at`, in the office-hours time zone (UTC with none).
+  - **First response** runs from the first customer message to the first team reply after it. A
+    reply from the agent (PRD 142) counts, because it's what the customer saw. A conversation
+    with no reply yet counts as "not answered yet" and stays out of the times.
+  - **Time to resolve** runs from the first customer message to the first "resolved" event.
+  - Both are counted with `supportOpenMinutes`, shown as median and 90th percentile
+    (nearest-rank).
+  - **Ratings** are good, okay, bad and the share that's good, by rating time.
+  - **Per admin**, each person gets:
+    - the conversations they have now (the inbox keeps no assignment history);
+    - the replies they wrote;
+    - the median first response where they sent it;
+    - the ratings given while they had the conversation (`support_ratings.assignee_id`).
+
+    The agent gets its own row.
+- `supportOpenMinutes` steps a minute at a time through open hours. That's fine for the
+  10-minute wait, but slow for 90 days of resolves: a 3-day resolve is about 1,600 time-zone
+  checks. It should jump to the next closing time (a `supportNextClose` beside
+  `supportNextOpen`), with a unit test that it matches the minute-step count.
+- The sample conversation (`isSampleConversation`) stays out of the figures. An empty window
+  says "No conversations in the last 30 days".
+- The CSV has a row per day and then a row per admin, each with its own header, written with
+  `csvCell` (moved out of `affiliates/csv.ts` into a shared helper). The file is named
+  `support-report-<from>-<to>.csv`.
+- On the web, a Reports tab (`features/admin/support/reports.tsx`) takes its range from the URL
+  (`?days=30`). It shows stat tiles, a bar per day with the existing chart parts, the per-admin
+  table, **Download CSV** and **Download all conversations**.
+
+### Download all conversations (B1)
+
+- `collectSupport(db)` returns `ExportTable[]` for contacts, conversations, messages (with notes
+  and events) and ratings. Files are listed by name, kind, size and `message_id`, with no bytes;
+  PRD 134 can add bytes later.
+- The data-export job builds it as a third kind, `support`, beside `account` and
+  `organization`. That gives it the same claim, build, emailed link and expiry. An admin asks
+  for it from Reports, and it's zipped with `zipExport`.
+- Only an admin can ask. Asking is a write, so content editors, the read-only demo and anyone
+  who isn't an admin get 403, organisation owners included. It's audited as `support.exported` with counts only.
+
+### A person's own export (B2)
+
+- `throughParents` in `data-export/collect.ts` gains three links: `support_contacts` to
+  `support_conversations`, `support_conversations` to `support_messages` and `support_ratings`,
+  and `support_messages` to `support_attachments`.
+  - Check that a second-level link sees the first level's ids.
+  - Messages need a row filter, a small extension to `throughParents`: only `customer` and
+    `team` messages, never notes or events.
+- `hiddenColumns` empties the team's own columns:
+  - on conversations, `assignee_id`, `snoozed_until`, `awaiting_since`, `alerted_at` and
+    `handed_over_at`;
+  - on files, `owner` (`key` and `thumb_key` are already left out as secrets).
+- A conversation's `status` goes through `supportCustomerStatus`, so a snooze shows as open.
+
+### Import (B2)
+
+- An admin imports from Settings → Import (`features/admin/support/import.tsx`) through
+  `POST /api/admin/support/import`, sent as `{ csv, dryRun }`, up to 5 MB and 20,000 rows. Every
+  import is checked first, and the dry run is the check.
+- The shape, documented on the public page with a sample file:
+  - Columns: `conversation, time, from, customer_email, customer_name, teammate_email, words,
+    status`.
+  - `from` is `customer`, `team` or `note`. `time` is ISO 8601 with an offset.
+  - `status` is `open`, `waiting` or `resolved`, from the conversation's last row that has one,
+    and `resolved` when none does.
+- Parsing uses `parseCsv` from `packages/contracts/src/course-import.ts`, an RFC 4180 parser
+  that handles quotes and line breaks inside words, and gives each row's line for the report. It
+  moves to a shared file, with no new dependency. A bad row's reason is one of:
+  - a `teammate_email` that isn't an admin's;
+  - no customer email on a conversation;
+  - an unreadable time or `from`;
+  - words that are empty or over the message limit.
+
+  A conversation's rows are sorted by time, not refused for their order.
+- Writing:
+  - Everything goes in one transaction under an advisory lock.
+  - The contact is matched by email (an account's or a contact's), or else created.
+  - Each conversation keeps a new `import_key`, a hash of the file's conversation value and the
+    customer's email, with a unique partial index. A second import skips it, and the check lists
+    it as "already imported".
+  - `last_*_at`, `resolved_at` and the status come from the rows.
+  - `emailed_at` and `pushed_at` are set to the import time and `awaiting_since` is null. That
+    way the reply email, the push and the waiting email all leave imported conversations alone.
+    There's no round robin.
+  - Part C allows one open conversation per contact. An imported open one for a contact who
+    already has one open comes in as resolved, and the check says so.
+- It's audited as `support.imported` with counts only. The read-only demo and content editors
+  get 403.
+
+### Transcript (B1)
+
+- The route is `POST /api/support/transcript` with `{ conversationId }`, on the customer side.
+  The conversation must be the caller's, and there are at most 3 an hour per contact
+  (`fixedWindow` keyed by contact, then a 429 in words).
+- The email is built like the reply email: their messages and the team's replies, files by name
+  (`wordsOf`), and never notes or events.
+- The route isn't on the read-only allowlist, so the demo gets 403.
+- "Email me this chat" goes in the panel's conversation view and on the Support page. It's shown
+  only when the contact has an address.
+
+### Account deletion (B2)
+
+- A migration changes `support_contacts.user_id` to `on delete set null` and adds `deleted_at`.
+- Better Auth's `beforeDelete` runs `guardAccountDeletion` and then `eraseSupportPerson(db,
+  userId)`, in one transaction. That covers the person's contact and any contact merged into it:
+  - **Contact.** Name, email and `user_id` are cleared, and `deleted_at` is set.
+    - The visitor cookie holds the contact's id, which is also every table's key, so "clearing
+      the visitor id" means every visitor lookup (`whoOf`, `files.ts`) skips a contact with
+      `deleted_at`. An old browser's cookie then starts a fresh contact.
+  - **Messages.** Every message in their conversations keeps its kind (the author's role) and
+    time and loses its words, events and notes included. Team members' messages keep
+    `author_id`, and customers' messages lose it.
+  - **Files.** Their storage objects and rows are deleted in the same step. The B2 sweep stays
+    as a backstop.
+  - **Email links** are deleted.
+  - **Ratings** keep the score and assignee, and lose the comment.
+  - **Conversations** keep their times, status and assignee.
+- The admin inbox shows an anonymised contact as "Deleted account", and its emptied messages as
+  "Deleted with the account".
+
+### Size, order and checks
+
+- There are two PRs.
+  - **B1**: Reports, the CSV, the support export and the transcript, with no migration.
+  - **B2**: the import, account deletion and a person's own export, with the migration
+    (`import_key`, `deleted_at` and the `user_id` rule).
+- Server integration tests:
+  - office-hours figures against a hand-worked week;
+  - the CSV matches the JSON;
+  - import: check, import, and the same file again;
+  - deleting an account leaves the Reports figures exactly as before, with no name, email, ids,
+    words, comments or files behind, and an old visitor cookie gets a fresh contact;
+  - a person's own export has no notes, events or team-only columns;
+  - transcript: never notes, and the fourth in an hour is refused;
+  - 401 and 403 for each route.
+- Unit tests: the jumping `supportOpenMinutes` against the minute-step count, and the CSV edge
+  cases.
+- Web: unit tests for the Reports tab and the import result, plus an e2e of Reports and the
+  import on desktop and phone.
+- Docs, when each part ships:
+  - `docs/handbook/51-support.md`;
+  - `docs/public/70-support-chat.md` (Reports, the import's shape, the transcript, deletion);
+  - the changelog;
+  - for B2, the privacy notes in `docs/handbook/11-auth-and-organisations.md`. Its **Account
+    deletion** and **Export your data** paragraphs say what's anonymised, what's kept, and what
+    a person's export holds.
 
 ## Implementation Notes
 
