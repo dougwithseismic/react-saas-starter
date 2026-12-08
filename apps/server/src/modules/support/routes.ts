@@ -16,6 +16,7 @@ import {
   supportMyConversationsSchema,
   supportOpenParam,
   supportOpenValue,
+  supportRateForParam,
   supportRateParam,
   supportRatingScoreSchema,
   supportReadSchema,
@@ -396,7 +397,12 @@ export function supportRoutes(
           const rate = supportRatingScoreSchema.safeParse(
             c.req.valid("query")[supportRateParam],
           );
-          if (rate.success) url.searchParams.set(supportRateParam, rate.data);
+          // With the conversation it's for, so the panel drops the pick if
+          // it opens on another (PRD 143).
+          if (rate.success && found) {
+            url.searchParams.set(supportRateParam, rate.data);
+            url.searchParams.set(supportRateForParam, found.conversationId);
+          }
           return c.redirect(`${url.pathname}${url.search}`, 302);
         },
       )

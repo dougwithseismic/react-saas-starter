@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDatabase, eq, inArray, or, schema } from "@repo/db";
+import { supportHiddenText, supportTeamLimits } from "@repo/contracts";
+import { count, createDatabase, eq, inArray, or, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
+import { createAnswers } from "../../src/modules/answers/service.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import type { TransactionalEmail } from "../../src/modules/auth/email.js";
 import { createRealtime } from "../../src/modules/realtime/hub.js";
+import { createSupportAgent } from "../../src/modules/support/agent.js";
 import { createSupport } from "../../src/modules/support/service.js";
 import { testIp } from "./client-ip.js";
 
@@ -17,7 +20,9 @@ import { testIp } from "./client-ip.js";
  * team once; a snooze takes a conversation out of Open until its time;
  * and a resolved conversation is rated once, in the panel or from the
  * reply email's links. Content editors, the demo and signed-out callers
- * can't write any of it.
+ * can't write any of it. The agent (PRD 142) keeps the wait and the snooze
+ * in step, and round robin leaves conversations to it until the customer
+ * asks for a person.
  */
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's loose read of JSON
@@ -87,6 +92,31 @@ test("support: saved replies, round robin, waits, snoozes and ratings", {
     .select({ assignment: schema.supportSettings.assignment })
     .from(schema.supportSettings)
     .limit(1);
+  const [agentBefore] = await db
+    .select({ mode: schema.supportAgentSettings.mode })
+    .from(schema.supportAgentSettings)
+    .limit(1);
+  const agentMode = (mode: string) =>
+    db
+      .insert(schema.supportAgentSettings)
+      .values({ id: "default", mode })
+      .onConflictDoUpdate({
+        target: schema.supportAgentSettings.id,
+        set: { mode },
+      });
+  const agent = createSupportAgent(db, {
+    realtime,
+    answers: createAnswers(db),
+  });
+  const rowOf = async (id: string) => {
+    const [row] = await db
+      .select()
+      .from(schema.supportConversations)
+      .where(eq(schema.supportConversations.id, id))
+      .limit(1);
+    assert.ok(row);
+    return row;
+  };
 
   async function call(
     method: string,
@@ -172,6 +202,11 @@ test("support: saved replies, round robin, waits, snoozes and ratings", {
       .where(inArray(schema.session.userId, [admin.id, second.id]));
     // The settings row exists before round robin is chosen on it.
     await support.saveSettings({ siteChat: true, appChat: true }, admin.id);
+    await agentMode("off");
+    const emailOf = new Map([
+      [admin.id, `admin-${suffix}@example.com`],
+      [second.id, `second-${suffix}@example.com`],
+    ]);
 
     /* Saved replies ------------------------------------------------------- */
 
@@ -265,6 +300,43 @@ test("support: saved replies, round robin, waits, snoozes and ratings", {
       }),
       400,
     );
+    // One place left and two saves at once: only one takes it.
+    const [kept] = await db
+      .select({ count: count() })
+      .from(schema.supportSavedReplies);
+    const fill = supportTeamLimits.savedReplies - 1 - (kept?.count ?? 0);
+    if (fill >= 0) {
+      const fillers = Array.from({ length: fill }, () => crypto.randomUUID());
+      replyIds.push(...fillers);
+      if (fillers.length)
+        await db.insert(schema.supportSavedReplies).values(
+          fillers.map((id, index) => ({
+            id,
+            title: `Filler ${suffix} ${index}`,
+            body: "Filler",
+            createdBy: admin.id,
+            updatedBy: admin.id,
+          })),
+        );
+      const both = await Promise.all(
+        [1, 2].map((n) =>
+          call("POST", "/api/admin/support/replies", admin.cookie, {
+            title: `Last place ${suffix} ${n}`,
+            body: "Mine",
+          }),
+        ),
+      );
+      assert.deepEqual(
+        both.map((response) => response.status).sort(),
+        [201, 409],
+        "two at once can't both take the last place",
+      );
+      for (const response of both)
+        if (response.status === 201) replyIds.push((await response.json()).id);
+      await db
+        .delete(schema.supportSavedReplies)
+        .where(inArray(schema.supportSavedReplies.id, fillers));
+    }
 
     /* Round robin --------------------------------------------------------- */
 
@@ -520,7 +592,8 @@ test("support: saved replies, round robin, waits, snoozes and ratings", {
     assert.equal(followed.status, 302);
     assert.equal(
       followed.headers.get("location"),
-      "/pricing?support=open&rate=good",
+      `/pricing?support=open&rate=good&rateFor=${firstId}`,
+      "with the conversation it's for, so the panel can drop it elsewhere",
     );
     const before = await ok(await call("GET", "/api/support/me", one.cookie));
     assert.equal(before.thread.rating, null, "following a link rates nothing");
@@ -547,6 +620,14 @@ test("support: saved replies, round robin, waits, snoozes and ratings", {
       a.conversation.assignee?.id,
       "who had it then",
     );
+    // The demo reads the score but not the customer's words.
+    const demoSees = await conversationOf(firstId, viewer.cookie);
+    assert.equal(demoSees.rating.score, "good");
+    assert.equal(demoSees.rating.comment, supportHiddenText);
+    // A resolved conversation can't be snoozed: its customer would see it
+    // open again.
+    await ok(await snooze(firstId, later(60)), 409);
+    assert.equal((await rowOf(firstId)).status, "resolved");
     // Rated: a later reply email doesn't ask again.
     await ok(
       await call(
@@ -568,6 +649,201 @@ test("support: saved replies, round robin, waits, snoozes and ratings", {
     assert.ok(again);
     assert.equal(again.html, undefined);
     assert.match(again.body ?? "", /One more thing/);
+
+    /* The agent keeps the wait and the snooze in step ---------------------- */
+
+    await agentMode("on");
+    const asks = await write("Where's my order?");
+    const asksId = asks.me.thread.id as string;
+    assert.ok((await rowOf(asksId)).awaitingSince, "their wait starts");
+    await agent.reply(asksId, admin.id, { body: "It ships today" });
+    let row = await rowOf(asksId);
+    assert.equal(row.status, "waiting");
+    assert.equal(row.awaitingSince, null, "the agent's reply ends the wait");
+    // Their next message starts a new wait, not the old one.
+    await write("And the tracking?", asks.cookie);
+    assert.ok(
+      ((await rowOf(asksId)).awaitingSince?.getTime() ?? 0) >=
+        (row.lastTeamAt?.getTime() ?? Infinity),
+    );
+    // Snoozed, then answered by the agent: no snooze left behind.
+    await ok(await snooze(asksId, later(60)));
+    await agent.reply(asksId, admin.id, { body: "Tracking: 123" });
+    const answeredByAgent = await conversationOf(asksId, admin.cookie);
+    assert.equal(answeredByAgent.conversation.status, "waiting");
+    assert.equal(answeredByAgent.conversation.snoozedUntil, null);
+    assert.equal((await rowOf(asksId)).snoozedUntil, null);
+    // The agent resolves: no wait, no snooze.
+    await write("Thanks!", asks.cookie);
+    await agent.resolve(asksId, admin.id);
+    row = await rowOf(asksId);
+    assert.equal(row.status, "resolved");
+    assert.equal(row.awaitingSince, null);
+
+    /* Round robin leaves it to the agent until they ask for a person ------ */
+
+    await assignment("round_robin");
+    await db
+      .update(schema.supportAvailability)
+      .set({ available: true, lastAssignedAt: null })
+      .where(inArray(schema.supportAvailability.userId, [admin.id, second.id]));
+    const human = await write("Where do I change my plan?");
+    const humanId = human.me.thread.id as string;
+    assert.equal(
+      (await rowOf(humanId)).assigneeId,
+      null,
+      "while the agent answers, round robin leaves it to the agent",
+    );
+    await agent.reply(humanId, admin.id, { body: "I can help with that" });
+    await agent.saveDraft(humanId, admin.id, { body: "Anything else?" });
+    assert.equal(await agent.askForPerson(humanId), true);
+    row = await rowOf(humanId);
+    assert.equal(row.status, "open");
+    assert.ok(row.awaitingSince, "asking for a person starts a wait");
+    const taker = row.assigneeId;
+    assert.ok(
+      taker && emailOf.has(taker),
+      "round robin gives it out once they ask",
+    );
+    assert.ok(
+      events(await conversationOf(humanId, admin.cookie)).includes("assigned"),
+    );
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(schema.supportDrafts)
+          .where(eq(schema.supportDrafts.conversationId, humanId))
+      ).length,
+      0,
+      "the agent's draft goes with it",
+    );
+
+    /* The waiting email when whoever has it isn't an admin now ------------ */
+
+    await db
+      .update(schema.user)
+      .set({ role: "content-editor" })
+      .where(eq(schema.user.id, taker));
+    sent.length = 0;
+    try {
+      await support.alertUnanswered(later(11));
+    } finally {
+      await db
+        .update(schema.user)
+        .set({ role: "admin" })
+        .where(eq(schema.user.id, taker));
+    }
+    const toldNow = sent
+      .filter((email) => email.url.endsWith(`/admin/support/${humanId}`))
+      .map((email) => email.email);
+    const other = taker === admin.id ? second.id : admin.id;
+    assert.ok(toldNow.includes(emailOf.get(other) ?? ""), "every admin hears");
+    assert.ok(!toldNow.includes(emailOf.get(taker) ?? ""));
+
+    /* Without email, a wait that comes due isn't emailed about later ------ */
+
+    const quiet = createSupport(db, {
+      realtime,
+      sendEmail: async () => {},
+      emailReady: false,
+      origin: env.APP_ORIGIN,
+      teamName: async () => "Acme",
+    });
+    const unheard = await write("Hello? Anyone?");
+    const unheardId = unheard.me.thread.id as string;
+    await quiet.alertUnanswered(later(11));
+    sent.length = 0;
+    await support.alertUnanswered(later(12));
+    assert.ok(
+      !sent.some((email) => email.url.endsWith(`/admin/support/${unheardId}`)),
+      "no burst of old waits once email is set up",
+    );
+
+    /* A slow mail server doesn't hold snoozes up -------------------------- */
+
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let mailed = 0;
+    const slow = createSupport(db, {
+      realtime,
+      sendEmail: () => {
+        mailed++;
+        return gate;
+      },
+      emailReady: true,
+      origin: env.APP_ORIGIN,
+      teamName: async () => "Acme",
+    });
+    // A reply to email about, so the first tick's reply email hangs.
+    await db
+      .update(schema.supportContacts)
+      .set({ email: `unheard-${suffix}@example.com` })
+      .where(eq(schema.supportContacts.id, (await rowOf(unheardId)).contactId));
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/support/conversations/${unheardId}/messages`,
+        admin.cookie,
+        { body: "Sorry, here now", kind: "team" },
+      ),
+    );
+    await ok(await snooze(humanId, later(60)));
+    const ticks = [slow.tick(later(6))];
+    const settle = async (done: () => Promise<boolean>) => {
+      for (let tries = 0; tries < 100 && !(await done()); tries++)
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    };
+    await settle(async () => mailed > 0);
+    assert.ok(mailed > 0, "the reply email is stuck");
+    ticks.push(slow.tick(later(61)));
+    await settle(async () => (await rowOf(humanId)).status === "open");
+    assert.equal(
+      (await rowOf(humanId)).status,
+      "open",
+      "the snooze still comes back",
+    );
+    release();
+    await Promise.all(ticks);
+    await agentMode("off");
+    await assignment("none");
+
+    /* A hello from Live (PRD 141 B) isn't an answer ----------------------- */
+
+    const greeted = await write("Is the annual plan cheaper?");
+    const greetedId = greeted.me.thread.id as string;
+    const greetedWho = { userId: null, visitorId: visitors.at(-1) ?? null };
+    const hi = () =>
+      support.hello(greetedWho, {
+        body: "Hi! Ask me anything.",
+        adminId: admin.id,
+        path: "/pricing",
+        surface: "site",
+      });
+    const waitBefore = (await rowOf(greetedId)).awaitingSince;
+    assert.ok(waitBefore);
+    assert.equal((await hi())?.conversationId, greetedId);
+    row = await rowOf(greetedId);
+    assert.equal(row.status, "open", "their question still waits");
+    assert.equal(
+      row.awaitingSince?.getTime(),
+      waitBefore.getTime(),
+      "and so does their wait",
+    );
+    // Snoozed, a hello brings it back as a reply would.
+    await ok(await snooze(greetedId, later(60)));
+    await hi();
+    row = await rowOf(greetedId);
+    assert.equal(row.status, "waiting");
+    assert.equal(row.snoozedUntil, null);
+    assert.equal(row.awaitingSince, null);
+    assert.ok(
+      events(await conversationOf(greetedId, admin.cookie)).includes(
+        "unsnoozed",
+      ),
+    );
 
     /* Saved reply deleted ------------------------------------------------- */
 
@@ -593,6 +869,7 @@ test("support: saved replies, round robin, waits, snoozes and ratings", {
       .set({ assignment: assignmentBefore?.assignment ?? "none" })
       .where(eq(schema.supportSettings.id, "default"))
       .catch(() => {});
+    await agentMode(agentBefore?.mode ?? "off").catch(() => {});
     await realtime.close();
     if (replyIds.length)
       await db

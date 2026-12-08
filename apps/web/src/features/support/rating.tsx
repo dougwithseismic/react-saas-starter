@@ -41,7 +41,9 @@ export function useRatingAsk(
   picked?: SupportRatingScore,
 ) {
   const client = useQueryClient();
-  const [score, setScore] = useState(() => picked ?? takePickedRating());
+  const [score, setScore] = useState(
+    () => picked ?? takePickedRating(thread.id),
+  );
   const [comment, setComment] = useState("");
   const [sent, setSent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

@@ -144,26 +144,42 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
   lists the ones whose title holds what follows it, titles that start with it first. Enter, Tab
   or a click puts one in place of the `/…`, with `{first_name}` filled with the customer's first
   name, or "there" (`fillSavedReply` in `packages/contracts/src/support-team.ts`). Agents read
-  them with the `support_saved_replies` tool, `{first_name}` left for them to fill.
+  them with the `list_support_saved_replies` tool, `{first_name}` left for them to fill. Adding
+  one counts and inserts under an advisory lock, so two at once can't pass 300.
 - **Who gets new conversations** is in **Settings → Team**: **Nobody** (they wait in Unassigned,
   as before) or **Round robin**. With round robin, a customer's message that makes a
   conversation open with nobody on it gives it to the available admin who was given one least
   recently, and records "Assigned to <first name>" for the team (`assignRoundRobin` in
-  `apps/server/src/modules/support/team.ts`, in the message's transaction, the admin's row
-  locked with `skip locked` so two at once go to two people). Nobody available: it stays
+  `apps/server/src/modules/support/team.ts`, in the message's transaction, under
+  `pg_advisory_xact_lock(143, 1)` so two at once go to two people). Nobody available: it stays
   unassigned. Each admin is available or away, set there by any admin.
+- **Round robin and the agent.** The agent (PRD 142) answers only conversations nobody has. So
+  while its mode isn't Off, round robin leaves a conversation to it, and gives it out when the
+  customer asks for a person (`askForPerson` in `agent.ts` calls `assignRoundRobin`). Assigning
+  drops the agent's draft there, as an admin's assigning does.
 - **The waiting email.** `awaiting_since` is when the customer started waiting: set by their
-  message, cleared by a team reply, a snooze, or the conversation leaving Open. Once they've
-  waited 10 minutes (`supportTeamLimits.unansweredMinutes`) counted in office hours
-  (`supportOpenMinutes` in `support-hours.ts`: a wait over a weekend counts only the open
-  minutes either side; every minute when there are none), the assignee is emailed, or every
-  admin when nobody has it. It
-  goes once a wait: `alerted_at` keeps the start of the last wait emailed about. Blocked,
-  snoozed and resolved conversations send none.
-- **Snooze** from a conversation's status menu: for an hour, until tomorrow at 9:00, for 3 days,
-  until next Monday at 9:00, or a date and time up to 90 days away. It leaves Open and Waiting
-  for **Snoozed** and comes back as Open within a minute of that time, with "Back from snooze"
-  for the team. A customer's message, or a teammate's reply, ends it at once. The customer
+  message or their asking for a person, and cleared by a reply (a teammate's or the agent's), a
+  snooze, or the conversation leaving Open. A hello from Live into an Open conversation isn't a
+  reply and leaves the wait running. Every change of status goes through `statusFields` in
+  `apps/server/src/modules/support/shared.ts` (the team's replies and hellos through
+  `teamReplied`, which calls it), so the wait and the snooze move with it. Once the customer has waited 10 minutes
+  (`supportTeamLimits.unansweredMinutes`) counted in office hours (`supportOpenMinutes` in
+  `support-hours.ts`), the assignee is emailed. With office hours, a wait over a weekend
+  counts only the open minutes either side; without them, every minute counts.
+  - Every admin is emailed instead when nobody has the conversation, or when whoever has it is
+    no longer an admin.
+  - It goes once a wait: `alerted_at` keeps the start of the last wait emailed about.
+  - Blocked, snoozed and resolved conversations send none.
+  - Without email set up, the waits that come due are marked as emailed about. Setting email
+    up later doesn't send a burst of old ones.
+  - The minute tick runs each job (snoozes, reply emails, waits) one at a time but
+    independently, so a slow mail server doesn't stop snoozes coming back.
+- **Snooze** from an open or waiting conversation's status menu: for an hour, until tomorrow at
+  9:00, for 3 days, until next Monday at 9:00, or a date and time up to 90 days away. A
+  resolved one can't be snoozed (409), since the customer would see it reopen. It leaves Open
+  and Waiting for **Snoozed** and comes back as Open within a minute of that time, with "Back
+  from snooze" for the team. A customer's message, or a reply (a teammate's or the agent's),
+  ends it at once. The customer
   never sees it: their bubble and the app's Support page show the conversation as open
   (`supportCustomerStatus`; the customer's schemas have no `snoozed`).
 - **"How did we do?"** A resolved conversation that isn't rated asks the customer in the bubble
@@ -171,10 +187,12 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
   `useRatingAsk` in `rating.tsx`, in each one's look). One rating a conversation
   (`support_ratings`), with who had it then, and it's never asked again, even after it's
   reopened and resolved again. A reply email for a resolved, unrated conversation asks too,
-  each answer a link (`?rate=good`) that opens the bubble with it picked, or the conversation on
-  the Support page for one started there (`rate` in its search). Nothing is recorded
-  until they press Send, because mail scanners open links. The team sees the rating, the
-  comment and who had it under the conversation's header.
+  each answer a link (`?rate=good&rateFor=<conversation id>`) that opens the bubble with it
+  picked, or the conversation on the Support page for one started there (`rate` and `rateFor`
+  in its search). The pick is dropped when the bubble opens on another conversation. Nothing
+  is recorded until they press Send, because mail scanners open links. The team sees the
+  rating, the comment and who had it under the conversation's header; the read-only demo sees
+  the comment hidden, as it does a message's words.
 
 ## Who can do what
 
@@ -182,7 +200,7 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
 | --- | --- |
 | Anyone, signed in or not | Write from the bubble, send and open their own files, read their own conversation, give an email |
 | Admins | Everything in Admin → Support: reply, note, assign, resolve, snooze, block, settings, saved replies, who gets new conversations |
-| The read-only demo (viewer) | Reads Admin → Support with customers masked and every message's words hidden (`supportHiddenText`), but opens customers' files as the team does (open by design); its own bubble writes as a visitor, never as the shared account, under a visitor's upload limits. Saved replies, the team and ratings are read as they are: the demo is open by design, and nothing new is masked |
+| The read-only demo (viewer) | Reads Admin → Support with customers masked and every message's words hidden (`supportHiddenText`), but opens customers' files as the team does (open by design); its own bubble writes as a visitor, never as the shared account, under a visitor's upload limits. Saved replies, the team and ratings' scores are read as they are (open by design); a rating's comment is hidden like a message's words |
 | Content editors | No Support: `requireAdmin` refuses `/api/admin/support/*` |
 
 Admin writes need the passkey step-up and are audited as `support.message_sent` (its kind,
@@ -291,9 +309,10 @@ it in Live.
   customer's message, so it never opens a second. It's the team's message from whoever said
   hi, assigned to them when nobody has it, and goes through the same step as a reply
   (`teamReplied`): the events, the agent's draft cleared (PRD 142), the real-time event.
-- A hello isn't an answer. Into a conversation waiting on the team (`open`) it leaves the status
-  and the team's read mark alone, so the question there still counts in Open chats, Right now
-  and the inbox's unread. It's never emailed or pushed: the conversation is marked emailed and
+- A hello isn't an answer. Into a conversation waiting on the team (`open`) it leaves the status,
+  the customer's wait (PRD 143's waiting email) and the team's read mark alone, so the question
+  there still counts in Open chats, Right now and the inbox's unread. Into a snoozed one it ends
+  the snooze, as a reply does. It's never emailed or pushed: the conversation is marked emailed and
   pushed as it goes in, unless a reply before it is still waiting to be, which then goes as it
   would have (with the hello in it). A blocked contact's hello goes nowhere. The read-only
   guard lets the demo's bubble take one as a visitor (`visitorWrites`).

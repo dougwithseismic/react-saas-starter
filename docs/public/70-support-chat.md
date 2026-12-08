@@ -71,7 +71,7 @@ Type `/` at the start of a reply, or after a space, and a few letters of a title
 
 ### Snooze
 
-From a conversation's status, **Snooze** it for an hour, until tomorrow, for 3 days, until next week or until a date and time you pick. It leaves your inbox for **Snoozed** and comes back as open at that time, or as soon as the customer writes. The customer never sees it: to them it stays open.
+From an open or waiting conversation's status, **Snooze** it for an hour, until tomorrow, for 3 days, until next week or until a date and time you pick. It leaves your inbox for **Snoozed** and comes back as open at that time, or as soon as the customer writes. The customer never sees it: to them it stays open.
 
 ## Settings
 
@@ -82,7 +82,7 @@ In **Admin → Support → Settings**:
 - **What it says**: your **Greeting**, your **Reply time** ("Usually replies in a few minutes", "in under an hour", "in a few hours" or "within a day") and **Team faces**, which shows up to three admins, those with a photo first, by first name.
 - **Office hours**: a **Time zone** and the windows for each day. Leave it off to always show you as available.
 - **Help suggestions**: on or off.
-- **Team**: who gets new conversations. **Nobody** leaves them for whoever answers first. **Round robin** gives each one to the available admin who got one least recently. Under **Available**, switch anyone off to skip them.
+- **Team**: who gets new conversations. **Nobody** leaves them for whoever answers first. **Round robin** gives each one to the available admin who got one least recently. While your agent answers support, round robin leaves new conversations to it, and gives one out when the customer asks for a person. Under **Available**, switch anyone off to skip them.
 - **Saved replies**: add, edit and remove your team's saved replies, each a title and the text.
 
 The demo account can look around but can't change these settings.

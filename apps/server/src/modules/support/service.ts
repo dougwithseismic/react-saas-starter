@@ -92,15 +92,18 @@ import {
   supportFilesRefused,
 } from "./files.js";
 import {
-  assignRoundRobin,
-  createSupportTeam,
   eventText,
   firstName,
   iso,
+  statusFields,
+  teammateOf,
+} from "./shared.js";
+import {
+  assignRoundRobin,
+  createSupportTeam,
   type OfficeMinutes,
   ratingAskHtml,
   ratingOf,
-  waitingFrom,
 } from "./team.js";
 
 const {
@@ -283,12 +286,12 @@ export function createSupport(
     // A wait counts in office hours (part B1), as far as the email needs.
     officeMinutes:
       officeMinutes ??
-      (async (from, to) =>
+      (async (from, to, enough) =>
         supportOpenMinutes(
           (await supportSettingsOf(db)).hours,
           from,
           to,
-          supportTeamLimits.unansweredMinutes,
+          enough,
         )),
     logger,
   });
@@ -807,15 +810,12 @@ export function createSupport(
       await tx
         .update(conversations)
         .set({
-          status: "open",
-          resolvedAt: null,
-          snoozedUntil: null,
+          // Their wait for the team starts with their first message since
+          // its last reply (PRD 143).
+          ...statusFields({ status: "open", wait: "start" }, now),
           lastMessageAt: now,
           lastCustomerAt: now,
           customerReadAt: now,
-          // Their wait for the team starts with their first message since
-          // its last reply (PRD 143).
-          awaitingSince: sql`coalesce(${conversations.awaitingSince}, ${now})`,
         })
         .where(eq(conversations.id, conversationId));
       await tx
@@ -955,20 +955,16 @@ export function createSupport(
     return rows.map((row) => {
       const c = row.conversation;
       const preview = previews.get(c.id);
-      const assignee = c.assigneeId ? people.get(c.assigneeId) : undefined;
       return {
         id: c.id,
         status: c.status as SupportStatus,
         subject: wordsHidden(privacy, c.id) ? supportHiddenText : c.subject,
         customer: customerOf(row, privacy),
-        assignee:
-          assignee && c.assigneeId
-            ? {
-                id: c.assigneeId,
-                name: privacy.name(assignee.name, c.assigneeId),
-                image: privacy.drop(assignee.image, c.assigneeId),
-              }
-            : null,
+        assignee: teammateOf(
+          c.assigneeId,
+          c.assigneeId ? people.get(c.assigneeId) : null,
+          privacy,
+        ),
         surface: c.surface as SupportListItem["surface"],
         startedPath: c.startedPath,
         preview: wordsHidden(privacy, c.id)
@@ -978,7 +974,9 @@ export function createSupport(
         unread:
           !!c.lastCustomerAt &&
           c.lastCustomerAt.getTime() > (c.teamReadAt?.getTime() ?? 0),
-        snoozedUntil: c.snoozedUntil ? iso(c.snoozedUntil) : null,
+        // Only while it's snoozed: anything that moves it on ends the snooze.
+        snoozedUntil:
+          c.status === "snoozed" && c.snoozedUntil ? iso(c.snoozedUntil) : null,
         lastMessageAt: iso(c.lastMessageAt),
         createdAt: iso(c.createdAt),
       };
@@ -1068,11 +1066,9 @@ export function createSupport(
         mine: 0,
         unassigned: 0,
       },
-      team: team.map((person) => ({
-        id: person.id,
-        name: privacy.name(person.name, person.id),
-        image: privacy.drop(person.image, person.id),
-      })),
+      team: team.flatMap(
+        (person) => teammateOf(person.id, person, privacy) ?? [],
+      ),
       hasMore,
     };
   }
@@ -1254,14 +1250,18 @@ export function createSupport(
       panel,
       rating: rated && {
         ...rated.rating,
-        assignee:
-          rated.assigneeId && rated.assigneeName
-            ? {
-                id: rated.assigneeId,
-                name: privacy.name(rated.assigneeName, rated.assigneeId),
-                image: null,
-              }
-            : null,
+        // The demo reads no customer's words, the comment's included.
+        comment:
+          rated.rating.comment && wordsHidden(privacy, conversationId)
+            ? supportHiddenText
+            : rated.rating.comment,
+        assignee: teammateOf(
+          rated.assigneeId,
+          rated.assigneeName === null
+            ? null
+            : { name: rated.assigneeName, image: null },
+          privacy,
+        ),
       },
     };
   }
@@ -1348,13 +1348,12 @@ export function createSupport(
     await tx
       .update(conversations)
       .set({
+        // A hello into an open conversation keeps its status and the
+        // customer's wait (PRD 143); anything else ends both.
         ...(unanswered
           ? {}
           : {
-              status: resolve ? "resolved" : "waiting",
-              resolvedAt: resolve ? at : null,
-              snoozedUntil: null,
-              awaitingSince: null,
+              ...statusFields({ status: resolve ? "resolved" : "waiting" }, at),
               teamReadAt: at,
             }),
         lastMessageAt: at,
@@ -1516,6 +1515,12 @@ export function createSupport(
       throw new HTTPException(400, {
         message: `Snooze it until a time in the next ${supportTeamLimits.snoozeDays} days`,
       });
+    // Only a conversation still being answered can be put away: snoozing a
+    // resolved one would reopen it for the customer (PRD 143).
+    if (until && c.status === "resolved")
+      throw new HTTPException(409, {
+        message: "Only an open or waiting conversation can be snoozed",
+      });
     let toCustomer = false;
     await db.transaction(async (tx) => {
       const set: Partial<
@@ -1538,29 +1543,30 @@ export function createSupport(
         until &&
         (input.status !== c.status || +until !== +(c.snoozedUntil ?? 0))
       ) {
-        set.status = "snoozed";
-        set.snoozedUntil = until;
-        set.awaitingSince = null;
+        Object.assign(set, statusFields({ status: "snoozed", until }, now));
         await event("snoozed", me);
-        if (c.status === "resolved") {
-          set.resolvedAt = null;
-          toCustomer = true;
-        }
       } else if (input.status && input.status !== c.status) {
-        set.status = input.status;
-        set.snoozedUntil = null;
         // Only a customer's message starts a wait; back from a snooze, it's
         // still the team's turn if they wrote last.
-        if (input.status !== "open") set.awaitingSince = null;
-        else if (c.status === "snoozed") set.awaitingSince = waitingFrom(now);
+        Object.assign(
+          set,
+          statusFields(
+            input.status === "open"
+              ? {
+                  status: "open",
+                  wait: c.status === "snoozed" ? "resume" : "keep",
+                }
+              : // Snoozed comes with its time (`snoozeUntil`), handled above.
+                { status: input.status as "waiting" | "resolved" },
+            now,
+          ),
+        );
         if (c.status === "snoozed" && input.status !== "resolved")
           await event("unsnoozed", null);
         if (input.status === "resolved") {
-          set.resolvedAt = now;
           await event("resolved", me);
           toCustomer = true;
         } else if (c.status === "resolved") {
-          set.resolvedAt = null;
           await event("reopened", me);
           toCustomer = true;
         }
@@ -1924,6 +1930,7 @@ export function createSupport(
       : contact;
     const started = c?.startedPath?.startsWith("/") ? c.startedPath : "/";
     return {
+      conversationId: row.conversationId,
       visitorId: target && !target.userId ? target.id : null,
       // Started on the app's Support page (where the bubble doesn't show):
       // back to that conversation there.
@@ -1934,31 +1941,37 @@ export function createSupport(
     };
   }
 
-  // One run at a time: a slow mail server can make one outlast the minute.
-  let ticking = false;
+  // The jobs running now: each runs one at a time, since a slow mail server
+  // can make an email job outlast the minute, but that doesn't hold up the
+  // others (snoozes still come back).
+  const running = new Set<string>();
 
   /**
    * The server's minute tick: snoozes due come back first, then replies
-   * and waits are emailed (PRD 143). One failing doesn't stop the others.
+   * and waits are emailed (PRD 143). One failing or still running doesn't
+   * stop the others.
    */
   async function tick(now = new Date()) {
-    if (ticking) return;
-    ticking = true;
-    const jobs: [(now: Date) => Promise<unknown>, string][] = [
-      [team.wakeSnoozed, "Waking snoozed support conversations failed"],
-      [emailUnread, "Emailing support replies failed"],
-      [team.alertUnanswered, "Emailing the team about waits failed"],
+    const jobs: [string, (now: Date) => Promise<unknown>, string][] = [
+      [
+        "snoozes",
+        team.wakeSnoozed,
+        "Waking snoozed support conversations failed",
+      ],
+      ["replies", emailUnread, "Emailing support replies failed"],
+      ["waits", team.alertUnanswered, "Emailing the team about waits failed"],
     ];
-    try {
-      for (const [job, failed] of jobs)
-        await job(now).catch((error) =>
+    for (const [name, job, failed] of jobs) {
+      if (running.has(name)) continue;
+      running.add(name);
+      await job(now)
+        .catch((error) =>
           logger?.warn(
             { errorName: error instanceof Error ? error.name : "Error" },
             `${failed}; the next run retries`,
           ),
-        );
-    } finally {
-      ticking = false;
+        )
+        .finally(() => running.delete(name));
     }
   }
 

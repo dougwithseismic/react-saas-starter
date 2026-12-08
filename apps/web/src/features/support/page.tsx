@@ -684,16 +684,24 @@ function Thread({
   );
   // A reply email's "How did we do?" answer, for the conversation it
   // arrived on, then off the address (PRD 143).
-  const { rate } = useSearch({ strict: false }) as AppSupportSearch;
-  const [picked] = useState(() => rate && { id: thread.id, score: rate });
+  const { rate, rateFor } = useSearch({ strict: false }) as AppSupportSearch;
+  const [picked] = useState(
+    () =>
+      rate &&
+      (!rateFor || rateFor === thread.id) && { id: thread.id, score: rate },
+  );
   useEffect(() => {
-    if (rate)
+    if (rate || rateFor)
       void navigate({
         to: ".",
-        search: (prev: AppSupportSearch) => ({ ...prev, rate: undefined }),
+        search: (prev: AppSupportSearch) => ({
+          ...prev,
+          rate: undefined,
+          rateFor: undefined,
+        }),
         replace: true,
       });
-  }, [rate, navigate]);
+  }, [rate, rateFor, navigate]);
   const seen = seenByTeamId(thread);
   const newest = newestId(thread);
   const typing = useTeamTyping(thread.id, newest);

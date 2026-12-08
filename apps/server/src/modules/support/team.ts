@@ -8,17 +8,18 @@
  *
  * - Round robin gives a conversation to the available admin it gave one
  *   least recently, in the same transaction as the message, so two at once
- *   go to two people.
+ *   go to two people. While the agent answers (PRD 142) it leaves a
+ *   conversation to the agent until the customer asks for a person.
  * - A customer's wait starts with their first message after the team's
  *   last reply (`awaitingSince`) and ends with a reply, a snooze or a
- *   change of status. Ten minutes of it in office hours emails the
- *   assignee, or every admin when nobody has it, once (`alertedAt`).
+ *   change of status (`statusFields` in shared.ts). Ten minutes of it in
+ *   office hours emails the assignee, or every admin when nobody (or no
+ *   admin) has it, once (`alertedAt`).
  * - A rating is kept once per conversation, only once it's resolved.
  */
 import { randomUUID } from "node:crypto";
 import {
   escapeHtml,
-  type SupportEvent,
   type SupportRating,
   type SupportRatingInput,
   type SupportRatingScore,
@@ -26,7 +27,7 @@ import {
   type SupportSavedReplyInput,
   type SupportTeam,
   type SupportTeamInput,
-  type SupportTeammate,
+  supportOpenMinutes,
   supportRatingLabels,
   supportRatingScores,
   supportTeamLimits,
@@ -49,6 +50,13 @@ import { HTTPException } from "hono/http-exception";
 import type { Privacy } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import type { TransactionalEmail } from "../auth/email.js";
+import {
+  eventText,
+  firstName,
+  iso,
+  statusFields,
+  teammateOf,
+} from "./shared.js";
 
 const {
   supportSavedReplies: saved,
@@ -58,39 +66,10 @@ const {
   supportContacts: contacts,
   supportMessages: messages,
   supportSettings: settingsTable,
+  supportAgentSettings: agentSettings,
+  supportDrafts: agentDrafts,
   user,
 } = schema;
-
-export const iso = (value: Date) => value.toISOString();
-export const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
-
-/** Event messages' words, for the customer and the team alike. */
-export function eventText(event: SupportEvent, who: string | null) {
-  switch (event) {
-    case "assigned":
-      return who ? `Assigned to ${who}` : "Assigned";
-    case "unassigned":
-      return "Unassigned";
-    case "resolved":
-      return who ? `${who} marked this resolved` : "Marked resolved";
-    case "reopened":
-      return "Reopened";
-    case "handed_over":
-      return "Asked for a person";
-    case "snoozed":
-      return who ? `${who} snoozed this` : "Snoozed";
-    case "unsnoozed":
-      return "Back from snooze";
-  }
-}
-
-/**
- * When the customer's wait starts for a conversation back from a snooze:
- * now, if they wrote after the team's last reply; otherwise they aren't
- * waiting.
- */
-export const waitingFrom = (now: Date) =>
-  sql<Date | null>`case when ${conversations.lastCustomerAt} > coalesce(${conversations.lastTeamAt}, 'epoch'::timestamptz) then ${now}::timestamptz else null end`;
 
 const toRating = (row: {
   score: string;
@@ -103,12 +82,17 @@ const toRating = (row: {
 });
 
 /**
- * Minutes of the team's office hours between two times (PRD 140 B1's
- * hours; the support service counts them). Without, every minute counts.
+ * Minutes of the team's office hours between two times, counted up to
+ * `enough` (PRD 140 B1's hours; the support service counts them). Without,
+ * every minute counts.
  */
-export type OfficeMinutes = (from: Date, to: Date) => Promise<number>;
+export type OfficeMinutes = (
+  from: Date,
+  to: Date,
+  enough: number,
+) => Promise<number>;
 const everyMinute: OfficeMinutes = async (from, to) =>
-  Math.max(0, (to.getTime() - from.getTime()) / 60_000);
+  supportOpenMinutes(null, from, to);
 
 type Publish = (
   conversationId: string,
@@ -118,8 +102,13 @@ type Publish = (
 
 /**
  * Gives a conversation nobody has to the next available admin, when
- * Assignment is round robin. Called inside the customer's message's
- * transaction; returns who got it, or null.
+ * Assignment is round robin. Called inside the transaction of the
+ * customer's message or of their asking for a person; returns who got it,
+ * or null.
+ *
+ * While the agent answers (its mode isn't Off, PRD 142) a conversation
+ * nobody has is the agent's, and it never answers one someone has. So
+ * round robin leaves it to the agent until the customer asks for a person.
  */
 export async function assignRoundRobin(
   tx: Transaction,
@@ -131,6 +120,16 @@ export async function assignRoundRobin(
     .from(settingsTable)
     .limit(1);
   if (setting?.assignment !== "round_robin") return null;
+  const [[agent], [conversation]] = [
+    await tx.select({ mode: agentSettings.mode }).from(agentSettings).limit(1),
+    await tx
+      .select({ handedOverAt: conversations.handedOverAt })
+      .from(conversations)
+      .where(eq(conversations.id, conversationId))
+      .limit(1),
+  ];
+  if ((agent?.mode ?? "off") !== "off" && !conversation?.handedOverAt)
+    return null;
   // One at a time, so a message at the same moment waits and takes the
   // next admin rather than nobody.
   await tx.execute(sql`select pg_advisory_xact_lock(143, 1)`);
@@ -162,6 +161,10 @@ export async function assignRoundRobin(
     .update(availability)
     .set({ lastAssignedAt: at })
     .where(eq(availability.userId, next.id));
+  // Someone on the team has it now: an agent's draft is out of date.
+  await tx
+    .delete(agentDrafts)
+    .where(eq(agentDrafts.conversationId, conversationId));
   await tx.insert(messages).values({
     id: randomUUID(),
     conversationId,
@@ -239,20 +242,6 @@ export function createSupportTeam(
     logger?: Pick<Logger, "warn" | "info">;
   },
 ) {
-  const teammate = (
-    id: string | null,
-    name: string | null,
-    image: string | null,
-    privacy: Privacy,
-  ): SupportTeammate | null =>
-    id && name
-      ? {
-          id,
-          name: privacy.name(name, id),
-          image: privacy.drop(image, id),
-        }
-      : null;
-
   // ---- Saved replies ----
 
   async function savedReplies(
@@ -273,7 +262,11 @@ export function createSupportTeam(
       id: reply.id,
       title: reply.title,
       body: reply.body,
-      updatedBy: teammate(reply.updatedBy, name, image, privacy),
+      updatedBy: teammateOf(
+        reply.updatedBy,
+        name === null ? null : { name, image },
+        privacy,
+      ),
       updatedAt: iso(reply.updatedAt),
     }));
   }
@@ -290,18 +283,22 @@ export function createSupportTeam(
     adminId: string,
     privacy: Privacy,
   ) {
-    const [kept] = await db.select({ count: count() }).from(saved);
-    if ((kept?.count ?? 0) >= supportTeamLimits.savedReplies)
-      throw new HTTPException(409, {
-        message: `The team has ${supportTeamLimits.savedReplies} saved replies: delete one first`,
-      });
     const id = randomUUID();
-    await db.insert(saved).values({
-      id,
-      title: input.title,
-      body: input.body,
-      createdBy: adminId,
-      updatedBy: adminId,
+    await db.transaction(async (tx) => {
+      // One at a time, so two saves at once can't both take the last place.
+      await tx.execute(sql`select pg_advisory_xact_lock(143, 2)`);
+      const [kept] = await tx.select({ count: count() }).from(saved);
+      if ((kept?.count ?? 0) >= supportTeamLimits.savedReplies)
+        throw new HTTPException(409, {
+          message: `The team has ${supportTeamLimits.savedReplies} saved replies: delete one first`,
+        });
+      await tx.insert(saved).values({
+        id,
+        title: input.title,
+        body: input.body,
+        createdBy: adminId,
+        updatedBy: adminId,
+      });
     });
     return savedReply(id, privacy);
   }
@@ -419,11 +416,7 @@ export function createSupportTeam(
     return db.transaction(async (tx) => {
       const rows = await tx
         .update(conversations)
-        .set({
-          status: "open",
-          snoozedUntil: null,
-          awaitingSince: waitingFrom(now),
-        })
+        .set(statusFields({ status: "open", wait: "resume" }, now))
         .where(
           and(
             eq(conversations.status, "snoozed"),
@@ -455,15 +448,30 @@ export function createSupportTeam(
 
   /**
    * Emails the team about each customer who has waited
-   * `unansweredMinutes` in office hours: the assignee, or every admin when
-   * nobody has it, once a wait. Returns how many conversations it emailed
-   * about.
+   * `unansweredMinutes` in office hours, once a wait: the assignee, or
+   * every admin when nobody has it or whoever has it is no longer an admin.
+   * Returns how many conversations it emailed about.
+   *
+   * Without email, the waits that are due are marked as emailed about, so
+   * setting email up later doesn't send a burst of old ones.
    */
   async function alertUnanswered(now = new Date()) {
-    if (!emailReady || !sendEmail) return 0;
     const due = new Date(
       now.getTime() - supportTeamLimits.unansweredMinutes * 60_000,
     );
+    const waiting = and(
+      eq(conversations.status, "open"),
+      isNotNull(conversations.awaitingSince),
+      lte(conversations.awaitingSince, due),
+      notAlerted,
+    );
+    if (!emailReady || !sendEmail) {
+      await db
+        .update(conversations)
+        .set({ alertedAt: sql`${conversations.awaitingSince}` })
+        .where(waiting);
+      return 0;
+    }
     const rows = await db
       .select({
         id: conversations.id,
@@ -475,15 +483,7 @@ export function createSupportTeam(
       .from(conversations)
       .innerJoin(contacts, eq(contacts.id, conversations.contactId))
       .leftJoin(user, eq(user.id, contacts.userId))
-      .where(
-        and(
-          eq(conversations.status, "open"),
-          isNull(contacts.blockedAt),
-          isNotNull(conversations.awaitingSince),
-          lte(conversations.awaitingSince, due),
-          notAlerted,
-        ),
-      )
+      .where(and(waiting, isNull(contacts.blockedAt)))
       // The longest waits first.
       .orderBy(asc(conversations.awaitingSince))
       .limit(50);
@@ -491,7 +491,11 @@ export function createSupportTeam(
     let admins: { id: string; email: string; name: string }[] | null = null;
     for (const row of rows) {
       if (!row.awaitingSince) continue;
-      const waited = await officeMinutes(row.awaitingSince, now);
+      const waited = await officeMinutes(
+        row.awaitingSince,
+        now,
+        supportTeamLimits.unansweredMinutes,
+      );
       if (waited < supportTeamLimits.unansweredMinutes) continue;
       // Taken first, so a failed send isn't retried every minute and an
       // overlapping run doesn't email twice.
@@ -505,11 +509,9 @@ export function createSupportTeam(
         .select({ id: user.id, email: user.email, name: user.name })
         .from(user)
         .where(eq(user.role, "admin"));
-      const to = row.assigneeId
-        ? admins.filter((admin) => admin.id === row.assigneeId)
-        : admins;
+      const assignee = admins.find((admin) => admin.id === row.assigneeId);
       const sends = await Promise.allSettled(
-        to.map((admin) =>
+        (assignee ? [assignee] : admins).map((admin) =>
           sendEmail({
             kind: "notice",
             email: admin.email,
@@ -517,9 +519,11 @@ export function createSupportTeam(
             subject: `${row.customer} has waited ${supportTeamLimits.unansweredMinutes} minutes for a reply`,
             title: "Waiting for a reply",
             body: `“${row.subject}”\n\n${
-              row.assigneeId
+              assignee
                 ? "It's assigned to you, and nobody has replied yet."
-                : "Nobody has it, and nobody has replied yet."
+                : row.assigneeId
+                  ? "Whoever has it is no longer an admin, and nobody has replied yet."
+                  : "Nobody has it, and nobody has replied yet."
             }`,
             url: `${origin}/admin/support/${row.id}`,
           }),

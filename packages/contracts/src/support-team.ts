@@ -37,10 +37,14 @@ export const supportFirstNameToken = "{first_name}";
 
 /** A saved reply's words for one customer: "there" when we don't know them. */
 export function fillSavedReply(body: string, name: string | null | undefined) {
-  const first = name?.trim().split(/\s+/)[0];
+  const first = supportFirstName(name);
   // A function, so a `$` in their name is kept as it is.
-  return body.replaceAll(supportFirstNameToken, () => first || "there");
+  return body.replaceAll(supportFirstNameToken, () => first ?? "there");
 }
+
+/** The first word of someone's name, or null when there's none. */
+export const supportFirstName = (name: string | null | undefined) =>
+  name?.trim().split(/\s+/)[0] || null;
 
 export const supportSavedReplySchema = z.object({
   id: z.string(),
@@ -143,8 +147,13 @@ export type SupportTeamInput = z.infer<typeof supportTeamInputSchema>;
 
 // ---- "How did we do?" ----
 
-/** A reply email's rating link carries `?rate=<score>`, picked in the panel. */
+/**
+ * A reply email's rating link carries `?rate=<score>`, picked in the panel,
+ * and `?rateFor=<conversation id>`, so the pick is dropped when the panel
+ * opens on another conversation.
+ */
 export const supportRateParam = "rate";
+export const supportRateForParam = "rateFor";
 
 export const supportRatingInputSchema = z
   .object({

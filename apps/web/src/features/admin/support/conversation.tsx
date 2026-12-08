@@ -396,8 +396,17 @@ function Loaded({ data }: { data: SupportConversation }) {
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
-                <DropdownMenuSeparator />
-                <SnoozeMenu onSnooze={snooze} onPick={() => setPicking(true)} />
+                {/* A resolved conversation can't be snoozed: the server would
+                    refuse it, since the customer would see it reopen. */}
+                {status !== "resolved" && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <SnoozeMenu
+                      onSnooze={snooze}
+                      onPick={() => setPicking(true)}
+                    />
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
             <DropdownMenu>

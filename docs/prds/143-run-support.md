@@ -42,7 +42,7 @@ Saved replies
   list the saved replies whose title holds what follows the `/`; WHEN they choose one (click, or
   Enter on the highlighted one) THEN its words SHALL replace the `/…` with `{first_name}` filled
   with the customer's first name, or "there" when it isn't known.
-- WHEN an agent calls `support_saved_replies` THEN it SHALL get every saved reply's title and
+- WHEN an agent calls `list_support_saved_replies` THEN it SHALL get every saved reply's title and
   words, `{first_name}` left for it to fill.
 - WHEN an admin changes or deletes a saved reply THEN the next composer list SHALL show the
   change; WHEN the read-only demo or a content editor writes one THEN the server SHALL answer 403.

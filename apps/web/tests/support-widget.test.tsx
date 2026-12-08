@@ -537,6 +537,58 @@ describe("the panel", () => {
     expect(screen.queryByText("How did we do?")).not.toBeInTheDocument();
   });
 
+  it("picks the email's answer only for the conversation it came from", async () => {
+    const resolved = (id: string) => ({
+      widget,
+      contact: { email: "ana@example.com", name: "Ana", signedIn: false },
+      thread: {
+        id,
+        status: "resolved" as const,
+        unread: 0,
+        teamReadAt: null,
+        rating: null,
+        createdAt: at,
+        messages: [],
+      },
+    });
+    me = resolved("conv_open");
+    const { router } = renderAt(
+      "/pricing?support=open&rate=bad&rateFor=conv_open",
+    );
+    expect(await screen.findByText("How did we do?")).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.href).toBe("/pricing"));
+    expect(screen.getByRole("button", { name: "Bad" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("drops the email's answer when another conversation is open", async () => {
+    me = {
+      widget,
+      contact: { email: "ana@example.com", name: "Ana", signedIn: false },
+      thread: {
+        id: "conv_new",
+        status: "resolved",
+        unread: 0,
+        teamReadAt: null,
+        rating: null,
+        createdAt: at,
+        messages: [],
+      },
+    };
+    const { router } = renderAt(
+      "/pricing?support=open&rate=bad&rateFor=conv_old",
+    );
+    expect(await screen.findByText("How did we do?")).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.href).toBe("/pricing"));
+    for (const name of ["Good", "Okay", "Bad"])
+      expect(screen.getByRole("button", { name })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+  });
+
   it("doesn't ask again once it's rated", async () => {
     me = {
       widget,

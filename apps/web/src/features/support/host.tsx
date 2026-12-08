@@ -14,6 +14,7 @@
 import {
   supportOpenParam,
   supportOpenValue,
+  supportRateForParam,
   supportRateParam,
   supportRatingScoreSchema,
 } from "@repo/contracts";
@@ -107,10 +108,12 @@ export function SupportLauncher() {
     const rate = supportRatingScoreSchema.safeParse(
       params.get(supportRateParam),
     );
-    if (rate.success) pickRating(rate.data);
+    if (rate.success)
+      pickRating(rate.data, params.get(supportRateForParam) || null);
     openSupport();
     params.delete(supportOpenParam);
     params.delete(supportRateParam);
+    params.delete(supportRateForParam);
     const rest = params.toString();
     router.history.replace(`${path}${rest ? `?${rest}` : ""}${hash}`);
   }, [asked, on, router]);

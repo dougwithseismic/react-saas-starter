@@ -666,6 +666,11 @@ test("an admin opens a conversation, replies, adds a note and resolves it", asyn
   ).toBeVisible();
   await expect(thread).toContainText("Ada resolved this");
   await expect(rowOf(page, "Nia Okafor")).toHaveCount(0);
+  // A resolved conversation can be reopened, never snoozed.
+  await page.getByRole("button", { name: "Status: Resolved" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Open" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Snooze" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   expect(state.updates).toEqual([
     { assigneeId: me.id },
     { status: "resolved" },
