@@ -210,9 +210,14 @@ export default function Launcher({
             </span>
           )}
         </button>
-        <p className="support-sr" role="status" aria-live="polite">
-          {news}
-        </p>
+        {/* Only with a conversation, where a reply can come, and a live
+            region rather than a status: the page's own status is the one
+            it means. */}
+        {thread && (
+          <p className="support-sr" aria-live="polite" aria-atomic="true">
+            {news}
+          </p>
+        )}
       </div>
       {mounted && (
         <Suspense fallback={null}>
