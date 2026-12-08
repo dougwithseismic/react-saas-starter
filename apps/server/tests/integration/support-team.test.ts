@@ -592,7 +592,7 @@ test("support: saved replies, round robin, waits, snoozes and ratings", {
     assert.equal(followed.status, 302);
     assert.equal(
       followed.headers.get("location"),
-      `/pricing?support=open&rate=good&rateFor=${firstId}`,
+      `/pricing?support=open&chat=${firstId}&rate=good&rateFor=${firstId}`,
       "with the conversation it's for, so the panel can drop it elsewhere",
     );
     const before = await ok(await call("GET", "/api/support/me", one.cookie));

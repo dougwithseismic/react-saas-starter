@@ -16,6 +16,7 @@ import {
   type SupportInbox,
   type SupportListItem,
   type SupportTeammate,
+  supportReportDefaultDays,
 } from "@repo/contracts";
 import { Avatar, Badge, Button, cn, Segmented, SegmentedItem } from "@repo/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -26,7 +27,7 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { Inbox, MessagesSquare, Settings } from "lucide-react";
+import { ChartLine, Inbox, MessagesSquare, Settings } from "lucide-react";
 import { type KeyboardEvent, useRef } from "react";
 import { QueryError } from "../../../components/query-state";
 import { SampleDataBadge } from "../../../components/sample-data";
@@ -234,6 +235,16 @@ function ConversationList({
           label="Search conversations"
           className="w-40 @max-[699px]/support:w-36"
         />
+        <Button variant="ghost" size="icon" asChild>
+          <Link
+            to="/admin/support/reports"
+            search={{ days: supportReportDefaultDays }}
+            aria-label="Reports"
+            title="How the team is doing"
+          >
+            <ChartLine />
+          </Link>
+        </Button>
         <Button variant="ghost" size="icon" asChild>
           <Link
             to="/admin/support/settings"

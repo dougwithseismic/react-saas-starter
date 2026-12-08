@@ -20,6 +20,7 @@ import {
   type TemplatePage,
   templateContent,
 } from "@repo/contracts";
+import { cancelledApiFetch } from "./page-errors";
 import { stubShell } from "./shell";
 
 // Verified reviews (PRD 129, part A), against a stubbed API. A member is
@@ -167,7 +168,9 @@ const errorsOf = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   errorsOf.set(page, errors);
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => {
+    if (!cancelledApiFetch(page, error.message)) errors.push(error.message);
+  });
 });
 test.afterEach(async ({ page }) => {
   expect(errorsOf.get(page) ?? []).toEqual([]);

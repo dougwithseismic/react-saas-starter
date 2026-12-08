@@ -1,6 +1,6 @@
 ---
 title: Support chat
-summary: A chat bubble on the site's pages and in the app, answered by admins from Admin → Support; visitors are known by a signed cookie and their conversation moves to their account when they sign in; notes stay with the team; replies unread for five minutes are emailed once with a link back; a greeting, office hours, page rules and help suggestions in Settings; typing and Seen; the app's Support page; images and PDFs both ways, kept private; a sound and a push for signed-in customers when the team replies; a sample conversation from the site template; several chats with one open at a time; live on the real-time channel. Saved replies, round robin, snooze, the 10-minute waiting email and "How did we do?" (PRD 143).
+summary: A chat bubble on the site's pages and in the app, answered by admins from Admin → Support; visitors are known by a signed cookie and their conversation moves to their account when they sign in; notes stay with the team; replies unread for five minutes are emailed once with a link back; a greeting, office hours, page rules and help suggestions in Settings; typing and Seen; the app's Support page; images and PDFs both ways, kept private; a sound and a push for signed-in customers when the team replies; a sample conversation from the site template; several chats with one open at a time; live on the real-time channel. Saved replies, round robin, snooze, the 10-minute waiting email and "How did we do?" (PRD 143); Reports with a CSV, and "Email me this chat" (PRD 143, part B1).
 area: Product
 order: 51
 ---
@@ -194,13 +194,53 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
   rating, the comment and who had it under the conversation's header; the read-only demo sees
   the comment hidden, as it does a message's words.
 
+### Reports and the transcript (PRD 143, part B1)
+
+- **Reports** (`/admin/support/reports?days=7|30|90`, `features/admin/support/reports.tsx`)
+  reads `GET /api/admin/support/reports?days=` and links **Download CSV** to
+  `…/reports.csv?days=`. Both come from one `supportReport()` in
+  `apps/server/src/modules/support/reports.ts`, so the CSV is the JSON written out
+  (`supportReportCsv`, cells through `csvCell` in `apps/server/src/lib/csv.ts`, shared with the
+  affiliate program). Shapes are in `packages/contracts/src/support-reports.ts`.
+  - The range is the last N days in the office hours' time zone (UTC with none), today
+    included. A conversation counts on the day it started.
+  - **First response**: the customer's first message to the team's first reply after it, the
+    agent's included (it's what the customer saw). A conversation with no reply yet is "not
+    answered yet" and stays out of the times. **Time to resolve**: the first message to the
+    first `resolved` event after it. Notes and other events never count.
+  - Both count office-hours minutes (`supportOpenMinutes`, which now jumps from an opening to
+    its close with `supportNextClose`, falling back to a minute at a time where the clocks
+    change), as a median and 90th percentile, nearest-rank.
+  - Ratings count on the day they were given, under who had the conversation then
+    (`support_ratings.assignee_id`). Per person: every admin, and anyone else who had, answered
+    or was rated. The agent gets its own row: the conversations it replied in, its replies, its
+    first responses, and ratings where nobody had the conversation and it had replied.
+  - The sample conversation is left out. Names are masked for the read-only demo as on any
+    admin read, and the CSV is listed under `csvExports.content` so the demo reads it.
+- **Email me this chat** (`POST /api/support/transcript {conversationId}`, `transcript.ts` on the
+  web) sends one of the caller's own conversations to their own address (the account's when
+  signed in, else the one they gave): their messages and the team's replies, never notes or
+  events, up to 500 messages, with a link back like the reply email's. Shown only once the
+  contact has an address. Three an hour per caller (`supportTeamLimits.transcriptsPerHour`,
+  spent only when it sends), 409 with no address, 503 without email set up, and refused to the
+  read-only demo (it isn't on the read-only allowlist). A blocked contact is told it went and
+  nothing is sent.
+- **The reply email's link opens its own chat** (the PRD 140 follow-up). `GET
+  /api/support/link/:token` redirects with `?support=open&chat=<conversation id>`, unless the
+  conversation started on the Support page, which already gets `/account/support/<id>`. The
+  host takes `chat` off the address (`linkChat` in `state.ts`), and the panel opens it: the usual
+  view when it's the bubble's own, else as a past chat to read, with "How did we do?" when it's
+  resolved and unrated. A past chat has no composer, so opening one never reopens it.
+- **Download all conversations** (the support export) moves to part B2: it needs a kind on
+  `data_exports`, a migration this part doesn't make.
+
 ## Who can do what
 
 | Who | What |
 | --- | --- |
-| Anyone, signed in or not | Write from the bubble, send and open their own files, read their own conversation, give an email |
-| Admins | Everything in Admin → Support: reply, note, assign, resolve, snooze, block, settings, saved replies, who gets new conversations |
-| The read-only demo (viewer) | Reads Admin → Support with customers masked and every message's words hidden (`supportHiddenText`), but opens customers' files as the team does (open by design); its own bubble writes as a visitor, never as the shared account, under a visitor's upload limits. Saved replies, the team and ratings' scores are read as they are (open by design); a rating's comment is hidden like a message's words |
+| Anyone, signed in or not | Write from the bubble, send and open their own files, read their own conversation, give an email, have their own conversation emailed to them |
+| Admins | Everything in Admin → Support: reply, note, assign, resolve, snooze, block, settings, saved replies, who gets new conversations, Reports and their CSV |
+| The read-only demo (viewer) | Reads Admin → Support with customers masked and every message's words hidden (`supportHiddenText`), but opens customers' files as the team does (open by design); its own bubble writes as a visitor, never as the shared account, under a visitor's upload limits. Saved replies, the team and ratings' scores are read as they are (open by design); a rating's comment is hidden like a message's words. Reports and their CSV read with names masked; its bubble can't email a chat |
 | Content editors | No Support: `requireAdmin` refuses `/api/admin/support/*` |
 
 Admin writes need the passkey step-up and are audited as `support.message_sent` (its kind,
@@ -230,7 +270,7 @@ to the settings, and `support_saved_replies`, `support_availability` and `suppor
 
 - Customer: `GET /api/support/me`, `POST /api/support/messages` (answers `SupportMe`, sets the
   cookie on a visitor's first message), `POST /api/support/read` (their latest, or the one
-  named), `PUT /api/support/contact`, `GET /api/support/link/:token` (a reply email's link),
+  named), `PUT /api/support/contact`, `GET /api/support/link/:token` (a reply email's link, back to the conversation it's about),
   `GET /api/support/conversations`, `GET /api/support/conversations/:id` and
   `POST /api/support/typing`, `POST /api/support/attachments?name=` (the bytes as the body)
   and `GET /api/support/attachments/:fileId` (`?size=thumb` for the smaller copy).
@@ -242,7 +282,9 @@ to the settings, and `support_saved_replies`, `support_availability` and `suppor
 - PRD 143 (`team-routes.ts`; shapes in `packages/contracts/src/support-team.ts`): `POST
   /api/support/rating` (10 a minute), `GET|POST /api/admin/support/replies`, `PATCH|DELETE
   /api/admin/support/replies/:id`, `GET|PUT /api/admin/support/team`. A snooze is `PATCH
-  .../conversations/:id` with `status: "snoozed"` and `snoozeUntil`.
+  .../conversations/:id` with `status: "snoozed"` and `snoozeUntil`. Part B1 adds `GET
+  /api/admin/support/reports` and `GET /api/admin/support/reports.csv` (admins and the demo
+  read), and `POST /api/support/transcript` (3 an hour).
 
 **The minute tick** (`support.tick()`, scheduled in `apps/server/src/index.ts`) wakes snoozed
 conversations whose time has come (`wakeSnoozed`), sends reply emails (`emailUnread`) and the
@@ -458,4 +500,12 @@ the waiting email once a wait, snooze, waking and a reply ending it, and the rat
 email links). On the web, `admin-support.test.tsx` covers the `/` picker and
 `support-widget.test.tsx` the rating, picked from a link; `admin-support.spec.ts` and
 `support-widget.spec.ts` cover them end to end, and `support-page.spec.ts` the rating link on
-the app's Support page. `support-hours.test.ts` counts a wait's minutes in office hours.
+the app's Support page. `support-hours.test.ts` counts a wait's minutes in office hours, and
+checks the jumping count against a minute at a time, across the clock changes.
+
+Reports and the transcript (PRD 143, part B1): `apps/server/tests/integration/support-reports.test.ts`
+works a week by hand (office hours and every minute, the agent's row, the sample left out),
+checks the CSV against the JSON and who may read them, and sends a transcript (no notes, someone
+else's refused, the fourth in an hour refused, the demo refused). On the web,
+`admin-support-reports.test.tsx` and `support-widget.test.tsx`; end to end,
+`admin-support-reports.spec.ts` (desktop and phone) and `support-page.spec.ts`.

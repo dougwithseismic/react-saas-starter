@@ -19,7 +19,8 @@ import { stubShell } from "./shell";
 // new conversation. One is open at a time (part C): while it is, the page
 // points to it instead of starting another or reopening an older one. A
 // reply email's "How did we do?" link lands on a resolved one with its
-// answer picked (PRD 143). On a phone the list and a conversation are views
+// answer picked (PRD 143), and "Email me this chat" sends one to their
+// address (part B1). On a phone the list and a conversation are views
 // one after another, and nothing is wider than the screen. Who may read which
 // conversation is tested against a database in apps/server.
 const ago = (minutes: number) =>
@@ -144,6 +145,7 @@ async function signIn(page: Page, { appChat = true } = {}) {
     records,
     sent: [] as SupportSend[],
     rated: [] as SupportRatingInput[],
+    mailed: [] as string[],
     reads: [] as string[],
     typed: [] as string[],
     /** Changes the stream says, each once. */
@@ -233,6 +235,11 @@ async function signIn(page: Page, { appChat = true } = {}) {
         const record = records.get(input.conversationId);
         if (record) record.thread.rating = rating;
         return route.fulfill({ json: rating });
+      }
+      if (path === "/api/support/transcript") {
+        const input = request.postDataJSON() as { conversationId: string };
+        state.mailed.push(input.conversationId);
+        return route.fulfill({ json: { email: user.email } });
       }
       if (path === "/api/support/typing") {
         state.typed.push(body?.conversationId ?? "");
@@ -756,6 +763,17 @@ test("a reply email's rating link asks how we did, with its answer picked", asyn
   await expect(page.getByText("How did we do?")).toHaveCount(0);
 });
 
+test("a customer emails themselves a conversation", async ({ page }) => {
+  const state = await signIn(page);
+  await page.goto("/account/support/c_invoice");
+  await expect(messages(page)).toBeVisible();
+  await page.getByRole("button", { name: "Email me this chat" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "emailed" }),
+  ).toHaveText(/We've emailed this chat to .+@.+\./);
+  expect(state.mailed).toEqual(["c_invoice"]);
+});
+
 test("Support isn't in the app while Chat in the app is off", async ({
   page,
 }, testInfo) => {
@@ -836,6 +854,9 @@ test.describe("on a phone", () => {
       page.getByRole("searchbox", { name: "Search the help" }),
     ).toBeHidden();
     await expect(page.getByRole("textbox", { name: "Reply" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Email me this chat" }),
+    ).toBeVisible();
     expect(await overflowsSideways(page)).toBe(false);
 
     await page.getByRole("link", { name: "All conversations" }).click();

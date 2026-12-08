@@ -1,19 +1,28 @@
 /*
- * Running support well's routes (PRD 143, part A): saved replies and who
- * gets new conversations under /api/admin/support (admins write, the
- * read-only demo reads, content editors are refused by requireAdmin), and
- * the customer's rating under /api/support. See team.ts for the rules.
+ * Running support well's routes (PRD 143): saved replies, who gets new
+ * conversations and Reports (part B1) under /api/admin/support (admins
+ * write, the read-only demo reads, content editors are refused by
+ * requireAdmin), and the customer's rating under /api/support. See team.ts
+ * and reports.ts for the rules.
  */
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   supportRatingInputSchema,
   supportRatingSchema,
+  supportReportCsvName,
+  supportReportDaysSchema,
+  supportReportQuerySchema,
+  supportReportSchema,
   supportSavedRepliesSchema,
   supportSavedReplyInputSchema,
   supportSavedReplyPatchSchema,
   supportSavedReplySchema,
   supportTeamInputSchema,
+  supportTeamLimits,
   supportTeamSchema,
+  supportTranscriptInputSchema,
+  supportTranscriptLimitMessage,
+  supportTranscriptSchema,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
@@ -27,6 +36,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { fixedWindow } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import { supportReportCsv } from "./reports.js";
 import {
   adminOf,
   type CookieOptions,
@@ -53,8 +63,10 @@ export function supportTeamRoutes(
     "/admin/support/replies",
     "/admin/support/replies/*",
     "/admin/support/team",
+    "/admin/support/reports",
+    "/admin/support/reports.csv",
   ];
-  for (const path of ["/support/rating", ...adminPaths])
+  for (const path of ["/support/rating", "/support/transcript", ...adminPaths])
     app.use(path, async (c, next) => {
       await next();
       c.header("Cache-Control", "private, no-store");
@@ -64,6 +76,11 @@ export function supportTeamRoutes(
 
   // A rating is one per conversation; this stops a script trying many.
   const ratings = fixedWindow({ limit: 10, windowMs: 60_000 });
+  // "Email me this chat" sends mail: a few an hour.
+  const transcripts = fixedWindow({
+    limit: supportTeamLimits.transcriptsPerHour,
+    windowMs: 60 * 60_000,
+  });
 
   return (
     app
@@ -91,6 +108,44 @@ export function supportTeamRoutes(
           const who = await whoOf(c, auth, cookies);
           spendFrom(c, ratings, keyOf(c, who));
           return c.json(await support.rate(who, c.req.valid("json")), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/support/transcript",
+          tags,
+          request: {
+            body: {
+              required: true,
+              content: json(supportTranscriptInputSchema),
+            },
+          },
+          responses: {
+            200: {
+              description:
+                "A conversation of theirs emailed to their own address: their messages and the team's replies, no notes",
+              content: json(supportTranscriptSchema),
+            },
+            404: errorResponse("No such conversation"),
+            409: errorResponse("No email address for them yet"),
+            429: errorResponse("Three already in the last hour"),
+            503: errorResponse("Email isn't set up"),
+          },
+        }),
+        async (c) => {
+          const who = await whoOf(c, auth, cookies);
+          return c.json(
+            await support.emailTranscript(who, c.req.valid("json"), () =>
+              spendFrom(
+                c,
+                transcripts,
+                keyOf(c, who),
+                supportTranscriptLimitMessage,
+              ),
+            ),
+            200,
+          );
         },
       )
 
@@ -234,6 +289,60 @@ export function supportTeamRoutes(
             ),
             200,
           ),
+      )
+
+      // ---- Reports (part B1) ----
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/support/reports",
+          tags: adminTags,
+          security: signedIn,
+          request: { query: supportReportQuerySchema },
+          responses: {
+            200: {
+              description:
+                "The last 7, 30 or 90 days: conversations, first response and resolve times in office hours, ratings, and per person",
+              content: json(supportReportSchema),
+            },
+          },
+        }),
+        async (c) =>
+          c.json(
+            await support.report(
+              supportReportDaysSchema.parse(c.req.valid("query").days),
+              privacyOf(c),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/support/reports.csv",
+          tags: adminTags,
+          security: signedIn,
+          request: { query: supportReportQuerySchema },
+          responses: {
+            200: {
+              description:
+                "The same figures as CSV: the totals, a row per day, then a row per person",
+              content: { "text/csv": { schema: z.string() } },
+            },
+          },
+        }),
+        async (c) => {
+          const report = await support.report(
+            supportReportDaysSchema.parse(c.req.valid("query").days),
+            privacyOf(c),
+          );
+          c.header("content-type", "text/csv; charset=utf-8");
+          c.header(
+            "content-disposition",
+            `attachment; filename="${supportReportCsvName(report)}"`,
+          );
+          return c.body(supportReportCsv(report), 200);
+        },
       )
   );
 }

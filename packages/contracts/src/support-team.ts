@@ -28,6 +28,10 @@ export const supportTeamLimits = {
   snoozeDays: 90,
   /** A rating's comment's characters. */
   ratingComment: 1000,
+  /** "Email me this chat" a customer may ask for in an hour (part B1). */
+  transcriptsPerHour: 3,
+  /** The messages a transcript holds, oldest first. */
+  transcriptMessages: 500,
 } as const;
 
 // ---- Saved replies ----
@@ -163,3 +167,18 @@ export const supportRatingInputSchema = z
   })
   .strict();
 export type SupportRatingInput = z.infer<typeof supportRatingInputSchema>;
+
+// ---- The transcript (part B1) ----
+
+/** "Email me this chat": a conversation of theirs, to their address. */
+export const supportTranscriptInputSchema = z
+  .object({ conversationId: z.uuid() })
+  .strict();
+export type SupportTranscriptInput = z.infer<
+  typeof supportTranscriptInputSchema
+>;
+/** Where it went. */
+export const supportTranscriptSchema = z.object({ email: z.string() });
+export type SupportTranscript = z.infer<typeof supportTranscriptSchema>;
+export const supportTranscriptLimitMessage =
+  "You've had this chat by email 3 times in the last hour. Try again later.";

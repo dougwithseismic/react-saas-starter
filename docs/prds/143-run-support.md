@@ -31,10 +31,11 @@ before they'd switch (`docs/MARKET.md`, Support chat).
 - **Part A, answering well**: saved replies, assignment and the unanswered email, snooze, and the
   "How did we do?" rating. One PR. Office hours, the composer and the customer's panel come from
   PRD 140 B1, so the pieces that need them land after it.
-- **Part B1, knowing**: Reports with CSV, the support export and the emailed transcript, with no
-  migration. It's a fresh branch from main after part A is merged.
-- **Part B2, leaving**: the CSV import, account deletion and a person's own export, with a
-  migration. It goes after B1.
+- **Part B1, knowing**: Reports with CSV and the emailed transcript, with no migration. It's a
+  fresh branch from main after part A is merged. It also carries the PRD 140 follow-up: the
+  reply email's link opens the chat it's about.
+- **Part B2, leaving**: the support export, the CSV import, account deletion and a person's own
+  export, with a migration. It goes after B1.
 
 ## Acceptance criteria
 
@@ -195,9 +196,14 @@ code yet. B1 starts on a fresh branch from main once A is merged, and B2 starts 
   `support-report-<from>-<to>.csv`.
 - On the web, a Reports tab (`features/admin/support/reports.tsx`) takes its range from the URL
   (`?days=30`). It shows stat tiles, a bar per day with the existing chart parts, the per-admin
-  table, **Download CSV** and **Download all conversations**.
+  table and **Download CSV**. **Download all conversations** joins it in B2.
 
-### Download all conversations (B1)
+### Download all conversations (B2)
+
+Moved from B1 on 2026-12-08: `data_exports` has no kind column and its one-at-a-time index is
+per person, so a third kind needs a migration, and B1 has none. B2 adds `data_exports.kind`
+(`account`, `organization` or `support`) and keys the one-at-a-time index by kind.
+
 
 - `collectSupport(db)` returns `ExportTable[]` for contacts, conversations, messages (with notes
   and events) and ratings. Files are listed by name, kind, size and `message_id`, with no bytes;
@@ -268,6 +274,18 @@ code yet. B1 starts on a fresh branch from main once A is merged, and B2 starts 
 - "Email me this chat" goes in the panel's conversation view and on the Support page. It's shown
   only when the contact has an address.
 
+### The reply email's link opens its chat (B1)
+
+The PRD 140 follow-up from the backlog, folded in on 2026-12-08.
+
+- `GET /api/support/link/{token}` adds `?chat=<conversation id>` to its redirect beside
+  `?support=open`. A conversation started on the Support page already goes to
+  `/account/support/<id>`, so it gets none.
+- The bubble opens that conversation. When it's the bubble's own (open, else the latest) that's
+  the usual view; otherwise it opens as a past chat, to read. A past chat has no composer, so
+  opening one never makes it open, and the one-open rule holds.
+- A rating link for an older chat asks "How did we do?" there, with the email's answer picked.
+
 ### Account deletion (B2)
 
 - A migration changes `support_contacts.user_id` to `on delete set null` and adds `deleted_at`.
@@ -291,9 +309,10 @@ code yet. B1 starts on a fresh branch from main once A is merged, and B2 starts 
 ### Size, order and checks
 
 - There are two PRs.
-  - **B1**: Reports, the CSV, the support export and the transcript, with no migration.
-  - **B2**: the import, account deletion and a person's own export, with the migration
-    (`import_key`, `deleted_at` and the `user_id` rule).
+  - **B1**: Reports, the CSV, the transcript and the reply email's link opening its own chat,
+    with no migration.
+  - **B2**: the support export, the import, account deletion and a person's own export, with
+    the migration (`data_exports.kind`, `import_key`, `deleted_at` and the `user_id` rule).
 - Server integration tests:
   - office-hours figures against a hand-worked week;
   - the CSV matches the JSON;

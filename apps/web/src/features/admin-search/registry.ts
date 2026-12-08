@@ -273,6 +273,21 @@ export const screens: Record<string, Info> = {
       "tickets",
     ],
   },
+  "/admin/support/reports": {
+    label: "Support reports",
+    words: [
+      "support reports",
+      "support stats",
+      "first response time",
+      "response time",
+      "resolution time",
+      "time to resolve",
+      "csat",
+      "ratings",
+      "satisfaction",
+      "csv",
+    ],
+  },
   "/admin/support/settings": {
     label: "Support settings",
     words: [

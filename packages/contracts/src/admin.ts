@@ -71,6 +71,8 @@ export const csvExports = {
   content: [
     "/api/admin/glossary/export.csv",
     "/api/admin/overlays/{pageId}/results/export",
+    // Team members' names, masked for the demo like any read.
+    "/api/admin/support/reports.csv",
   ],
 } as const;
 

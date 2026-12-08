@@ -5,6 +5,7 @@ import {
   starterPageContent,
   wrapInSplitTest,
 } from "@repo/contracts";
+import { cancelledApiFetch } from "./page-errors";
 
 // The API is stubbed: these runs prove the experiment screens and how the
 // public site shows variants. Assignment, counting and the statistics are
@@ -17,11 +18,14 @@ test.afterEach(async ({ page }) => {
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   runtimeErrors.set(page, errors);
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => {
+    if (!cancelledApiFetch(page, error.message)) errors.push(error.message);
+  });
   page.on("console", (message) => {
     if (
       message.type() === "error" &&
-      !message.text().startsWith("Failed to load resource:")
+      !message.text().startsWith("Failed to load resource:") &&
+      !cancelledApiFetch(page, message.text())
     )
       errors.push(message.text());
   });

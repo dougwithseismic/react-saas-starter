@@ -29,6 +29,22 @@
   all.
 - Try it: **Admin → Emails → Design**, change the accent, then **Send me a test** on the
   sign-in link.
+
+### See how your support is doing, and let customers keep a copy of a chat (PRD 143) · New
+- **Admin → Support → Reports** shows the last 7, 30 or 90 days: conversations started, how
+  long customers waited for a first reply and for it to be resolved (the median and the
+  slowest tenth), and how they rated you.
+- Times count your office hours only, so a question left over a weekend counts only the open
+  minutes either side. With no office hours, every minute counts.
+- A chart shows conversations started and resolved each day. A table shows each person on the
+  team, and your agent, with their conversations, replies, first reply time and ratings.
+- **Download CSV** gets the same figures for a spreadsheet.
+- Customers can choose **Email me this chat** in the chat bubble or on the app's Support page
+  to get the conversation by email, without your team's notes. They can do it 3 times an hour.
+- The link in a reply email now opens the conversation it's about, not just their latest. A
+  resolved one opens to read, so it isn't reopened by accident.
+- Try it: **Admin → Support**, then the chart button at the top of the inbox.
+
 ### Say hi to someone on your site, and tell visitors you're here (PRD 141) · New
 - In **Admin → Live**, **Say hi** next to a visitor sends them a message that pops up from
   their chat bubble within a minute. It starts a conversation assigned to you, and it's never

@@ -7,6 +7,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   isReadOnly,
+  supportChatParam,
   supportContactInputSchema,
   supportConversationSchema,
   supportInboxQuerySchema,
@@ -16,6 +17,7 @@ import {
   supportMyConversationsSchema,
   supportOpenParam,
   supportOpenValue,
+  supportPagePath,
   supportRateForParam,
   supportRateParam,
   supportRatingScoreSchema,
@@ -384,7 +386,7 @@ export function supportRoutes(
           responses: {
             302: {
               description:
-                "A reply email's link: back to where they started, with the bubble open",
+                "A reply email's link: back to where they started, with the bubble open on that conversation",
             },
           },
         }),
@@ -394,6 +396,10 @@ export function supportRoutes(
           if (found?.visitorId) await keepVisitor(c, found.visitorId, cookies);
           const url = new URL(path, "http://here");
           url.searchParams.set(supportOpenParam, supportOpenValue);
+          // The conversation it's about, for the bubble; the Support page
+          // has it in its path.
+          if (found && !path.startsWith(supportPagePath))
+            url.searchParams.set(supportChatParam, found.conversationId);
           const rate = supportRatingScoreSchema.safeParse(
             c.req.valid("query")[supportRateParam],
           );

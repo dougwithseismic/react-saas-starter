@@ -33,6 +33,7 @@ import {
   type SupportMyConversations,
   type SupportRatingInput,
   type SupportReply,
+  type SupportReportDays,
   type SupportSend,
   type SupportSettings,
   type SupportSettingsInput,
@@ -40,6 +41,8 @@ import {
   type SupportSurface,
   type SupportTeammate,
   type SupportThread,
+  type SupportTranscript,
+  type SupportTranscriptInput,
   type SupportUpdate,
   type SupportWidget,
   supportCustomerStatus,
@@ -91,6 +94,7 @@ import {
   type SupportFiles,
   supportFilesRefused,
 } from "./files.js";
+import { supportReport } from "./reports.js";
 import {
   eventText,
   firstName,
@@ -1680,6 +1684,107 @@ export function createSupport(
    * replies since they last read and a link back. The server runs it every
    * minute. Returns how many went.
    */
+  /** A link from an email that opens this conversation for its contact. */
+  async function chatLink(
+    contactId: string,
+    conversationId: string,
+    now: Date,
+  ) {
+    const token = randomBytes(24).toString("base64url");
+    await db.insert(links).values({
+      id: randomUUID(),
+      contactId,
+      conversationId,
+      tokenHash: hashOf(token),
+      expiresAt: new Date(now.getTime() + supportLimits.linkDays * 86_400_000),
+    });
+    return `${origin}/api/support/link/${token}`;
+  }
+
+  /**
+   * "Email me this chat" (PRD 143, part B1): a conversation of theirs, to
+   * their own address, as the customer saw it: their messages and the
+   * team's replies, never notes or events. A blocked contact is told it
+   * went and nothing is sent. `spend` takes one from the caller's budget
+   * (it throws when there's none left) just before it sends, so a refusal
+   * doesn't cost one.
+   */
+  async function emailTranscript(
+    who: SupportWho,
+    { conversationId }: SupportTranscriptInput,
+    spend: () => void = () => {},
+    now = new Date(),
+  ): Promise<SupportTranscript> {
+    const contact = await contactOf(who, false);
+    if (!contact)
+      throw new HTTPException(404, { message: "No such conversation" });
+    const conversation = await ownConversation(contact.id, conversationId);
+    const [account] = contact.userId
+      ? await db
+          .select({ email: user.email, name: user.name })
+          .from(user)
+          .where(eq(user.id, contact.userId))
+          .limit(1)
+      : [];
+    const email = account?.email ?? contact.email;
+    if (!email)
+      throw new HTTPException(409, {
+        message: "Add your email address first",
+      });
+    if (!emailReady || !sendEmail)
+      throw new HTTPException(503, {
+        message: "Email isn't set up here yet",
+      });
+    spend();
+    if (contact.blockedAt) return { email };
+    const said = await db
+      .select({
+        kind: messages.kind,
+        body: messages.body,
+        files: fileCount,
+        authorId: messages.authorId,
+        agentName: messages.agentName,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, conversation.id),
+          inArray(messages.kind, ["customer", "team"]),
+        ),
+      )
+      .orderBy(messages.createdAt, messages.id)
+      .limit(supportTeamLimits.transcriptMessages);
+    const [from, people] = await Promise.all([
+      teamName(),
+      teamPeople(said.map((message) => message.authorId)),
+    ]);
+    const lines = said.map((message) => {
+      const person = message.authorId ? people.get(message.authorId) : null;
+      const name =
+        message.kind === "customer"
+          ? "You"
+          : (message.agentName ?? (person ? firstName(person.name) : from));
+      return `${name}: ${wordsOf(message)}`;
+    });
+    const started = conversation.createdAt.toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    const name = account?.name ?? contact.name;
+    await sendEmail({
+      kind: "notice",
+      email,
+      name: name ? firstName(name) : "there",
+      subject: `Your chat with ${from}`,
+      title: `Your chat with ${from}`,
+      body: `Started ${started}.\n\n${lines.join("\n\n")}\n\nOpen the chat to carry on.`,
+      url: await chatLink(contact.id, conversation.id, now),
+    });
+    return { email };
+  }
+
   async function emailUnread(now = new Date()) {
     if (!emailReady || !sendEmail) return 0;
     const due = new Date(
@@ -1751,16 +1856,7 @@ export function createSupport(
         .returning({ id: conversations.id });
       if (!taken || !replies.length || !row.email) continue;
       const people = await teamPeople(replies.map((reply) => reply.authorId));
-      const token = randomBytes(24).toString("base64url");
-      await db.insert(links).values({
-        id: randomUUID(),
-        contactId: row.contactId,
-        conversationId: c.id,
-        tokenHash: hashOf(token),
-        expiresAt: new Date(
-          now.getTime() + supportLimits.linkDays * 86_400_000,
-        ),
-      });
+      const url = await chatLink(row.contactId, c.id, now);
       const said = replies.map((reply) => {
         const person = reply.authorId ? people.get(reply.authorId) : null;
         return {
@@ -1768,7 +1864,6 @@ export function createSupport(
           body: wordsOf(reply),
         };
       });
-      const url = `${origin}/api/support/link/${token}`;
       // Resolved and not rated: it asks "How did we do?" too (PRD 143).
       const asks =
         c.status === "resolved" && !row.rated
@@ -1981,9 +2076,20 @@ export function createSupport(
     return team.rate(contact?.id ?? null, input);
   }
 
+  /** Reports (PRD 143, part B1): the last `days` days' figures. */
+  async function report(days: SupportReportDays, privacy: Privacy) {
+    return supportReport(db, {
+      days,
+      hours: (await settings()).hours,
+      privacy,
+    });
+  }
+
   return {
     ...team,
     rate,
+    report,
+    emailTranscript,
     settings,
     saveSettings,
     mine,

@@ -53,6 +53,21 @@ export function closeSupport({ restoreFocus = true } = {}) {
   if (restoreFocus && back?.isConnected) back.focus({ preventScroll: true });
 }
 
+/**
+ * The conversation a reply email's link is about (`?chat=<id>`): the panel
+ * takes it once it knows theirs, and opens that one.
+ */
+let linkedChat: string | null = null;
+export const linkChat = (conversationId: string) => {
+  linkedChat = conversationId;
+};
+export const hasLinkedChat = () => linkedChat !== null;
+export function takeLinkedChat() {
+  const id = linkedChat;
+  linkedChat = null;
+  return id;
+}
+
 export const useSupportOpen = () =>
   useSyncExternalStore(
     subscribe,

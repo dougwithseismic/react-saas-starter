@@ -1,4 +1,4 @@
-import { supportInboxFilters } from "@repo/contracts";
+import { supportInboxFilters, supportReportDaysSchema } from "@repo/contracts";
 import { z } from "zod";
 
 /**
@@ -14,3 +14,11 @@ export const adminSupportSearch = z.object({
   panel: z.literal("customer").optional().catch(undefined),
 });
 export type AdminSupportSearch = z.infer<typeof adminSupportSearch>;
+
+/** Support → Reports' range (PRD 143, part B1): 7, 30 or 90 days, else 30. */
+export const adminSupportReportsSearch = z.object({
+  days: supportReportDaysSchema,
+});
+export type AdminSupportReportsSearch = z.infer<
+  typeof adminSupportReportsSearch
+>;

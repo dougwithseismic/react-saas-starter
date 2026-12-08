@@ -460,11 +460,18 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
     const token = new URL(email.url).pathname.split("/").at(-1) as string;
     const followed = await call("GET", `/api/support/link/${token}`);
     assert.equal(followed.status, 302);
-    assert.equal(followed.headers.get("location"), "/pricing?support=open");
+    // It opens the bubble on the conversation the email is about.
+    assert.equal(
+      followed.headers.get("location"),
+      `/pricing?support=open&chat=${conversationId}`,
+    );
     assert.ok(visitorCookie(followed), "the link signs the visitor back in");
     // A mail scanner may have opened it first: it works again for a while.
     const scanned = await call("GET", `/api/support/link/${token}`);
-    assert.equal(scanned.headers.get("location"), "/pricing?support=open");
+    assert.equal(
+      scanned.headers.get("location"),
+      `/pricing?support=open&chat=${conversationId}`,
+    );
     assert.ok(visitorCookie(scanned), "followed again within the day");
     await db
       .update(schema.supportEmailLinks)

@@ -101,6 +101,12 @@ export const supportVisitorCookie = "support_vid";
 /** A link with `?support=open` in its query opens the bubble on arrival. */
 export const supportOpenParam = "support";
 export const supportOpenValue = "open";
+/**
+ * Beside it, a reply email's link names the conversation it's about
+ * (`?chat=<id>`), and the bubble opens that one: as a past chat if it's
+ * resolved and not their latest, which reads it and never reopens it.
+ */
+export const supportChatParam = "chat";
 
 /**
  * `snoozed` (PRD 143) is the team's alone: it comes back as open at its
