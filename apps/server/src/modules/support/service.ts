@@ -6,9 +6,11 @@
  * - A contact is who's asking: an account (`userId`), or a visitor the
  *   routes know by their signed `support_vid` cookie. A visitor who signs
  *   in hands their conversations to the account's contact (`claim`).
- * - The customer sees one conversation at a time: their latest. A message
- *   reopens it if it was resolved less than `reopenHours` ago, or starts a
- *   new one after that.
+ * - The customer sees one conversation at a time: the one that isn't
+ *   resolved, else their latest. A message reopens it if it was resolved
+ *   less than `reopenHours` ago, or starts a new one after that. They have
+ *   one open at a time (PRD 140 C): a new one, or a reply into an older
+ *   one, waits until the open one is resolved. The team can reopen any.
  * - Notes are the team's alone: `thread` never reads them, and their live
  *   events go only to `staff:support`.
  * - A blocked contact's messages are kept for their own view, but their
@@ -43,6 +45,7 @@ import {
   supportHiddenText,
   supportHoursSchema,
   supportLimits,
+  supportOneOpenMessage,
   supportPagePath,
   supportPagesSchema,
   supportReplyTimeSchema,
@@ -409,12 +412,16 @@ export function createSupport(
 
   // ---- The customer's side ----
 
-  async function latestOf(contactId: string) {
-    const [row] = await db
+  /** Theirs that isn't resolved, else their latest. */
+  async function latestOf(contactId: string, on: Database | Transaction = db) {
+    const [row] = await on
       .select()
       .from(conversations)
       .where(eq(conversations.contactId, contactId))
-      .orderBy(desc(conversations.lastMessageAt))
+      .orderBy(
+        sql`${conversations.status} = 'resolved'`,
+        desc(conversations.lastMessageAt),
+      )
       .limit(1);
     return row ?? null;
   }
@@ -546,8 +553,12 @@ export function createSupport(
   }
 
   /** One of this contact's own conversations, or a 404. */
-  async function ownConversation(contactId: string, conversationId: string) {
-    const [row] = await db
+  async function ownConversation(
+    contactId: string,
+    conversationId: string,
+    on: Database | Transaction = db,
+  ) {
+    const [row] = await on
       .select()
       .from(conversations)
       .where(
@@ -569,7 +580,11 @@ export function createSupport(
       .select()
       .from(conversations)
       .where(eq(conversations.contactId, contact.id))
-      .orderBy(desc(conversations.lastMessageAt))
+      // The open one first, so it's never past the limit.
+      .orderBy(
+        sql`${conversations.status} = 'resolved'`,
+        desc(conversations.lastMessageAt),
+      )
       .limit(supportLimits.inbox);
     if (!rows.length) return { conversations: [] };
     const ids = rows.map((row) => row.id);
@@ -669,21 +684,37 @@ export function createSupport(
     if (contact.blockedAt && input.attachments?.length)
       throw new HTTPException(403, { message: supportFilesRefused });
     const now = new Date();
-    const latest = input.conversationId
-      ? await ownConversation(contact.id, input.conversationId)
-      : input.fresh
-        ? null
-        : await latestOf(contact.id);
-    const reopens =
-      latest &&
-      (!!input.conversationId ||
-        latest.status !== "resolved" ||
-        (latest.resolvedAt &&
-          now.getTime() - latest.resolvedAt.getTime() <
-            supportLimits.reopenHours * 3_600_000));
-    if (!reopens) startAllowed();
     const blocked = !!contact.blockedAt;
     await db.transaction(async (tx) => {
+      // A contact's messages go in one at a time, so two sent at once
+      // can't both start a conversation.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(140, hashtext(${contact.id}))`,
+      );
+      const latest = input.conversationId
+        ? await ownConversation(contact.id, input.conversationId, tx)
+        : input.fresh
+          ? null
+          : await latestOf(contact.id, tx);
+      // One open at a time: a new one, or a reply that reopens another,
+      // waits until the open one is resolved. (Without either, `latestOf`
+      // has already picked the open one.)
+      if (
+        input.fresh ||
+        (input.conversationId && latest?.status === "resolved")
+      ) {
+        const open = await latestOf(contact.id, tx);
+        if (open && open.status !== "resolved" && open.id !== latest?.id)
+          throw new HTTPException(409, { message: supportOneOpenMessage });
+      }
+      const reopens =
+        latest &&
+        (!!input.conversationId ||
+          latest.status !== "resolved" ||
+          (latest.resolvedAt &&
+            now.getTime() - latest.resolvedAt.getTime() <
+              supportLimits.reopenHours * 3_600_000));
+      if (!reopens) startAllowed();
       let conversationId: string;
       if (latest && reopens) {
         conversationId = latest.id;

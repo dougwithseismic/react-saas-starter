@@ -1,8 +1,10 @@
 /*
  * Times the support chat shows (PRD 140), in the bubble and in Admin →
  * Support alike: a list's short time, a message's time of day, the day
- * between messages, and when the team is back.
+ * between messages, and when the team is back; and how a conversation
+ * stands, in the customer's words.
  */
+import type { SupportStatus } from "@repo/contracts";
 
 const minute = 60_000;
 export const dayMs = 24 * 60 * minute;
@@ -84,3 +86,10 @@ export const fullTime = (iso: string) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
+
+/** How a conversation stands, as its customer reads it. */
+export const supportStatusWords: Record<SupportStatus, string> = {
+  open: "Open",
+  waiting: "Answered",
+  resolved: "Resolved",
+};

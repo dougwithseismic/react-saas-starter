@@ -1,6 +1,6 @@
 ---
 title: Support chat
-summary: A chat bubble on the site's pages and in the app, answered by admins from Admin → Support; visitors are known by a signed cookie and their conversation moves to their account when they sign in; notes stay with the team; replies unread for five minutes are emailed once with a link back; a greeting, office hours, page rules and help suggestions in Settings; typing and Seen; the app's Support page; images and PDFs both ways, kept private; a sound and a push for signed-in customers when the team replies; a sample conversation from the site template; live on the real-time channel.
+summary: A chat bubble on the site's pages and in the app, answered by admins from Admin → Support; visitors are known by a signed cookie and their conversation moves to their account when they sign in; notes stay with the team; replies unread for five minutes are emailed once with a link back; a greeting, office hours, page rules and help suggestions in Settings; typing and Seen; the app's Support page; images and PDFs both ways, kept private; a sound and a push for signed-in customers when the team replies; a sample conversation from the site template; several chats with one open at a time; live on the real-time channel.
 area: Product
 order: 51
 ---
@@ -16,12 +16,22 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
   asked for. When that visitor signs in on the same browser, `GET /api/support/me` moves their
   conversations to the account's contact and clears the cookie (`claim` in
   `apps/server/src/modules/support/service.ts`).
-- **One conversation at a time in the bubble.** The bubble shows the contact's latest
-  conversation. A message goes into it. If it was resolved, a message within 24 hours reopens it
-  (`supportLimits.reopenHours`), and after that it starts a new one.
-- **The app's Support page** (`/account/support`) lists every conversation of the signed-in person's, newest first
-  (`GET /api/support/conversations`). A reply there names its conversation (`conversationId`),
-  which reopens it however long ago it was resolved; **New conversation** sends `fresh: true`,
+- **Several chats, one open at a time** (part C). The bubble shows the contact's open
+  conversation, or their latest if all are resolved (`latestOf`). A message goes into it. If it
+  was resolved, a message within 24 hours reopens it (`supportLimits.reopenHours`), and after
+  that it starts a new one. A resolved one also offers **start a new chat** (`fresh: true`), and
+  **Your chats** in the bubble's head lists every one of theirs, the open one first (`chats.tsx`;
+  a resolved one reads without a composer, an open one that isn't the bubble's is written into
+  by its id). The server refuses a new one, or a reply that would reopen an older one, with 409
+  (`supportOneOpenMessage`) while another is open; the check runs under a per-contact advisory
+  lock, so two sends at once can't both start one. On a 409 the bubble and the page ask for
+  their chats again (`useOneOpenRefusal`), which shows the open one. The team can still reopen
+  any from the inbox; the rule is for customers.
+- **The app's Support page** (`/account/support`) lists every conversation of the signed-in person's, the open one
+  first, then newest first (`GET /api/support/conversations`). A reply there names its conversation (`conversationId`),
+  which reopens it however long ago it was resolved, unless another is open: then that one is
+  read only, and the page points to the open one (**Your open chat** in place of **New
+  conversation**, and on `/account/support/new`). **New conversation** sends `fresh: true`,
   which spends the same new-conversation budget as the bubble. It searches the help with the
   site search (`/api/site/search`, docs and answers only; the words ride the address as `?q=`). **Support** is in
   the app's sidebar and ⌘K only while Chat in the app is on, and the bubble doesn't show on the
@@ -277,16 +287,21 @@ the honeypot, the inbox and its filters, notes the customer never sees, the repl
 assignment, both streams, the reply email and its link, resolve and reopen, the
 demo's masking and its visitor bubble, signing in taking the conversation, blocking, the
 new-conversation limit, the settings (a partial save, faces, bad hours and paths), typing both
-ways, Seen, and the app's Support page (its list, a new conversation, replying into an older
-one, and another customer's refused). `support-files.test.ts` covers files both ways (types
-by their bytes, the limits, a note's file kept from the customer, another customer's refused,
-the image's sandbox, a blocked contact's refused, files picked before signing in, the sweep's
-order and grace, a failed store leaving no row) and the push, `tests/unit/support-uploads.test.ts`
-the upload limits and the read timeouts, and `support-samples.test.ts` the sample conversation. The web side has `apps/web/tests/admin-support.test.tsx`
-(the inbox, typing in it), `support-widget.test.tsx` (the bubble: Which pages, the greeting
-and faces, office hours, suggestions, typing and Seen), `support-files.test.tsx` (files, two
-uploads at a time, a send keeping files picked meanwhile, the sound) and `support-settings.test.tsx` (the settings screen), with the e2e specs `admin-support.spec.ts`, `support-widget.spec.ts` and
-`support-page.spec.ts` (the app's Support page, on a phone too) in `apps/web/tests/e2e/`.
+ways, Seen, the app's Support page (its list, a new conversation, replying into an older
+one, and another customer's refused), and one open at a time (a new one and a reopen refused
+while one is open, two sent at once, the open one listed and shown first). `support-files.test.ts`
+covers files both ways (types by their bytes, the limits, a note's file kept from the customer,
+another customer's refused, the image's sandbox, a blocked contact's refused, files picked
+before signing in, the sweep's order and grace, a failed store leaving no row) and the push,
+`tests/unit/support-uploads.test.ts` the upload limits and the read timeouts, and
+`support-samples.test.ts` the sample conversation. The web side has
+`apps/web/tests/admin-support.test.tsx` (the inbox, typing in it), `support-widget.test.tsx`
+(the bubble: Which pages, the greeting and faces, office hours, suggestions, typing and Seen),
+`support-files.test.tsx` (files, two uploads at a time, a send keeping files picked meanwhile,
+the sound) and `support-settings.test.tsx` (the settings screen), with the e2e specs
+`admin-support.spec.ts`, `support-widget.spec.ts` (with Your chats, a new chat after a
+resolved one, and a refused one showing the open chat) and `support-page.spec.ts` (the app's
+Support page, on a phone too, and one open at a time) in `apps/web/tests/e2e/`.
 
 The agent (PRD 142): `apps/server/tests/integration/support-agent.test.ts` (the modes, the
 draft and its Send, Edit and Discard, the handover in words and by button, conversations the

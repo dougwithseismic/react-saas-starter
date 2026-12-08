@@ -38,6 +38,13 @@ import {
   supportAttachmentSchema,
 } from "./support-files.js";
 
+/**
+ * A customer has one conversation open at a time (PRD 140 C): a new one, or
+ * a reply into an older one, waits until the open one is resolved (409).
+ */
+export const supportOneOpenMessage =
+  "You have a chat open already. Write there, or start a new one once it's resolved.";
+
 export const supportLimits = {
   /** A message's characters. */
   body: 4000,
@@ -319,7 +326,7 @@ export const supportSendSchema = z
     website: z.string().max(200).optional(),
     /** Into this conversation of theirs (the app's Support page). */
     conversationId: z.string().max(100).optional(),
-    /** Start a new conversation even with one open. */
+    /** A new conversation, though their last one could be reopened (409 while one is open). */
     fresh: z.boolean().optional(),
   })
   .strict()
@@ -489,7 +496,7 @@ export const supportMyConversationSchema = z.object({
 });
 export type SupportMyConversation = z.infer<typeof supportMyConversationSchema>;
 
-/** `GET /api/support/conversations`: theirs, newest first. */
+/** `GET /api/support/conversations`: theirs, the open one first, then newest first. */
 export const supportMyConversationsSchema = z.object({
   conversations: z.array(supportMyConversationSchema),
 });
