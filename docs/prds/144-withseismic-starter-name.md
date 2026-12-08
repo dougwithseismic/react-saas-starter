@@ -114,7 +114,10 @@ that's already running through the site patch, as PRD 133 took the old one.
   point both arrive at the new name, and a copy a person changed is listed as left alone.
 - **The header** (`nav.css`): the wordmark is 38px longer. From 1280 to 1320 wide that left
   the links 19px short and "Open the demo" wrapped, so the links sit 2px closer on each side
-  in that band. It's the only style rule this PRD changes.
+  in that band.
+- **The admin panel's top bar** (`admin/shell.tsx`): on a phone the longer name pushed the
+  Admin badge over the search button (the design annotations' e2e spec checks it), so the name
+  is cut short there at 84px. These two are the only style changes in this PRD.
 - **Template point 78** (`template-versions.json`, from `pnpm --filter @repo/server
   site:versions`).
 - **Tests**: the content fixes' unit test pins both hashes and the integration test adds a site
