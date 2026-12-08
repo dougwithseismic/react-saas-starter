@@ -211,3 +211,15 @@ Still open:
   conversation, `/features/support`, typing, seen marks and attachments).
 - UX rows from this build: the bubble against the install prompt and toasts on phones, Enter
   sending on phones, and an app run with the app bubble on.
+
+### Part B1 — live 2026-12-08 (676a0bc7, #292, migration `0147_support-settings`)
+
+- Admin → Support → Settings: the greeting, the reply time, team faces, help suggestions, office hours (per day, later hours, a time zone) and which pages show the bubble. A save sends only what changed.
+- The bubble: the greeting and faces, away outside office hours with the time it's back in the visitor's own zone and a box for their email, help suggestions from `/api/site/search` while a visitor writes their first message, typing both ways and Seen. Typing is a fleeting `signal()` on the realtime hub, never stored.
+- The app's Support page at `/account/support`: a signed-in customer's conversations, a new one at `/new`, replying into an older one; another customer's is refused. The bubble doesn't show on it.
+- `refreshLive` (`apps/web/src/lib/refresh-live.ts`) restarts a query still on its first fetch instead of joining it, so a live event that lands mid-fetch isn't lost; the Support page, the bubble, Admin → Support and the community's live updates use it.
+- The route's path is written out (`"/account/support"`, the value of `supportPagePath`): the design manifest reads paths as written, and docs coverage missed the screen while it was a variable.
+- Rebased onto 141 A and 142: the Agent card's button is "Save name", so Settings doesn't have two buttons called Save.
+- Gate: web 1513, server 1551/1551, build, styles, coverage (screens 103/103); full e2e 1840 passed with 32 failures, all outside support, while the machine's load was about 100; all 30 locations passed on a re-run at normal load.
+- Production, 2026-12-08: `/api/support/me` returns the new widget fields (so 0147 ran); in the demo Settings shows every section and `/account/support` shows "No conversations yet" with New conversation.
+- Open: help suggestions and 142's `search_help` search the same docs and answers separately.
