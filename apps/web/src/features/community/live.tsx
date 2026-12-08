@@ -9,6 +9,7 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRealtime, useRealtimeEvent } from "../../lib/realtime";
+import { refreshLive } from "../../lib/refresh-live";
 import { useHydrated } from "../../lib/ssr";
 import { sessionOptions } from "../auth/queries";
 import {
@@ -54,10 +55,8 @@ export function LiveUpdates() {
   // tab at once when the server lost its database connection for a moment,
   // so each waits a few seconds at random first.
   const refetch = () => {
-    void client.invalidateQueries({ queryKey: messagesKey });
-    void client.invalidateQueries({
-      queryKey: notificationCountOptions.queryKey,
-    });
+    void refreshLive(client, { queryKey: messagesKey });
+    void refreshLive(client, { queryKey: notificationCountOptions.queryKey });
   };
   useRealtimeEvent("ready", refetch);
   useRealtimeEvent("reset", () => {

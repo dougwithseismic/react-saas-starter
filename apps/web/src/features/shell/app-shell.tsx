@@ -12,6 +12,7 @@ import {
   CreditCard,
   Gift,
   LayoutDashboard,
+  LifeBuoy,
   type LucideIcon,
   Menu,
   Search,
@@ -29,6 +30,7 @@ import { PaymentBanner } from "../billing/banner";
 import { billingOptions } from "../billing/queries";
 import { useChangelogNews } from "../changelog/queries";
 import { isMac } from "../editor/shortcuts";
+import { useAppChat } from "../support/queries";
 import { CommandMenu } from "./command-menu";
 import { OrgSwitcher } from "./org-switcher";
 import { UserMenu } from "./user-menu";
@@ -110,6 +112,8 @@ export function AppShell() {
   // Billing is for owners and admins: hidden once billing says you're neither.
   const billing = useQuery({ ...billingOptions(activeId ?? ""), retry: false });
   const managesBilling = billing.data?.canManage ?? true;
+  // Support (PRD 140, part B1) is there while Chat in the app is on.
+  const appChat = useAppChat(session.data?.user.id);
   // Close the drawer when the page changes (back button included).
   // biome-ignore lint/correctness/useExhaustiveDependencies: on navigation
   useEffect(() => close(), [pathname, close]);
@@ -187,10 +191,19 @@ export function AppShell() {
           <NavItem
             icon={CircleUser}
             to="/account"
-            activeOptions={{ includeSearch: false }}
+            activeOptions={{ exact: true, includeSearch: false }}
           >
             Account
           </NavItem>
+          {appChat && (
+            <NavItem
+              icon={LifeBuoy}
+              to="/account/support"
+              activeOptions={{ includeSearch: false }}
+            >
+              Support
+            </NavItem>
+          )}
           <NavItem icon={Gift} to="/affiliates">
             Refer and earn
           </NavItem>

@@ -51,12 +51,22 @@ export async function stubShell(
     route.fulfill({ json: { components: [] } }),
   );
   // The support bubble asks on every app page (PRD 140). Off in the app,
-  // so a spec about another screen sees it as it was; the bubble's own
-  // specs answer this themselves.
+  // so a spec about another screen sees it as it was (no bubble, no
+  // Support in the sidebar); the bubble's own specs answer this themselves.
   await page.route("**/api/support/me", (route) =>
     route.fulfill({
       json: {
-        widget: { siteChat: true, appChat: false },
+        widget: {
+          siteChat: true,
+          appChat: false,
+          greeting: "Hi! Ask us anything and we'll answer right here.",
+          replyTime: "hours",
+          hours: null,
+          pages: { mode: "all", paths: [] },
+          teamFaces: false,
+          suggestions: false,
+          team: [],
+        },
         contact: null,
         thread: null,
       },

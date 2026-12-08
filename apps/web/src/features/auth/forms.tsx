@@ -316,7 +316,7 @@ function DemoAccount({
   const auto = readSearch().demo;
   const session = useQuery({ ...sessionOptions, enabled: auto });
   const navigate = useNavigate();
-  const reset = useResetAuthState();
+  const reset = useResetAuthState({ signedOut: true });
   const signOut = useMutation({
     mutationFn: async () => unwrap(await authClient.signOut()),
     // This address opens the demo by itself once nobody is signed in.

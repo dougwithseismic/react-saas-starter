@@ -274,9 +274,21 @@
       "hash": "d0467d1b485117c477bcb36a537c14013eeb034a",
       "date": "2026-12-07T10:56:34.000Z",
       "commit": "f1e94882bc"
+    },
+    "docs/public/70-support-chat.md": {
+      "hash": "1ae384541e0141400736199bcd7dcc2a22a98e98",
+      "date": "2026-12-08T17:23:58.320Z",
+      "commit": null
     }
   },
   "changes": [
+    {
+      "file": "docs/public/70-support-chat.md",
+      "date": "2026-12-08T17:23:58.320Z",
+      "commit": null,
+      "line": "New page",
+      "added": true
+    },
     {
       "file": "docs/public/41-analytics-and-the-audience.md",
       "date": "2026-12-08T16:25:35.000Z",

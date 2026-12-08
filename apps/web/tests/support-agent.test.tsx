@@ -9,6 +9,7 @@ import type {
   SupportDraftState,
   SupportMe,
   SupportMessage,
+  SupportWidget,
 } from "@repo/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -128,6 +129,18 @@ const conversation = (messages: SupportMessage[]): SupportConversation => ({
 const strip = (props: Partial<Parameters<typeof DraftStrip>[0]> = {}) => (
   <DraftStrip conversationId="c1" customer="Nia" readOnly={false} {...props} />
 );
+
+const widget: SupportWidget = {
+  siteChat: true,
+  appChat: true,
+  greeting: "",
+  replyTime: "hours",
+  hours: null,
+  pages: { mode: "all", paths: [] },
+  teamFaces: false,
+  suggestions: false,
+  team: [],
+};
 
 describe("the agent's draft above the composer", () => {
   it("shows what the agent drafted and that the customer has seen nothing", async () => {
@@ -317,7 +330,7 @@ describe("Support → Settings → Agent", () => {
     const name = screen.getByRole("textbox", { name: "Name" });
     await userEvent.clear(name);
     await userEvent.type(name, "Ada, the assistant");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save name" }));
     await waitFor(() =>
       expect(saved).toEqual({ mode: "approval", name: "Ada, the assistant" }),
     );
@@ -345,7 +358,7 @@ describe("Talk to a person, in the chat", () => {
   it("hands the conversation to the team", async () => {
     const client = new QueryClient();
     const handed: SupportMe = {
-      widget: { siteChat: true, appChat: true },
+      widget,
       contact: null,
       thread: {
         id: "c1",
@@ -354,6 +367,7 @@ describe("Talk to a person, in the chat", () => {
         unread: 0,
         createdAt: at,
         agentAnswering: false,
+        teamReadAt: null,
       },
     };
     routes["POST /api/support/person"] = () => json(handed);
@@ -378,7 +392,7 @@ describe("Talk to a person, in the chat", () => {
     const withThread = (
       overrides: Partial<NonNullable<SupportMe["thread"]>>,
     ): SupportMe => ({
-      widget: { siteChat: true, appChat: true },
+      widget,
       contact: { email: null, name: null, signedIn: true },
       thread: {
         id: "c1",
@@ -386,6 +400,7 @@ describe("Talk to a person, in the chat", () => {
         messages: [],
         unread: 0,
         createdAt: at,
+        teamReadAt: null,
         ...overrides,
       },
     });

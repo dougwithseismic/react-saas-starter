@@ -27,15 +27,23 @@ import {
   type SupportMe,
   type SupportMessage,
   type SupportMessageKind,
+  type SupportMyConversations,
   type SupportReply,
   type SupportSend,
   type SupportSettings,
+  type SupportSettingsInput,
   type SupportStatus,
   type SupportTeammate,
   type SupportThread,
   type SupportUpdate,
+  type SupportWidget,
+  supportDefaultGreeting,
   supportHiddenText,
+  supportHoursSchema,
   supportLimits,
+  supportPagePath,
+  supportPagesSchema,
+  supportReplyTimeSchema,
 } from "@repo/contracts";
 import {
   and,
@@ -158,17 +166,35 @@ export function createSupport(
       id === "support" && (person.role === "admin" || person.readOnly),
   );
 
+  /**
+   * Where the customer hears a conversation: its own topic, and their
+   * account's, so the app's Support page hears all of theirs on one.
+   */
+  const customerTopics = (conversationId: string, userId: string | null) => [
+    realtimeTopic.support(conversationId),
+    ...(userId ? [realtimeTopic.user(userId)] : []),
+  ];
+
+  // The demo hears that a teammate is typing, never who.
+  realtime.mask("support.typing", (data) => ({ ...data, name: null }));
+
   /** To the team, and to the customer's own view when `toCustomer`. */
   async function publish(
     conversationId: string,
     { toCustomer = false, toTeam = true } = {},
     on: Database | Transaction = db,
   ) {
+    let customer: string[] = [];
+    if (toCustomer) {
+      const [row] = await on
+        .select({ userId: contacts.userId })
+        .from(conversations)
+        .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+        .where(eq(conversations.id, conversationId));
+      customer = customerTopics(conversationId, row?.userId ?? null);
+    }
     await realtime.publish(
-      [
-        ...(toCustomer ? [realtimeTopic.support(conversationId)] : []),
-        ...(toTeam ? [staffTopic] : []),
-      ],
+      [...customer, ...(toTeam ? [staffTopic] : [])],
       "support.changed",
       { conversationId },
       on,
@@ -179,10 +205,13 @@ export function createSupport(
 
   const settings = () => supportSettingsOf(db);
 
+  /** A save changes only what it sends. */
   async function saveSettings(
-    input: SupportSettings,
+    input: SupportSettingsInput,
     adminId: string,
   ): Promise<SupportSettings> {
+    // Only what it sends, so two saves at once (a switch and the form, or
+    // two admins) never put back each other's old values.
     await db
       .insert(settingsTable)
       .values({ id: "default", ...input, updatedBy: adminId })
@@ -191,7 +220,18 @@ export function createSupport(
         set: { ...input, updatedAt: new Date(), updatedBy: adminId },
       });
     keptSettings.delete(db);
+    keptFaces.delete(db);
     return settings();
+  }
+
+  /** The settings as the bubble reads them: the greeting and faces filled in. */
+  async function widget(): Promise<SupportWidget> {
+    const saved = await settings();
+    return {
+      ...saved,
+      greeting: saved.greeting || supportDefaultGreeting,
+      team: saved.teamFaces ? await supportFacesOf(db) : [],
+    };
   }
 
   // ---- Contacts ----
@@ -415,6 +455,7 @@ export function createSupport(
         (message) =>
           message.kind === "team" && message.createdAt.getTime() > readAt,
       ).length,
+      teamReadAt: row.teamReadAt ? iso(row.teamReadAt) : null,
       createdAt: iso(row.createdAt),
       // The agent answers here until they ask for a person (PRD 142).
       agentAnswering:
@@ -424,15 +465,102 @@ export function createSupport(
     };
   }
 
+  /** One of this contact's own conversations, or a 404. */
+  async function ownConversation(contactId: string, conversationId: string) {
+    const [row] = await db
+      .select()
+      .from(conversations)
+      .where(
+        and(
+          eq(conversations.id, conversationId),
+          eq(conversations.contactId, contactId),
+        ),
+      )
+      .limit(1);
+    if (!row) throw new HTTPException(404, { message: "No such conversation" });
+    return row;
+  }
+
+  /** The app's Support page: every conversation of theirs, newest first. */
+  async function mine(who: SupportWho): Promise<SupportMyConversations> {
+    const contact = await contactOf(who, false);
+    if (!contact) return { conversations: [] };
+    const rows = await db
+      .select()
+      .from(conversations)
+      .where(eq(conversations.contactId, contact.id))
+      .orderBy(desc(conversations.lastMessageAt))
+      .limit(supportLimits.inbox);
+    if (!rows.length) return { conversations: [] };
+    const ids = rows.map((row) => row.id);
+    const [latest, unread] = await Promise.all([
+      db
+        .selectDistinctOn([messages.conversationId], {
+          conversationId: messages.conversationId,
+          body: messages.body,
+        })
+        .from(messages)
+        .where(
+          and(
+            inArray(messages.conversationId, ids),
+            inArray(messages.kind, ["customer", "team"]),
+          ),
+        )
+        .orderBy(messages.conversationId, desc(messages.createdAt)),
+      db
+        .select({ conversationId: messages.conversationId, unread: count() })
+        .from(messages)
+        .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+        .where(
+          and(
+            inArray(messages.conversationId, ids),
+            eq(messages.kind, "team"),
+            or(
+              isNull(conversations.customerReadAt),
+              gt(messages.createdAt, conversations.customerReadAt),
+            ),
+          ),
+        )
+        .groupBy(messages.conversationId),
+    ]);
+    const previews = new Map(
+      latest.map((row) => [row.conversationId, row.body]),
+    );
+    const counts = new Map(
+      unread.map((row) => [row.conversationId, row.unread]),
+    );
+    return {
+      conversations: rows.map((row) => ({
+        id: row.id,
+        status: row.status as SupportStatus,
+        subject: row.subject,
+        preview: clip(previews.get(row.id) ?? "", supportLimits.subject),
+        unread: counts.get(row.id) ?? 0,
+        lastMessageAt: iso(row.lastMessageAt),
+      })),
+    };
+  }
+
+  /** One conversation of theirs, as their panel shows it. */
+  async function one(
+    who: SupportWho,
+    conversationId: string,
+  ): Promise<SupportThread> {
+    const contact = await contactOf(who, false);
+    if (!contact)
+      throw new HTTPException(404, { message: "No such conversation" });
+    return threadOf(await ownConversation(contact.id, conversationId));
+  }
+
   async function me(who: SupportWho): Promise<SupportMe> {
-    const [widget, contact] = await Promise.all([
-      settings(),
+    const [shown, contact] = await Promise.all([
+      widget(),
       contactOf(who, false),
     ]);
-    if (!contact) return { widget, contact: null, thread: null };
+    if (!contact) return { widget: shown, contact: null, thread: null };
     const latest = await latestOf(contact.id);
     return {
-      widget,
+      widget: shown,
       contact: {
         email: contact.email,
         name: contact.name,
@@ -444,8 +572,10 @@ export function createSupport(
 
   /**
    * A customer's message: into their latest conversation, reopened if it
-   * was resolved lately, or a new one. `startAllowed` spends the address's
-   * budget for new conversations (429 when it's gone).
+   * was resolved lately, or a new one. From the app's Support page it may
+   * name one of theirs (reopened however long ago it was resolved) or ask
+   * for a new one (`fresh`). `startAllowed` spends the address's budget for
+   * new conversations (429 when it's gone).
    */
   async function send(
     who: SupportWho,
@@ -455,10 +585,15 @@ export function createSupport(
     const contact = await contactOf(who, true);
     if (!contact) throw new HTTPException(500, { message: "Try again" });
     const now = new Date();
-    const latest = await latestOf(contact.id);
+    const latest = input.conversationId
+      ? await ownConversation(contact.id, input.conversationId)
+      : input.fresh
+        ? null
+        : await latestOf(contact.id);
     const reopens =
       latest &&
-      (latest.status !== "resolved" ||
+      (!!input.conversationId ||
+        latest.status !== "resolved" ||
         (latest.resolvedAt &&
           now.getTime() - latest.resolvedAt.getTime() <
             supportLimits.reopenHours * 3_600_000));
@@ -519,10 +654,12 @@ export function createSupport(
   }
 
   /** The customer read their conversation. */
-  async function read(who: SupportWho) {
+  async function read(who: SupportWho, conversationId?: string) {
     const contact = await contactOf(who, false);
     if (!contact) return;
-    const latest = await latestOf(contact.id);
+    const latest = conversationId
+      ? await ownConversation(contact.id, conversationId)
+      : await latestOf(contact.id);
     if (!latest) return;
     await db
       .update(conversations)
@@ -1078,15 +1215,61 @@ export function createSupport(
     return conversation(conversationId, privacy);
   }
 
+  /**
+   * The team has read it. Told only when that's news (something of the
+   * customer's was unread): to the team for its counts, and to the
+   * customer for "Seen".
+   */
   async function teamRead(conversationId: string) {
-    const updated = await db
-      .update(conversations)
-      .set({ teamReadAt: new Date() })
-      .where(eq(conversations.id, conversationId))
-      .returning({ id: conversations.id });
-    if (!updated.length)
+    // One statement: mark it read, and say whether the customer had written
+    // since the last mark (only then do they hear "Seen").
+    const { rows } = await db.execute<{ news: boolean | null }>(sql`
+      update ${conversations} as marked
+      set team_read_at = now()
+      from (
+        select id, last_customer_at > coalesce(team_read_at, '-infinity') as news
+        from ${conversations}
+        where id = ${conversationId}
+        for update
+      ) as before
+      where marked.id = before.id
+      returning before.news`);
+    const [row] = rows;
+    if (!row) throw new HTTPException(404, { message: "No such conversation" });
+    if (row.news) await publish(conversationId, { toCustomer: true });
+  }
+
+  // ---- Typing (the routes drop signals that come too often) ----
+
+  /** The customer is typing: the team hears it, unless they're blocked. */
+  async function customerTyping(who: SupportWho, conversationId: string) {
+    const contact = await contactOf(who, false);
+    if (!contact)
       throw new HTTPException(404, { message: "No such conversation" });
-    await publish(conversationId);
+    await ownConversation(contact.id, conversationId);
+    if (contact.blockedAt) return;
+    await realtime.signal([staffTopic], "support.typing", {
+      conversationId,
+      who: "customer",
+      name: null,
+    });
+  }
+
+  /** A teammate is typing a reply: the customer hears their first name. */
+  async function teamTyping(adminId: string, conversationId: string) {
+    const [row] = await db
+      .select({ name: user.name, userId: contacts.userId })
+      .from(conversations)
+      .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+      .innerJoin(user, eq(user.id, adminId))
+      .where(eq(conversations.id, conversationId))
+      .limit(1);
+    if (!row) throw new HTTPException(404, { message: "No such conversation" });
+    await realtime.signal(
+      customerTopics(conversationId, row.userId),
+      "support.typing",
+      { conversationId, who: "team", name: firstName(row.name) },
+    );
   }
 
   async function block(contactId: string, adminId: string, on: boolean) {
@@ -1269,15 +1452,25 @@ export function createSupport(
     const target = contact.mergedIntoId
       ? await contactById(contact.mergedIntoId)
       : contact;
+    const started = c?.startedPath?.startsWith("/") ? c.startedPath : "/";
     return {
       visitorId: target && !target.userId ? target.id : null,
-      path: c?.startedPath?.startsWith("/") ? c.startedPath : "/",
+      // Started on the app's Support page (where the bubble doesn't show):
+      // back to that conversation there.
+      path:
+        started === supportPagePath || started.startsWith(`${supportPagePath}/`)
+          ? `${supportPagePath}/${row.conversationId}`
+          : started,
     };
   }
 
   return {
     settings,
     saveSettings,
+    mine,
+    one,
+    customerTyping,
+    teamTyping,
     claim,
     me,
     send,
@@ -1303,14 +1496,62 @@ export function supportSettingsOf(db: Database): Promise<SupportSettings> {
     .select()
     .from(settingsTable)
     .limit(1)
-    .then(([row]) => ({
-      siteChat: row?.siteChat ?? true,
-      appChat: row?.appChat ?? true,
-    }));
+    .then(([row]) => settingsFrom(row));
   value.catch(() => keptSettings.delete(db));
   keptSettings.set(db, { at: Date.now(), value });
   return value;
 }
+
+/** A saved row as settings, a shape that no longer parses as the default. */
+function settingsFrom(
+  row: typeof settingsTable.$inferSelect | undefined,
+): SupportSettings {
+  return {
+    siteChat: row?.siteChat ?? true,
+    appChat: row?.appChat ?? true,
+    greeting: row?.greeting ?? "",
+    replyTime: supportReplyTimeSchema.catch("hours").parse(row?.replyTime),
+    hours: row?.hours
+      ? (supportHoursSchema.safeParse(row.hours).data ?? null)
+      : null,
+    pages: supportPagesSchema.safeParse(row?.pages).data ?? {
+      mode: "all",
+      paths: [],
+    },
+    teamFaces: row?.teamFaces ?? true,
+    suggestions: row?.suggestions ?? true,
+  };
+}
+
+/**
+ * Up to three admins' faces for the panel, those with a photo first, first
+ * names only. Kept as the settings are.
+ */
+export function supportFacesOf(db: Database): Promise<SupportTeammate[]> {
+  const kept = keptFaces.get(db);
+  if (kept && Date.now() - kept.at < settingsTtl) return kept.value;
+  const value = db
+    .select({ id: user.id, name: user.name, image: user.image })
+    .from(user)
+    .where(and(eq(user.role, "admin"), eq(user.banned, false)))
+    .orderBy(sql`${user.image} is null`, user.createdAt)
+    .limit(supportLimits.faces)
+    .then((rows) =>
+      rows.map((row) => ({
+        id: row.id,
+        name: firstName(row.name),
+        image: row.image,
+      })),
+    );
+  value.catch(() => keptFaces.delete(db));
+  keptFaces.set(db, { at: Date.now(), value });
+  return value;
+}
+const keptFaces = new WeakMap<
+  Database,
+  { at: number; value: Promise<SupportTeammate[]> }
+>();
+
 // Read for every public page, so kept a few seconds (as the site's own
 // settings are) and dropped when an admin saves.
 const settingsTtl = 10_000;

@@ -29,6 +29,7 @@ import {
 } from "@tanstack/react-query";
 import { z } from "zod";
 import { api, post, remove } from "../../lib/api";
+import { refreshLive } from "../../lib/refresh-live";
 import { queryString } from "../store/queries";
 import {
   communityKey,
@@ -145,10 +146,8 @@ export function withRemoved(
 
 /** The inbox and the unread counts (the bell and the tab bar). */
 export function refreshInbox(client: QueryClient) {
-  void client.invalidateQueries({ queryKey: inboxOptions.queryKey });
-  void client.invalidateQueries({
-    queryKey: notificationCountOptions.queryKey,
-  });
+  void refreshLive(client, { queryKey: inboxOptions.queryKey });
+  void refreshLive(client, { queryKey: notificationCountOptions.queryKey });
 }
 
 /* Writes --------------------------------------------------------------- */

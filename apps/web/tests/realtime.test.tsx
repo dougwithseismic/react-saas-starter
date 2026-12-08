@@ -94,6 +94,28 @@ it("reopens with a new topic, catching up from the last event it heard", async (
   expect(FakeSource.made).toHaveLength(2);
 });
 
+it("hears a signal with no id (typing) without moving where it catches up from", async () => {
+  const { useRealtime, useRealtimeEvent, useRealtimeTopic } = await import(
+    "../src/lib/realtime"
+  );
+  const heard: unknown[] = [];
+  renderHook(() => {
+    useRealtime(true);
+    useRealtimeEvent("support.typing", (message) => heard.push(message));
+  });
+  act(() => latest().emit("ready", { topic: "", data: { topics: [] } }, "41"));
+  // Signals are never stored, so the server sends them without an `id:`.
+  const typing = {
+    topic: "user:a",
+    data: { conversationId: "c", who: "team", name: "Ana" },
+  };
+  act(() => latest().emit("support.typing", typing));
+  expect(heard).toEqual([typing]);
+  renderHook(() => useRealtimeTopic("support:c"));
+  await act(async () => {});
+  expect(latest().url).toBe("/api/realtime?topics=support%3Ac&lastEventId=41");
+});
+
 it("tries again later, slower each time, when the server refuses or is down", async () => {
   vi.useFakeTimers();
   const { useRealtime } = await import("../src/lib/realtime");

@@ -504,6 +504,16 @@ export const featureIndex: FeatureSummary[] = [
     clip: "email",
   },
   {
+    key: "support",
+    name: "Support chat",
+    short: "Chat with visitors and customers",
+    group: "run",
+    status: "building",
+    icon: "message",
+    docs: "support-chat",
+    clip: "support",
+  },
+  {
     key: "deploy",
     name: "Deploy to Railway",
     short: "One click on Railway, or Docker",

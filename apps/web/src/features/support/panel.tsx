@@ -5,6 +5,14 @@
  * and the composer. A visitor who isn't signed in is asked, after their
  * first message, where the team can reply if they leave.
  *
+ * Part B1: the admin's greeting, how soon the team usually replies and up
+ * to three of their faces before the first message; outside office hours,
+ * that the team is away and when it's back, in the visitor's own time, with
+ * their email asked for along with the first message; /docs pages and
+ * answers that may answer it while they type a first message; "Ana is
+ * typing…" while a teammate writes; and "Seen" under their latest message
+ * once the team has read it.
+ *
  * A dialog: focus goes in when it opens and stays inside, Escape closes it
  * and gives focus back. Under 480px wide it fills the screen and the page
  * behind it stops scrolling; wider, it floats above the launcher and the
@@ -12,16 +20,18 @@
  * the team has written something unread.
  */
 import {
-  linkParts,
   type SupportMe,
-  type SupportMessage,
   type SupportSurface,
   type SupportTeammate,
   supportContactInputSchema,
+  supportDefaultGreeting,
   supportLimits,
+  supportNextOpen,
+  supportOpenNow,
+  supportReplyTimeLabels,
 } from "@repo/contracts";
 import { initials } from "@repo/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, LoaderCircle, X } from "lucide-react";
 import {
   type FormEvent,
@@ -38,130 +48,46 @@ import {
 import { problemOf } from "../../lib/api";
 import { openLayer } from "../../lib/layers";
 import { useMediaQuery } from "../../lib/media-query";
-import { sessionOptions } from "../auth/queries";
 import { wrapTab } from "../site/kit/focus";
 import { useScrollLock } from "../site/scroll-lock";
-import { clock, dayLabel } from "./format";
-import { AskForPerson } from "./person";
 import {
-  readSupport,
+  type HelpLink,
   saveSupportContact,
   sendSupportMessage,
-  supportMeKey,
-} from "./queries";
-import { draft, setSkippedEmail, setThreadHint, skippedEmail } from "./state";
+  sendSupportTyping,
+} from "./chat-queries";
+import { clock } from "./format";
+import { leftFrom, leftText, useMessageBox } from "./message-box";
+import { AskForPerson } from "./person";
+import { supportMeKey } from "./queries";
+import { setSkippedEmail, setThreadHint, skippedEmail } from "./state";
+import {
+  arrange,
+  awayText,
+  type Group,
+  Linked,
+  namesText,
+  newestId,
+  seenByTeamId,
+  typistOf,
+  useHelpSuggestions,
+  useMarkRead,
+  useNow,
+} from "./thread";
+import { type Typing, typingText, useTeamTyping } from "./typing";
 import "./panel.css";
 
 const phoneQuery = "(max-width: 479px)";
+const noFaces: readonly SupportTeammate[] = [];
 const focusable =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([tabindex="-1"]), [tabindex="0"]';
-const groupGapMs = 5 * 60_000;
 
 /* Words and times ------------------------------------------------------ */
 
-/** A message's text with its web addresses as links; never HTML. */
-function Linked({ text }: { text: string }) {
-  return (
-    <>
-      {linkParts(text).map((part, index) =>
-        part.kind === "link" ? (
-          <a
-            // Parts never reorder.
-            // biome-ignore lint/suspicious/noArrayIndexKey: see above
-            key={index}
-            href={part.href}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {part.text}
-          </a>
-        ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: parts never reorder
-          <Fragment key={index}>{part.text}</Fragment>
-        ),
-      )}
-    </>
-  );
-}
-
-const dayOf = (iso: string) => new Date(iso).toDateString();
 const timeLabel = (iso: string, now: number) =>
   now - Date.parse(iso) < 60_000 ? "Just now" : clock(iso);
 
-/** The time, kept current while the panel is open ("Just now" moves on). */
-function useNow(on: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, [on]);
-  return now;
-}
-
-/* The conversation, arranged ------------------------------------------- */
-
-type Group = {
-  type: "group";
-  side: "customer" | "team";
-  author: SupportTeammate | null;
-  messages: SupportMessage[];
-};
-type Item =
-  | { type: "day"; key: string; label: string }
-  | { type: "event"; message: SupportMessage }
-  | Group;
-
-/**
- * Day lines (none for a conversation that's all today), events, and runs
- * of messages from one side (one teammate) written within a few minutes
- * of each other. Notes never reach the customer; any that did would be
- * left out here too.
- */
-function arrange(messages: SupportMessage[], now: number): Item[] {
-  const items: Item[] = [];
-  let day = dayOf(new Date(now).toISOString());
-  let group: Group | null = null;
-  for (const message of messages) {
-    if (message.kind === "note") continue;
-    const on = dayOf(message.createdAt);
-    if (on !== day) {
-      items.push({
-        type: "day",
-        key: on,
-        label: dayLabel(message.createdAt, now),
-      });
-      day = on;
-      group = null;
-    }
-    if (message.kind === "event") {
-      items.push({ type: "event", message });
-      group = null;
-      continue;
-    }
-    const side = message.kind === "customer" ? "customer" : "team";
-    const last = group?.messages.at(-1);
-    if (
-      group &&
-      last &&
-      group.side === side &&
-      (side === "customer" || group.author?.id === message.author?.id) &&
-      Date.parse(message.createdAt) - Date.parse(last.createdAt) < groupGapMs
-    )
-      group.messages.push(message);
-    else {
-      group = {
-        type: "group",
-        side,
-        author: message.author,
-        messages: [message],
-      };
-      items.push(group);
-    }
-  }
-  return items;
-}
+/* Faces ----------------------------------------------------------------- */
 
 function Face({
   who,
@@ -227,6 +153,7 @@ export default function Panel({
   open: boolean;
   onClose: () => void;
 }) {
+  const client = useQueryClient();
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -245,21 +172,49 @@ export default function Panel({
     (phone ? box.current : input.current)?.focus({ preventScroll: true });
   }, [open, phone]);
 
-  const session = useQuery(sessionOptions);
   const signedIn = !!userId || !!me?.contact?.signedIn;
-  const firstName = session.data?.user.name?.split(/\s+/)[0];
+  const widget = me?.widget ?? null;
   const thread = me?.thread ?? null;
   const messages = thread?.messages ?? [];
   const items = useMemo(() => arrange(messages, now), [messages, now]);
-  const team = useMemo(() => {
-    const faces = new Map<string, SupportTeammate>();
-    for (const message of [...messages].reverse())
-      if (message.kind === "team" && message.author)
-        faces.set(message.author.id, message.author);
-    return [...faces.values()].slice(0, 3);
-  }, [messages]);
+  // Up to three of the team's faces: the server sends none when the admin
+  // doesn't show them.
+  const faces = widget?.team ?? noFaces;
+  // Outside office hours: away, and when they're back in this visitor's
+  // own time. No office hours, always in. Worked out once a minute.
+  const hours = widget?.hours;
+  const minute = Math.floor(now / 60_000);
+  const { away, back } = useMemo(() => {
+    if (hours === undefined) return { away: false, back: null };
+    const at = new Date(minute * 60_000);
+    if (supportOpenNow(hours, at)) return { away: false, back: null };
+    return { away: true, back: supportNextOpen(hours, at) };
+  }, [hours, minute]);
+  const seen = seenByTeamId(thread);
+  const typing = useTeamTyping(thread?.id ?? null, newestId(thread));
+  const typist = useMemo(
+    () => typistOf(typing?.name ?? null, messages, widget?.team),
+    [typing?.name, messages, widget?.team],
+  );
+  // Help that may answer a first message, as it's typed.
+  const suggest = !!widget?.suggestions && !thread;
+  const [words, setWords] = useState("");
+  const links = useHelpSuggestions(words, suggest);
 
-  useMarkRead(open, userId, thread);
+  // Marked read while it's open, for each reply of the team's.
+  const lastTeam = messages
+    .filter((message) => message.kind === "team")
+    .at(-1)?.id;
+  useMarkRead(thread, {
+    enabled: open,
+    key: thread ? `${thread.id}:${lastTeam ?? thread.unread}` : null,
+    onRead: () =>
+      client.setQueryData<SupportMe>(supportMeKey(userId), (current) =>
+        current?.thread
+          ? { ...current, thread: { ...current.thread, unread: 0 } }
+          : current,
+      ),
+  });
   // A visitor is asked where to reply just after their first message, so
   // what comes later (the team's answer) arrives below it.
   const firstMine = messages.find((message) => message.kind === "customer")?.id;
@@ -275,12 +230,13 @@ export default function Panel({
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const newest = messages.at(-1)?.id;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on a new message, the email ask, or opening
+  const typingNow = !!typing;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on a new message, the email ask, typing, help, or opening
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
     if (open && stick.current) element.scrollTop = element.scrollHeight;
-  }, [newest, open, me?.contact?.email]);
+  }, [newest, open, me?.contact?.email, typingNow, links.length]);
   useLayoutEffect(() => {
     if (open) stick.current = true;
   }, [open]);
@@ -306,9 +262,9 @@ export default function Panel({
     >
       <header className="support-head">
         <div className="support-head-text">
-          {team.length > 0 && (
+          {faces.length > 0 && (
             <div className="support-faces" aria-hidden="true">
-              {team.map((teammate) => (
+              {faces.map((teammate) => (
                 <Face key={teammate.id} who={teammate} size={32} />
               ))}
             </div>
@@ -316,10 +272,17 @@ export default function Panel({
           <h2 id={titleId} className="support-title">
             Chat with us
           </h2>
-          <p className="support-sub">
-            {team.length > 0
-              ? `${team.map((teammate) => teammate.name).join(", ")} ${team.length > 1 ? "are" : "is"} here to help.`
-              : "Ask us anything. We reply right here."}
+          <p className="support-sub" data-away={away || undefined}>
+            {faces.length > 0 && (
+              <span className="support-names">
+                {namesText(faces.map((teammate) => teammate.name))}
+              </span>
+            )}
+            {away
+              ? awayText(back, now)
+              : widget
+                ? supportReplyTimeLabels[widget.replyTime]
+                : "Ask us anything. We reply right here."}
           </p>
         </div>
         <button
@@ -343,12 +306,13 @@ export default function Panel({
       >
         <ol className="support-list" aria-label="Conversation">
           <li className="support-group" data-side="team">
-            <Face who={team[0] ?? null} />
+            <Face who={faces[0] ?? null} />
             <div className="support-stack">
-              <span className="support-who">{team[0]?.name ?? "The team"}</span>
-              <p className="support-bubble">
-                {firstName ? `Hi ${firstName}.` : "Hi there."} What can we help
-                you with?
+              <span className="support-who">
+                {faces[0]?.name ?? "The team"}
+              </span>
+              <p className="support-bubble support-greeting">
+                {widget?.greeting || supportDefaultGreeting}
               </p>
             </div>
           </li>
@@ -376,6 +340,7 @@ export default function Panel({
                   group={item}
                   now={now}
                   fresh={(messageId) => !initial.current?.has(messageId)}
+                  seen={!!seen && item.messages.at(-1)?.id === seen}
                 />
                 {asking &&
                   item.messages.some((message) => message.id === firstMine) && (
@@ -386,7 +351,9 @@ export default function Panel({
               </Fragment>
             ),
           )}
+          {typing && <TypingItem typing={typing} who={typist} />}
         </ol>
+        {links.length > 0 && <Suggestions links={links} />}
         {thread?.status === "resolved" && (
           <p className="support-note">
             This conversation is resolved. Write again any time.
@@ -413,7 +380,10 @@ export default function Panel({
       <Composer
         surface={surface}
         userId={userId}
+        conversationId={thread?.id ?? null}
+        askEmail={away && !signedIn && !thread && !me?.contact?.email}
         inputRef={input}
+        onWords={suggest ? setWords : undefined}
         onSent={() => {
           stick.current = true;
         }}
@@ -426,10 +396,13 @@ function MessageGroup({
   group,
   now,
   fresh,
+  seen = false,
 }: {
   group: Group;
   now: number;
   fresh: (id: string) => boolean;
+  /** The team has read up to its last message. */
+  seen?: boolean;
 }) {
   const last = group.messages.at(-1);
   const who =
@@ -457,52 +430,67 @@ function MessageGroup({
           <time dateTime={last.createdAt}>
             {timeLabel(last.createdAt, now)}
           </time>
+          {seen && <span className="support-seen"> · Seen</span>}
         </span>
       )}
     </li>
   );
 }
 
-/**
- * Marks the conversation read when the team has written something they
- * haven't read, while the panel is open and the tab in view.
- */
-function useMarkRead(
-  open: boolean,
-  userId: string | null,
-  thread: SupportMe["thread"],
-) {
-  const client = useQueryClient();
-  const marked = useRef<string | null>(null);
-  const read = useMutation({
-    mutationFn: readSupport,
-    // Not marked after all: the next look tries again.
-    onError: () => {
-      marked.current = null;
-    },
-    onSuccess: () =>
-      client.setQueryData<SupportMe>(supportMeKey(userId), (me) =>
-        me?.thread ? { ...me, thread: { ...me.thread, unread: 0 } } : me,
-      ),
-  });
-  const { mutate } = read;
-  const unread = thread?.unread ?? 0;
-  const lastTeam = thread?.messages
-    .filter((message) => message.kind === "team")
-    .at(-1)?.id;
-  const latest = thread ? `${thread.id}:${lastTeam ?? unread}` : null;
-  useEffect(() => {
-    if (!open || !latest || unread === 0) return;
-    const check = () => {
-      if (document.visibilityState !== "visible" || marked.current === latest)
-        return;
-      marked.current = latest;
-      mutate();
-    };
-    check();
-    document.addEventListener("visibilitychange", check);
-    return () => document.removeEventListener("visibilitychange", check);
-  }, [open, latest, unread, mutate]);
+/** A teammate writing: their face, three dots, and "Ana is typing…". */
+function TypingItem({
+  typing,
+  who,
+}: {
+  typing: Typing;
+  who: Pick<SupportTeammate, "name" | "image"> | null;
+}) {
+  return (
+    <li className="support-group support-typing" data-side="team">
+      <Face who={who} />
+      <div className="support-stack">
+        <p className="support-bubble support-dots" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </p>
+      </div>
+      <span className="support-meta">{typingText(typing)}</span>
+    </li>
+  );
+}
+
+/** /docs pages and answers that may answer a first message. */
+function Suggestions({ links }: { links: readonly HelpLink[] }) {
+  const titleId = useId();
+  return (
+    <section className="support-suggest" aria-labelledby={titleId}>
+      <h3 id={titleId} className="support-suggest-title">
+        These may answer it
+      </h3>
+      <ul className="support-suggest-list">
+        {links.map((link) => (
+          <li key={link.key}>
+            <a
+              className="support-suggest-link"
+              href={link.href}
+              target="_blank"
+              rel="noopener"
+            >
+              <span className="support-suggest-kind">
+                {link.kind === "answers" ? "Answer" : "Docs"}
+              </span>
+              <span className="support-suggest-name">{link.title}</span>
+              {link.text && (
+                <span className="support-suggest-text">{link.text}</span>
+              )}
+              <span className="support-sr"> (opens in a new tab)</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 /* Where to reply -------------------------------------------------------- */
@@ -646,66 +634,114 @@ function EmailAsk({ me, userId }: { me: SupportMe; userId: string | null }) {
 function Composer({
   surface,
   userId,
+  conversationId,
+  askEmail,
   inputRef,
+  onWords,
   onSent,
 }: {
   surface: SupportSurface;
   userId: string | null;
+  /** Their conversation, to say they're typing in it; null before one. */
+  conversationId: string | null;
+  /** The team is away and doesn't know where to reply: ask with it. */
+  askEmail: boolean;
   inputRef: RefObject<HTMLTextAreaElement | null>;
+  /** What's typed, once they pause, for help suggestions; none: no help. */
+  onWords?: (words: string) => void;
   onSent: () => void;
 }) {
   const client = useQueryClient();
   const id = useId();
-  const [text, setText] = useState(draft.text);
+  const message = useMessageBox({
+    draftKey: "bubble",
+    onWords,
+    onTyping: conversationId ? () => sendSupportTyping(conversationId) : null,
+    maxHeight: 132,
+    box: inputRef,
+  });
+  const { text, left } = message;
+  const [email, setEmail] = useState("");
+  const [emailProblem, setEmailProblem] = useState<string | null>(null);
   const trap = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    draft.text = text;
-  }, [text]);
   const send = useMutation({
-    mutationFn: (body: string) => {
+    mutationFn: async ({
+      body,
+      email: replyTo,
+    }: {
+      body: string;
+      email: string | null;
+    }) => {
       const website = trap.current?.value;
-      return sendSupportMessage({
+      const next = await sendSupportMessage({
         body,
         surface,
         path: window.location.pathname.slice(0, 500),
         ...(website ? { website } : {}),
       });
+      // Where to reply goes once the message has made them a contact. The
+      // message is in either way; if this fails, the panel asks again.
+      if (!replyTo) return next;
+      return saveSupportContact({ email: replyTo }).catch(() => next);
     },
-    onSuccess: (next, body) => {
-      // Clear only what was sent: anything typed while it sent stays.
-      setText((current) => (current.trim() === body ? "" : current));
+    onSuccess: (next, { body }) => {
+      message.sent(body);
+      setEmail("");
       client.setQueryData(supportMeKey(userId), next);
       if (!userId) setThreadHint(true);
       onSent();
     },
   });
-  // The box grows with what's typed, up to a few lines.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on each change of text
-  useLayoutEffect(() => {
-    const element = inputRef.current;
-    if (!element) return;
-    element.style.height = "auto";
-    element.style.height = `${Math.min(element.scrollHeight, 132)}px`;
-  }, [text, inputRef]);
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     const body = text.trim();
-    if (body && !send.isPending) send.mutate(body);
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter sends; Shift+Enter starts a new line.
+    if (!body || send.isPending) return;
+    const replyTo = askEmail ? email.trim() : "";
     if (
-      event.key !== "Enter" ||
-      event.shiftKey ||
-      event.nativeEvent.isComposing
-    )
+      replyTo &&
+      !supportContactInputSchema.safeParse({ email: replyTo }).success
+    ) {
+      setEmailProblem(
+        "Enter an email address, like name@example.com, or leave it empty.",
+      );
       return;
-    event.preventDefault();
-    submit();
+    }
+    setEmailProblem(null);
+    send.mutate({ body, email: replyTo || null });
   };
-  const left = supportLimits.body - text.length;
   return (
     <form className="support-compose" onSubmit={submit}>
+      {askEmail && (
+        <div className="support-away-ask">
+          <label htmlFor={`${id}-email`} className="support-label">
+            Your email <span className="support-optional">(optional)</span>
+          </label>
+          <input
+            id={`${id}-email`}
+            type="email"
+            className="support-field"
+            inputMode="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            maxLength={254}
+            value={email}
+            aria-describedby={`${id}-email-help`}
+            aria-invalid={emailProblem ? true : undefined}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              if (emailProblem) setEmailProblem(null);
+            }}
+          />
+          <p id={`${id}-email-help`} className="support-ask-text">
+            We'll answer there when we're back, if you've left.
+          </p>
+          {emailProblem && (
+            <p className="support-problem" role="alert">
+              {emailProblem}
+            </p>
+          )}
+        </div>
+      )}
       {send.isError && (
         <p className="support-problem" role="alert">
           {problemOf(send.error)}
@@ -724,12 +760,14 @@ function Composer({
           maxLength={supportLimits.body}
           placeholder="Write a message…"
           enterKeyHint="send"
-          aria-describedby={left <= 200 ? `${id}-left` : undefined}
+          aria-describedby={left <= leftFrom ? `${id}-left` : undefined}
           onChange={(event) => {
-            setText(event.target.value);
+            message.change(event.target.value);
             if (send.isError) send.reset();
           }}
-          onKeyDown={onKeyDown}
+          onKeyDown={(event) => {
+            if (message.sends(event)) submit();
+          }}
         />
         {/* People never see this field; a bot that fills it in is ignored. */}
         <input
@@ -754,9 +792,9 @@ function Composer({
           )}
         </button>
       </div>
-      {left <= 200 && (
+      {left <= leftFrom && (
         <p id={`${id}-left`} className="support-left">
-          {left === 1 ? "1 character left" : `${left} characters left`}
+          {leftText(left)}
         </p>
       )}
     </form>

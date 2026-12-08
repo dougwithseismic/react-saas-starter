@@ -2,6 +2,19 @@
 
 ## 2026-12-08
 
+### Support chat greets people, keeps office hours and shows who's typing (PRD 140) · Improved
+- Write the bubble's greeting, say how quickly you usually reply and show your team's faces,
+  from **Admin → Support → Settings**.
+- Set office hours. Outside them the bubble says you're away and when you'll be back, in the
+  visitor's own time, and asks for an email so you can answer later.
+- Choose which pages show the bubble: all of them, only some, or all but some.
+- While a visitor types a question, the bubble suggests matching help pages and answers.
+- Each side sees when the other is typing, and visitors see "Seen" once you've read their
+  message.
+- Signed-in customers get a **Support** page in their account with all their conversations,
+  where they can pick up an old one or start a new one.
+- Try it: **Admin → Support → Settings**, then the bubble on any page.
+
 ### See who's on your site right now (PRD 141) · New
 - **Admin → Live**, under Growth, opens with how many people are on your site right now and
   the last half hour minute by minute, their devices, and their top pages, sources and

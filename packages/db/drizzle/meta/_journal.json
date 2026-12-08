@@ -1030,6 +1030,13 @@
       "when": 1796741885702,
       "tag": "0146_support-agent",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1796750631647,
+      "tag": "0147_support-settings",
+      "breakpoints": true
     }
   ]
 }

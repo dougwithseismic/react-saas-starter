@@ -2606,8 +2606,9 @@ export const notChanges = [
   /^\/api\/admin\/pages\/[^/]+\/comments\/read$/,
   // Unread marks on notes (PRD 111), as on page comments.
   /^\/api\/admin\/design\/annotations\/read$/,
-  // The team's read mark on a support conversation (PRD 140).
-  /^\/api\/admin\/support\/conversations\/[^/]+\/read$/,
+  // The team's read mark and typing signals on a support conversation
+  // (PRD 140).
+  /^\/api\/admin\/support\/conversations\/[^/]+\/(read|typing)$/,
   // A component's soft lock (PRD 78), as a page's.
   /^\/api\/admin\/components\/[^/]+\/presence(\/[^/]+)?$/,
   // An event's live room's heartbeat (PRD 118, part C), which writes

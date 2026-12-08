@@ -17,15 +17,22 @@
  * Routes:
  * - Customer: `GET /api/support/me`, `POST /api/support/messages`,
  *   `POST /api/support/read`, `PUT /api/support/contact`,
- *   `GET /api/support/link/:token` (from a reply email).
+ *   `GET /api/support/link/:token` (from a reply email). Part B1 adds
+ *   `GET /api/support/conversations` and `GET /api/support/conversations/:id`
+ *   (the app's Support page) and `POST /api/support/typing`.
  * - Team (admins; the demo reads): `GET /api/admin/support/conversations`,
  *   `GET|PATCH /api/admin/support/conversations/:id`,
  *   `POST /api/admin/support/conversations/:id/messages`,
  *   `POST /api/admin/support/conversations/:id/read`,
  *   `PUT|DELETE /api/admin/support/contacts/:id/block`,
- *   `GET|PUT /api/admin/support/settings`.
+ *   `GET|PUT /api/admin/support/settings`, and in part B1
+ *   `POST /api/admin/support/conversations/:id/typing`.
+ *
+ * Typing rides the same channel as `support.typing`: the team's on the
+ * customer's topic, the customer's on the team's, never a note's.
  */
 import { z } from "zod";
+import { timeZoneSchema } from "./overlay-rules.js";
 
 export const supportLimits = {
   /** A message's characters. */
@@ -62,6 +69,20 @@ export const supportLimits = {
   visitorDays: 180,
   /** A name's characters. */
   name: 80,
+  /** The greeting's characters. */
+  greeting: 280,
+  /** Paths in Which pages. */
+  pagePaths: 50,
+  /** Teammates' faces the panel shows. */
+  faces: 3,
+  /** "Is typing…" goes this long after the last keystroke's signal (ms). */
+  typingMs: 6000,
+  /** A typist signals at most this often (ms); the server drops the rest. */
+  typingEveryMs: 2500,
+  /** Characters typed before help suggestions show. */
+  suggestFrom: 3,
+  /** Help suggestions shown at a time. */
+  suggestions: 3,
 } as const;
 
 /** The visitor's cookie: their contact's id, signed. */
@@ -136,18 +157,125 @@ export const supportThreadSchema = z.object({
   messages: z.array(supportMessageSchema),
   /** The team's messages after the customer last read. */
   unread: z.number().int(),
+  /** When the team last read it, to show "Seen" under the customer's. */
+  teamReadAt: z.string().nullable(),
   createdAt: z.string(),
   /** The agent is answering, so the chat offers a person (PRD 142). */
   agentAnswering: z.boolean().optional(),
 });
 export type SupportThread = z.infer<typeof supportThreadSchema>;
 
-/** Where the bubble shows. Part B adds the greeting and office hours. */
-export const supportWidgetSchema = z.object({
+/** "Usually replies …", as the panel says it. */
+export const supportReplyTimes = ["minutes", "hour", "hours", "day"] as const;
+export const supportReplyTimeSchema = z.enum(supportReplyTimes);
+export type SupportReplyTime = z.infer<typeof supportReplyTimeSchema>;
+export const supportReplyTimeLabels: Record<SupportReplyTime, string> = {
+  minutes: "Usually replies in a few minutes",
+  hour: "Usually replies in under an hour",
+  hours: "Usually replies in a few hours",
+  day: "Usually replies within a day",
+};
+
+/** What the panel says first when the admin hasn't written a greeting. */
+/** The app's Support page, where the bubble doesn't show (PRD 140 B1). */
+export const supportPagePath = "/account/support";
+
+export const supportDefaultGreeting =
+  "Hi! Ask us anything and we'll answer right here.";
+
+export const supportWeekdays = [
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri",
+  "sat",
+  "sun",
+] as const;
+export type SupportWeekday = (typeof supportWeekdays)[number];
+
+const clock = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 09:00");
+
+/** When the team answers, in one time zone. Null in settings: always. */
+export const supportHoursSchema = z.object({
+  timezone: timeZoneSchema,
+  /** Each a day's window; a day may have two, none means closed that day. */
+  days: z
+    .array(
+      z
+        .object({
+          day: z.enum(supportWeekdays),
+          open: clock,
+          close: clock,
+        })
+        .refine((window) => window.close > window.open, {
+          message: "Close after it opens",
+        }),
+    )
+    .max(14),
+});
+export type SupportHours = z.infer<typeof supportHoursSchema>;
+
+/** Which site pages show the bubble. A path ending in `*` is a prefix. */
+export const supportPagesSchema = z.object({
+  mode: z.enum(["all", "only", "except"]),
+  paths: z
+    .array(
+      z.string().trim().min(1).max(200).regex(/^\//, "Start a path with /"),
+    )
+    .max(supportLimits.pagePaths),
+});
+export type SupportPages = z.infer<typeof supportPagesSchema>;
+
+/** Admin → Support → Settings. */
+export const supportSettingsSchema = z.object({
   siteChat: z.boolean(),
   appChat: z.boolean(),
+  /** Empty for `supportDefaultGreeting`. */
+  greeting: z.string().trim().max(supportLimits.greeting),
+  replyTime: supportReplyTimeSchema,
+  hours: supportHoursSchema.nullable(),
+  pages: supportPagesSchema,
+  /** Show up to three admins' faces in the panel. */
+  teamFaces: z.boolean(),
+  /** Suggest /docs pages and answers as a visitor types. */
+  suggestions: z.boolean(),
+});
+export type SupportSettings = z.infer<typeof supportSettingsSchema>;
+/** A save changes only what it sends. */
+export const supportSettingsInputSchema = supportSettingsSchema
+  .partial()
+  .strict();
+export type SupportSettingsInput = z.infer<typeof supportSettingsInputSchema>;
+
+/** The settings as the bubble reads them, with the greeting filled in. */
+export const supportWidgetSchema = supportSettingsSchema.extend({
+  /** The faces, when Team faces is on: first names only. */
+  team: z.array(supportTeammateSchema).max(supportLimits.faces),
 });
 export type SupportWidget = z.infer<typeof supportWidgetSchema>;
+
+/** What a public page needs to decide whether to load the bubble. */
+export const supportPlacementSchema = supportSettingsSchema.pick({
+  siteChat: true,
+  appChat: true,
+  pages: true,
+});
+export type SupportPlacement = z.infer<typeof supportPlacementSchema>;
+
+/** Whether the bubble shows on this site path. */
+export function supportPathShows(pages: SupportPages, path: string) {
+  if (pages.mode === "all") return true;
+  const bare = path.length > 1 ? path.replace(/\/+$/, "") : path;
+  const hit = pages.paths.some((rule) =>
+    rule.endsWith("*")
+      ? bare.startsWith(rule.slice(0, -1)) || `${bare}/` === rule.slice(0, -1)
+      : bare === (rule.length > 1 ? rule.replace(/\/+$/, "") : rule),
+  );
+  return pages.mode === "only" ? hit : !hit;
+}
 
 /** `GET /api/support/me`: the bubble's state for this browser. */
 export const supportMeSchema = z.object({
@@ -173,8 +301,15 @@ export const supportSendSchema = z
     path: z.string().max(500).optional(),
     /** A field people never see: filled in, it's a bot. */
     website: z.string().max(200).optional(),
+    /** Into this conversation of theirs (the app's Support page). */
+    conversationId: z.string().max(100).optional(),
+    /** Start a new conversation even with one open. */
+    fresh: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => !(value.fresh && value.conversationId), {
+    message: "Start a new conversation or reply to one, not both",
+  });
 export type SupportSend = z.infer<typeof supportSendSchema>;
 
 /** Where the team can reply if a visitor leaves. */
@@ -323,9 +458,37 @@ export const supportUpdateSchema = z
   );
 export type SupportUpdate = z.infer<typeof supportUpdateSchema>;
 
-export const supportSettingsSchema = supportWidgetSchema;
-export type SupportSettings = z.infer<typeof supportSettingsSchema>;
-export const supportSettingsInputSchema = supportWidgetSchema.strict();
+/** A conversation on the app's Support page. */
+export const supportMyConversationSchema = z.object({
+  id: z.string(),
+  status: supportStatusSchema,
+  subject: z.string(),
+  /** The latest message the customer may see, cut short. */
+  preview: z.string(),
+  unread: z.number().int(),
+  lastMessageAt: z.string(),
+});
+export type SupportMyConversation = z.infer<typeof supportMyConversationSchema>;
+
+/** `GET /api/support/conversations`: theirs, newest first. */
+export const supportMyConversationsSchema = z.object({
+  conversations: z.array(supportMyConversationSchema),
+});
+export type SupportMyConversations = z.infer<
+  typeof supportMyConversationsSchema
+>;
+
+/** `POST /api/support/read`: this conversation, or their latest. */
+export const supportReadSchema = z
+  .object({ conversationId: z.string().min(1).max(100).optional() })
+  .strict();
+export type SupportRead = z.infer<typeof supportReadSchema>;
+
+/** `POST /api/support/typing`: the customer is typing in this one. */
+export const supportTypingSchema = z
+  .object({ conversationId: z.string().min(1).max(100) })
+  .strict();
+export type SupportTyping = z.infer<typeof supportTypingSchema>;
 
 /** What the read-only demo sees in place of a message's words. */
 export const supportHiddenText = "Hidden in the demo";

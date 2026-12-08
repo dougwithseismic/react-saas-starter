@@ -1001,10 +1001,15 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   its streams on that topic, so any number of instances share it. Event ids only go up: a
   browser that reconnects sends `Last-Event-ID` (or `?lastEventId=` after the tab reopened it)
   and gets what it missed from the last 10 minutes, or `reset` (refetch) after longer, past
-  500 events, or when this instance lost its `LISTEN` for a moment. Events are pruned after an
+  500 events, or when this instance lost its `LISTEN` for a moment. `signal` sends a passing
+  event (`support.typing`) in the `NOTIFY` payload itself: no row and no id, so it's never
+  replayed. Events are pruned after an
   hour, every 10 minutes. A read-only account hears events masked (`mask`): no message text.
   `ready` carries an SSE `retry:` of 1 to 10 seconds at random, so the tabs a restart drops
-  reconnect spread out rather than all at once. In the browser, `lib/realtime.ts` keeps one `EventSource` for the tab
+  reconnect spread out rather than all at once. Screens refresh on `ready`, `reset` and their events through
+  `refreshLive` (`lib/refresh-live.ts`): a query still on its first fetch is started again (that
+  answer may predate the stream), and the rest are marked out of date. In the browser,
+  `lib/realtime.ts` keeps one `EventSource` for the tab
   (`useRealtime`, `useRealtimeEvent`, `useRealtimeTopic`): a new topic reopens it and catches
   up, a stream the server refused is tried again after 2 seconds, then 4, up to 5 minutes, and
   a tab hidden for a minute closes its stream and reopens it when it's back.

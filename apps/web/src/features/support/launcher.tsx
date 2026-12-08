@@ -9,9 +9,14 @@
  *   browser that has written before (state.ts); anyone else's first
  *   request is when they reach for the button.
  * - Once there's a conversation, the real-time stream carries
- *   `support.changed` on its topic, and each one (and the stream's `ready`
- *   and `reset`) asks again. While the stream can't carry it, the bubble
- *   asks every `supportLimits.pollMs` instead.
+ *   `support.changed` for it, and each one (and the stream's `ready` and
+ *   `reset`) asks again: on their own topic (`user:<id>`, which every
+ *   stream hears) for someone signed in, on the conversation's
+ *   (`support:<id>`) for a visitor. While the stream can't carry it, the
+ *   bubble asks every `supportLimits.pollMs` instead: for someone signed
+ *   in, while it isn't open; for a visitor, until a `ready` says it took
+ *   their conversation's topic. Someone signed in has the app's Support
+ *   page's copies marked old too, so it shows what changed when it opens.
  * - Where it sits, and when it steps aside, is in launcher.css.
  */
 import {
@@ -36,6 +41,9 @@ import {
   useRealtimeEvent,
   useRealtimeTopic,
 } from "../../lib/realtime";
+import { refreshLive } from "../../lib/refresh-live";
+import { supportConversationsKey, supportThreadsKey } from "./chat-queries";
+import { useReplyNews } from "./news";
 import { supportMeKey, supportMeOptions } from "./queries";
 import {
   closeSupport,
@@ -48,12 +56,6 @@ import "./launcher.css";
 
 const loadPanel = () => import("./panel");
 const Panel = lazy(loadPanel);
-
-/** A message's first words, for the screen reader's announcement. */
-function excerpt(body: string) {
-  const line = body.replace(/\s+/g, " ").trim();
-  return line.length > 120 ? `${line.slice(0, 117)}…` : line;
-}
 
 export default function Launcher({
   surface,
@@ -82,62 +84,68 @@ export default function Launcher({
   }, [me, userId]);
 
   const refresh = useCallback(
-    () => void client.invalidateQueries({ queryKey: supportMeKey(userId) }),
+    () => void refreshLive(client, { queryKey: supportMeKey(userId) }),
     [client, userId],
   );
-  // Live: the conversation's topic on the shared stream.
-  const topic = threadId ? realtimeTopic.support(threadId) : null;
-  useRealtime(!!topic);
-  useRealtimeTopic(topic);
-  /** Whether the stream's last `ready` took this conversation's topic. */
+  // Live: someone signed in hears their conversations on their own topic,
+  // which every stream carries; a visitor's needs its conversation's.
+  const account = !!userId && !!me?.contact?.signedIn;
+  const listening = !threadId
+    ? null
+    : account
+      ? realtimeTopic.user(userId)
+      : realtimeTopic.support(threadId);
+  useRealtime(!!listening);
+  useRealtimeTopic(account ? null : listening);
+  /** Whether the stream's last `ready` took the topic it's heard on. */
   const carried = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: forgets on a new topic
   useEffect(() => {
     carried.current = false;
-  }, [topic]);
+  }, [listening]);
   useRealtimeEvent("ready", (message) => {
-    if (!topic) return;
-    carried.current = message.data.topics.includes(topic);
+    if (!listening) return;
+    carried.current = message.data.topics.includes(listening);
     refresh();
   });
   useRealtimeEvent("reset", () => {
-    if (topic) refresh();
+    if (listening) refresh();
   });
   useRealtimeEvent("support.changed", (message) => {
-    if (threadId && message.data.conversationId === threadId) refresh();
+    if (!listening) return;
+    if (!account) {
+      if (message.data.conversationId === threadId) refresh();
+      return;
+    }
+    if (message.topic !== listening) return;
+    // Any of their conversations may be the latest now. The Support page's
+    // copies aren't on screen while the bubble is: marked old, they're
+    // asked again when it opens.
+    refresh();
+    for (const queryKey of [
+      supportConversationsKey(userId),
+      supportThreadsKey(userId),
+    ])
+      void client.invalidateQueries({ queryKey, refetchType: "none" });
   });
   // Polling while the stream can't carry it: refused, unreachable, or
-  // not opened yet. Nothing comes before there's a conversation: the
-  // team can't start one, and sending answers with the new state.
+  // not opened yet. Someone signed in is heard on any open stream (their
+  // own topic is always on it, even one another feature opened, with no
+  // `ready` for the bubble); a visitor's topic only once a `ready` says.
+  // Nothing comes before there's a conversation: the team can't start
+  // one, and sending answers with the new state.
   useEffect(() => {
-    if (!enabled || !topic) return;
+    if (!enabled || !listening) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      if (topic && carried.current && realtimeLive()) return;
+      if ((account || carried.current) && realtimeLive()) return;
       refresh();
     }, supportLimits.pollMs);
     return () => window.clearInterval(timer);
-  }, [enabled, topic, refresh]);
+  }, [enabled, listening, account, refresh]);
 
   // A new reply is said aloud, wherever focus is.
-  const [news, setNews] = useState("");
-  const known = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (!thread) return;
-    const team = thread.messages.filter((message) => message.kind === "team");
-    const seen = known.current;
-    if (!seen) {
-      known.current = new Set(team.map((message) => message.id));
-      return;
-    }
-    const fresh = team.filter((message) => !seen.has(message.id));
-    for (const message of fresh) seen.add(message.id);
-    const last = fresh.at(-1);
-    if (last)
-      setNews(
-        `New reply from ${last.author?.name ?? "the team"}: ${excerpt(last.body)}`,
-      );
-  }, [thread]);
+  const [news] = useReplyNews(thread?.messages ?? null);
 
   // The panel stays once opened: what was scrolled to and typed is kept,
   // and it closes with its own animation.

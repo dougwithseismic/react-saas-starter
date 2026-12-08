@@ -35,6 +35,7 @@ import { customerName, previewText, surfaceLabels } from "./format";
 import { useSupportLive } from "./live";
 import { type InboxFilters, inboxOptions } from "./queries";
 import type { AdminSupportSearch } from "./search";
+import { useCustomerTyping } from "./typing";
 
 /** The list's filters as the API takes them, from the address. */
 export function filtersOf(search: AdminSupportSearch): InboxFilters {
@@ -390,6 +391,7 @@ export function ConversationRow({
   fresh?: boolean;
 }) {
   const name = customerName(item.customer);
+  const typing = useCustomerTyping(item.id);
   return (
     <Link
       to="/admin/support/$conversationId"
@@ -446,12 +448,14 @@ export function ConversationRow({
           <span
             className={cn(
               "min-w-0 flex-1 truncate text-[11.5px]",
-              item.previewKind === "note"
-                ? "text-warning"
-                : "text-muted-foreground",
+              typing
+                ? "text-tint"
+                : item.previewKind === "note"
+                  ? "text-warning"
+                  : "text-muted-foreground",
             )}
           >
-            {previewText(item)}
+            {typing ? "Typing…" : previewText(item)}
           </span>
           <Badge variant="outline" className="h-4 px-1 text-[10px]">
             {surfaceLabels[item.surface]}

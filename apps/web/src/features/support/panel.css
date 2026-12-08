@@ -189,6 +189,23 @@
     margin-top: 2px;
     font-size: 12.5px;
   }
+  /* The team's first names over how soon they reply (or that they're away). */
+  .support-names {
+    display: block;
+    color: var(--support-head-fg);
+    font-weight: 550;
+  }
+  .support-sub[data-away]::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 7px;
+    border-radius: 999px;
+    background: currentColor;
+    opacity: 0.55;
+    vertical-align: 1px;
+  }
   .support-close {
     display: grid;
     flex: none;
@@ -326,6 +343,99 @@
     height: 1px;
     background: var(--support-line);
   }
+  .support-seen {
+    color: var(--support-muted);
+  }
+
+  /* A teammate typing: three dots where their reply will be. */
+  .support-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 36px;
+    padding-inline: 14px;
+  }
+  .support-dots > span {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--support-muted);
+    animation: support-dot 1.2s ease-in-out infinite;
+  }
+  .support-dots > span:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .support-dots > span:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  .support-typing {
+    animation: support-fade-in 0.2s ease both;
+  }
+
+  /* Help that may answer a first message */
+  .support-suggest {
+    display: grid;
+    gap: 8px;
+    margin: 16px 0 0 36px;
+    animation: support-fade-in 0.2s ease both;
+  }
+  .support-suggest-title {
+    margin: 0;
+    color: var(--support-muted);
+    font-size: 12px;
+    font-weight: 550;
+  }
+  .support-suggest-list {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .support-suggest-link {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--support-line);
+    border-radius: 14px;
+    background: var(--support-surface);
+    color: var(--support-ink);
+    text-decoration: none;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+  .support-suggest-link:hover {
+    border-color: color-mix(in srgb, var(--support-focus) 45%, transparent);
+    background: var(--support-field);
+  }
+  .support-suggest-link:focus-visible {
+    outline: 2px solid var(--support-focus);
+    outline-offset: 2px;
+  }
+  .support-suggest-kind {
+    color: var(--support-focus);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  .support-suggest-name {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .support-suggest-text {
+    overflow: hidden;
+    color: var(--support-muted);
+    font-size: 13px;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .support-event {
     justify-self: center;
     max-width: 90%;
@@ -481,6 +591,22 @@
   .support-compose > .support-problem {
     margin: 0 6px 8px;
   }
+  /* Away: where to reply, asked with the first message. */
+  .support-away-ask {
+    display: grid;
+    gap: 4px;
+    margin: 0 4px 10px;
+  }
+  .support-away-ask .support-label {
+    margin-top: 0;
+  }
+  .support-away-ask .support-ask-text {
+    margin: 0;
+    font-size: 12.5px;
+  }
+  .support-away-ask .support-problem {
+    margin: 0;
+  }
   .support-composer {
     position: relative;
     display: flex;
@@ -597,6 +723,18 @@
       transform: rotate(360deg);
     }
   }
+  @keyframes support-dot {
+    0%,
+    60%,
+    100% {
+      opacity: 0.35;
+      transform: translateY(0);
+    }
+    30% {
+      opacity: 1;
+      transform: translateY(-3px);
+    }
+  }
 
   /* A phone: the whole screen, its own close button, the page held still.
      Over the site's announcement bars and popups (64-67), which would
@@ -649,7 +787,10 @@
     }
     .support-bubble[data-new],
     .support-event[data-new],
-    .support-ask {
+    .support-ask,
+    .support-typing,
+    .support-suggest,
+    .support-dots > span {
       animation: none;
     }
     .support-send,

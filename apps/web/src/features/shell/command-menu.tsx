@@ -26,6 +26,7 @@ import {
   CreditCard,
   Gift,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Monitor,
   Moon,
@@ -64,6 +65,7 @@ import type { Place } from "../admin-search/registry";
 import { friendlyAuthError } from "../auth/errors";
 import { useSetActiveOrganisation, useSignOut } from "../auth/hooks";
 import { organisationsOptions, sessionOptions } from "../auth/queries";
+import { useAppChat } from "../support/queries";
 
 // The admin's places and its records search load apart from the app, the
 // places as soon as someone who opens the admin is signed in, the records
@@ -193,6 +195,7 @@ export function CommandMenu() {
   // A content editor's bar has the admin in it too, cut to what they open.
   const admin = entersAdmin(role);
   const readOnly = isReadOnly(role);
+  const appChat = useAppChat(userId);
   const places = usePlaces(admin);
   const remember = useRecentStore((state) => state.remember);
   const recentState = useRecentStore();
@@ -318,6 +321,17 @@ export function CommandMenu() {
         "two-factor",
         "sessions",
       ]),
+      ...(appChat
+        ? [
+            go("app:support", "Support", "/account/support", <LifeBuoy />, [
+              "help",
+              "contact us",
+              "chat",
+              "conversations",
+              "ask a question",
+            ]),
+          ]
+        : []),
       go("app:refer", "Refer and earn", "/affiliates", <Gift />, [
         "affiliate",
         "referral",
@@ -412,6 +426,7 @@ export function CommandMenu() {
   }, [
     activeId,
     admin,
+    appChat,
     readOnly,
     organisations.data,
     setCreateOrganisationOpen,

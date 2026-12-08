@@ -11,20 +11,11 @@ import {
   type SiteSettingsInput,
   siteSettingsInputSchema,
   siteSettingsSchema,
-  timeZoneOptions,
 } from "@repo/contracts";
 import {
   Button,
-  Command,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
   Field,
   Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   SettingsCard,
   SettingsPage,
   Textarea,
@@ -32,8 +23,8 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { Check, ChevronDown, Images } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { Images } from "lucide-react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { formatDate } from "../billing/copy";
@@ -50,6 +41,7 @@ import { LanguagesCard } from "./site-languages";
 import { MembersHomeCard } from "./site-members";
 import { RedirectsCard, RenamedPagesCard } from "./site-redirects";
 import { SiteStatusCards } from "./site-status";
+import { TimeZonePicker } from "./time-zone-picker";
 
 const fields = [
   "name",
@@ -197,79 +189,6 @@ function SharePreview({
         </div>
       )}
     </figure>
-  );
-}
-
-/** The time now in a zone, as "14:05", to tell zones apart. */
-function zoneClock(zone: string) {
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      timeZone: zone,
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date());
-  } catch {
-    return "";
-  }
-}
-
-/** A search over the time zones the browser knows, UTC first. */
-function TimeZonePicker({
-  id,
-  value,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  onChange: (zone: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const zones = useMemo(timeZoneOptions, []);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          id={id}
-          type="button"
-          role="combobox"
-          aria-expanded={open}
-          aria-haspopup="listbox"
-          className="flex h-9 w-full max-w-80 items-center justify-between gap-2 rounded-md bg-input px-3 text-left text-(--fr-input-text) outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="truncate">{value.replaceAll("_", " ")}</span>
-          <span className="flex items-center gap-2 text-muted-foreground">
-            <span className="tabular-nums">{zoneClock(value)}</span>
-            <ChevronDown className="size-3" />
-          </span>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 overflow-hidden p-0">
-        <Command>
-          <CommandInput
-            placeholder="Search cities or zones"
-            aria-label="Search time zones"
-          />
-          <CommandList className="max-h-[min(320px,50vh)]">
-            <CommandEmpty>No time zone matches.</CommandEmpty>
-            {zones.map((zone) => (
-              <CommandItem
-                key={zone}
-                value={zone.replaceAll("_", " ")}
-                onSelect={() => {
-                  onChange(zone);
-                  setOpen(false);
-                }}
-              >
-                <span className="min-w-0 flex-1 truncate">
-                  {zone.replaceAll("_", " ")}
-                </span>
-                {zone === value && <Check aria-hidden />}
-              </CommandItem>
-            ))}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
   );
 }
 

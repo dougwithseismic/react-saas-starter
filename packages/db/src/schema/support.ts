@@ -1,6 +1,7 @@
 import {
   boolean,
   index,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -126,6 +127,20 @@ export const supportSettings = pgTable("support_settings", {
   id: text("id").primaryKey().default("default"),
   siteChat: boolean("site_chat").notNull().default(true),
   appChat: boolean("app_chat").notNull().default(true),
+  // Part B1. The shapes are supportHoursSchema and supportPagesSchema;
+  // an empty greeting is the default one, no hours is always open.
+  greeting: text("greeting").notNull().default(""),
+  replyTime: text("reply_time").notNull().default("hours"),
+  hours: jsonb("hours").$type<{
+    timezone: string;
+    days: { day: string; open: string; close: string }[];
+  }>(),
+  pages: jsonb("pages")
+    .$type<{ mode: "all" | "only" | "except"; paths: string[] }>()
+    .notNull()
+    .default({ mode: "all", paths: [] }),
+  teamFaces: boolean("team_faces").notNull().default(true),
+  suggestions: boolean("suggestions").notNull().default(true),
   updatedAt: at("updated_at").defaultNow().notNull(),
   updatedBy: text("updated_by"),
 });

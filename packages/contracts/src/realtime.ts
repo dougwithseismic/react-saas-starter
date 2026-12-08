@@ -107,6 +107,17 @@ export const realtimeEventData = {
    * listener refetches what it may see.
    */
   "support.changed": z.object({ conversationId: z.string() }),
+  /**
+   * PRD 140, part B1: someone is typing in a support conversation: the
+   * team (on its customer's `support:<id>`, with the teammate's first name)
+   * or the customer (on `staff:support`, with no name). Never for a note.
+   * Shown until `supportLimits.typingMs` after the last one.
+   */
+  "support.typing": z.object({
+    conversationId: z.string(),
+    who: z.enum(["customer", "team"]),
+    name: z.string().nullable(),
+  }),
 } as const;
 export type RealtimeEventType = keyof typeof realtimeEventData;
 export const realtimeEventTypes = Object.keys(

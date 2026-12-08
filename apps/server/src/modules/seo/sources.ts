@@ -9,7 +9,7 @@ import {
   type SiteConsentInput,
   type SiteSettingsInput,
   type SiteStyles,
-  type SupportWidget,
+  type SupportPlacement,
   siteDefaults,
   toolPagePath,
   toolPages,
@@ -178,7 +178,7 @@ export function siteInfo(
   /** Site styles (PRD 77): null while they're the template's own. */
   styles?: { published(): Promise<SiteStyles | null> },
   /** Where the support bubble shows (PRD 140). */
-  support?: () => Promise<SupportWidget>,
+  support?: () => Promise<SupportPlacement>,
 ) {
   async function resolve() {
     const [list, saved] = await Promise.all([published(), settings?.current()]);
@@ -210,7 +210,17 @@ export function siteInfo(
         ...(consent && consent.mode !== "off" ? { consent } : {}),
         // The site's styles, only once they differ from the template's.
         ...(look ? { styles: look } : {}),
-        ...(chat ? { support: chat } : {}),
+        // Only what decides whether the page loads the bubble: the rest is
+        // the bubble's own (`/api/support/me`).
+        ...(chat
+          ? {
+              support: {
+                siteChat: chat.siteChat,
+                appChat: chat.appChat,
+                pages: chat.pages,
+              },
+            }
+          : {}),
       };
     },
     /** What empty settings fall back to, for the admin form. */

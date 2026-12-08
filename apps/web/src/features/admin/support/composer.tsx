@@ -4,7 +4,8 @@
  * resolves. What's typed is never taken away by sending: the box stays
  * editable while a message goes, only the words that went are cleared
  * once they've arrived, and a send that fails leaves them as they were.
- * Each conversation keeps its own draft while the tab is open.
+ * Each conversation keeps its own draft while the tab is open. Typing a
+ * reply (never a note) tells the customer "<name> is typing…" (part B1).
  */
 import { type SupportReply, supportLimits } from "@repo/contracts";
 import { Button, cn, Kbd, Segmented, SegmentedItem } from "@repo/ui";
@@ -12,39 +13,17 @@ import { Lock } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
-  useCallback,
   useId,
   useLayoutEffect,
-  useReducer,
   useRef,
   useState,
 } from "react";
 import { problemOf } from "../../../lib/api";
 import { isMac } from "../../../lib/platform";
+import { useDraft } from "../../support/message-box";
+import { useTypingSignal } from "../../support/typing";
 
 type Kind = SupportReply["kind"];
-
-/** Drafts by conversation, for this tab: switching away keeps what's typed. */
-const drafts = new Map<string, string>();
-
-/**
- * A draft that outlives the composer: a send that finishes after the
- * composer has gone still clears the words it sent, and only those.
- */
-function useDraft(key: string) {
-  const [, rerender] = useReducer((count: number) => count + 1, 0);
-  const set = useCallback(
-    (next: string | ((current: string) => string)) => {
-      const current = drafts.get(key) ?? "";
-      const value = typeof next === "function" ? next(current) : next;
-      if (value) drafts.set(key, value);
-      else drafts.delete(key);
-      rerender();
-    },
-    [key],
-  );
-  return [drafts.get(key) ?? "", set] as const;
-}
 
 const maxHeight = 240;
 
@@ -54,6 +33,7 @@ export function Composer({
   canResolve,
   disabled,
   onSend,
+  onTyping = null,
 }: {
   /** Whose draft this is: the conversation's id. */
   draftKey: string;
@@ -64,16 +44,21 @@ export function Composer({
   /** Why nothing can be sent here, or null. */
   disabled?: string | null;
   onSend: (input: SupportReply) => Promise<unknown>;
+  /** Tells the customer a reply is on its way; null: say nothing. */
+  onTyping?: (() => void) | null;
 }) {
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const [kind, setKind] = useState<Kind>("team");
-  const [text, setText] = useDraft(draftKey);
+  // Drafts by conversation, for this tab: switching away keeps what's
+  // typed, and a send that lands after it clears only what it sent.
+  const [text, setText] = useDraft(`team:${draftKey}`);
   const [sending, setSending] = useState<"send" | "resolve" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const mac = isMac();
   const note = kind === "note";
   const off = !!disabled;
+  const typed = useTypingSignal(onTyping);
 
   // The box grows with what's typed, up to a point, then scrolls.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each change of text
@@ -183,7 +168,10 @@ export function Composer({
           placeholder={
             note ? "Write a note only the team sees…" : `Reply to ${customer}…`
           }
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            if (!note && event.target.value.trim()) typed();
+          }}
           onKeyDown={onKeyDown}
           className="block max-h-60 min-h-14 w-full resize-none bg-transparent px-3 py-2 text-foreground leading-[1.55] outline-none placeholder:text-(--fr-input-placeholder) disabled:cursor-not-allowed"
         />

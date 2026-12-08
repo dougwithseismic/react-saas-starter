@@ -275,7 +275,14 @@ export const screens: Record<string, Info> = {
   },
   "/admin/support/settings": {
     label: "Support settings",
-    words: ["chat bubble", "chat widget", "turn off chat", "support widget"],
+    words: [
+      "chat bubble",
+      "chat widget",
+      "turn off chat",
+      "support widget",
+      "office hours",
+      "chat greeting",
+    ],
   },
   "/admin/newsletter": {
     label: "Newsletter",
@@ -841,19 +848,57 @@ export const settings: readonly SettingInfo[] = [
       [
         "support.siteChat",
         "Chat on the site",
+        "Where the chat shows",
         ["chat bubble on the site", "live chat on pages", "chat widget"],
       ],
       [
         "support.appChat",
         "Chat in the app",
+        "Where the chat shows",
         ["chat bubble in the app", "in-app chat", "chat widget"],
       ],
+      [
+        "support.teamFaces",
+        "Team faces in the chat",
+        "In the panel",
+        ["avatars", "team photos", "who answers"],
+      ],
+      [
+        "support.suggestions",
+        "Help suggestions in the chat",
+        "In the panel",
+        ["suggest docs", "suggest answers", "deflection", "self-service"],
+      ],
+      [
+        "support.greeting",
+        "Chat greeting",
+        "What it says",
+        ["welcome message", "first message", "intro text"],
+      ],
+      [
+        "support.replyTime",
+        "Chat reply time",
+        "What it says",
+        ["usually replies", "response time", "expected reply"],
+      ],
+      [
+        "support.hours",
+        "Support office hours",
+        "Office hours",
+        ["business hours", "opening hours", "away", "offline", "availability"],
+      ],
+      [
+        "support.pages",
+        "Pages with the chat bubble",
+        "Which pages",
+        ["hide chat on pages", "show chat only on", "page rules"],
+      ],
     ] as const
-  ).map(([key, label, words]) => ({
+  ).map(([key, label, card, words]) => ({
     key,
     label,
     page: "/admin/support/settings",
-    trail: ["Where the chat shows"],
+    trail: [card],
     words,
   })),
   // Support → Settings → Agent (PRD 142)
@@ -1217,7 +1262,16 @@ export const settingsHomes: Record<
   },
   ship: { fields: { requireApproval: "ship.requireApproval" } },
   support: {
-    fields: { siteChat: "support.siteChat", appChat: "support.appChat" },
+    fields: {
+      siteChat: "support.siteChat",
+      appChat: "support.appChat",
+      greeting: "support.greeting",
+      replyTime: "support.replyTime",
+      hours: "support.hours",
+      pages: "support.pages",
+      teamFaces: "support.teamFaces",
+      suggestions: "support.suggestions",
+    },
   },
   "support-agent": {
     fields: { mode: "supportAgent.mode", name: "supportAgent.name" },

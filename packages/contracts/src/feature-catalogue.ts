@@ -1481,6 +1481,32 @@ const featureCopy: Record<string, FeatureCopy> = {
     ],
     related: ["sign-in", "audience", "webhooks"],
   },
+  support: {
+    pitch:
+      "A chat on your site and in your app, answered from Admin → Support, and by email when they've gone.",
+    pages: [],
+    points: [
+      "Visitors write without an account; signed-in customers see their own conversations.",
+      "Help pages suggested as they type, before they send.",
+      "Office hours, a reply-time promise, typing and Seen.",
+      "Notes, assignment and the customer's account beside every conversation.",
+    ],
+    steps: [
+      {
+        title: "Set it up",
+        text: "Write the greeting, set your office hours and choose the pages that show the chat.",
+      },
+      {
+        title: "They write",
+        text: "A visitor or customer asks from the bubble or the app's Support page, and sees help pages that might answer it first.",
+      },
+      {
+        title: "You answer",
+        text: "Reply from Admin → Support. If they've left, the reply reaches them by email.",
+      },
+    ],
+    related: ["email", "agents", "admin-panel"],
+  },
   deploy: {
     pitch:
       "Go live with one click on Railway, or with Docker Compose on any host.",

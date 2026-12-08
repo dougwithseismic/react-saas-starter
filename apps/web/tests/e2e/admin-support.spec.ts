@@ -7,6 +7,7 @@ import type {
   SupportMessage,
   SupportReply,
   SupportSettings,
+  SupportSettingsInput,
   SupportTeammate,
   SupportUpdate,
 } from "@repo/contracts";
@@ -18,7 +19,9 @@ import { stubShell } from "./shell";
 // adds a note, resolves it and watches it leave Open; the filters ride the
 // address, Back and Forward included; a new conversation arrives live; on
 // a phone the list, the conversation and the customer are views one after
-// another; and the read-only demo can't write. Who may read and write,
+// another; and the read-only demo can't write. Part B1: the customer's
+// "is typing…" in the row and the thread, the team's own typing signal
+// (never for a note), and Settings' form. Who may read and write,
 // masks, notes never reaching a customer and the emails are tested against
 // a database in apps/server.
 const ago = (minutes: number) =>
@@ -230,9 +233,25 @@ async function inbox(page: Page, role: "admin" | "viewer" = "admin") {
     reads: [] as string[],
     blocks: [] as string[],
     failNextReply: false,
-    events: [] as { id: number; conversationId: string }[],
-    settings: { siteChat: true, appChat: true } as SupportSettings,
-    savedSettings: [] as SupportSettings[],
+    events: [] as {
+      id: number;
+      conversationId: string;
+      /** A customer typing, rather than a change: said once. */
+      typing?: boolean;
+      said?: boolean;
+    }[],
+    typed: [] as string[],
+    settings: {
+      siteChat: true,
+      appChat: true,
+      greeting: "",
+      replyTime: "hours",
+      hours: null,
+      pages: { mode: "all", paths: [] },
+      teamFaces: false,
+      suggestions: false,
+    } as SupportSettings,
+    savedSettings: [] as SupportSettingsInput[],
   };
   const detail = (record: Fixture): SupportConversation => ({
     conversation: record.item,
@@ -273,17 +292,29 @@ async function inbox(page: Page, role: "admin" | "viewer" = "admin") {
         `data: ${JSON.stringify({ topic: `user:${me.id}`, data: { topics } })}`,
         "",
       ];
-      for (const event of state.events)
-        if (event.id > last && topics.includes("staff:support"))
-          lines.push(
-            `id: ${event.id}`,
-            "event: support.changed",
-            `data: ${JSON.stringify({
-              topic: "staff:support",
-              data: { conversationId: event.conversationId },
-            })}`,
-            "",
-          );
+      for (const event of state.events) {
+        if (event.id <= last || !topics.includes("staff:support")) continue;
+        if (event.typing) {
+          if (event.said) continue;
+          event.said = true;
+        }
+        lines.push(
+          // Typing is a signal, never stored: it comes without an id.
+          ...(event.typing ? [] : [`id: ${event.id}`]),
+          `event: ${event.typing ? "support.typing" : "support.changed"}`,
+          `data: ${JSON.stringify({
+            topic: "staff:support",
+            data: event.typing
+              ? {
+                  conversationId: event.conversationId,
+                  who: "customer",
+                  name: records.get(event.conversationId)?.item.customer.name,
+                }
+              : { conversationId: event.conversationId },
+          })}`,
+          "",
+        );
+      }
       return route.fulfill({
         status: 200,
         headers: {
@@ -350,6 +381,10 @@ async function inbox(page: Page, role: "admin" | "viewer" = "admin") {
           status: 404,
           json: { error: { message: "No such conversation" } },
         });
+      if (action === "typing") {
+        state.typed.push(record.item.id);
+        return route.fulfill({ status: 204 });
+      }
       if (action === "read") {
         state.reads.push(record.item.id);
         record.item.unread = false;
@@ -421,8 +456,9 @@ async function inbox(page: Page, role: "admin" | "viewer" = "admin") {
   );
   await page.route("**/api/admin/support/settings", (route) => {
     if (route.request().method() === "PUT") {
-      state.settings = route.request().postDataJSON() as SupportSettings;
-      state.savedSettings.push(state.settings);
+      const input = route.request().postDataJSON() as SupportSettingsInput;
+      state.savedSettings.push(input);
+      state.settings = { ...state.settings, ...input };
     }
     return route.fulfill({ json: state.settings });
   });
@@ -728,7 +764,7 @@ test("Support's settings say where the chat bubble shows", async ({ page }) => {
     "The bubble on your public pages",
   );
   await expect(app).toHaveAccessibleDescription(
-    "The bubble in the signed-in app",
+    "The bubble in the signed-in app, and its Support page",
   );
   await site.click();
   await expect(site).not.toBeChecked();
@@ -741,13 +777,102 @@ test("Support's settings say where the chat bubble shows", async ({ page }) => {
   await app.click();
   await expect(app).not.toBeChecked();
   expect(state.savedSettings).toEqual([
-    { siteChat: false, appChat: true },
-    { siteChat: false, appChat: false },
+    { siteChat: false },
+    { appChat: false },
   ]);
   expect(await overflowsSideways(page)).toBe(false);
   await page.getByRole("link", { name: "Back to Support" }).click();
   await expect(page).toHaveURL(/\/admin\/support$/);
   await expect(rowOf(page, "Nia Okafor")).toBeVisible();
+});
+
+test("Support's settings save the greeting, office hours and which pages", async ({
+  page,
+}) => {
+  const state = await inbox(page);
+  await page.goto("/admin/support/settings");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(page.getByText("All saved.")).toBeVisible();
+  await expect(save).toBeDisabled();
+
+  await page
+    .getByRole("textbox", { name: /Greeting/ })
+    .fill("Hello! Ask away.");
+  await page.getByRole("switch", { name: "Set office hours" }).click();
+  await expect(page.getByLabel("Monday opens")).toHaveValue("09:00");
+  await expect(page.getByLabel("Friday closes")).toHaveValue("17:00");
+  await expect(
+    page.getByRole("checkbox", { name: "Saturday" }),
+  ).not.toBeChecked();
+  await page.getByLabel("Friday closes").fill("16:00");
+
+  // A path that doesn't start with / stops the save and says which line.
+  await page.getByRole("radio", { name: /All but these/ }).click();
+  const paths = page.getByRole("textbox", { name: "Pages without it" });
+  await paths.fill("/checkout\nblog/*");
+  await expect(page.getByText("Line 2: Start a path with /")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await paths.fill("/checkout\n/blog/*");
+  await expect(page.getByText("You have unsaved changes.")).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+  await save.click();
+  await expect(
+    page.locator("[data-sonner-toast]", {
+      hasText: "Support settings saved",
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("All saved.")).toBeVisible();
+  const timezone = await page.evaluate(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
+  expect(state.savedSettings).toEqual([
+    {
+      greeting: "Hello! Ask away.",
+      hours: {
+        timezone,
+        days: ["mon", "tue", "wed", "thu", "fri"].map((day) => ({
+          day,
+          open: "09:00",
+          close: day === "fri" ? "16:00" : "17:00",
+        })),
+      },
+      pages: { mode: "except", paths: ["/checkout", "/blog/*"] },
+    },
+  ]);
+});
+
+test("the team sees a customer typing, and its replies say it's typing", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop",
+    "The wide inbox, with the list beside the conversation",
+  );
+  const state = await inbox(page);
+  await page.goto("/admin/support/c_nia");
+  const thread = messages(page);
+  await expect(thread).toContainText("Also, is there a discount?");
+
+  // The customer types: the thread and the row say so, until 6s pass.
+  state.events.push({ id: 1, conversationId: "c_nia", typing: true });
+  const typing = thread.locator('[data-kind="typing"]');
+  await expect(typing).toContainText("Nia Okafor is typing…");
+  await expect(rowOf(page, "Nia Okafor")).toContainText("Typing…");
+  await expect(typing).toHaveCount(0, { timeout: 10_000 });
+  await expect(rowOf(page, "Nia Okafor")).not.toContainText("Typing…");
+
+  // A note never tells the customer the team is typing; a reply does,
+  // once for a burst of keys.
+  await page.getByRole("radio", { name: "Note" }).click();
+  await page
+    .getByRole("textbox", { name: "Note for the team" })
+    .pressSequentially("Checking their plan.");
+  await page.getByRole("radio", { name: "Reply", exact: true }).click();
+  expect(state.typed).toEqual([]);
+  await page
+    .getByRole("textbox", { name: "Reply to Nia Okafor" })
+    .pressSequentially("One moment");
+  await expect.poll(() => state.typed).toEqual(["c_nia"]);
 });
 
 test("the read-only demo sees Support's settings, disabled", async ({
@@ -764,6 +889,13 @@ test("the read-only demo sees Support's settings, disabled", async ({
   ).toBeDisabled();
   await expect(
     page.getByRole("switch", { name: "Chat in the app" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("textbox", { name: /Greeting/ })).toBeDisabled();
+  await expect(
+    page.getByRole("switch", { name: "Set office hours" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
   ).toBeDisabled();
   expect(state.savedSettings).toEqual([]);
 });

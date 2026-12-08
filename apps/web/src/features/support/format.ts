@@ -1,13 +1,13 @@
 /*
  * Times the support chat shows (PRD 140), in the bubble and in Admin →
  * Support alike: a list's short time, a message's time of day, the day
- * between messages.
+ * between messages, and when the team is back.
  */
 
 const minute = 60_000;
-const day = 24 * 60 * minute;
+export const dayMs = 24 * 60 * minute;
 
-const startOfDay = (at: number) => {
+export const startOfDay = (at: number) => {
   const date = new Date(at);
   date.setHours(0, 0, 0, 0);
   return date.getTime();
@@ -19,7 +19,7 @@ export function shortTime(iso: string, now = Date.now()) {
   const elapsed = now - at;
   if (elapsed < minute) return "now";
   if (elapsed < 60 * minute) return `${Math.floor(elapsed / minute)}m`;
-  const days = Math.round((startOfDay(now) - startOfDay(at)) / day);
+  const days = Math.round((startOfDay(now) - startOfDay(at)) / dayMs);
   if (days === 0) return `${Math.floor(elapsed / (60 * minute))}h`;
   if (days === 1) return "Yesterday";
   const date = new Date(at);
@@ -35,8 +35,8 @@ export function shortTime(iso: string, now = Date.now()) {
 }
 
 /** A message's time of day. */
-export const clock = (iso: string) =>
-  new Date(iso).toLocaleTimeString(undefined, {
+export const clock = (at: string | Date) =>
+  new Date(at).toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
   });
@@ -44,7 +44,7 @@ export const clock = (iso: string) =>
 /** A day between messages: "Today", "Yesterday", else the date. */
 export function dayLabel(iso: string, now = Date.now()) {
   const days = Math.round(
-    (startOfDay(now) - startOfDay(Date.parse(iso))) / day,
+    (startOfDay(now) - startOfDay(Date.parse(iso))) / dayMs,
   );
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
@@ -58,6 +58,22 @@ export function dayLabel(iso: string, now = Date.now()) {
         ? undefined
         : "numeric",
   });
+}
+
+/**
+ * When the team is back, in the reader's own time and words: "today at
+ * 9:00", "tomorrow at 9:00", "Monday at 9:00", else "on 14 Dec at 9:00".
+ */
+export function backLabel(back: Date, now = Date.now()) {
+  const time = clock(back);
+  const days = Math.round(
+    (startOfDay(back.getTime()) - startOfDay(now)) / dayMs,
+  );
+  if (days <= 0) return `today at ${time}`;
+  if (days === 1) return `tomorrow at ${time}`;
+  if (days < 7)
+    return `${back.toLocaleDateString(undefined, { weekday: "long" })} at ${time}`;
+  return `on ${back.toLocaleDateString(undefined, { day: "numeric", month: "short" })} at ${time}`;
 }
 
 export const sameDay = (a: string, b: string) =>

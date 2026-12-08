@@ -11,7 +11,8 @@
  * - "skipped the email ask", so "Where can we reply?" isn't asked again.
  *
  * What they're writing is kept here too, so leaving for a page without the
- * bubble (sign-in, checkout) and coming back doesn't lose it.
+ * bubble (sign-in, checkout) and coming back doesn't lose it, and a send
+ * that lands after its composer has gone still clears what it sent.
  */
 import { useSyncExternalStore } from "react";
 
@@ -59,8 +60,12 @@ export const useSupportOpen = () =>
     () => false,
   );
 
-/** The words in the composer, kept across the panel coming and going. */
-export const draft = { text: "" };
+/**
+ * What's being written, by composer: the bubble's, the Support page's
+ * (by conversation), and Admin → Support's (by conversation). Kept across
+ * the composer coming and going (message-box.ts).
+ */
+export const drafts = new Map<string, string>();
 
 const threadHintKey = "support-thread";
 const skippedKey = "support-email-skipped";

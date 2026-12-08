@@ -6,9 +6,10 @@
  * opens. No stylesheet here: this is in the app's entry (see
  * store/cart/host.tsx).
  *
- * Its switches: Chat on the site comes with every public page's data, so a
- * site with it off never loads the bubble's code; Chat in the app comes
- * from `GET /api/support/me`, asked at once for someone signed in.
+ * Its switches: Chat on the site and Which pages come with every public
+ * page's data, so a site with it off, or a page it leaves out, never loads
+ * the bubble's code; Chat in the app comes from `GET /api/support/me`,
+ * asked at once for someone signed in.
  */
 import { supportOpenParam, supportOpenValue } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
@@ -22,8 +23,9 @@ import { closeSupport, openSupport, useSupportOpen } from "./state";
 import {
   appShellRouteId,
   inFrame,
+  siteShows,
   supportSurface,
-  useSiteChat,
+  useSitePlacement,
 } from "./surface";
 
 // Every page asks for it, so a navigation can cut its code short: then
@@ -40,6 +42,9 @@ export function SupportLauncher() {
   const inAppShell = useRouterState({
     select: (s) => s.matches.some((match) => match.routeId === appShellRouteId),
   });
+  const chatPage = useRouterState({
+    select: (s) => s.matches.some((match) => match.staticData.supportChat),
+  });
   const session = useQuery(sessionOptions);
   const userId = session.data?.user.id ?? null;
   const surface = hydrated
@@ -47,29 +52,38 @@ export function SupportLauncher() {
         pathname,
         search,
         inAppShell,
+        chatPage,
         signedIn: !!userId,
         framed: inFrame(),
       })
     : null;
-  const siteChat = useSiteChat();
+  const placement = useSitePlacement();
   // In the app the switch is only in `me`, which a signed-in person may
   // ask for freely; on the site it's asked for once they reach for it.
   const me = useQuery({
     ...supportMeOptions(userId),
     enabled: surface === "app",
   });
+  // On the site: the page's own data says, and `me`, once it's been asked,
+  // has the latest word (an admin may have changed it since the page came).
   const on =
     surface === "site"
-      ? siteChat !== undefined && siteChat && me.data?.widget.siteChat !== false
+      ? placement !== undefined &&
+        siteShows(placement, pathname) &&
+        (!me.data || siteShows(me.data.widget, pathname))
       : surface === "app"
         ? me.data?.widget.appChat === true
         : false;
   const open = useSupportOpen();
-  // A page without the bubble (sign-in, the admin) leaves it closed.
+  // A page without the bubble (sign-in, the admin, a site page Which pages
+  // leaves out) leaves it closed, so it doesn't open again by itself, and
+  // take focus, on the next page that has it. Not while the site page's
+  // data that says is still loading.
+  const away =
+    surface === null || (surface === "site" && placement !== undefined);
   useEffect(() => {
-    if (hydrated && !on && open && surface === null)
-      closeSupport({ restoreFocus: false });
-  }, [hydrated, on, open, surface]);
+    if (hydrated && !on && open && away) closeSupport({ restoreFocus: false });
+  }, [hydrated, on, open, away]);
   // `?support=open` (a reply email's link, a "Talk to us" button) opens
   // it, and leaves the address as it would be without.
   const asked =

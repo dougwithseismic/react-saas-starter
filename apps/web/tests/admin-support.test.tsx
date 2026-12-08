@@ -1,5 +1,5 @@
 import type { SupportListItem, SupportMessage } from "@repo/contracts";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import {
   MessageList,
   seenMessageId,
 } from "../src/features/admin/support/messages";
+import { clearTyping, markTyping } from "../src/features/admin/support/typing";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -319,5 +320,80 @@ describe("the composer", () => {
     );
     expect(box).toBeDisabled();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+});
+
+describe("the customer typing (part B1)", () => {
+  it("shows Typing… in their row and goes when they stop", () => {
+    vi.useFakeTimers();
+    try {
+      render(<ConversationRow item={item()} />);
+      const row = screen.getByRole("link");
+      expect(row).toHaveTextContent("Also, is there a discount?");
+      act(() => markTyping("c_nia"));
+      expect(within(row).getByText("Typing…")).toBeInTheDocument();
+      expect(row).not.toHaveTextContent("Also, is there a discount?");
+      // Another signal keeps it; six seconds after the last, it goes.
+      act(() => {
+        vi.advanceTimersByTime(4_000);
+        markTyping("c_nia");
+        vi.advanceTimersByTime(4_000);
+      });
+      expect(within(row).getByText("Typing…")).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(2_500);
+      });
+      expect(within(row).queryByText("Typing…")).toBeNull();
+      expect(row).toHaveTextContent("Also, is there a discount?");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("goes at once when their message lands", () => {
+    render(<ConversationRow item={item()} />);
+    act(() => markTyping("c_nia"));
+    expect(screen.getByText("Typing…")).toBeInTheDocument();
+    act(() => clearTyping("c_nia"));
+    expect(screen.queryByText("Typing…")).toBeNull();
+  });
+
+  it("shows Typing… after the last message in the conversation", () => {
+    render(
+      <MessageList
+        messages={thread}
+        customer="Nia Okafor"
+        customerReadAt={null}
+        typing
+      />,
+    );
+    const items = screen.getAllByRole("listitem");
+    const last = items.at(-1);
+    expect(last).toHaveAttribute("data-kind", "typing");
+    expect(
+      within(last as HTMLElement).getByText("Nia Okafor is typing…"),
+    ).toHaveClass("sr-only");
+  });
+});
+
+describe("the composer's typing signal (part B1)", () => {
+  it("tells the customer for a reply, never for a note", async () => {
+    const user = userEvent.setup();
+    const onTyping = vi.fn();
+    const { box } = composer({ onTyping });
+    await user.type(box, "Hi Nia");
+    // Once for the burst: the rest wait their turn.
+    expect(onTyping).toHaveBeenCalledTimes(1);
+
+    onTyping.mockClear();
+    await user.click(screen.getByRole("radio", { name: "Note" }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.advanceTimersByTime(3_000);
+      await user.type(screen.getByLabelText("Note for the team"), " VIP");
+      expect(onTyping).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

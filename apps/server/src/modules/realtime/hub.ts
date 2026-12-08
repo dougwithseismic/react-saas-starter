@@ -9,7 +9,9 @@
  * event to its own streams on any of the event's topics. A stream that
  * reconnects with Last-Event-ID is sent what it missed from the table;
  * after `realtimeReplayMinutes`, or when this instance lost its LISTEN
- * connection for a moment, it's sent `reset` and refetches.
+ * connection for a moment, it's sent `reset` and refetches. `signal`
+ * sends a passing event (someone typing) in the NOTIFY itself: no row, no
+ * id, never replayed.
  *
  * Who may hear a topic is decided once when the stream opens and again at
  * each heartbeat: `user:<id>` by its own person only; parts B and C add
@@ -20,6 +22,7 @@ import {
   type RealtimeData,
   type RealtimeEventType,
   type RealtimeTopicKind,
+  realtimeEventTypes,
   realtimeReplayMinutes,
   realtimeTopicOf,
   realtimeTopicSchema,
@@ -70,6 +73,11 @@ export type RealtimeEvent = {
 };
 
 type Row = typeof realtimeEvents.$inferSelect;
+/** What a stream is sent: a row, or a signal (no id). */
+type Outgoing = Pick<Row, "topics" | "type" | "data"> & { id?: number };
+
+// NOTIFY payloads must stay under 8000 bytes.
+const signalBytes = 7000;
 
 type Stream = {
   person: RealtimePerson;
@@ -110,13 +118,13 @@ export function createRealtime(
     }
   }
 
-  function send(stream: Stream, row: Row) {
+  function send(stream: Stream, row: Outgoing) {
     const topic = row.topics.find((each) => stream.topics.has(each));
     if (!topic) return;
     const type = row.type as RealtimeEventType;
     const mask = stream.person.readOnly ? masks.get(type) : undefined;
     stream.write({
-      id: row.id,
+      ...(row.id !== undefined ? { id: row.id } : {}),
       type,
       topic,
       data: mask ? mask(row.data as never) : row.data,
@@ -154,6 +162,14 @@ export function createRealtime(
   function listening() {
     channel ??= listener(url, "realtime", {
       onPayload: (payload) => {
+        // A signal carries itself; it skips streams still catching up.
+        if (payload.startsWith("{")) {
+          const signal = signalOf(payload);
+          if (signal)
+            for (const stream of streams)
+              if (!stream.held) send(stream, signal);
+          return;
+        }
         const id = Number(payload);
         if (!Number.isSafeInteger(id)) return;
         pending.add(id);
@@ -232,6 +248,26 @@ export function createRealtime(
           returning id
         )
         select pg_notify('realtime', id::text) from made`);
+    },
+
+    /**
+     * Sends a passing event (someone typing) to everyone listening on any
+     * of `topics`, now: it isn't stored, so a stream that reconnects never
+     * hears it late.
+     */
+    async signal<T extends RealtimeEventType>(
+      topics: string[],
+      type: T,
+      data: RealtimeData<T>,
+    ) {
+      const valid = topics.filter(
+        (topic) => realtimeTopicSchema.safeParse(topic).success,
+      );
+      if (!valid.length) return;
+      const payload = JSON.stringify({ topics: valid, type, data });
+      if (Buffer.byteLength(payload) > signalBytes)
+        throw new Error(`The ${type} signal is too big to send`);
+      await db.execute(sql`select pg_notify('realtime', ${payload})`);
     },
 
     /** How many streams a person has open on this instance. */
@@ -337,6 +373,22 @@ export function createRealtime(
       await open?.close();
     },
   };
+
+  /** A signal from its NOTIFY payload, or null when it isn't one. */
+  function signalOf(payload: string): Outgoing | null {
+    try {
+      const { topics, type, data } = JSON.parse(payload);
+      if (
+        !Array.isArray(topics) ||
+        !topics.every((topic) => typeof topic === "string") ||
+        !realtimeEventTypes.includes(type)
+      )
+        return null;
+      return { topics, type, data };
+    } catch {
+      return null;
+    }
+  }
 
   /**
    * Events on these topics after `after`, up to `head`, if `after` is

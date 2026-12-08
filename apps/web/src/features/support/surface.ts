@@ -5,15 +5,31 @@
  * editor, a preview, the sign-in and sign-up screens (they aren't site
  * pages or in the app shell), checkout, or inside a frame (Admin → Design's
  * live renders, the demo's editor frames, anyone embedding the site).
+ *
+ * Part B1: Which pages narrows the site bubble to some paths (or all but
+ * some), read from the page's own data so a page without it never loads
+ * the bubble's code. The app bubble follows Chat in the app alone, and the
+ * app's own Support page (`supportPagePath`) has no bubble: it is the chat.
+ * Its route says so (`staticData.supportChat`), and so does any under it.
  */
 import {
   isSitePath,
   overlayPreviewParam,
+  type SupportPages,
+  type SupportPlacement,
   type SupportSurface,
+  supportPathShows,
 } from "@repo/contracts";
 import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 import type { SiteResult } from "../site/queries";
+
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    /** This page is the support chat itself: no bubble on it. */
+    supportChat?: boolean;
+  }
+}
 
 /** The router's id for the app shell's layout (router.tsx, `protected`). */
 export const appShellRouteId = "/protected";
@@ -31,6 +47,7 @@ export function supportSurface({
   pathname,
   search,
   inAppShell,
+  chatPage = false,
   signedIn,
   framed,
 }: {
@@ -38,10 +55,12 @@ export function supportSurface({
   /** The address's query, as in `location.search`. */
   search: string;
   inAppShell: boolean;
+  /** A route that is the chat itself (`staticData.supportChat`). */
+  chatPage?: boolean;
   signedIn: boolean;
   framed: boolean;
 }): SupportSurface | null {
-  if (framed) return null;
+  if (framed || chatPage) return null;
   if (inAppShell) return signedIn ? "app" : null;
   if (!isSitePath(pathname)) return null;
   const params = new URLSearchParams(search);
@@ -54,13 +73,27 @@ export function supportSurface({
   return "site";
 }
 
+type SitePlacement = Pick<SupportPlacement, "siteChat"> & {
+  /** Absent from a server before part B1: every page. */
+  pages?: SupportPages;
+};
+const everywhere: SitePlacement = { siteChat: true };
+
+/** Whether the site bubble shows on this path, by the site's settings. */
+export function siteShows(placement: SitePlacement, pathname: string) {
+  return (
+    placement.siteChat &&
+    (!placement.pages || supportPathShows(placement.pages, pathname))
+  );
+}
+
 /**
- * Chat on the site, from the page's own data (every public page carries
- * the site's switches): true or false, or undefined while the page that
- * would say is still loading. A page that doesn't load the site's data
- * at all counts it as on.
+ * Chat on the site and Which pages, from the page's own data (every public
+ * page carries them), or undefined while the page that would say is still
+ * loading. A page that doesn't load the site's data at all counts as one
+ * with the bubble on every page. The same object while it's unchanged.
  */
-export function useSiteChat(): boolean | undefined {
+export function useSitePlacement(): SitePlacement | undefined {
   const client = useQueryClient();
   const subscribe = useCallback(
     // Deferred, as TanStack's own hooks do: the cache tells its listeners
@@ -72,7 +105,7 @@ export function useSiteChat(): boolean | undefined {
   );
   const read = useCallback(() => {
     let waiting = false;
-    let latest: { at: number; on: boolean } | null = null;
+    let latest: { at: number; placement: SitePlacement } | null = null;
     for (const query of client
       .getQueryCache()
       .findAll({ queryKey: ["site-page"] })) {
@@ -81,12 +114,13 @@ export function useSiteChat(): boolean | undefined {
         if (!latest || query.state.dataUpdatedAt > latest.at)
           latest = {
             at: query.state.dataUpdatedAt,
-            on: data.site.support?.siteChat ?? true,
+            // The cached object itself, so the snapshot stays the same.
+            placement: data.site.support ?? everywhere,
           };
       } else if (query.state.status === "pending") waiting = true;
     }
-    if (latest) return latest.on;
-    return waiting ? undefined : true;
+    if (latest) return latest.placement;
+    return waiting ? undefined : everywhere;
   }, [client]);
   return useSyncExternalStore(subscribe, read, () => undefined);
 }

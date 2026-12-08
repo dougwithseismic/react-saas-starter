@@ -164,7 +164,7 @@ function Card({
             variant="secondary"
             disabled={locked || !trimmed || trimmed === saved.name}
           >
-            Save
+            Save name
           </Button>
         </div>
         <p id={`${id}-name-help`} className="text-[12px] text-muted-foreground">

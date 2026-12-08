@@ -70,10 +70,12 @@ import {
   readConversation,
   refreshSupport,
   sendReply,
+  sendTeamTyping,
   unblockContact,
   updateConversation,
 } from "./queries";
 import type { AdminSupportSearch } from "./search";
+import { useCustomerTyping } from "./typing";
 
 const statusDots: Record<SupportStatus, string> = {
   open: "bg-tint",
@@ -296,11 +298,12 @@ function Loaded({ data }: { data: SupportConversation }) {
   };
 
   const newest = messages.at(-1)?.id;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on a new message
+  const typing = useCustomerTyping(id);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on a new message, or "Typing…"
   useLayoutEffect(() => {
     const element = scroller.current;
     if (element && stick.current) element.scrollTop = element.scrollHeight;
-  }, [newest]);
+  }, [newest, typing]);
 
   const status = conversation.status;
   const assignee = conversation.assignee;
@@ -531,6 +534,7 @@ function Loaded({ data }: { data: SupportConversation }) {
             messages={messages}
             customer={name}
             customerReadAt={data.customerReadAt}
+            typing={typing}
           />
         </section>
         <DraftStrip
@@ -548,6 +552,7 @@ function Loaded({ data }: { data: SupportConversation }) {
           canResolve={status !== "resolved"}
           disabled={readOnly ? readOnlyNote : null}
           onSend={onSend}
+          onTyping={readOnly ? null : () => sendTeamTyping(id)}
         />
       </div>
       <aside

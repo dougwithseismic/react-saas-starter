@@ -131,6 +131,8 @@ const AdminSupportConversation = lazy(
 const AdminSupportSettingsPage = lazy(
   () => import("../features/admin/support/settings"),
 );
+// The app's Support page (PRD 140, part B1): their own conversations.
+const AppSupportPage = lazy(() => import("../features/support/page"));
 const AdminCoursePage = lazy(() => import("../features/courses/admin/course"));
 // Course import (PRD 99, part C2)
 const AdminCourseImportPage = lazy(
@@ -477,6 +479,8 @@ import {
   storeProductsSearch,
 } from "../features/store/search";
 import { SupportLauncher } from "../features/support/host";
+import { appSupportSearch } from "../features/support/search";
+import { drafts as supportDrafts } from "../features/support/state";
 import { presentSearch } from "../features/tools/params";
 import { tools } from "../features/tools/registry";
 import {
@@ -625,7 +629,16 @@ function Root() {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, [theme, framed]);
-  useEffect(() => onRemoteAuthChange(() => void router.invalidate()), []);
+  // Signed out or in elsewhere: nothing of the last person's stays here,
+  // what they were writing to support included.
+  useEffect(
+    () =>
+      onRemoteAuthChange(() => {
+        supportDrafts.clear();
+        void router.invalidate();
+      }),
+    [],
+  );
   // index.html shows a loading bar until the first screen is ready.
   // A server-rendered page is hydrated or replaced by now: show any
   // experiment.
@@ -1214,6 +1227,29 @@ const legacyOrganisation = createRoute({
   getParentRoute: () => root,
   path: "/organisations/$",
   beforeLoad: toOrganisation,
+});
+// The app's Support page (PRD 140, part B1): their conversations with the
+// team, the open one in the path and a new one at /new. Under /account, not
+// /support: a site may well have a page of its own there. It is the chat,
+// so the bubble doesn't show on it (support/surface.ts).
+const appSupport = createRoute({
+  getParentRoute: () => protectedRoute,
+  // Written out (it is `supportPagePath`): the design manifest reads route
+  // paths as written, and docs coverage finds the screen by it.
+  path: "/account/support",
+  component: AppSupportPage,
+  validateSearch: (search) => appSupportSearch.parse(search),
+  staticData: { supportChat: true },
+});
+// The page reads which of these matched (useMatch); they draw nothing of
+// their own.
+const appSupportNew = createRoute({
+  getParentRoute: () => appSupport,
+  path: "new",
+});
+const appSupportConversation = createRoute({
+  getParentRoute: () => appSupport,
+  path: "$conversationId",
 });
 const affiliates = createRoute({
   getParentRoute: () => protectedRoute,
@@ -2183,6 +2219,7 @@ const routeTree = root.addChildren([
   protectedRoute.addChildren([
     dashboard,
     account,
+    appSupport.addChildren([appSupportNew, appSupportConversation]),
     organisation.addChildren([
       organisationGeneral,
       organisationMembers,

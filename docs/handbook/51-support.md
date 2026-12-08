@@ -1,6 +1,6 @@
 ---
 title: Support chat
-summary: A chat bubble on the site's pages and in the app, answered by admins from Admin → Support; visitors are known by a signed cookie and their conversation moves to their account when they sign in; notes stay with the team; replies unread for five minutes are emailed once with a link back; live on the real-time channel.
+summary: A chat bubble on the site's pages and in the app, answered by admins from Admin → Support; visitors are known by a signed cookie and their conversation moves to their account when they sign in; notes stay with the team; replies unread for five minutes are emailed once with a link back; a greeting, office hours, page rules and help suggestions in Settings; typing and Seen; the app's Support page; live on the real-time channel.
 area: Product
 order: 51
 ---
@@ -8,7 +8,7 @@ order: 51
 ## What it does
 
 Anyone on the site or in the app can ask the team a question from the bubble in the corner.
-Admins answer from **Admin → Support**. Part A of PRD 140.
+Admins answer from **Admin → Support**. Parts A and B1 of PRD 140.
 
 - **Who's asking** is a contact: a signed-in person's account, or a visitor known by the signed
   `support_vid` cookie (httpOnly, 180 days). The cookie is set when a visitor sends their first
@@ -16,9 +16,19 @@ Admins answer from **Admin → Support**. Part A of PRD 140.
   asked for. When that visitor signs in on the same browser, `GET /api/support/me` moves their
   conversations to the account's contact and clears the cookie (`claim` in
   `apps/server/src/modules/support/service.ts`).
-- **One conversation at a time.** The bubble shows the contact's latest conversation. A message
-  goes into it. If it was resolved, a message within 24 hours reopens it
+- **One conversation at a time in the bubble.** The bubble shows the contact's latest
+  conversation. A message goes into it. If it was resolved, a message within 24 hours reopens it
   (`supportLimits.reopenHours`), and after that it starts a new one.
+- **The app's Support page** (`/account/support`) lists every conversation of the signed-in person's, newest first
+  (`GET /api/support/conversations`). A reply there names its conversation (`conversationId`),
+  which reopens it however long ago it was resolved; **New conversation** sends `fresh: true`,
+  which spends the same new-conversation budget as the bubble. It searches the help with the
+  site search (`/api/site/search`, docs and answers only; the words ride the address as `?q=`). **Support** is in
+  the app's sidebar and ⌘K only while Chat in the app is on, and the bubble doesn't show on the
+  page itself (`supportSurface`). While Chat in the app is off, the page (reached from a bookmark
+  or an email link) says chat with the team is off, and loads nothing. On a phone the list and a
+  conversation are views one after another (`apps/web/src/features/support/page.tsx`). Unsent
+  support drafts are cleared on sign-out, in this tab or another; signing in keeps a visitor's.
 - **Statuses**: open (the team's turn), waiting (the customer's) and resolved. A customer's
   message makes a conversation open, and a team reply makes it waiting (or resolved, with
   **Send and resolve**). The first reply assigns it to whoever sent it, if nobody had it.
@@ -45,8 +55,38 @@ Admins answer from **Admin → Support**. Part A of PRD 140.
   count. Their messages are still kept, they still see them in the bubble, and nobody on the
   team is told. **Unblock** brings it all back.
 - **Where it shows**: **Chat on the site** and **Chat in the app**, both on by default, in
-  **Admin → Support → Settings** (`support_settings`). Every public page's `site` data carries
-  them (`publicSite().support`), so a page doesn't load the bubble when chat on the site is off.
+  **Admin → Support → Settings** (`support_settings`). **Which pages** narrows the site bubble
+  to some paths, or to all but some (an exact path, or a prefix ending in `*`;
+  `supportPathShows`). Every public page's `site` data carries these three
+  (`publicSite().support`, `SupportPlacement`), so a page without the bubble doesn't load it.
+- **What the bubble says** (Settings, part B1): a greeting (empty is
+  `supportDefaultGreeting`), "Usually replies in …" (`supportReplyTimeLabels`) and, with
+  **Team faces** on, up to three admins' photos or initials and first names, those with a photo
+  first (`supportFacesOf`). `GET /api/support/me` sends them filled in (`SupportWidget`).
+- **Office hours**: one time zone and a window or two per day. Outside them the bubble says the
+  team is away and when it's back, in the visitor's own time, and asks for an email with the
+  first message; messages still arrive as usual (the bubble sends the message, then the email
+  with `PUT /api/support/contact`). No office hours is always open.
+  `supportOpenNow` and `supportNextOpen` (in the contract, so both sides agree) count on the
+  zone's wall clock and correct for a change of the clocks in between.
+- **Help suggestions** (on by default): while a visitor with no conversation types three
+  characters or more, the bubble shows up to three /docs pages and answers from one site search
+  (`/api/site/search`, docs and answers only). No server route of its own.
+- **Typing and Seen.** A teammate typing a reply (never a note) shows "<first name> is
+  typing…" in the customer's panel, and the customer typing shows "Typing…" in the inbox, for
+  six seconds after the last signal (`support.typing`). Each typist signals at most every 2.5
+  seconds: the routes drop the rest before any database work (`budgets.typing`). Typing goes
+  out as a `realtime.signal`, never stored, so a reconnecting stream doesn't hear it late. "Seen" under the customer's latest message is the
+  team's read mark (`teamReadAt`). A message landing clears "is typing…" at once. On the web,
+  `useTypingSignal` (`features/support/typing.ts`) throttles the signals, and the inbox keeps
+  who's typing in `features/admin/support/typing.ts`.
+- **Settings' screen**: the four switches (Chat on the site, Chat in the app, Team faces, Help
+  suggestions) save as they're flipped and put themselves back if a save fails; the greeting,
+  reply time, office hours and Which pages are one form, whose Save sends only what changed.
+  A window that closes before it opens, or a path without its leading `/`, stops the save and
+  says where. Add later hours always adds a window that closes after it opens (by 23:59), and is
+  off when the day's first window closes at 23:59. Admin search finds each card (`support.*` in
+  `apps/web/src/features/admin-search/registry.ts`).
 
 ## Who can do what
 
@@ -59,12 +99,13 @@ Admins answer from **Admin → Support**. Part A of PRD 140.
 
 Admin writes need the passkey step-up and are audited as `support.message_sent` (its kind,
 never its words), `support.conversation_updated`, `support.contact_blocked`,
-`support.contact_unblocked` and `support.settings_updated`. A read mark isn't a change and is
-exempt from both.
+`support.contact_unblocked` and `support.settings_updated`. A read mark or a typing signal
+isn't a change and is exempt from both.
 
 ## How it works
 
-**Tables** (`packages/db/src/schema/support.ts`, migration `0145_support`):
+**Tables** (`packages/db/src/schema/support.ts`, migrations `0145_support` and
+`0146_support-settings`):
 `support_contacts` (an account's or a visitor's; `merged_into_id` once a visitor signs in),
 `support_conversations` (status, assignee, where it started, and each side's last message and
 read), `support_messages`, `support_email_links` (only the token's hash is kept) and
@@ -74,11 +115,14 @@ read), `support_messages`, `support_email_links` (only the token's hash is kept)
 `packages/contracts/src/support.ts`):
 
 - Customer: `GET /api/support/me`, `POST /api/support/messages` (answers `SupportMe`, sets the
-  cookie on a visitor's first message), `POST /api/support/read`, `PUT /api/support/contact`,
-  `GET /api/support/link/:token` (a reply email's link).
+  cookie on a visitor's first message), `POST /api/support/read` (their latest, or the one
+  named), `PUT /api/support/contact`, `GET /api/support/link/:token` (a reply email's link),
+  `GET /api/support/conversations`, `GET /api/support/conversations/:id` and
+  `POST /api/support/typing`.
 - Team: `GET /api/admin/support/conversations`, `GET|PATCH
   /api/admin/support/conversations/:id`, `POST .../:id/messages`, `POST .../:id/read`,
-  `PUT|DELETE /api/admin/support/contacts/:id/block`, `GET|PUT /api/admin/support/settings`.
+  `POST .../:id/typing`, `PUT|DELETE /api/admin/support/contacts/:id/block`,
+  `GET|PUT /api/admin/support/settings` (a save changes only the fields it sends).
 
 All of them answer `Cache-Control: private, no-store`. The read-only guard lets the demo make the
 customer's writes as a signed-out visitor (`visitorWrites` in `middleware/read-only.ts`).
@@ -89,10 +133,19 @@ carrying the conversation's id only. Each listener reads again what it may see:
 - The customer's stream hears `support:<conversationId>`. The topic's authoriser lets in the
   conversation's account, or the visitor whose cookie names its contact. A visitor's stream
   opens with the cookie alone (`supportGuest`, given to `realtimeRoutes`), and each heartbeat
-  checks the cookie's contact still stands, in place of the session.
+  checks the cookie's contact still stands, in place of the session. What goes to an
+  account's conversation also goes to `user:<userId>` (`customerTopics`), which every stream of
+  theirs hears already, so the app's Support page and a signed-in person's bubble follow all
+  their conversations on one topic; a visitor's bubble keeps `support:<conversationId>`.
 - The team's stream hears `staff:support` (admins and the demo).
-- A note, an assignment or a read mark goes only to `staff:support`. A blocked contact's
-  message goes only to their own topic.
+- Both sides refresh through `refreshLive` (`apps/web/src/lib/refresh-live.ts`), so a `ready`
+  during a screen's first fetch starts that fetch again instead of showing an answer from before
+  the stream listened.
+- A note or an assignment goes only to `staff:support`. The team's read mark goes to both, and
+  only when something of the customer's was unread, so a panel that marks read on every update
+  can't set off a loop. A blocked contact's message goes only to their own topic.
+- `support.typing` goes the other way: the team's on the customer's topics with a first name,
+  the customer's on `staff:support` with none. A blocked contact's typing goes nowhere.
 
 Without a stream (it can't open), the bubble asks again every 15 seconds
 (`supportLimits.pollMs`) while the tab is in view, once there's a conversation. The bubble's
@@ -179,8 +232,13 @@ Tables: `support_agent_settings`, `support_drafts`, and `handed_over_at` on
 the honeypot, the inbox and its filters, notes the customer never sees, the reply and its
 assignment, both streams, the reply email and its link, resolve and reopen, the
 demo's masking and its visitor bubble, signing in taking the conversation, blocking, the
-new-conversation limit and the settings. The web side has `apps/web/tests/admin-support.test.tsx`
-and the e2e spec `apps/web/tests/e2e/admin-support.spec.ts`.
+new-conversation limit, the settings (a partial save, faces, bad hours and paths), typing both
+ways, Seen, and the app's Support page (its list, a new conversation, replying into an older
+one, and another customer's refused). The web side has `apps/web/tests/admin-support.test.tsx`
+(the inbox, typing in it), `support-widget.test.tsx` (the bubble: Which pages, the greeting
+and faces, office hours, suggestions, typing and Seen) and `support-settings.test.tsx` (the
+settings screen), with the e2e specs `admin-support.spec.ts`, `support-widget.spec.ts` and
+`support-page.spec.ts` (the app's Support page, on a phone too) in `apps/web/tests/e2e/`.
 
 The agent (PRD 142): `apps/server/tests/integration/support-agent.test.ts` (the modes, the
 draft and its Send, Edit and Discard, the handover in words and by button, conversations the

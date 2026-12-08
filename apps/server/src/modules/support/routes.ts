@@ -13,12 +13,16 @@ import {
   supportInboxSchema,
   supportLimits,
   supportMeSchema,
+  supportMyConversationsSchema,
   supportOpenParam,
   supportOpenValue,
+  supportReadSchema,
   supportReplySchema,
   supportSendSchema,
   supportSettingsInputSchema,
   supportSettingsSchema,
+  supportThreadSchema,
+  supportTypingSchema,
   supportUpdateSchema,
   supportVisitorCookie,
 } from "@repo/contracts";
@@ -125,7 +129,14 @@ export function supportRoutes(
       windowMs: 60 * 60_000,
     }),
     change: fixedWindow({ limit: 60, windowMs: 60_000 }),
+    // One typing signal per typist and conversation every couple of
+    // seconds; the rest are dropped quietly, before any database work.
+    typing: fixedWindow({
+      limit: 1,
+      windowMs: supportLimits.typingEveryMs - 500,
+    }),
   };
+  const typedJustNow = (key: string) => !budgets.typing.take(key).ok;
   function spend(
     c: Context<AppEnv>,
     budget: keyof typeof budgets,
@@ -236,12 +247,79 @@ export function supportRoutes(
           path: "/support/read",
           tags,
           middleware: [emptyBodyAsJson] as const,
-          responses: { 204: { description: "Their latest conversation read" } },
+          request: {
+            body: { required: false, content: json(supportReadSchema) },
+          },
+          responses: {
+            204: { description: "Read: the one named, or their latest" },
+            404: errorResponse("No such conversation"),
+          },
         }),
         async (c) => {
           const who = await whoOf(c, auth, cookies);
           spend(c, "change", keyOf(c, who));
-          await support.read(who);
+          await support.read(who, c.req.valid("json").conversationId);
+          return c.body(null, 204);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/support/conversations",
+          tags,
+          responses: {
+            200: {
+              description:
+                "Their conversations, newest first: the app's Support page.",
+              content: json(supportMyConversationsSchema),
+            },
+          },
+        }),
+        async (c) =>
+          c.json(await support.mine(await whoOf(c, auth, cookies)), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/support/conversations/{conversationId}",
+          tags,
+          request: { params: conversationParams },
+          responses: {
+            200: {
+              description:
+                "One of their conversations, as their panel shows it",
+              content: json(supportThreadSchema),
+            },
+            404: errorResponse("No such conversation"),
+          },
+        }),
+        async (c) =>
+          c.json(
+            await support.one(
+              await whoOf(c, auth, cookies),
+              c.req.valid("param").conversationId,
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/support/typing",
+          tags,
+          request: {
+            body: { required: true, content: json(supportTypingSchema) },
+          },
+          responses: {
+            204: { description: "The team hears they're typing" },
+            404: errorResponse("No such conversation"),
+          },
+        }),
+        async (c) => {
+          const who = await whoOf(c, auth, cookies);
+          const { conversationId } = c.req.valid("json");
+          if (!typedJustNow(`customer:${keyOf(c, who)}:${conversationId}`))
+            await support.customerTyping(who, conversationId);
           return c.body(null, 204);
         },
       )
@@ -423,6 +501,32 @@ export function supportRoutes(
           // A viewer's look leaves no mark.
           if (!privacyOf(c).masks)
             await support.teamRead(c.req.valid("param").conversationId);
+          return c.body(null, 204);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/support/conversations/{conversationId}/typing",
+          tags: adminTags,
+          security: signedIn,
+          middleware: [emptyBodyAsJson] as const,
+          request: { params: conversationParams },
+          responses: {
+            204: { description: "The customer hears a teammate typing" },
+            403: errorResponse("The demo can't type replies"),
+            404: errorResponse("No such conversation"),
+          },
+        }),
+        async (c) => {
+          if (privacyOf(c).masks)
+            throw new HTTPException(403, {
+              message: "The demo can't type replies",
+            });
+          const adminId = adminOf(c);
+          const { conversationId } = c.req.valid("param");
+          if (!typedJustNow(`team:${adminId}:${conversationId}`))
+            await support.teamTyping(adminId, conversationId);
           return c.body(null, 204);
         },
       )

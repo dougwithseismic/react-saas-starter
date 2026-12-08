@@ -302,7 +302,7 @@ test("Support's settings: the agent's mode, its name and the prompt", async ({
   ).toBeVisible();
   const name = page.getByRole("textbox", { name: "Name" });
   await name.fill("Ada, the assistant");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save name", exact: true }).click();
   await expect(
     page.locator("[data-sonner-toast]", {
       hasText: "Customers now see replies from Ada, the assistant",

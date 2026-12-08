@@ -892,7 +892,11 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
         ["email", "name", "merged_into_id", "blocked_by"],
       ],
       [schema.supportEmailLinks, ["token_hash"]],
-      [schema.supportSettings, ["updated_by"]],
+      // The greeting is a short line of plain text; the rest are settings.
+      [
+        schema.supportSettings,
+        ["updated_by", "greeting", "reply_time", "hours", "pages"],
+      ],
       // Your agent answers support (PRD 142): its draft replies and settings.
       [schema.supportDrafts, ["body"]],
       [schema.supportAgentSettings, ["mode", "name", "updated_by"]],

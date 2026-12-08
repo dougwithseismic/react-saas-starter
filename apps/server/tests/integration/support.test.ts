@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { supportHiddenText, supportLimits } from "@repo/contracts";
+import {
+  supportDefaultGreeting,
+  supportHiddenText,
+  supportLimits,
+} from "@repo/contracts";
 import { createDatabase, eq, inArray, or, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -24,7 +28,7 @@ import { testIp } from "./client-ip.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's loose read of JSON
 type Json = Record<string, any>;
-type Heard = { event: string; data: Json };
+type Heard = { event: string; data: Json; id?: string };
 
 test("support chat: the bubble, the inbox, the stream and reply emails", {
   skip: !process.env.TEST_DATABASE_URL,
@@ -152,10 +156,20 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
   }
 
   /** A stream: what it has heard so far, and a wait for more. */
-  async function listen(cookie: string, topics: string[]) {
+  async function listen(
+    cookie: string,
+    topics: string[],
+    lastEventId?: string,
+  ) {
     const response = await app.request(
       `/api/realtime?topics=${encodeURIComponent(topics.join(","))}`,
-      { headers: { cookie, [CLIENT_IP_HEADER]: testIp() } },
+      {
+        headers: {
+          cookie,
+          [CLIENT_IP_HEADER]: testIp(),
+          ...(lastEventId ? { "last-event-id": lastEventId } : {}),
+        },
+      },
     );
     if (response.status !== 200)
       assert.fail(`${response.status}: ${await response.text()}`);
@@ -181,6 +195,7 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
               const text = line.slice(at + 1).replace(/^ /, "");
               if (field === "data") event.data = JSON.parse(text);
               else if (field === "event") event.event = text;
+              else if (field === "id") event.id = text;
             }
             if (event.data) heard.push(event as Heard);
             cut = buffer.indexOf("\n\n");
@@ -236,7 +251,19 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
       .update(schema.session)
       .set({ passkeyVerifiedAt: new Date() })
       .where(inArray(schema.session.userId, [admin.id, second.id]));
-    await support.saveSettings({ siteChat: true, appChat: true }, admin.id);
+    await support.saveSettings(
+      {
+        siteChat: true,
+        appChat: true,
+        greeting: "",
+        replyTime: "hours",
+        hours: null,
+        pages: { mode: "all", paths: [] },
+        teamFaces: true,
+        suggestions: true,
+      },
+      admin.id,
+    );
 
     /* Who's in ------------------------------------------------------------ */
 
@@ -260,11 +287,10 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
     /* A visitor writes ---------------------------------------------------- */
 
     const empty = await ok(await call("GET", "/api/support/me"));
-    assert.deepEqual(empty, {
-      widget: { siteChat: true, appChat: true },
-      contact: null,
-      thread: null,
-    });
+    assert.equal(empty.widget.siteChat, true);
+    assert.equal(empty.widget.appChat, true);
+    assert.equal(empty.contact, null);
+    assert.equal(empty.thread, null);
     // A bot fills the field nobody sees: it looks sent, and isn't.
     const bot = await call("POST", "/api/support/messages", undefined, {
       body: "Buy cheap links",
@@ -675,7 +701,8 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
         appChat: true,
       }),
     );
-    assert.deepEqual(off, { siteChat: false, appChat: true });
+    assert.equal(off.siteChat, false);
+    assert.equal(off.appChat, true);
     const meOff = await ok(await call("GET", "/api/support/me"));
     assert.equal(meOff.widget.siteChat, false);
     assert.equal(
@@ -686,6 +713,266 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
         })
       ).status,
       403,
+    );
+
+    /* Part B1: what the bubble says, office hours and faces --------------- */
+
+    const saved = await ok(
+      await call("PUT", "/api/admin/support/settings", admin.cookie, {
+        siteChat: true,
+        replyTime: "minutes",
+        hours: {
+          timezone: "Europe/London",
+          days: [{ day: "mon", open: "09:00", close: "17:00" }],
+        },
+        pages: { mode: "except", paths: ["/checkout*"] },
+      }),
+    );
+    // A save changes only what it sends.
+    assert.equal(saved.appChat, true);
+    assert.equal(saved.replyTime, "minutes");
+    assert.equal(saved.greeting, "");
+    const shown = (await ok(await call("GET", "/api/support/me"))).widget;
+    assert.equal(shown.greeting, supportDefaultGreeting);
+    assert.equal(shown.hours.timezone, "Europe/London");
+    assert.deepEqual(shown.pages, { mode: "except", paths: ["/checkout*"] });
+    assert.ok(shown.team.length >= 1 && shown.team.length <= 3);
+    for (const face of shown.team) assert.ok(!face.name.includes(" "));
+    for (const wrong of [
+      { hours: { timezone: "Mars/Olympus", days: [] } },
+      {
+        hours: {
+          timezone: "UTC",
+          days: [{ day: "tue", open: "17:00", close: "09:00" }],
+        },
+      },
+      { pages: { mode: "only", paths: ["pricing"] } },
+      { surprise: true },
+    ])
+      assert.equal(
+        (await call("PUT", "/api/admin/support/settings", admin.cookie, wrong))
+          .status,
+        400,
+        JSON.stringify(wrong),
+      );
+    await ok(
+      await call("PUT", "/api/admin/support/settings", admin.cookie, {
+        greeting: "Hello from the team",
+        teamFaces: false,
+      }),
+    );
+    const plain = (await ok(await call("GET", "/api/support/me"))).widget;
+    assert.equal(plain.greeting, "Hello from the team");
+    assert.deepEqual(plain.team, []);
+
+    /* Part B1: typing and seen -------------------------------------------- */
+
+    const typingFrom = (who: string) => (event: Heard) =>
+      event.event === "support.typing" &&
+      event.data.data?.conversationId === conversationId &&
+      event.data.data?.who === who;
+    await ok(
+      await call("POST", "/api/support/typing", vic.cookie, { conversationId }),
+      204,
+    );
+    const customerTyping = await teamStream.until(
+      typingFrom("customer"),
+      "the customer typing",
+    );
+    assert.equal(customerTyping.data.data.name, null);
+    const beforeTeamTyping = [...visitorStream.heard]
+      .reverse()
+      .find((event) => event.id)?.id;
+    assert.ok(beforeTeamTyping);
+    const demoStream = await listen(viewer.cookie, [
+      `support:${conversationId}`,
+    ]);
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/support/conversations/${conversationId}/typing`,
+        admin.cookie,
+      ),
+      204,
+    );
+    const teamTyping = await visitorStream.until(
+      typingFrom("team"),
+      "the team typing",
+    );
+    assert.equal(teamTyping.data.data.name, "Admin");
+    // The demo hears that someone is typing, never who.
+    const demoTyping = await demoStream.until(
+      typingFrom("team"),
+      "the team typing, for the demo",
+    );
+    assert.equal(demoTyping.data.data.name, null);
+    await demoStream.close();
+    // Someone else's conversation, or the demo.
+    assert.equal(
+      (
+        await call("POST", "/api/support/typing", ana.cookie, {
+          conversationId,
+        })
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await call(
+          "POST",
+          `/api/admin/support/conversations/${conversationId}/typing`,
+          viewer.cookie,
+        )
+      ).status,
+      403,
+    );
+
+    // The team reading a new message is "Seen" on the customer's side.
+    await ok(
+      await call("POST", "/api/support/messages", vic.cookie, {
+        body: "Are you there?",
+        surface: "site",
+        conversationId,
+      }),
+    );
+    // A stream that reconnects catches up on the message, never on typing.
+    const caughtUp = await listen(
+      vic.cookie,
+      [`support:${conversationId}`],
+      beforeTeamTyping,
+    );
+    await caughtUp.until((event) => event.event === "ready", "ready");
+    assert.ok(
+      caughtUp.heard.some((event) => event.event === "support.changed"),
+    );
+    assert.ok(
+      !caughtUp.heard.some((event) => event.event === "support.typing"),
+    );
+    await caughtUp.close();
+    const heardBeforeRead = visitorStream.heard.length;
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/support/conversations/${conversationId}/read`,
+        admin.cookie,
+      ),
+      204,
+    );
+    await visitorStream.until(
+      (event) =>
+        visitorStream.heard.indexOf(event) >= heardBeforeRead &&
+        event.event === "support.changed",
+      "seen",
+    );
+    const seen = (await ok(await call("GET", "/api/support/me", vic.cookie)))
+      .thread;
+    const lastMine = seen.messages.findLast(
+      (message: Json) => message.kind === "customer",
+    );
+    assert.equal(seen.id, conversationId);
+    assert.ok(seen.teamReadAt >= lastMine.createdAt);
+
+    /* Part B1: the app's Support page ------------------------------------- */
+
+    const before = await ok(
+      await call("GET", "/api/support/conversations", ana.cookie),
+    );
+    assert.ok(before.conversations.length >= 1);
+    const older = before.conversations[0];
+    assert.ok(older.preview);
+    await ok(
+      await call("POST", "/api/support/messages", ana.cookie, {
+        body: `A new question ${suffix}`,
+        surface: "app",
+        fresh: true,
+      }),
+    );
+    const after = await ok(
+      await call("GET", "/api/support/conversations", ana.cookie),
+    );
+    assert.equal(after.conversations.length, before.conversations.length + 1);
+    assert.equal(after.conversations[0].subject, `A new question ${suffix}`);
+    // Into the older one by name: it comes back to the top.
+    await ok(
+      await call("POST", "/api/support/messages", ana.cookie, {
+        body: "Back to this one",
+        surface: "app",
+        conversationId: older.id,
+      }),
+    );
+    // An account hears all of its conversations on its own topic: a
+    // teammate typing, and the reply.
+    const anaOwn = await listen(ana.cookie, []);
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/support/conversations/${older.id}/typing`,
+        admin.cookie,
+      ),
+      204,
+    );
+    await anaOwn.until(
+      (event) =>
+        event.event === "support.typing" &&
+        event.data.topic === `user:${ana.id}` &&
+        event.data.data.conversationId === older.id,
+      "a teammate typing, on her own topic",
+    );
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/support/conversations/${older.id}/messages`,
+        admin.cookie,
+        { body: "On it.", kind: "team" },
+      ),
+    );
+    await anaOwn.until(
+      changed(older.id, `user:${ana.id}`),
+      "the reply, on her own topic",
+    );
+    await anaOwn.close();
+    const reordered = await ok(
+      await call("GET", "/api/support/conversations", ana.cookie),
+    );
+    assert.equal(reordered.conversations[0].id, older.id);
+    assert.equal(reordered.conversations[0].status, "waiting");
+    assert.equal(reordered.conversations[0].preview, "On it.");
+    const thread = await ok(
+      await call("GET", `/api/support/conversations/${older.id}`, ana.cookie),
+    );
+    assert.equal(thread.messages.at(-2).body, "Back to this one");
+    await ok(
+      await call("POST", "/api/support/read", ana.cookie, {
+        conversationId: older.id,
+      }),
+      204,
+    );
+    // Not theirs, or both at once.
+    assert.equal(
+      (await call("GET", `/api/support/conversations/${older.id}`, vic.cookie))
+        .status,
+      404,
+    );
+    assert.equal(
+      (
+        await call("POST", "/api/support/messages", vic.cookie, {
+          body: "Sneaky",
+          surface: "site",
+          conversationId: older.id,
+        })
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await call("POST", "/api/support/messages", ana.cookie, {
+          body: "Both",
+          surface: "app",
+          fresh: true,
+          conversationId: older.id,
+        })
+      ).status,
+      400,
     );
   } finally {
     await support

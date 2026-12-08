@@ -20,7 +20,7 @@ import { timeZoneSchema } from "./overlay-rules.js";
 import { livePlanProps } from "./plan-facts.js";
 import { homeSlug, notFoundSlug, pagePath } from "./site.js";
 import { siteStylesSchema } from "./site-styles.js";
-import { supportWidgetSchema } from "./support.js";
+import { supportPlacementSchema } from "./support.js";
 
 /** A head entry in TanStack Router's `head` format. */
 export type HeadMeta =
@@ -195,7 +195,7 @@ export const publicSiteSchema = z.object({
   styles: siteStylesSchema.optional(),
   // Where the support bubble shows (PRD 140), so a public page loads the
   // bubble only when chat on the site is on.
-  support: supportWidgetSchema.optional(),
+  support: supportPlacementSchema.optional(),
 });
 export type PublicSite = z.infer<typeof publicSiteSchema>;
 

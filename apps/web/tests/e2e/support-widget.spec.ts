@@ -2,18 +2,24 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   type SupportMe,
   type SupportMessage,
+  type SupportPages,
   starterPageContent,
 } from "@repo/contracts";
 
 // The support bubble on a site page (PRD 140, part A): a visitor opens it,
 // writes, leaves an email, and sees the team's reply arrive, with the
-// cookie card still asking at the foot of the window. The API is stubbed;
-// the server's side is apps/server/tests/integration/support.test.ts.
+// cookie card still asking at the foot of the window. Part B1: a page
+// Which pages leaves out never loads the bubble's code. The API is
+// stubbed; the server's side is
+// apps/server/tests/integration/support.test.ts.
 const now = "2026-12-08T10:00:00.000Z";
 
 type Sent = { method: string; path: string; body: unknown };
 
-async function site(page: Page, { siteChat = true } = {}) {
+async function site(
+  page: Page,
+  { siteChat = true, pages = { mode: "all", paths: [] } as SupportPages } = {},
+) {
   const consent = {
     mode: "opt-in" as const,
     regional: false,
@@ -21,11 +27,22 @@ async function site(page: Page, { siteChat = true } = {}) {
     policyUrl: "/privacy",
   };
   let me: SupportMe = {
-    widget: { siteChat, appChat: true },
+    widget: {
+      siteChat,
+      appChat: true,
+      greeting: "Hi there. What can we help you with?",
+      replyTime: "hours",
+      hours: null,
+      pages,
+      teamFaces: false,
+      suggestions: false,
+      team: [],
+    },
     contact: null,
     thread: null,
   };
   const sent: Sent[] = [];
+  const typed: string[] = [];
   const meAsked: number[] = [];
 
   // The server writes the consent mode into every page; the dev server
@@ -76,7 +93,7 @@ async function site(page: Page, { siteChat = true } = {}) {
             shareImage: "",
             googleVerification: "",
             consent,
-            support: { siteChat, appChat: true },
+            support: { siteChat, appChat: true, pages },
           },
         },
       }),
@@ -94,6 +111,10 @@ async function site(page: Page, { siteChat = true } = {}) {
         return route.fulfill({ json: me });
       }
       const body = request.postDataJSON() as Record<string, string> | null;
+      if (path === "/api/support/typing") {
+        typed.push(body?.conversationId ?? "");
+        return route.fulfill({ status: 204 });
+      }
       sent.push({ method, path, body });
       if (path === "/api/support/messages") {
         const message: SupportMessage = {
@@ -111,6 +132,7 @@ async function site(page: Page, { siteChat = true } = {}) {
             id: "conv_1",
             status: "open",
             unread: 0,
+            teamReadAt: null,
             createdAt: now,
             messages: [...(me.thread?.messages ?? []), message],
           },
@@ -196,7 +218,7 @@ async function site(page: Page, { siteChat = true } = {}) {
     };
     changed = true;
   };
-  return { sent, meAsked, reply };
+  return { sent, typed, meAsked, reply };
 }
 
 /** The round button (while the panel's open, its own close button shares
@@ -222,7 +244,7 @@ test("a visitor writes, leaves an email, and sees the team's reply", async ({
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const { sent, meAsked, reply } = await site(page);
+  const { sent, typed, meAsked, reply } = await site(page);
   await page.goto("/pricing");
   await expect(
     page.getByRole("heading", { level: 1, name: "Pricing" }),
@@ -301,6 +323,12 @@ test("a visitor writes, leaves an email, and sees the team's reply", async ({
   await expect
     .poll(() => sent.filter((call) => call.path === "/api/support/read").length)
     .toBe(2);
+
+  // Writing again tells the team they're typing, once for a burst; the
+  // first message, before there was a conversation, didn't.
+  expect(typed).toEqual([]);
+  await box.pressSequentially("Thanks!");
+  await expect.poll(() => typed).toEqual(["conv_1"]);
   expect(errors).toEqual([]);
 });
 
@@ -340,6 +368,27 @@ test("stays off the page when chat on the site is off", async ({ page }) => {
   ).toBeVisible();
   await page.waitForTimeout(500);
   await expect(launcher(page)).toHaveCount(0);
+});
+
+test("a page Which pages leaves out never loads the bubble's code", async ({
+  page,
+}) => {
+  const loaded: string[] = [];
+  page.on("request", (request) => {
+    if (/\/features\/support\/(launcher|panel)\b/.test(request.url()))
+      loaded.push(request.url());
+  });
+  const { meAsked } = await site(page, {
+    pages: { mode: "except", paths: ["/pricing", "/docs/*"] },
+  });
+  await page.goto("/pricing");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Pricing" }),
+  ).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(launcher(page)).toHaveCount(0);
+  expect(loaded).toEqual([]);
+  expect(meAsked).toEqual([]);
 });
 
 test.describe("on a phone", () => {

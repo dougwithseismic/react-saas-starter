@@ -9,7 +9,7 @@ import {
   type SupportInbox,
   type SupportInboxQuery,
   type SupportReply,
-  type SupportSettings,
+  type SupportSettingsInput,
   type SupportUpdate,
   supportConversationSchema,
   supportInboxSchema,
@@ -24,6 +24,7 @@ import {
 import { z } from "zod";
 import { api, post, remove } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
+import { refreshLive } from "../../../lib/refresh-live";
 import { adminKey } from "../queries";
 
 const base = "/api/admin/support";
@@ -78,13 +79,14 @@ export const conversationOptions = (id: string) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
 
-/** Where the bubble shows: on the site, in the app. */
+/** Where the bubble shows, and what it says (Admin → Support → Settings). */
 export const supportSettingsOptions = queryOptions({
   queryKey: settingsKey,
   queryFn: ({ signal }) =>
     api(`${base}/settings`, supportSettingsSchema, signal),
 });
-export const saveSupportSettings = (input: SupportSettings) =>
+/** A save changes only what it sends. */
+export const saveSupportSettings = (input: SupportSettingsInput) =>
   post(`${base}/settings`, supportSettingsSchema, input, "PUT");
 
 export const sendReply = (id: string, input: SupportReply) =>
@@ -92,6 +94,13 @@ export const sendReply = (id: string, input: SupportReply) =>
 export const updateConversation = (id: string, input: SupportUpdate) =>
   post(one(id), any, input, "PATCH");
 export const readConversation = (id: string) => post(`${one(id)}/read`, any);
+/**
+ * A teammate is typing a reply (never a note): the customer hears it.
+ * Nothing waits on it and a failure says nothing; no passkey prompt or
+ * audit entry for it on the server.
+ */
+export const sendTeamTyping = (id: string) =>
+  void post(`${one(id)}/typing`, z.null()).catch(() => {});
 export const blockContact = (contactId: string) =>
   post(
     `${base}/contacts/${encodeURIComponent(contactId)}/block`,
@@ -108,11 +117,9 @@ export const unblockContact = (contactId: string) =>
  */
 export function refreshSupport(client: QueryClient, conversationId?: string) {
   if (conversationId)
-    void client.invalidateQueries({
-      queryKey: conversationKey(conversationId),
-    });
-  void client.invalidateQueries({ queryKey: inboxKey });
-  void client.invalidateQueries({ queryKey: [...adminKey, "overview"] });
+    void refreshLive(client, { queryKey: conversationKey(conversationId) });
+  void refreshLive(client, { queryKey: inboxKey });
+  void refreshLive(client, { queryKey: [...adminKey, "overview"] });
 }
 
 /** Changes one conversation's row in every inbox already loaded. */

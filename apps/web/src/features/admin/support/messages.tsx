@@ -4,7 +4,8 @@
  * the team's on the right with who wrote them, notes in yellow (the team's
  * alone), and events (assigned, resolved, reopened) as small centred
  * lines. "Seen" sits under the team's last message once the customer has
- * read it. Text is plain; links are made clickable, nothing else is read.
+ * read it, and "Typing…" after the last while the customer types (part
+ * B1). Text is plain; links are made clickable, nothing else is read.
  */
 import {
   linkParts,
@@ -15,6 +16,7 @@ import { Avatar, cn } from "@repo/ui";
 import { Bot, Lock } from "lucide-react";
 import { Fragment } from "react";
 import { clock, dayLabel, fullTime, sameDay } from "../../support/format";
+import { EventLine, TypingBubble } from "../../support/thread";
 
 /** Messages this close together from the same person share one byline. */
 const groupMs = 5 * 60_000;
@@ -81,18 +83,7 @@ function MessageItem({
     </time>
   );
   if (message.kind === "event")
-    return (
-      <li
-        data-kind="event"
-        className="flex items-center gap-2 py-1.5 text-[11px] text-muted-foreground"
-      >
-        <span aria-hidden className="h-px flex-1 bg-border" />
-        <span className="min-w-0 text-center">
-          {message.body} · {time}
-        </span>
-        <span aria-hidden className="h-px flex-1 bg-border" />
-      </li>
-    );
+    return <EventLine message={message} className="py-1.5" />;
   const mine = message.kind !== "customer";
   const note = message.kind === "note";
   const author = mine ? (message.author?.name ?? "The team") : customer;
@@ -182,10 +173,13 @@ export function MessageList({
   messages,
   customer,
   customerReadAt,
+  typing = false,
 }: {
   messages: readonly SupportMessage[];
   customer: string;
   customerReadAt: string | null;
+  /** The customer is typing now. */
+  typing?: boolean;
 }) {
   const seen = seenMessageId(messages, customerReadAt);
   return (
@@ -214,6 +208,16 @@ export function MessageList({
           </Fragment>
         );
       })}
+      {/* Where their next message will land. */}
+      {typing && (
+        <TypingBubble
+          who={{ name: customer, image: null }}
+          label="Typing…"
+          spoken={`${customer} is typing…`}
+          className="pr-8 pb-2.5"
+          faceClassName="size-6"
+        />
+      )}
     </ol>
   );
 }

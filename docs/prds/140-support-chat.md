@@ -100,7 +100,35 @@ Part A (the inbox and a working bubble, end to end):
 - WHEN an IP starts a sixth conversation in an hour THEN the server SHALL answer 429.
 - WHEN **Chat on the site** is off THEN no public page SHALL load the widget's code.
 
-Part B (settings and the support section): see Tasks.
+Part B1 (settings, office hours and the app's Support page):
+
+- WHEN an admin saves a greeting, a reply time ("Usually replies in a few minutes", "under an
+  hour", "in a few hours", "within a day") and Team faces in Admin → Support → Settings THEN the
+  panel SHALL show the greeting and the reply time before the first message, with up to three
+  admins' faces (photo or initial, first name) when Team faces is on.
+- WHEN office hours are set and a visitor opens the panel outside them THEN it SHALL say the team
+  is away and when it's back, in the visitor's own time ("Back Monday at 09:00"), ask for an email
+  with the first message, and still take the message; the inbox SHALL get it as usual. No office
+  hours means always open.
+- WHEN Which pages is "Only these" or "All but these" THEN the site bubble SHALL show or hide on
+  the matching paths (an exact path, or a prefix ending in `*`), and a page without the bubble
+  SHALL not load the widget's code. The app bubble follows Chat in the app alone.
+- WHEN Help suggestions is on and a visitor has typed at least 3 characters of a message with no
+  conversation yet THEN the panel SHALL show up to three matching /docs pages and published
+  answers, each a link to the page.
+- WHEN an admin types a reply (never a note) THEN the customer's open panel SHALL show
+  "<first name> is typing…" within 2 seconds, gone 6 seconds after the last keystroke or when the
+  reply lands; WHEN the customer types THEN the open conversation in the inbox SHALL show
+  "Typing…" the same way.
+- WHEN the team has read the customer's latest message THEN the panel SHALL show "Seen" under it.
+- WHEN a signed-in person opens Support in the app THEN they SHALL see their conversations,
+  newest first with their status, open one to read and reply (a reply reopens a resolved one),
+  search the help, and start a new conversation.
+- WHEN the read-only demo saves settings or sends typing THEN the server SHALL answer 403.
+
+Part B2 (after B1): attachments both ways (images and PDFs up to 10 MB, private, through media
+storage), push and a sound for signed-in customers on a team reply, the sample conversation
+through the site patch labelled as a sample, `/features/support` with its clip.
 
 ## Tasks
 
@@ -124,7 +152,7 @@ Part A, in order (the contract first, then three chunks in parallel):
    email ask, unread dot, live updates with the polling fallback, placement rules above,
    lazy-loaded so pages pay nothing until it's opened (only the launcher button renders first).
 
-Part B (after A): Admin → Support → Settings (greeting, office hours and "usually replies in",
+Part B (after A, shipped as B1 then B2): Admin → Support → Settings (greeting, office hours and "usually replies in",
 which pages show the bubble, team faces), offline mode outside office hours, help suggestions
 from /docs and /answers as the visitor types, the app's **Support** page (your conversations,
 search the help, start a new one), push and a sound for signed-in customers, a sample

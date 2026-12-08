@@ -91,8 +91,9 @@ const visitorWrites = [
   /^\/api\/affiliates\/visits$/,
   /^\/api\/vitals$/,
   // The support chat (PRD 140): someone in the demo writes as a visitor,
-  // and can ask for a person instead of the agent (PRD 142).
-  /^\/api\/support\/(messages|read|contact|person)$/,
+  // says they're typing, and can ask for a person instead of the agent
+  // (PRD 142).
+  /^\/api\/support\/(messages|read|contact|typing|person)$/,
   // An unlisted tab saying it's open (PRD 141): counted, nothing stored.
   /^\/api\/presence$/,
   // A video's view (PRD 132), kept by the visitor cookie alone.

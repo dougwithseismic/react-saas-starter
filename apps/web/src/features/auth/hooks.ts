@@ -6,18 +6,21 @@ import { publishAuthChange } from "../../lib/auth-events";
 import { noteSignedIn } from "../../lib/signed-in-hint";
 import { forgetThisDevice } from "../install/device";
 import { tabOf } from "../organisations/tabs";
+import { drafts as supportDrafts } from "../support/state";
 
 /**
  * Forget everything cached for the previous user and tell other tabs. What
  * this browser kept for them as an app goes too: their last lesson and the
  * pages it kept, and push to it unless they're the one signed in now (PRD
- * 102, part D).
+ * 102, part D). On signing out, what they were writing to support in this
+ * tab goes as well; signing in keeps a visitor's, there once they're in.
  */
-export function useResetAuthState() {
+export function useResetAuthState({ signedOut = false } = {}) {
   const client = useQueryClient();
   return async () => {
     await client.cancelQueries();
     client.clear();
+    if (signedOut) supportDrafts.clear();
     publishAuthChange();
     void forgetThisDevice(async (owner) => {
       const now = unwrap(await authClient.getSession());
@@ -28,7 +31,7 @@ export function useResetAuthState() {
 
 export function useSignOut() {
   const navigate = useNavigate();
-  const reset = useResetAuthState();
+  const reset = useResetAuthState({ signedOut: true });
   return useMutation({
     mutationFn: async () => unwrap(await authClient.signOut()),
     onSuccess: async () => {
