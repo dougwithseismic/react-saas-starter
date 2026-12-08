@@ -9,6 +9,12 @@ import { stubShell } from "./shell";
 const now = new Date();
 const ago = (seconds: number) =>
   new Date(now.getTime() - seconds * 1000).toISOString();
+const midnight = Date.UTC(
+  now.getUTCFullYear(),
+  now.getUTCMonth(),
+  now.getUTCDate(),
+);
+const hoursToday = now.getUTCHours() + 1;
 const errorsOf = new WeakMap<BrowserPage, string[]>();
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
@@ -60,6 +66,17 @@ async function signedIn(page: BrowserPage) {
   );
 }
 
+/** The page itself doesn't scroll sideways. */
+async function expectNoSideways(page: BrowserPage) {
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth + 1,
+    ),
+  ).toBe(true);
+}
+
 const live: AdminLive = {
   at: now.toISOString(),
   visitors: 5,
@@ -100,6 +117,26 @@ const live: AdminLive = {
     signUps: 4,
     orders: 2,
     revenue: [{ currency: "usd", amount: 9000 }],
+  },
+  yesterday: {
+    signUps: 2,
+    orders: 3,
+    revenue: [{ currency: "usd", amount: 12000 }],
+  },
+  trend: {
+    // A busy half hour that ends on the counts above.
+    minutes: Array.from({ length: 30 }, (_, index) => ({
+      at: ago((29 - index) * 60),
+      listed: index === 29 ? 2 : 1 + (index % 4),
+      unlisted: index === 29 ? 3 : index % 3,
+    })),
+    hours: Array.from({ length: hoursToday }, (_, hour) => ({
+      at: new Date(midnight + hour * 3_600_000).toISOString(),
+      signUps: hour === hoursToday - 1 ? 4 : 0,
+      orders: hour === hoursToday - 1 ? 2 : 0,
+      revenue:
+        hour === hoursToday - 1 ? [{ currency: "usd", amount: 9000 }] : [],
+    })),
   },
   event: {
     id: "event_1",
@@ -142,16 +179,19 @@ test("Overview says what's happening right now, and Live lists who's on the site
 
   const strip = page.getByRole("link", { name: /^On the site/ });
   await expect(strip).toContainText("5");
-  await expect(strip).toContainText("3 not listed (no yes to cookies)");
+  await expect(strip).toContainText("3 counted only");
   await expect(
-    page.getByRole("link", { name: /^Signed up today\s*4/ }),
-  ).toHaveAttribute("href", "/admin/analytics");
-  await expect(
-    page.getByRole("link", { name: /^Orders today\s*2/ }),
-  ).toHaveAttribute("href", "/admin/analytics?view=store");
-  await expect(page.getByRole("link", { name: /Orders today/ })).toContainText(
-    "$90.00",
-  );
+    strip.getByRole("img", { name: /On the site each minute/ }),
+  ).toBeVisible();
+  const signUps = page.getByRole("link", { name: /^Sign-ups today\s*4/ });
+  await expect(signUps).toHaveAttribute("href", "/admin/analytics");
+  await expect(signUps).toContainText("Up 2 on yesterday");
+  const orders = page.getByRole("link", { name: /^Orders today\s*2/ });
+  await expect(orders).toHaveAttribute("href", "/admin/analytics?view=store");
+  await expect(orders).toContainText("Down 1 on yesterday");
+  const takings = page.getByRole("link", { name: /^Takings today/ });
+  await expect(takings).toContainText("$90.00");
+  await expect(takings).toContainText("Down $30.00 on yesterday");
   await expect(
     page.getByRole("link", { name: /^On now\s*Office hours/ }),
   ).toHaveAttribute("href", "/admin/community");
@@ -160,11 +200,29 @@ test("Overview says what's happening right now, and Live lists who's on the site
   ).toHaveAttribute("href", "/admin/status");
   // Open chats join the strip with support (PRD 141, part B).
   await expect(page.getByText("Open chats")).toHaveCount(0);
+  await expectNoSideways(page);
 
   await strip.click();
   await expect(page).toHaveURL(/\/admin\/live$/);
   const table = page.getByRole("table", { name: "On the site now" });
   await expect(table).toBeVisible();
+  // Everyone now, the half hour a minute at a time, and where they are.
+  const hero = page.getByRole("region", { name: "On the site now" });
+  await expect(hero.locator("[data-now]")).toHaveText("5");
+  await expect(hero).toContainText("2 listed · 3 counted only");
+  await expect(hero).toContainText("Phone 50%");
+  await expect(hero).toContainText("Desktop 50%");
+  await hero.locator("[data-minute='29']").hover();
+  await expect(hero).toContainText("2 listed · 3 counted only");
+  await expect(page.getByRole("region", { name: "Pages" })).toContainText(
+    "/pricing",
+  );
+  await expect(page.getByRole("region", { name: "Came from" })).toContainText(
+    "newsletter · spring",
+  );
+  await expect(page.getByRole("region", { name: "Countries" })).toContainText(
+    "Germany",
+  );
   await expect(
     page.getByText(
       "5 visitors with a page open in the last 5 minutes. 3 of them haven't said yes to cookies, so they're counted, not listed.",
@@ -180,6 +238,7 @@ test("Overview says what's happening right now, and Live lists who's on the site
   await expect(ada).toContainText("Pro");
   await expect(rows.nth(2)).toContainText("google.com");
   await expect(rows.nth(2)).toContainText("Visitor");
+  await expectNoSideways(page);
 
   // Nothing runs off the side, phones included: a long address is cut.
   expect(

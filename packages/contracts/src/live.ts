@@ -27,6 +27,8 @@ export const liveLimits = {
   stripRefreshMs: 30_000,
   /** Unlisted tabs the server keeps count of at most. */
   tabs: 10_000,
+  /** Minutes the on-the-site chart looks back over. */
+  trendMinutes: 30,
 } as const;
 
 /**
@@ -78,6 +80,30 @@ const amounts = z.array(
   z.object({ currency: z.string(), amount: z.number().int() }),
 );
 
+const tally = z.object({
+  /** `account.created` events, as Analytics' events table counts them. */
+  signUps: z.number().int(),
+  /** Store orders paid and their takings less refunds, as Analytics → Store. */
+  orders: z.number().int(),
+  revenue: amounts,
+});
+
+/**
+ * On the site at `at`, the end of one minute of the clock: visitors with an
+ * event in the 5 minutes before, as now is counted. The last is now, so it
+ * matches `listed` and `unlisted`.
+ */
+export const liveMinuteSchema = z.object({
+  at,
+  listed: z.number().int(),
+  unlisted: z.number().int(),
+});
+export type LiveMinute = z.infer<typeof liveMinuteSchema>;
+
+/** What one hour of today brought in, from the hour starting `at`. */
+export const liveHourSchema = tally.extend({ at });
+export type LiveHour = z.infer<typeof liveHourSchema>;
+
 export const adminLiveSchema = z.object({
   at,
   /** Everyone on the site now: listed and unlisted. */
@@ -88,12 +114,14 @@ export const adminLiveSchema = z.object({
   unlisted: z.number().int(),
   rows: z.array(liveVisitorSchema),
   /** Today, the UTC day, counted as Admin → Analytics counts it. */
-  today: z.object({
-    /** `account.created` events, as Analytics' events table counts them. */
-    signUps: z.number().int(),
-    /** Store orders paid and their takings less refunds, as Analytics → Store. */
-    orders: z.number().int(),
-    revenue: amounts,
+  today: tally,
+  /** Yesterday up to this time of day, to set today beside. */
+  yesterday: tally,
+  trend: z.object({
+    /** The last `liveLimits.trendMinutes` minutes, oldest first. */
+    minutes: z.array(liveMinuteSchema),
+    /** Today's hours so far, oldest first; the last is still under way. */
+    hours: z.array(liveHourSchema),
   }),
   /** A community event on now, the one that started first. */
   event: z.object({ id: z.string(), title: z.string(), endsAt: at }).nullable(),

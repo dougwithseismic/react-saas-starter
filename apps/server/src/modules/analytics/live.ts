@@ -36,26 +36,34 @@ import {
   sql,
 } from "@repo/db";
 import { fullView, type Privacy } from "../../lib/demo-privacy.js";
-import { eventCounts, windowDays } from "./metrics.js";
-import { paidOrders } from "./store-funnel.js";
+import { eventCounts, eventCountsByHour, windowDays } from "./metrics.js";
+import { paidOrders, paidOrdersByHour } from "./store-funnel.js";
 
-const nowMs = liveLimits.nowMinutes * 60_000;
+const minuteMs = 60_000;
+const hourMs = 60 * minuteMs;
+const nowMs = liveLimits.nowMinutes * minuteMs;
+const trendMs = liveLimits.trendMinutes * minuteMs;
 
 export type VisitorFacts = {
   country: CountryCode | null;
   device: LiveDevice | null;
 };
 
+/** An unlisted tab: when this stay began, last heard, and when it closed. */
+type Tab = { first: number; last: number; gone: number | null };
+
 /**
  * What only this server's memory holds about who's here: unlisted tabs,
  * and the country and device of visitors it took events from, each for
- * `liveLimits.nowMinutes`. With several replicas each holds its own.
+ * `liveLimits.nowMinutes`. Tabs are kept for the chart's half hour too,
+ * so it can say how many were here a minute at a time. With several
+ * replicas each holds its own.
  */
 export function createPresence(
   now: () => number = () => Date.now(),
   limit: number = liveLimits.tabs,
 ) {
-  const tabs = new Map<string, number>();
+  const tabs = new Map<string, Tab>();
   const visitors = new Map<string, VisitorFacts & { at: number }>();
   // Each map is in the order last heard: re-adding moves a key to the end,
   // so the stale ones are at the front, and past the limit the longest
@@ -71,8 +79,8 @@ export function createPresence(
   }
   function prune() {
     const since = now() - nowMs;
-    for (const [key, at] of tabs) {
-      if (at >= since) break;
+    for (const [key, tab] of tabs) {
+      if (tab.last >= since - trendMs) break;
       tabs.delete(key);
     }
     for (const [key, facts] of visitors) {
@@ -80,14 +88,32 @@ export function createPresence(
       visitors.delete(key);
     }
   }
+  // Here at `at`: open by then, not yet closed, heard from in the 5 minutes
+  // before (between beats a visible tab is taken to have stayed).
+  const here = (tab: Tab, at: number) =>
+    tab.first <= at && tab.last >= at - nowMs && (tab.gone ?? at + 1) > at;
+  function unlistedAt(times: number[]) {
+    prune();
+    const counts = times.map(() => 0);
+    for (const tab of tabs.values())
+      times.forEach((at, index) => {
+        if (here(tab, at)) counts[index] = (counts[index] ?? 0) + 1;
+      });
+    return counts;
+  }
   return {
     /** An unlisted tab is open. */
-    here(tab: string) {
-      keep(tabs, tab, now());
+    here(id: string) {
+      const at = now();
+      const known = tabs.get(id);
+      // Back after closing or going quiet: a new stay.
+      const stays = known && known.gone === null && known.last >= at - nowMs;
+      keep(tabs, id, { first: stays ? known.first : at, last: at, gone: null });
     },
     /** An unlisted tab closed, or its visitor said yes. */
-    left(tab: string) {
-      tabs.delete(tab);
+    left(id: string) {
+      const known = tabs.get(id);
+      if (known && known.gone === null) known.gone = now();
     },
     /** Ingest took events from this visitor. */
     seen(visitor: string, facts: VisitorFacts) {
@@ -95,11 +121,12 @@ export function createPresence(
       const country = facts.country ?? visitors.get(visitor)?.country ?? null;
       keep(visitors, visitor, { ...facts, country, at: now() });
     },
-    /** Unlisted tabs heard from in the last 5 minutes. */
+    /** Unlisted tabs here now: heard from in the last 5 minutes. */
     unlisted() {
-      prune();
-      return tabs.size;
+      return unlistedAt([now()])[0] ?? 0;
     },
+    /** Unlisted tabs here at each of these times (none after now). */
+    unlistedAt,
     facts(visitor: string): VisitorFacts | null {
       prune();
       const found = visitors.get(visitor);
@@ -149,13 +176,34 @@ export async function liveReport(
 ): Promise<AdminLive> {
   const since = new Date(now.getTime() - nowMs);
   const today = new Date(`${windowDays(1, now)[0]}T00:00:00Z`);
+  // Yesterday up to this time of day.
+  const yesterday = new Date(today.getTime() - 24 * hourMs);
+  const dayAgo = new Date(now.getTime() - 24 * hourMs);
+  // The chart's minutes end on each minute of the clock, the last one now.
+  const span = liveLimits.trendMinutes;
+  const minute = Math.floor(now.getTime() / minuteMs) * minuteMs;
+  const ends = Array.from({ length: span }, (_, index) =>
+    Math.min(minute + (index - span + 2) * minuteMs, now.getTime()),
+  );
+  const hours = Math.floor((now.getTime() - today.getTime()) / hourMs) + 1;
   const entitled = sql.join(
     entitledStatuses.map((status) => sql`${status}`),
     sql`, `,
   );
-  const [visitors, signUps, orders, events, incidents, chats] =
-    await Promise.all([
-      db.execute<Row>(sql`
+  const [
+    visitors,
+    signUps,
+    orders,
+    events,
+    incidents,
+    chats,
+    minutes,
+    signUpsByHour,
+    ordersByHour,
+    signUpsBefore,
+    ordersBefore,
+  ] = await Promise.all([
+    db.execute<Row>(sql`
         with recent as (
           select visitor_id,
             max(occurred_at) as last_seen_at,
@@ -208,42 +256,64 @@ export async function liveReport(
           limit 1
         ) o on true
         order by l.last_seen_at desc, l.visitor_id`),
-      eventCounts(db, today, ["account.created"]),
-      paidOrders(db, today),
-      db
-        .select({
-          id: schema.communityEvents.id,
-          title: schema.communityEvents.title,
-          endsAt: schema.communityEvents.endsAt,
-        })
-        .from(schema.communityEvents)
-        .where(
-          and(
-            isNotNull(schema.communityEvents.publishedAt),
-            isNull(schema.communityEvents.cancelledAt),
-            lte(schema.communityEvents.startsAt, now),
-            gt(schema.communityEvents.endsAt, now),
-          ),
-        )
-        .orderBy(
-          asc(schema.communityEvents.startsAt),
-          asc(schema.communityEvents.id),
-        )
-        .limit(1),
-      // Open as /status shows it: anything not resolved.
-      db
-        .select({
-          id: schema.statusIncidents.id,
-          title: schema.statusIncidents.title,
-          impact: schema.statusIncidents.impact,
-          status: schema.statusIncidents.status,
-        })
-        .from(schema.statusIncidents)
-        .where(ne(schema.statusIncidents.status, "resolved"))
-        .orderBy(desc(schema.statusIncidents.createdAt))
-        .limit(1),
-      openChats().catch(() => null),
-    ]);
+    eventCounts(db, today, ["account.created"]),
+    paidOrders(db, today),
+    db
+      .select({
+        id: schema.communityEvents.id,
+        title: schema.communityEvents.title,
+        endsAt: schema.communityEvents.endsAt,
+      })
+      .from(schema.communityEvents)
+      .where(
+        and(
+          isNotNull(schema.communityEvents.publishedAt),
+          isNull(schema.communityEvents.cancelledAt),
+          lte(schema.communityEvents.startsAt, now),
+          gt(schema.communityEvents.endsAt, now),
+        ),
+      )
+      .orderBy(
+        asc(schema.communityEvents.startsAt),
+        asc(schema.communityEvents.id),
+      )
+      .limit(1),
+    // Open as /status shows it: anything not resolved.
+    db
+      .select({
+        id: schema.statusIncidents.id,
+        title: schema.statusIncidents.title,
+        impact: schema.statusIncidents.impact,
+        status: schema.statusIncidents.status,
+      })
+      .from(schema.statusIncidents)
+      .where(ne(schema.statusIncidents.status, "resolved"))
+      .orderBy(desc(schema.statusIncidents.createdAt))
+      .limit(1),
+    openChats().catch(() => null),
+    // Listed visitors at the end of each minute, counted as now is: an
+    // event in the 5 minutes before.
+    db.execute<{ i: unknown; visitors: unknown }>(sql`
+        select e.i, count(distinct a.visitor_id) as visitors
+        from generate_series(0, ${span - 1}::int) as e(i)
+        cross join lateral (
+          select least(
+            ${new Date(minute)}::timestamptz
+              + (e.i - ${span - 2}::int) * interval '1 minute',
+            ${now}::timestamptz) as t
+        ) b
+        left join analytics_events a
+          on a.source = 'client' and a.visitor_id is not null
+          and a.occurred_at >= b.t - ${liveLimits.nowMinutes}::int
+            * interval '1 minute'
+          and a.occurred_at <= b.t
+        group by e.i
+        order by e.i`),
+    eventCountsByHour(db, today, ["account.created"]),
+    paidOrdersByHour(db, today),
+    eventCounts(db, yesterday, ["account.created"], dayAgo),
+    paidOrders(db, yesterday, dayAgo),
+  ]);
   const rows = visitors.rows.map((row) => {
     const facts = presence.facts(row.visitor_id);
     const campaign = [row.utm_source, row.utm_campaign]
@@ -281,6 +351,28 @@ export async function liveReport(
   const listed = int(visitors.rows[0]?.total);
   const unlisted = presence.unlisted();
   const event = events[0];
+  const listedAt = new Map(
+    minutes.rows.map((row) => [int(row.i), int(row.visitors)]),
+  );
+  const unlistedAt = presence.unlistedAt(ends);
+  const trendHours = Array.from({ length: hours }, (_, hour) => {
+    const revenue = new Map<string, number>();
+    let paid = 0;
+    for (const row of ordersByHour) {
+      if (row.hour !== hour) continue;
+      paid += row.orders;
+      revenue.set(row.currency, (revenue.get(row.currency) ?? 0) + row.amount);
+    }
+    return {
+      at: new Date(today.getTime() + hour * hourMs).toISOString(),
+      signUps: signUpsByHour.find((row) => row.hour === hour)?.count ?? 0,
+      orders: paid,
+      revenue: [...revenue].map(([currency, amount]) => ({
+        currency,
+        amount,
+      })),
+    };
+  });
   return {
     at: now.toISOString(),
     visitors: listed + unlisted,
@@ -291,6 +383,21 @@ export async function liveReport(
       signUps: int(signUps[0]?.count),
       orders: orders.orders,
       revenue: orders.revenue,
+    },
+    yesterday: {
+      signUps: int(signUpsBefore[0]?.count),
+      orders: ordersBefore.orders,
+      revenue: ordersBefore.revenue,
+    },
+    trend: {
+      minutes: ends.map((end, index) => ({
+        at: new Date(end).toISOString(),
+        // The last minute is now: the same count as above, whatever the
+        // 200-row limit.
+        listed: index === span - 1 ? listed : (listedAt.get(index) ?? 0),
+        unlisted: unlistedAt[index] ?? 0,
+      })),
+      hours: trendHours,
     },
     event: event
       ? { id: event.id, title: event.title, endsAt: iso(event.endsAt) }

@@ -1,18 +1,119 @@
-import { formatPrice, liveLimits } from "@repo/contracts";
-import { ProgressRing, SettingsCard, SettingsPage } from "@repo/ui";
+import { type AdminLive, formatPrice, liveLimits } from "@repo/contracts";
+import {
+  cn,
+  ProgressRing,
+  SettingsCard,
+  SettingsPage,
+  Sparkline,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import {
+  CalendarClock,
+  ChevronRight,
+  MessagesSquare,
+  TriangleAlert,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { dashboardOptions } from "../experiments/queries";
+import { Change, LiveDot, minuteTotals, runningTotal } from "./live-charts";
 import { liveOptions, overviewOptions, setupOptions } from "./queries";
 
 const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
+/** A headline figure on the Right now strip, with how today got there. */
+function Figure({
+  label,
+  live,
+  value,
+  note,
+  chart,
+  to,
+  search,
+}: {
+  label: string;
+  live?: boolean;
+  value: string;
+  note: ReactNode;
+  chart: ReactNode;
+  to: string;
+  search?: Record<string, string>;
+}) {
+  return (
+    <Link
+      to={to}
+      search={search}
+      className="flex min-w-0 flex-col gap-1 bg-card px-3.5 pt-3 pb-3.5 text-foreground no-underline hover:bg-button hover:no-underline"
+    >
+      <span className="flex items-center gap-1.5 text-muted-foreground">
+        {live && <LiveDot />}
+        {label}
+      </span>
+      <span className="truncate font-[550] text-[28px] tabular-nums leading-[1.15] tracking-[-0.02em]">
+        {value}
+      </span>
+      <span className="flex min-h-5 min-w-0 items-start">{note}</span>
+      {/* At the foot, so a note on two lines doesn't stagger the charts. */}
+      <span className="mt-auto block pt-2">{chart}</span>
+    </Link>
+  );
+}
+
+/** Something going on now: an event, an incident, chats waiting. */
+function Notice({
+  icon: Icon,
+  label,
+  title,
+  detail,
+  to,
+  warning,
+}: {
+  icon: typeof CalendarClock;
+  label: string;
+  title: string;
+  detail: string;
+  to: string;
+  warning?: boolean;
+}) {
+  return (
+    <Link
+      to={to}
+      className="flex min-w-0 items-center gap-3 bg-card px-3.5 py-2.5 text-foreground no-underline hover:bg-button hover:no-underline"
+    >
+      <span
+        className={cn(
+          "grid size-8 shrink-0 place-items-center rounded-lg",
+          warning
+            ? "bg-warning-dimmed text-warning"
+            : "bg-tint-dimmed text-tint",
+        )}
+      >
+        <Icon aria-hidden className="size-4" />
+      </span>
+      <span className="grid min-w-0 flex-1">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="truncate font-[550]">{title}</span>
+      </span>
+      <span className="shrink-0 text-muted-foreground max-sm:hidden">
+        {detail}
+      </span>
+      <ChevronRight
+        aria-hidden
+        className="size-4 shrink-0 text-(--fr-text-muted)"
+      />
+    </Link>
+  );
+}
+
+const amountIn = (sums: AdminLive["today"]["revenue"], currency: string) =>
+  sums.find((sum) => sum.currency === currency)?.amount ?? 0;
+
 /**
- * Right now (PRD 141): who's on the site, today's sign-ups, orders and
- * takings counted as Admin → Analytics counts them, and anything on now.
- * Open chats join it with support (PRD 141, part B).
+ * Right now (PRD 141): who's on the site, with the last half hour, and
+ * today's sign-ups, orders and takings so far, counted as Admin →
+ * Analytics counts them, beside yesterday by this time. Under them,
+ * anything on now. Open chats join it with support (PRD 141, part B).
  */
 function RightNow() {
   const live = useQuery({
@@ -26,58 +127,168 @@ function RightNow() {
         <QueryError error={live.error} retry={() => live.refetch()} />
       </SettingsCard>
     );
-  const { visitors, unlisted, today, event, incident, openChats } = live.data;
+  const {
+    visitors,
+    unlisted,
+    today,
+    yesterday,
+    trend,
+    event,
+    incident,
+    openChats,
+  } = live.data;
+  const minutes = minuteTotals(trend.minutes);
+  const signUps = runningTotal(trend.hours, (hour) => hour.signUps);
+  const orders = runningTotal(trend.hours, (hour) => hour.orders);
+  // Takings in the currency that took most today (else yesterday); any
+  // others are named under it.
+  const currency =
+    today.revenue[0]?.currency ?? yesterday.revenue[0]?.currency ?? null;
+  const takings = currency
+    ? runningTotal(trend.hours, (hour) => amountIn(hour.revenue, currency))
+    : null;
+  const others = today.revenue.filter((sum) => sum.currency !== currency);
+  const money = (amount: number) =>
+    currency ? formatPrice(amount, currency) : amount.toLocaleString();
+  const notices = [
+    openChats !== null && (
+      <Notice
+        key="chats"
+        icon={MessagesSquare}
+        label="Open chats"
+        title={
+          openChats === 1
+            ? "1 conversation waiting"
+            : `${openChats.toLocaleString()} conversations waiting`
+        }
+        detail="Reply"
+        to="/admin"
+      />
+    ),
+    event && (
+      <Notice
+        key="event"
+        icon={CalendarClock}
+        label="On now"
+        title={event.title}
+        detail={`Until ${time.format(new Date(event.endsAt))}`}
+        to="/admin/community"
+      />
+    ),
+    incident && (
+      <Notice
+        key="incident"
+        icon={TriangleAlert}
+        label="Open incident"
+        title={incident.title}
+        detail={`${incident.impact} · ${incident.status}`}
+        to="/admin/status"
+        warning
+      />
+    ),
+  ].filter(Boolean);
   return (
-    <SettingsCard title="Right now" className="grid-cols-3 max-sm:grid-cols-1">
-      <Stat
-        label="On the site"
-        value={visitors}
-        to="/admin/live"
-        hint={
-          unlisted
-            ? `${unlisted.toLocaleString()} not listed (no yes to cookies)`
-            : `In the last ${liveLimits.nowMinutes} minutes`
-        }
-      />
-      {openChats !== null && (
-        <Stat label="Open chats" value={openChats} to="/admin" />
-      )}
-      <Stat
-        label="Signed up today"
-        value={today.signUps}
-        to="/admin/analytics"
-        hint="Since midnight UTC"
-      />
-      <Stat
-        label="Orders today"
-        value={today.orders}
-        to="/admin/analytics"
-        search={{ view: "store" }}
-        hint={
-          today.revenue.length
-            ? today.revenue
-                .map((sum) => formatPrice(sum.amount, sum.currency))
-                .join(" + ")
-            : "No takings yet"
-        }
-      />
-      {event && (
-        <Stat
-          label="On now"
-          value={event.title}
-          to="/admin/community"
-          hint={`Until ${time.format(new Date(event.endsAt))}`}
-        />
-      )}
-      {incident && (
-        <Stat
-          label="Open incident"
-          value={incident.title}
-          to="/admin/status"
-          hint={`${incident.impact} · ${incident.status}`}
-        />
-      )}
-    </SettingsCard>
+    <section aria-label="Right now" className="grid gap-2.5">
+      <div className="flex items-center gap-2">
+        <h2 className="font-[550] text-[13px] text-foreground">Right now</h2>
+        <Link
+          to="/admin/live"
+          className="ml-auto inline-flex items-center gap-0.5 text-muted-foreground no-underline hover:text-foreground hover:no-underline"
+        >
+          Open Live
+          <ChevronRight aria-hidden className="size-3.5" />
+        </Link>
+      </div>
+      <div className="grid gap-px overflow-hidden rounded-xl border border-(--fr-card-border) bg-(--fr-card-border) shadow-card">
+        <div className="grid grid-cols-4 gap-px max-md:grid-cols-2">
+          <Figure
+            label="On the site"
+            live
+            value={visitors.toLocaleString()}
+            to="/admin/live"
+            note={
+              <span className="truncate text-(--fr-text-muted)">
+                {unlisted
+                  ? `${unlisted.toLocaleString()} counted only`
+                  : `In the last ${liveLimits.nowMinutes} minutes`}
+              </span>
+            }
+            chart={
+              <Sparkline
+                label={`On the site each minute, the last ${liveLimits.trendMinutes} minutes`}
+                values={minutes.values}
+                labels={minutes.labels}
+              />
+            }
+          />
+          <Figure
+            label="Sign-ups today"
+            value={today.signUps.toLocaleString()}
+            to="/admin/analytics"
+            note={
+              <Change today={today.signUps} yesterday={yesterday.signUps} />
+            }
+            chart={
+              <Sparkline
+                label="Sign-ups so far today"
+                values={signUps.values}
+                labels={signUps.labels}
+              />
+            }
+          />
+          <Figure
+            label="Orders today"
+            value={today.orders.toLocaleString()}
+            to="/admin/analytics"
+            search={{ view: "store" }}
+            note={<Change today={today.orders} yesterday={yesterday.orders} />}
+            chart={
+              <Sparkline
+                label="Orders so far today"
+                values={orders.values}
+                labels={orders.labels}
+              />
+            }
+          />
+          <Figure
+            label="Takings today"
+            value={currency ? money(amountIn(today.revenue, currency)) : "—"}
+            to="/admin/analytics"
+            search={{ view: "store" }}
+            note={
+              currency ? (
+                others.length ? (
+                  <span className="truncate text-(--fr-text-muted)">
+                    {others
+                      .map(
+                        (sum) => `+ ${formatPrice(sum.amount, sum.currency)}`,
+                      )
+                      .join(" ")}
+                  </span>
+                ) : (
+                  <Change
+                    today={amountIn(today.revenue, currency)}
+                    yesterday={amountIn(yesterday.revenue, currency)}
+                    format={money}
+                  />
+                )
+              ) : (
+                <span className="text-(--fr-text-muted)">No takings yet</span>
+              )
+            }
+            chart={
+              <Sparkline
+                label="Takings so far today"
+                values={takings?.values ?? signUps.values.map(() => 0)}
+                labels={takings?.labels ?? signUps.labels}
+                format={money}
+              />
+            }
+          />
+        </div>
+        {notices}
+      </div>
+    </section>
   );
 }
 
@@ -159,32 +370,22 @@ function Stat({
   label,
   value,
   to,
-  search,
   hint,
 }: {
   label: string;
-  value: number | string;
+  value: number;
   to: string;
-  search?: Record<string, string>;
   hint?: string;
 }) {
   return (
     <Link
       to={to}
-      search={search}
-      className="grid min-w-0 gap-1 rounded-md p-2.5 text-foreground no-underline hover:bg-button hover:no-underline"
+      className="grid gap-1 rounded-md p-2.5 text-foreground no-underline hover:bg-button hover:no-underline"
     >
       <span className="text-muted-foreground">{label}</span>
-      {typeof value === "number" ? (
-        <span className="font-[550] text-[20px] tabular-nums leading-tight">
-          {value.toLocaleString()}
-        </span>
-      ) : (
-        // A title (an event, an incident) wraps to two lines at most.
-        <span className="line-clamp-2 font-[550] text-[15px] leading-snug">
-          {value}
-        </span>
-      )}
+      <span className="font-[550] text-[20px] tabular-nums leading-tight">
+        {value.toLocaleString()}
+      </span>
       {hint && <span className="text-(--fr-text-muted)">{hint}</span>}
     </Link>
   );

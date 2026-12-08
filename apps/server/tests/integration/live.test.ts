@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { AdminLive, LiveVisitor } from "@repo/contracts";
+import { type AdminLive, type LiveVisitor, liveLimits } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -265,8 +265,9 @@ test("Admin → Live lists who's on the site now, for admins only", {
 
     // Today, counted as Admin → Analytics counts it: a sign-up and a paid
     // order add one each, and the order's takings less refunds.
-    const today = (await live(boss.cookie))?.today;
-    assert.ok(today);
+    const before = await live(boss.cookie);
+    assert.ok(before);
+    const { today } = before;
     await account("live-newcomer");
     const order = `order_live_${suffix}`;
     orders.push(order);
@@ -279,13 +280,59 @@ test("Admin → Live lists who's on the site now, for admins only", {
       amountRefunded: 500,
       paidAt: new Date(),
     });
-    const later = (await live(boss.cookie))?.today;
-    assert.ok(later);
+    // And one paid yesterday, a minute before this time of day.
+    const dayStart = new Date(new Date().toISOString().slice(0, 10));
+    const yesterdayOrder = `order_live_y_${suffix}`;
+    orders.push(yesterdayOrder);
+    await db.insert(schema.storeOrders).values({
+      id: yesterdayOrder,
+      status: "paid",
+      currency: "usd",
+      subtotal: 1_000,
+      total: 1_000,
+      paidAt: new Date(
+        Math.max(
+          dayStart.getTime() - 24 * 3_600_000,
+          Date.now() - 24 * 3_600_000 - 60_000,
+        ),
+      ),
+    });
+    const after = await live(boss.cookie);
+    assert.ok(after);
+    const later = after.today;
     assert.equal(later.signUps, today.signUps + 1);
     assert.equal(later.orders, today.orders + 1);
     const usd = (sums: AdminLive["today"]["revenue"]) =>
       sums.find((sum) => sum.currency === "usd")?.amount ?? 0;
     assert.equal(usd(later.revenue), usd(today.revenue) + 4_000);
+    assert.equal(after.yesterday.orders, before.yesterday.orders + 1);
+    assert.equal(
+      usd(after.yesterday.revenue),
+      usd(before.yesterday.revenue) + 1_000,
+    );
+    // Today's hours add up to today: one for each hour so far.
+    const { hours, minutes } = after.trend;
+    assert.equal(hours.length, new Date(after.at).getUTCHours() + 1);
+    assert.equal(hours[0]?.at, dayStart.toISOString());
+    const sum = (pick: (hour: (typeof hours)[number]) => number) =>
+      hours.reduce((total, hour) => total + pick(hour), 0);
+    assert.equal(
+      sum((hour) => hour.signUps),
+      later.signUps,
+    );
+    assert.equal(
+      sum((hour) => hour.orders),
+      later.orders,
+    );
+    assert.equal(
+      sum((hour) => usd(hour.revenue)),
+      usd(later.revenue),
+    );
+    // The half-hour chart ends now, on the counts above.
+    assert.equal(minutes.length, liveLimits.trendMinutes);
+    assert.equal(minutes.at(-1)?.at, after.at);
+    assert.equal(minutes.at(-1)?.listed, after.listed);
+    assert.equal(minutes.at(-1)?.unlisted, after.unlisted);
 
     // The newest open incident on /status.
     const incident = `inc_live_${suffix}`;
@@ -333,6 +380,7 @@ test("Admin → Live lists who's on the site now, for admins only", {
     assert.ok(unlisted);
     assert.equal(unlisted.unlisted, counted + 1);
     assert.equal(unlisted.visitors, unlisted.listed + unlisted.unlisted);
+    assert.equal(unlisted.trend.minutes.at(-1)?.unlisted, counted + 1);
     assert.equal(
       unlisted.rows.filter((item) => item.path?.startsWith(`/live-${suffix}/`))
         .length,

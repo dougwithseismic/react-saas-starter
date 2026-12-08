@@ -560,7 +560,9 @@ read-only demo gets the same rows with signed-in people's names and their worksp
   memory only (no cookie, no storage, no page or referrer), once the tab is visible and then
   each visible minute, and `{tab, left: true}` on `pagehide` or when they say yes and their
   events list them. `createPresence` counts tabs heard from in the last 5 minutes, in memory, at
-  most `liveLimits.tabs`, oldest dropped first; nothing is written. It ignores a tracked
+  most `liveLimits.tabs`, oldest dropped first; nothing is written. It keeps each tab's stay
+  (first heard, last heard, closed) for the chart's half hour as well, so `unlistedAt` can say
+  how many were here at each minute; a tab quiet for 5 minutes starts a new stay when it's back. It ignores a tracked
   visitor, bots and admins, and `left` always takes the tab off. `unlisted` is that count and
   `visitors` is `listed + unlisted`. The read-only middleware lets a viewer send it as a
   visitor. The count lives in one server process: a second replica would need a shared store.
@@ -570,8 +572,26 @@ read-only demo gets the same rows with signed-in people's names and their worksp
   not cancelled, started and not ended; the first to start), the newest incident /status shows
   as open (anything not resolved), and `openChats`, null until support's chats fill it (PRD 141,
   part B), when the strip hides its tile.
+- **Yesterday** is the same counts from yesterday's midnight to this time yesterday
+  (`eventCounts` and `paidOrders` take an `until`), so "Up 2 on yesterday" compares like with
+  like.
+- **Trend.** `trend.minutes` is the last `liveLimits.trendMinutes` (30) minutes: for each minute
+  of the clock, listed visitors with an event in the 5 minutes before its end (one SQL pass over
+  `generate_series`) and `unlistedAt` that instant. The last minute ends now and carries
+  `listed` and `unlisted` themselves, so the chart ends on the big number. `trend.hours` is
+  today's hours so far: sign-ups from `eventCountsByHour` and orders and takings by currency
+  from `paidOrdersByHour`, each with the same filters as the totals, so the hours add up to
+  today exactly. The strip draws running totals from midnight (UTC) to now.
 - Admin → Live asks every 10 seconds (`refreshMs`), the strip every 30 (`stripRefreshMs`); they
   share one query, so opening Live from the strip shows the strip's figures at once.
+- **How they're drawn** (`features/admin/live-charts.tsx`): Live opens with the number on the
+  site now beside the half hour's columns (listed at the foot, counted only stacked on top,
+  read out on hover or tap), the devices of those listed as a share bar, then the top pages,
+  sources and countries of the listed rows. The strip's four tiles are on the site (with the
+  half hour as a sparkline), sign-ups, orders and takings today, each with its change on
+  yesterday and a running total sparkline; takings are in the currency that took most, with
+  any others named. An event on now, an open incident and (part B) open chats sit under them
+  as rows.
 
 ## Where it lives
 
@@ -587,8 +607,8 @@ read-only demo gets the same rows with signed-in people's names and their worksp
   sign-ups in Live).
 - `packages/contracts/src/live.ts`, `apps/server/src/modules/analytics/live.ts`
   (`createPresence`, `liveReport`), `apps/web/src/lib/presence.ts`,
-  `apps/web/src/features/admin/live.tsx` and the `RightNow` strip in `overview.tsx`: who's on
-  the site now (PRD 141, part A).
+  `apps/web/src/features/admin/live.tsx`, `live-charts.tsx` and the `RightNow` strip in
+  `overview.tsx`: who's on the site now (PRD 141, part A).
 - `apps/server/src/modules/analytics/routes.ts`: ingest and admin routes.
 - `packages/contracts/src/vitals.ts`, `apps/server/src/modules/analytics/speed.ts`,
   `apps/server/src/modules/seo/style-guard.ts`, `apps/server/scripts/check-site-styles.ts`,

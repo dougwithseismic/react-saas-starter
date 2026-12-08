@@ -67,22 +67,30 @@ export function stepCondition(step: GoalStep): SQL {
 type Row = Record<string, unknown>;
 const int = (value: unknown) => Number(value ?? 0);
 
-/**
- * Each event's count, distinct visitors and last time since `since`, for
- * every name or only `names`: the events table in Admin → Analytics, and
- * Admin → Overview's sign-ups today (PRD 141), so the two always agree.
- */
-export async function eventCounts(
-  db: Database,
-  since: Date,
-  names?: readonly string[],
-) {
+/** The events `eventCounts` counts: since `since`, before `until`, by name. */
+function eventsWhere(since: Date, names?: readonly string[], until?: Date) {
   const only = names?.length
     ? sql`and name in (${sql.join(
         names.map((name) => sql`${name}`),
         sql`, `,
       )})`
     : sql``;
+  const before = until ? sql`and occurred_at < ${until}` : sql``;
+  return sql`occurred_at >= ${since} ${before} ${only}`;
+}
+
+/**
+ * Each event's count, distinct visitors and last time since `since` (and
+ * before `until`), for every name or only `names`: the events table in
+ * Admin → Analytics, and Admin → Overview's sign-ups today (PRD 141), so
+ * the two always agree.
+ */
+export async function eventCounts(
+  db: Database,
+  since: Date,
+  names?: readonly string[],
+  until?: Date,
+) {
   const result = await db.execute<{
     name: string;
     count: unknown;
@@ -93,9 +101,31 @@ export async function eventCounts(
       count(distinct coalesce(visitor_id, 'user:' || user_id)) as visitors,
       max(occurred_at) as last_seen_at
     from analytics_events
-    where occurred_at >= ${since} ${only}
+    where ${eventsWhere(since, names, until)}
     group by name`);
   return result.rows;
+}
+
+/**
+ * `eventCounts`' count of `names` hour by hour from `since`: hour 0 starts
+ * at `since`. Hours with none are left out.
+ */
+export async function eventCountsByHour(
+  db: Database,
+  since: Date,
+  names: readonly string[],
+) {
+  const result = await db.execute<{ hour: unknown; count: unknown }>(sql`
+    select floor(extract(epoch from (occurred_at - ${since}::timestamptz))
+        / 3600)::int as hour,
+      count(*) as count
+    from analytics_events
+    where ${eventsWhere(since, names)}
+    group by 1`);
+  return result.rows.map((row) => ({
+    hour: int(row.hour),
+    count: int(row.count),
+  }));
 }
 
 export function createMetrics(

@@ -10,10 +10,13 @@ import {
   isSampleData,
   type LiveDevice,
   type LiveVisitor,
+  liveDevices,
   liveLimits,
   plans,
 } from "@repo/contracts";
 import {
+  ChartLegend,
+  ShareBar,
   Table,
   TableBody,
   TableCell,
@@ -27,6 +30,7 @@ import { Monitor, Smartphone, Tablet } from "lucide-react";
 import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { EmptyRow, ListToolbar } from "./list";
+import { LiveDot, MinuteChart, RankList, rank } from "./live-charts";
 import { liveOptions } from "./queries";
 
 const devices: Record<LiveDevice, { label: string; icon: typeof Monitor }> = {
@@ -174,6 +178,100 @@ function VisitorRow({ row }: { row: LiveVisitor }) {
   );
 }
 
+/** The big number, who's in it, their devices and the last half hour. */
+function Now({ data }: { data: AdminLive }) {
+  const devicesSeen = liveDevices
+    .map((device, index) => ({
+      id: device,
+      name: devices[device].label,
+      index,
+      value: data.rows.filter((row) => row.device === device).length,
+    }))
+    .filter((device) => device.value > 0);
+  const known = devicesSeen.reduce((sum, device) => sum + device.value, 0);
+  return (
+    <section
+      aria-label="On the site now"
+      className="grid grid-cols-[minmax(0,240px)_minmax(0,1fr)] items-end gap-x-10 gap-y-6 border-border border-b px-5 pt-5 pb-4 max-md:grid-cols-1"
+    >
+      <div className="grid content-end gap-1.5">
+        <span className="flex items-center gap-2 text-muted-foreground">
+          <LiveDot />
+          On the site now
+        </span>
+        <span
+          data-now
+          className="font-[550] text-[56px] text-foreground tabular-nums leading-none tracking-[-0.03em]"
+        >
+          {data.visitors.toLocaleString()}
+        </span>
+        <span className="text-(--fr-text-muted)">
+          {data.unlisted > 0
+            ? `${data.listed.toLocaleString()} listed · ${data.unlisted.toLocaleString()} counted only`
+            : `In the last ${liveLimits.nowMinutes} minutes`}
+        </span>
+        {known > 0 && (
+          <div className="grid gap-1.5 pt-3">
+            <ShareBar
+              aria-label="Devices of those listed"
+              segments={devicesSeen}
+            />
+            <ChartLegend
+              items={devicesSeen.map((device) => ({
+                ...device,
+                name: `${device.name} ${Math.round((device.value / known) * 100)}%`,
+              }))}
+            />
+          </div>
+        )}
+      </div>
+      <MinuteChart minutes={data.trend.minutes} />
+    </section>
+  );
+}
+
+/** Where those listed are: pages, sources and countries, most first. */
+function Breakdowns({ data }: { data: AdminLive }) {
+  const of = data.rows.length;
+  return (
+    <div className="grid grid-cols-3 gap-px border-border border-b bg-border max-lg:grid-cols-1">
+      <div className="bg-background">
+        <RankList
+          title="Pages"
+          items={rank(data.rows, (row) => row.path)}
+          of={of}
+          mono
+          empty="No pages yet."
+        />
+      </div>
+      <div className="bg-background">
+        <RankList
+          title="Came from"
+          items={rank(data.rows, cameFrom)}
+          of={of}
+          empty="Nobody yet."
+        />
+      </div>
+      <div className="bg-background">
+        <RankList
+          title="Countries"
+          items={rank(
+            data.rows,
+            (row) => row.country,
+            (code) => countryName(code),
+          )}
+          of={of}
+          empty={
+            of
+              ? "Not known: name the country header in Site settings."
+              : "Nobody yet."
+          }
+        />
+      </div>
+    </div>
+  );
+}
+
 export default function AdminLivePage() {
   const live = useQuery(liveOptions);
   return (
@@ -192,6 +290,8 @@ export default function AdminLivePage() {
           </div>
         ) : (
           <>
+            <Now data={live.data} />
+            <Breakdowns data={live.data} />
             <p className="border-border border-b px-5 py-3 text-muted-foreground">
               {liveSummary(live.data)}
             </p>

@@ -30,11 +30,11 @@ Every event is named once, in a registry in code. Unregistered names and unexpec
 
 ## Who's on the site now
 
-Admin → Live lists everyone with a page open in the last 5 minutes, the most recent first, and asks again every 10 seconds. Each row shows the page they're on, how many pages they've seen this visit, where they came from (a campaign's `utm_*` tags, else the referring site, else Direct), their country (when Site settings names your proxy's country header), their device and how long they've been on the site. A signed-in visitor shows their name, plan and workspace, linking to Admin → Users and Admin → Organisations.
+Admin → Live opens with how many people are on the site now, the last half hour minute by minute (hover or tap a column to read it), which devices they're on, and their top pages, sources and countries. Under that it lists everyone with a page open in the last 5 minutes, the most recent first, and asks again every 10 seconds. Each row shows the page they're on, how many pages they've seen this visit, where they came from (a campaign's `utm_*` tags, else the referring site, else Direct), their country (when Site settings names your proxy's country header), their device and how long they've been on the site. A signed-in visitor shows their name, plan and workspace, linking to Admin → Users and Admin → Organisations.
 
 - **The cookie banner still decides.** With an opt-in banner, a visitor who hasn't said yes is counted in the total and never listed: their tab says it's open with a random number it keeps in memory, nothing else, and the server only counts it. No new cookie is set.
 - **Admins only.** Content editors can't open it, and the read-only demo sees initials instead of names.
-- **Right now** at the top of Admin → Overview shows the same count beside today's sign-ups, orders and takings (counted exactly as Admin → Analytics counts them, for the UTC day), the community event on now and any open incident on your status page, each linking to its screen.
+- **Right now** at the top of Admin → Overview shows the same count, with its last half hour, beside today's sign-ups, orders and takings (counted exactly as Admin → Analytics counts them, for the UTC day). Each has a small chart of the day so far and how it compares with yesterday by the same time ("Up 2 on yesterday"). The community event on now and any open incident on your status page sit under them, each linking to its screen.
 
 ## Content report and funnel
 

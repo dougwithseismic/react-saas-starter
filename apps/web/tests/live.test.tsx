@@ -15,6 +15,13 @@ import AdminLivePage, {
   liveSummary,
   timeOnSite,
 } from "../src/features/admin/live";
+import {
+  axisTop,
+  Change,
+  minuteTotals,
+  rank,
+  runningTotal,
+} from "../src/features/admin/live-charts";
 import { liveOptions } from "../src/features/admin/queries";
 import { analytics, watchEngagement } from "../src/lib/analytics";
 import { watchPresence } from "../src/lib/presence";
@@ -140,10 +147,66 @@ describe("Admin → Live", () => {
       orders: 2,
       revenue: [{ currency: "usd", amount: 9000 }],
     },
+    yesterday: { signUps: 2, orders: 2, revenue: [] },
+    trend: {
+      minutes: Array.from({ length: 30 }, (_, index) => ({
+        at: new Date(Date.parse(now) - (29 - index) * 60_000).toISOString(),
+        listed: index === 29 ? 2 : index % 3,
+        unlisted: index === 29 ? 3 : 0,
+      })),
+      hours: Array.from({ length: 13 }, (_, hour) => ({
+        at: new Date(
+          Date.parse("2026-12-08T00:00:00Z") + hour * 3_600_000,
+        ).toISOString(),
+        signUps: hour === 9 ? 3 : hour === 12 ? 1 : 0,
+        orders: hour === 11 ? 2 : 0,
+        revenue: hour === 11 ? [{ currency: "usd", amount: 9000 }] : [],
+      })),
+    },
     event: null,
     incident: null,
     openChats: null,
   };
+
+  it("runs today's hours up to now, and names the minutes", () => {
+    const signUps = runningTotal(data.trend.hours, (hour) => hour.signUps);
+    expect(signUps.values).toHaveLength(14);
+    expect(signUps.values[0]).toBe(0);
+    expect(signUps.values.at(-1)).toBe(data.today.signUps);
+    expect(signUps.labels[0]).toBe("Midnight UTC");
+    expect(signUps.labels[10]).toBe("By 10:00 UTC");
+    expect(signUps.labels.at(-1)).toBe("Now");
+    const minutes = minuteTotals(data.trend.minutes);
+    expect(minutes.values.at(-1)).toBe(data.visitors);
+    expect(minutes.labels.at(-1)).toBe("Now");
+  });
+
+  it("tops the half hour's axis just above the peak, with a whole half", () => {
+    expect([0, 3, 5, 7, 11, 23, 150].map(axisTop)).toEqual([
+      4, 4, 6, 8, 12, 30, 150,
+    ]);
+  });
+
+  it("ranks what visitors share, most first", () => {
+    expect(
+      rank(
+        [{ at: "/b" }, { at: "/a" }, { at: "/b" }, { at: null }],
+        (row) => row.at,
+      ),
+    ).toEqual([
+      { key: "/b", label: "/b", value: 2 },
+      { key: "/a", label: "/a", value: 1 },
+    ]);
+  });
+
+  it("sets today beside yesterday by this time", () => {
+    const { rerender } = render(<Change today={4} yesterday={2} />);
+    expect(screen.getByText("Up 2 on yesterday")).toBeInTheDocument();
+    rerender(<Change today={1} yesterday={3} />);
+    expect(screen.getByText("Down 2 on yesterday")).toBeInTheDocument();
+    rerender(<Change today={2} yesterday={2} />);
+    expect(screen.getByText("Level with yesterday")).toBeInTheDocument();
+  });
 
   it("counts unlisted visitors in the total and says so", () => {
     expect(liveSummary(data)).toBe(
@@ -200,5 +263,24 @@ describe("Admin → Live", () => {
     expect(visitor).toHaveTextContent("Direct");
     expect(visitor).toHaveTextContent("Visitor");
     expect(screen.getByText(/3 of them haven't said yes/)).toBeInTheDocument();
+    // Above the table: everyone now, the half hour, and where they are.
+    const hero = screen.getByRole("region", { name: "On the site now" });
+    expect(hero).toHaveTextContent("5");
+    expect(hero).toHaveTextContent("2 listed · 3 counted only");
+    expect(hero).toHaveTextContent("Phone 100%");
+    expect(
+      within(hero).getByRole("img", { name: /On the site each minute/ }),
+    ).toHaveAccessibleName(
+      "On the site each minute, the last 30 minutes: 5 visitors now, 5 visitors at the most.",
+    );
+    expect(screen.getByRole("region", { name: "Pages" })).toHaveTextContent(
+      "/pricing",
+    );
+    expect(screen.getByRole("region", { name: "Came from" })).toHaveTextContent(
+      "newsletter · spring",
+    );
+    expect(screen.getByRole("region", { name: "Countries" })).toHaveTextContent(
+      "Germany",
+    );
   });
 });

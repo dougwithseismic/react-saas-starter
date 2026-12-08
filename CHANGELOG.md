@@ -3,7 +3,10 @@
 ## 2026-12-08
 
 ### See who's on your site right now (PRD 141) · New
-- **Admin → Live**, under Growth, lists everyone with a page open in the last five minutes: the
+- **Admin → Live**, under Growth, opens with how many people are on your site right now and
+  the last half hour minute by minute, their devices, and their top pages, sources and
+  countries.
+- Under that it lists everyone with a page open in the last five minutes: the
   page they're on, how many pages they've seen this visit, where they came from (a campaign,
   the site that sent them, or Direct), their country, their device and how long they've been
   on the site. It updates every 10 seconds.
@@ -14,8 +17,10 @@
 - Your cookie banner still decides. With an opt-in banner, visitors who haven't said yes are
   counted in the total but never listed, and no new cookie is set.
 - **Right now** at the top of **Overview** shows who's on the site, today's sign-ups, orders
-  and takings (the same figures as Analytics for today), and the community event on now or an
-  open incident on your status page when there is one. Each one opens its screen.
+  and takings (the same figures as Analytics for today), each with a small chart of the day so
+  far and how it compares with yesterday by the same time. The community event on now or an
+  open incident on your status page shows under them when there is one. Each one opens its
+  screen.
 - Only admins can open Live. The read-only demo sees initials instead of names.
 - Try it: open **Admin → Overview**, then **On the site** to see who's there.
 
