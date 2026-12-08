@@ -46,6 +46,11 @@ export const supportLimits = {
   emailGapMinutes: 30,
   /** A reply email's link works this long (days). */
   linkDays: 14,
+  /**
+   * And this long after it's first followed (hours): mail scanners open
+   * links before the person does, so one use can't be the only one.
+   */
+  linkReuseHours: 24,
   /** How often the bubble asks again when the live stream can't open (ms). */
   pollMs: 15_000,
   /**
@@ -61,8 +66,9 @@ export const supportLimits = {
 
 /** The visitor's cookie: their contact's id, signed. */
 export const supportVisitorCookie = "support_vid";
-/** A link with this in its query opens the bubble on arrival. */
+/** A link with `?support=open` in its query opens the bubble on arrival. */
 export const supportOpenParam = "support";
+export const supportOpenValue = "open";
 
 export const supportStatuses = ["open", "waiting", "resolved"] as const;
 export const supportStatusSchema = z.enum(supportStatuses);

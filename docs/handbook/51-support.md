@@ -33,9 +33,10 @@ Admins answer from **Admin → Support**. Part A of PRD 140.
   community profile. Their other conversations are listed too.
 - **Reply emails.** A reply the customer hasn't read after five minutes is emailed to them,
   with the replies since they last read and a link back. A burst of replies sends one email,
-  and another goes only after 30 minutes. The link works once, for 14 days. It opens the page
-  they started on with the bubble open (`?support=1`), and signs a visitor's browser back in
-  to their conversation. Visitors are asked for an email in the bubble after their first
+  and another goes only after 30 minutes. The link works for 14 days, and for a day after it's
+  first followed (mail scanners open links before people do). It opens the page they started
+  on with the bubble open (`?support=open`), and signs a visitor's browser back in to their
+  conversation. Visitors are asked for an email in the bubble after their first
   message. Accounts use their own. The server's minute tick sends them (`emailUnread`), and
   only when email is set up.
 - **Abuse.** One browser or account may send 20 messages a minute. One address (IP) may
@@ -100,7 +101,7 @@ Without a stream (it can't open, or the tab is in the background), the bubble as
 
 `apps/server/tests/integration/support.test.ts` covers the visitor's first message and cookie,
 the honeypot, the inbox and its filters, notes the customer never sees, the reply and its
-assignment, both streams, the reply email and its single-use link, resolve and reopen, the
+assignment, both streams, the reply email and its link, resolve and reopen, the
 demo's masking and its visitor bubble, signing in taking the conversation, blocking, the
 new-conversation limit and the settings. The web side has `apps/web/tests/admin-support.test.tsx`
 and the e2e spec `apps/web/tests/e2e/admin-support.spec.ts`.

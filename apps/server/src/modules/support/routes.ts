@@ -14,6 +14,7 @@ import {
   supportLimits,
   supportMeSchema,
   supportOpenParam,
+  supportOpenValue,
   supportReplySchema,
   supportSendSchema,
   supportSettingsInputSchema,
@@ -262,7 +263,7 @@ export function supportRoutes(
           const path = found?.path ?? "/";
           if (found?.visitorId) await keepVisitor(c, found.visitorId, cookies);
           const url = new URL(path, "http://here");
-          url.searchParams.set(supportOpenParam, "1");
+          url.searchParams.set(supportOpenParam, supportOpenValue);
           return c.redirect(`${url.pathname}${url.search}`, 302);
         },
       )

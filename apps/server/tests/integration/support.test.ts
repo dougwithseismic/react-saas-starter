@@ -433,11 +433,23 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
     const token = new URL(email.url).pathname.split("/").at(-1) as string;
     const followed = await call("GET", `/api/support/link/${token}`);
     assert.equal(followed.status, 302);
-    assert.equal(followed.headers.get("location"), "/pricing?support=1");
+    assert.equal(followed.headers.get("location"), "/pricing?support=open");
     assert.ok(visitorCookie(followed), "the link signs the visitor back in");
+    // A mail scanner may have opened it first: it works again for a while.
+    const scanned = await call("GET", `/api/support/link/${token}`);
+    assert.equal(scanned.headers.get("location"), "/pricing?support=open");
+    assert.ok(visitorCookie(scanned), "followed again within the day");
+    await db
+      .update(schema.supportEmailLinks)
+      .set({ usedAt: new Date(Date.now() - 25 * 3_600_000) })
+      .where(eq(schema.supportEmailLinks.conversationId, conversationId));
     const reused = await call("GET", `/api/support/link/${token}`);
-    assert.equal(reused.headers.get("location"), "/?support=1");
-    assert.equal(visitorCookie(reused), null, "single use");
+    assert.equal(reused.headers.get("location"), "/?support=open");
+    assert.equal(
+      visitorCookie(reused),
+      null,
+      "not a day after it was first used",
+    );
 
     await ok(await call("POST", "/api/support/read", vic.cookie), 204);
     const read = await ok(await call("GET", "/api/support/me", vic.cookie));

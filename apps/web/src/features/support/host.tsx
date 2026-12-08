@@ -10,7 +10,7 @@
  * site with it off never loads the bubble's code; Chat in the app comes
  * from `GET /api/support/me`, asked at once for someone signed in.
  */
-import { supportOpenParam } from "@repo/contracts";
+import { supportOpenParam, supportOpenValue } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect } from "react";
@@ -68,7 +68,8 @@ export function SupportLauncher() {
   }, [hydrated, on, open, surface]);
   // `?support=open` (a reply email's link, a "Talk to us" button) opens
   // it, and leaves the address as it would be without.
-  const asked = new URLSearchParams(search).get(supportOpenParam) === "open";
+  const asked =
+    new URLSearchParams(search).get(supportOpenParam) === supportOpenValue;
   useEffect(() => {
     if (!asked || !on) return;
     // The panel's code alongside the launcher's, not after it.

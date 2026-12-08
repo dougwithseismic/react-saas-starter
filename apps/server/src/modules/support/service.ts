@@ -60,6 +60,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { fullView, type Privacy } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
+import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { TransactionalEmail } from "../auth/email.js";
 import type { Realtime } from "../realtime/hub.js";
 
@@ -220,21 +221,33 @@ export function createSupport(
    * Hands a visitor's conversations to the account that signed in on the
    * same browser. Returns true when the visitor's cookie should go.
    */
-  async function claim(who: SupportWho): Promise<boolean> {
+  async function claim(who: SupportWho, retry = true): Promise<boolean> {
     if (!who.userId || !who.visitorId) return false;
     const visitor = await contactById(who.visitorId);
     if (!visitor) return true;
     if (visitor.userId || visitor.mergedIntoId) return true;
+    try {
+      await moveVisitor(who.userId, visitor);
+    } catch (error) {
+      // The account's contact was made meanwhile (another tab, a send):
+      // merge into it instead.
+      if (retry && isUniqueViolation(error)) return claim(who, false);
+      throw error;
+    }
+    return true;
+  }
+
+  async function moveVisitor(userId: string, visitor: ContactRow) {
     await db.transaction(async (tx) => {
       const [account] = await tx
         .select()
         .from(contacts)
-        .where(eq(contacts.userId, who.userId as string))
+        .where(eq(contacts.userId, userId))
         .limit(1);
       if (!account) {
         await tx
           .update(contacts)
-          .set({ userId: who.userId, lastSeenAt: new Date() })
+          .set({ userId, lastSeenAt: new Date() })
           .where(eq(contacts.id, visitor.id));
       } else {
         const moved = await tx
@@ -258,7 +271,6 @@ export function createSupport(
         for (const { id } of moved) await publish(id, false, tx);
       }
     });
-    return true;
   }
 
   /** The contact asking, made if `create` and there's none yet. */
@@ -954,6 +966,18 @@ export function createSupport(
       });
       if (input.kind === "team") {
         const assign = !row.conversation.assigneeId;
+        const wasResolved = row.conversation.status === "resolved";
+        // Answering a resolved conversation without resolving it again
+        // opens it, as changing its status would.
+        if (wasResolved && !input.resolve)
+          await addEvent(
+            tx,
+            conversationId,
+            "reopened",
+            adminId,
+            me,
+            new Date(now.getTime() - 2),
+          );
         if (assign)
           await addEvent(
             tx,
@@ -963,7 +987,7 @@ export function createSupport(
             me,
             new Date(now.getTime() - 1),
           );
-        if (input.resolve)
+        if (input.resolve && !wasResolved)
           await addEvent(
             tx,
             conversationId,
@@ -1118,6 +1142,16 @@ export function createSupport(
    * replies since they last read and a link back. The server runs it every
    * minute. Returns how many went.
    */
+  /** Not emailed since its latest reply, nor within the gap. */
+  const notEmailedSince = (gap: Date) =>
+    or(
+      isNull(conversations.emailedAt),
+      and(
+        lt(conversations.emailedAt, conversations.lastTeamAt),
+        lte(conversations.emailedAt, gap),
+      ),
+    );
+
   async function emailUnread(now = new Date()) {
     if (!emailReady || !sendEmail) return 0;
     const due = new Date(
@@ -1146,13 +1180,7 @@ export function createSupport(
             isNull(conversations.customerReadAt),
             lt(conversations.customerReadAt, conversations.lastTeamAt),
           ),
-          or(
-            isNull(conversations.emailedAt),
-            and(
-              lt(conversations.emailedAt, conversations.lastTeamAt),
-              lte(conversations.emailedAt, gap),
-            ),
-          ),
+          notEmailedSince(gap),
           sql`coalesce(${user.email}, ${contacts.email}) is not null`,
         ),
       )
@@ -1176,12 +1204,15 @@ export function createSupport(
         )
         .orderBy(messages.createdAt)
         .limit(20);
-      // Marked first, so a failed send isn't retried every minute.
-      await db
+      // Marked first, so a failed send isn't retried every minute, and only
+      // if still due: a run that overlaps this one (or another server)
+      // may have taken it.
+      const [taken] = await db
         .update(conversations)
         .set({ emailedAt: now })
-        .where(eq(conversations.id, c.id));
-      if (!replies.length || !row.email) continue;
+        .where(and(eq(conversations.id, c.id), notEmailedSince(gap)))
+        .returning({ id: conversations.id });
+      if (!taken || !replies.length || !row.email) continue;
       const people = await teamPeople(
         replies.flatMap((reply) => (reply.authorId ? [reply.authorId] : [])),
       );
@@ -1223,19 +1254,24 @@ export function createSupport(
   }
 
   /**
-   * A reply email's link: single use, unexpired. Gives the visitor's
-   * contact (to set their cookie) and where to send them.
+   * A reply email's link: unexpired, and within `linkReuseHours` of when
+   * it was first followed (a mail scanner may have been first). Gives the
+   * visitor's contact (to set their cookie) and where to send them.
    */
   async function followLink(token: string) {
     if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+    const now = new Date();
+    const firstAfter = new Date(
+      now.getTime() - supportLimits.linkReuseHours * 3_600_000,
+    );
     const [row] = await db
       .update(links)
-      .set({ usedAt: new Date() })
+      .set({ usedAt: sql`coalesce(${links.usedAt}, ${now})` })
       .where(
         and(
           eq(links.tokenHash, hashOf(token)),
-          isNull(links.usedAt),
-          gt(links.expiresAt, new Date()),
+          or(isNull(links.usedAt), gt(links.usedAt, firstAfter)),
+          gt(links.expiresAt, now),
         ),
       )
       .returning({

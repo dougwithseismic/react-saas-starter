@@ -501,6 +501,10 @@ function useMarkRead(
   const marked = useRef<string | null>(null);
   const read = useMutation({
     mutationFn: readSupport,
+    // Not marked after all: the next look tries again.
+    onError: () => {
+      marked.current = null;
+    },
     onSuccess: () =>
       client.setQueryData<SupportMe>(supportMeKey(userId), (me) =>
         me?.thread ? { ...me, thread: { ...me.thread, unread: 0 } } : me,
