@@ -1,6 +1,6 @@
 <div align="center">
 
-# React SaaS Starter
+# Operator Stack: the React SaaS Starter
 
 **The platform you own, down to the code.**
 
