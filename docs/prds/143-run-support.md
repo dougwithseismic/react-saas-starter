@@ -119,4 +119,13 @@ Part B:
 
 ## Implementation Notes
 
-(Filled in after shipping.)
+### Part A — live 2026-12-08 (4280f4150, #296, migration `0149_support-team`)
+
+- Saved replies (Admin → Support, `/admin/support/replies`, up to 300, `{first_name}` filled in the browser; the count and insert run under `pg_advisory_xact_lock(143, 2)`), assignment by hand or round robin among available admins (`pg_advisory_xact_lock(143, 1)`), snooze (open or waiting chats only, up to 90 days, woken each minute or by the customer's message; customers see it as open), the waiting email to the assignee or, when there's none or they're no longer an admin, every admin, and "How did we do?" on a resolved chat (one rating per chat, the email's `?rate=` link preselects it for that conversation only).
+- One `statusFields` helper (`support/shared.ts`) sets the status with its wait and snooze for the team's replies, 141 B's hello, the agent (PRD 142) and the snooze waker. Round robin waits while the agent is on and the chat isn't handed over; a handover assigns and drops the agent's draft.
+- While email isn't set up, due waits are marked alerted without sending, so setting it up later sends no burst. Each minute job (snoozes, reply emails, waiting emails) has its own guard.
+- The demo sees a rating's comment hidden, like message words.
+- Review: 10 findings fixed before merge (stale waits after the agent answered, a demoted assignee's alert going nowhere, round robin blocking the agent, a snooze reopening a resolved chat, the demo seeing rating comments, the shared tick guard, the alert burst, a rating link preselecting the wrong chat, handbook wording, the saved-reply cap race).
+- Gate on 879f76fd6: server 1570/1571 (the docs history, regenerated in that commit), web unit 1544, build, styles and coverage passed; full e2e 1893 passed, 137 skipped, 2 failed (mobile WebKit logging a navigation-cancelled `GET /api/support/me`), which passed alone.
+- Production, 2026-12-08 (the read-only demo): the inbox lists Open 2, Waiting, Snoozed, Resolved and Unassigned 2; `GET /api/admin/support/replies` answers 200 with none saved; `GET /api/admin/support/team` answers `assignment: none` with one admin; signed out, the admin routes answer 401. Not tried in production: assigning, snoozing or rating, which are writes the demo can't make and the owner's account needs a passkey for; the integration and e2e tests cover them.
+- Open: a greeted open chat (141 B) that's later snoozed and woken doesn't start a new wait, since the hello counts as the team's last word.
