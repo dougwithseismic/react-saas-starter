@@ -130,7 +130,23 @@ Part B2 (after B1): attachments both ways (images and PDFs up to 10 MB, private,
 storage), push and a sound for signed-in customers on a team reply, the sample conversation
 through the site patch labelled as a sample, `/features/support` with its clip.
 
-## Tasks
+Part C (user ask 2026-12-08: "be able to have multiple chats. If one has been resolved, then
+they can either go back to the chat and see the history ... and/or create a new chat. We can
+only have one chat open at a time."): several chats, one open.
+
+- WHEN a customer or visitor has a conversation that isn't resolved THEN the bubble and the
+  app's Support page SHALL show it as theirs, and the server SHALL refuse a new one (`fresh`)
+  or a reply into another, resolved one with 409, saying which chat is open.
+- WHEN their latest chat is resolved THEN the bubble SHALL show its history with Start a new
+  chat; writing below it reopens it within `reopenHours`, as before, and starts a new one after.
+- WHEN they open Your chats in the bubble THEN it SHALL list every chat of theirs (this
+  browser's for a visitor, the account's when signed in), newest first with its status and
+  unread replies, and open one to read its whole history; an older resolved chat reads there
+  without a composer.
+- WHEN a chat is open THEN the app's Support page SHALL offer Go to your open chat instead of
+  New conversation, and a resolved chat's composer there SHALL point to the open one instead.
+- The team can still reopen any chat from Admin → Support; the rule is for customers.
+
 
 Part A, in order (the contract first, then three chunks in parallel):
 
