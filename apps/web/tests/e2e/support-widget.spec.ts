@@ -9,10 +9,16 @@ import {
 // The support bubble on a site page (PRD 140, part A): a visitor opens it,
 // writes, leaves an email, and sees the team's reply arrive, with the
 // cookie card still asking at the foot of the window. Part B1: a page
-// Which pages leaves out never loads the bubble's code. The API is
-// stubbed; the server's side is
-// apps/server/tests/integration/support.test.ts.
+// Which pages leaves out never loads the bubble's code. Part B2: a
+// screenshot goes with a message. The API is stubbed; the server's side is
+// apps/server/tests/integration/support.test.ts and support-files.test.ts.
 const now = "2026-12-08T10:00:00.000Z";
+// A 1×1 PNG.
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+const fileId = "a".repeat(32);
 
 type Sent = { method: string; path: string; body: unknown };
 
@@ -110,9 +116,29 @@ async function site(
         meAsked.push(Date.now());
         return route.fulfill({ json: me });
       }
-      const body = request.postDataJSON() as Record<string, string> | null;
+      // A file: uploaded as its bytes, then opened by its id.
+      if (path === "/api/support/attachments") {
+        const name = new URL(request.url()).searchParams.get("name") ?? "";
+        // (WebKit doesn't give a stub a file's bytes, so only its name.)
+        sent.push({ method, path, body: { name } });
+        return route.fulfill({
+          json: {
+            id: fileId,
+            kind: "image",
+            name,
+            size: png.length,
+            width: 1,
+            height: 1,
+          },
+        });
+      }
+      if (path.startsWith("/api/support/attachments/"))
+        return route.fulfill({ contentType: "image/png", body: png });
+      const body = request.postDataJSON() as Record<string, unknown> | null;
+      const text = (key: string) =>
+        typeof body?.[key] === "string" ? body[key] : null;
       if (path === "/api/support/typing") {
-        typed.push(body?.conversationId ?? "");
+        typed.push(text("conversationId") ?? "");
         return route.fulfill({ status: 204 });
       }
       sent.push({ method, path, body });
@@ -120,9 +146,21 @@ async function site(
         const message: SupportMessage = {
           id: `m_${sent.length}`,
           kind: "customer",
-          body: body?.body ?? "",
+          body: text("body") ?? "",
           event: null,
           author: null,
+          attachments: Array.isArray(body?.attachments)
+            ? body.attachments.map((id) => ({
+                id: String(id),
+                kind: "image" as const,
+                name: "screen.png",
+                size: png.length,
+                width: 1,
+                height: 1,
+                url: `/api/support/attachments/${id}`,
+                thumb: `/api/support/attachments/${id}?size=thumb`,
+              }))
+            : [],
           createdAt: new Date().toISOString(),
         };
         me = {
@@ -143,8 +181,8 @@ async function site(
         me = {
           ...me,
           contact: {
-            email: body?.email ?? null,
-            name: body?.name ?? null,
+            email: text("email"),
+            name: text("name"),
             signedIn: false,
           },
         };
@@ -211,6 +249,7 @@ async function site(
             body,
             event: null,
             author: { id: "u_ana", name: "Ana", image: null },
+            attachments: [],
             createdAt: new Date().toISOString(),
           },
         ],
@@ -330,6 +369,51 @@ test("a visitor writes, leaves an email, and sees the team's reply", async ({
   await box.pressSequentially("Thanks!");
   await expect.poll(() => typed).toEqual(["conv_1"]);
   expect(errors).toEqual([]);
+});
+
+test("a visitor sends a screenshot with a message, and sees it", async ({
+  page,
+}) => {
+  const { sent } = await site(page);
+  await page.goto("/pricing");
+  await launcher(page).click();
+  const panel = page.getByRole("dialog", { name: "Chat with us" });
+  const box = panel.getByRole("textbox", { name: "Message" });
+  await box.fill("This is what I see");
+  await panel.locator('input[type="file"]').setInputFiles({
+    name: "screen.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+  const pending = panel.getByRole("list", { name: "Files to send" });
+  await expect(pending).toContainText("screen.png");
+  expect(sent[0]).toEqual({
+    method: "POST",
+    path: "/api/support/attachments",
+    body: { name: "screen.png" },
+  });
+
+  await panel.getByRole("button", { name: "Send" }).click();
+  await expect(box).toHaveValue("");
+  await expect(pending).toBeHidden();
+  expect(sent[1]).toEqual({
+    method: "POST",
+    path: "/api/support/messages",
+    body: {
+      body: "This is what I see",
+      surface: "site",
+      path: "/pricing",
+      attachments: [fileId],
+    },
+  });
+  const files = panel
+    .locator(".support-group[data-side='customer']")
+    .getByRole("list", { name: "Files" });
+  await expect(files.getByRole("link")).toHaveAttribute(
+    "href",
+    `/api/support/attachments/${fileId}`,
+  );
+  await expect(files.getByRole("img", { name: "screen.png" })).toBeVisible();
 });
 
 test("a failed send keeps what was written", async ({ page }) => {

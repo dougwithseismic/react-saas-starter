@@ -158,6 +158,11 @@ export async function readCapped(
   request: Request,
   max: number,
   tooLarge: string,
+  /**
+   * Drops a body that sends nothing for `stallMs`, or is still sending
+   * after `totalMs` (408), so a slow one can't hold its memory for long.
+   */
+  timeouts?: { stallMs: number; totalMs: number },
 ): Promise<Uint8Array> {
   const refuse = () =>
     new HTTPException(413, {
@@ -170,9 +175,29 @@ export async function readCapped(
   if (!reader) return new Uint8Array();
   const chunks: Uint8Array[] = [];
   let total = 0;
+  const deadline = timeouts ? Date.now() + timeouts.totalMs : 0;
+  const next = () => {
+    if (!timeouts) return reader.read();
+    const wait = Math.min(timeouts.stallMs, deadline - Date.now());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(
+            new HTTPException(408, {
+              message: "The upload stopped part way. Try again.",
+            }),
+          ),
+        Math.max(wait, 0),
+      );
+    });
+    return Promise.race([reader.read(), late]).finally(() =>
+      clearTimeout(timer),
+    );
+  };
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await next();
       if (done) break;
       total += value.length;
       if (total > max) throw refuse();

@@ -346,6 +346,8 @@ import {
 import { storeSources } from "../modules/store/sources.js";
 import { createSupportAgent } from "../modules/support/agent.js";
 import { supportAgentRoutes } from "../modules/support/agent-routes.js";
+import { supportFileRoutes } from "../modules/support/file-routes.js";
+import { createSupportFiles } from "../modules/support/files.js";
 import { supportGuest, supportRoutes } from "../modules/support/routes.js";
 import {
   createSupport,
@@ -709,10 +711,19 @@ export function apiRoutes(
       block: () => newsletter.sending.block(),
       logger: createLogger(env),
     });
-  // Support chat (PRD 140), live on the same channel.
+  // Support chat (PRD 140), live on the same channel, with its files
+  // (part B2) in media storage and team replies pushed.
+  const supportFiles =
+    givenSupport?.files ??
+    createSupportFiles(db, {
+      ...storageFromEnv(env),
+      logger: createLogger(env),
+    });
   const support =
     givenSupport ??
     createSupport(db, {
+      files: supportFiles,
+      push: communityPush.send,
       realtime,
       sendEmail: createEmailSender(env),
       emailReady: emailConfigured(env),
@@ -1240,6 +1251,7 @@ export function apiRoutes(
       "/api",
       supportAgentRoutes(auth, support, supportAgent, supportCookies),
     )
+    .route("/api", supportFileRoutes(auth, supportFiles, supportCookies))
     .route(
       "/api",
       realtimeRoutes(auth, realtime, {

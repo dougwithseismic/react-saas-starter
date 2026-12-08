@@ -226,6 +226,7 @@ export const featureDocTitles: Record<string, string> = {
   "webhooks-and-alerts": "Webhooks and alerts",
   hooks: "Hooks: run your code when things happen",
   email: "Email",
+  "support-chat": "Support chat",
   "deploy-to-railway": "Deploy to Railway",
 };
 

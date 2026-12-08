@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "10264ed0a9",
-    "date": "2026-12-08T16:02:14.000Z"
+    "commit": "fb6475ecc0",
+    "date": "2026-12-08T19:13:28.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -16,9 +16,9 @@
       "commit": "64319c035e"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "aaeb781b2c0258c0d9eec6154d895a1b0d9a5b49",
-      "date": "2026-12-07T04:23:48.000Z",
-      "commit": "f53dd22489"
+      "hash": "0473854a2dd0944c6a5eacca74c7491441ed90f7",
+      "date": "2026-12-08T19:54:49.000Z",
+      "commit": null
     },
     "docs/public/04-take-new-features.md": {
       "hash": "b8e1b6fa99ef00953bcae5953809f88dbfb5895e",
@@ -132,8 +132,8 @@
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "ef8d92af6a7aeeb1206778126400f57027fe7097",
-      "date": "2026-12-08T16:25:35.000Z",
-      "commit": null
+      "date": "2026-12-08T17:08:39.000Z",
+      "commit": "617f17e78d"
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -177,8 +177,8 @@
     },
     "docs/public/50-the-admin-panel.md": {
       "hash": "fc9daeaf459e13976f33ab4cb47d2f8de17815ac",
-      "date": "2026-12-08T16:25:00.000Z",
-      "commit": null
+      "date": "2026-12-08T17:08:39.000Z",
+      "commit": "617f17e78d"
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "9bc657f249371c259ab2e6310f3c93164ea14a37",
@@ -276,31 +276,45 @@
       "commit": "f1e94882bc"
     },
     "docs/public/70-support-chat.md": {
-      "hash": "1ae384541e0141400736199bcd7dcc2a22a98e98",
-      "date": "2026-12-08T17:23:58.320Z",
+      "hash": "4eaae97248781e2e600d318eb031ca0ef046eed0",
+      "date": "2026-12-08T20:20:03.078Z",
       "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/70-support-chat.md",
-      "date": "2026-12-08T17:23:58.320Z",
+      "date": "2026-12-08T20:20:03.078Z",
       "commit": null,
-      "line": "New page",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-08T19:54:49.000Z",
+      "commit": null,
+      "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
+      "added": false
+    },
+    {
+      "file": "docs/public/70-support-chat.md",
+      "date": "2026-12-08T18:31:23.000Z",
+      "commit": "676a0bc741",
+      "line": "Support settings, office hours, typing and Seen, and the app's Support page",
       "added": true
     },
     {
       "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-08T16:25:35.000Z",
-      "commit": null,
-      "line": "Live review fixes",
+      "date": "2026-12-08T17:08:39.000Z",
+      "commit": "617f17e78d",
+      "line": "Admin → Live and the Right now strip",
       "added": false
     },
     {
       "file": "docs/public/50-the-admin-panel.md",
-      "date": "2026-12-08T16:25:00.000Z",
-      "commit": null,
-      "line": "Chart the live visitors and the Right now strip",
+      "date": "2026-12-08T17:08:39.000Z",
+      "commit": "617f17e78d",
+      "line": "Admin → Live and the Right now strip",
       "added": false
     },
     {
@@ -2713,6 +2727,15 @@
     }
   ],
   "stale": {
+    "docs/public/01-whats-in-the-starter.md": [
+      {
+        "commit": "676a0bc741",
+        "date": "2026-12-08T18:31:23.000Z",
+        "line": "Support settings, office hours, typing and Seen, and the app's Support page",
+        "files": ["packages/contracts/src/feature-catalogue.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/02-run-it-locally.md": [
       {
         "commit": "7de468e208",
@@ -2743,32 +2766,6 @@
         "more": 0
       }
     ],
-    "docs/public/03-deploy-to-railway.md": [
-      {
-        "commit": "7de468e208",
-        "date": "2026-12-08T15:47:58.000Z",
-        "line": "Merge pull request #288 from dougwithseismic/autopilot/withseismic-starter-name",
-        "files": ["apps/server/src/config/env.ts", "deploy/RAILWAY.md"],
-        "more": 0
-      },
-      {
-        "commit": "769e6a1796",
-        "date": "2026-12-07T21:33:16.000Z",
-        "line": "The whole site in the Operator Stack design, and Operator Stack is free with the code on GitHub",
-        "files": [
-          "apps/server/src/modules/pages/template-patch.ts",
-          "apps/server/src/site-patch.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "f719113f33",
-        "date": "2026-12-07T18:52:26.000Z",
-        "line": "Yearly on the pricing page now carries through sign-up to checkout",
-        "files": ["deploy/RAILWAY.md"],
-        "more": 0
-      }
-    ],
     "docs/public/04-take-new-features.md": [
       {
         "commit": "140f3846ac",
@@ -2779,6 +2776,18 @@
           "packages/starter-take/src/main.ts",
           "packages/starter-take/src/take.ts",
           "packages/starter-take/src/upstream.ts"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/10-sign-in-and-accounts.md": [
+      {
+        "commit": "676a0bc741",
+        "date": "2026-12-08T18:31:23.000Z",
+        "line": "Support settings, office hours, typing and Seen, and the app's Support page",
+        "files": [
+          "apps/web/src/features/auth/forms.tsx",
+          "apps/web/src/features/auth/hooks.ts"
         ],
         "more": 0
       }
@@ -2865,6 +2874,17 @@
     ],
     "docs/public/25-the-community.md": [
       {
+        "commit": "676a0bc741",
+        "date": "2026-12-08T18:31:23.000Z",
+        "line": "Support settings, office hours, typing and Seen, and the app's Support page",
+        "files": [
+          "apps/server/src/modules/realtime/hub.ts",
+          "apps/web/src/features/community/live.tsx",
+          "packages/contracts/src/realtime.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "349c9612e4",
         "date": "2026-12-08T14:37:17.000Z",
         "line": "Merge pull request #289 from dougwithseismic/autopilot/140-support-chat",
@@ -2943,7 +2963,26 @@
         "more": 0
       }
     ],
+    "docs/public/31-answers-comparisons-and-free-tools.md": [
+      {
+        "commit": "752cd3aa15",
+        "date": "2026-12-08T17:08:32.000Z",
+        "line": "Support: your own agent answers, with drafts, a person on request and answers from conversations",
+        "files": ["apps/server/src/modules/answers/service.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "676a0bc741",
+        "date": "2026-12-08T18:31:23.000Z",
+        "line": "Support settings, office hours, typing and Seen, and the app's Support page",
+        "files": [
+          "apps/web/src/features/admin/site-settings.tsx",
+          "packages/contracts/src/seo.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "7de468e208",
         "date": "2026-12-08T15:47:58.000Z",
@@ -3077,6 +3116,20 @@
     ],
     "docs/public/47-the-media-library.md": [
       {
+        "commit": "676a0bc741",
+        "date": "2026-12-08T18:31:23.000Z",
+        "line": "Support settings, office hours, typing and Seen, and the app's Support page",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
+        "commit": "752cd3aa15",
+        "date": "2026-12-08T17:08:32.000Z",
+        "line": "Support: your own agent answers, with drafts, a person on request and answers from conversations",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
         "commit": "349c9612e4",
         "date": "2026-12-08T14:37:17.000Z",
         "line": "Merge pull request #289 from dougwithseismic/autopilot/140-support-chat",
@@ -3145,7 +3198,29 @@
         "more": 0
       }
     ],
+    "docs/public/50-the-admin-panel.md": [
+      {
+        "commit": "676a0bc741",
+        "date": "2026-12-08T18:31:23.000Z",
+        "line": "Support settings, office hours, typing and Seen, and the app's Support page",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/shell/command-menu.tsx"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/51-agents-and-the-api.md": [
+      {
+        "commit": "752cd3aa15",
+        "date": "2026-12-08T17:08:32.000Z",
+        "line": "Support: your own agent answers, with drafts, a person on request and answers from conversations",
+        "files": [
+          "apps/server/src/modules/agent-tools/support-tools.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "7de468e208",
         "date": "2026-12-08T15:47:58.000Z",

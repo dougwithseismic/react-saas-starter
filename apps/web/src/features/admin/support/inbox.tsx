@@ -12,6 +12,7 @@
  */
 import {
   isReadOnly,
+  isSampleConversation,
   type SupportInbox,
   type SupportListItem,
   type SupportTeammate,
@@ -28,6 +29,7 @@ import {
 import { Inbox, MessagesSquare, Settings } from "lucide-react";
 import { type KeyboardEvent, useRef } from "react";
 import { QueryError } from "../../../components/query-state";
+import { SampleDataBadge } from "../../../components/sample-data";
 import { sessionOptions } from "../../auth/queries";
 import { shortTime } from "../../support/format";
 import { ListSearch } from "../list";
@@ -429,6 +431,9 @@ export function ConversationRow({
             <Badge variant="destructive" className="h-4 text-[10px]">
               Blocked
             </Badge>
+          )}
+          {isSampleConversation(item.id) && (
+            <SampleDataBadge className="h-4 text-[10px]" />
           )}
           <span className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums">
             <time dateTime={item.lastMessageAt}>

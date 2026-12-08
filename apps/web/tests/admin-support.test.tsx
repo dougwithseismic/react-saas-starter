@@ -144,6 +144,7 @@ const message = (
   body,
   event: kind === "event" ? "resolved" : null,
   author: kind === "event" ? null : author,
+  attachments: [],
   createdAt,
 });
 
@@ -277,12 +278,21 @@ describe("the composer", () => {
     expect(box).toBeEnabled();
     await user.type(box, " and more");
     expect(box).toHaveValue("First line and more");
+    // The paperclip waits while it sends.
+    expect(
+      screen.getByRole("button", { name: "Attach a file" }),
+    ).toBeDisabled();
 
     sending.resolve();
     await vi.waitFor(() =>
       expect(screen.getByRole("button", { name: "Send" })).toBeEnabled(),
     );
     expect(box).toHaveValue("First line and more");
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Attach a file" }),
+      ).toBeEnabled(),
+    );
   });
 
   it("clears the words once they've gone", async () => {

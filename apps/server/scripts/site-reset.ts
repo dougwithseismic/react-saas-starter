@@ -9,7 +9,8 @@
  * past live lesson, PRD 102 part E) to a calendar with none, the first
  * newsletter issue (on the web only) to a newsletter with no posts, the
  * sample polls (PRD 120 part B) to a community with none and the first
- * issue, and the forms the showcases use (PRD 106).
+ * issue, the sample support conversation once (PRD 140 part B2), and the
+ * forms the showcases use (PRD 106).
  * The sample components the about page's cards are made of (PRD 78, part
  * A2) come first, as the site patch adds them
  * (modules/pages/template-reset.ts): one an admin deleted or changed is
@@ -49,6 +50,10 @@ import {
   installNewsletterPollSample,
 } from "../src/modules/polls/samples.js";
 import { createStoreSamples } from "../src/modules/store/samples.js";
+import {
+  describeSupportSample,
+  installSupportSample,
+} from "../src/modules/support/samples.js";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("Set DATABASE_URL");
@@ -57,7 +62,7 @@ const at = new Date();
 const { db, pool } = createDatabase(url);
 // In one transaction: a failure, or a glossary name taken meanwhile,
 // leaves the site as it was.
-const { slugs, components, community, events, newsletter, polls } =
+const { slugs, components, community, events, newsletter, polls, support } =
   await db.transaction(async (tx) => {
     // A showcase whose form can't be added is left out (PRD 106).
     const held = await showcasePagesHeld(tx);
@@ -83,6 +88,7 @@ const { slugs, components, community, events, newsletter, polls } =
         community: await installCommunityPollSample(tx),
         newsletter: await installNewsletterPollSample(tx),
       },
+      support: await installSupportSample(tx),
     };
   });
 const samples = createStoreSamples(db);
@@ -94,4 +100,5 @@ console.log(describeEventSamples(events, true));
 console.log(describeNewsletterSamples(newsletter, true));
 console.log(describeCommunityPollSample(polls.community, true));
 console.log(describeNewsletterPollSample(polls.newsletter, true));
+console.log(describeSupportSample(support, true));
 await pool.end();

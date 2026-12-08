@@ -3,7 +3,8 @@
  * installs the template from Admin → Pages, as the site patch adds them to
  * production (PRDs 102, 106 and 120): the sample spaces and posts by that
  * admin, the sample events they host, the community poll, then the first
- * newsletter issue and its poll. Each installer adds only to an empty
+ * newsletter issue and its poll, and the sample support conversation (PRD
+ * 140, part B2). Each installer adds only to an empty
  * community, calendar, newsletter or poll list, so a site already in use is
  * left as it is. The community and the newsletter each go in one
  * transaction: a failure leaves none of that part there.
@@ -16,6 +17,7 @@ import {
   installCommunityPollSample,
   installNewsletterPollSample,
 } from "../polls/samples.js";
+import { installSupportSample } from "../support/samples.js";
 
 export async function installTemplateCommunity(db: Database, userId: string) {
   const [person] = await db
@@ -34,4 +36,6 @@ export async function installTemplateCommunity(db: Database, userId: string) {
     await installNewsletterSamples(tx);
     await installNewsletterPollSample(tx);
   });
+  // The sample support conversation (PRD 140, part B2), by that admin.
+  await installSupportSample(db, { actor });
 }

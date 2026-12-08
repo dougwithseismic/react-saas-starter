@@ -6,6 +6,8 @@
  * once they've arrived, and a send that fails leaves them as they were.
  * Each conversation keeps its own draft while the tab is open. Typing a
  * reply (never a note) tells the customer "<name> is typing…" (part B1).
+ * Images and PDFs go with a reply or a note (part B2): each uploads as
+ * it's picked or pasted, and a note's stay with the team.
  */
 import { type SupportReply, supportLimits } from "@repo/contracts";
 import { Button, cn, Kbd, Segmented, SegmentedItem } from "@repo/ui";
@@ -20,6 +22,8 @@ import {
 } from "react";
 import { problemOf } from "../../../lib/api";
 import { isMac } from "../../../lib/platform";
+import { AttachButton, PendingFileList } from "../../support/attachments";
+import { attachmentsOf, usePendingFiles } from "../../support/files";
 import { useDraft } from "../../support/message-box";
 import { useTypingSignal } from "../../support/typing";
 
@@ -59,6 +63,8 @@ export function Composer({
   const note = kind === "note";
   const off = !!disabled;
   const typed = useTypingSignal(onTyping);
+  const files = usePendingFiles(true);
+  const ready = files.sendable(text);
 
   // The box grows with what's typed, up to a point, then scrolls.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each change of text
@@ -71,15 +77,20 @@ export function Composer({
 
   const send = async (resolve: boolean) => {
     const body = text.trim();
-    if (!body || sending || off) return;
+    if (!ready || sending || off) return;
     setSending(resolve ? "resolve" : "send");
     setProblem(null);
+    const ids = files.ids;
+    const attachments = attachmentsOf(ids);
     try {
       await onSend(
-        resolve && !note ? { body, kind, resolve: true } : { body, kind },
+        resolve && !note
+          ? { body, kind, resolve: true, ...attachments }
+          : { body, kind, ...attachments },
       );
       // Clear only what was sent: anything typed while it went stays.
       setText((current) => (current.trim() === body ? "" : current));
+      files.sent(ids);
     } catch (failure) {
       setProblem(problemOf(failure));
     } finally {
@@ -96,7 +107,6 @@ export function Composer({
     event.preventDefault();
     void send(event.shiftKey && canResolve && !note);
   };
-  const empty = !text.trim();
   const mod = mac ? "⌘" : "Ctrl";
   return (
     <form
@@ -129,6 +139,9 @@ export function Composer({
             onValueChange={(value) => {
               if (!value) return;
               setKind(value as Kind);
+              // A note's files are the team's: none carry over to a reply,
+              // or the other way.
+              files.clear();
               box.current?.focus();
             }}
           >
@@ -173,9 +186,18 @@ export function Composer({
             if (!note && event.target.value.trim()) typed();
           }}
           onKeyDown={onKeyDown}
+          onPaste={(event) => files.paste(event, off || !!sending)}
           className="block max-h-60 min-h-14 w-full resize-none bg-transparent px-3 py-2 text-foreground leading-[1.55] outline-none placeholder:text-(--fr-input-placeholder) disabled:cursor-not-allowed"
         />
+        <div className="px-2.5 empty:hidden">
+          <PendingFileList pending={files} />
+        </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5 px-2 pb-2">
+          <AttachButton
+            pending={files}
+            disabled={off || !!sending}
+            className="support-attach size-8 text-muted-foreground"
+          />
           <span className="mr-auto flex items-center gap-1 pl-1 text-[11px] text-muted-foreground max-sm:hidden">
             <Kbd>{mod}</Kbd>
             <Kbd>↵</Kbd>
@@ -189,7 +211,7 @@ export function Composer({
           {!note && canResolve && (
             <Button
               variant="secondary"
-              disabled={empty || off || (!!sending && sending !== "resolve")}
+              disabled={!ready || off || (!!sending && sending !== "resolve")}
               loading={sending === "resolve"}
               title={`${mod}+Shift+Enter`}
               onClick={() => void send(true)}
@@ -201,7 +223,7 @@ export function Composer({
             type="submit"
             variant={note ? "secondary" : "primary"}
             className={cn(note && "bg-warning/20 hover:bg-warning/30")}
-            disabled={empty || off || (!!sending && sending !== "send")}
+            disabled={!ready || off || (!!sending && sending !== "send")}
             loading={sending === "send"}
           >
             {note ? "Add note" : "Send"}

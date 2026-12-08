@@ -1,15 +1,16 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
-import type {
-  SupportConversation,
-  SupportCustomerPanel,
-  SupportInbox,
-  SupportListItem,
-  SupportMessage,
-  SupportReply,
-  SupportSettings,
-  SupportSettingsInput,
-  SupportTeammate,
-  SupportUpdate,
+import {
+  type SupportConversation,
+  type SupportCustomerPanel,
+  type SupportInbox,
+  type SupportListItem,
+  type SupportMessage,
+  type SupportReply,
+  type SupportSettings,
+  type SupportSettingsInput,
+  type SupportTeammate,
+  type SupportUpdate,
+  templateSupport,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
@@ -21,7 +22,8 @@ import { stubShell } from "./shell";
 // a phone the list, the conversation and the customer are views one after
 // another; and the read-only demo can't write. Part B1: the customer's
 // "is typing…" in the row and the thread, the team's own typing signal
-// (never for a note), and Settings' form. Who may read and write,
+// (never for a note), and Settings' form. Part B2: the sample conversation's
+// label, and a reply that sends a file. Who may read and write,
 // masks, notes never reaching a customer and the emails are tested against
 // a database in apps/server.
 const ago = (minutes: number) =>
@@ -69,6 +71,7 @@ const message = (
   body,
   event: null,
   author,
+  attachments: [],
   createdAt: ago(minutes),
 });
 
@@ -400,15 +403,25 @@ async function inbox(page: Page, role: "admin" | "viewer" = "admin") {
           });
         }
         state.replies.push(input);
-        record.messages.push(
-          message(
+        record.messages.push({
+          ...message(
             `m${record.messages.length + 10}`,
             input.kind,
             input.body,
             0,
             me,
           ),
-        );
+          attachments: (input.attachments ?? []).map((id) => ({
+            id,
+            kind: "pdf" as const,
+            name: "invoice.pdf",
+            size: 2048,
+            width: null,
+            height: null,
+            url: `/api/admin/support/attachments/${id}`,
+            thumb: null,
+          })),
+        });
         if (input.kind === "team") {
           record.item.preview = input.body;
           record.item.previewKind = "team";
@@ -617,6 +630,86 @@ test("an admin opens a conversation, replies, adds a note and resolves it", asyn
   state.events.push({ id: 1, conversationId: "c_new" });
   await expect(list(page).getByRole("link").first()).toContainText("Sam Reed");
   expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("the sample conversation is labelled, and a reply sends a file", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop",
+    "The wide, three-column inbox",
+  );
+  const state = await inbox(page);
+  const sampleId = templateSupport.conversation.id;
+  state.records.set(sampleId, {
+    item: row(sampleId, {
+      customer: customer("ct_sample", "Sam Rivera", "sam@example.com"),
+      subject: "Hi! Do you answer here, or should I email you?",
+      preview: "Great. Can I send you a screenshot here too?",
+      lastMessageAt: ago(4),
+    }),
+    messages: [message("s1", "customer", "Can I send you a screenshot?", 4)],
+    customerReadAt: null,
+    panel: { account: null, others: [] },
+  });
+  const uploads: string[] = [];
+  const fileId = "b".repeat(32);
+  await page.route(
+    (url) => url.pathname === "/api/admin/support/attachments",
+    (route) => {
+      uploads.push(
+        new URL(route.request().url()).searchParams.get("name") ?? "",
+      );
+      return route.fulfill({
+        json: {
+          id: fileId,
+          kind: "pdf",
+          name: "invoice.pdf",
+          size: 2048,
+          width: null,
+          height: null,
+        },
+      });
+    },
+  );
+  await page.goto("/admin/support");
+
+  // Only the sample says it's sample data, in the list and in its header.
+  await expect(rowOf(page, "Sam Rivera")).toContainText("Sample data");
+  await expect(rowOf(page, "Nia Okafor")).not.toContainText("Sample data");
+  await rowOf(page, "Sam Rivera").click();
+  await expect(page.getByRole("main")).toContainText("Sample data");
+
+  // A PDF goes with the reply, and shows as a card under it.
+  const form = page.getByRole("form", { name: "Reply" });
+  await form
+    .getByRole("textbox", { name: "Reply to Sam Rivera" })
+    .fill("Here's the invoice.");
+  await form.locator('input[type="file"]').setInputFiles({
+    name: "invoice.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
+  });
+  await expect(form.getByRole("list", { name: "Files to send" })).toContainText(
+    "invoice.pdf",
+  );
+  expect(uploads).toEqual(["invoice.pdf"]);
+  await form.getByRole("button", { name: "Send", exact: true }).click();
+  await expect
+    .poll(() => state.replies.at(-1))
+    .toMatchObject({
+      body: "Here's the invoice.",
+      kind: "team",
+      attachments: [fileId],
+    });
+  const sent = messages(page).getByRole("list", { name: "Files" }).last();
+  await expect(sent.getByRole("link")).toContainText("invoice.pdf");
+  await expect(sent.getByRole("link")).toContainText("PDF, 2 KB");
+  await expect(sent.getByRole("link")).toHaveAttribute(
+    "href",
+    `/api/admin/support/attachments/${fileId}`,
+  );
+  await expect(form.getByRole("list", { name: "Files to send" })).toBeHidden();
 });
 
 test("the filters ride the address, Back and Forward included", async ({

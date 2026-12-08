@@ -144,8 +144,9 @@ export default function Launcher({
     return () => window.clearInterval(timer);
   }, [enabled, listening, account, refresh]);
 
-  // A new reply is said aloud, wherever focus is.
-  const [news] = useReplyNews(thread?.messages ?? null);
+  // A new reply is said aloud, wherever focus is, and for someone signed
+  // in makes a sound (unless they muted it in the panel).
+  const [news] = useReplyNews(thread?.messages ?? null, { chime: account });
 
   // The panel stays once opened: what was scrolled to and typed is kept,
   // and it closes with its own animation.

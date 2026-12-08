@@ -130,6 +130,47 @@ Part B2 (after B1): attachments both ways (images and PDFs up to 10 MB, private,
 storage), push and a sound for signed-in customers on a team reply, the sample conversation
 through the site patch labelled as a sample, `/features/support` with its clip.
 
+Part B2 (files, push and a sound, the sample, the feature page):
+
+- WHEN a customer or a teammate attaches an image (JPEG, PNG, WebP, GIF or AVIF) or a PDF of up
+  to 10 MB, up to 4 to a message, THEN the system SHALL send it with the message, or on its own
+  with no words, and show it in the customer panel, the app's Support page and Admin → Support:
+  an image as a picture that opens full size, a PDF as a named card that opens it.
+- WHEN a file is larger than 10 MB THEN the server SHALL answer 413; WHEN it's another type
+  (whatever its name says) THEN 415; WHEN a customer uploads more than 20 files in 10 minutes,
+  or more than 2 at once, THEN 429; WHEN one address, whatever cookies it sends, uploads more
+  than 40 files in 10 minutes, more than 4 at once, or more than 200 MB in a day, THEN 429;
+  WHEN an upload sends nothing for 20 seconds, or is still sending after 2 minutes, THEN 408.
+  The panel and the pages upload 2 at a time and the rest in turn.
+- WHEN a blocked contact uploads a file THEN the server SHALL answer 403, and SHALL refuse a
+  message that sends files they uploaded before the block; their words go as before.
+- WHEN a visitor attaches a file and then signs in THEN the file SHALL still go with the message.
+- WHEN a message is on its way THEN a file picked meanwhile SHALL stay for the next one.
+- WHEN anyone but that conversation's customer or the team asks for a file THEN the server SHALL
+  answer 404; a note's file SHALL never reach the customer; a file SHALL be served same-origin
+  with `nosniff` and never cached publicly, and an image with `Content-Security-Policy:
+  default-src 'none'; sandbox` (not a PDF: browsers show a blank page for one under any such
+  policy).
+- WHEN an image is sent THEN the system SHALL keep it as WebP without its metadata (location,
+  camera), with a smaller copy for the conversation.
+- WHEN a file is never sent, or its message is deleted with the conversation or the account,
+  THEN the system SHALL delete it after a day: its bytes first, then its row, so bytes that
+  couldn't be removed are tried again on the next sweep.
+- WHEN the read-only demo opens a conversation with files THEN it SHALL open them as the team
+  does: demo admins see customers' files, though the words are hidden (the demo is open by
+  design). Its team uploads SHALL answer 403; as a visitor it uploads under the same limits as
+  anyone, which also keep it from being used as a file host.
+- WHEN a team reply to a signed-in customer with notifications on is still unread 10 seconds
+  later THEN the system SHALL send one push per reply that opens the conversation; a note SHALL
+  never push.
+- WHEN a team reply arrives while a signed-in customer has the site or app open THEN the system
+  SHALL play a short sound, unless they muted it in the panel; the panel SHALL offer
+  **Turn on notifications** to a signed-in customer who hasn't.
+- WHEN the site patch or a site reset runs THEN the inbox SHALL get one sample conversation,
+  labelled **Sample data**, once; a second run SHALL add nothing.
+- WHEN anyone opens `/features/support` THEN they SHALL see the feature page with its clip, and
+  the feature SHALL be listed in the Features menu and on /demos.
+
 Part C (user ask 2026-12-08: "be able to have multiple chats. If one has been resolved, then
 they can either go back to the chat and see the history ... and/or create a new chat. We can
 only have one chat open at a time."): several chats, one open.
@@ -147,6 +188,7 @@ only have one chat open at a time."): several chats, one open.
   New conversation, and a resolved chat's composer there SHALL point to the open one instead.
 - The team can still reopen any chat from Admin → Support; the rule is for customers.
 
+## Tasks
 
 Part A, in order (the contract first, then three chunks in parallel):
 

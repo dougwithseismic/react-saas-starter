@@ -62,13 +62,20 @@ export const queuedImageWork = <T>(task: () => Promise<T>) => imageWork(task);
  * upright by its EXIF orientation, with every bit of metadata (location,
  * camera) left out. Opaque images also get a tiny blurred placeholder and
  * their dominant colour. Animated GIFs and WebPs get one animated WebP at
- * their own width (up to 1920), also without metadata.
+ * their own width (up to 1920), also without metadata. `widths` picks
+ * which of those sizes to make, for a caller that keeps only some.
  */
-export function prepareRaster(input: Uint8Array): Promise<PreparedImage> {
-  return imageWork(() => processRaster(input));
+export function prepareRaster(
+  input: Uint8Array,
+  widths: (all: number[]) => number[] = (all) => all,
+): Promise<PreparedImage> {
+  return imageWork(() => processRaster(input, widths));
 }
 
-async function processRaster(input: Uint8Array): Promise<PreparedImage> {
+async function processRaster(
+  input: Uint8Array,
+  widths: (all: number[]) => number[],
+): Promise<PreparedImage> {
   const options = {
     limitInputPixels: mediaLimits.pixels,
     failOn: "error" as const,
@@ -95,7 +102,7 @@ async function processRaster(input: Uint8Array): Promise<PreparedImage> {
   try {
     // Decode, turn upright and shrink to the largest size once; every size,
     // the colour and the placeholder are made from those pixels.
-    const targets = renditionWidths(width);
+    const targets = widths(renditionWidths(width));
     const { data: pixels, info: frame } = await sharp(input, options)
       .rotate()
       .resize({ width: targets.at(-1) ?? width, withoutEnlargement: true })

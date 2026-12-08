@@ -1,0 +1,30 @@
+/*
+ * "Turn on notifications" in support chat (PRD 140, part B2), under the
+ * conversation for a signed-in customer. Colours from the panel's
+ * `--support-*` properties, or the page's own.
+ */
+@layer components {
+  .support-push {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--support-line, rgb(0 0 0 / 0.1));
+    border-radius: 12px;
+    color: var(--support-muted, currentColor);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .support-push > svg {
+    width: 16px;
+    height: 16px;
+  }
+  .support-push p {
+    margin: 0;
+  }
+  .support-push .support-push-problem {
+    grid-column: 1 / -1;
+    color: var(--support-danger, #c4302b);
+  }
+}

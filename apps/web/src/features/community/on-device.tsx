@@ -1,30 +1,14 @@
 /*
  * The notifications page's own parts for the installed app (PRD 102, part
  * D): the recent notifications, which the phone tab bar's Notifications
- * opens to, and notifications on this device (web push). Push is asked for
- * only when the member taps "Turn on notifications", never on load; a site
- * without VAPID keys says it isn't set up.
+ * opens to, and notifications on this device (web push, device-push.ts).
+ * A site without VAPID keys says it isn't set up.
  */
 import { communityPushOffText } from "@repo/contracts";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { sessionOptions } from "../auth/queries";
-import {
-  type DevicePush,
-  devicePush,
-  notePushOwner,
-  pushOwner,
-  subscribeDevice,
-  subscriptionBody,
-  unsubscribeDevice,
-} from "../install/device";
+import type { DevicePush } from "../install/device";
 import { NotificationItems, useNotificationList } from "./bell";
-import {
-  problemOf,
-  pushKeyOptions,
-  subscribePush,
-  unsubscribePush,
-} from "./queries";
+import { useDevicePush } from "./device-push";
+import { problemOf } from "./queries";
 
 export function RecentNotifications({ readOnly }: { readOnly: boolean }) {
   const { list, markRead, open } = useNotificationList(readOnly);
@@ -64,59 +48,8 @@ const stateNotes: Partial<Record<DevicePush, string>> = {
 
 /** Notifications on this device: web push, opt-in. */
 export function DevicePushSection({ readOnly }: { readOnly: boolean }) {
-  const key = useQuery(pushKeyOptions);
-  const session = useQuery(sessionOptions);
-  const [state, setState] = useState<DevicePush | null>(null);
-  const userId = session.data?.user.id;
-  // How it is in this browser now. One on for this member is sent again,
-  // so the server still has it (it keeps a member's newest browsers only).
-  useEffect(() => {
-    let live = true;
-    devicePush()
-      .then((found) => {
-        if (!live) return;
-        setState(found.state);
-        if (
-          found.subscription &&
-          found.state === "on" &&
-          !readOnly &&
-          userId &&
-          pushOwner() === userId
-        )
-          void subscribePush(subscriptionBody(found.subscription)).catch(
-            () => undefined,
-          );
-      })
-      .catch(() => live && setState("unsupported"));
-    return () => {
-      live = false;
-    };
-  }, [readOnly, userId]);
-  const turnOn = useMutation({
-    mutationFn: async (publicKey: string): Promise<DevicePush> => {
-      const subscription = await subscribeDevice(publicKey);
-      if (!subscription)
-        return Notification.permission === "denied" ? "blocked" : "off";
-      try {
-        await subscribePush(subscriptionBody(subscription));
-        if (session.data) notePushOwner(session.data.user.id);
-      } catch (error) {
-        // The server didn't take it: nothing would arrive, so it's off here.
-        await subscription.unsubscribe().catch(() => false);
-        throw error;
-      }
-      return "on";
-    },
-    onSuccess: setState,
-  });
-  const turnOff = useMutation({
-    mutationFn: async () => {
-      const endpoint = await unsubscribeDevice();
-      if (endpoint) await unsubscribePush(endpoint).catch(() => undefined);
-    },
-    onSuccess: () => setState("off"),
-  });
-  const busy = turnOn.isPending || turnOff.isPending;
+  const { key, state, publicKey, turnOn, turnOff, busy } =
+    useDevicePush(readOnly);
   const note = state ? stateNotes[state] : undefined;
   return (
     <section
@@ -164,9 +97,7 @@ export function DevicePushSection({ readOnly }: { readOnly: boolean }) {
           type="button"
           className="site-btn cm-new"
           disabled={busy}
-          onClick={() =>
-            key.data.publicKey && turnOn.mutate(key.data.publicKey)
-          }
+          onClick={() => publicKey && turnOn.mutate(publicKey)}
         >
           Turn on notifications
         </button>

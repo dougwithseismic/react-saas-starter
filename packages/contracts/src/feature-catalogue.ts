@@ -1487,9 +1487,9 @@ const featureCopy: Record<string, FeatureCopy> = {
     pages: [],
     points: [
       "Visitors write without an account; signed-in customers see their own conversations.",
-      "Help pages suggested as they type, before they send.",
+      "Pictures and PDFs both ways, and help pages suggested before they send.",
       "Office hours, a reply-time promise, typing and Seen.",
-      "Notes, assignment and the customer's account beside every conversation.",
+      "A sound and a notification on their device when you reply.",
     ],
     steps: [
       {
@@ -1498,13 +1498,18 @@ const featureCopy: Record<string, FeatureCopy> = {
       },
       {
         title: "They write",
-        text: "A visitor or customer asks from the bubble or the app's Support page, and sees help pages that might answer it first.",
+        text: "A visitor or customer asks from the bubble or the app's Support page, with a screenshot if it helps.",
       },
       {
         title: "You answer",
-        text: "Reply from Admin → Support. If they've left, the reply reaches them by email.",
+        text: "Reply from Admin → Support, with notes and their account beside you. If they've left, the reply reaches them by email.",
       },
     ],
+    tryIt: {
+      label: "Open Admin → Support",
+      href: "/admin/support",
+      demo: true,
+    },
     related: ["email", "agents", "admin-panel"],
   },
   deploy: {

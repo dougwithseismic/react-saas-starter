@@ -900,6 +900,11 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       // Your agent answers support (PRD 142): its draft replies and settings.
       [schema.supportDrafts, ["body"]],
       [schema.supportAgentSettings, ["mode", "name", "updated_by"]],
+      // Its files (part B2) are kept under support/, not in the library.
+      [
+        schema.supportAttachments,
+        ["owner", "kind", "name", "mime", "key", "thumb_key"],
+      ],
       [schema.comments, ["body", "held_why"]],
       [schema.commentReports, ["reason", "note", "status", "outcome"]],
       [schema.commentSettings, ["posts", "blocked_words"]],

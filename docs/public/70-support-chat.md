@@ -2,6 +2,7 @@
 title: Support chat
 summary: Answer questions from anyone on your site or in your app through a chat bubble in the corner, with a greeting, office hours and your team's faces, and work every conversation from one inbox in Admin → Support.
 section: Operate
+covers-features: support
 covers-screens: /account/support, /admin/support, /admin/support/$conversationId, /admin/support/settings
 covers-settings: support
 covers-api: Support
@@ -10,6 +11,8 @@ sources: apps/server/src/modules/support/**, packages/contracts/src/support.ts, 
 
 Anyone on your site or in your app can ask your team a question from the chat bubble in the corner. You answer from **Admin → Support**, and they see your reply in the bubble straight away, or by email if they've gone.
 
+::video{demo="support" title="Support chat"}
+
 ## What visitors and members see
 
 The bubble opens a small panel with your greeting, how soon you usually reply and, if you choose, the faces of up to three people on your team. They type a question and send it. Visitors don't need an account: the browser remembers their conversation. When a visitor signs in on the same browser, their conversation moves to their account.
@@ -17,6 +20,18 @@ The bubble opens a small panel with your greeting, how soon you usually reply an
 The bubble holds one conversation at a time: a new message goes into the latest one. A message to a conversation you resolved within the last day reopens it, and after that it starts a new one.
 
 While they type, you see "typing…" in your inbox, and while you type they see your first name and "is typing". When you've read their messages, they see **Seen**.
+
+### Pictures and PDFs
+
+Either side can attach images (JPEG, PNG, WebP, GIF or AVIF) and PDFs, up to 10 MB each and four to a message: with the paperclip, or by pasting a screenshot. A message can be files alone. Images show in the conversation and open full size; a PDF shows its name and size.
+
+Files are private. Only the person in the conversation and your team can open them, and a file on a note is for your team alone. Images are kept without their location and camera details.
+
+### A sound and notifications
+
+When you reply, a signed-in member's bubble and Support page play a short sound. The speaker at the top mutes it on that browser. Visitors without an account don't hear it.
+
+Members can also choose **Turn on notifications** in the bubble or on the Support page. Then a reply they haven't seen within a few seconds reaches their phone or computer, even with your site closed, and opens the conversation. This uses the same device notifications as [the community](/docs/the-community), so it needs the same push settings on your server.
 
 ### Help before they ask
 
@@ -38,9 +53,11 @@ A reply someone hasn't read after five minutes is emailed to them with a link ba
 
 The inbox lists conversations newest first. Filter it by status (**Open** is your turn, **Waiting** is theirs, **Resolved**) and by who has them (you, nobody or a teammate), or search by subject, name or email.
 
-Open a conversation to read it and reply. **Send and resolve** replies and closes it in one go. A **note** is for your team only and the customer never sees it. The first person to reply is assigned the conversation if nobody had it. Beside the conversation is who's asking: for a member, their workspaces and plan, their orders, their courses and their other conversations.
+Open a conversation to read it and reply, with files if you need them. **Reply and resolve** replies and closes it in one go. A **note** is for your team only and the customer never sees it, nor its files. The first person to reply is assigned the conversation if nobody had it. Beside the conversation is who's asking: for a member, their workspaces and plan, their orders, their courses and their other conversations.
 
-**Block** takes someone's conversations out of your inbox without telling them. **Unblock** brings them back.
+A new site comes with one sample conversation, marked **Sample data**, so you can try the inbox before a customer writes. Resolve it when you're done; it doesn't come back.
+
+**Block** takes someone's conversations out of your inbox without telling them, and stops them sending files. **Unblock** brings them back.
 
 ## Settings
 
@@ -58,4 +75,5 @@ The demo account can look around but can't change these settings.
 
 - One person can send 20 messages a minute, and one address can start 5 new conversations an hour.
 - A message is up to 4,000 characters, and a greeting up to 280.
+- A file is up to 10 MB, a message carries up to four, and one person can upload 20 files in ten minutes, two at a time (the rest wait their turn). One address can upload 40 files in ten minutes and 200 MB a day.
 - **Which pages** takes up to 50 paths.

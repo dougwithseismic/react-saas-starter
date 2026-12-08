@@ -18,6 +18,7 @@ import {
   Globe,
   GraduationCap,
   Handshake,
+  Headset,
   HistoryIcon,
   Hourglass,
   House,
@@ -146,6 +147,8 @@ export const featureIcons = {
   home: House,
   // Events (PRD 102, part E)
   events: CalendarDays,
+  // Support chat (PRD 140)
+  support: Headset,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

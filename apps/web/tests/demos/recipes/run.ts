@@ -613,6 +613,89 @@ export const runRecipes: Recipe[] = [
     },
   },
   {
+    feature: "support",
+    title: "Support chat",
+    alt: "A visitor opens the chat bubble on the pricing page, then Admin → Support: the sample conversation, its note for the team, and a reply sent with a picture.",
+    docs: "support-chat",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      const cookies = await asVisitor(d);
+      const bubble = page.getByRole("button", { name: "Chat with us" });
+      await d.open("/pricing", bubble);
+      await revealed(d);
+      d.caption(
+        "A chat bubble on every page: visitors ask without an account.",
+      );
+      await d.click(bubble);
+      const chat = page.getByRole("dialog");
+      await d.waitFor(chat.getByPlaceholder("Write a message…"));
+      await d.hold(1800);
+      d.caption("They can attach a screenshot or a PDF to what they ask.");
+      await d.point(chat.getByRole("button", { name: "Attach a file" }));
+      await d.hold(2200);
+      await signedInAgain(d, cookies);
+      const sample = page.getByRole("link", { name: /Sam Rivera/ });
+      await d.open("/admin/support", sample);
+      d.caption("Every conversation lands in Admin → Support, newest first.");
+      await d.point(sample);
+      await d.hold(2000);
+      await d.click(sample);
+      const reply = page.getByRole("form", { name: "Reply" });
+      await d.waitFor(reply);
+      d.caption("Notes stay with your team; the customer never sees them.");
+      await d.point(page.getByText(/This is a sample conversation/));
+      await d.hold(2600);
+      // A screenshot of the pricing page, drawn off camera; the file
+      // picker isn't something a clip can show.
+      const png = await d.recorder.offCamera(() =>
+        page.evaluate(() => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 640;
+          canvas.height = 400;
+          const pen = canvas.getContext("2d");
+          if (!pen) return "";
+          pen.fillStyle = "#f6f4ee";
+          pen.fillRect(0, 0, 640, 400);
+          pen.fillStyle = "#1f3a8a";
+          pen.fillRect(0, 0, 640, 56);
+          for (const [index, x] of [40, 230, 420].entries()) {
+            pen.fillStyle = index === 1 ? "#f2c94c" : "#ffffff";
+            pen.fillRect(x, 96, 180, 260);
+            pen.fillStyle = "#1f3a8a";
+            pen.fillRect(x + 24, 128, 96, 14);
+            pen.fillRect(x + 24, 160, 64, 28);
+          }
+          return canvas.toDataURL("image/png").split(",")[1] ?? "";
+        }),
+      );
+      d.caption("Reply with a picture or a PDF, up to 10 MB.");
+      await d.click(reply.getByRole("textbox"));
+      await paste(d, "Yes, here's where to find it on the pricing page.");
+      await reply.locator('input[type="file"]').setInputFiles({
+        name: "pricing.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(png, "base64"),
+      });
+      await d.waitFor(
+        reply.getByRole("button", { name: "Remove pricing.png" }),
+      );
+      await d.hold(1200);
+      await d.click(reply.getByRole("button", { name: "Send", exact: true }));
+      const sent = page
+        .getByRole("list", { name: "Files" })
+        .getByRole("link")
+        .last();
+      await d.waitFor(sent);
+      d.caption(
+        "Signed-in customers hear a sound and get a notification; visitors who've gone get an email.",
+      );
+      await d.point(sent);
+      d.poster();
+      await d.hold(3400);
+    },
+  },
+  {
     feature: "deploy",
     title: "Deploy to Railway",
     alt: "The deploy guide with its Deploy on Railway button and steps, then Admin → Setup's live checks of the deployed app's address and database.",

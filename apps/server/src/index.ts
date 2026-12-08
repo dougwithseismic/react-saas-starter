@@ -96,6 +96,7 @@ import { createStatus, statusChecksFor } from "./modules/status/service.js";
 import { storeOrderHooks } from "./modules/store/orders.js";
 import { createStockAlerts } from "./modules/store/promos.js";
 import { createStore } from "./modules/store/service.js";
+import { createSupportFiles } from "./modules/support/files.js";
 import { createSupport } from "./modules/support/service.js";
 import { createVideos } from "./modules/videos/service.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
@@ -380,8 +381,17 @@ async function pruneRealtime() {
 }
 const realtimePruning = setInterval(() => void pruneRealtime(), 10 * 60 * 1000);
 realtimePruning.unref();
-// Support chat (PRD 140): a reply unread for a few minutes is emailed.
+// Support chat (PRD 140): a reply unread for a few minutes is emailed, and
+// (part B2) pushed to a signed-in customer's browsers after a few seconds.
+// Its files wait in media storage until a message sends them; files never
+// sent, or whose message went, are swept hourly.
+const supportFiles = createSupportFiles(db, {
+  ...storageFromEnv(env),
+  logger,
+});
 const support = createSupport(db, {
+  files: supportFiles,
+  push: (userId, message) => communityPush.send(userId, message),
   realtime,
   sendEmail: createEmailSender(env),
   emailReady: emailConfigured(env),
@@ -408,6 +418,28 @@ async function emailSupportReplies() {
 }
 const supportEmails = setInterval(() => void emailSupportReplies(), 60 * 1000);
 supportEmails.unref();
+let pushingSupport = false;
+async function pushSupportReplies() {
+  if (pushingSupport) return;
+  pushingSupport = true;
+  try {
+    await support.pushReplies();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Pushing support replies failed; the next run retries",
+    );
+  } finally {
+    pushingSupport = false;
+  }
+}
+const supportPushes = setInterval(() => void pushSupportReplies(), 10 * 1000);
+supportPushes.unref();
+const supportFileSweep = setInterval(
+  () => void supportFiles.sweep(),
+  60 * 60 * 1000,
+);
+supportFileSweep.unref();
 const app = createApp(
   db,
   auth,

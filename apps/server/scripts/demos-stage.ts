@@ -4,9 +4,10 @@
  * and its sample course, signs up an admin and the demo account (Jordan
  * Ellis, a viewer who owns Northwind Studio), and adds the demo
  * organisation's sample data (PRD 56 and 85), the store's sample
- * products (PRD 93) and the community's sample spaces and posts (PRD 102)
- * with the community clip's thread, report and held post, and the admin
- * part way through the sample course for members' home.
+ * products (PRD 93), the community's sample spaces and posts (PRD 102)
+ * with the community clip's thread, report and held post, the sample
+ * support conversation (PRD 140, part B2), and the admin part way through
+ * the sample course for members' home.
  * Then it writes both accounts' session cookies to --out, for the
  * recorder (apps/web/tests/demos/record.ts), which runs this with the same
  * variables as the server it starts.
@@ -45,6 +46,7 @@ import { installNewsletterSamples } from "../src/modules/newsletter/samples.js";
 import { sitePatchActor } from "../src/modules/pages/template-patch.js";
 import { resetTemplatePages } from "../src/modules/pages/template-reset.js";
 import { createStoreSamples } from "../src/modules/store/samples.js";
+import { installSupportSample } from "../src/modules/support/samples.js";
 import { stageBusinessClips } from "./demos-stage-biz.js";
 import { stageCommunityClip } from "./demos-stage-community.js";
 import { stageMembersHome } from "./demos-stage-members.js";
@@ -200,6 +202,14 @@ try {
   // events clip.
   await installEventSamples(db, {
     hostId: ids.admin,
+    actor: {
+      actorId: ids.admin ?? "",
+      actorEmail: demoAccounts.admin.email,
+    },
+  });
+  // The sample support conversation (PRD 140, part B2), answered by the
+  // admin, for the support clip.
+  await installSupportSample(db, {
     actor: {
       actorId: ids.admin ?? "",
       actorEmail: demoAccounts.admin.email,
