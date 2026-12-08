@@ -3,10 +3,13 @@
  * first-party analytics, asked again every 10 seconds. Visitors the opt-in
  * cookie banner hasn't had a yes from are counted above the table, never
  * listed. The read-only demo gets initials for names, as everywhere else.
+ * Part B: each row can Say hi into the visitor's chat bubble
+ * (live-say-hi.tsx), and links to the chat it starts.
  */
 import {
   type AdminLive,
   countryName,
+  isReadOnly,
   isSampleData,
   type LiveDevice,
   type LiveVisitor,
@@ -29,6 +32,7 @@ import { Link } from "@tanstack/react-router";
 import { Monitor, Smartphone, Tablet } from "lucide-react";
 import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
+import { sessionOptions } from "../auth/queries";
 import { EmptyRow, ListToolbar } from "./list";
 import {
   LiveDot,
@@ -37,6 +41,7 @@ import {
   rank,
   unlistedPages,
 } from "./live-charts";
+import { SayHi } from "./live-say-hi";
 import { liveOptions } from "./queries";
 
 const devices: Record<LiveDevice, { label: string; icon: typeof Monitor }> = {
@@ -130,7 +135,13 @@ function Who({ user }: { user: LiveVisitor["user"] }) {
   );
 }
 
-function VisitorRow({ row }: { row: LiveVisitor }) {
+function VisitorRow({
+  row,
+  readOnly,
+}: {
+  row: LiveVisitor;
+  readOnly: boolean;
+}) {
   const country = row.country ? countryName(row.country) : null;
   const pages = row.pages === 1 ? "1 page" : `${row.pages} pages`;
   const time = timeOnSite(row.startedAt, row.lastSeenAt);
@@ -180,6 +191,9 @@ function VisitorRow({ row }: { row: LiveVisitor }) {
       </TableCell>
       <TableCell className="max-w-60 max-sm:hidden">
         <Who user={row.user} />
+      </TableCell>
+      <TableCell className="text-right">
+        <SayHi row={row} readOnly={readOnly} />
       </TableCell>
     </TableRow>
   );
@@ -281,6 +295,7 @@ function Breakdowns({ data }: { data: AdminLive }) {
 
 export default function AdminLivePage() {
   const live = useQuery(liveOptions);
+  const readOnly = isReadOnly(useQuery(sessionOptions).data?.user.role);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ListToolbar title="Live" total={live.data?.visitors}>
@@ -312,18 +327,19 @@ export default function AdminLivePage() {
                   <TableHead className="max-md:hidden">Device</TableHead>
                   <TableHead>On the site</TableHead>
                   <TableHead className="max-sm:hidden">Who</TableHead>
+                  <TableHead className="text-right">Chat</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {live.data.rows.length === 0 && (
-                  <EmptyRow columns={7}>
+                  <EmptyRow columns={8}>
                     {live.data.unlistedTabs > 0
                       ? "Nobody who said yes to cookies is on the site right now."
                       : "Nobody's on the site right now."}
                   </EmptyRow>
                 )}
                 {live.data.rows.map((row) => (
-                  <VisitorRow key={row.id} row={row} />
+                  <VisitorRow key={row.id} row={row} readOnly={readOnly} />
                 ))}
               </TableBody>
             </Table>

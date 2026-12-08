@@ -64,6 +64,7 @@ import {
   waitingCounts,
 } from "./nav";
 import { overviewOptions } from "./queries";
+import { useTeamHere } from "./team-here";
 
 // Framer's mode menu (Canvas, CMS, …), here switching admin sections.
 function ModeMenu({
@@ -511,6 +512,8 @@ export function AdminShell() {
   const section = currentSection(pathname);
   const allowed = !writer || contentEditorSections.includes(section);
   useLandOnSetting();
+  // An admin here counts for the chat bubble's "We're here" (PRD 141, B).
+  useTeamHere(role === "admin");
 
   // ⌥1–9 switch to the first nine sections, as ⌥1–5 switch modes in Framer.
   useEffect(() => {

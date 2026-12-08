@@ -70,7 +70,12 @@ const stylesState = (draft: SiteStyles): SiteStylesState => ({
 async function signedIn(page: Page, role = "admin") {
   const writes: { method: string; url: string; body: unknown }[] = [];
   page.on("request", (request) => {
-    if (request.method() !== "GET" && request.url().includes("/api/admin/"))
+    if (
+      request.method() !== "GET" &&
+      request.url().includes("/api/admin/") &&
+      // The open admin saying the team's here (PRD 141) isn't a change.
+      !request.url().endsWith("/api/admin/support/here")
+    )
       writes.push({
         method: request.method(),
         url: new URL(request.url()).pathname,

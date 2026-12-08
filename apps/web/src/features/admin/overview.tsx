@@ -157,7 +157,8 @@ function RightNow() {
   const money = (amount: number) =>
     currency ? formatPrice(amount, currency) : amount.toLocaleString();
   const notices = [
-    openChats !== null && (
+    // Conversations waiting on the team (PRD 141, part B); none, no notice.
+    openChats !== null && openChats > 0 && (
       <Notice
         key="chats"
         icon={MessagesSquare}
@@ -168,7 +169,7 @@ function RightNow() {
             : `${openChats.toLocaleString()} conversations waiting`
         }
         detail="Reply"
-        to="/admin"
+        to="/admin/support"
       />
     ),
     event && (

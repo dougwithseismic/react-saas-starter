@@ -200,7 +200,7 @@ test("Admin → Live lists who's on the site now, for admins only", {
     const empty = await live(boss.cookie);
     assert.ok(empty);
     assert.equal(empty.trend.minutes.at(-1)?.visitors, empty.visitors);
-    assert.equal(empty.openChats, null);
+    assert.equal(typeof empty.openChats, "number", "support counts them");
 
     // The site's proxy names the country.
     assert.equal(

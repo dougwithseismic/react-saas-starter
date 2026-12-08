@@ -96,6 +96,9 @@ const visitorWrites = [
   /^\/api\/support\/(messages|read|contact|typing|person|attachments)$/,
   // An unlisted tab saying it's open (PRD 141): counted, nothing stored.
   /^\/api\/presence$/,
+  // The bubble taking a hello the team said from Live (PRD 141, part B),
+  // as a visitor.
+  /^\/api\/support\/hello$/,
   // A video's view (PRD 132), kept by the visitor cookie alone.
   /^\/api\/videos\/views$/,
 ];

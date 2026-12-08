@@ -43,7 +43,9 @@ import {
 } from "../../lib/realtime";
 import { refreshLive } from "../../lib/refresh-live";
 import { supportConversationsKey, supportThreadsKey } from "./chat-queries";
+import { hidePeek } from "./hello";
 import { useReplyNews } from "./news";
+import { HelloPeek } from "./peek";
 import { supportMeKey, supportMeOptions } from "./queries";
 import {
   closeSupport,
@@ -165,6 +167,11 @@ export default function Launcher({
       button.current?.focus({ preventScroll: true });
   }, [open, panelId]);
 
+  // A hello from Live peeks until the panel opens (PRD 141, part B).
+  useEffect(() => {
+    if (open) hidePeek();
+  }, [open]);
+
   const off =
     me && !(surface === "site" ? me.widget.siteChat : me.widget.appChat);
   useEffect(() => {
@@ -227,6 +234,7 @@ export default function Launcher({
             {news}
           </p>
         )}
+        <HelloPeek thread={thread} onOpen={() => openSupport(button.current)} />
       </div>
       {mounted && (
         <Suspense fallback={null}>

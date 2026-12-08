@@ -1,0 +1,110 @@
+/*
+ * A hello from Admin → Live peeking above the chat button (PRD 141, part
+ * B): a card in the launcher's root, so it moves and steps aside with it
+ * (launcher.css), in the surface's colours, as the panel's are.
+ */
+@layer components {
+  .support-peek {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 14px);
+    width: min(300px, calc(100vw - 2 * var(--support-inset)));
+    border: 1px solid var(--peek-line);
+    border-radius: var(--peek-radius);
+    background: var(--peek-bg);
+    color: var(--peek-ink);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.08),
+      0 16px 40px -12px rgb(0 0 0 / 0.3);
+    font-family: var(--support-font);
+    transform-origin: 100% 100%;
+    animation: support-peek-in 0.45s var(--support-pop) both;
+  }
+  .support-launcher-root[data-surface="site"] .support-peek {
+    --peek-bg: var(--page, #fff);
+    --peek-ink: var(--neutral, #141b33);
+    --peek-muted: var(--grey, #6b7185);
+    --peek-line: var(--stroke, #e1e3e8);
+    --peek-radius: 18px;
+  }
+  .support-launcher-root[data-surface="app"] .support-peek {
+    --peek-bg: var(--fr-panel, #fff);
+    --peek-ink: var(--fr-title, #222);
+    --peek-muted: var(--fr-text-muted, #888);
+    --peek-line: var(--fr-panel-divider, #eee);
+    --peek-radius: var(--fr-radius-card, 15px);
+  }
+
+  .support-peek-open {
+    display: grid;
+    gap: 4px;
+    width: 100%;
+    padding: 14px 40px 15px 16px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .support-peek-who {
+    color: var(--peek-muted);
+    font-size: 12.5px;
+    font-weight: 550;
+    line-height: 1.3;
+  }
+  .support-peek-text {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 14.5px;
+    line-height: 1.45;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow-wrap: anywhere;
+  }
+  .support-peek-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--peek-muted);
+    cursor: pointer;
+  }
+  .support-peek-close:hover {
+    background: color-mix(in srgb, var(--peek-ink) 8%, transparent);
+    color: var(--peek-ink);
+  }
+  .support-peek-close svg {
+    width: 16px;
+    height: 16px;
+  }
+  .support-peek-open:focus-visible,
+  .support-peek-close:focus-visible {
+    outline: 2px solid var(--support-focus);
+    outline-offset: 2px;
+  }
+  /* The panel's open: it shows the conversation itself. */
+  .support-launcher-root[data-open] .support-peek {
+    display: none;
+  }
+
+  @keyframes support-peek-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.92);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .support-peek {
+      animation: none;
+    }
+  }
+}

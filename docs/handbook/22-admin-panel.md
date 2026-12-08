@@ -85,6 +85,10 @@ place an admin can:
   and, when signed in, their name, plan and workspace linking to Users and Organisations, asked
   again every 10 seconds; visitors an opt-in banner hasn't had a yes from are counted, never
   listed (see [Analytics](analytics));
+- say hi from a Live row (PRD 141, part B): a message that pops up from that visitor's chat
+  bubble and starts a conversation assigned to you, never emailed, only where the bubble shows
+  on their page; the Right now strip on Overview links open chats to Admin → Support (see
+  [Support chat](support));
 - run experiments (see [Experiments](experiments));
 - run the affiliate program (see [Affiliates](affiliates));
 - run the store's catalogue: products, their variants and stock, categories and the currency

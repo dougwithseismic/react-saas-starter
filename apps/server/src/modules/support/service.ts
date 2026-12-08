@@ -36,6 +36,7 @@ import {
   type SupportSettings,
   type SupportSettingsInput,
   type SupportStatus,
+  type SupportSurface,
   type SupportTeammate,
   type SupportThread,
   type SupportUpdate,
@@ -112,6 +113,17 @@ export type SupportWho = { userId: string | null; visitorId: string | null };
 
 type ContactRow = typeof contacts.$inferSelect;
 type ConversationRow = typeof conversations.$inferSelect;
+
+/**
+ * A hello said to a visitor from Admin → Live (PRD 141, part B): what it
+ * says, who said it and where they were when their bubble took it.
+ */
+export type SupportHello = {
+  body: string;
+  adminId: string;
+  path: string | null;
+  surface: SupportSurface;
+};
 type MessageRow = typeof messages.$inferSelect;
 
 /**
@@ -166,6 +178,7 @@ export function createSupport(
     logger,
     files,
     push,
+    teamHere = () => false,
   }: {
     realtime: Realtime;
     sendEmail?: (message: TransactionalEmail) => Promise<unknown>;
@@ -179,6 +192,8 @@ export function createSupport(
     files?: SupportFiles;
     /** Part B2: a push to a signed-in customer's browsers. */
     push?: (userId: string, message: PushMessage) => Promise<unknown>;
+    /** An admin has the admin open (PRD 141, part B): "We're here". */
+    teamHere?: () => boolean;
   },
 ) {
   // Who may hear a conversation: its customer (their account, or the
@@ -287,6 +302,7 @@ export function createSupport(
       ...saved,
       greeting: saved.greeting || supportDefaultGreeting,
       team: saved.teamFaces ? await supportFacesOf(db) : [],
+      here: teamHere(),
     };
   }
 
@@ -1216,6 +1232,77 @@ export function createSupport(
     });
   }
 
+  /**
+   * What the team's message (`at`, by `adminId`) does to its conversation,
+   * in the message's transaction: the events either side of it, its
+   * status and marks, and the agent's draft, out of date now (PRD 142).
+   * Answering a resolved conversation without resolving it again opens it,
+   * as changing its status would.
+   *
+   * A hello from Live (`hello`) isn't an answer: in a conversation still
+   * waiting on the team it leaves the status and the team's read mark
+   * alone, so the customer's question there still counts as open and
+   * unread. Nor is it emailed or pushed: it's marked as both unless a
+   * reply before it is still waiting to go, which then goes with it.
+   */
+  async function teamReplied(
+    tx: Transaction,
+    conversation: ConversationRow,
+    {
+      adminId,
+      me,
+      at,
+      resolve = false,
+      hello = false,
+    }: {
+      adminId: string;
+      me: string | null;
+      at: Date;
+      resolve?: boolean;
+      hello?: boolean;
+    },
+  ) {
+    const assign = !conversation.assigneeId;
+    const wasResolved = conversation.status === "resolved";
+    // Either side of the message, by a millisecond or two.
+    const event = (what: SupportEvent, offset: number) =>
+      addEvent(
+        tx,
+        conversation.id,
+        what,
+        adminId,
+        me,
+        new Date(at.getTime() + offset),
+      );
+    if (wasResolved && !resolve) await event("reopened", -2);
+    if (assign) await event("assigned", -1);
+    if (resolve && !wasResolved) await event("resolved", 1);
+    const unanswered = hello && conversation.status === "open";
+    const lastTeam = conversation.lastTeamAt?.getTime() ?? 0;
+    // Nothing earlier waits to be sent this way.
+    const sent = (mark: Date | null) => (mark?.getTime() ?? 0) >= lastTeam;
+    await tx
+      .update(conversations)
+      .set({
+        ...(unanswered
+          ? {}
+          : {
+              status: resolve ? "resolved" : "waiting",
+              resolvedAt: resolve ? at : null,
+              teamReadAt: at,
+            }),
+        lastMessageAt: at,
+        lastTeamAt: at,
+        ...(hello && sent(conversation.emailedAt) ? { emailedAt: at } : {}),
+        ...(hello && sent(conversation.pushedAt) ? { pushedAt: at } : {}),
+        ...(assign ? { assigneeId: adminId } : {}),
+      })
+      .where(eq(conversations.id, conversation.id));
+    await tx
+      .delete(agentDrafts)
+      .where(eq(agentDrafts.conversationId, conversation.id));
+  }
+
   /** The team's reply (to the customer) or note (the team's only). */
   async function reply(
     conversationId: string,
@@ -1242,40 +1329,14 @@ export function createSupport(
         [fileOwner.team(adminId)],
         messageId,
       );
-      if (input.kind === "team") {
-        const assign = !row.conversation.assigneeId;
-        const wasResolved = row.conversation.status === "resolved";
-        // Either side of the reply, by a millisecond or two.
-        const event = (what: SupportEvent, offset: number) =>
-          addEvent(
-            tx,
-            conversationId,
-            what,
-            adminId,
-            me,
-            new Date(now.getTime() + offset),
-          );
-        // Answering a resolved conversation without resolving it again
-        // opens it, as changing its status would.
-        if (wasResolved && !input.resolve) await event("reopened", -2);
-        if (assign) await event("assigned", -1);
-        if (input.resolve && !wasResolved) await event("resolved", 1);
-        await tx
-          .update(conversations)
-          .set({
-            status: input.resolve ? "resolved" : "waiting",
-            resolvedAt: input.resolve ? now : null,
-            lastMessageAt: now,
-            lastTeamAt: now,
-            teamReadAt: now,
-            ...(assign ? { assigneeId: adminId } : {}),
-          })
-          .where(eq(conversations.id, conversationId));
-        // The agent's draft waiting here is out of date now (PRD 142).
-        await tx
-          .delete(agentDrafts)
-          .where(eq(agentDrafts.conversationId, conversationId));
-      } else {
+      if (input.kind === "team")
+        await teamReplied(tx, row.conversation, {
+          adminId,
+          me,
+          at: now,
+          resolve: input.resolve,
+        });
+      else {
         await tx
           .update(conversations)
           .set({ teamReadAt: now })
@@ -1287,6 +1348,72 @@ export function createSupport(
       messageId,
       conversation: await conversation(conversationId, privacy),
     };
+  }
+
+  /**
+   * A hello said from Admin → Live that the visitor's bubble took (PRD
+   * 141, part B): a message from whoever said it, as their reply would be,
+   * in the contact's open conversation (one is open at a time, PRD 140 C,
+   * under the same lock a customer's message takes), else in a new one
+   * waiting on them, so a hello nobody took leaves nothing in the inbox.
+   * The contact is the account's, or the visitor's their cookie names,
+   * else a new visitor. Null for a blocked contact, whose messages go
+   * nowhere either, or once whoever said it has gone.
+   */
+  async function hello(who: SupportWho, said: SupportHello) {
+    const contact = await contactOf(who, true);
+    if (!contact || contact.blockedAt) return null;
+    const [admin] = await db
+      .select({ name: user.name })
+      .from(user)
+      .where(eq(user.id, said.adminId))
+      .limit(1);
+    if (!admin) return null;
+    const now = new Date();
+    return db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(140, hashtext(${contact.id}))`,
+      );
+      const latest = await latestOf(contact.id, tx);
+      let into = latest && latest.status !== "resolved" ? latest : null;
+      if (!into) {
+        const [made] = await tx
+          .insert(conversations)
+          .values({
+            id: randomUUID(),
+            contactId: contact.id,
+            surface: said.surface,
+            startedPath: said.path,
+            subject: clip(said.body, supportLimits.subject),
+            status: "waiting",
+            createdAt: now,
+            lastMessageAt: now,
+          })
+          .returning();
+        if (!made) throw new Error("The hello's conversation wasn't made");
+        into = made;
+      }
+      await tx.insert(messages).values({
+        id: randomUUID(),
+        conversationId: into.id,
+        kind: "team",
+        authorId: said.adminId,
+        body: said.body,
+        createdAt: now,
+      });
+      await teamReplied(tx, into, {
+        adminId: said.adminId,
+        me: firstName(admin.name),
+        at: now,
+        hello: true,
+      });
+      await tx
+        .update(contacts)
+        .set({ lastSeenAt: now })
+        .where(eq(contacts.id, contact.id));
+      await publish(into.id, { toCustomer: true }, tx);
+      return { contactId: contact.id, conversationId: into.id };
+    });
   }
 
   async function update(
@@ -1708,6 +1835,7 @@ export function createSupport(
     inbox,
     conversation,
     reply,
+    hello,
     update,
     teamRead,
     block,

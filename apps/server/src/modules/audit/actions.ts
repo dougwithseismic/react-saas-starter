@@ -2283,6 +2283,14 @@ export const auditRules: AuditRule[] = [
     target: { type: "support_conversation", param: "conversationId" },
     routeDetails: true,
   },
+  // Say hi from Admin → Live (PRD 141, part B): the page they were on,
+  // never the words, which the conversation keeps once their tab takes it.
+  {
+    method: "POST",
+    path: "/api/admin/live/hello",
+    action: "support.hello_said",
+    routeDetails: true,
+  },
   // The community (PRD 102, part A1): Admin → Community.
   {
     method: "POST",
@@ -2611,6 +2619,9 @@ export const notChanges = [
   // is recorded, with how many files it sent.
   /^\/api\/admin\/support\/conversations\/[^/]+\/(read|typing)$/,
   /^\/api\/admin\/support\/attachments$/,
+  // An admin's open admin saying so, for the bubble's "We're here" (PRD
+  // 141, part B).
+  /^\/api\/admin\/support\/here$/,
   // A component's soft lock (PRD 78), as a page's.
   /^\/api\/admin\/components\/[^/]+\/presence(\/[^/]+)?$/,
   // An event's live room's heartbeat (PRD 118, part C), which writes

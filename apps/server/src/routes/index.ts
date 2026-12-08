@@ -348,6 +348,12 @@ import { createSupportAgent } from "../modules/support/agent.js";
 import { supportAgentRoutes } from "../modules/support/agent-routes.js";
 import { supportFileRoutes } from "../modules/support/file-routes.js";
 import { createSupportFiles } from "../modules/support/files.js";
+import {
+  createHellos,
+  createLiveChat,
+  createTeamPresence,
+} from "../modules/support/hello.js";
+import { supportHelloRoutes } from "../modules/support/hello-routes.js";
 import { supportGuest, supportRoutes } from "../modules/support/routes.js";
 import {
   createSupport,
@@ -719,6 +725,11 @@ export function apiRoutes(
       ...storageFromEnv(env),
       logger: createLogger(env),
     });
+  // Support from Admin → Live (PRD 141, part B): the team's presence for
+  // the bubble, and hellos waiting for a visitor's tab.
+  const team = createTeamPresence();
+  const hellos = createHellos();
+  // Support chat (PRD 140), live on the same channel.
   const support =
     givenSupport ??
     createSupport(db, {
@@ -731,6 +742,7 @@ export function apiRoutes(
       teamName: () =>
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
       logger: createLogger(env),
+      teamHere: team.here,
     });
   const supportCookies = {
     secret: env.BETTER_AUTH_SECRET,
@@ -1249,6 +1261,15 @@ export function apiRoutes(
     .route("/api", supportRoutes(auth, support, supportCookies, supportAgent))
     .route(
       "/api",
+      supportHelloRoutes(auth, db, {
+        support,
+        hellos,
+        team,
+        cookies: supportCookies,
+      }),
+    )
+    .route(
+      "/api",
       supportAgentRoutes(auth, support, supportAgent, supportCookies),
     )
     .route("/api", supportFileRoutes(auth, supportFiles, supportCookies))
@@ -1406,7 +1427,10 @@ export function apiRoutes(
         env,
         attribution,
         createSpeed(db, { logger: createLogger(env) }),
-        { countryHeader },
+        {
+          countryHeader,
+          chat: createLiveChat(db, { hellos, secret: supportCookies.secret }),
+        },
       ),
     )
     .route("/api", audienceRoutes(auth, audience, formBudget))

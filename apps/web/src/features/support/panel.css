@@ -195,6 +195,18 @@
     color: var(--support-head-fg);
     font-weight: 550;
   }
+  /* An admin has the admin open (PRD 141, part B): a green dot. */
+  .support-sub[data-here]::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 7px;
+    border-radius: 999px;
+    background: #2fbf71;
+    box-shadow: 0 0 0 3px rgb(47 191 113 / 0.22);
+    vertical-align: 1px;
+  }
   .support-sub[data-away]::before {
     content: "";
     display: inline-block;

@@ -14,8 +14,13 @@
  *   server keeps the count in memory alone. They're tabs, not people, so
  *   they're never added to the visitors. A no sends nothing.
  * - Today is the UTC day, as in Admin → Analytics.
+ *
+ * Part B: open chats in the strip, Say hi from a row of Live into that
+ * visitor's chat bubble (never an email), and the team's presence for the
+ * bubble ("We're here" while an admin has the admin open).
  */
 import { z } from "zod";
+import { supportLimits, supportMeSchema, supportPagePath } from "./support.js";
 
 export const liveLimits = {
   /** A visitor with an event this recent is on the site now, in minutes. */
@@ -70,6 +75,21 @@ export type LiveDevice = (typeof liveDevices)[number];
 
 const at = z.string();
 
+/**
+ * Say hi on a row of Live (part B): whether the chat bubble shows on their
+ * page (`can`), a hello said to them lately, waiting for their tab or
+ * opened in their bubble as `conversationId`, and the conversation they
+ * already have open with the team (`openChat`), to answer in Admin →
+ * Support rather than say hi over it.
+ */
+export const liveHelloStateSchema = z.object({
+  can: z.boolean(),
+  said: z.enum(["waiting", "opened"]).nullable(),
+  conversationId: z.string().nullable(),
+  openChat: z.string().nullable(),
+});
+export type LiveHelloState = z.infer<typeof liveHelloStateSchema>;
+
 /** One visitor on the site now, who allowed analytics. */
 export const liveVisitorSchema = z.object({
   /** Their visit (the browser session): stable while they stay. */
@@ -96,6 +116,8 @@ export const liveVisitorSchema = z.object({
       organisation: z.object({ id: z.string(), name: z.string() }).nullable(),
     })
     .nullable(),
+  /** Say hi (part B); absent where support isn't set up. */
+  hello: liveHelloStateSchema.optional(),
 });
 export type LiveVisitor = z.infer<typeof liveVisitorSchema>;
 
@@ -165,3 +187,71 @@ export const adminLiveSchema = z.object({
   openChats: z.number().int().nullable(),
 });
 export type AdminLive = z.infer<typeof adminLiveSchema>;
+
+/* Part B: chats from Live, and the team's presence -------------------- */
+
+export const liveChatLimits = {
+  /** An admin with the admin open this recently is "here" (ms). */
+  hereMs: 2 * 60_000,
+  /** How often an admin's open admin says so (ms). */
+  hereEveryMs: 60_000,
+  /** A hello waits this long for the visitor's tab to take it (minutes). */
+  helloMinutes: 30,
+  /** Hellos one admin may say in a minute. */
+  hellosPerMinute: 10,
+  /** Hellos one server keeps at once, at most. */
+  hellos: 1000,
+  /** The peek above the chat button shows this much of a hello. */
+  peek: 140,
+} as const;
+
+/**
+ * The app shell's screens by path (PRD 140), where the chat bubble shows to
+ * someone signed in while Chat in the app is on: the web decides by its
+ * routes (support/surface.ts), Live by these. Every route under the app
+ * shell is under one of them.
+ */
+export const supportAppPaths = [
+  "/dashboard",
+  "/account",
+  "/organisation",
+  "/affiliates",
+  "/invitations",
+] as const;
+
+/**
+ * Whether the app's bubble shows on this path: an app screen, never the
+ * app's Support page or one under it (it is the chat).
+ */
+export function supportAppPathShows(path: string) {
+  const under = (prefix: string) =>
+    path === prefix || path.startsWith(`${prefix}/`);
+  return !under(supportPagePath) && supportAppPaths.some(under);
+}
+
+/** What Say hi offers to send, before the admin changes it. */
+export const liveHelloDefault = "Hi! Anything we can help you with?";
+
+/** `POST /api/admin/live/hello`: Say hi to a visitor listed in Live. */
+export const liveHelloSchema = z.object({
+  /** The row's id in Admin → Live (their visit, else their visitor id). */
+  visitor: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
+  body: z.string().trim().min(1).max(supportLimits.body),
+});
+export type LiveHello = z.infer<typeof liveHelloSchema>;
+
+/**
+ * `POST /api/events/beat` answers 204, or 200 with this when the team said
+ * hi to this browser and the hello is waiting for its bubble.
+ */
+export const liveBeatAnswerSchema = z.object({ hello: z.boolean() });
+
+/**
+ * `POST /api/support/hello`: the bubble takes the hello waiting for this
+ * browser (`hello`), and the bubble's state after it.
+ */
+export const supportHelloAnswerSchema = z.object({
+  hello: z.boolean(),
+  me: supportMeSchema,
+});
+export type SupportHelloAnswer = z.infer<typeof supportHelloAnswerSchema>;

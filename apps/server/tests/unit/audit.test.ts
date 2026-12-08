@@ -155,6 +155,10 @@ test("the step-up covers admin writes and passkey changes, not reads or stopping
   );
   assert.equal(needsStepUp("POST", "/api/admin/pages/p1/comments/read"), false);
   assert.equal(needsStepUp("POST", "/api/admin/pages/p1/comments"), true);
+  // The admin's presence for the chat bubble (PRD 141, part B) is no
+  // change; saying hi from Live is.
+  assert.equal(needsStepUp("POST", "/api/admin/support/here"), false);
+  assert.equal(needsStepUp("POST", "/api/admin/live/hello"), true);
   assert.equal(
     matchRule("POST", "/api/admin/pages/p1/comments")?.rule.action,
     "page.comment_added",
