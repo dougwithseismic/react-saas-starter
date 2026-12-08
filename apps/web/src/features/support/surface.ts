@@ -11,7 +11,7 @@ import {
   overlayPreviewParam,
   type SupportSurface,
 } from "@repo/contracts";
-import { useQueryClient } from "@tanstack/react-query";
+import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 import type { SiteResult } from "../site/queries";
 
@@ -63,7 +63,11 @@ export function supportSurface({
 export function useSiteChat(): boolean | undefined {
   const client = useQueryClient();
   const subscribe = useCallback(
-    (change: () => void) => client.getQueryCache().subscribe(change),
+    // Deferred, as TanStack's own hooks do: the cache tells its listeners
+    // at once, even when a query is created while another component is
+    // rendering, and React refuses an update to this one then.
+    (change: () => void) =>
+      client.getQueryCache().subscribe(notifyManager.batchCalls(change)),
     [client],
   );
   const read = useCallback(() => {

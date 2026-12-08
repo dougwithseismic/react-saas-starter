@@ -26,7 +26,11 @@ import {
   useSiteChat,
 } from "./surface";
 
-const Launcher = lazy(() => import("./launcher"));
+// Every page asks for it, so a navigation can cut its code short: then
+// the page goes on without the bubble rather than failing as a whole.
+const Launcher = lazy(() =>
+  import("./launcher").catch(() => ({ default: () => null })),
+);
 
 export function SupportLauncher() {
   const hydrated = useHydrated();

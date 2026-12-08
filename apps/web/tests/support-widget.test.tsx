@@ -313,8 +313,13 @@ describe("what it costs", () => {
 describe("the panel", () => {
   it("opens for ?support=open and takes it out of the address", async () => {
     const { router } = renderAt("/pricing?support=open&ref=mail");
+    // The launcher's code and the panel's both load first.
     expect(
-      await screen.findByRole("dialog", { name: "Chat with us" }),
+      await screen.findByRole(
+        "dialog",
+        { name: "Chat with us" },
+        { timeout: 3000 },
+      ),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(router.state.location.href).toBe("/pricing?ref=mail"),

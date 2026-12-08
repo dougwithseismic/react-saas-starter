@@ -84,7 +84,10 @@
 
   /* Out of the way: an overlay that interrupts is open, an admin is
      editing the page in place, or (the launcher alone) an overlay's teaser
-     waits in this corner. */
+     waits in this corner or the page has a dialog, popover or sheet open,
+     whose buttons may sit under it on a phone. */
+  :root:has(:is([role="dialog"], dialog[open]):not(.support-ui, .support-ui *))
+  .support-launcher-root,
   :root:has([role="toolbar"][aria-label="Editing"]) .support-ui,
   :root:has(
       > body
