@@ -130,7 +130,7 @@ const groupPhotos: Record<FeatureGroup, { banner: string; hero: number }> = {
 
 /**
  * The band that ends /features, each feature's page and /demos: the road,
- * the question, and the two ways in. Operator Stack is free with the code on
+ * the question, and the two ways in. WithSeismic Starter is free with the code on
  * GitHub (docs/DECISIONS.md, 2026-12-07), so the code comes first and the
  * demo second.
  */
@@ -140,7 +140,7 @@ export const closingBand = (): BlockSpec => ({
     anchor: "start",
     image: photo("path-run"),
     eyebrow: "Get the code",
-    title: "Ready to build your product\non the Operator Stack?",
+    title: "Ready to build your product\non the WithSeismic Starter?",
     text: "It's free: the code is on GitHub, yours to run on your own hosting. Or open the demo and try it as an admin first.",
     ...codeAndDemo,
   },

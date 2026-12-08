@@ -435,7 +435,7 @@ const pages: Solution[] = [
         {
           icon: "lock",
           title: "No model key on your server",
-          text: "Your agent writes the variants and translations and hands them to the tools, so Operator Stack never needs a model API key. You bring the agent you already pay for.",
+          text: "Your agent writes the variants and translations and hands them to the tools, so WithSeismic Starter never needs a model API key. You bring the agent you already pay for.",
         },
       ],
     },
@@ -479,7 +479,7 @@ const pages: Solution[] = [
       {
         question: "Do I need an AI API key on the server?",
         answer:
-          "No. Your agent reads the page with get_page_text, writes the copy and passes it to the tools, so Operator Stack needs no model key at all. You bring whichever agent you already pay for.",
+          "No. Your agent reads the page with get_page_text, writes the copy and passes it to the tools, so WithSeismic Starter needs no model key at all. You bring whichever agent you already pay for.",
       },
     ],
   },
@@ -665,7 +665,7 @@ const pages: Solution[] = [
     ],
     faqs: [
       {
-        question: "Do I need Stripe to run Operator Stack?",
+        question: "Do I need Stripe to run WithSeismic Starter?",
         answer:
           "No. Without the Stripe keys, billing stays off, every organisation is on Free and the billing page says so. Accounts, teams and the rest of the app work as normal.",
       },
@@ -955,8 +955,8 @@ function indexPage(kind: "use case" | "integration"): TemplatePage {
     slug: (useCases ? sitemap.useCases : sitemap.integrations).slice(1),
     title: useCases ? "Use cases" : "Integrations",
     description: useCases
-      ? "What teams build with Operator Stack: pricing page tests, an affiliate programme, agent-run growth and self-serve onboarding."
-      : "The services Operator Stack connects to: Stripe for billing, Slack for alerts, Claude Code and other MCP clients, and Railway for hosting.",
+      ? "What teams build on WithSeismic Starter: pricing page tests, an affiliate programme, agent-run growth and self-serve onboarding."
+      : "The services WithSeismic Starter connects to: Stripe for billing, Slack for alerts, Claude Code and other MCP clients, and Railway for hosting.",
     nav: "transparent",
     sections: [
       {
@@ -971,7 +971,7 @@ function indexPage(kind: "use case" | "integration"): TemplatePage {
           ],
           title: useCases ? "Use cases" : "Integrations",
           text: useCases
-            ? "What teams run on Operator Stack, each one already built and ready to try in the demo."
+            ? "What teams run on WithSeismic Starter, each one already built and ready to try in the demo."
             : "Stripe, Slack, MCP clients and Railway, wired in and switched on by adding their keys.",
         },
       },
@@ -980,7 +980,7 @@ function indexPage(kind: "use case" | "integration"): TemplatePage {
         props: useCases
           ? {
               kicker: "Use cases",
-              title: "What you can run on Operator Stack from day one.",
+              title: "What you can run on WithSeismic Starter from day one.",
               text: "Each one is already built. Read how it works, then try it in the demo.",
               cards: useCaseCards,
             }

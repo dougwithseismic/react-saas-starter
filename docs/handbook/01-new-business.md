@@ -25,9 +25,9 @@ The product name appears as plain strings. Replace each one:
 | File | What to change |
 | --- | --- |
 | `apps/web/index.html` | `<title>Workspace</title>` and the `description` meta tag. |
-| `apps/web/src/features/shell/app-shell.tsx` | The "Operator Stack" name in the app sidebar. The sign-in and sign-up pages take theirs from the site's header, so change it in the editor. |
-| `packages/contracts/src/seo.ts` | `siteDefaults.name`, the site's name until Admin → Site settings sets one. |
-| `APP_NAME` on `server` | The name authenticator apps and passkey prompts show (default "Operator Stack"). |
+| `apps/web/src/features/shell/app-shell.tsx` | The "WithSeismic Starter" name in the app sidebar. The sign-in and sign-up pages take theirs from the site's header, so change it in the editor. |
+| `packages/contracts/src/seo.ts` | `siteDefaults.name`, the site's name until Admin → Site settings sets one, and `siteDefaults.alternateNames`, the starter's former names: empty the list. |
+| `APP_NAME` on `server` | The name authenticator apps and passkey prompts show (default "WithSeismic Starter"). |
 | `apps/web/src/features/admin/shell.tsx` | The name in the admin panel's top bar. |
 | `apps/server/src/modules/docs/routes.ts` | `info.title` ("Account API") of the OpenAPI document. |
 | `packages/contracts/src/site-template/global.ts` | `brand`, nav links, footer, `ticker` and `credit`. |

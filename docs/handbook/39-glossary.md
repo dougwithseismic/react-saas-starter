@@ -335,8 +335,9 @@ patch (`apps/server/src/site-patch.ts`) adds new ones the same way, on a site th
 installed on or is being added to, and skips a term someone deleted or renamed away (it reads
 `glossary.deleted` and `glossary.renamed` in the audit log), so edits are never overwritten.
 `--skip glossary` leaves the terms out. Its content fixes (PRD 133, `--skip content-fixes` to
-leave them out) change a term's explanation that still said "the starter" to today's words,
-only while it's exactly the words the template released (see [Site editor](site-editor)), as
+leave them out) change a term's explanation that still said "the starter", or "Operator Stack"
+as PRD 133's fix left it, to today's words (WithSeismic Starter, PRD 144), only while it's
+exactly the words the template released or that fix wrote (see [Site editor](site-editor)), as
 a `glossary.updated` entry by the site patch. The template's menu (Resources) and footer link to
 `/glossary`.
 

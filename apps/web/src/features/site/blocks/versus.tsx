@@ -67,7 +67,7 @@ function VersusPhotoHero({
         <div className="os-shell os-hero-inner vs-fold-inner">
           <header className="os-hero-copy vs-fold-copy">
             <EText path="kicker" as="p" className="os-eyebrow vs-fold-kicker" />
-            {/* "Operator Stack vs Kajabi" is the page's h1. */}
+            {/* "WithSeismic Starter vs Kajabi" is the page's h1. */}
             <h1 className="vs-fold-names">
               <EText path="us" placeholder="Us" />{" "}
               <span className="vs-fold-vs">vs</span>{" "}

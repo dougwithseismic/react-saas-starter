@@ -197,7 +197,10 @@ the screen.
 
 Structured data by page:
 
-- the home page: `Organization` and `WebSite`;
+- the home page: `Organization` and `WebSite`, each with `alternateName` from
+  `siteDefaults.alternateNames` (the product's former names, "Operator Stack" and "React SaaS
+  Starter", PRD 144) while the site's name still starts with `siteDefaults.name`, so a copy
+  with its own name says nothing of them;
 - every other page: `BreadcrumbList`;
 - a page with an FAQ block (`FaqList`): `FAQPage` with its questions and answers;
 - a page with the pricing block (`PricingPlans`): `SoftwareApplication` with an `Offer` per plan

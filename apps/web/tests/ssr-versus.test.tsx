@@ -70,7 +70,9 @@ describe("comparison pages on the server", () => {
       "What each costs a month at $10,000 a month in sales",
     );
     const bars = html.slice(html.indexOf("vs-cost-bars"));
-    expect(bars.indexOf("Operator Stack")).toBeLessThan(bars.indexOf("Kajabi"));
+    expect(bars.indexOf("WithSeismic Starter")).toBeLessThan(
+      bars.indexOf("Kajabi"),
+    );
     expect(bars).toContain("Free, hosted on Railway");
     expect(html).toContain(
       "At $10,000 a month in sales, you&#x27;d pay $1,476 a year less here than on Kajabi.",

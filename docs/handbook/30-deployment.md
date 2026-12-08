@@ -198,6 +198,15 @@ its stored words are still the old ones, a form or popup copy by copy (draft and
 a person changed is listed as left alone. They're recorded in the audit log as "Site patch"
 like the pages, the popup's old live copy stays in its history, and `--skip content-fixes`
 leaves the old words be.
+Template point 78 (PRD 144) is a name, not a look: the product is WithSeismic Starter where
+point 76 said Operator Stack, so the patch replaces every page whose words name it (the header
+and footer, the home page, `/about`, `/pricing`, the comparisons and most others) where a site
+hasn't edited them. Its content fixes give the same answers, glossary terms, Get started
+paragraph and free-guide note the new name, whether they still read as first installed or as
+point 76's fixes left them. A page a person edited keeps its words, the old name included: the
+dry run lists each as left alone, and `--replace <slug>` takes the template's copy. Three things
+no patch reaches are the site's name in Admin → Site settings, `APP_NAME` on the server where it
+was set by hand, and anything typed into a page, a post or an email in the admin.
 Sample content comes the same way, each only once and only where there's none: the sample
 course, the store's sample products, the community's sample spaces and events, the newsletter's first issue (on the web only, never
 emailed), the sample polls, the sample components and MCP analytics' sample calls. Each has a line in the report,

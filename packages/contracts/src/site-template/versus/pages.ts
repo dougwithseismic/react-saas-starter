@@ -25,7 +25,7 @@ import {
   type Source,
 } from "./types.js";
 
-const us = "Operator Stack";
+const us = "WithSeismic Starter";
 
 /**
  * Every comparison opens on a photograph (PRD 133, part B), one canyon per
@@ -39,7 +39,7 @@ const groupCanyon: Record<CompetitorGroup, number> = {
   builders: 2,
 };
 
-/** What Operator Stack's side of the ownership grid says, unless an entry says otherwise. */
+/** What WithSeismic Starter's side of the ownership grid says, unless an entry says otherwise. */
 export const ownedHere: Record<OwnTopic, string> = {
   code: "Every line, in your own Git repository. Change any of it, with Claude Code or by hand.",
   members:
@@ -49,7 +49,7 @@ export const ownedHere: Record<OwnTopic, string> = {
   domain:
     "Your domain, with email sent from it through your own provider, so the reputation is yours.",
   roadmap:
-    "Yours. Build what you need with an agent, and take new features from Operator Stack when you want them.",
+    "Yours. Build what you need with an agent, and take new features from WithSeismic Starter when you want them.",
   design:
     "Every block, colour and font, restyled in the editor or in the code.",
   leaving:
@@ -57,7 +57,7 @@ export const ownedHere: Record<OwnTopic, string> = {
 };
 
 /**
- * Our bar in the cost charts. Operator Stack is free (PRD 133), so the bar
+ * Our bar in the cost charts. WithSeismic Starter is free (PRD 133), so the bar
  * is hosting and Stripe's fees in your own account. $20 is Railway Pro's
  * minimum, which covers a typical always-on app with Postgres (about $18.75
  * of usage; docs/market/sites-commerce.md, "Railway").
@@ -99,7 +99,7 @@ const ourSources: Source[] = [
 const revenue = { min: 1000, max: 50000, step: 1000, default: 10000 };
 const averageOrder = 10;
 const footnote =
-  "Assumes US cards, annual billing, the cheapest plan that fits and an average order of $10, like a $10 monthly membership. Operator Stack is free, so our bar is $20 a month of hosting on Railway and Stripe's fees, and leaves out only email, which you pay your provider for directly.";
+  "Assumes US cards, annual billing, the cheapest plan that fits and an average order of $10, like a $10 monthly membership. WithSeismic Starter is free, so our bar is $20 a month of hosting on Railway and Stripe's fees, and leaves out only email, which you pay your provider for directly.";
 
 /** The connect line for this site's agent tools: the public ones need no token. */
 export const agentCommand =
@@ -141,7 +141,7 @@ const groupInfo: Record<
   builders: {
     kicker: "Builders",
     title: "Building it yourself, and the other ways to launch.",
-    text: "For people who'd write the code anyway: what Operator Stack saves you, and what it doesn't.",
+    text: "For people who'd write the code anyway: what WithSeismic Starter saves you, and what it doesn't.",
   },
 };
 
@@ -267,12 +267,12 @@ function costCurve(
 
 /**
  * Every page's answer on updates: a copy is the owner's, and they take
- * Operator Stack's new features when they want them (docs/public/04).
+ * WithSeismic Starter's new features when they want them (docs/public/04).
  */
 const updatesFaq = {
   question: "Do I get updates?",
   answer:
-    "Yes, when you want them. Your copy has no tie to Operator Stack, so nothing changes it behind your back. When Operator Stack ships a feature you want, bring that one across with git or ask your agent to, and leave the rest.",
+    "Yes, when you want them. Your copy has no tie to WithSeismic Starter, so nothing changes it behind your back. When the Starter ships a feature you want, bring that one across with git or ask your agent to, and leave the rest.",
   link: {
     label: "How to take new features",
     href: `${sitemap.docs}/take-new-features`,
@@ -345,13 +345,13 @@ export function versusPage(entry: Competitor): TemplatePage {
         block: "Comparison",
         props: {
           kicker: "Row by row",
-          title: `Operator Stack and ${name}, row by row.`,
+          title: `WithSeismic Starter and ${name}, row by row.`,
           text: `${name} wins ${wins} of these rows, and we've said so. The rest is where owning it pays.`,
           us,
           them: name,
           rows: entry.rows,
           picks: [
-            { title: "Choose Operator Stack if…", text: entry.picks.us },
+            { title: "Choose WithSeismic Starter if…", text: entry.picks.us },
             { title: `Choose ${name} if…`, text: entry.picks.them },
           ],
         },
@@ -375,7 +375,7 @@ export function versusPage(entry: Competitor): TemplatePage {
         block: "ProcessSteps",
         props: {
           title: `Moving over\nfrom ${name}`,
-          text: `How a ${name} business moves onto Operator Stack, at your own pace.`,
+          text: `How a ${name} business moves onto WithSeismic Starter, at your own pace.`,
           stepLabel: "Step",
           steps: entry.switching,
         },
@@ -418,7 +418,7 @@ const builderCards: HubCard[] = [
   {
     label: "Builders",
     icon: "code",
-    title: "Operator Stack vs building it yourself",
+    title: "WithSeismic Starter vs building it yourself",
     text: "What you get on day one, and what you'd build yourself, row by row.",
     link: { label: "Compare", href: sitemap.compare.diy },
   },
@@ -455,9 +455,9 @@ export function buildVersusHub(list: Competitor[]): TemplatePage {
   );
   return {
     slug: sitemap.compare.hub.slice(1),
-    title: "Compare Operator Stack",
+    title: "Compare WithSeismic Starter",
     description:
-      "Operator Stack against the platforms you'd otherwise rent, from Kajabi to building it yourself: what each costs, who it suits and where it wins.",
+      "WithSeismic Starter against the platforms you'd otherwise rent, from Kajabi to building it yourself: what each costs, who it suits and where it wins.",
     nav: "transparent",
     sections: [
       {

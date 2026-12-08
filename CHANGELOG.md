@@ -2,6 +2,22 @@
 
 ## 2026-12-08
 
+### The product is now called WithSeismic Starter (PRD 144) · Improved
+- The product has a new name, **WithSeismic Starter**. It was Operator Stack for three days, and
+  that name turned out to belong to several other products, so search engines and AI assistants
+  mixed them up.
+- The header, the footer, every page's title and description, the comparisons, the answers, the
+  glossary and the emails say WithSeismic Starter. The home page describes it once as "the
+  operator stack", in lower case.
+- The home page tells search engines the two earlier names, Operator Stack and React SaaS
+  Starter, so they can join them to the new one.
+- The site calls its code public, or free with the code on GitHub, rather than open source.
+- The address, the repository and the comparisons' addresses are the same as before.
+- A site that's already running gets the new name when its site patch runs: pages you haven't
+  edited are replaced, and the answers, the glossary, **Get started**'s second step and the free
+  guide popup's note are renamed. Anything you've changed keeps your words.
+- Try it: open **Compare**, then **WithSeismic Starter vs Kajabi**.
+
 ### Chat with your visitors and customers from Admin → Support (PRD 140) · New
 - A chat bubble sits in the corner of the site and of the app. Visitors can ask a question
   without an account, and people who are signed in keep one history across devices. If a

@@ -1,4 +1,4 @@
-// Operator Stack versus Webflow (PRD 115). Webflow's facts are from
+// WithSeismic Starter versus Webflow (PRD 115). Webflow's facts are from
 // docs/market/sites-commerce.md ("Webflow", researched 2026-12-03); each
 // one's source is below.
 import type { Competitor } from "./types.js";
@@ -11,12 +11,12 @@ export const webflow: Competitor = {
   group: "sites",
   icon: "layers",
   what: "A visual site builder with a CMS, a store and managed hosting, on Webflow.",
-  title: "Operator Stack vs Webflow",
+  title: "WithSeismic Starter vs Webflow",
   description:
-    "Webflow and Operator Stack side by side: design, hosting, members, payments and who owns the code. Where Webflow wins, and when Operator Stack fits better.",
+    "Webflow and WithSeismic Starter side by side: design, hosting, members, payments and who owns the code. Where Webflow wins, and when the Starter fits better.",
   hero: {
     title: "Own the site, the members and the code, and still edit in place.",
-    text: "Webflow is a strong visual builder on managed hosting. Operator Stack is a codebase you own, with members, payments and a store on your own Stripe, edited in place by people who don't code and extended with Claude Code.",
+    text: "Webflow is a strong visual builder on managed hosting. WithSeismic Starter is a codebase you own, with members, payments and a store on your own Stripe, edited in place by people who don't code and extended with Claude Code.",
     stats: [
       {
         value: "0%",
@@ -57,7 +57,7 @@ export const webflow: Competitor = {
     {
       topic: "roadmap",
       them: "Webflow's. Logic was switched off in Jun 2025, and the prices set in May 2026 reach existing sites at renewal.",
-      us: "Yours. Nothing changes your copy unless you bring it in, and you take new features from Operator Stack when you want them.",
+      us: "Yours. Nothing changes your copy unless you bring it in, and you take new features from WithSeismic Starter when you want them.",
     },
     {
       topic: "design",
@@ -101,7 +101,7 @@ export const webflow: Competitor = {
     },
     {
       feature: "Machine translation built in",
-      note: "Operator Stack's translations are drafted by you or your agent.",
+      note: "WithSeismic Starter's translations are drafted by you or your agent.",
       us: "partly",
       usText: "Your agent drafts",
       them: "yes",
@@ -121,7 +121,7 @@ export const webflow: Competitor = {
     },
     {
       feature: "A/B tests on pages",
-      note: "Operator Stack runs A/B and bandit tests with no third-party script.",
+      note: "WithSeismic Starter runs A/B and bandit tests with no third-party script.",
       us: "yes",
       them: "partly",
       themText: "Optimize, contact sales",
@@ -184,7 +184,7 @@ export const webflow: Competitor = {
   switching: [
     {
       title: "Bring the pages over with your agent",
-      text: "Admin → Pages → Import with an agent gives Claude Code a prompt. It reads your Webflow site and rebuilds each page from Operator Stack's blocks as an unpublished draft, and lists the images still loading from Webflow's CDN so you can replace them.",
+      text: "Admin → Pages → Import with an agent gives Claude Code a prompt. It reads your Webflow site and rebuilds each page from WithSeismic Starter's blocks as an unpublished draft, and lists the images still loading from Webflow's CDN so you can replace them.",
       icon: "bot",
     },
     {
@@ -199,7 +199,7 @@ export const webflow: Competitor = {
     },
     {
       title: "Rebuild forms and members",
-      text: "Exported Webflow forms stop working, so rebuild them in Admin → Forms. Members move to Operator Stack's own sign-in and paywalls.",
+      text: "Exported Webflow forms stop working, so rebuild them in Admin → Forms. Members move to WithSeismic Starter's own sign-in and paywalls.",
       icon: "users",
     },
     {
@@ -217,7 +217,7 @@ export const webflow: Competitor = {
     {
       question: "Is the editor as deep as Webflow's Designer?",
       answer:
-        "No. Operator Stack has layers, stacks and grids styled per screen size, site-wide colour and text styles, and hover, press and scroll effects. It has no CSS class system and no GSAP timeline. If design control comes first, Webflow is the better pick.",
+        "No. WithSeismic Starter has layers, stacks and grids styled per screen size, site-wide colour and text styles, and hover, press and scroll effects. It has no CSS class system and no GSAP timeline. If design control comes first, Webflow is the better pick.",
     },
     {
       question: "Who hosts it?",
@@ -227,7 +227,7 @@ export const webflow: Competitor = {
     {
       question: "What replaces Webflow's User Accounts?",
       answer:
-        "Operator Stack's own sign-in with passkeys and sign-in links, plans billed through your Stripe, members-only pages and sections, and a members' home. All of it is in your code and database.",
+        "WithSeismic Starter's own sign-in with passkeys and sign-in links, plans billed through your Stripe, members-only pages and sections, and a members' home. All of it is in your code and database.",
     },
     {
       question: "When is Webflow the better choice?",

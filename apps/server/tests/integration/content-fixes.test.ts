@@ -9,6 +9,7 @@ import {
 } from "@repo/contracts";
 import { createDatabase, eq, schema } from "@repo/db";
 import {
+  asFormerName,
   asReleased,
   contentFixes,
   describeContentFixes,
@@ -165,11 +166,11 @@ test("the content fixes change words still as they were, and leave a person's ed
     );
     assert.match(
       report,
-      /fix {6}Forms → Get started: what are you building\?: its step 2 paragraph says Operator Stack, spelt right \(live\)/,
+      /fix {6}Forms → Get started: what are you building\?: its step 2 paragraph says WithSeismic Starter, spelt right \(live\)/,
     );
     assert.match(
       report,
-      /leave {4}Forms → Get started: what are you building\?: its step 2 paragraph says Operator Stack, spelt right \(draft\)/,
+      /leave {4}Forms → Get started: what are you building\?: its step 2 paragraph says WithSeismic Starter, spelt right \(draft\)/,
     );
     assert.match(
       report,
@@ -288,6 +289,199 @@ test("the content fixes change words still as they were, and leave a person's ed
     assert.match(
       again,
       /^Content fixes: 0 to make, 2 left alone where a person changed the words\./,
+    );
+  } finally {
+    await site.pool.end();
+    await made.drop();
+  }
+});
+
+// A site PRD 133's fixes already ran on, as production was: the paragraph,
+// the overlay's note, an answer and a glossary term under the former name,
+// Operator Stack. PRD 144's run gives each today's name, leaves a term a
+// person rewrote since, and finds nothing on a second run.
+test("the content fixes rename words PRD 133 wrote, and leave a person's edits", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([`content_fixes_${suffix}`]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const site = createDatabase(made.urls[0] as string);
+  try {
+    const { db } = site;
+    const at = new Date("2000-01-02T00:00:00Z");
+    const paragraph = fix("form-field");
+    const overlay = fix("page-text");
+    const [formerParagraph] = paragraph.interim ?? [];
+    const [formerNote] = overlay.interim ?? [];
+    assert.ok(formerParagraph && formerNote);
+    const form = showcaseForms.find(
+      (item) => item.id === showcaseFormIds.getStarted,
+    );
+    assert.ok(form);
+    // The template's form (its ends are today's) with PRD 133's paragraph.
+    const fixed = structuredClone(form.definition) as FormDefinition;
+    fixed.steps[1]?.fields.unshift({
+      id: paragraph.field,
+      key: "paragraph",
+      type: "paragraph",
+      label: formerParagraph,
+      format: "markdown",
+    } as FormDefinition["steps"][number]["fields"][number]);
+    await db.insert(schema.forms).values({
+      id: form.id,
+      name: form.name,
+      slug: form.slug,
+      status: "live",
+      draft: fixed,
+      published: fixed,
+      createdAt: at,
+      updatedAt: at,
+      publishedAt: at,
+    });
+    const layers = {
+      ROOT: {
+        type: { resolvedName: "Page" },
+        isCanvas: true,
+        props: {},
+        nodes: [overlay.node],
+        linkedNodes: {},
+        hidden: false,
+        displayName: "Page",
+        custom: {},
+      },
+      [overlay.node]: {
+        type: { resolvedName: "Text" },
+        isCanvas: false,
+        props: { tag: "p", text: formerNote, preset: "body" },
+        nodes: [],
+        linkedNodes: {},
+        hidden: false,
+        displayName: "Text",
+        custom: {},
+        parent: "ROOT",
+      },
+    };
+    const pageId = `overlay_${suffix}`;
+    await db.insert(schema.pages).values({
+      id: pageId,
+      slug: overlay.slug,
+      title: "Free guide",
+      content: layers,
+      published: { title: "Free guide", description: "", content: layers },
+      publishedAt: at,
+      createdAt: at,
+      updatedAt: at,
+    });
+    const answer = templateAnswers.answers.find(
+      (item) => item.slug === "how-long-should-an-ab-test-run",
+    );
+    const term = templateGlossary.terms.find((item) => item.slug === "webhook");
+    const edited = templateGlossary.terms.find(
+      (item) => item.slug === "ab-test",
+    );
+    assert.ok(answer && term && edited);
+    assert.match(asFormerName(answer.body), /Operator Stack/);
+    await db.insert(schema.answers).values({
+      id: `answer_${suffix}`,
+      slug: answer.slug,
+      question: answer.question,
+      shortAnswer: asFormerName(answer.shortAnswer),
+      body: asFormerName(answer.body),
+      status: "published",
+      updatedAt: at,
+    });
+    await db.insert(schema.glossaryTerms).values([
+      {
+        id: `term_${suffix}`,
+        slug: term.slug,
+        name: term.name,
+        body: asFormerName(term.body),
+        status: "published",
+        updatedAt: at,
+      },
+      // A person added a line to this one after PRD 133's fix.
+      {
+        id: `edited_${suffix}`,
+        slug: edited.slug,
+        name: edited.name,
+        body: `${asFormerName(edited.body)}\n\nOur own line.`,
+        status: "published",
+        updatedAt: at,
+      },
+    ]);
+    const run = (apply: boolean) =>
+      db.transaction((tx) =>
+        runContentFixes(tx, {
+          apply,
+          at,
+          actor: sitePatchActor,
+          details: { sitePatch: true, templatePoint: 77 },
+        }),
+      );
+    const report = describeContentFixes(await run(false), false);
+    assert.match(
+      report,
+      /^Content fixes: 5 to make, 1 left alone where a person changed the words\./,
+    );
+    assert.match(
+      report,
+      /fix {6}Forms → Get started: what are you building\?: its step 2 paragraph says WithSeismic Starter, spelt right \(draft and live\)/,
+    );
+    assert.match(
+      report,
+      /fix {6}\/overlays\/free-guide: its note speaks to visitors \(draft and live\)/,
+    );
+    assert.match(
+      report,
+      /fix {6}\/glossary\/webhook: its explanation says WithSeismic Starter/,
+    );
+    assert.match(
+      report,
+      /leave {4}\/glossary\/ab-test: its explanation says WithSeismic Starter/,
+    );
+    assert.match(
+      describeContentFixes(await run(true), true),
+      /^Content fixes: 5 made, 1 left alone/,
+    );
+    const [stored] = await db
+      .select()
+      .from(schema.forms)
+      .where(eq(schema.forms.id, form.id));
+    for (const copy of [stored?.published, stored?.draft])
+      assert.equal(
+        (copy as FormDefinition).steps[1]?.fields[0]?.label,
+        paragraph.now,
+      );
+    const [page] = await db
+      .select()
+      .from(schema.pages)
+      .where(eq(schema.pages.id, pageId));
+    const text = (content: unknown) =>
+      (content as typeof layers)[overlay.node]?.props.text;
+    assert.equal(text(page?.content), overlay.now);
+    assert.equal(text(page?.published?.content), overlay.now);
+    const [renamed] = await db
+      .select({
+        shortAnswer: schema.answers.shortAnswer,
+        body: schema.answers.body,
+      })
+      .from(schema.answers);
+    assert.equal(renamed?.shortAnswer, answer.shortAnswer);
+    assert.equal(renamed?.body, answer.body);
+    const terms = await db
+      .select({
+        slug: schema.glossaryTerms.slug,
+        body: schema.glossaryTerms.body,
+      })
+      .from(schema.glossaryTerms);
+    const bySlug = new Map(terms.map((row) => [row.slug, row.body]));
+    assert.equal(bySlug.get(term.slug), term.body);
+    assert.match(bySlug.get(edited.slug) ?? "", /Operator Stack/);
+    // Nothing left to do but leave the person's words.
+    assert.match(
+      describeContentFixes(await run(false), false),
+      /^Content fixes: 0 to make, 1 left alone where a person changed the words\./,
     );
   } finally {
     await site.pool.end();

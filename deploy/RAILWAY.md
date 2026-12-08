@@ -83,7 +83,7 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | Variable | Description |
 | --- | --- |
 | `EMAIL_FROM` | Who every email is from: an address, or a name and address like `Acme <hello@mail.acme.com>`, on a domain you've verified with the provider (a `mail.` subdomain of yours). With the provider's key, all fifteen kinds of email send: resets, verification, invitations, sign-in links, orders, forms, courses and the rest, each a React Email template in `packages/emails`. Unset, nothing sends and each feature says email isn't set up. |
-| `APP_NAME` | Optional. The product name authenticator apps and passkey prompts show. Defaults to `Operator Stack`. |
+| `APP_NAME` | Optional. The product name authenticator apps and passkey prompts show. Defaults to `WithSeismic Starter`. |
 | `PWNED_PASSWORD_CHECK` | Optional. `on` (the production default) refuses new passwords found in Have I Been Pwned; `off` skips the check. |
 | `ADMIN_PASSKEY_STEP_UP` | Optional. `on` (the default) makes admin changes and impersonation wait for a passkey sign-in in the last 15 minutes; `off` skips the check. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google sign-in, offered when both are set. Callback URL: `https://<web domain>/api/auth/callback/google`. |

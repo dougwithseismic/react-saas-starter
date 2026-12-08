@@ -1,4 +1,4 @@
-// Operator Stack versus Shopify (PRD 115). Shopify's facts are from
+// WithSeismic Starter versus Shopify (PRD 115). Shopify's facts are from
 // docs/market/sites-commerce.md ("Shopify", researched 2026-12-03); each
 // one's source is below. Shopify's own pricing page showed Czech prices
 // when it was read, so its US prices come from two dated third-party
@@ -14,12 +14,12 @@ export const shopify: Competitor = {
   group: "commerce",
   icon: "bag",
   what: "A hosted store with its own checkout, app store and point of sale, on Shopify.",
-  title: "Operator Stack vs Shopify",
+  title: "WithSeismic Starter vs Shopify",
   description:
-    "Shopify and Operator Stack compared: checkout, apps, in-person sales, fees and who owns the store. Where Shopify wins, and when Operator Stack fits better.",
+    "Shopify and WithSeismic Starter compared: checkout, apps, in-person sales, fees and who owns the store. Where Shopify wins, and when the Starter fits better.",
   hero: {
     title: "Sell from a store you own, beside your courses and members.",
-    text: "Shopify leads on checkout, apps and selling in person. Operator Stack is a store, checkout and order desk in your own code and Stripe account, beside courses, members and a newsletter, extended with Claude Code.",
+    text: "Shopify leads on checkout, apps and selling in person. WithSeismic Starter is a store, checkout and order desk in your own code and Stripe account, beside courses, members and a newsletter, extended with Claude Code.",
     stats: [
       {
         value: "0%",
@@ -55,7 +55,7 @@ export const shopify: Competitor = {
     {
       topic: "roadmap",
       them: "Shopify's. Scripts stopped running on 30 Jun 2026 in favour of Shopify Functions, and Plus rose from $2,000 to $2,500 a month in 2024.",
-      us: "Yours. Your checkout code changes when you change it, and you take new features from Operator Stack when you want them.",
+      us: "Yours. Your checkout code changes when you change it, and you take new features from WithSeismic Starter when you want them.",
     },
     {
       topic: "leaving",
@@ -99,7 +99,7 @@ export const shopify: Competitor = {
     },
     {
       feature: "Tax worked out at checkout",
-      note: "Shopify charges a tax calculation fee after its intro discount. Operator Stack uses Stripe Tax when you turn it on.",
+      note: "Shopify charges a tax calculation fee after its intro discount. WithSeismic Starter uses Stripe Tax when you turn it on.",
       us: "yes",
       usText: "Stripe Tax",
       them: "yes",
@@ -214,7 +214,7 @@ export const shopify: Competitor = {
   faqs: [
     {
       question:
-        "Can Operator Stack replace Shopify for a physical-goods store?",
+        "Ca WithSeismic Starter replace Shopify for a physical-goods store?",
       answer:
         "For a small catalogue, yes: products with up to three options, stock, shipping zones with up to five flat rates each and free shipping over an amount, discount codes, Stripe Tax, orders, fulfilment and refunds. Every price is in one currency, and there are no carrier-calculated rates, no point of sale and no app store. For a large or omnichannel store, Shopify is the better fit.",
     },

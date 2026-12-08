@@ -276,8 +276,9 @@ explains why it's empty. The template's menu (Resources) and footer link to `/an
 the template (`POST /api/admin/pages/template`) and with `scripts/site-reset.ts`. Authors,
 topics and answers whose slugs already exist are left alone. The site patch's content fixes
 (PRD 133, `--skip content-fixes` to leave them out) change an answer's short answer,
-explanation or next step's text that still said "the starter" to today's, only while the
-field is exactly as the template released it (see [Site editor](site-editor)), as an
+explanation or next step's text that still said "the starter", or "Operator Stack" as PRD 133's
+fix left it, to today's (WithSeismic Starter, PRD 144), only while the field is exactly as the
+template released it or as that fix wrote it (see [Site editor](site-editor)), as an
 `answer.updated` entry by the site patch.
 
 ## Where it lives

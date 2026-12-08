@@ -1,4 +1,4 @@
-// Operator Stack versus Kajabi (PRD 115). Kajabi's facts are from docs/MARKET.md
+// WithSeismic Starter versus Kajabi (PRD 115). Kajabi's facts are from docs/MARKET.md
 // ("Creator platforms", researched 2026-12-01) and docs/market/creators-ai.md
 // (checked again 2026-12-03); each one's source is below.
 import type { Competitor } from "./types.js";
@@ -12,12 +12,12 @@ export const kajabi: Competitor = {
   group: "creators",
   icon: "graduation",
   what: "Courses, memberships and a community, on Kajabi's platform.",
-  title: "Operator Stack vs Kajabi",
+  title: "WithSeismic Starter vs Kajabi",
   description:
-    "Kajabi or Operator Stack for courses, memberships and a community: what you rent and what you own, row by row, what each costs as you grow, and how to move over.",
+    "Kajabi or WithSeismic Starter for courses, memberships and a community: what you rent and what you own, row by row, what each costs as you grow, and how to move over.",
   hero: {
     title:
-      "Kajabi if you never want to see code. Operator Stack if you want to own all of it.",
+      "Kajabi if you never want to see code. WithSeismic Starter if you want to own all of it.",
     text: "Both sell courses, memberships and a community. On Kajabi you pay from $143 a month for the platform and build inside it. Here the code, the members and the Stripe account are yours, and Claude Code changes anything you need.",
     stats: [
       {

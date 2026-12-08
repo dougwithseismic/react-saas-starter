@@ -40,7 +40,11 @@ export type Head = { meta: HeadMeta[]; links: HeadLink[] };
 
 /** The site's own name and summary, until Admin → Site settings sets them. */
 export const siteDefaults = {
-  name: "Operator Stack",
+  name: "WithSeismic Starter",
+  // What the product was called before (PRD 144), as `alternateName` in the
+  // home page's structured data while the site still goes by `name`, so
+  // search engines join the old names to the new one. Empty it in your copy.
+  alternateNames: ["Operator Stack", "React SaaS Starter"],
   summary:
     "A React SaaS starter with accounts, billing, affiliates, an admin panel, a page editor and A/B tests.",
 } as const;
@@ -736,17 +740,27 @@ export function sitePageStructuredData(input: SitePageInput) {
   const origin = input.origin;
   const data: Record<string, unknown>[] = [];
   if (input.slug === homeSlug) {
+    // The product's former names, only while the site goes by the product's
+    // own name (Site settings' name, else the home page's title, which
+    // starts with it): a copy with its own name says nothing of them.
+    const formerNames =
+      siteName.startsWith(siteDefaults.name) &&
+      siteDefaults.alternateNames.length > 0
+        ? { alternateName: [...siteDefaults.alternateNames] }
+        : {};
     data.push(
       {
         "@context": "https://schema.org",
         "@type": "Organization",
         name: siteName,
+        ...formerNames,
         url: absoluteUrl(origin, "/"),
       },
       {
         "@context": "https://schema.org",
         "@type": "WebSite",
         name: siteName,
+        ...formerNames,
         url: absoluteUrl(origin, "/"),
         description: input.description,
       },

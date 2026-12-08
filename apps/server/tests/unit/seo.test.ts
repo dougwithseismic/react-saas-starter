@@ -186,6 +186,49 @@ test("structured data follows what the page is and holds", () => {
   assert.deepEqual(types("not-found", content("Hero")), []);
 });
 
+// The product's former names (PRD 144) go with its own name only: the
+// default, a home page's title that starts with it, or Site settings' name.
+test("the home page's structured data names the product's former names, unless the site has its own name", () => {
+  const content = {
+    ROOT: { type: { resolvedName: "Page" }, props: {}, nodes: [] },
+  };
+  const title = siteTemplate.find((entry) => entry.slug === "home")?.title;
+  assert.ok(title?.startsWith("WithSeismic Starter"));
+  const names = (siteName?: string) =>
+    sitePageStructuredData({
+      origin,
+      slug: "home",
+      siteName,
+      title: "T",
+      description: "D",
+      content,
+    }).map((data) => [data["@type"], data.name, data.alternateName]);
+  const former = ["Operator Stack", "React SaaS Starter"];
+  assert.deepEqual(names(), [
+    ["Organization", "WithSeismic Starter", former],
+    ["WebSite", "WithSeismic Starter", former],
+  ]);
+  assert.deepEqual(names(title), [
+    ["Organization", title, former],
+    ["WebSite", title, former],
+  ]);
+  assert.deepEqual(names("Kestrel"), [
+    ["Organization", "Kestrel", undefined],
+    ["WebSite", "Kestrel", undefined],
+  ]);
+  // No other template page's words say the old name.
+  for (const page of siteTemplate)
+    assert.doesNotMatch(
+      JSON.stringify([
+        page.title,
+        page.description,
+        templateContent(page),
+      ]).replace("is the operator stack for", ""),
+      /operator stack/i,
+      page.slug,
+    );
+});
+
 test("use-case and integration pages describe their demo steps and related pages (PRD 55)", () => {
   const page = siteTemplate.find(
     (entry) => entry.slug === "use-cases/pricing-page-tests",

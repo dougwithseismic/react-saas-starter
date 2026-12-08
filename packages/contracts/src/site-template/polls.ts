@@ -48,7 +48,8 @@ Vote below, and say in a reply what you'd like answered. You can change your vot
 /** The poll at the end of the newsletter's first issue. */
 const issuePoll: Poll = {
   id: "sample_poll_next_issue",
-  question: "Which part of Operator Stack should the next issue take apart?",
+  question:
+    "Which part of WithSeismic Starter should the next issue take apart?",
   answers: [
     { id: "sample_issue_editor", label: "The page editor" },
     { id: "sample_issue_shop", label: "The shop and checkout" },

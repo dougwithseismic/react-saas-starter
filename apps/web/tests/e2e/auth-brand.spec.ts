@@ -124,7 +124,7 @@ test("sign-up carries the site's brand from its first paint, and words that fit 
   // It never showed anything else: not the starter's name, nor nothing.
   expect(await brandsSeen(page)).toEqual([brand]);
   await expect(oldLogo(page)).toHaveCount(0);
-  await expect(page.getByText("Operator Stack")).toHaveCount(0);
+  await expect(page.getByText("WithSeismic Starter")).toHaveCount(0);
 
   // Words for any site: no team tool's.
   await expect(page.getByText("It's free and takes a minute.")).toBeVisible();
@@ -334,6 +334,6 @@ test("when the site's header can't be read, the mark shows alone: never another 
   await expect(logo(page)).toHaveText("");
   await expect(logo(page).locator("span").first()).toBeVisible();
   await expect(oldLogo(page)).toHaveCount(0);
-  await expect(page.getByText("Operator Stack")).toHaveCount(0);
+  await expect(page.getByText("WithSeismic Starter")).toHaveCount(0);
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
 });

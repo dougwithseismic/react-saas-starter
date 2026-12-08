@@ -38,7 +38,7 @@ test.afterEach(async ({ page }) => {
   expect(errorsOf.get(page) ?? []).toEqual([]);
 });
 
-// The home page is the one before the Operator Stack, which sites from
+// The home page is the one before the Operator Stack look, which sites from
 // earlier releases still have: its ProductGrid shows the shop's newest
 // products (today's home links the shop with fixed cards).
 function stored(slug: string) {

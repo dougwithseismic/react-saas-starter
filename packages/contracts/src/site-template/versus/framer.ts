@@ -1,4 +1,4 @@
-// Operator Stack versus Framer (PRD 115). Framer's facts are from
+// WithSeismic Starter versus Framer (PRD 115). Framer's facts are from
 // docs/market/sites-commerce.md ("Framer", researched 2026-12-03); each
 // one's source is below. Framer has no store of its own, so there are no
 // fees to chart.
@@ -12,12 +12,13 @@ export const framer: Competitor = {
   group: "sites",
   icon: "pen",
   what: "A design-first site builder with motion, a CMS and hosting, on Framer's platform.",
-  title: "Operator Stack vs Framer",
+  title: "WithSeismic Starter vs Framer",
   description:
-    "Framer and Operator Stack compared: the canvas, motion, price, selling, data and who owns the code. Where Framer leads, and when Operator Stack fits better.",
+    "Framer and WithSeismic Starter compared: the canvas, motion, price, selling, data and who owns the code. Where Framer leads, and when the Starter fits better.",
   hero: {
-    title: "Framer for the canvas. Operator Stack for the business behind it.",
-    text: "Framer leads on design and motion. Operator Stack gives you a store, members, courses and a newsletter in one codebase you own, on your own Stripe, edited in place and extended with Claude Code.",
+    title:
+      "Framer for the canvas. WithSeismic Starter for the business behind it.",
+    text: "Framer leads on design and motion. WithSeismic Starter gives you a store, members, courses and a newsletter in one codebase you own, on your own Stripe, edited in place and extended with Claude Code.",
     stats: [
       {
         value: "$10",
@@ -141,7 +142,7 @@ export const framer: Competitor = {
     },
     {
       feature: "Agents can edit the site",
-      note: "Framer's MCP server is in preview. With Operator Stack, your own agent can change the code as well.",
+      note: "Framer's MCP server is in preview. On WithSeismic Starter, your own agent can change the code as well.",
       us: "yes",
       them: "yes",
     },
@@ -166,7 +167,7 @@ export const framer: Competitor = {
   switching: [
     {
       title: "Bring the pages over with your agent",
-      text: "Admin → Pages → Import with an agent gives Claude Code a prompt. It reads your Framer site and rebuilds each page from Operator Stack's blocks as an unpublished draft, and lists the images still loading from Framer's image host so you can replace them.",
+      text: "Admin → Pages → Import with an agent gives Claude Code a prompt. It reads your Framer site and rebuilds each page from WithSeismic Starter's blocks as an unpublished draft, and lists the images still loading from Framer's image host so you can replace them.",
       icon: "bot",
     },
     {
@@ -186,7 +187,7 @@ export const framer: Competitor = {
     },
     {
       title: "Keep your payments",
-      text: "Selling on Framer already ran through your own Stripe or Shopify account, so it moves with you. Connect the same Stripe account to Operator Stack.",
+      text: "Selling on Framer already ran through your own Stripe or Shopify account, so it moves with you. Connect the same Stripe account to WithSeismic Starter.",
       icon: "card",
     },
   ],
@@ -194,7 +195,7 @@ export const framer: Competitor = {
     {
       question: "Can I get Framer's level of animation?",
       answer:
-        "Not in the editor. Operator Stack has hover and press states with springs, and layers that move, scale, turn or fade as they scroll, including parallax. For motion-led sites, Framer is the better pick. Anything more can be written in code, by you or your agent.",
+        "Not in the editor. WithSeismic Starter has hover and press states with springs, and layers that move, scale, turn or fade as they scroll, including parallax. For motion-led sites, Framer is the better pick. Anything more can be written in code, by you or your agent.",
     },
     {
       question: "Do I need to code?",

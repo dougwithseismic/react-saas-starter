@@ -245,7 +245,7 @@ Until email is set up, password-reset and verification emails can't be delivered
 before you invite real users.
 
 Passkeys and two-factor sign-in need nothing set. `APP_NAME` is the name authenticator apps
-and passkey prompts show (default "Operator Stack"). In production, new passwords are
+and passkey prompts show (default "WithSeismic Starter"). In production, new passwords are
 checked against Have I Been Pwned, which needs outbound HTTPS from `server`; set
 `PWNED_PASSWORD_CHECK=off` to skip it.
 

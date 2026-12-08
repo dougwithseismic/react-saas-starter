@@ -2,20 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { showcaseFormIds, showcaseForms, starterCode } from "@repo/contracts";
 import {
+  asFormerName,
   asReleased,
   type ContentFixResult,
   contentFixes,
   describeContentFixes,
+  formerName,
   isReleased,
+  productName,
   releasedHash,
   templateText,
 } from "../../src/modules/pages/content-fixes.js";
 import { describeSitePatch } from "../../src/modules/pages/template-patch.js";
 
 // The answers and the glossary are fixed where they're as the release
-// before PRD 133 wrote them: the template's words with the renames undone,
-// which must be that release's words exactly, or the fix never matches.
-test("each answer and glossary fix rebuilds the words as released, which its hash pins", () => {
+// before PRD 133 wrote them (the template's words with the renames undone)
+// or as PRD 133 left them (the template's under the former name, PRD 144).
+// Each must be that release's words exactly, or the fix never matches.
+test("each answer and glossary fix rebuilds the words as released and as PRD 133 left them, which its hashes pin", () => {
   const released = contentFixes.filter(isReleased);
   assert.ok(released.length > 20);
   for (const fix of released) {
@@ -26,6 +30,15 @@ test("each answer and glossary fix rebuilds the words as released, which its has
     assert.match(was, /\b[Tt]he starter\b/, fix.slug);
     assert.doesNotMatch(now, /\b[Tt]he starter\b/, fix.slug);
     assert.equal(releasedHash(was), fix.released, `${fix.slug} ${fix.field}`);
+    const formerly = asFormerName(now);
+    assert.notEqual(formerly, now, `${fix.slug} ${fix.field} names it`);
+    assert.ok(now.includes(productName), fix.slug);
+    assert.ok(!now.includes(formerName), fix.slug);
+    assert.equal(
+      releasedHash(formerly),
+      fix.formerly,
+      `${fix.slug} ${fix.field} under the former name`,
+    );
   }
   // One fix a field.
   const keys = released.map((fix) => `${fix.kind} ${fix.slug} ${fix.field}`);
@@ -48,7 +61,11 @@ test("the Get started form's ends are the template's, and were the old feature p
   for (const fix of contentFixes)
     if (fix.kind === "form-field" || fix.kind === "page-text") {
       assert.notEqual(fix.was, fix.now);
-      assert.match(fix.now, /Operator Stack/);
+      assert.ok(fix.now.includes(productName));
+      assert.ok(!fix.now.includes(formerName));
+      // What PRD 133 wrote there, under the former name, changes too.
+      assert.equal(fix.interim?.length, 1);
+      assert.ok(fix.interim?.[0]?.includes(formerName));
     }
 });
 
@@ -61,13 +78,13 @@ test("the report lists each fix, and each copy a person changed, which it leaves
       edited: [],
     },
     {
-      label: "its step 2 paragraph says Operator Stack, spelt right",
+      label: "its step 2 paragraph says WithSeismic Starter, spelt right",
       where: "Forms → Get started",
       fixed: ["live"],
       edited: ["draft"],
     },
     {
-      label: "its explanation says Operator Stack",
+      label: "its explanation says WithSeismic Starter",
       where: "/glossary/webhook",
       fixed: [],
       edited: ["its only copy"],
@@ -84,11 +101,11 @@ test("the report lists each fix, and each copy a person changed, which it leaves
   );
   assert.match(
     dry,
-    /leave {4}Forms → Get started: its step 2 paragraph says Operator Stack, spelt right \(draft\), as a person changed the words/,
+    /leave {4}Forms → Get started: its step 2 paragraph says WithSeismic Starter, spelt right \(draft\), as a person changed the words/,
   );
   assert.match(
     dry,
-    /leave {4}\/glossary\/webhook: its explanation says Operator Stack, as a person/,
+    /leave {4}\/glossary\/webhook: its explanation says WithSeismic Starter, as a person/,
   );
   assert.match(describeContentFixes(results, true), /^Content fixes: 2 made/);
   assert.equal(

@@ -5,8 +5,8 @@ import { asVisitor, pageId, revealed, signedInAgain } from "./steps";
 export const montageRecipes: Recipe[] = [
   {
     feature: "montage",
-    title: "A tour of the Operator Stack",
-    alt: "The Operator Stack in quick cuts: the home page, its uses picker and a feature opened from it, the hero rewritten and its photo swapped in the editor, overlays, a test's results, analytics, the shop and a product, the ad platforms' feeds, a course, the newsletter, the community, its events and a member's home, the affiliate programme, the glossary, a comparison, a free tool, the admin panel, single sign-on, an agent's proposal waiting for approval, webhooks and the deploy guide.",
+    title: "A tour of the WithSeismic Starter",
+    alt: "The WithSeismic Starter in quick cuts: the home page, its uses picker and a feature opened from it, the hero rewritten and its photo swapped in the editor, overlays, a test's results, analytics, the shop and a product, the ad platforms' feeds, a course, the newsletter, the community, its events and a member's home, the affiliate programme, the glossary, a comparison, a free tool, the admin panel, single sign-on, an agent's proposal waiting for approval, webhooks and the deploy guide.",
     docs: "whats-in-the-starter",
     as: "admin",
     async run(d) {

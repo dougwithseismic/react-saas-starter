@@ -7,7 +7,7 @@ export const statusPage: TemplatePage = {
   slug: "status",
   title: "Status",
   description:
-    "Whether the Operator Stack is up right now, 90 days of uptime, and any incidents.",
+    "Whether the WithSeismic Starter is up right now, 90 days of uptime, and any incidents.",
   nav: "transparent",
   sections: [
     {

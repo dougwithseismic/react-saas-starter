@@ -51,11 +51,11 @@ test("a comparison shows every row and narrows to where the two differ", async (
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: /Operator Stack vs Building it yourself/,
+      name: /WithSeismic Starter vs Building it yourself/,
     }),
   ).toBeVisible();
   const table = page.getByRole("table", {
-    name: "Operator Stack compared with Building it yourself",
+    name: "WithSeismic Starter compared with Building it yourself",
   });
   const rows = table.getByRole("row");
   await expect(rows).toHaveCount(12); // the header and 11 rows
@@ -68,7 +68,7 @@ test("a comparison shows every row and narrows to where the two differ", async (
   ).toHaveCount(0);
   await expect(
     page.getByText(
-      "Operator Stack is ahead on 8, Building it yourself on 2. The other one is the same on both.",
+      "WithSeismic Starter is ahead on 8, Building it yourself on 2. The other one is the same on both.",
     ),
   ).toBeVisible();
   await page.getByRole("button", { name: "All 11" }).click();
@@ -104,7 +104,7 @@ test("a case study shows its figures, chapters and quote", async ({ page }) => {
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "How this site runs on Operator Stack",
+      name: "How this site runs on WithSeismic Starter",
     }),
   ).toBeVisible();
   for (const chapter of ["The problem", "What we did", "The result"])
@@ -127,7 +127,10 @@ test("a comparison with a named platform faces off, owns, sums and shows an agen
   const errors = await site(page);
   await page.goto("/compare/starter-vs-kajabi");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Operator Stack vs Kajabi" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "WithSeismic Starter vs Kajabi",
+    }),
   ).toBeVisible();
   // On its photograph, the code first and the demo second (PRD 133).
   const hero = page.locator(".vs-fold");
@@ -146,7 +149,9 @@ test("a comparison with a named platform faces off, owns, sums and shows an agen
   await expect(page.locator(".vs-own-row")).toHaveCount(5);
   // Row by row, with the rows Kajabi wins.
   await expect(
-    page.getByRole("table", { name: "Operator Stack compared with Kajabi" }),
+    page.getByRole("table", {
+      name: "WithSeismic Starter compared with Kajabi",
+    }),
   ).toBeAttached();
 
   // The cost chart: the slider moves a bar and the sentence.
@@ -223,7 +228,7 @@ test("the hub lists every comparison and leads to each one", async ({
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "Operator Stack vs Renting it",
+      name: "WithSeismic Starter vs Renting it",
     }),
   ).toBeVisible();
   await expect(
@@ -247,7 +252,10 @@ test("the hub lists every comparison and leads to each one", async ({
   await main.locator('a[href="/compare/starter-vs-kajabi"]').first().click();
   await expect(page).toHaveURL(/\/compare\/starter-vs-kajabi$/);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Operator Stack vs Kajabi" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "WithSeismic Starter vs Kajabi",
+    }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });

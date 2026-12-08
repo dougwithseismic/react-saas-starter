@@ -38,7 +38,7 @@ export const featuresPage: TemplatePage = {
   slug: "features",
   title: "Features",
   description:
-    "Every feature in the Operator Stack: the site builder, the growth tools, the shop and courses, and the accounts, billing and admin underneath, each with its page, docs and demo.",
+    "Every feature in the WithSeismic Starter: the site builder, the growth tools, the shop and courses, and the accounts, billing and admin underneath, each with its page, docs and demo.",
   nav: "transparent",
   sections: [
     {
@@ -46,7 +46,7 @@ export const featuresPage: TemplatePage = {
       props: {
         size: "page",
         title: "What you get\nwhen you clone",
-        text: `Every feature in the Operator Stack, all ${liveFeatures.length} of them: the site you sell from, the tools that grow it, what you sell and teach, and the business underneath, in one repo you own.`,
+        text: `Every feature in the WithSeismic Starter, all ${liveFeatures.length} of them: the site you sell from, the tools that grow it, what you sell and teach, and the business underneath, in one repo you own.`,
         ...codeAndDemo,
         slides: canyonSlides(2),
         film: { label: "Watch the tour", href: sitemap.demos },
@@ -117,7 +117,7 @@ export const demosPage: TemplatePage = {
   slug: "demos",
   title: "Demos",
   description:
-    "A short clip of every feature in the Operator Stack, recorded from the product itself, by group, each with a link to its page.",
+    "A short clip of every feature in the WithSeismic Starter, recorded from the product itself, by group, each with a link to its page.",
   nav: "transparent",
   sections: [
     {

@@ -1,4 +1,4 @@
-// The about page: what Operator Stack is, why it is organised the way it is,
+// The about page: what WithSeismic Starter is, why it is organised the way it is,
 // what it counts, the gaps still open (PRD 20's "Open" list) and the ideas
 // behind it. Its stats and its feature grid's items are instances of the
 // template's sample components (site-template/components.ts).
@@ -11,14 +11,14 @@ export const aboutPage: TemplatePage = {
   slug: "about",
   title: "About",
   description:
-    "Why the Operator Stack exists, how it is organised and what is still on the list.",
+    "Why the WithSeismic Starter exists, how it is organised and what is still on the list.",
   nav: "transparent",
   sections: [
     {
       block: "PageHero",
       props: {
-        title: "The story behind\nthe Operator Stack",
-        text: "The Operator Stack began as the code every product kept rewriting: accounts, teams, billing and an admin panel. Now it is one open, tested starting point you can read from end to end.",
+        title: "The story behind\nthe WithSeismic Starter",
+        text: "The WithSeismic Starter began as the code every product kept rewriting: accounts, teams, billing and an admin panel. Now it is one public, tested starting point you can read from end to end.",
       },
     },
     {
@@ -102,7 +102,7 @@ export const aboutPage: TemplatePage = {
       props: {
         kicker: "What guides the code",
         title:
-          "A few rules that keep the Operator Stack easy to read, safe to change and ready to ship on the day you clone it.",
+          "A few rules that keep the WithSeismic Starter easy to read, safe to change and ready to ship on the day you clone it.",
         items: [
           {
             icon: "lock",

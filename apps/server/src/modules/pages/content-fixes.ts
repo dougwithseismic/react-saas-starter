@@ -9,11 +9,14 @@
  * later edit always wins, and a second run finds nothing to do. The dry
  * run lists each.
  *
- * The answers and the glossary say "Operator Stack" where they said "the
- * starter". Their words now are the template's; as they were is the
- * template's with `renamed` undone, which a test holds to the released
- * text's hash. The Get started form's step 2 paragraph and the free-guide
- * overlay are production's own words, typed in the admin, and the form's
+ * The answers and the glossary name the product, WithSeismic Starter
+ * (PRD 144), where they said "the starter" and then, from PRD 133,
+ * "Operator Stack". Their words now are the template's. As they were is
+ * the template's with `renamed` undone, and as PRD 133 left them is the
+ * template's under the former name (`asFormerName`); a test holds each to
+ * its text's hash, and a site at either gets today's. The Get started
+ * form's step 2 paragraph and the free-guide overlay are production's own
+ * words, typed in the admin, then PRD 133's (`interim`), and the form's
  * ends were the template's before the launch small ones (PRD 136, #282)
  * sent its answers to the code, the demo or an account.
  */
@@ -42,6 +45,8 @@ export type Released = {
   field: TextField;
   /** The first 16 hex digits of the sha256 of the words as released. */
   released: string;
+  /** The same of the words PRD 133 left, under the former name. */
+  formerly: string;
 };
 
 type FormEnds = { redirectUrl: string; routes: unknown[] };
@@ -55,6 +60,8 @@ export type ContentFix =
       field: string;
       label: string;
       was: string;
+      /** Words an earlier fix wrote in their place, changed like `was`. */
+      interim?: string[];
       now: string;
     }
   | {
@@ -71,6 +78,8 @@ export type ContentFix =
       node: string;
       label: string;
       was: string;
+      /** Words an earlier fix wrote in their place, changed like `was`. */
+      interim?: string[];
       now: string;
     };
 
@@ -78,33 +87,44 @@ export type ContentFix =
 export const isReleased = (fix: ContentFix): fix is Released =>
   fix.kind === "answer" || fix.kind === "glossary";
 
-/** What PRD 133 renamed in the answers and the glossary: now, then as released. */
+/**
+ * What PRD 133 renamed in the answers and the glossary, under today's name
+ * (PRD 144): now, then as released.
+ */
 export const renamed: [now: string, was: string][] = [
-  ["## The rule Operator Stack uses", "## The rule the starter uses"],
-  ["## How Operator Stack decides", "## How the starter decides"],
-  ["In Operator Stack", "In the starter"],
-  ["Operator Stack's sample plans", "The starter's example plans"],
+  ["## The rule WithSeismic Starter uses", "## The rule the starter uses"],
+  ["## How WithSeismic Starter decides", "## How the starter decides"],
+  ["In WithSeismic Starter", "In the starter"],
+  ["WithSeismic Starter's sample plans", "The starter's example plans"],
   [
-    "one of Operator Stack's experiment templates",
+    "one of WithSeismic Starter's experiment templates",
     "one of the starter's experiment templates",
   ],
-  ["Operator Stack's example terms", "The starter's example terms"],
-  ["Operator Stack's experiments use", "The starter's experiments use"],
-  ["Operator Stack suggests", "The starter suggests"],
+  ["WithSeismic Starter's example terms", "The starter's example terms"],
+  ["WithSeismic Starter's experiments use", "The starter's experiments use"],
+  ["WithSeismic Starter suggests", "The starter suggests"],
   [
-    "Operator Stack also receives webhooks",
+    "WithSeismic Starter also receives webhooks",
     "The starter also receives webhooks",
   ],
-  ["and Operator Stack turns", "and the starter turns"],
-  ["Operator Stack estimates", "the starter estimates"],
-  ["Operator Stack ships each", "The starter ships each"],
-  ["Operator Stack writes Variant B", "the starter writes Variant B"],
-  ["setting Operator Stack up", "setting the starter up"],
+  ["and WithSeismic Starter turns", "and the starter turns"],
+  ["WithSeismic Starter estimates", "the starter estimates"],
+  ["WithSeismic Starter ships each", "The starter ships each"],
+  ["WithSeismic Starter writes Variant B", "the starter writes Variant B"],
+  ["setting WithSeismic Starter up", "setting the starter up"],
 ];
 
 /** The template's words as the release before PRD 133 wrote them. */
 export const asReleased = (text: string) =>
   renamed.reduce((out, [now, was]) => out.replaceAll(now, was), text);
+
+/** The product's name, and the one PRD 133 gave it until PRD 144. */
+export const productName = "WithSeismic Starter";
+export const formerName = "Operator Stack";
+
+/** The template's words as PRD 133 left them: today's, under the former name. */
+export const asFormerName = (text: string) =>
+  text.replaceAll(productName, formerName);
 
 /** How a released text is pinned: the first 16 hex digits of its sha256. */
 export const releasedHash = (text: string) =>
@@ -114,17 +134,20 @@ const answer = (
   slug: string,
   field: TextField,
   released: string,
+  formerly: string,
 ): Released => ({
   kind: "answer",
   slug,
   field,
   released,
+  formerly,
 });
-const term = (slug: string, released: string): Released => ({
+const term = (slug: string, released: string, formerly: string): Released => ({
   kind: "glossary",
   slug,
   field: "body",
   released,
+  formerly,
 });
 
 const getStarted = showcaseForms.find(
@@ -158,9 +181,12 @@ export const contentFixes: ContentFix[] = [
     kind: "form-field",
     form: showcaseFormIds.getStarted,
     field: "flymgrm",
-    label: "its step 2 paragraph says Operator Stack, spelt right",
+    label: `its step 2 paragraph says ${productName}, spelt right`,
     was: "The greate thing about our Starter Kit is that you start with a working business out-of-the-box, with a best practice marketing site, SAAS app, and admin control panel.",
-    now: "The great thing about Operator Stack is that you start with a working business out of the box: a marketing site built on best practice, a SaaS app and an admin control panel.",
+    interim: [
+      "The great thing about Operator Stack is that you start with a working business out of the box: a marketing site built on best practice, a SaaS app and an admin control panel.",
+    ],
+    now: "The great thing about WithSeismic Starter is that you start with a working business out of the box: a marketing site built on best practice, a SaaS app and an admin control panel.",
   },
   {
     kind: "form-ends",
@@ -178,34 +204,73 @@ export const contentFixes: ContentFix[] = [
     node: "nc8vBSj_oy",
     label: "its note speaks to visitors",
     was: "Heads up, this is an editable overlay & form that you can edit to your liking, including when to trigger it, and who sees it!",
-    now: "This popup is an Operator Stack overlay. On your own site you choose what it says, when it opens and who sees it.",
+    interim: [
+      "This popup is an Operator Stack overlay. On your own site you choose what it says, when it opens and who sees it.",
+    ],
+    now: "This popup is a WithSeismic Starter overlay. On your own site you choose what it says, when it opens and who sees it.",
   },
-  answer("how-to-ab-test-a-landing-page", "body", "3c801cd6f547b88b"),
-  answer("how-long-should-an-ab-test-run", "shortAnswer", "0a18e6a137c142c0"),
-  answer("how-long-should-an-ab-test-run", "body", "53e0041ecab166c0"),
-  answer("what-to-ab-test-first", "shortAnswer", "dd317c875ab4df86"),
-  answer("what-to-ab-test-first", "body", "348859b9399ec614"),
-  answer("what-should-a-saas-pricing-page-show", "body", "dd9aa6307a846bd1"),
-  answer("how-does-an-affiliate-program-pay-out", "body", "eea786387e86e82d"),
+  answer(
+    "how-to-ab-test-a-landing-page",
+    "body",
+    "3c801cd6f547b88b",
+    "2cce325f157b210c",
+  ),
+  answer(
+    "how-long-should-an-ab-test-run",
+    "shortAnswer",
+    "0a18e6a137c142c0",
+    "805d1b1ef6b17538",
+  ),
+  answer(
+    "how-long-should-an-ab-test-run",
+    "body",
+    "53e0041ecab166c0",
+    "aa727eec476e6b9f",
+  ),
+  answer(
+    "what-to-ab-test-first",
+    "shortAnswer",
+    "dd317c875ab4df86",
+    "72df30cf01b32990",
+  ),
+  answer(
+    "what-to-ab-test-first",
+    "body",
+    "348859b9399ec614",
+    "0678103d0c3affe1",
+  ),
+  answer(
+    "what-should-a-saas-pricing-page-show",
+    "body",
+    "dd9aa6307a846bd1",
+    "5baa0530675e4bbc",
+  ),
+  answer(
+    "how-does-an-affiliate-program-pay-out",
+    "body",
+    "eea786387e86e82d",
+    "a3852c6e528914c4",
+  ),
   answer(
     "how-to-get-found-by-ai-assistants",
     "nextStep.text",
     "f862ae9d9818190d",
+    "abe3c5f03e12a35e",
   ),
-  term("ab-test", "df87c51d41fb6d1b"),
-  term("conversion-rate", "01de1a33529dbec5"),
-  term("statistical-significance", "1a5aede11ad523c2"),
-  term("entitlement", "d556550b53181b84"),
-  term("single-sign-on", "f6487954f62a4762"),
-  term("webhook", "80fb3d3130b8fb8f"),
-  term("api-token", "882cb8093d4291f0"),
-  term("audit-log", "ecd404f0488274b4"),
-  term("lead-magnet", "01e782014bbd63df"),
-  term("exit-intent", "90b64aaf9e812d91"),
-  term("free-trial", "dcf831091358f936"),
-  term("affiliate-programme", "45b9334c289c287e"),
-  term("refund-window", "5cb64298ec32634b"),
-  term("structured-data", "294a5156723f2641"),
+  term("ab-test", "df87c51d41fb6d1b", "69c801039c212daf"),
+  term("conversion-rate", "01de1a33529dbec5", "77174c729713b58f"),
+  term("statistical-significance", "1a5aede11ad523c2", "027769057ceb38b9"),
+  term("entitlement", "d556550b53181b84", "68774df1e55c615f"),
+  term("single-sign-on", "f6487954f62a4762", "8e39d1425be28013"),
+  term("webhook", "80fb3d3130b8fb8f", "e30eb8165e13a37e"),
+  term("api-token", "882cb8093d4291f0", "57be7b79d6db9d98"),
+  term("audit-log", "ecd404f0488274b4", "21c5b66792ae70a7"),
+  term("lead-magnet", "01e782014bbd63df", "ede4a86a07fb6bb3"),
+  term("exit-intent", "90b64aaf9e812d91", "9dcba32570f30101"),
+  term("free-trial", "dcf831091358f936", "570ae5bef59eb46a"),
+  term("affiliate-programme", "45b9334c289c287e", "cfc04676d922be8a"),
+  term("refund-window", "5cb64298ec32634b", "3f98b600efa256fb"),
+  term("structured-data", "294a5156723f2641", "7efad03e1024475c"),
 ];
 
 /** A template answer's or term's words now, or null when it has none. */
@@ -226,6 +291,12 @@ type Copy = "fix" | "done" | "edited";
 
 type Json = Record<string, unknown>;
 
+/** Every wording a fix changes: the first, and what earlier fixes wrote. */
+const formerWords = (fix: { was: string; interim?: string[] }): unknown[] => [
+  fix.was,
+  ...(fix.interim ?? []),
+];
+
 /** A form definition with the fix made, and what its copy was. */
 function fixForm(
   definition: unknown,
@@ -242,7 +313,7 @@ function fixForm(
       .find((item) => item.id === fix.field);
     if (!field) return null;
     if (field.label === fix.now) return { state: "done" };
-    if (field.label !== fix.was) return { state: "edited" };
+    if (!formerWords(fix).includes(field.label)) return { state: "edited" };
     return {
       state: "fix",
       next: {
@@ -275,7 +346,7 @@ function fixLayers(
   const node = nodes?.[fix.node];
   if (!node || typeof node.props?.text !== "string") return null;
   if (node.props.text === fix.now) return { state: "done" };
-  if (node.props.text !== fix.was) return { state: "edited" };
+  if (!formerWords(fix).includes(node.props.text)) return { state: "edited" };
   return {
     state: "fix",
     next: {
@@ -359,8 +430,8 @@ async function fixReleased(
   if (stored === undefined || stored === now) return null;
   const where =
     fix.kind === "answer" ? answerPath(fix.slug) : glossaryTermPath(fix.slug);
-  const label = `${fieldNames[fix.field]} says Operator Stack`;
-  if (stored !== asReleased(now))
+  const label = `${fieldNames[fix.field]} says ${productName}`;
+  if (stored !== asReleased(now) && stored !== asFormerName(now))
     return { result: { label, where, fixed: [], edited: [one] } };
   const result = { label, where, fixed: [one], edited: [] };
   if (!apply) return { result };

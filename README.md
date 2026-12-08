@@ -1,6 +1,6 @@
 <div align="center">
 
-# Operator Stack: the React SaaS Starter
+# WithSeismic Starter
 
 **The platform you own, down to the code.**
 
