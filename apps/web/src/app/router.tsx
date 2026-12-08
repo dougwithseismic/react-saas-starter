@@ -120,6 +120,14 @@ const AdminCommunityPage = lazy(
 const AdminCommentsPage = lazy(() => import("../features/comments/admin"));
 // Verified reviews (PRD 129)
 const AdminReviewsPage = lazy(() => import("../features/reviews/admin"));
+// Support chat's inbox (PRD 140): the list, and a conversation beside it.
+const AdminSupportPage = lazy(() => import("../features/admin/support/inbox"));
+const AdminSupportConversation = lazy(
+  () => import("../features/admin/support/conversation"),
+);
+const AdminSupportSettingsPage = lazy(
+  () => import("../features/admin/support/settings"),
+);
 const AdminCoursePage = lazy(() => import("../features/courses/admin/course"));
 // Course import (PRD 99, part C2)
 const AdminCourseImportPage = lazy(
@@ -328,6 +336,7 @@ import {
   pagesSearch,
 } from "../features/admin/search";
 import { AdminGate, AdminShell } from "../features/admin/shell";
+import { adminSupportSearch } from "../features/admin/support/search";
 import {
   captureReferral,
   sendReferralVisit,
@@ -464,6 +473,7 @@ import {
   storeOrdersSearch,
   storeProductsSearch,
 } from "../features/store/search";
+import { SupportLauncher } from "../features/support/host";
 import { presentSearch } from "../features/tools/params";
 import { tools } from "../features/tools/registry";
 import {
@@ -619,6 +629,7 @@ function Root() {
           <CartHost />
           <InstallHost />
           <LiveUpdates />
+          <SupportLauncher />
         </>
       )}
     </>
@@ -1626,6 +1637,24 @@ const adminReviews = createRoute({
   component: AdminReviewsPage,
   validateSearch: (search) => adminReviewsSearch.parse(search),
 });
+// Support (PRD 140): the inbox, with the open conversation in the path.
+const adminSupport = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "support",
+  component: AdminSupportPage,
+  validateSearch: (search) => adminSupportSearch.parse(search),
+});
+const adminSupportConversation = createRoute({
+  getParentRoute: () => adminSupport,
+  path: "$conversationId",
+  component: AdminSupportConversation,
+});
+// Where the bubble shows: its own page, not a conversation of the inbox.
+const adminSupportSettings = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "support/settings",
+  component: AdminSupportSettingsPage,
+});
 // Newsletter (PRD 100, part A): posts, sending, and a post in the editor.
 const adminNewsletter = createRoute({
   getParentRoute: () => adminRoute,
@@ -2211,6 +2240,8 @@ const routeTree = root.addChildren([
     adminCommunity,
     adminComments,
     adminReviews,
+    adminSupport.addChildren([adminSupportConversation]),
+    adminSupportSettings,
   ]),
   pageEditor,
   designFrame,

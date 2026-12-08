@@ -78,6 +78,7 @@ Product
 - [Members' home](members-home): each signed-in member's own page at `/home`, designed in the editor and rendered on the server for them: where to pick up, their courses, downloads, membership with Manage billing and a two-step cancel, orders and email choices; and where a sign-in from the site lands.
 - [Community](community): members' spaces at `/community` (discussion, announcements or a course's students, opened by plan, feature or enrolment) with posts, threads, mentions, reactions, unread markers, search and the header's bell; moderators per space, checked on the server and audited; Admin → Community.
 - [Verified reviews](reviews): ratings and a few words on a product, a course or the community, only from a buyer, a student who finished or a member for long enough, one each, each saying why it's verified; asked once in members' home and by email, shown by the Reviews block with the rating in structured data, and hidden (never edited) from Admin → Reviews.
+- [Support chat](support): a chat bubble on the site and in the app, answered from Admin → Support; visitors known by a signed cookie until they sign in, notes kept from customers, unread replies emailed once with a link back, live on the real-time channel.
 
 Operate
 

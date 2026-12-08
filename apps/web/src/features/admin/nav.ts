@@ -16,6 +16,7 @@ import {
   Globe,
   GraduationCap,
   Handshake,
+  Headset,
   Images,
   Inbox,
   LayoutGrid,
@@ -41,6 +42,7 @@ import {
 export const waitingCounts: readonly (keyof AdminOverview)[] = [
   "pendingProposals",
   "waitingComments",
+  "supportOpen",
 ];
 
 type Section = {
@@ -162,6 +164,13 @@ export const adminGroups = [
   {
     label: "Customers",
     sections: [
+      // Support chat (PRD 140); the count shows only while some are open.
+      {
+        to: "/admin/support",
+        label: "Support",
+        icon: Headset,
+        count: "supportOpen",
+      },
       { to: "/admin/users", label: "Users", icon: Users, count: "users" },
       {
         to: "/admin/organisations",

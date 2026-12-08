@@ -2,6 +2,20 @@
 
 ## 2026-12-08
 
+### Chat with your visitors and customers from Admin → Support (PRD 140) · New
+- A chat bubble sits in the corner of the site and of the app. Visitors can ask a question
+  without an account, and people who are signed in keep one history across devices. If a
+  visitor signs up later, their earlier chat comes with them.
+- **Admin → Support** lists every conversation: open, waiting on the customer and resolved,
+  with Mine and Unassigned filters. Beside each thread you see who it is: their plans, orders,
+  courses and other conversations. You can reply, leave a note only your team sees, assign it
+  and resolve it.
+- Replies arrive in the bubble as they're sent. If someone has left and doesn't read a reply
+  within five minutes, they get an email with a link straight back to the chat.
+- Block a contact who spams you, and switch the bubble off on the site or in the app from
+  **Support → Settings**.
+- Try it: the bubble on any page, then **Admin → Support**.
+
 ### Every feature underneath, your design on top · Improved
 - The home page and **Features** have a new section on making the site your own: every feature
   stays underneath, and the look is code you change with Claude Code, down to the last pixel.
