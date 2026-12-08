@@ -569,6 +569,15 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - Shared files: the admin sidebar (`features/admin/nav.ts`), the router's generated tree, the
   contracts index, the changelog and the handbook index (add-only, a rebase resolves them).
 
+Next wave, email (user ask 2026-12-08; after the support wave):
+- [ ] PRD 145 — On-brand email, templates, campaigns and onboarding: one email brand (logo,
+  colours, type, footer) set in Admin → Emails → Design and drawn by every email, with the
+  newsletter, automation and report emails moved onto React Email, and a list of every email with
+  previews and test sends (part A); newsletter and campaign templates with email blocks (part B);
+  an Onboarding starter that follows what a new member has done, plus one-off campaigns to a
+  segment with results (part C). Checked locally and by test sends until the Resend settings in
+  Needs you are set
+
 ## UX
 
 Deep pass on production, 2026-12-07 (desktop and iPhone 13; evidence in the lead's scratchpad `uxpass/`). Worst first:
