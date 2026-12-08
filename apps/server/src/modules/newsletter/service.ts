@@ -359,6 +359,25 @@ export async function readSettings(db: Db) {
   };
 }
 
+/**
+ * The postal address every email's footer shows. Newsletter → Sending and
+ * Emails → Design (PRD 145, part A) both edit this one value.
+ */
+export async function savePostalAddress(
+  db: Db,
+  postalAddress: string,
+  actorId: string,
+) {
+  const { settings } = await readSettings(db);
+  if (settings.postalAddress === postalAddress) return;
+  const next = newsletterSettingsSchema.parse({ ...settings, postalAddress });
+  const values = { settings: next, updatedBy: actorId, updatedAt: new Date() };
+  await db
+    .insert(settingsTable)
+    .values({ id: settingsId, ...values })
+    .onConflictDoUpdate({ target: settingsTable.id, set: values });
+}
+
 export function createNewsletterPosts(
   db: Database,
   {

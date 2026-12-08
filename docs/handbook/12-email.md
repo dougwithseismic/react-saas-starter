@@ -1,6 +1,6 @@
 ---
 title: Email
-summary: Every email through one provider, Resend by default or Amazon SES. Account mail (resets, verification, sign-in links, invitations, orders, forms, courses and the rest) goes from EMAIL_FROM on a mail. subdomain, each kind a React Email template in packages/emails that admins can reword in Admin → Emails, and the newsletter from news.; bounces for both come back on one webhook. Also how to change a template or add a kind.
+summary: Every email through one provider, Resend by default or Amazon SES, and every email drawn in one design set in Admin → Emails → Design. Account mail (resets, verification, sign-in links, invitations, orders, forms, courses and the rest) goes from EMAIL_FROM on a mail. subdomain, each kind a React Email template in packages/emails that admins can reword, and the newsletter from news.; bounces for both come back on one webhook. Admin → Emails lists every email the product sends. Also how to change a template or add a kind.
 area: Platform
 order: 12
 ---
@@ -22,14 +22,30 @@ are two streams, each from its own subdomain, so one can't hurt the other's repu
   their own suppressions.
 
 Each kind of account email is a React Email template in `packages/emails/src/templates/`, in
-the repo. Admins can reword any of them without a deploy in **Admin → Emails**: the subject,
-preview line and words, in React Email's editor, with the variables that email is given. The
-frame stays the template's (the site's name on top, the footer saying why the email came), a
-saved edit is what the next email of its kind sends, every save is kept as a version, and Reset
-goes back to the template in code. To change how every email looks, edit the templates. There
-are no templates to publish anywhere and no per-email settings: with a provider and
+the repo. Admins can reword any of them without a deploy: the subject, preview line and words,
+in React Email's editor, with the variables that email is given. A saved edit is what the next
+email of its kind sends, every save is kept as a version, and Reset goes back to the template in
+code. There are no templates to publish anywhere and no per-email settings: with a provider and
 `EMAIL_FROM` set, every kind sends, so magic links, order confirmations, course emails and the
 rest are all on together. Account mail never adds anyone to a marketing list.
+
+**One design for every email (PRD 145, part A).** Every email the product sends is drawn in one
+frame: the 17 account kinds, newsletter posts and welcome emails, automations' emails, and the
+reports and audits that go to admins. **Admin → Emails → Design** sets it for the site: a logo,
+an accent colour for buttons and links, background and card colours, text colour, heading and
+body fonts (each with an email-safe fallback stack), the buttons' shape (square, rounded or
+pill), and a footer with the postal address and up to eight social links. Until an admin saves
+one, it's made from the site's own published styles and app icon, so a new site's emails already
+look like it; **Use the site's styles** goes back to that. A colour that wouldn't read is
+refused with the reason ("Text on the card is 1.58:1; it needs 4.5:1 to read…"). The preview
+beside the form redraws as it changes, on whichever email is picked, in light mode, dark mode,
+or with images off.
+
+**Admin → Emails** lists every email by stream (account, newsletter, automations, reports). Each
+shows a live render, who it goes to, what sends it and whether it's on (or why it's off: email
+isn't set up, the newsletter has no provider, a recipe is off), opens its editor or the page
+that owns it, and has **Send me a test**, which sends it to you with sample values or says
+email isn't set up.
 
 Email is optional. Without a provider or `EMAIL_FROM` the app runs, nothing throws, and each
 feature says email isn't set up: the sign-in page leaves out magic links, Admin → Audience says
@@ -66,10 +82,11 @@ type EmailData = {
 };
 ```
 
-It renders the kind's template with `renderEmail(kind, data, brand)` from `@repo/emails`, which
-gives a one-line subject, the HTML and a plain-text part made from the same tree, so the two
-never disagree. The brand is the site's name (`APP_NAME`) and address (`APP_ORIGIN`), shown at
-the top and in the footer with why the email came. It then hands one message to the shared
+It renders the kind's template with `renderEmail(kind, data, brand, edit, design)` from
+`@repo/emails`, which gives a one-line subject, the HTML and a plain-text part made from the same
+tree, so the two never disagree. The brand is the site's name (`APP_NAME`) and address
+(`APP_ORIGIN`), shown at the top and in the footer with why the email came; the design is the
+email design (below), from `currentEmailDesign()`. It then hands one message to the shared
 transport (`apps/server/src/modules/email/transport.ts`):
 
 - from `EMAIL_FROM`, to the address, with `replyTo` when set (enquiries and form notices use the
@@ -226,6 +243,73 @@ and only admins write:
 Saves, resets and test sends are in the audit log (`email.template_saved`,
 `email.template_reset`, `email.template_test_sent`, target `email_template`); previews aren't.
 
+**The email design (PRD 145, part A).** `EmailDesign` (`packages/contracts/src/email-design.ts`)
+is the logo (`src`, a site path or `https://` address, and `width`), four colours (`accent`,
+`background`, `card`, `text`), two fonts (a family, its web font `src` when it has one, and a
+`fallback` stack from `emailFontFallbacks`), the `button` shape and the `footer` (postal address
+and socials). It's kept as one row in `email_brand` (`packages/db/src/schema/email-templates.ts`,
+migration `0150_email-brand`); no row means "follow the site". `createEmailBrand(db)`
+(`apps/server/src/modules/email/brand.ts`) reads it:
+
+- `current()` is the saved design over the defaults (`resolveEmailDesign`: a field that no longer
+  parses takes the default's, so an email always renders), or `emailDesignFromSite(styles,
+  { logo, postalAddress })` from the published site styles, the app icon and the newsletter's
+  postal address. It's kept for 10 seconds per process; a save or reset clears it.
+- `save(actorId, design)` refuses a design `emailDesignProblems` finds a problem with (400, with
+  its message), and writes the postal address to the newsletter's settings too, so Newsletter →
+  Sending and the Design page edit one address. `reset()` deletes the row; the address stays.
+
+Senders are made all over the server, so `app.ts` (and `jobs:run` and `hooks:fire`) set the
+lookup once with `setEmailDesign(brand.current, warn)`, beside `setTemplateEdits`.
+`currentEmailDesign()` returns it; with no lookup set, or when reading it fails, it logs a
+warning and returns `defaultEmailDesign` (the template's own look), so a broken design never
+stops a password reset.
+
+The frame is `Layout` in `packages/emails/src/layout.tsx`, which every account template, the
+newsletter renderer (`renderNewsletterEmail` in `packages/emails/src/newsletter.tsx`) and the
+reports use. `lookOf(design)` turns the design into `emailPalette(design)`'s colours (link,
+muted, footer, a button label that reads on the accent, and dark mode's), the font stacks and
+the button radius. The frame:
+
+- shows the logo with the site's name as its alt text, or the site's name as text when there's
+  no logo, so images off still says who it's from; every image carries alt text;
+- writes `<meta name="color-scheme" content="light dark">` and a
+  `@media (prefers-color-scheme:dark)` block (with Outlook's `[data-ogsc]` selectors) that swaps
+  the background, card and text for dark ones, keeping the accent and its label;
+- draws buttons in the accent, with the shape's radius, and links in the accent only where it
+  reads on the card (else the text colour);
+- ends with the footer: why the email came, the postal address, the social links.
+
+Contrast is checked in one place, `emailDesignProblems`, used by the form, the server and the
+tests: text on the card, the footer's text on the background and a button's label on the accent
+must each be 4.5:1 (`textContrast`). Dark mode's colours are the renderer's and always pass.
+
+**Admin → Emails (PRD 145, part A).** `createEmailCatalog` (`apps/server/src/modules/email/
+catalog.ts`) lists 23 emails (`emailCatalogIds`): `account.<kind>` for the 17 kinds, plus
+`newsletter.post`, `newsletter.welcome`, `automations.email`, `reports.weekly-report`,
+`reports.site-audit` and `reports.publish-notification`. Each entry says its stream, who it goes
+to, what sends it, whether it's on and why not, whether an admin reworded it, and the page that
+opens it (`emailCatalogOthers` and `emailKindLabels` in `packages/contracts/src/emails.ts` hold
+the words). A preview is the real renderer with sample values and the signed-in admin as the
+recipient; a test sends that to the admin, through the account sender for account mail and
+reports, the newsletter's sending for newsletter emails, and the automations' transport for an
+automation email.
+
+| Route | Does |
+| --- | --- |
+| `GET /api/admin/email/catalog` | every email, by stream, with its status |
+| `GET /api/admin/email/catalog/{id}/preview` | its subject and HTML with sample values, in the saved design |
+| `POST /api/admin/email/catalog/{id}/test` | sends it to the signed-in admin; 409 "Email isn't set up: …" naming what's missing, 502 when the provider refuses |
+| `GET /api/admin/email/design` | the design that sends, the site's, whether one is saved, and who saved it when |
+| `PUT /api/admin/email/design` | saves a design; 400 with the reason for a colour that doesn't read |
+| `POST /api/admin/email/design/reset` | back to the site's styles |
+| `POST /api/admin/email/design/preview` | a draft design drawn on one email (`sample`, the sign-in link by default); saves nothing |
+
+All are behind `requireAdmin`. The two previews only read, so the demo login can use them
+(`readPosts` in `middleware/admin.ts` and the allowed list in `middleware/read-only.ts`). Saves,
+resets and tests are in the audit log (`email.design_saved`, `email.design_reset`,
+`email.test_sent` with the email's id).
+
 **Bounces and complaints.** The newsletter's webhook serves both streams: Resend's at
 `/api/newsletter/webhooks/resend`, or SES's SNS topic at `/api/newsletter/webhooks/ses`. Each
 event carries the stream its message was tagged with. Newsletter events work as the
@@ -267,19 +351,27 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
   the two streams.
 - `packages/emails/src/templates/`: one React Email template per kind, each exporting its
   `subject` and preview props.
-- `packages/emails/src/layout.tsx`: the shared frame and palette (`Layout`, `Title`,
-  `Paragraph`, `Action`, `Note`, `Words`).
+- `packages/emails/src/layout.tsx`: the one frame every email is drawn in, and its parts
+  (`Layout`, `lookOf`, `Title`, `Paragraph`, `Action`, `BrandButton`, `Note`, `Panel`, `Words`).
+- `packages/emails/src/newsletter.tsx`: `renderNewsletterEmail`, a post as an email in the frame.
+- `packages/contracts/src/email-design.ts`: `EmailDesign`, its schema and limits,
+  `emailDesignFromSite`, `emailPalette`, `contrastRatio` and `emailDesignProblems`.
 - `packages/emails/src/index.ts`: the `templates` map, `renderEmail`, `templateDefault` and
   `sampleData`.
 - `packages/emails/src/edited.tsx`: `editedWords`, an admin's edit as React Email parts.
 - `packages/contracts/src/emails.ts`: also `emailTemplateVariables`, `emailTemplateProblem`,
   the clip sizes and the editor API's schemas.
-- `packages/db/src/schema/email-templates.ts`: `email_templates`, every saved version.
+- `packages/db/src/schema/email-templates.ts`: `email_templates`, every saved version, and
+  `email_brand`, the saved design.
 - `apps/server/src/modules/email/templates.ts`: `createEmailTemplates` (list, detail, preview,
   save, reset, test send); `edits.ts`: `setTemplateEdits` and `templateEdit`; `routes.ts`: the
-  admin API.
-- `apps/web/src/features/email/admin/`: the list (`templates.tsx`), the editor
-  (`template.tsx`) and React Email's editor with variable chips (`body-editor.tsx`).
+  editor's API; `brand.ts`: `createEmailBrand`, `setEmailDesign` and `currentEmailDesign`;
+  `catalog.ts` and `catalog-routes.ts`: Admin → Emails' list, previews, tests and the design's
+  API.
+- `apps/web/src/features/email/admin/`: the list (`emails.tsx`, at `/admin/email`), the design
+  (`design.tsx`, at `/admin/email/design`), the editor (`template.tsx`) and React Email's editor
+  with variable chips (`body-editor.tsx`). `/admin/email/templates`, the list's old address,
+  leads to `/admin/email`.
 - `apps/server/src/modules/auth/email.ts`: `TransactionalEmail`, `createEmailSender`,
   `emailConfigured`, `missingEmailSettings`, `emailSetupHint`, `createTemplateEmail`.
 - `apps/server/src/modules/email/transport.ts`: the Resend, SES and fake transports, shared by
@@ -301,22 +393,35 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
   admin API.
 - `apps/server/tests/fixtures/email.ts`: `testEmailEnv` and `recordingEmail`, the real sender
   over the fake transport.
+- `apps/server/tests/unit/email-design.test.ts`, `tests/integration/email-design.test.ts` and
+  `tests/fixtures/newsletter-email-v1.ts` (the newsletter renderer before PRD 145, kept to
+  compare against).
 
 ## Change it
 
-### Change how an email looks or reads
+### Change the design every email is drawn in
+
+1. Open Admin → Emails → Design. It starts from the site's styles.
+2. Set the logo, colours, fonts, button shape and footer. A colour that doesn't read says why,
+   and Save waits until it does.
+3. Read the preview: pick an email, then Light, Dark or Images off.
+4. Save. Every email from then on, in every stream, is drawn in it. **Use the site's styles**
+   goes back to following the site.
+
+### Change how an email looks or reads in code
 
 1. Open its template in `packages/emails/src/templates/` (the table above names each one). The
    words are in the component; the subject line is the exported `subject`.
 2. Run `pnpm --filter @repo/emails preview`. React Email's preview server opens on
    http://localhost:3070 with every template, drawn from its `PreviewProps`.
-3. For a change to every email (the palette, the type, the footer), edit
-   `packages/emails/src/layout.tsx`.
+3. For a change to every email's frame (where the logo sits, the footer's parts, dark mode),
+   edit `packages/emails/src/layout.tsx`. Colours, fonts and the button shape come from the
+   design, so change those in Admin → Emails → Design instead.
 4. Run `pnpm --filter @repo/server exec tsx --test tests/unit/email.test.ts`.
 
 ### Reword an email without a deploy
 
-1. Open Admin → Emails and choose the email.
+1. Open Admin → Emails and choose **Edit the words** on the email.
 2. Change the subject, preview line or words. Press `/` in the words for blocks (headings,
    buttons, lists, columns) and select text for formatting and links. A variable chip adds
    `{{name}}` where the cursor was; a struck-through variable is one this email isn't given.
@@ -404,6 +509,12 @@ Easy DKIM, and add the three DKIM records SES shows for it.
   `List-Unsubscribe` stay the template's. Fill variables as text (escaped), and only let
   `http:`, `https:` and `mailto:` addresses through.
 - The sender never waits on or fails for an edit: a failed lookup sends the template in code.
+  The same for the design: a failed lookup draws the template's own look.
+- Every email goes through `Layout`, so the design reaches all of them. Don't build an email's
+  HTML by hand.
+- A design is saved only when its colours read (4.5:1, `emailDesignProblems`); check new colours
+  there, not in the form alone.
+- Every image has alt text, and the logo's is the site's name.
 
 ## Check it
 
@@ -422,6 +533,16 @@ Easy DKIM, and add the three DKIM records SES shows for it.
   uses, the test send, Reset, a failing lookup still sending, and the audit log.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/email-templates.spec.ts`: the editor
   against a stubbed API.
+- `tests/unit/email-design.test.ts`: contrast for the default, site-made and branded designs,
+  every kind drawn with the brand (logo, fonts, colours, footer, dark mode, alt text), buttons'
+  shapes, and newsletter posts rendered against the pre-PRD 145 renderer with the same links,
+  images, words and slots, the free copy sealed and the pixel only where asked.
+- `tests/integration/email-design.test.ts` (needs `TEST_DATABASE_URL`): the design's API, a
+  refused colour, a save the next email uses, the shared postal address, the catalog and its
+  statuses, previews, test sends (and "Email isn't set up"), the newsletter preview, Reset, the
+  demo login's access and the audit log.
+- `pnpm --filter @repo/web exec playwright test tests/e2e/email-design.spec.ts`: the list and the
+  Design page against a stubbed API.
 - `pnpm --filter @repo/emails preview`, then open http://localhost:3070 to read every template.
 - Start the server without `RESEND_API_KEY` or `EMAIL_FROM` and look for the warning in the log
   and the Account emails row in Admin → Setup.

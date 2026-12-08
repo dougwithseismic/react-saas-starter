@@ -1,9 +1,9 @@
 ---
 title: Email
-summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to reword any email in Admin → Emails or change its template in the repo, and what happens when email isn't set up.
+summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to give every email your design and reword any email in Admin → Emails, or change its template in the repo, and what happens when email isn't set up.
 section: Accounts and teams
 covers-features: email
-covers-screens: /admin/email/templates, /admin/email/templates/$kind
+covers-screens: /admin/email, /admin/email/design, /admin/email/templates/$kind
 covers-api: Email
 covers-env: EMAIL_FROM, EMAIL_PROVIDER, NEWSLETTER_PROVIDER, RESEND_API_KEY, RESEND_WEBHOOK_SECRET, AWS_SES_REGION, AWS_SES_ACCESS_KEY_ID, AWS_SES_SECRET_ACCESS_KEY, AWS_SES_CONFIGURATION_SET, AWS_SES_SNS_TOPIC_ARN
 sources: apps/server/src/modules/email/**, packages/emails/**, packages/contracts/src/emails.ts, apps/web/src/features/email/**
@@ -11,7 +11,7 @@ sources: apps/server/src/modules/email/**, packages/emails/**, packages/contract
 
 The starter sends every email through one provider: Resend by default, or Amazon SES. Account emails (password resets, sign-in links, invitations, orders and the rest) go from `EMAIL_FROM`, an address on a `mail.` subdomain of yours. The newsletter goes from its own sender on `news.`, so a newsletter's complaints never hurt the mail people need to sign in.
 
-Every email is a React Email template in the repo, in `packages/emails/src/templates/`, and you can reword any of them in **Admin → Emails** without a deploy. There's nothing to publish at the provider: set a key and a from address, and every email sends. Email is optional. Without it the app runs, nothing breaks, and each feature says email isn't set up. Account emails never add anyone to a marketing list.
+Every email is a React Email template in the repo, in `packages/emails/src/templates/`, drawn in one design you set in **Admin → Emails → Design**, and you can reword any of them in **Admin → Emails** without a deploy. There's nothing to publish at the provider: set a key and a from address, and every email sends. Email is optional. Without it the app runs, nothing breaks, and each feature says email isn't set up. Account emails never add anyone to a marketing list.
 
 ::video{demo="email" title="Email"}
 
@@ -65,23 +65,37 @@ Admin → Setup shows where you are. Its **Account emails** row says "Not set: R
 
 Set `EMAIL_PROVIDER=ses`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, a configuration set (`AWS_SES_CONFIGURATION_SET`) and the SNS topic it reports to (`AWS_SES_SNS_TOPIC_ARN`, subscribed to `https://<your domain>/api/newsletter/webhooks/ses`). Verify both domains in SES and add the three DKIM records SES shows for each. The [newsletter guide](/docs/the-newsletter) walks through it. `NEWSLETTER_PROVIDER`, the old name for `EMAIL_PROVIDER`, still works for one release.
 
+## Give every email your design
+
+**Admin → Emails → Design** sets how every email the site sends looks: sign-in links, receipts and the rest, newsletter posts and welcome emails, automation emails, and the weekly report and site audit.
+
+- **Logo.** Pick an image from your media library or give an address, and its width. Without one, or when a reader's client blocks images, your site's name shows instead.
+- **Colours.** An accent for buttons and links, the background around the email, the card behind the words, and the text. A colour that would be hard to read (under 4.5:1 against what it sits on) is refused, and the form says which and why.
+- **Fonts.** A font for headings and one for the words, each with a fallback every email client has (system sans, Helvetica, Arial Black, Verdana, Georgia or monospace), since many clients don't load web fonts.
+- **Buttons.** Square, rounded or pill.
+- **Footer.** Your postal address (the same one the newsletter uses) and up to eight social links.
+
+It starts from your site's own styles and icon, so your emails match the site before you change anything, and **Use the site's styles** goes back to that. The preview beside the form redraws as you type: pick any email, and see it in light mode, dark mode or with images off. Readers whose email app uses dark mode get darker colours; buttons keep your accent.
+
+**Admin → Emails** lists every email the product sends, grouped into account, newsletter, automations and reports. Each shows a live preview, who gets it, what sends it and whether it's on (or why not: email isn't set up, the newsletter has no sending provider yet, a report's recipe is off). **Send me a test** sends it to you with sample values, in your design, or tells you email isn't set up. Each email opens its editor, or the page that owns it.
+
 ## Change what an email says
 
 ### In the admin
 
-**Admin → Emails** lists every email, says whether it sends your edit or the template in the code, and who changed it last. Open one to edit it:
+**Admin → Emails** says whether each account email sends your edit or the template in the code. Choose **Edit the words** on one to edit it:
 
-- **Subject, preview line and words.** The words are in React Email's editor: press `/` for headings, buttons, lists, columns and dividers, and select text to format it or add a link. Your site's name on top and the footer saying why the email came stay the same in every email.
+- **Subject, preview line and words.** The words are in React Email's editor: press `/` for headings, buttons, lists, columns and dividers, and select text to format it or add a link. Your design, the logo on top and the footer saying why the email came stay the same in every email.
 - **Variables.** Each email lists the values it's given, such as `{{name}}`, `{{url}}` and `{{siteName}}`. Click one to add it where your cursor was, in the subject, preview line or words; it's filled in when the email sends. A variable the email isn't given shows struck through. An email that can't work without one (a reset email without its `{{url}}`, a notice without its `{{body}}`) isn't saved until you put it back, and the editor says which. `{{body}}` on a line of its own is the message the site wrote, tables and all.
 - **Preview.** The right-hand side shows the email as it arrives, rendered by the server with sample values, and its size. Gmail clips emails over 102 KB and hides the rest behind "View entire message", so the editor warns you from 90 KB.
 - **Send me a test** sends your draft, or what sends now, to your own address.
 - **Save**, and the next email of that kind uses your words. **History** keeps every version: load one back into the editor and save it again. **Reset to default** goes back to the template in the code, and your edit stays in the history.
 
-Viewers, such as the read-only demo login, can open every email but can't change one. Saves, resets and test sends are in the [audit log](/docs/single-sign-on-and-the-audit-log).
+Viewers, such as the read-only demo login, can open every email and the design but can't change them or send tests. Saves, resets and test sends are in the [audit log](/docs/single-sign-on-and-the-audit-log).
 
 ### In the code
 
-For a change to how every email looks, or to an email's default words, open its template in `packages/emails/src/templates/` (the table above names each one) and edit the words. The subject line is at the top of the file. The shared frame, colours and footer are in `packages/emails/src/layout.tsx`.
+For an email's default words, open its template in `packages/emails/src/templates/` (the table above names each one) and edit them. The subject line is at the top of the file. The frame every email is drawn in (where the logo sits, the footer, dark mode) is in `packages/emails/src/layout.tsx`; its colours, fonts and button shape come from Admin → Emails → Design.
 
 To see every email in the browser while you work, run:
 

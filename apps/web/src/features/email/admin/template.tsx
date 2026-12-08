@@ -68,7 +68,7 @@ export default function AdminEmailTemplatePage() {
     return (
       <div className="p-5">
         <Alert tone="warning" title="There's no email by that name">
-          <Link to="/admin/email/templates" className="underline">
+          <Link to="/admin/email" className="underline">
             See every email
           </Link>
         </Alert>
@@ -270,7 +270,7 @@ function TemplateEditor({
     <div data-email-template className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-12.75 shrink-0 items-center gap-2 border-border border-b px-2.5">
         <Button asChild variant="ghost" size="icon" aria-label="All emails">
-          <Link to="/admin/email/templates">
+          <Link to="/admin/email">
             <ArrowLeft />
           </Link>
         </Button>

@@ -1,15 +1,16 @@
 /*
  * Account mail (PRD 116): every kind the product sends, rendered from its
- * React Email template in packages/emails and sent from EMAIL_FROM through
- * the same provider as the newsletter, tagged `stream=account`. Without a
- * provider or a from address, nothing is sent and features say email isn't
- * set up.
+ * React Email template in packages/emails, drawn in the email brand (PRD
+ * 145), and sent from EMAIL_FROM through the same provider as the
+ * newsletter, tagged `stream=account`. Without a provider or a from
+ * address, nothing is sent and features say email isn't set up.
  */
 import { randomUUID } from "node:crypto";
 import { type EmailData, type EmailKind, emailKinds } from "@repo/contracts";
 import { type EmailEdit, renderEmail } from "@repo/emails";
 import { APIError } from "better-auth/api";
 import type { Environment } from "../../config/env.js";
+import { currentEmailDesign } from "../email/brand.js";
 import { editFailed, templateEdit } from "../email/edits.js";
 import {
   missingProviderSettings,
@@ -137,10 +138,14 @@ export function createEmailSender(
   env: EmailEnv,
   transport: Transport | null = accountTransport(env),
 ) {
-  const brand = { name: env.APP_NAME, origin: env.APP_ORIGIN };
   return async (message: TransactionalEmail, options: SendOptions = {}) => {
     if (!transport || !env.EMAIL_FROM) throw notConfigured();
     const { kind, email, oneClickUrl, ...data } = message;
+    const brand = {
+      name: env.APP_NAME,
+      origin: env.APP_ORIGIN,
+      design: await currentEmailDesign(),
+    };
     const saved = options.edit === undefined;
     const edit = saved ? await templateEdit(kind) : options.edit;
     let rendered: Awaited<ReturnType<typeof renderEmail>>;

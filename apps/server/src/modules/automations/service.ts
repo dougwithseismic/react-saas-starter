@@ -28,6 +28,7 @@ import {
   automationUpdateSchema,
   defaultAutomationChannels,
   defaultAutomationSchedule,
+  type EmailBlock,
   type PublishedItem,
   type SiteAudit,
   type SiteAuditProgress,
@@ -69,11 +70,12 @@ import { sendWebhook, signatureHeader } from "../webhooks/send.js";
 import { maskWebhookUrl } from "../webhooks/service.js";
 import { SiteAuditTimeout, siteAudit } from "./audit.js";
 import {
-  auditHtml,
+  auditBlocks,
   auditSlack,
   auditSubject,
   auditSummary,
   auditText,
+  sampleAudit,
 } from "./audit-message.js";
 import { createLinkProbe, type LinkProbe } from "./links.js";
 import {
@@ -87,7 +89,7 @@ import {
   samplePublish,
 } from "./publishes.js";
 import {
-  reportHtml,
+  reportBlocks,
   reportSlack,
   reportSubject,
   reportSummary,
@@ -146,7 +148,8 @@ type Message = {
   event: string;
   title: string;
   summary: string;
-  email: { subject: string; body: string; html?: string; url: string };
+  /** Blocks for the email brand to draw (PRD 145); the body is the text part. */
+  email: { subject: string; body: string; blocks?: EmailBlock[]; url: string };
   slack: { text: string; blocks: unknown[] };
   data: Record<string, unknown>;
 };
@@ -363,7 +366,7 @@ export function createAutomations(
           url: message.email.url,
           subject: message.email.subject,
           body: message.email.body,
-          ...(message.email.html ? { html: message.email.html } : {}),
+          ...(message.email.blocks ? { blocks: message.email.blocks } : {}),
         });
       } catch (error) {
         missed.push(person.email);
@@ -601,7 +604,7 @@ export function createAutomations(
       email: {
         subject: `${test ? "Test: " : ""}${reportSubject(report, site)}`,
         body: reportText(report, options),
-        html: reportHtml(report, options),
+        blocks: reportBlocks(report),
         url,
       },
       slack: reportSlack(report, options),
@@ -638,7 +641,7 @@ export function createAutomations(
       email: {
         subject,
         body: auditText(audit, options),
-        html: auditHtml(audit, options),
+        blocks: auditBlocks(audit),
         url,
       },
       slack: auditSlack(audit, options),
@@ -1156,6 +1159,25 @@ export function createAutomations(
       const saved = list.automations.find((entry) => entry.id === recipe);
       if (!saved) throw new Error("The automation wasn't saved");
       return saved;
+    },
+
+    /**
+     * What a recipe emails, marked as a test: this week's figures, the
+     * latest audit (or a sample before the first) and a sample publish.
+     * Admin → Emails draws it in the brand and sends a test of it (PRD 145).
+     */
+    async sampleEmail(
+      recipe: AutomationRecipe,
+      by: { id: string; email: string; name: string },
+    ) {
+      const site = await siteName();
+      if (recipe === "weekly-report")
+        return reportMessage(await weeklyReport(db, now()), site, true).email;
+      if (recipe === "site-audit") {
+        const { audit } = await automations.latestAudit();
+        return auditMessage(audit ?? sampleAudit(), site, true).email;
+      }
+      return publishMessage([samplePublish(origin, by)], true).email;
     },
 
     /** Runs a recipe now, on its channels, whether it's on or not. */

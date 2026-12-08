@@ -5,6 +5,7 @@
  */
 import {
   automationLimits,
+  type EmailBlock,
   formatAmount,
   formatChange,
   formatReportDay,
@@ -141,12 +142,6 @@ export async function weeklyReport(
 /* What each channel gets ------------------------------------------------ */
 
 const number = (value: number) => value.toLocaleString("en");
-const escapeHtml = (text: string) =>
-  text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
 /** Slack's mrkdwn treats these three as control characters. */
@@ -217,45 +212,35 @@ export function reportText(
   ].join("\n");
 }
 
-export function reportHtml(
-  report: WeeklyReport,
-  { site, url, test }: { site: string; url: string; test: boolean },
-) {
+/**
+ * The report as the email brand draws it (PRD 145): the notice's title is
+ * its subject and its button opens analytics, so these are the words between.
+ */
+export function reportBlocks(report: WeeklyReport): EmailBlock[] {
   const range = reportRange(report);
-  const cell = "padding:6px 12px 6px 0;border-bottom:1px solid #eee;";
-  const row = (cells: string[]) =>
-    `<tr>${cells.map((value, index) => `<td style="${cell}${index ? "text-align:right;" : ""}">${value}</td>`).join("")}</tr>`;
   return [
-    `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;line-height:1.5;color:#111;max-width:560px">`,
-    `<p style="margin:0 0 4px;color:#666">${test ? "Test · " : ""}${escapeHtml(site)}</p>`,
-    `<h1 style="margin:0 0 4px;font-size:18px">Your week, ${escapeHtml(range.week)}</h1>`,
-    `<p style="margin:0 0 16px;color:#666">Against ${escapeHtml(range.before)}.</p>`,
-    `<table style="border-collapse:collapse;width:100%">`,
-    ...reportFigures(report).map((figure) =>
-      row([
-        escapeHtml(figure.label),
-        `<strong>${escapeHtml(figure.value)}</strong>`,
-        escapeHtml(figure.change),
+    { type: "paragraph", text: `Against ${range.before}.`, quiet: true },
+    {
+      type: "table",
+      rows: reportFigures(report).map((figure) => [
+        figure.label,
+        figure.value,
+        figure.change,
       ]),
-    ),
-    "</table>",
-    `<h2 style="margin:20px 0 4px;font-size:15px">Top pages</h2>`,
+      strong: 1,
+    },
+    { type: "heading", text: "Top pages" },
     report.topPages.length
-      ? [
-          `<table style="border-collapse:collapse;width:100%">`,
-          ...report.topPages.map((page) =>
-            row([
-              escapeHtml(page.path),
-              `${number(page.views)} ${page.views === 1 ? "view" : "views"}`,
-              escapeHtml(formatChange(page.views, page.change)),
-            ]),
-          ),
-          "</table>",
-        ].join("")
-      : `<p style="margin:0;color:#666">No page views this week.</p>`,
-    `<p style="margin:20px 0 0"><a href="${escapeHtml(url)}">Open analytics</a></p>`,
-    "</div>",
-  ].join("");
+      ? {
+          type: "table",
+          rows: report.topPages.map((page) => [
+            page.path,
+            `${number(page.views)} ${page.views === 1 ? "view" : "views"}`,
+            formatChange(page.views, page.change),
+          ]),
+        }
+      : { type: "paragraph", text: "No page views this week.", quiet: true },
+  ];
 }
 
 /** Slack's Block Kit, with `text` for notifications and old clients. */

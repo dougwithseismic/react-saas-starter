@@ -304,13 +304,29 @@ export const screens: Record<string, Info> = {
     label: "Podcast",
     words: ["audio", "episodes", "rss", "apple podcasts", "spotify"],
   },
-  "/admin/email/templates": {
+  "/admin/email": {
     label: "Emails",
     words: [
       "email templates",
       "transactional emails",
       "account emails",
       "password reset email",
+      "test email",
+      "every email",
+    ],
+  },
+  "/admin/email/design": {
+    label: "Email design",
+    words: [
+      "email branding",
+      "email logo",
+      "email colours",
+      "email colors",
+      "email fonts",
+      "email footer",
+      "postal address",
+      "social links",
+      "dark mode email",
     ],
   },
   "/admin/affiliates": {
@@ -343,6 +359,7 @@ export const recordRoutes: Record<string, string> = {
   "/admin/courses/$courseId": "Courses in the records search",
   "/admin/newsletter/$postId": "Newsletter posts in the records search",
   "/admin/email/templates/$kind": "Each email, in `emails` below",
+  "/admin/email/templates": "The list's old address, sent on to Emails",
   "/admin/forms/$formId": "Forms in the records search",
   "/admin/pages/$pageId/edit": "Pages in the records search",
   "/admin/answers/$answerId/edit": "An answer, from Answers",
@@ -1381,7 +1398,7 @@ export const actions: readonly ActionInfo[] = [
   },
 ];
 
-/** Each account email's template, under Settings → Emails. */
+/** Each account email's words, under Settings → Emails. */
 export const emails = Object.entries(emailKindLabels).map(
   ([kind, { label, description }]) => ({
     kind,

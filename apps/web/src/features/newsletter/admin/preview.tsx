@@ -1,29 +1,31 @@
 /*
  * The post editor's preview (PRD 100, part A): the email as subscribers get
- * it, rendered by the same code the server sends with, with its free copy
+ * it, drawn by the server in the email brand (PRD 145), with its free copy
  * when there's a paywall break; and the post as its page shows it. Both
  * follow the editor as it's typed, a moment behind.
  */
 import {
   type EmailCopy,
   episodeLength,
-  fillEmail,
   fromAddress,
   hasPaidPart,
+  type NewsletterEmailPreview,
   type NewsletterSettings,
+  newsletterEmailHtmlSchema,
   type PostInput,
   paidEpisode,
   paywallBreakLine,
   postPath,
-  renderNewsletterEmail,
   showsOnWeb,
   subjectOf,
 } from "@repo/contracts";
 import { Alert, Button, Segmented, SegmentedItem } from "@repo/ui";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ExternalLink, LockKeyhole, Podcast } from "lucide-react";
-import { useMemo } from "react";
-import { siteOrigin } from "../../../lib/ssr";
+import { QueryError } from "../../../components/query-state";
+import { post } from "../../../lib/api";
 import { AnswerMarkdown } from "../../answers/markdown";
+import { newsletterApi, newsletterKey } from "../queries";
 import { useSettled } from "./shared";
 import "../../site/kit/site.css";
 import "../../answers/answers.css";
@@ -45,20 +47,15 @@ export type PreviewDraft = Pick<
   | "poll"
 >;
 
-const blankPixel = /<img src="" [^>]*>/g;
-
-/** The email's HTML, filled in as the test send fills it. */
-function emailHtml(
+/** What the server draws the email from: the draft as it sends it. */
+function previewRequest(
   draft: PreviewDraft,
   authors: string[],
   copy: EmailCopy,
-  { siteName, postalAddress }: { siteName: string; postalAddress: string },
-) {
-  const origin = siteOrigin();
+): NewsletterEmailPreview {
   const paid = hasPaidPart(draft);
-  const webPath = showsOnWeb(draft.delivery) ? postPath(draft.slug) : null;
-  const rendered = renderNewsletterEmail(
-    {
+  return {
+    post: {
       title: draft.title,
       subtitle: draft.subtitle,
       cover: draft.cover?.src.trim() ? draft.cover : null,
@@ -71,28 +68,17 @@ function emailHtml(
         duration: draft.episode.duration,
         paid: paidEpisode(draft),
       },
-      poll: draft.poll,
+      poll: draft.poll && {
+        question: draft.poll.question,
+        answers: draft.poll.answers.map((answer) => ({ label: answer.label })),
+        multiple: draft.poll.multiple,
+        closesAt: draft.poll.closesAt,
+        results: draft.poll.results,
+      },
     },
-    paid ? copy : "full",
-    {
-      siteName,
-      origin,
-      webUrl: webPath ? `${origin}${webPath}` : null,
-      upgradeUrl: `${origin}${webPath ?? "/pricing"}`,
-      postalAddress,
-    },
-  );
-  const filled = fillEmail(rendered, {
-    link: (index) => rendered.links[index] ?? origin,
-    vote: () => `${origin}/email/poll?test=1`,
-    unsubscribe: `${origin}/email/unsubscribe`,
-    preferences: `${origin}/email/preferences`,
-    pixel: "",
-  });
-  // Links open in a new tab, out of the preview's sandbox.
-  return filled.html
-    .replace(blankPixel, "")
-    .replace("<head>", '<head><base target="_blank">');
+    webPath: showsOnWeb(draft.delivery) ? postPath(draft.slug) : null,
+    copy: paid ? copy : "full",
+  };
 }
 
 /** The email in a sandboxed frame, under the inbox line it arrives with. */
@@ -113,14 +99,24 @@ export function EmailPreview({
 }) {
   const settled = useSettled(draft);
   const paid = hasPaidPart(settled);
-  const postalAddress = settings?.postalAddress ?? "";
-  const html = useMemo(
-    () =>
-      emailHtml(settled, authors, paid ? copy : "full", {
-        siteName,
-        postalAddress,
-      }),
-    [settled, authors, paid, copy, siteName, postalAddress],
+  // Drawn by the server in the email brand (PRD 145), as the test send
+  // fills it; the last one stays up while the next is drawn.
+  const request = previewRequest(settled, authors, copy);
+  const email = useQuery({
+    queryKey: [...newsletterKey, "email-preview", request],
+    queryFn: () =>
+      post(
+        `${newsletterApi}/email-preview`,
+        newsletterEmailHtmlSchema,
+        request,
+      ),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+  // Links open in a new tab, out of the preview's sandbox.
+  const html = email.data?.html.replace(
+    "<head>",
+    '<head><base target="_blank">',
   );
   const from = settings?.domain
     ? fromAddress(settings, siteName)
@@ -152,16 +148,21 @@ export function EmailPreview({
         <dt className="text-muted-foreground">Preview</dt>
         <dd className="truncate text-foreground">{preview}</dd>
       </dl>
-      <iframe
-        title={
-          paid && copy === "free"
-            ? "The email free subscribers get"
-            : "The email subscribers get"
-        }
-        srcDoc={html}
-        sandbox="allow-popups allow-popups-to-escape-sandbox"
-        className="h-[640px] w-full rounded-md border border-(--fr-card-border) bg-white"
-      />
+      {email.isError && !html ? (
+        <QueryError error={email.error} retry={() => email.refetch()} />
+      ) : (
+        <iframe
+          title={
+            paid && copy === "free"
+              ? "The email free subscribers get"
+              : "The email subscribers get"
+          }
+          srcDoc={html ?? ""}
+          aria-busy={email.isFetching}
+          sandbox="allow-popups allow-popups-to-escape-sandbox"
+          className="h-[640px] w-full rounded-md border border-(--fr-card-border) bg-white"
+        />
+      )}
       <p className="text-muted-foreground leading-[1.5]">
         {paid && copy === "free"
           ? "Free subscribers get everything above the break, then the call to upgrade. The words below it aren't in their email."

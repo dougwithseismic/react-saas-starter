@@ -1,19 +1,21 @@
 /*
  * Automations' emails to people (PRD 123, part A): one email step rendered
- * for one person through the newsletter's renderer, without its headline,
- * with a footer saying why it came and a one-click unsubscribe. The link
- * signs the step's row (`automation_flow_steps`), so an unsubscribe knows
+ * for one person through the newsletter's renderer, in the email brand
+ * (PRD 145), without its headline, with a footer saying why it came and a
+ * one-click unsubscribe. The link signs the step's row (`automation_flow_steps`), so an unsubscribe knows
  * which email it came from, and the address, so it still works once the
  * automation (and that row) is deleted. Part B adds an open pixel, signed
  * for opens alone, so a branch can ask whether an email was opened.
  */
 import {
+  type EmailDesign,
   type EmailFrame,
   fillEmail,
   fillFirstName,
-  renderNewsletterEmail,
 } from "@repo/contracts";
+import { renderNewsletterEmail } from "@repo/emails";
 import { signatureMatches, signatureOf } from "../community/signature.js";
+import { currentEmailDesign } from "../email/brand.js";
 import type { OutgoingEmail } from "../email/transport.js";
 
 const encode = (value: string) => Buffer.from(value).toString("base64url");
@@ -80,7 +82,7 @@ export function flowEmailLinks(
 }
 
 /** One email step for one person, ready for the newsletter's transport. */
-export function renderFlowEmail(input: {
+export async function renderFlowEmail(input: {
   step: { subject: string; preheader: string; body: string };
   name: string | null;
   to: string;
@@ -90,7 +92,9 @@ export function renderFlowEmail(input: {
   postalAddress: string;
   /** Null for an admin's test, which has no step row to unsubscribe from. */
   links: FlowEmailLinks | null;
-}): OutgoingEmail {
+  /** The brand's design now, unless given. */
+  design?: EmailDesign;
+}): Promise<OutgoingEmail> {
   const subject = fillFirstName(input.step.subject, input.name);
   const frame: EmailFrame = {
     siteName: input.siteName,
@@ -104,8 +108,9 @@ export function renderFlowEmail(input: {
         : "This is a test of an automation's email. Its unsubscribe link does nothing.",
       pixel: !!input.links,
     },
+    design: input.design ?? (await currentEmailDesign()),
   };
-  const rendered = renderNewsletterEmail(
+  const rendered = await renderNewsletterEmail(
     {
       title: subject,
       subtitle: "",

@@ -12,10 +12,10 @@ import {
   newsletterLimits,
   paywallBreakLine,
   presendIssues,
-  renderNewsletterEmail,
   warmupCap,
   warmupCaps,
 } from "@repo/contracts";
+import { renderNewsletterEmail } from "@repo/emails";
 import {
   fakeTransport,
   providerFromEnv,
@@ -68,9 +68,9 @@ test("a newsletter address is the archive or a post, nothing else", () => {
   assert.equal(newsletterAddress("/newsletters"), null);
 });
 
-test("the free copy stops at the paywall break; the full copy has it all", () => {
-  const free = renderNewsletterEmail(post, "free", frame);
-  const full = renderNewsletterEmail(post, "full", frame);
+test("the free copy stops at the paywall break; the full copy has it all", async () => {
+  const free = await renderNewsletterEmail(post, "free", frame);
+  const full = await renderNewsletterEmail(post, "full", frame);
   assert.ok(!free.html.includes("churn held"), "the paid part leaked");
   assert.ok(!free.text.includes("churn held"), "the paid part leaked (text)");
   assert.ok(free.html.includes(paywallBreakLine));
@@ -100,15 +100,15 @@ test("the free copy stops at the paywall break; the full copy has it all", () =>
   assert.ok(filled.text.includes("token=t&x=<y>"));
 });
 
-test("a post without a break sends the same copy to everyone", () => {
+test("a post without a break sends the same copy to everyone", async () => {
   const open = { ...post, access: null, paidBody: "" };
-  const free = renderNewsletterEmail(open, "free", frame);
-  const full = renderNewsletterEmail(open, "full", frame);
+  const free = await renderNewsletterEmail(open, "free", frame);
+  const full = await renderNewsletterEmail(open, "full", frame);
   assert.equal(free.html, full.html);
 });
 
-test("the pre-send check: address, alt text, clipping, images, spam", () => {
-  const rendered = renderNewsletterEmail(post, "full", frame);
+test("the pre-send check: address, alt text, clipping, images, spam", async () => {
+  const rendered = await renderNewsletterEmail(post, "full", frame);
   assert.deepEqual(
     presendIssues({
       post,

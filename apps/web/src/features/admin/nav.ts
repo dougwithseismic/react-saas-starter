@@ -195,9 +195,9 @@ export const adminGroups = [
     label: "Settings",
     sections: [
       { to: "/admin/site", label: "Site settings", icon: Globe, count: null },
-      // Account emails' templates (PRD 116, part B)
+      // Every email, and the design they're drawn in (PRD 145, part A)
       {
-        to: "/admin/email/templates",
+        to: "/admin/email",
         label: "Emails",
         icon: Mail,
         count: null,

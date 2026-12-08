@@ -378,6 +378,9 @@ export const auditActions = {
   "email.template_saved": "Edited an email template",
   "email.template_reset": "Reset an email template to its default",
   "email.template_test_sent": "Sent a test of an email template",
+  "email.design_saved": "Changed the email design",
+  "email.design_reset": "Put the email design back to the site's styles",
+  "email.test_sent": "Sent a test of an email",
   "newsletter.post_updated": "Edited a newsletter post",
   "newsletter.post_deleted": "Deleted a newsletter post",
   "newsletter.post_published": "Published a newsletter post",
@@ -609,6 +612,8 @@ export const auditTargetTypes = [
   "newsletter_post",
   // An account email's template (PRD 116, part B), by its kind.
   "email_template",
+  // Any email in Admin → Emails (PRD 145): `account.<kind>`, `newsletter.post`…
+  "email",
   "newsletter_send",
   "suppression",
   // Part B: welcome emails and referral milestones.

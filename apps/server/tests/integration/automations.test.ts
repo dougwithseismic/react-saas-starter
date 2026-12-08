@@ -493,7 +493,7 @@ test("automations send the weekly report and publish notices, once, to each chan
     assert.equal(mail[0]?.email, admin.email);
     assert.match(mail[0]?.subject ?? "", /your week/);
     assert.match(mail[0]?.body ?? "", /Visitors: /);
-    assert.match(mail[0]?.html ?? "", /<table/);
+    assert.ok(mail[0]?.blocks?.some((block) => block.type === "table"));
     assert.equal(posted.length, 2);
     const slack = posted.find((entry) => entry.url === slackUrl);
     assert.ok(slack);

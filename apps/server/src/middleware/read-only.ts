@@ -48,6 +48,10 @@ const allowed = [
   /^\/api\/events\/beat$/,
   /^\/api\/site\/lock-check$/,
   /^\/api\/admin\/analytics\/conversion$/,
+  // The email design's preview and the post editor's email (PRD 145),
+  // which only draw an email.
+  /^\/api\/admin\/email\/design\/preview$/,
+  /^\/api\/admin\/newsletter\/email-preview$/,
   /^\/api\/mcp$/,
   /^\/api\/agent\/tools\/[^/]+$/,
 ];

@@ -766,7 +766,7 @@ export function createAutomationFlows(
         throw invalid("Give the email a subject and words first");
       const state = await engine.emailState();
       if (!state.ready) throw conflict(`Emails can't be sent: ${state.reason}`);
-      const message = renderFlowEmail({
+      const message = await renderFlowEmail({
         step,
         name: to.name,
         to: to.email,

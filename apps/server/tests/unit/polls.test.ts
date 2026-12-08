@@ -13,9 +13,9 @@ import {
   pollInputSchema,
   pollSettingsOf,
   pollShare,
-  renderNewsletterEmail,
   settlePoll,
 } from "@repo/contracts";
+import { renderNewsletterEmail } from "@repo/emails";
 
 /*
  * Polls (PRD 120) as the contracts have them: what a poll may be, how an
@@ -139,7 +139,7 @@ test("closing: past the time it's closed, and the time is said", () => {
   assert.equal(pollShare(0, 0), 0);
 });
 
-test("the email's poll: one signed link per answer, in both copies", () => {
+test("the email's poll: one signed link per answer, in both copies", async () => {
   const poll: Poll = settlePoll(
     input({ answers: [{ label: "Free & easy" }, { label: "Team" }] }),
     null,
@@ -163,7 +163,7 @@ test("the email's poll: one signed link per answer, in both copies", () => {
     postalAddress: "1 Harbour Row, Leith, EH6 6LX",
   };
   for (const copy of ["free", "full"] as const) {
-    const rendered = renderNewsletterEmail(post, copy, frame);
+    const rendered = await renderNewsletterEmail(post, copy, frame);
     assert.ok(rendered.html.includes(emailSlots.vote(0)));
     assert.ok(rendered.html.includes(emailSlots.vote(1)));
     assert.ok(rendered.html.includes("Free &amp; easy"));
@@ -189,31 +189,37 @@ test("the email's poll: one signed link per answer, in both copies", () => {
   }
   // The poll comes after what each copy reads: before the free copy's
   // paywall break, after the full copy's paid part.
-  const free = renderNewsletterEmail(post, "free", frame).html;
+  const free = (await renderNewsletterEmail(post, "free", frame)).html;
   assert.ok(
     free.indexOf("Which plan are you on?") < free.indexOf(paywallBreakLine),
   );
-  const full = renderNewsletterEmail(post, "full", frame).html;
+  const full = (await renderNewsletterEmail(post, "full", frame)).html;
   assert.ok(
     full.indexOf("Members-only numbers") <
       full.indexOf("Which plan are you on?"),
   );
   // A closing time is said in UTC, named.
-  const closing = renderNewsletterEmail(
+  const closing = await renderNewsletterEmail(
     { ...post, poll: { ...poll, closesAt: "2099-12-05T18:00:00Z" } },
     "full",
     frame,
   );
   assert.match(closing.html, /Closes \w{3} 5 Dec, 18:00 UTC/);
   // Sent after it closed, it doesn't ask for a vote.
-  const closed = renderNewsletterEmail(
-    { ...post, poll: { ...poll, closesAt: "2020-01-01T00:00:00Z" } },
-    "full",
-    frame,
+  const closed = (
+    await renderNewsletterEmail(
+      { ...post, poll: { ...poll, closesAt: "2020-01-01T00:00:00Z" } },
+      "full",
+      frame,
+    )
   ).html;
   assert.ok(closed.includes("This poll has closed."));
   assert.ok(!closed.includes("Click an answer to vote"));
   // No poll, no slots.
-  const none = renderNewsletterEmail({ ...post, poll: null }, "full", frame);
+  const none = await renderNewsletterEmail(
+    { ...post, poll: null },
+    "full",
+    frame,
+  );
   assert.ok(!none.html.includes("%%VOTE_"));
 });

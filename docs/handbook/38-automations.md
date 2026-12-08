@@ -90,14 +90,19 @@ settings to add, no admin picked). The run's status is `sent`, `partial`, `faile
 Slack and webhook posts go through `sendWebhook` from the webhooks module (address checks, no
 redirects, a deadline). Writing a run deletes that recipe's runs beyond the newest 200.
 
-**Payloads.** Email: subject, plain-text `body` and an `html` data variable (the weekly report
-only). Slack: Block Kit with a `text` fallback. Webhook:
+**Payloads.** Email: subject, plain-text `body`, and for the weekly report and the site audit
+`blocks` (`EmailBlock[]`: paragraphs, headings, lists, a table), which the `notice` template
+draws in the email design like every other email (PRD 145, part A; see [Email](email)); the
+report's numbers are a table, the audit's pages headings and lists. Slack: Block Kit with a `text` fallback. Webhook:
 `{ id, type, created, data }` with `type` `automation.weekly_report` (`data.report`, `data.url`)
 or `automation.pages_published` (`data.published`), plus `test: true` on tests.
 
 **Tests.** "Send a test now" runs the recipe immediately on the channels that are on, whether
 the recipe is on or not, marked as a test. The publish test uses the latest real publish, or a
-sample page when there's none. The site audit has no test send: Run now is a real run, and
+sample page when there's none. Admin → Emails lists the three recipes' emails under Reports;
+its preview and **Send me a test** use `sampleEmail(recipe, admin)`: this week's figures, the
+latest audit (or `sampleAudit()` before the first) and a sample publish, marked as a test. The
+site audit has no test send here: Run now is a real run, and
 `POST …/site-audit/test` answers 400.
 
 ## The site audit
@@ -213,7 +218,7 @@ serves the newest finished one, read through `siteAuditSchema` so a run saved be
 added gets its default. `automations.options.staleDays` and the running index (migration
 `0061_site-audit`) are its schema.
 
-**Messages** (`audit-message.ts`): a subject with the count ("found 12 things to fix" or "all
+**Messages** (`audit-message.ts`; `auditBlocks` for the email, `auditText` for its text part): a subject with the count ("found 12 things to fix" or "all
 clear"), the five pages with the most problems (three each), five pages to refresh, the links to other
 sites left unchecked and why (when any were), and a link to `/admin/automations?recipe=site-audit`. In Slack, `*`, `_`, `~` and
 backticks in titles and problems are swapped for look-alikes so they can't break the bold, and
@@ -318,8 +323,8 @@ courses.
   before it and reads that row. Mail apps that fetch every image for privacy count as opens, so
   the editor calls it a hint.
 - **Emails** go through the newsletter's provider (`newsletter.provider.transport`) from its
-  sender, gated by `newsletter.sending.block()`, rendered by `renderNewsletterEmail` with the
-  `lifecycle` frame (no headline; a footer saying why and an unsubscribe link; the automation's
+  sender, gated by `newsletter.sending.block()`, rendered by `renderNewsletterEmail`
+  (`packages/emails/src/newsletter.tsx`, in the email design) with the `lifecycle` frame (no headline; a footer saying why and an unsubscribe link; the automation's
   own open pixel, not the newsletter's),
   with `List-Unsubscribe` one-click headers and the `newsletter` stream. While sending can't
   happen, the step is recorded `skipped` with the reason and the person moves on: emails aren't
@@ -405,7 +410,8 @@ Automations for people:
 - `packages/contracts/src/automation-flows.ts`: triggers, conditions, steps and branches,
   `flowPlaces` and `flowAllSteps`, limits, labels, `flowProblem` (what stops turning on), the
   starters and every DTO; `segments.ts`: a segment's rules, `personConditionText` and its DTOs;
-  `newsletter-email.ts`: the `lifecycle` frame and its `pixel`.
+  `newsletter-email.ts`: the `lifecycle` frame and its `pixel`; `flow-mail.ts`'s
+  `renderFlowEmail` draws a step's email in the email design (`currentEmailDesign`).
 - `packages/db/src/schema/automations.ts`: `automation_flows`, `automation_flow_runs`,
   `automation_flow_steps` (with `path` and `opened_at`), `automation_tags`,
   `automation_unsubscribes`, `people_segments`; `audience.ts`: the `subscribers_confirmed_idx`

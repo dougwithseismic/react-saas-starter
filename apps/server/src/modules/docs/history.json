@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "e677aa1816",
-    "date": "2026-12-08T22:01:54.000Z"
+    "commit": "b1be8e35a5",
+    "date": "2026-12-08T22:37:44.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -36,9 +36,9 @@
       "commit": "39f3c2beac"
     },
     "docs/public/12-email.md": {
-      "hash": "73a238282d1382458c2c967ab2a4956649d63350",
-      "date": "2026-12-07T10:56:34.000Z",
-      "commit": "f1e94882bc"
+      "hash": "3771851ed69055e6dbde9d4e8e8742c6f7d85b03",
+      "date": "2026-12-08T22:56:09.000Z",
+      "commit": null
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -277,16 +277,23 @@
     },
     "docs/public/70-support-chat.md": {
       "hash": "b4d7e6559d33797f7c439e10941446e41b964280",
-      "date": "2026-12-08T22:03:03.000Z",
-      "commit": null
+      "date": "2026-12-08T22:35:07.000Z",
+      "commit": "4280f4150c"
     }
   },
   "changes": [
     {
-      "file": "docs/public/70-support-chat.md",
-      "date": "2026-12-08T22:03:03.000Z",
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-08T22:56:09.000Z",
       "commit": null,
-      "line": "Support review fixes: wait and snooze kept in step, round robin with the agent, snooze only while answering",
+      "line": "On-brand email: one design for every email",
+      "added": false
+    },
+    {
+      "file": "docs/public/70-support-chat.md",
+      "date": "2026-12-08T22:35:07.000Z",
+      "commit": "4280f4150c",
+      "line": "Support: saved replies, round robin, snooze, the waiting email and \"How did we do?\"",
       "added": false
     },
     {
@@ -2806,15 +2813,6 @@
         "more": 0
       }
     ],
-    "docs/public/12-email.md": [
-      {
-        "commit": "7de468e208",
-        "date": "2026-12-08T15:47:58.000Z",
-        "line": "Merge pull request #288 from dougwithseismic/autopilot/withseismic-starter-name",
-        "files": ["packages/emails/src/template.ts"],
-        "more": 0
-      }
-    ],
     "docs/public/20-plans-and-billing.md": [
       {
         "commit": "140f3846ac",
@@ -3163,6 +3161,13 @@
     ],
     "docs/public/47-the-media-library.md": [
       {
+        "commit": "4280f4150c",
+        "date": "2026-12-08T22:35:07.000Z",
+        "line": "Support: saved replies, round robin, snooze, the waiting email and \"How did we do?\"",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
         "commit": "c0fd11ab46",
         "date": "2026-12-08T20:45:04.000Z",
         "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
@@ -3258,6 +3263,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "4280f4150c",
+        "date": "2026-12-08T22:35:07.000Z",
+        "line": "Support: saved replies, round robin, snooze, the waiting email and \"How did we do?\"",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
         "commit": "676a0bc741",
         "date": "2026-12-08T18:31:23.000Z",
         "line": "Support settings, office hours, typing and Seen, and the app's Support page",
@@ -3269,6 +3281,16 @@
       }
     ],
     "docs/public/51-agents-and-the-api.md": [
+      {
+        "commit": "4280f4150c",
+        "date": "2026-12-08T22:35:07.000Z",
+        "line": "Support: saved replies, round robin, snooze, the waiting email and \"How did we do?\"",
+        "files": [
+          "apps/server/src/modules/agent-tools/support-tools.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "752cd3aa15",
         "date": "2026-12-08T17:08:32.000Z",

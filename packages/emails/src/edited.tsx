@@ -18,8 +18,18 @@ import {
 import type { JSONContent } from "@tiptap/core";
 import { renderJSONContentToReactElement } from "@tiptap/static-renderer/json/react";
 import type { ReactNode } from "react";
-import { Heading, Hr, Link, Section } from "react-email";
-import { Action, Paragraph, palette, Title, text, Words } from "./layout.js";
+import {
+  Action,
+  Divider,
+  Paragraph,
+  Quote,
+  Subheading,
+  TextLink,
+  Title,
+  textStyle,
+  useLook,
+  Words,
+} from "./layout.js";
 
 type Values = Record<EmailVariable, string>;
 
@@ -60,7 +70,37 @@ function isBodyLine(node: {
   );
 }
 
-const list = { ...text, margin: "0 0 16px", paddingLeft: "24px" };
+/** A list in the brand's text. */
+function List({
+  ordered,
+  children,
+}: {
+  ordered?: boolean;
+  children: ReactNode;
+}) {
+  const style = { ...textStyle(useLook()), paddingLeft: "24px" };
+  return ordered ? (
+    <ol style={style}>{children}</ol>
+  ) : (
+    <ul style={style}>{children}</ul>
+  );
+}
+
+/** Code as the editor wrote it, in a monospace face. */
+function Code({ children }: { children: ReactNode }) {
+  return (
+    <pre
+      style={{
+        ...textStyle(useLook()),
+        fontFamily: "Menlo, Consolas, 'Courier New', monospace",
+        fontSize: "14px",
+        whiteSpace: "pre-wrap",
+      }}
+    >
+      {children}
+    </pre>
+  );
+}
 
 export function editedWords(
   doc: EmailTemplateDoc,
@@ -74,7 +114,7 @@ export function editedWords(
       text: ({ node }) => fill(node.text ?? "", values),
       paragraph: ({ node, children }) =>
         isBodyLine(node) ? (
-          <Words body={data.body} html={data.html} />
+          <Words body={data.body} html={data.html} blocks={data.blocks} />
         ) : (
           <Paragraph>{children}</Paragraph>
         ),
@@ -82,18 +122,9 @@ export function editedWords(
         node.attrs?.level === 1 ? (
           <Title>{children}</Title>
         ) : (
-          <Heading
-            as={node.attrs?.level === 2 ? "h2" : "h3"}
-            style={{
-              color: palette.ink,
-              fontSize: node.attrs?.level === 2 ? "18px" : "16px",
-              lineHeight: "26px",
-              fontWeight: 600,
-              margin: "0 0 12px",
-            }}
-          >
+          <Subheading level={node.attrs?.level === 2 ? 2 : 3}>
             {children}
-          </Heading>
+          </Subheading>
         ),
       // A button whose link is blank (a kind sent without one) is left out.
       button: ({ node, children }) => {
@@ -101,35 +132,12 @@ export function editedWords(
         return href ? <Action href={href}>{children}</Action> : null;
       },
       hardBreak: () => <br />,
-      bulletList: ({ children }) => <ul style={list}>{children}</ul>,
-      orderedList: ({ children }) => <ol style={list}>{children}</ol>,
+      bulletList: ({ children }) => <List>{children}</List>,
+      orderedList: ({ children }) => <List ordered>{children}</List>,
       listItem: ({ children }) => <li>{children}</li>,
-      blockquote: ({ children }) => (
-        <Section
-          style={{
-            borderLeft: `3px solid ${palette.border}`,
-            paddingLeft: "16px",
-            margin: "0 0 16px",
-          }}
-        >
-          {children}
-        </Section>
-      ),
-      horizontalRule: () => (
-        <Hr style={{ borderColor: palette.border, margin: "24px 0" }} />
-      ),
-      codeBlock: ({ children }) => (
-        <pre
-          style={{
-            ...text,
-            fontFamily: "ui-monospace,Menlo,monospace",
-            fontSize: "14px",
-            whiteSpace: "pre-wrap",
-          }}
-        >
-          {children}
-        </pre>
-      ),
+      blockquote: ({ children }) => <Quote>{children}</Quote>,
+      horizontalRule: () => <Divider />,
+      codeBlock: ({ children }) => <Code>{children}</Code>,
     },
     markMapping: {
       bold: ({ children }) => <strong>{children}</strong>,
@@ -143,13 +151,7 @@ export function editedWords(
       ),
       link: ({ mark, children }) => {
         const href = safeHref(mark.attrs?.href, values);
-        return href ? (
-          <Link href={href} style={{ color: palette.link }}>
-            {children}
-          </Link>
-        ) : (
-          children
-        );
+        return href ? <TextLink href={href}>{children}</TextLink> : children;
       },
     },
     // Columns, sections and tables from the editor's menu keep their words,

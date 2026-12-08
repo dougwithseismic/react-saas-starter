@@ -137,4 +137,15 @@ Done means:
 
 ## Status
 
-Queued 2026-12-08, after the support wave (PRD 140 C, 143, 141 B). No claim yet.
+Queued 2026-12-08, after the support wave (PRD 140 C, 143, 141 B).
+
+- [x] Part A built (2026-12-08): side session, branch `claude/145a-email-design-c6e6ea`, ports
+  8640/8641, test databases `_l10_*`, migration `0150_email-brand` (after 143 A's
+  `0149_support-team`). The email design in Admin → Emails → Design (from the
+  site's styles, contrast-checked, a preview in light, dark and images off); every email drawn
+  in one React Email frame (account mail, newsletter posts and welcome emails, automation
+  emails, reports and audits); Admin → Emails lists all 23 by stream with live renders, status
+  and Send me a test; the post editor's preview is the server's render. Render-parity tests
+  compare posts' links, images, words and slots with the renderer before. In review.
+- [ ] Part B: templates for newsletters and campaigns.
+- [ ] Part C: campaigns and onboarding.

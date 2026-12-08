@@ -124,7 +124,7 @@ export async function renderEmail(
 /** Every field as its `{{name}}`, so a template shows where values go. */
 const variableData = Object.fromEntries(
   Object.keys(emailVariables).map((name) => [name, `{{${name}}}`]),
-) as EmailData;
+) as unknown as EmailData;
 
 /**
  * A kind's template in code as the editor starts from it: its subject and
@@ -162,3 +162,5 @@ export function sampleData(kind: EmailKind, origin: string): EmailData {
 function oneLine(value: string) {
   return value.replace(/\s+/g, " ").trim().slice(0, 300);
 }
+
+export { renderNewsletterEmail } from "./newsletter.js";

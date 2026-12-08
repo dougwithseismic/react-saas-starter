@@ -970,6 +970,23 @@ export const auditRules: AuditRule[] = [
     action: "email.template_test_sent",
     target: { type: "email_template", param: "kind" },
   },
+  // The email brand and Admin → Emails' test sends (PRD 145, part A).
+  {
+    method: "PUT",
+    path: "/api/admin/email/design",
+    action: "email.design_saved",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/email/design/reset",
+    action: "email.design_reset",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/email/catalog/{id}/test",
+    action: "email.test_sent",
+    target: { type: "email", param: "id" },
+  },
   // The newsletter (PRD 100, part A): every post change, send, schedule,
   // cancel and suppression change. A send that starts on publish, or
   // pauses, is recorded by the service as well (`newsletter.send_*`).
@@ -2630,6 +2647,9 @@ export const notChanges = [
   /^\/api\/admin\/course-imports\/check$/,
   // An email template draft's preview (PRD 116, part B) writes nothing.
   /^\/api\/admin\/email\/templates\/[^/]+\/preview$/,
+  // The email design's preview and the post editor's email (PRD 145).
+  /^\/api\/admin\/email\/design\/preview$/,
+  /^\/api\/admin\/newsletter\/email-preview$/,
   // A newsletter import's dry run (PRD 100, part C1) writes nothing.
   /^\/api\/admin\/newsletter\/imports\/check$/,
   // A glossary import's preview (PRD 96, part B) writes nothing.

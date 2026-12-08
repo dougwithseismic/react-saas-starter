@@ -92,6 +92,9 @@ import {
 } from "./modules/docs/routes.js";
 import { docsChangesFeedRoutes } from "./modules/docs/rss.js";
 import { createPublicDocs } from "./modules/docs/service.js";
+import { createEmailBrand, setEmailDesign } from "./modules/email/brand.js";
+import { createEmailCatalog } from "./modules/email/catalog.js";
+import { emailCatalogRoutes } from "./modules/email/catalog-routes.js";
 import { setTemplateEdits } from "./modules/email/edits.js";
 import { emailTemplateRoutes } from "./modules/email/routes.js";
 import { createEmailTemplates } from "./modules/email/templates.js";
@@ -865,6 +868,25 @@ export function createApp(
   app.route(
     "/api",
     emailTemplateRoutes(auth, emailTemplates, env, createEmailSender(env)),
+  );
+  // The email brand (PRD 145, part A): every email is drawn in it, and
+  // Admin → Emails lists them all.
+  const emailBrand = createEmailBrand(db);
+  setEmailDesign(emailBrand.current, (message) => logger.warn(message));
+  app.route(
+    "/api",
+    emailCatalogRoutes(
+      auth,
+      createEmailCatalog({
+        db,
+        env,
+        templates: emailTemplates,
+        send: createEmailSender(env),
+        newsletter,
+        automations,
+      }),
+      emailBrand,
+    ),
   );
   app.route(
     "/api",

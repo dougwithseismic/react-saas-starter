@@ -16,8 +16,8 @@ import {
   flowPlaces,
   flowProblem,
   flowStarters,
-  renderNewsletterEmail,
 } from "@repo/contracts";
+import { renderNewsletterEmail } from "@repo/emails";
 
 const email = (id: string) =>
   ({ id, type: "email", subject: "Hi", preheader: "", body: "Hello" }) as const;
@@ -143,7 +143,7 @@ test("ids are unique across a whole automation, and it has 40 steps at most", ()
     assert.equal(flowProblem(starter), null, starter.id);
 });
 
-test("a newsletter email carries its open pixel; an automation's only when it has one", () => {
+test("a newsletter email carries its open pixel; an automation's only when it has one", async () => {
   const post: EmailPost = {
     title: "",
     subtitle: "",
@@ -162,9 +162,9 @@ test("a newsletter email carries its open pixel; an automation's only when it ha
     postalAddress: "1 Street",
   };
   const pixel = new RegExp(`<img src="${emailSlots.pixel}"`);
-  const html = (lifecycle?: { reason: string; pixel?: boolean }) =>
-    renderNewsletterEmail(post, "full", { ...frame, lifecycle }).html;
-  assert.match(html(), pixel);
-  assert.doesNotMatch(html({ reason: "Why" }), pixel);
-  assert.match(html({ reason: "Why", pixel: true }), pixel);
+  const html = async (lifecycle?: { reason: string; pixel?: boolean }) =>
+    (await renderNewsletterEmail(post, "full", { ...frame, lifecycle })).html;
+  assert.match(await html(), pixel);
+  assert.doesNotMatch(await html({ reason: "Why" }), pixel);
+  assert.match(await html({ reason: "Why", pixel: true }), pixel);
 });

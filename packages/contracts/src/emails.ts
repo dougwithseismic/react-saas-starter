@@ -5,6 +5,7 @@
  * the list.
  */
 import { z } from "zod";
+import type { EmailDesign } from "./email-design.js";
 
 export const emailKinds = [
   "resetPassword",
@@ -40,15 +41,37 @@ export type EmailData = {
   subject?: string;
   /** Plain text; blank lines start paragraphs. */
   body?: string;
-  /** HTML made by the server (an order's table, a weekly report), shown in place of `body`. */
+  /** HTML made by the server (an order's table, a form's reply), shown in place of `body`. */
   html?: string;
+  /**
+   * Words in parts the email draws in its brand (a weekly report, a site
+   * audit), shown in place of `html` and `body`.
+   */
+  blocks?: EmailBlock[];
   unsubscribeUrl?: string;
   title?: string;
   replyTo?: string;
 };
 
-/** The product an email comes from. */
-export type EmailBrand = { name: string; origin: string };
+/** The product an email comes from, and the design it's drawn in (PRD 145). */
+export type EmailBrand = { name: string; origin: string; design?: EmailDesign };
+
+/**
+ * A part of an email's words that the frame draws in the brand: a heading,
+ * a paragraph (`quiet` for a note), a list, a table whose first column is
+ * a name and the rest figures, or a link.
+ */
+export type EmailBlock =
+  | { type: "heading"; text: string }
+  | { type: "paragraph"; text: string; quiet?: boolean }
+  | { type: "list"; items: { text: string; quiet?: boolean }[] }
+  | {
+      type: "table";
+      rows: string[][];
+      /** The column drawn in bold, if any. */
+      strong?: number;
+    }
+  | { type: "link"; href: string; label: string };
 
 /* Templates edited in the admin (PRD 116, part B) ------------------------ */
 
@@ -324,3 +347,226 @@ export const emailTemplateTestSchema = z.object({
   draft: emailTemplateDraftSchema.optional(),
 });
 export const emailTemplateTestResultSchema = z.object({ to: z.string() });
+
+/* Every email the product sends (PRD 145, part A) ------------------------ */
+
+/** Admin → Emails' groups, in the order it lists them. */
+export const emailCatalogStreams = [
+  "account",
+  "newsletter",
+  "automations",
+  "reports",
+] as const;
+export type EmailCatalogStream = (typeof emailCatalogStreams)[number];
+export const emailCatalogStreamLabels: Record<
+  EmailCatalogStream,
+  { label: string; description: string }
+> = {
+  account: {
+    label: "Account",
+    description:
+      "From your mail. address, to one person about something they did. Never marketing.",
+  },
+  newsletter: {
+    label: "Newsletter",
+    description:
+      "From your news. address, to confirmed subscribers, with one-click unsubscribe.",
+  },
+  automations: {
+    label: "Automations",
+    description:
+      "The emails in Admin → Automations' journeys, from your news. address.",
+  },
+  reports: {
+    label: "Reports",
+    description: "What Admin → Automations' recipes send to your admins.",
+  },
+};
+
+/** Who gets each account email, and what sends it. */
+export const emailKindSenders: Record<
+  EmailKind,
+  { to: string; sentBy: string }
+> = {
+  resetPassword: {
+    to: "The member who asked",
+    sentBy: "Forgot password, on the sign-in page",
+  },
+  verifyEmail: {
+    to: "A new member, or one changing their address",
+    sentBy: "Sign-up, a resend from Account, or an email change",
+  },
+  invitation: {
+    to: "The person invited",
+    sentBy: "An organisation's Members page",
+  },
+  magicLink: {
+    to: "The member signing in",
+    sentBy: "Email me a link, on the sign-in page",
+  },
+  affiliate: {
+    to: "An affiliate",
+    sentBy: "Affiliate approvals, commissions and payouts",
+  },
+  notice: {
+    to: "Admins, or a member",
+    sentBy: "Experiments, mentions, data exports and other notices",
+  },
+  confirmSubscription: {
+    to: "A new subscriber",
+    sentBy: "A sign-up form's double opt-in",
+  },
+  download: {
+    to: "Whoever asked for it",
+    sentBy: "A gated download",
+  },
+  enquiry: {
+    to: "Your contact address, or every admin",
+    sentBy: "The contact form",
+  },
+  toolResult: {
+    to: "Whoever used the tool",
+    sentBy: "A free tool's Email me this",
+  },
+  paywallLink: {
+    to: "A reader on another browser",
+    sentBy: "A paywall's emailed link",
+  },
+  formNotification: {
+    to: "Your team",
+    sentBy: "A form's Email the team",
+  },
+  formReply: {
+    to: "Whoever filled in the form",
+    sentBy: "A form's Reply to the sender",
+  },
+  order: {
+    to: "The buyer",
+    sentBy: "The store's orders, shipping and refunds",
+  },
+  course: {
+    to: "A student",
+    sentBy: "Course welcomes, new lessons, completions and imports",
+  },
+  gift: {
+    to: "A gift's recipient",
+    sentBy: "A gift membership, on the giver's chosen day",
+  },
+  review: {
+    to: "A buyer or a student",
+    sentBy: "The ask for a review, and a moderator's note",
+  },
+};
+
+/** The emails outside account mail, each with the admin page that owns it. */
+export const emailCatalogOthers = {
+  "newsletter.post": {
+    stream: "newsletter",
+    label: "Newsletter post",
+    description:
+      "A post sent to your subscribers, whole or up to its paywall break.",
+    to: "Confirmed subscribers",
+    sentBy: "Send or schedule, in a post in Admin → Newsletter",
+    open: { to: "/admin/newsletter", label: "Open the newsletter" },
+  },
+  "newsletter.welcome": {
+    stream: "newsletter",
+    label: "Welcome email",
+    description:
+      "The emails a new subscriber gets, in order, after confirming.",
+    to: "New subscribers",
+    sentBy: "Welcome emails, in Admin → Newsletter → Grow",
+    open: { to: "/admin/newsletter/grow", label: "Open welcome emails" },
+  },
+  "automations.email": {
+    stream: "automations",
+    label: "Automation email",
+    description:
+      "An email step in a journey, with a one-click unsubscribe and an open pixel.",
+    to: "The people a journey reaches",
+    sentBy: "An email step in Admin → Automations for people",
+    open: { to: "/admin/automations/people", label: "Open journeys" },
+  },
+  "reports.weekly-report": {
+    stream: "reports",
+    label: "Weekly report",
+    description:
+      "Visitors, top pages, sign-ups and revenue for the last 7 days.",
+    to: "The admins the recipe picks",
+    sentBy: "The weekly report recipe, on Mondays",
+    open: {
+      to: "/admin/automations?recipe=weekly-report",
+      label: "Open the recipe",
+    },
+  },
+  "reports.site-audit": {
+    stream: "reports",
+    label: "Site audit",
+    description:
+      "Broken links, missing alt text and descriptions, slow pages and pages to refresh.",
+    to: "The admins the recipe picks",
+    sentBy: "The site audit recipe, on its schedule",
+    open: {
+      to: "/admin/automations?recipe=site-audit",
+      label: "Open the recipe",
+    },
+  },
+  "reports.publish-notification": {
+    stream: "reports",
+    label: "Publish notification",
+    description: "Who published which page, with a link.",
+    to: "The admins the recipe picks",
+    sentBy: "The publish notification recipe, on each publish",
+    open: {
+      to: "/admin/automations?recipe=publish-notification",
+      label: "Open the recipe",
+    },
+  },
+} as const satisfies Record<
+  string,
+  {
+    stream: EmailCatalogStream;
+    label: string;
+    description: string;
+    to: string;
+    sentBy: string;
+    open: { to: string; label: string };
+  }
+>;
+export type EmailCatalogOther = keyof typeof emailCatalogOthers;
+
+/** An account email's id in the list: `account.<kind>`. */
+export const accountEmailId = (kind: EmailKind) => `account.${kind}` as const;
+export type EmailCatalogId =
+  | ReturnType<typeof accountEmailId>
+  | EmailCatalogOther;
+
+/** Every email's id, in the order the admin lists them. */
+export const emailCatalogIds = [
+  ...emailKinds.map(accountEmailId),
+  ...(Object.keys(emailCatalogOthers) as EmailCatalogOther[]),
+] as [EmailCatalogId, ...EmailCatalogId[]];
+export const emailCatalogIdSchema = z.enum(emailCatalogIds);
+
+export const emailCatalogEntrySchema = z.object({
+  id: emailCatalogIdSchema,
+  stream: z.enum(emailCatalogStreams),
+  label: z.string(),
+  description: z.string(),
+  to: z.string(),
+  sentBy: z.string(),
+  /** Whether it sends now. */
+  on: z.boolean(),
+  /** "On", or why it isn't. */
+  status: z.string(),
+  /** An account email an admin reworded. */
+  edited: z.boolean(),
+  /** Its editor, or the page that owns it. */
+  open: z.object({ to: z.string(), label: z.string() }),
+});
+export type EmailCatalogEntry = z.infer<typeof emailCatalogEntrySchema>;
+
+export const emailCatalogSchema = z.object({
+  emails: z.array(emailCatalogEntrySchema),
+});
+export type EmailCatalog = z.infer<typeof emailCatalogSchema>;

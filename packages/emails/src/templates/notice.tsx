@@ -15,7 +15,7 @@ export default function Notice(props: TemplateProps) {
       reason="Sent from"
     >
       <Title>{subject(props)}</Title>
-      <Words body={data.body} html={data.html} />
+      <Words body={data.body} html={data.html} blocks={data.blocks} />
       <Action href={data.url}>Open in {brand.name}</Action>
     </Layout>
   );
