@@ -2,7 +2,9 @@
  * Admin → Support → Settings (PRD 140): where the chat bubble shows, on the
  * public site and in the signed-in app, and (part B1) which of the site's
  * pages, what the panel says first and how soon it says you reply, office
- * hours, and the team's faces and help suggestions in the panel.
+ * hours, and the team's faces and help suggestions in the panel. Who gets
+ * new conversations and the saved replies are PRD 143's (team-settings.tsx,
+ * saved-replies.tsx).
  *
  * The switches save as they're flipped; a save that fails puts them back.
  * The rest is a form saved together, and a save sends only what changed.
@@ -55,6 +57,8 @@ import {
   settingsKey,
   supportSettingsOptions,
 } from "./queries";
+import { SavedReplies } from "./saved-replies";
+import { TeamSettings } from "./team-settings";
 
 /* The switches ---------------------------------------------------------- */
 
@@ -738,6 +742,8 @@ export default function AdminSupportSettingsPage() {
             <Loading />
           )}
           <AgentSettings readOnly={readOnly} />
+          <TeamSettings readOnly={readOnly} />
+          <SavedReplies readOnly={readOnly} />
         </div>
       </div>
     </div>

@@ -121,6 +121,7 @@ test("a hello from Admin → Live peeks above the chat button after a minute on 
         status: "waiting",
         unread: 1,
         teamReadAt: now,
+        rating: null,
         createdAt: now,
         messages: [
           {

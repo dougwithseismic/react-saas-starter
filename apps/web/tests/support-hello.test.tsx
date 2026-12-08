@@ -73,6 +73,7 @@ const greeted: SupportMe = {
     status: "waiting",
     unread: 1,
     teamReadAt: at,
+    rating: null,
     createdAt: at,
     messages: [
       {

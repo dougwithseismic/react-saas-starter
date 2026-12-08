@@ -102,14 +102,31 @@ export const supportVisitorCookie = "support_vid";
 export const supportOpenParam = "support";
 export const supportOpenValue = "open";
 
-export const supportStatuses = ["open", "waiting", "resolved"] as const;
+/**
+ * `snoozed` (PRD 143) is the team's alone: it comes back as open at its
+ * time, and the customer sees it as open all along.
+ */
+export const supportStatuses = [
+  "open",
+  "waiting",
+  "snoozed",
+  "resolved",
+] as const;
 export const supportStatusSchema = z.enum(supportStatuses);
 export type SupportStatus = z.infer<typeof supportStatusSchema>;
 export const supportStatusLabels: Record<SupportStatus, string> = {
   open: "Open",
   waiting: "Waiting on customer",
+  snoozed: "Snoozed",
   resolved: "Resolved",
 };
+/** What the customer sees: a snooze is open to them. */
+export const supportCustomerStatusSchema = supportStatusSchema.exclude([
+  "snoozed",
+]);
+export type SupportCustomerStatus = z.infer<typeof supportCustomerStatusSchema>;
+export const supportCustomerStatus = (status: string) =>
+  (status === "snoozed" ? "open" : status) as SupportCustomerStatus;
 
 /** Where a conversation started: a site page or the app. */
 export const supportSurfaces = ["site", "app"] as const;
@@ -134,6 +151,8 @@ export const supportEvents = [
   "reopened",
   // The customer asked for a person instead of the agent (PRD 142).
   "handed_over",
+  "snoozed",
+  "unsnoozed",
 ] as const;
 export const supportEventSchema = z.enum(supportEvents);
 export type SupportEvent = z.infer<typeof supportEventSchema>;
@@ -163,10 +182,27 @@ export const supportMessageSchema = z.object({
 });
 export type SupportMessage = z.infer<typeof supportMessageSchema>;
 
+/** "How did we do?" (PRD 143), asked once a conversation is resolved. */
+export const supportRatingScores = ["good", "okay", "bad"] as const;
+export const supportRatingScoreSchema = z.enum(supportRatingScores);
+export type SupportRatingScore = z.infer<typeof supportRatingScoreSchema>;
+export const supportRatingLabels: Record<SupportRatingScore, string> = {
+  good: "Good",
+  okay: "Okay",
+  bad: "Bad",
+};
+/** The customer's rating of a conversation, as they gave it. */
+export const supportRatingSchema = z.object({
+  score: supportRatingScoreSchema,
+  comment: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type SupportRating = z.infer<typeof supportRatingSchema>;
+
 /** A conversation as its customer sees it: no notes. */
 export const supportThreadSchema = z.object({
   id: z.string(),
-  status: supportStatusSchema,
+  status: supportCustomerStatusSchema,
   messages: z.array(supportMessageSchema),
   /** The team's messages after the customer last read. */
   unread: z.number().int(),
@@ -175,6 +211,8 @@ export const supportThreadSchema = z.object({
   createdAt: z.string(),
   /** The agent is answering, so the chat offers a person (PRD 142). */
   agentAnswering: z.boolean().optional(),
+  /** Theirs, once given: a resolved conversation without one asks. */
+  rating: supportRatingSchema.nullable(),
 });
 export type SupportThread = z.infer<typeof supportThreadSchema>;
 
@@ -376,6 +414,8 @@ export const supportListItemSchema = z.object({
   previewKind: supportMessageKindSchema,
   /** The customer wrote since the team last read it. */
   unread: z.boolean(),
+  /** When a snoozed conversation comes back as open. */
+  snoozedUntil: z.string().nullable(),
   lastMessageAt: z.string(),
   createdAt: z.string(),
 });
@@ -384,6 +424,7 @@ export type SupportListItem = z.infer<typeof supportListItemSchema>;
 export const supportInboxFilters = [
   "open",
   "waiting",
+  "snoozed",
   "resolved",
   "all",
 ] as const;
@@ -403,6 +444,7 @@ export const supportInboxSchema = z.object({
   counts: z.object({
     open: z.number().int(),
     waiting: z.number().int(),
+    snoozed: z.number().int(),
     mine: z.number().int(),
     unassigned: z.number().int(),
   }),
@@ -458,6 +500,10 @@ export const supportConversationSchema = z.object({
   /** When the customer last read, to show "Seen". */
   customerReadAt: z.string().nullable(),
   panel: supportCustomerPanelSchema,
+  /** The customer's rating, with who had the conversation then. */
+  rating: supportRatingSchema
+    .extend({ assignee: supportTeammateSchema.nullable() })
+    .nullable(),
 });
 export type SupportConversation = z.infer<typeof supportConversationSchema>;
 
@@ -479,6 +525,8 @@ export const supportUpdateSchema = z
     status: supportStatusSchema.optional(),
     /** A teammate's id, or null for nobody. */
     assigneeId: z.string().max(100).nullable().optional(),
+    /** With status `snoozed`: when it comes back as open. */
+    snoozeUntil: z.iso.datetime({ offset: true }).optional(),
   })
   .strict()
   .refine(
@@ -486,13 +534,21 @@ export const supportUpdateSchema = z
     {
       message: "Change the status or who it's assigned to",
     },
+  )
+  .refine(
+    (value) =>
+      (value.status === "snoozed") === (value.snoozeUntil !== undefined),
+    {
+      message: "Snooze it until a time",
+      path: ["snoozeUntil"],
+    },
   );
 export type SupportUpdate = z.infer<typeof supportUpdateSchema>;
 
 /** A conversation on the app's Support page. */
 export const supportMyConversationSchema = z.object({
   id: z.string(),
-  status: supportStatusSchema,
+  status: supportCustomerStatusSchema,
   subject: z.string(),
   /** The latest message the customer may see, cut short. */
   preview: z.string(),

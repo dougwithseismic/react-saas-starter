@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "fb6475ecc0",
-    "date": "2026-12-08T19:13:28.000Z"
+    "commit": "e677aa1816",
+    "date": "2026-12-08T22:01:54.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -17,8 +17,8 @@
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "0473854a2dd0944c6a5eacca74c7491441ed90f7",
-      "date": "2026-12-08T19:54:49.000Z",
-      "commit": null
+      "date": "2026-12-08T20:45:04.000Z",
+      "commit": "c0fd11ab46"
     },
     "docs/public/04-take-new-features.md": {
       "hash": "b8e1b6fa99ef00953bcae5953809f88dbfb5895e",
@@ -276,23 +276,30 @@
       "commit": "f1e94882bc"
     },
     "docs/public/70-support-chat.md": {
-      "hash": "4eaae97248781e2e600d318eb031ca0ef046eed0",
-      "date": "2026-12-08T20:20:03.078Z",
+      "hash": "b4d7e6559d33797f7c439e10941446e41b964280",
+      "date": "2026-12-08T22:03:03.000Z",
       "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/70-support-chat.md",
-      "date": "2026-12-08T20:20:03.078Z",
+      "date": "2026-12-08T22:03:03.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Support review fixes: wait and snooze kept in step, round robin with the agent, snooze only while answering",
       "added": false
     },
     {
       "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-08T19:54:49.000Z",
-      "commit": null,
+      "date": "2026-12-08T20:45:04.000Z",
+      "commit": "c0fd11ab46",
+      "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
+      "added": false
+    },
+    {
+      "file": "docs/public/70-support-chat.md",
+      "date": "2026-12-08T20:45:04.000Z",
+      "commit": "c0fd11ab46",
       "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
       "added": false
     },
@@ -2729,6 +2736,13 @@
   "stale": {
     "docs/public/01-whats-in-the-starter.md": [
       {
+        "commit": "c0fd11ab46",
+        "date": "2026-12-08T20:45:04.000Z",
+        "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
+        "files": ["packages/contracts/src/feature-catalogue.ts"],
+        "more": 0
+      },
+      {
         "commit": "676a0bc741",
         "date": "2026-12-08T18:31:23.000Z",
         "line": "Support settings, office hours, typing and Seen, and the app's Support page",
@@ -2873,6 +2887,16 @@
       }
     ],
     "docs/public/25-the-community.md": [
+      {
+        "commit": "c0fd11ab46",
+        "date": "2026-12-08T20:45:04.000Z",
+        "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
+        "files": [
+          "apps/server/src/modules/community/push.ts",
+          "apps/web/src/features/community/on-device.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "676a0bc741",
         "date": "2026-12-08T18:31:23.000Z",
@@ -3037,6 +3061,15 @@
         "more": 0
       }
     ],
+    "docs/public/33-forms.md": [
+      {
+        "commit": "c0fd11ab46",
+        "date": "2026-12-08T20:45:04.000Z",
+        "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
+        "files": ["apps/server/src/modules/forms/files.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/35-redirects-and-custom-code.md": [
       {
         "commit": "04b9b8e24c",
@@ -3098,6 +3131,20 @@
         "more": 0
       }
     ],
+    "docs/public/41-analytics-and-the-audience.md": [
+      {
+        "commit": "80c744e694",
+        "date": "2026-12-08T21:59:19.000Z",
+        "line": "Say hi from Admin → Live, open chats in Right now, and the team's presence in the bubble",
+        "files": [
+          "apps/server/src/modules/analytics/live.ts",
+          "apps/server/src/modules/analytics/routes.ts",
+          "apps/web/src/features/admin/live.tsx",
+          "packages/contracts/src/live.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/46-comments-and-presence.md": [
       {
         "commit": "349c9612e4",
@@ -3115,6 +3162,17 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "c0fd11ab46",
+        "date": "2026-12-08T20:45:04.000Z",
+        "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
+        "files": [
+          "apps/server/src/modules/media/images.ts",
+          "apps/server/src/modules/media/storage.ts",
+          "apps/server/src/modules/media/usage-sources.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "676a0bc741",
         "date": "2026-12-08T18:31:23.000Z",

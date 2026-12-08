@@ -1,0 +1,56 @@
+/* "How did we do?" (PRD 143), in the panel's own look (panel.css). */
+@layer components {
+  .support-rate {
+    margin: 4px 0 0;
+  }
+  .support-rate-choices {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .support-rate-choice {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    padding: 10px 4px;
+    border: 1px solid var(--support-line);
+    border-radius: 12px;
+    background: var(--support-field);
+    color: var(--support-ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 550;
+    cursor: pointer;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease,
+      transform 0.15s ease;
+  }
+  .support-rate-choice svg {
+    width: 22px;
+    height: 22px;
+    color: var(--support-muted);
+  }
+  .support-rate-choice:active {
+    transform: scale(0.97);
+  }
+  .support-rate-choice[aria-pressed="true"] {
+    border-color: var(--support-focus);
+    background: color-mix(in srgb, var(--support-focus) 10%, transparent);
+  }
+  .support-rate-choice[aria-pressed="true"] svg {
+    color: var(--support-focus);
+  }
+  .support-rate-choice:focus-visible {
+    outline: 2px solid var(--support-focus);
+    outline-offset: 2px;
+  }
+  .support-rate-comment {
+    height: auto;
+    min-height: 72px;
+    padding: 10px 12px;
+    resize: vertical;
+    line-height: 1.45;
+  }
+}

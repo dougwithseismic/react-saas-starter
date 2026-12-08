@@ -110,9 +110,11 @@ const conversation = (messages: SupportMessage[]): SupportConversation => ({
     unread: false,
     lastMessageAt: at,
     createdAt: at,
+    snoozedUntil: null,
   },
   messages,
   customerReadAt: null,
+  rating: null,
   panel: {
     customer: {
       contactId: "k1",
@@ -369,6 +371,7 @@ describe("Talk to a person, in the chat", () => {
         createdAt: at,
         agentAnswering: false,
         teamReadAt: null,
+        rating: null,
       },
     };
     routes["POST /api/support/person"] = () => json(handed);
@@ -402,6 +405,7 @@ describe("Talk to a person, in the chat", () => {
         unread: 0,
         createdAt: at,
         teamReadAt: null,
+        rating: null,
         ...overrides,
       },
     });

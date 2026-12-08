@@ -53,6 +53,11 @@ async function answer(input: RequestInfo | URL, init?: RequestInit) {
   // The Agent card (PRD 142) on the same screen.
   if (url.pathname === "/api/admin/support/agent")
     return json({ mode: "off", name: "Assistant" });
+  // Who gets new conversations and saved replies (PRD 143), the same.
+  if (url.pathname === "/api/admin/support/team")
+    return json({ assignment: "none", members: [] });
+  if (url.pathname === "/api/admin/support/replies")
+    return json({ replies: [] });
   if (url.pathname !== "/api/admin/support/settings")
     return json({ error: { message: "Not found" } }, 404);
   if (init?.method === "PUT") {

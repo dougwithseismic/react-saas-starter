@@ -895,7 +895,14 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       // The greeting is a short line of plain text; the rest are settings.
       [
         schema.supportSettings,
-        ["updated_by", "greeting", "reply_time", "hours", "pages"],
+        [
+          "updated_by",
+          "greeting",
+          "reply_time",
+          "hours",
+          "pages",
+          "assignment",
+        ],
       ],
       // Your agent answers support (PRD 142): its draft replies and settings.
       [schema.supportDrafts, ["body"]],
@@ -905,6 +912,10 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
         schema.supportAttachments,
         ["owner", "kind", "name", "mime", "key", "thumb_key"],
       ],
+      // Running support well (PRD 143): saved replies go into a message as
+      // plain words, and ratings are a word and a comment.
+      [schema.supportSavedReplies, ["title", "body"]],
+      [schema.supportRatings, ["score", "comment"]],
       [schema.comments, ["body", "held_why"]],
       [schema.commentReports, ["reason", "note", "status", "outcome"]],
       [schema.commentSettings, ["posts", "blocked_words"]],

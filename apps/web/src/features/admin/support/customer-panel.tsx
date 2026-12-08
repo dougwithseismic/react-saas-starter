@@ -39,6 +39,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 const statusVariants = {
   open: "tint",
   waiting: "warning",
+  snoozed: "neutral",
   resolved: "neutral",
 } as const;
 

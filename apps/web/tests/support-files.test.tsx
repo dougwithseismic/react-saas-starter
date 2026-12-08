@@ -256,6 +256,7 @@ const thread = (replies: string[]): SupportThread => ({
   status: "open",
   unread: 0,
   teamReadAt: null,
+  rating: null,
   createdAt: at,
   messages: [
     {

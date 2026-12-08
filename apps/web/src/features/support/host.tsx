@@ -11,7 +11,13 @@
  * the bubble's code; Chat in the app comes from `GET /api/support/me`,
  * asked at once for someone signed in.
  */
-import { supportOpenParam, supportOpenValue } from "@repo/contracts";
+import {
+  supportOpenParam,
+  supportOpenValue,
+  supportRateForParam,
+  supportRateParam,
+  supportRatingScoreSchema,
+} from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect } from "react";
@@ -20,6 +26,7 @@ import { useHydrated } from "../../lib/ssr";
 import { sessionOptions } from "../auth/queries";
 import { useHelloArrivals } from "./hello";
 import { supportMeOptions } from "./queries";
+import { pickRating } from "./rating-pick";
 import { closeSupport, openSupport, useSupportOpen } from "./state";
 import {
   appShellRouteId,
@@ -95,10 +102,18 @@ export function SupportLauncher() {
     if (!asked || !on) return;
     // The panel's code alongside the launcher's, not after it.
     void import("./panel");
-    openSupport();
     const { pathname: path, search: query, hash } = router.history.location;
     const params = new URLSearchParams(query);
+    // A rating email's answer, picked in the panel and sent from there.
+    const rate = supportRatingScoreSchema.safeParse(
+      params.get(supportRateParam),
+    );
+    if (rate.success)
+      pickRating(rate.data, params.get(supportRateForParam) || null);
+    openSupport();
     params.delete(supportOpenParam);
+    params.delete(supportRateParam);
+    params.delete(supportRateForParam);
     const rest = params.toString();
     router.history.replace(`${path}${rest ? `?${rest}` : ""}${hash}`);
   }, [asked, on, router]);

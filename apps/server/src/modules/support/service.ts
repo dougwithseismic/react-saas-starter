@@ -31,6 +31,7 @@ import {
   type SupportMessage,
   type SupportMessageKind,
   type SupportMyConversations,
+  type SupportRatingInput,
   type SupportReply,
   type SupportSend,
   type SupportSettings,
@@ -41,15 +42,19 @@ import {
   type SupportThread,
   type SupportUpdate,
   type SupportWidget,
+  supportCustomerStatus,
   supportDefaultGreeting,
   supportFilesText,
   supportHiddenText,
   supportHoursSchema,
   supportLimits,
   supportOneOpenMessage,
+  supportOpenMinutes,
   supportPagePath,
   supportPagesSchema,
+  supportRateParam,
   supportReplyTimeSchema,
+  supportTeamLimits,
   templateSupport,
 } from "@repo/contracts";
 import {
@@ -86,6 +91,20 @@ import {
   type SupportFiles,
   supportFilesRefused,
 } from "./files.js";
+import {
+  eventText,
+  firstName,
+  iso,
+  statusFields,
+  teammateOf,
+} from "./shared.js";
+import {
+  assignRoundRobin,
+  createSupportTeam,
+  type OfficeMinutes,
+  ratingAskHtml,
+  ratingOf,
+} from "./team.js";
 
 const {
   supportContacts: contacts,
@@ -96,6 +115,7 @@ const {
   supportDrafts: agentDrafts,
   supportAttachments: attachments,
   communityPushSubscriptions: pushSubscriptions,
+  supportRatings: ratings,
   user,
   member,
   organization,
@@ -142,28 +162,10 @@ const pushWithinMs = 60 * 60_000;
 const minutes = (n: number) => n * 60_000;
 const hashOf = (token: string) =>
   createHash("sha256").update(token).digest("hex");
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
-const iso = (value: Date) => value.toISOString();
 /** A message's files, counted: its words when it has none (part B2). */
 const fileCount = sql<number>`(select count(*)::int from ${attachments} where ${attachments.messageId} = ${messages.id})`;
 const wordsOf = (message: { body: string; files: number }) =>
   message.body || supportFilesText(Math.max(message.files, 1));
-
-/** Event messages' words, for the customer and the team alike. */
-export function eventText(event: SupportEvent, who: string | null) {
-  switch (event) {
-    case "assigned":
-      return who ? `Assigned to ${who}` : "Assigned";
-    case "unassigned":
-      return "Unassigned";
-    case "resolved":
-      return who ? `${who} marked this resolved` : "Marked resolved";
-    case "reopened":
-      return "Reopened";
-    case "handed_over":
-      return "Asked for a person";
-  }
-}
 /** Events the customer sees: whether it's resolved, not who has it. */
 const customerEvents: SupportEvent[] = ["resolved", "reopened", "handed_over"];
 
@@ -175,6 +177,7 @@ export function createSupport(
     emailReady = false,
     origin,
     teamName = () => Promise.resolve("The team"),
+    officeMinutes,
     logger,
     files,
     push,
@@ -187,6 +190,8 @@ export function createSupport(
     origin: string;
     /** Who the reply email says it's from ("Acme"). */
     teamName?: () => Promise<string>;
+    /** Office minutes between two times (PRD 143's waiting email). */
+    officeMinutes?: OfficeMinutes;
     logger?: Pick<Logger, "warn" | "info">;
     /** Part B2: files on messages. Without it, messages carry none. */
     files?: SupportFiles;
@@ -271,6 +276,25 @@ export function createSupport(
     files
       ? files.ofMessages(rows.map((row) => row.id))
       : new Map<string, never[]>();
+  // Saved replies, round robin, snoozes, the waiting email and ratings
+  // (PRD 143), mixed into this service.
+  const team = createSupportTeam(db, {
+    publish,
+    sendEmail,
+    emailReady,
+    origin,
+    // A wait counts in office hours (part B1), as far as the email needs.
+    officeMinutes:
+      officeMinutes ??
+      (async (from, to, enough) =>
+        supportOpenMinutes(
+          (await supportSettingsOf(db)).hours,
+          from,
+          to,
+          enough,
+        )),
+    logger,
+  });
 
   // ---- Settings ----
 
@@ -533,7 +557,10 @@ export function createSupport(
   }
 
   async function threadOf(row: ConversationRow): Promise<SupportThread> {
-    const all = await messagesOf(row.id, false);
+    const [all, rated] = await Promise.all([
+      messagesOf(row.id, false),
+      ratingOf(db, row.id),
+    ]);
     const visible = all.filter(
       (message) =>
         message.kind !== "event" ||
@@ -546,7 +573,7 @@ export function createSupport(
     const readAt = row.customerReadAt?.getTime() ?? 0;
     return {
       id: row.id,
-      status: row.status as SupportStatus,
+      status: supportCustomerStatus(row.status),
       messages: visible.map((message) =>
         shaped(message, people, {
           forCustomer: true,
@@ -565,6 +592,7 @@ export function createSupport(
         !row.handedOverAt &&
         !row.assigneeId &&
         all.some((message) => !!message.agentName),
+      rating: rated?.rating ?? null,
     };
   }
 
@@ -644,7 +672,7 @@ export function createSupport(
     return {
       conversations: rows.map((row) => ({
         id: row.id,
-        status: row.status as SupportStatus,
+        status: supportCustomerStatus(row.status),
         subject: row.subject,
         preview: clip(previews.get(row.id) ?? "", supportLimits.subject),
         unread: counts.get(row.id) ?? 0,
@@ -734,13 +762,20 @@ export function createSupport(
       let conversationId: string;
       if (latest && reopens) {
         conversationId = latest.id;
-        if (latest.status === "resolved")
+        // Resolved, it reopens; snoozed, the snooze ends (PRD 143).
+        const back =
+          latest.status === "resolved"
+            ? "reopened"
+            : latest.status === "snoozed"
+              ? "unsnoozed"
+              : null;
+        if (back)
           await tx.insert(messages).values({
             id: randomUUID(),
             conversationId,
             kind: "event",
-            event: "reopened",
-            body: eventText("reopened", null),
+            event: back,
+            body: eventText(back, null),
             createdAt: new Date(now.getTime() - 1),
           });
       } else {
@@ -775,8 +810,9 @@ export function createSupport(
       await tx
         .update(conversations)
         .set({
-          status: "open",
-          resolvedAt: null,
+          // Their wait for the team starts with their first message since
+          // its last reply (PRD 143).
+          ...statusFields({ status: "open", wait: "start" }, now),
           lastMessageAt: now,
           lastCustomerAt: now,
           customerReadAt: now,
@@ -786,6 +822,9 @@ export function createSupport(
         .update(contacts)
         .set({ lastSeenAt: now })
         .where(eq(contacts.id, contact.id));
+      // Nobody has it: round robin may give it to someone (PRD 143).
+      if (!blocked && !(latest && reopens && latest.assigneeId))
+        await assignRoundRobin(tx, conversationId, now);
       // A blocked contact's message goes nowhere: only their own view.
       await publish(conversationId, { toCustomer: true, toTeam: !blocked }, tx);
     });
@@ -916,20 +955,16 @@ export function createSupport(
     return rows.map((row) => {
       const c = row.conversation;
       const preview = previews.get(c.id);
-      const assignee = c.assigneeId ? people.get(c.assigneeId) : undefined;
       return {
         id: c.id,
         status: c.status as SupportStatus,
         subject: wordsHidden(privacy, c.id) ? supportHiddenText : c.subject,
         customer: customerOf(row, privacy),
-        assignee:
-          assignee && c.assigneeId
-            ? {
-                id: c.assigneeId,
-                name: privacy.name(assignee.name, c.assigneeId),
-                image: privacy.drop(assignee.image, c.assigneeId),
-              }
-            : null,
+        assignee: teammateOf(
+          c.assigneeId,
+          c.assigneeId ? people.get(c.assigneeId) : null,
+          privacy,
+        ),
         surface: c.surface as SupportListItem["surface"],
         startedPath: c.startedPath,
         preview: wordsHidden(privacy, c.id)
@@ -939,6 +974,9 @@ export function createSupport(
         unread:
           !!c.lastCustomerAt &&
           c.lastCustomerAt.getTime() > (c.teamReadAt?.getTime() ?? 0),
+        // Only while it's snoozed: anything that moves it on ends the snooze.
+        snoozedUntil:
+          c.status === "snoozed" && c.snoozedUntil ? iso(c.snoozedUntil) : null,
         lastMessageAt: iso(c.lastMessageAt),
         createdAt: iso(c.createdAt),
       };
@@ -998,11 +1036,15 @@ export function createSupport(
             sql<number>`count(*) filter (where ${conversations.status} = 'waiting')`.mapWith(
               Number,
             ),
-          mine: sql<number>`count(*) filter (where ${conversations.status} <> 'resolved' and ${conversations.assigneeId} = ${adminId})`.mapWith(
+          snoozed:
+            sql<number>`count(*) filter (where ${conversations.status} = 'snoozed')`.mapWith(
+              Number,
+            ),
+          mine: sql<number>`count(*) filter (where ${conversations.status} in ('open', 'waiting') and ${conversations.assigneeId} = ${adminId})`.mapWith(
             Number,
           ),
           unassigned:
-            sql<number>`count(*) filter (where ${conversations.status} <> 'resolved' and ${conversations.assigneeId} is null)`.mapWith(
+            sql<number>`count(*) filter (where ${conversations.status} in ('open', 'waiting') and ${conversations.assigneeId} is null)`.mapWith(
               Number,
             ),
         })
@@ -1017,12 +1059,16 @@ export function createSupport(
         rows.slice(0, supportLimits.inbox),
         privacy,
       ),
-      counts: counts ?? { open: 0, waiting: 0, mine: 0, unassigned: 0 },
-      team: team.map((person) => ({
-        id: person.id,
-        name: privacy.name(person.name, person.id),
-        image: privacy.drop(person.image, person.id),
-      })),
+      counts: counts ?? {
+        open: 0,
+        waiting: 0,
+        snoozed: 0,
+        mine: 0,
+        unassigned: 0,
+      },
+      team: team.flatMap(
+        (person) => teammateOf(person.id, person, privacy) ?? [],
+      ),
       hasMore,
     };
   }
@@ -1178,7 +1224,7 @@ export function createSupport(
     privacy: Privacy,
   ): Promise<SupportConversation> {
     const row = await rowOf(conversationId);
-    const [[item], [all, people, attached], panel] = await Promise.all([
+    const [[item], [all, people, attached], panel, rated] = await Promise.all([
       listItems([row], privacy),
       messagesOf(conversationId, true).then(
         async (all) =>
@@ -1191,6 +1237,7 @@ export function createSupport(
           ] as const,
       ),
       panelOf(row, privacy),
+      ratingOf(db, conversationId),
     ]);
     return {
       conversation: item as SupportListItem,
@@ -1201,6 +1248,21 @@ export function createSupport(
         ? iso(row.conversation.customerReadAt)
         : null,
       panel,
+      rating: rated && {
+        ...rated.rating,
+        // The demo reads no customer's words, the comment's included.
+        comment:
+          rated.rating.comment && wordsHidden(privacy, conversationId)
+            ? supportHiddenText
+            : rated.rating.comment,
+        assignee: teammateOf(
+          rated.assigneeId,
+          rated.assigneeName === null
+            ? null
+            : { name: rated.assigneeName, image: null },
+          privacy,
+        ),
+      },
     };
   }
 
@@ -1237,7 +1299,8 @@ export function createSupport(
    * in the message's transaction: the events either side of it, its
    * status and marks, and the agent's draft, out of date now (PRD 142).
    * Answering a resolved conversation without resolving it again opens it,
-   * as changing its status would.
+   * as changing its status would; answering ends a snooze and the
+   * customer's wait (PRD 143).
    *
    * A hello from Live (`hello`) isn't an answer: in a conversation still
    * waiting on the team it leaves the status and the team's read mark
@@ -1264,6 +1327,7 @@ export function createSupport(
   ) {
     const assign = !conversation.assigneeId;
     const wasResolved = conversation.status === "resolved";
+    const unanswered = hello && conversation.status === "open";
     // Either side of the message, by a millisecond or two.
     const event = (what: SupportEvent, offset: number) =>
       addEvent(
@@ -1275,20 +1339,21 @@ export function createSupport(
         new Date(at.getTime() + offset),
       );
     if (wasResolved && !resolve) await event("reopened", -2);
+    if (conversation.status === "snoozed") await event("unsnoozed", -3);
     if (assign) await event("assigned", -1);
     if (resolve && !wasResolved) await event("resolved", 1);
-    const unanswered = hello && conversation.status === "open";
     const lastTeam = conversation.lastTeamAt?.getTime() ?? 0;
     // Nothing earlier waits to be sent this way.
     const sent = (mark: Date | null) => (mark?.getTime() ?? 0) >= lastTeam;
     await tx
       .update(conversations)
       .set({
+        // A hello into an open conversation keeps its status and the
+        // customer's wait (PRD 143); anything else ends both.
         ...(unanswered
           ? {}
           : {
-              status: resolve ? "resolved" : "waiting",
-              resolvedAt: resolve ? at : null,
+              ...statusFields({ status: resolve ? "resolved" : "waiting" }, at),
               teamReadAt: at,
             }),
         lastMessageAt: at,
@@ -1440,9 +1505,29 @@ export function createSupport(
       throw new HTTPException(400, {
         message: "Only an admin can be assigned",
       });
+    const until = input.snoozeUntil ? new Date(input.snoozeUntil) : null;
+    if (
+      until &&
+      (until.getTime() <= now.getTime() ||
+        until.getTime() - now.getTime() >
+          supportTeamLimits.snoozeDays * 86_400_000)
+    )
+      throw new HTTPException(400, {
+        message: `Snooze it until a time in the next ${supportTeamLimits.snoozeDays} days`,
+      });
+    // Only a conversation still being answered can be put away: snoozing a
+    // resolved one would reopen it for the customer (PRD 143).
+    if (until && c.status === "resolved")
+      throw new HTTPException(409, {
+        message: "Only an open or waiting conversation can be snoozed",
+      });
     let toCustomer = false;
     await db.transaction(async (tx) => {
-      const set: Partial<ConversationRow> = {};
+      const set: Partial<
+        Omit<ConversationRow, "awaitingSince"> & {
+          awaitingSince: Date | null | SQL;
+        }
+      > = {};
       let at = now.getTime();
       const event = (what: SupportEvent, who: string | null) =>
         addEvent(tx, conversationId, what, adminId, who, new Date(at++));
@@ -1453,14 +1538,35 @@ export function createSupport(
           assignee ? firstName(assignee.name) : null,
         );
       }
-      if (input.status && input.status !== c.status) {
-        set.status = input.status;
+      // Snoozed again moves its time (PRD 143).
+      if (
+        until &&
+        (input.status !== c.status || +until !== +(c.snoozedUntil ?? 0))
+      ) {
+        Object.assign(set, statusFields({ status: "snoozed", until }, now));
+        await event("snoozed", me);
+      } else if (input.status && input.status !== c.status) {
+        // Only a customer's message starts a wait; back from a snooze, it's
+        // still the team's turn if they wrote last.
+        Object.assign(
+          set,
+          statusFields(
+            input.status === "open"
+              ? {
+                  status: "open",
+                  wait: c.status === "snoozed" ? "resume" : "keep",
+                }
+              : // Snoozed comes with its time (`snoozeUntil`), handled above.
+                { status: input.status as "waiting" | "resolved" },
+            now,
+          ),
+        );
+        if (c.status === "snoozed" && input.status !== "resolved")
+          await event("unsnoozed", null);
         if (input.status === "resolved") {
-          set.resolvedAt = now;
           await event("resolved", me);
           toCustomer = true;
         } else if (c.status === "resolved") {
-          set.resolvedAt = null;
           await event("reopened", me);
           toCustomer = true;
         }
@@ -1589,6 +1695,7 @@ export function createSupport(
         email: sql<string | null>`coalesce(${user.email}, ${contacts.email})`,
         name: sql<string | null>`coalesce(${user.name}, ${contacts.name})`,
         signedIn: sql<boolean>`${contacts.userId} is not null`,
+        rated: sql<boolean>`exists (select 1 from ${ratings} where ${ratings.conversationId} = ${conversations.id})`,
       })
       .from(conversations)
       .innerJoin(contacts, eq(contacts.id, conversations.contactId))
@@ -1654,14 +1761,22 @@ export function createSupport(
           now.getTime() + supportLimits.linkDays * 86_400_000,
         ),
       });
-      const body = replies
-        .map((reply) => {
-          const person = reply.authorId ? people.get(reply.authorId) : null;
-          const name =
-            reply.agentName ?? (person ? firstName(person.name) : from);
-          return `${name}: ${wordsOf(reply)}`;
-        })
-        .join("\n\n");
+      const said = replies.map((reply) => {
+        const person = reply.authorId ? people.get(reply.authorId) : null;
+        return {
+          from: reply.agentName ?? (person ? firstName(person.name) : from),
+          body: wordsOf(reply),
+        };
+      });
+      const url = `${origin}/api/support/link/${token}`;
+      // Resolved and not rated: it asks "How did we do?" too (PRD 143).
+      const asks =
+        c.status === "resolved" && !row.rated
+          ? ratingAskHtml(
+              said,
+              (score) => `${url}?${supportRateParam}=${score}`,
+            )
+          : null;
       try {
         await sendEmail({
           kind: "notice",
@@ -1669,8 +1784,14 @@ export function createSupport(
           name: row.name ? firstName(row.name) : "there",
           subject: `${from} replied to your message`,
           title: `${from} replied`,
-          body: `${body}\n\nOpen the chat to reply.`,
-          url: `${origin}/api/support/link/${token}`,
+          ...(asks
+            ? { html: asks }
+            : {
+                body: `${said
+                  .map((reply) => `${reply.from}: ${reply.body}`)
+                  .join("\n\n")}\n\nOpen the chat to reply.`,
+              }),
+          url,
         });
         sent++;
       } catch (error) {
@@ -1809,6 +1930,7 @@ export function createSupport(
       : contact;
     const started = c?.startedPath?.startsWith("/") ? c.startedPath : "/";
     return {
+      conversationId: row.conversationId,
       visitorId: target && !target.userId ? target.id : null,
       // Started on the app's Support page (where the bubble doesn't show):
       // back to that conversation there.
@@ -1819,7 +1941,49 @@ export function createSupport(
     };
   }
 
+  // The jobs running now: each runs one at a time, since a slow mail server
+  // can make an email job outlast the minute, but that doesn't hold up the
+  // others (snoozes still come back).
+  const running = new Set<string>();
+
+  /**
+   * The server's minute tick: snoozes due come back first, then replies
+   * and waits are emailed (PRD 143). One failing or still running doesn't
+   * stop the others.
+   */
+  async function tick(now = new Date()) {
+    const jobs: [string, (now: Date) => Promise<unknown>, string][] = [
+      [
+        "snoozes",
+        team.wakeSnoozed,
+        "Waking snoozed support conversations failed",
+      ],
+      ["replies", emailUnread, "Emailing support replies failed"],
+      ["waits", team.alertUnanswered, "Emailing the team about waits failed"],
+    ];
+    for (const [name, job, failed] of jobs) {
+      if (running.has(name)) continue;
+      running.add(name);
+      await job(now)
+        .catch((error) =>
+          logger?.warn(
+            { errorName: error instanceof Error ? error.name : "Error" },
+            `${failed}; the next run retries`,
+          ),
+        )
+        .finally(() => running.delete(name));
+    }
+  }
+
+  /** A rating from the customer asking (PRD 143). */
+  async function rate(who: SupportWho, input: SupportRatingInput) {
+    const contact = await contactOf(who, false);
+    return team.rate(contact?.id ?? null, input);
+  }
+
   return {
+    ...team,
+    rate,
     settings,
     saveSettings,
     mine,
@@ -1840,6 +2004,7 @@ export function createSupport(
     teamRead,
     block,
     emailUnread,
+    tick,
     followLink,
     pushReplies,
     files,

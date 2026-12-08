@@ -4,6 +4,7 @@ import {
   type SupportHours,
   supportHoursSchema,
   supportNextOpen,
+  supportOpenMinutes,
   supportOpenNow,
   supportPagesSchema,
   supportPathShows,
@@ -117,5 +118,27 @@ test("which pages show the bubble", () => {
   assert.equal(
     supportPagesSchema.safeParse({ mode: "only", paths: ["pricing"] }).success,
     false,
+  );
+});
+
+test("office hours: the minutes a wait counts (PRD 143)", () => {
+  const minutes = (from: string, to: string, enough?: number) =>
+    supportOpenMinutes(london, new Date(from), new Date(to), enough);
+  // Monday 16:50 to Tuesday 09:05 London: ten before close, five after open.
+  assert.equal(minutes("2026-06-08T15:50:00Z", "2026-06-09T08:05:00Z"), 15);
+  // It stops counting at enough.
+  assert.equal(minutes("2026-06-08T15:50:00Z", "2026-06-09T08:05:00Z", 10), 10);
+  // Over Tuesday's lunch: 11:55 to 13:03.
+  assert.equal(minutes("2026-06-09T10:55:00Z", "2026-06-09T12:03:00Z"), 8);
+  // A Saturday counts nothing.
+  assert.equal(minutes("2026-06-13T09:00:00Z", "2026-06-13T17:00:00Z"), 0);
+  // No office hours: every minute.
+  assert.equal(
+    supportOpenMinutes(
+      null,
+      new Date("2026-06-13T09:00:00Z"),
+      new Date("2026-06-13T09:30:00Z"),
+    ),
+    30,
   );
 });

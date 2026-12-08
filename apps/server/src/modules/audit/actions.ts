@@ -2291,6 +2291,31 @@ export const auditRules: AuditRule[] = [
     action: "support.hello_said",
     routeDetails: true,
   },
+  // Running support well (PRD 143): saved replies and who gets new
+  // conversations.
+  {
+    method: "POST",
+    path: "/api/admin/support/replies",
+    action: "support.saved_reply_created",
+    target: { type: "support_saved_reply", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/support/replies/{replyId}",
+    action: "support.saved_reply_updated",
+    target: { type: "support_saved_reply", param: "replyId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/support/replies/{replyId}",
+    action: "support.saved_reply_deleted",
+    target: { type: "support_saved_reply", param: "replyId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/support/team",
+    action: "support.team_updated",
+  },
   // The community (PRD 102, part A1): Admin → Community.
   {
     method: "POST",

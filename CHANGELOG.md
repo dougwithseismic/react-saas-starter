@@ -88,6 +88,21 @@
   Edit it, then publish it when it's ready.
 - Try it: **Admin → Support → Settings**, pick **Approval**, and paste the prompt shown there
   into Claude Code.
+### Answer support faster, share it round the team and hear how you did (PRD 143) · New
+- **Saved replies.** Keep the answers you give most often in **Admin → Support → Settings**, shared
+  by the whole team. In the reply box, type `/` and a few letters of a title to put one in, with
+  `{first_name}` filled with the customer's first name. Your own agent can use them too.
+- **Round robin.** In **Settings → Team**, choose who gets new conversations: nobody, as before,
+  or each available admin in turn. Mark yourself or a teammate away and they're skipped.
+- **Nobody keeps a customer waiting.** When a customer has waited 10 minutes for a reply in your
+  office hours, whoever has the conversation gets an email, or every admin when nobody has it.
+- **Snooze** a conversation from its status for an hour, until tomorrow, for 3 days, until next
+  week or a time you pick. It waits under **Snoozed** and comes back as open on time, or as soon as the customer
+  writes. They never see it.
+- **"How did we do?"** Once a conversation is resolved, the chat asks the customer for Good, Okay
+  or Bad and a comment, and so do the app's Support page and the reply email. You see the
+  answer, and who had the conversation, at the top of it.
+- Try it: **Admin → Support → Settings**, then type `/` in a reply.
 
 ### The product is now called WithSeismic Starter (PRD 144) · Improved
 - The product has a new name, **WithSeismic Starter**. It was Operator Stack for three days, and

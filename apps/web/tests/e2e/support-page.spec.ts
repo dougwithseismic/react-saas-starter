@@ -3,6 +3,7 @@ import type {
   SupportMe,
   SupportMessage,
   SupportMyConversation,
+  SupportRatingInput,
   SupportSend,
   SupportThread,
 } from "@repo/contracts";
@@ -16,9 +17,10 @@ import { stubShell } from "./shell";
 // and the team's next reply arrive live, replies (saying they're typing),
 // reopens a resolved one by writing to it, searches the help and starts a
 // new conversation. One is open at a time (part C): while it is, the page
-// points to it instead of starting another or reopening an older one. On a
-// phone the list and a conversation are views one
-// after another, and nothing is wider than the screen. Who may read which
+// points to it instead of starting another or reopening an older one. A
+// reply email's "How did we do?" link lands on a resolved one with its
+// answer picked (PRD 143). On a phone the list and a conversation are views
+// one after another, and nothing is wider than the screen. Who may read which
 // conversation is tested against a database in apps/server.
 const ago = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
@@ -57,6 +59,7 @@ function fixtures(): Map<string, Fixture> {
       unread: 1,
       teamReadAt: ago(8),
       createdAt: ago(30),
+      rating: null,
       messages: [
         message("p1", "customer", "Can I move my plan to annual?", 30),
         message("p2", "customer", "And keep my seats?", 29),
@@ -79,6 +82,7 @@ function fixtures(): Map<string, Fixture> {
       unread: 0,
       teamReadAt: ago(3 * 24 * 60),
       createdAt: ago(3 * 24 * 60 + 20),
+      rating: null,
       messages: [
         message(
           "i1",
@@ -139,6 +143,7 @@ async function signIn(page: Page, { appChat = true } = {}) {
   const state = {
     records,
     sent: [] as SupportSend[],
+    rated: [] as SupportRatingInput[],
     reads: [] as string[],
     typed: [] as string[],
     /** Changes the stream says, each once. */
@@ -217,6 +222,18 @@ async function signIn(page: Page, { appChat = true } = {}) {
               json: { error: { message: "No such conversation" } },
             });
       }
+      if (path === "/api/support/rating") {
+        const input = request.postDataJSON() as SupportRatingInput;
+        state.rated.push(input);
+        const rating = {
+          score: input.score,
+          comment: input.comment ?? null,
+          createdAt: ago(0),
+        };
+        const record = records.get(input.conversationId);
+        if (record) record.thread.rating = rating;
+        return route.fulfill({ json: rating });
+      }
       if (path === "/api/support/typing") {
         state.typed.push(body?.conversationId ?? "");
         return route.fulfill({ status: 204 });
@@ -268,6 +285,7 @@ async function signIn(page: Page, { appChat = true } = {}) {
               teamReadAt: null,
               createdAt: ago(0),
               messages: [],
+              rating: null,
             },
           };
           records.set(id, record);
@@ -553,7 +571,11 @@ test("a customer reads a conversation, replies, and reopens a resolved one", asy
   await page
     .getByRole("textbox", { name: "Reply" })
     .fill("It's missing the VAT number.");
-  await page.getByRole("button", { name: "Send" }).click();
+  // Resolved, it also asks how we did (PRD 143), with a Send of its own.
+  await page
+    .getByRole("form", { name: "Reply" })
+    .getByRole("button", { name: "Send" })
+    .click();
   await expect(messages(page)).toContainText("It's missing the VAT number.");
   await expect(
     page.getByRole("region", { name: "Messages" }),
@@ -706,6 +728,32 @@ test("a conversation that isn't theirs says so", async ({ page }) => {
   await expect(page.getByText("No such conversation")).toBeVisible();
   await page.getByRole("link", { name: "All conversations" }).last().click();
   await expect(page).toHaveURL(/\/account\/support$/);
+});
+
+test("a reply email's rating link asks how we did, with its answer picked", async ({
+  page,
+}) => {
+  const state = await signIn(page);
+  await page.goto("/account/support/c_invoice?support=open&rate=okay");
+  const ask = page.getByRole("form", { name: "How did we do?" });
+  await expect(ask.getByRole("button", { name: "Okay" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Off the address; nothing recorded until it's sent.
+  await expect(page).not.toHaveURL(/rate=/);
+  expect(state.rated).toEqual([]);
+  await ask.getByRole("button", { name: "Good" }).click();
+  await ask.getByLabel(/Anything to add/).fill("Found it, thanks");
+  await ask.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Thanks for telling us.")).toBeVisible();
+  expect(state.rated).toEqual([
+    { conversationId: "c_invoice", score: "good", comment: "Found it, thanks" },
+  ]);
+  // Rated: not asked again.
+  await page.reload();
+  await expect(messages(page)).toBeVisible();
+  await expect(page.getByText("How did we do?")).toHaveCount(0);
 });
 
 test("Support isn't in the app while Chat in the app is off", async ({

@@ -1,7 +1,7 @@
 /*
  * Admin → Support (PRD 140): every support conversation from the chat
  * bubble on the site and in the app, answered by the whole team. The list
- * (Open, Waiting, Resolved, All; everyone's, mine or unassigned; search)
+ * (Open, Waiting, Snoozed, Resolved, All; everyone's, mine or unassigned; search)
  * sits beside the open conversation (conversation.tsx) and its customer.
  * The filters and the open conversation are in the address, so Back and
  * Forward walk them. The list stays live over the real-time stream.
@@ -31,7 +31,7 @@ import { type KeyboardEvent, useRef } from "react";
 import { QueryError } from "../../../components/query-state";
 import { SampleDataBadge } from "../../../components/sample-data";
 import { sessionOptions } from "../../auth/queries";
-import { shortTime } from "../../support/format";
+import { laterTime, shortTime } from "../../support/format";
 import { ListSearch } from "../list";
 import { customerName, previewText, surfaceLabels } from "./format";
 import { useSupportLive } from "./live";
@@ -120,6 +120,7 @@ function NothingOpen() {
 const statusTabs = [
   { value: "open", label: "Open" },
   { value: "waiting", label: "Waiting" },
+  { value: "snoozed", label: "Snoozed" },
   { value: "resolved", label: "Resolved" },
   { value: "all", label: "All" },
 ] as const;
@@ -136,6 +137,8 @@ function emptyText(filters: InboxFilters) {
   switch (filters.status) {
     case "waiting":
       return "Nothing is waiting on a customer. Set a conversation to Waiting on customer after you've asked them something.";
+    case "snoozed":
+      return "Nothing is snoozed. Snooze a conversation from its status to put it away until a time.";
     case "resolved":
       return "Nothing resolved yet. Resolve a conversation from its header, or with Reply and resolve.";
     case "all":
@@ -258,11 +261,9 @@ function ConversationList({
         >
           {statusTabs.map((tab) => {
             const count =
-              tab.value === "open"
-                ? counts?.open
-                : tab.value === "waiting"
-                  ? counts?.waiting
-                  : undefined;
+              tab.value === "resolved" || tab.value === "all"
+                ? undefined
+                : counts?.[tab.value];
             return (
               <SegmentedItem
                 key={tab.value}
@@ -434,6 +435,11 @@ export function ConversationRow({
           )}
           {isSampleConversation(item.id) && (
             <SampleDataBadge className="h-4 text-[10px]" />
+          )}
+          {item.snoozedUntil && (
+            <Badge variant="neutral" className="h-4 shrink-0 text-[10px]">
+              Until {laterTime(item.snoozedUntil)}
+            </Badge>
           )}
           <span className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums">
             <time dateTime={item.lastMessageAt}>

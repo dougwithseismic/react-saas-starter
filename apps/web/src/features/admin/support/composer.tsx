@@ -8,6 +8,7 @@
  * reply (never a note) tells the customer "<name> is typing…" (part B1).
  * Images and PDFs go with a reply or a note (part B2): each uploads as
  * it's picked or pasted, and a note's stay with the team.
+ * `/` lists the team's saved replies (PRD 143, saved-reply-picker.tsx).
  */
 import { type SupportReply, supportLimits } from "@repo/contracts";
 import { Button, cn, Kbd, Segmented, SegmentedItem } from "@repo/ui";
@@ -26,6 +27,7 @@ import { AttachButton, PendingFileList } from "../../support/attachments";
 import { attachmentsOf, usePendingFiles } from "../../support/files";
 import { useDraft } from "../../support/message-box";
 import { useTypingSignal } from "../../support/typing";
+import { useSavedReplyPicker } from "./saved-reply-picker";
 
 type Kind = SupportReply["kind"];
 
@@ -34,6 +36,7 @@ const maxHeight = 240;
 export function Composer({
   draftKey,
   customer,
+  firstName = null,
   canResolve,
   disabled,
   onSend,
@@ -43,6 +46,8 @@ export function Composer({
   draftKey: string;
   /** The customer's name, for the reply's label. */
   customer: string;
+  /** The customer's name as they gave it, for a saved reply's `{first_name}`. */
+  firstName?: string | null;
   /** Offer "Reply and resolve" (not when it's resolved already). */
   canResolve: boolean;
   /** Why nothing can be sent here, or null. */
@@ -65,6 +70,7 @@ export function Composer({
   const typed = useTypingSignal(onTyping);
   const files = usePendingFiles(true);
   const ready = files.sendable(text);
+  const picker = useSavedReplyPicker({ box, text, setText, firstName, off });
 
   // The box grows with what's typed, up to a point, then scrolls.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each change of text
@@ -102,6 +108,7 @@ export function Composer({
     void send(false);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (picker.onKeyDown(event)) return;
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     if (!(event.metaKey || event.ctrlKey)) return;
     event.preventDefault();
@@ -112,8 +119,9 @@ export function Composer({
     <form
       onSubmit={onSubmit}
       aria-label={note ? "Add a note" : "Reply"}
-      className="shrink-0 px-3 pt-1 pb-3 max-sm:px-2 max-sm:pb-2"
+      className="relative shrink-0 px-3 pt-1 pb-3 max-sm:px-2 max-sm:pb-2"
     >
+      {picker.menu}
       {disabled && (
         <p role="status" className="px-1 pb-1.5 text-muted-foreground">
           {disabled}
@@ -179,7 +187,9 @@ export function Composer({
           disabled={off}
           maxLength={supportLimits.body}
           placeholder={
-            note ? "Write a note only the team sees…" : `Reply to ${customer}…`
+            note
+              ? "Write a note only the team sees…"
+              : `Reply to ${customer}… Type / for a saved reply`
           }
           onChange={(event) => {
             setText(event.target.value);
@@ -187,6 +197,7 @@ export function Composer({
           }}
           onKeyDown={onKeyDown}
           onPaste={(event) => files.paste(event, off || !!sending)}
+          {...picker.boxProps}
           className="block max-h-60 min-h-14 w-full resize-none bg-transparent px-3 py-2 text-foreground leading-[1.55] outline-none placeholder:text-(--fr-input-placeholder) disabled:cursor-not-allowed"
         />
         <div className="px-2.5 empty:hidden">

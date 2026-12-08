@@ -17,15 +17,19 @@
  */
 import {
   realtimeTopic,
+  type SupportCustomerStatus,
   type SupportMyConversation,
   type SupportMyConversations,
-  type SupportStatus,
+  type SupportRatingScore,
   type SupportThread,
   type SupportWidget,
   supportLimits,
   supportNextOpen,
   supportOpenNow,
+  supportRatingLabels,
+  supportRatingScores,
   supportReplyTimeLabels,
+  supportTeamLimits,
 } from "@repo/contracts";
 import {
   Avatar,
@@ -85,6 +89,8 @@ import { clock, fullTime, shortTime, supportStatusWords } from "./format";
 import { leftFrom, leftText, useMessageBox } from "./message-box";
 import { useReplyNews } from "./news";
 import { supportMeKey, supportMeOptions } from "./queries";
+import { useRatingAsk } from "./rating";
+import { ratingIcons } from "./rating-icons";
 import { ReplyPushOffer, ReplySoundToggle } from "./reply-alerts";
 import type { AppSupportSearch } from "./search";
 import {
@@ -105,7 +111,7 @@ const statusBadges = {
   open: "tint",
   waiting: "success",
   resolved: "neutral",
-} as const satisfies Record<SupportStatus, string>;
+} as const satisfies Record<SupportCustomerStatus, string>;
 
 /** Help results the search shows at a time. */
 const helpShown = 6;
@@ -670,11 +676,32 @@ function Thread({
       ? openChatId
       : null;
   const client = useQueryClient();
+  const navigate = useNavigate();
   const now = useToday();
   const items = useMemo(
     () => arrange(thread.messages, now),
     [thread.messages, now],
   );
+  // A reply email's "How did we do?" answer, for the conversation it
+  // arrived on, then off the address (PRD 143).
+  const { rate, rateFor } = useSearch({ strict: false }) as AppSupportSearch;
+  const [picked] = useState(
+    () =>
+      rate &&
+      (!rateFor || rateFor === thread.id) && { id: thread.id, score: rate },
+  );
+  useEffect(() => {
+    if (rate || rateFor)
+      void navigate({
+        to: ".",
+        search: (prev: AppSupportSearch) => ({
+          ...prev,
+          rate: undefined,
+          rateFor: undefined,
+        }),
+        replace: true,
+      });
+  }, [rate, rateFor, navigate]);
   const seen = seenByTeamId(thread);
   const newest = newestId(thread);
   const typing = useTeamTyping(thread.id, newest);
@@ -789,10 +816,22 @@ function Thread({
             />
           )}
         </ol>
-        {thread.status === "resolved" && !elsewhere && (
-          <p className="pt-3 text-center text-[12px] text-muted-foreground">
-            This conversation is resolved. Write again to reopen it.
-          </p>
+        {thread.status === "resolved" && (
+          <>
+            {!elsewhere && (
+              <p className="pt-3 text-center text-[12px] text-muted-foreground">
+                This conversation is resolved. Write again to reopen it.
+              </p>
+            )}
+            <RatingAsk
+              key={thread.id}
+              userId={userId}
+              thread={thread}
+              picked={
+                picked && picked.id === thread.id ? picked.score : undefined
+              }
+            />
+          </>
         )}
         <ReplyPushOffer className="support-push mt-3" />
       </section>
@@ -833,6 +872,89 @@ function Thread({
         />
       )}
     </>
+  );
+}
+
+/**
+ * "How did we do?" under a resolved conversation that isn't rated (PRD
+ * 143): the panel's ask (rating.tsx) in the page's own look.
+ */
+function RatingAsk({
+  userId,
+  thread,
+  picked,
+}: {
+  userId: string | null;
+  thread: SupportThread;
+  picked: SupportRatingScore | undefined;
+}) {
+  const titleId = useId();
+  const commentId = useId();
+  const ask = useRatingAsk(thread, userId, picked);
+  if (ask.sent)
+    return (
+      <p role="status" className="pt-3 text-center text-[13px]">
+        Thanks for telling us.
+      </p>
+    );
+  if (thread.rating) return null;
+  return (
+    <form
+      aria-labelledby={titleId}
+      onSubmit={ask.submit}
+      className="mx-auto mt-3 grid w-full max-w-sm gap-2 rounded-xl border border-(--fr-card-border) bg-panel p-3"
+    >
+      <p id={titleId} className="text-center font-medium text-[13px]">
+        How did we do?
+      </p>
+      <div className="grid grid-cols-3 gap-2">
+        {supportRatingScores.map((each) => {
+          const Icon = ratingIcons[each];
+          return (
+            <Button
+              key={each}
+              type="button"
+              variant="outline"
+              aria-pressed={ask.score === each}
+              className="h-auto flex-col gap-1 py-2 aria-pressed:border-tint aria-pressed:text-tint [&_svg]:size-5"
+              onClick={() => ask.setScore(each)}
+            >
+              <Icon aria-hidden="true" />
+              {supportRatingLabels[each]}
+            </Button>
+          );
+        })}
+      </div>
+      {ask.score && (
+        <>
+          <label
+            htmlFor={commentId}
+            className="text-[12px] text-muted-foreground"
+          >
+            Anything to add? (optional)
+          </label>
+          <Textarea
+            id={commentId}
+            rows={3}
+            maxLength={supportTeamLimits.ratingComment}
+            value={ask.comment}
+            onChange={(event) => ask.setComment(event.target.value)}
+          />
+        </>
+      )}
+      {ask.problem && (
+        <p role="alert" className="text-[12px] text-destructive">
+          {ask.problem}
+        </p>
+      )}
+      <Button
+        type="submit"
+        disabled={!ask.score || ask.pending}
+        className="justify-self-end"
+      >
+        {ask.pending ? "Sending…" : "Send"}
+      </Button>
+    </form>
   );
 }
 

@@ -360,6 +360,7 @@ import {
   type Support,
   supportSettingsOf,
 } from "../modules/support/service.js";
+import { supportTeamRoutes } from "../modules/support/team-routes.js";
 import { videoRoutes } from "../modules/videos/routes.js";
 import { createVideos, type Videos } from "../modules/videos/service.js";
 import { webhookRoutes } from "../modules/webhooks/routes.js";
@@ -1273,6 +1274,7 @@ export function apiRoutes(
       supportAgentRoutes(auth, support, supportAgent, supportCookies),
     )
     .route("/api", supportFileRoutes(auth, supportFiles, supportCookies))
+    .route("/api", supportTeamRoutes(auth, support, supportCookies))
     .route(
       "/api",
       realtimeRoutes(auth, realtime, {

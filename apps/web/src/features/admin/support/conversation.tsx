@@ -56,6 +56,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SampleDataBadge } from "../../../components/sample-data";
 import { problemOf } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
+import { laterTime } from "../../support/format";
 import { Composer } from "./composer";
 import { CustomerPanel } from "./customer-panel";
 import { DraftStrip } from "./draft-strip";
@@ -76,14 +77,19 @@ import {
   unblockContact,
   updateConversation,
 } from "./queries";
+import { RatingStrip } from "./rating";
 import type { AdminSupportSearch } from "./search";
+import { SnoozeDialog, SnoozeMenu } from "./snooze";
 import { useCustomerTyping } from "./typing";
 
 const statusDots: Record<SupportStatus, string> = {
   open: "bg-tint",
   waiting: "bg-warning",
+  snoozed: "bg-muted-foreground",
   resolved: "bg-success",
 };
+// Snoozing takes a time, so it's its own submenu.
+const choosable = supportStatuses.filter((each) => each !== "snoozed");
 
 const readOnlyNote =
   "The read-only demo can't reply, add notes, assign, resolve or block.";
@@ -246,6 +252,9 @@ function Loaded({ data }: { data: SupportConversation }) {
       ) => ({
         ...row,
         status: input.status ?? row.status,
+        snoozedUntil: input.status
+          ? (input.snoozeUntil ?? null)
+          : row.snoozedUntil,
         assignee: assignee === undefined ? row.assignee : assignee,
       });
       patchConversation(client, id, (current) => ({
@@ -253,7 +262,7 @@ function Loaded({ data }: { data: SupportConversation }) {
         conversation: change(current.conversation),
       }));
       patchRows(client, id, change);
-      return { before, status: before?.conversation.status };
+      return { before };
     },
     onError: (failure, _input, context) => {
       if (context?.before)
@@ -263,14 +272,21 @@ function Loaded({ data }: { data: SupportConversation }) {
     onSuccess: (result, input, context) => {
       const saved = supportConversationSchema.safeParse(result);
       if (saved.success) client.setQueryData(conversationKey(id), saved.data);
-      const was = context?.status;
+      const was = context?.before?.conversation.status;
+      // Undone, a snooze comes back with its time, or as open once it's past.
+      const undo = (): SupportUpdate => {
+        const until = context?.before?.conversation.snoozedUntil;
+        if (was !== "snoozed") return { status: was };
+        return until && Date.parse(until) > Date.now()
+          ? { status: "snoozed", snoozeUntil: until }
+          : { status: "open" };
+      };
       if (input.status === "resolved" && was && was !== "resolved")
         toast.success("Resolved", {
-          action: {
-            label: "Undo",
-            onClick: () => update.mutate({ status: was }),
-          },
+          action: { label: "Undo", onClick: () => update.mutate(undo()) },
         });
+      if (input.snoozeUntil)
+        toast.success(`Snoozed until ${laterTime(input.snoozeUntil)}`);
     },
     onSettled: () => refreshSupport(client, id),
   });
@@ -319,6 +335,13 @@ function Loaded({ data }: { data: SupportConversation }) {
       }),
     });
   const [blocking, setBlocking] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const snooze = (until: Date) =>
+    update.mutate({ status: "snoozed", snoozeUntil: until.toISOString() });
+  const statusLabel =
+    status === "snoozed" && conversation.snoozedUntil
+      ? `Snoozed until ${laterTime(conversation.snoozedUntil)}`
+      : supportStatusLabels[status];
   const locked = readOnly || update.isPending;
 
   return (
@@ -344,16 +367,14 @@ function Loaded({ data }: { data: SupportConversation }) {
                 <Button
                   variant="secondary"
                   disabled={locked}
-                  aria-label={`Status: ${supportStatusLabels[status]}`}
+                  aria-label={`Status: ${statusLabel}`}
                   className="gap-1.5"
                 >
                   <span
                     aria-hidden
                     className={cn("size-2 rounded-full", statusDots[status])}
                   />
-                  <span className="max-w-36 truncate">
-                    {supportStatusLabels[status]}
-                  </span>
+                  <span className="max-w-36 truncate">{statusLabel}</span>
                   <ChevronDown className="size-2.5! text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
@@ -365,7 +386,7 @@ function Loaded({ data }: { data: SupportConversation }) {
                     update.mutate({ status: value as SupportStatus })
                   }
                 >
-                  {supportStatuses.map((each) => (
+                  {choosable.map((each) => (
                     <DropdownMenuRadioItem key={each} value={each}>
                       <span
                         aria-hidden
@@ -375,6 +396,17 @@ function Loaded({ data }: { data: SupportConversation }) {
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
+                {/* A resolved conversation can't be snoozed: the server would
+                    refuse it, since the customer would see it reopen. */}
+                {status !== "resolved" && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <SnoozeMenu
+                      onSnooze={snooze}
+                      onPick={() => setPicking(true)}
+                    />
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
             <DropdownMenu>
@@ -521,6 +553,7 @@ function Loaded({ data }: { data: SupportConversation }) {
             {name} is blocked: what they send is dropped, and they aren't told.
           </p>
         )}
+        {data.rating && <RatingStrip rating={data.rating} me={me} />}
         <section
           ref={scroller}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region takes focus for the keyboard
@@ -554,6 +587,7 @@ function Loaded({ data }: { data: SupportConversation }) {
           key={id}
           draftKey={id}
           customer={name}
+          firstName={conversation.customer.name}
           canResolve={status !== "resolved"}
           disabled={readOnly ? readOnlyNote : null}
           onSend={onSend}
@@ -588,6 +622,11 @@ function Loaded({ data }: { data: SupportConversation }) {
         </div>
         <CustomerPanel panel={panel} conversation={conversation} />
       </aside>
+      <SnoozeDialog
+        open={picking}
+        onOpenChange={setPicking}
+        onSnooze={snooze}
+      />
       <AlertDialog open={blocking} onOpenChange={setBlocking}>
         <AlertDialogContent>
           <AlertDialogTitle>Block {name} from support?</AlertDialogTitle>

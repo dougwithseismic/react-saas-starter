@@ -13,8 +13,9 @@
  *   replaces it), until an admin sends or discards it. Sent, it goes out
  *   under the agent's name.
  * - Asking for a person (in words or with the chat's button) moves the
- *   conversation to Open, unassigned, drops a waiting draft, and keeps the
- *   agent out of it from then on.
+ *   conversation to Open, drops a waiting draft, and keeps the agent out
+ *   of it from then on. Round robin (PRD 143) gives it out then, since it
+ *   leaves conversations to the agent until a customer asks.
  * - Make it an answer: a resolved conversation as a draft answer, with
  *   names, emails and phone numbers taken out (answer-from.ts).
  */
@@ -49,7 +50,8 @@ import type { Privacy } from "../../lib/demo-privacy.js";
 import type { Answers } from "../answers/service.js";
 import type { Realtime } from "../realtime/hub.js";
 import { answerFrom } from "./answer-from.js";
-import { eventText } from "./service.js";
+import { eventText, iso, statusFields } from "./shared.js";
+import { assignRoundRobin } from "./team.js";
 
 const {
   supportAgentSettings: settingsTable,
@@ -62,7 +64,6 @@ const {
 
 type DraftRow = typeof drafts.$inferSelect;
 
-const iso = (value: Date) => value.toISOString();
 const gone = () =>
   new HTTPException(404, { message: "That draft isn't waiting any more" });
 
@@ -354,8 +355,11 @@ export function createSupportAgent(
     await tx
       .update(conversations)
       .set({
-        status: input.resolve ? "resolved" : "waiting",
-        resolvedAt: input.resolve ? now : null,
+        // A reply ends a snooze and the customer's wait (PRD 143).
+        ...statusFields(
+          { status: input.resolve ? "resolved" : "waiting" },
+          now,
+        ),
         lastMessageAt: now,
         lastTeamAt: now,
       })
@@ -448,7 +452,7 @@ export function createSupportAgent(
       });
       await tx
         .update(conversations)
-        .set({ status: "resolved", resolvedAt: now })
+        .set(statusFields({ status: "resolved" }, now))
         .where(eq(conversations.id, conversationId));
       await publish(conversationId, true, tx);
       return true;
@@ -474,7 +478,11 @@ export function createSupportAgent(
     return db.transaction(async (tx) => {
       const [taken] = await tx
         .update(conversations)
-        .set({ status: "open", resolvedAt: null, handedOverAt: now })
+        .set({
+          // Their wait for a person starts now, if it hadn't (PRD 143).
+          ...statusFields({ status: "open", wait: "start" }, now),
+          handedOverAt: now,
+        })
         .where(
           and(
             eq(conversations.id, conversationId),
@@ -495,6 +503,8 @@ export function createSupportAgent(
         body: eventText("handed_over", null),
         createdAt: now,
       });
+      // The agent is out: round robin may give it to someone (PRD 143).
+      await assignRoundRobin(tx, conversationId, now);
       await publish(conversationId, true, tx);
       return true;
     });
