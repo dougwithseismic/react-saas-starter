@@ -18,6 +18,7 @@ import {
 } from "../features.js";
 import { homeProps } from "../home.js";
 import { codeAndDemo, sitemap } from "../sitemap.js";
+import { yourDesignQuestion, yourDesignSection } from "../stack-home.js";
 
 export const featurePages: TemplatePage[] = liveFeatures.map((feature) =>
   featurePage(feature, closingBand()),
@@ -69,6 +70,7 @@ export const featuresPage: TemplatePage = {
         ],
       },
     },
+    yourDesignSection,
     ...allFeatureGroups(),
     {
       block: "QuestionStack",
@@ -76,7 +78,7 @@ export const featuresPage: TemplatePage = {
         anchor: "faqs",
         title: "Questions,",
         titleEnd: "answered",
-        items: questions,
+        items: [...questions, yourDesignQuestion],
       },
     },
     closingBand(),

@@ -1,6 +1,7 @@
 // The home page in the Operator Stack look (2026-12-05): a photo hero with
 // the stack's logos, the tour film, the uses picker (what it's for, and the
-// platforms each use replaces: 2026-12-06), every feature as a row, biggest
+// platforms each use replaces: 2026-12-06), every feature underneath and
+// your design on top (2026-12-08), every feature as a row, biggest
 // first (2026-12-06), the shop's cards, the free lesson's film and the
 // community, the plans, the agents band, the launch steps, the values, the
 // solutions, the screens, the notes and the questions. Every line is the
@@ -163,6 +164,45 @@ const badges = (...keys: string[]) =>
       : [];
   });
 
+/**
+ * Every feature underneath, your design on top (the user, 2026-12-08): the
+ * look is code you change with Claude Code, not a builder's theme, and the
+ * editor is how clients, owners who don't code and bigger teams run it
+ * after. On the home page under the uses, and on /features under the tour.
+ * The split between the look and the features is AGENTS.md's rule (theme
+ * tokens and UI primitives apart from feature behaviour).
+ */
+export const yourDesignSection: BlockSpec = {
+  block: "FeatureSplit",
+  props: {
+    anchor: "your-design",
+    eyebrow: "Your design",
+    title: "Every feature underneath.\nYour design on top.",
+    text: "The WithSeismic Starter is code, not a theme in someone else's builder. Keep every feature as it is and make the site look exactly how you want it, down to the last pixel.",
+    points: [
+      "Skin it your way: tokens, type and components sit apart from the features, so a new look doesn't touch sign-in, billing or your data.",
+      "Drive it with Claude: describe the site or show Claude Code a reference, and it builds the design in your repo, guided by the handbook and checked by the tests.",
+      "Code first, not WYSIWYG first: the design lives in your repository, reviewed and versioned like the rest of the code, not locked in a builder's canvas.",
+      "Then hand it over: clients, owners who don't code and the rest of the team edit pages in the browser and publish without a deploy.",
+    ].map((text) => ({ text })),
+    primary: { label: "Get the code", href: starterCode },
+    secondary: {
+      label: "The design workspace",
+      href: `${sitemap.docs}/the-design-workspace`,
+    },
+    // A component's variants, restyled: the look changing on its own.
+    demo: "components",
+    clipTitle: "Reusable components",
+  },
+};
+
+/** The question a visitor asks about the look, with the section's answer. */
+export const yourDesignQuestion = {
+  question: "Can I make it look like my own?",
+  answer:
+    "All of it. The look sits apart from the features in code you own, so you or Claude Code can restyle every page and keep sign-in, billing and the rest as they are. Clients and teammates then edit the pages in the browser.",
+};
+
 /** The platforms a use replaces, each linking to its comparison page. */
 const instead = (...keys: string[]) =>
   keys.flatMap((key) => {
@@ -305,8 +345,8 @@ export const stackHomeSections: BlockSpec[] = [
         {
           word: "Websites",
           icon: "pen",
-          title: "A site you edit without code",
-          text: "Edit any page in place from blocks and layers, add forms and overlays, translate it, test it and publish without a deploy. This page was made in it.",
+          title: "A site designed in code, edited without it",
+          text: "Design it your way with Claude Code. Then you, a client or your team edit any page in place, add forms and overlays, translate it, test it and publish without a deploy.",
           instead: instead("webflow", "framer", "wordpress"),
           features: badges(
             "page-editor",
@@ -353,6 +393,7 @@ export const stackHomeSections: BlockSpec[] = [
       ],
     },
   },
+  yourDesignSection,
   {
     block: "FeatureRows",
     props: {
@@ -704,6 +745,13 @@ export const stackHomeSections: BlockSpec[] = [
           answer:
             "No. Billing stays off, and the billing page says so, until you set the Stripe keys. Accounts and teams work without them.",
           source: { label: "From the FAQs", href: sitemap.faqs },
+        },
+        {
+          ...yourDesignQuestion,
+          source: {
+            label: "From the design workspace",
+            href: `${sitemap.docs}/the-design-workspace`,
+          },
         },
         {
           question: "Can a user fake their plan?",

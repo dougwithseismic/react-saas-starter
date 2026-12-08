@@ -50,6 +50,33 @@ export type CommentPart =
   | { kind: "mention"; id: string }
   | { kind: "link"; href: string; text: string };
 
+export type LinkPart = Exclude<CommentPart, { kind: "mention" }>;
+
+/**
+ * Plain text as text and links, for showing it without HTML (a support
+ * message, a comment's words). Only safe web addresses become links.
+ */
+export function linkParts(text: string): LinkPart[] {
+  const parts: LinkPart[] = [];
+  const pushText = (more: string) => {
+    if (!more) return;
+    const last = parts.at(-1);
+    if (last?.kind === "text") last.text += more;
+    else parts.push({ kind: "text", text: more });
+  };
+  let at = 0;
+  for (const found of text.matchAll(webAddress)) {
+    const start = found.index ?? 0;
+    const href = found[0].replace(trailing, "");
+    pushText(text.slice(at, start));
+    if (href && isSafeUrl(href)) parts.push({ kind: "link", href, text: href });
+    else pushText(href);
+    at = start + href.length;
+  }
+  pushText(text.slice(at));
+  return parts;
+}
+
 /**
  * A comment as text, mentions and links, for showing it without HTML. Only
  * safe web addresses become links; anything else stays text.
@@ -63,18 +90,9 @@ export function commentParts(body: string): CommentPart[] {
     else parts.push({ kind: "text", text });
   };
   const linkify = (text: string) => {
-    let at = 0;
-    for (const found of text.matchAll(webAddress)) {
-      const raw = found[0];
-      const start = found.index ?? 0;
-      const href = raw.replace(trailing, "");
-      pushText(text.slice(at, start));
-      if (href && isSafeUrl(href))
-        parts.push({ kind: "link", href, text: href });
-      else pushText(href);
-      at = start + href.length;
-    }
-    pushText(text.slice(at));
+    for (const part of linkParts(text))
+      if (part.kind === "text") pushText(part.text);
+      else parts.push(part);
   };
   let at = 0;
   for (const found of body.matchAll(mentionToken)) {

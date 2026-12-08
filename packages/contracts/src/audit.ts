@@ -519,6 +519,13 @@ export const auditActions = {
   "video.marker_added": "Added a marker to a video",
   "video.marker_updated": "Changed a video's marker",
   "video.marker_deleted": "Deleted a video's marker",
+  // Support chat (PRD 140): Admin → Support.
+  "support.message_sent": "Replied to or noted on a support conversation",
+  "support.conversation_updated":
+    "Changed a support conversation's status or assignee",
+  "support.contact_blocked": "Blocked someone from support",
+  "support.contact_unblocked": "Let someone write to support again",
+  "support.settings_updated": "Changed where the support chat shows",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -623,6 +630,9 @@ export const auditTargetTypes = [
   "video_marker",
   // A verified review (PRD 129).
   "review",
+  // Support chat (PRD 140): a conversation and who's asking.
+  "support_conversation",
+  "support_contact",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

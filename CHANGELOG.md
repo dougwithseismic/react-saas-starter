@@ -18,6 +18,30 @@
   guide popup's note are renamed. Anything you've changed keeps your words.
 - Try it: open **Compare**, then **WithSeismic Starter vs Kajabi**.
 
+### Chat with your visitors and customers from Admin → Support (PRD 140) · New
+- A chat bubble sits in the corner of the site and of the app. Visitors can ask a question
+  without an account, and people who are signed in keep one history across devices. If a
+  visitor signs up later, their earlier chat comes with them.
+- **Admin → Support** lists every conversation: open, waiting on the customer and resolved,
+  with Mine and Unassigned filters. Beside each thread you see who it is: their plans, orders,
+  courses and other conversations. You can reply, leave a note only your team sees, assign it
+  and resolve it.
+- Replies arrive in the bubble as they're sent. If someone has left and doesn't read a reply
+  within five minutes, they get an email with a link straight back to the chat.
+- Block a contact who spams you, and switch the bubble off on the site or in the app from
+  **Support → Settings**.
+- Try it: the bubble on any page, then **Admin → Support**.
+
+### Every feature underneath, your design on top · Improved
+- The home page and **Features** have a new section on making the site your own: every feature
+  stays underneath, and the look is code you change with Claude Code, down to the last pixel.
+  Then clients and teammates who don't code edit the pages in the browser.
+- The home page's **Websites** use now reads "A site designed in code, edited without it".
+- Both pages' questions answer "Can I make it look like my own?".
+- A site that's already running gets the new section when its site patch runs, unless you've
+  edited those pages.
+- Try it: open the home page and scroll past **Who it's for**.
+
 ## 2026-12-07
 
 ### The comparisons and the changelog in the Operator Stack look, and the changelog in pages on a phone (PRD 133) · Improved

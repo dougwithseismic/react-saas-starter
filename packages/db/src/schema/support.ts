@@ -1,0 +1,127 @@
+import {
+  boolean,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth.js";
+
+const at = (name: string) => timestamp(name, { withTimezone: true });
+
+// Support chat (PRD 140): a bubble on the site and in the app, answered by
+// the team from Admin → Support. Shapes are in
+// packages/contracts/src/support.ts. Not direct messages: the whole team
+// reads these, and members' DMs stay private.
+
+// Who's asking. A signed-in person has one contact (`userId`); a visitor
+// who isn't signed in gets one when they send their first message, held by
+// the signed `support_vid` cookie. When that visitor signs in, their
+// conversations move to the account's contact and this one points at it
+// (`mergedIntoId`). `blockedAt`: their messages are taken and dropped, and
+// nothing tells them.
+export const supportContacts = pgTable(
+  "support_contacts",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    email: text("email"),
+    name: text("name"),
+    mergedIntoId: text("merged_into_id"),
+    blockedAt: at("blocked_at"),
+    blockedBy: text("blocked_by"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    lastSeenAt: at("last_seen_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("support_contacts_user_idx").on(t.userId)],
+);
+
+// A conversation. `status`: open (the team's turn), waiting (the
+// customer's) or resolved; a customer's message reopens it. Read markers
+// for each side drive unread dots and the "unread for 5 minutes" email
+// (`emailedAt` is the last time one went, so a burst of replies sends one).
+export const supportConversations = pgTable(
+  "support_conversations",
+  {
+    id: text("id").primaryKey(),
+    contactId: text("contact_id")
+      .notNull()
+      .references(() => supportContacts.id, { onDelete: "cascade" }),
+    status: text("status").notNull().default("open"),
+    assigneeId: text("assignee_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    surface: text("surface").notNull(),
+    startedPath: text("started_path"),
+    subject: text("subject").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+    lastMessageAt: at("last_message_at").defaultNow().notNull(),
+    lastCustomerAt: at("last_customer_at"),
+    lastTeamAt: at("last_team_at"),
+    customerReadAt: at("customer_read_at"),
+    teamReadAt: at("team_read_at"),
+    resolvedAt: at("resolved_at"),
+    emailedAt: at("emailed_at"),
+  },
+  (t) => [
+    index("support_conversations_status_idx").on(t.status, t.lastMessageAt),
+    index("support_conversations_contact_idx").on(t.contactId, t.lastMessageAt),
+    index("support_conversations_assignee_idx").on(t.assigneeId, t.status),
+  ],
+);
+
+// A message: the customer's, the team's, a note (the team's only, never
+// shown or sent to the customer) or an event (assigned, resolved, reopened).
+export const supportMessages = pgTable(
+  "support_messages",
+  {
+    id: text("id").primaryKey(),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => supportConversations.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    authorId: text("author_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    body: text("body").notNull(),
+    event: text("event"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("support_messages_conversation_idx").on(
+      t.conversationId,
+      t.createdAt,
+    ),
+  ],
+);
+
+// The link in a reply email: single use, for 14 days. Only its hash is
+// kept. For a visitor it puts the conversation back in that browser.
+export const supportEmailLinks = pgTable(
+  "support_email_links",
+  {
+    id: text("id").primaryKey(),
+    contactId: text("contact_id")
+      .notNull()
+      .references(() => supportContacts.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => supportConversations.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: at("expires_at").notNull(),
+    usedAt: at("used_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("support_email_links_expires_idx").on(t.expiresAt)],
+);
+
+// One row: where the bubble shows. Part B adds the greeting, office hours
+// and which pages.
+export const supportSettings = pgTable("support_settings", {
+  id: text("id").primaryKey().default("default"),
+  siteChat: boolean("site_chat").notNull().default(true),
+  appChat: boolean("app_chat").notNull().default(true),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+  updatedBy: text("updated_by"),
+});

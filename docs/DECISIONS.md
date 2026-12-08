@@ -104,6 +104,11 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   site's face before the port ("can we use the font that we had previously… because it's a
   pretty good font"), at the reference's sizes; Newsreader is gone from the site, share cards
   and certificates.
+- Your design on top (user, 2026-12-08): the home page and `/features` say that every feature is
+  underneath and "you skin it your way. You design the site exactly as you want… It's all code at
+  the end of the day". It's driven with Claude, not WYSIWYG first, which "makes it perfect for
+  building for clients, non-technical, or bigger teams": you design it in code, they run the pages
+  from the editor. The home's Websites use reads "A site designed in code, edited without it".
 - What's for sale (user, 2026-12-07, "Operator Stack is free, the code's on GitHub"): the product
   itself costs nothing; the code is the public template at
   https://github.com/dougwithseismic/react-saas-starter. The site's main next step is Get the

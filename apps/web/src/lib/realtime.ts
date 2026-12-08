@@ -110,6 +110,9 @@ function onVisibility() {
   else if (holders > 0 && !source && !retry) open();
 }
 
+/** Whether the stream is open now, for a caller that polls when it isn't. */
+export const realtimeLive = () => source?.readyState === 1;
+
 /** Keeps the stream open while `on`. */
 export function useRealtime(on: boolean) {
   useEffect(() => {

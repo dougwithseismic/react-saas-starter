@@ -1,0 +1,246 @@
+/*
+ * The support bubble (PRD 140): the launcher, and what it and the panel
+ * share. On the site it takes the site's own colours and type (it carries
+ * `.site`, so the published styles reach it too); in the app, the app's.
+ *
+ * It never fights the page:
+ * - It sits above whatever holds the foot of the window: the cookie card
+ *   while that asks (`--site-consent-room`, consent/banner.tsx), the
+ *   installed app's tab bar (`--tab-bar-space`, install.css), a lesson's
+ *   phone bar (`.co-bar`), and the phone's home indicator.
+ * - It steps aside while a slide-in or popup overlay is open (a top
+ *   banner is no bother), while a teaser waits in its corner, and while
+ *   an admin edits the page in place.
+ * - Under the site's menu and the app's drawer; over the page.
+ */
+@layer components {
+  .support-ui {
+    --support-inset: 20px;
+    --support-size: 56px;
+    --support-floor: max(
+      var(--site-consent-room, 0px),
+      var(--tab-bar-space, 0px),
+      var(--support-lift, 0px),
+      env(safe-area-inset-bottom, 0px)
+    );
+    --support-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --support-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
+  }
+  .support-ui[data-surface="site"] {
+    --support-font: var(
+      --font-body,
+      "Geist Variable",
+      ui-sans-serif,
+      system-ui,
+      sans-serif
+    );
+    --support-display: var(--font-display, var(--support-font));
+    --support-launcher-bg: var(--neutral, #141b33);
+    --support-launcher-fg: var(--off-white, #fff);
+    --support-badge-bg: var(--accent, #ffe270);
+    --support-badge-fg: var(--neutral, #141b33);
+    --support-badge-ring: var(--page, #fff);
+    --support-focus: var(--primary, #2f6bff);
+  }
+  .support-ui[data-surface="app"] {
+    --support-font: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+    --support-display: var(--support-font);
+    --support-launcher-bg: var(--fr-tint, #09f);
+    --support-launcher-fg: #fff;
+    --support-badge-bg: var(--fr-destructive, #f24a58);
+    --support-badge-fg: #fff;
+    --support-badge-ring: var(--fr-panel, #fff);
+    --support-focus: var(--fr-tint, #09f);
+  }
+
+  /* A lesson's bar across the foot of a phone (courses.css). */
+  @media (max-width: 991px) {
+    :root:has(.co-bar) .support-ui {
+      --support-lift: calc(65px + env(safe-area-inset-bottom, 0px));
+    }
+    :root[data-tab-bar]:has(.co-bar) .support-ui {
+      --support-lift: calc(var(--tab-bar-space, 0px) + 65px);
+    }
+  }
+
+  .support-launcher-root {
+    position: fixed;
+    right: max(var(--support-inset), env(safe-area-inset-right, 0px));
+    bottom: calc(var(--support-floor) + var(--support-inset));
+    z-index: 39;
+    transition:
+      bottom 0.35s var(--support-ease),
+      opacity 0.2s ease,
+      visibility 0s;
+  }
+  .support-launcher-root[data-surface="app"] {
+    /* Under the app's drawer and its shade, and its dialogs. */
+    z-index: 29;
+  }
+  /* .site paints the page's colour: two classes keep the root see-through. */
+  .site.support-launcher-root {
+    background: transparent;
+  }
+
+  /* Out of the way: an overlay that interrupts is open, an admin is
+     editing the page in place, or (the launcher alone) an overlay's teaser
+     waits in this corner or the page has a dialog, popover or sheet open,
+     whose buttons may sit under it on a phone. */
+  :root:has(:is([role="dialog"], dialog[open]):not(.support-ui, .support-ui *))
+  .support-launcher-root,
+  :root:has([role="toolbar"][aria-label="Editing"]) .support-ui,
+  :root:has(
+      > body
+        > .site-overlay-root:not(
+          [data-kind="inline"],
+          [data-kind="paywall"],
+          [data-kind="banner"][data-position="top"],
+          [data-stage]
+        )
+    )
+    .support-ui,
+  :root:has(
+      > body
+        > .site-overlay-teaser-root[data-position="bottom-right"]:not(
+          [hidden],
+          [data-stage]
+        )
+    )
+    .support-launcher-root {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 0.15s ease,
+      visibility 0s 0.15s;
+  }
+
+  .support-launcher {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--support-size);
+    height: var(--support-size);
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--support-launcher-bg);
+    color: var(--support-launcher-fg);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.14),
+      0 10px 28px -6px rgb(0 0 0 / 0.32);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    animation: support-launcher-in 0.5s var(--support-pop) both;
+    transition:
+      transform 0.25s var(--support-ease),
+      box-shadow 0.25s var(--support-ease);
+  }
+  .support-launcher:hover {
+    transform: scale(1.06);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.14),
+      0 14px 34px -6px rgb(0 0 0 / 0.36);
+  }
+  .support-launcher:active {
+    transform: scale(0.95);
+    transition-duration: 0.08s;
+  }
+  .support-launcher:focus-visible {
+    outline: 2px solid var(--support-focus);
+    outline-offset: 3px;
+  }
+  .support-launcher-icon {
+    grid-area: 1 / 1;
+    width: 26px;
+    height: 26px;
+    stroke-width: 2;
+    transition:
+      transform 0.3s var(--support-ease),
+      opacity 0.2s ease;
+  }
+  .support-launcher-icon[data-icon="close"] {
+    width: 24px;
+    height: 24px;
+  }
+  .support-launcher[aria-expanded="true"]
+    .support-launcher-icon[data-icon="chat"],
+  .support-launcher[aria-expanded="false"]
+    .support-launcher-icon[data-icon="close"] {
+    opacity: 0;
+  }
+  .support-launcher[aria-expanded="true"]
+    .support-launcher-icon[data-icon="chat"] {
+    transform: rotate(-60deg) scale(0.5);
+  }
+  .support-launcher[aria-expanded="false"]
+    .support-launcher-icon[data-icon="close"] {
+    transform: rotate(60deg) scale(0.5);
+  }
+  .support-launcher-badge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--support-badge-bg);
+    color: var(--support-badge-fg);
+    box-shadow: 0 0 0 2px var(--support-badge-ring);
+    font: 650 12px / 22px var(--support-font);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    animation: support-badge-in 0.4s var(--support-pop) both;
+  }
+
+  /* Read out, never seen. */
+  .support-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @keyframes support-launcher-in {
+    from {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+  }
+  @keyframes support-badge-in {
+    from {
+      opacity: 0;
+      transform: scale(0.3);
+    }
+  }
+
+  @media (max-width: 479px) {
+    .support-ui {
+      --support-inset: 16px;
+      --support-size: 54px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .support-launcher,
+    .support-launcher-badge {
+      animation: none;
+    }
+    .support-launcher-root,
+    .support-launcher,
+    .support-launcher-icon {
+      transition: none;
+    }
+    .support-launcher:hover,
+    .support-launcher:active,
+    .support-launcher-icon {
+      transform: none;
+    }
+  }
+}

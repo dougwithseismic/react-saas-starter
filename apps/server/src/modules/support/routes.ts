@@ -1,0 +1,483 @@
+/*
+ * Support chat's routes (PRD 140): the customer's under /api/support, the
+ * team's under /api/admin/support (admins write, the read-only demo reads
+ * masked, content editors are refused by requireAdmin). See service.ts
+ * for the rules.
+ */
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import {
+  isReadOnly,
+  supportContactInputSchema,
+  supportConversationSchema,
+  supportInboxQuerySchema,
+  supportInboxSchema,
+  supportLimits,
+  supportMeSchema,
+  supportOpenParam,
+  supportOpenValue,
+  supportReplySchema,
+  supportSendSchema,
+  supportSettingsInputSchema,
+  supportSettingsSchema,
+  supportUpdateSchema,
+  supportVisitorCookie,
+} from "@repo/contracts";
+import type { Context } from "hono";
+import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
+import {
+  emptyBodyAsJson,
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { requestSession } from "../../lib/request-session.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import { fixedWindow } from "../../middleware/rate-limit.js";
+import type { Auth } from "../auth/auth.js";
+import type { RealtimeGuest } from "../realtime/routes.js";
+import { type Support, type SupportWho, visitorPerson } from "./service.js";
+
+const tags = ["Support"];
+const adminTags = ["Admin: Support"];
+const conversationParams = z.object({ conversationId: z.uuid() });
+const contactParams = z.object({ contactId: z.uuid() });
+const busy = errorResponse("Too many messages at once: wait a little");
+
+type CookieOptions = { secret: string; secure: boolean };
+
+/** Who's asking, by their session or their visitor cookie. */
+async function whoOf(
+  c: Context<AppEnv>,
+  auth: Auth,
+  { secret }: CookieOptions,
+): Promise<SupportWho> {
+  const [session, cookie] = await Promise.all([
+    requestSession(c, auth),
+    getSignedCookie(c, secret, supportVisitorCookie),
+  ]);
+  // The read-only demo talks as a visitor: its account is everyone's.
+  const userId =
+    session && !isReadOnly(session.user.role) ? session.user.id : null;
+  return { userId, visitorId: typeof cookie === "string" ? cookie : null };
+}
+
+async function keepVisitor(
+  c: Context<AppEnv>,
+  contactId: string,
+  { secret, secure }: CookieOptions,
+) {
+  await setSignedCookie(c, supportVisitorCookie, contactId, secret, {
+    httpOnly: true,
+    sameSite: "Lax",
+    secure,
+    path: "/",
+    maxAge: supportLimits.visitorDays * 86_400,
+  });
+}
+
+/** For the real-time channel: a visitor known by their cookie. */
+export function supportGuest(
+  support: Pick<Support, "visitorStill">,
+  { secret }: Pick<CookieOptions, "secret">,
+): RealtimeGuest {
+  const prefix = visitorPerson("");
+  return {
+    async of(c) {
+      const id = await getSignedCookie(c, secret, supportVisitorCookie);
+      if (typeof id !== "string" || !(await support.visitorStill(id)))
+        return null;
+      return visitorPerson(id);
+    },
+    still: (person) => support.visitorStill(person.slice(prefix.length)),
+  };
+}
+
+export function supportRoutes(
+  auth: Auth,
+  support: Support,
+  cookies: CookieOptions,
+) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  for (const path of ["/support/*", "/admin/support/*"])
+    app.use(path, async (c, next) => {
+      await next();
+      c.header("Cache-Control", "private, no-store");
+      c.header("X-Robots-Tag", "noindex");
+    });
+  app.use("/admin/support/*", requireAdmin(auth));
+
+  // Per server, in memory: enough to talk, not to flood the inbox.
+  const budgets = {
+    send: fixedWindow({ limit: supportLimits.perMinute, windowMs: 60_000 }),
+    start: fixedWindow({
+      limit: supportLimits.startsPerHour,
+      windowMs: 60 * 60_000,
+    }),
+    change: fixedWindow({ limit: 60, windowMs: 60_000 }),
+  };
+  function spend(
+    c: Context<AppEnv>,
+    budget: keyof typeof budgets,
+    key: string,
+  ) {
+    const taken = budgets[budget].take(key);
+    if (taken.ok) return;
+    c.header("Retry-After", String(taken.retryAfter));
+    throw new HTTPException(429, {
+      message:
+        budget === "start"
+          ? "You've started a few conversations already. Try again in a while."
+          : "That's a lot at once. Wait a little and try again.",
+    });
+  }
+  const ipOf = (c: Context<AppEnv>) =>
+    c.req.header(CLIENT_IP_HEADER) ?? "unknown";
+  /** Whose budget a customer's request spends. */
+  const keyOf = (c: Context<AppEnv>, who: SupportWho) =>
+    who.userId ?? who.visitorId ?? ipOf(c);
+  const adminOf = (c: Context<AppEnv>) => {
+    const session = c.get("session");
+    if (!session) throw new HTTPException(401, { message: "Sign in" });
+    return session.user.id;
+  };
+
+  const blockAs =
+    (on: boolean) =>
+    async (
+      c: Context<AppEnv, string, { out: { param: { contactId: string } } }>,
+    ) => {
+      await support.block(c.req.valid("param").contactId, adminOf(c), on);
+      return c.body(null, 204);
+    };
+
+  return (
+    app
+      // ---- The customer ----
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/support/me",
+          tags,
+          responses: {
+            200: {
+              description:
+                "The bubble's state for this browser: where it shows, who they are and their latest conversation.",
+              content: json(supportMeSchema),
+            },
+          },
+        }),
+        async (c) => {
+          const who = await whoOf(c, auth, cookies);
+          // Signed in on a browser that chatted as a visitor: theirs now.
+          if (await support.claim(who)) {
+            deleteCookie(c, supportVisitorCookie, { path: "/" });
+            who.visitorId = null;
+          }
+          return c.json(await support.me(who), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/support/messages",
+          tags,
+          request: {
+            body: { required: true, content: json(supportSendSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Sent: into their latest conversation, or a new one. A visitor's first message sets their cookie.",
+              content: json(supportMeSchema),
+            },
+            429: busy,
+          },
+        }),
+        async (c) => {
+          const input = c.req.valid("json");
+          const who = await whoOf(c, auth, cookies);
+          // A bot filled the field nobody sees: it looks sent.
+          if (input.website) return c.json(await support.me(who), 200);
+          spend(c, "send", keyOf(c, who));
+          const { me, contactId } = await support.send(who, input, () =>
+            spend(c, "start", ipOf(c)),
+          );
+          if (!who.userId && who.visitorId !== contactId)
+            await keepVisitor(c, contactId, cookies);
+          return c.json(me, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/support/read",
+          tags,
+          middleware: [emptyBodyAsJson] as const,
+          responses: { 204: { description: "Their latest conversation read" } },
+        }),
+        async (c) => {
+          const who = await whoOf(c, auth, cookies);
+          spend(c, "change", keyOf(c, who));
+          await support.read(who);
+          return c.body(null, 204);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/support/contact",
+          tags,
+          request: {
+            body: { required: true, content: json(supportContactInputSchema) },
+          },
+          responses: {
+            200: {
+              description: "Where the team replies if they leave",
+              content: json(supportMeSchema),
+            },
+            404: errorResponse("Send a message first"),
+            409: errorResponse("Signed in: replies go to the account's email"),
+            429: busy,
+          },
+        }),
+        async (c) => {
+          const who = await whoOf(c, auth, cookies);
+          spend(c, "change", keyOf(c, who));
+          return c.json(
+            await support.setContact(who, c.req.valid("json")),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/support/link/{token}",
+          tags,
+          request: { params: z.object({ token: z.string().max(100) }) },
+          responses: {
+            302: {
+              description:
+                "A reply email's link: back to where they started, with the bubble open",
+            },
+          },
+        }),
+        async (c) => {
+          const found = await support.followLink(c.req.valid("param").token);
+          const path = found?.path ?? "/";
+          if (found?.visitorId) await keepVisitor(c, found.visitorId, cookies);
+          const url = new URL(path, "http://here");
+          url.searchParams.set(supportOpenParam, supportOpenValue);
+          return c.redirect(`${url.pathname}${url.search}`, 302);
+        },
+      )
+
+      // ---- The team ----
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/support/conversations",
+          tags: adminTags,
+          security: signedIn,
+          request: { query: supportInboxQuerySchema },
+          responses: {
+            200: {
+              description: "The inbox, newest first, with counts per view",
+              content: json(supportInboxSchema),
+            },
+          },
+        }),
+        async (c) =>
+          c.json(
+            await support.inbox(c.req.valid("query"), adminOf(c), privacyOf(c)),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/support/conversations/{conversationId}",
+          tags: adminTags,
+          security: signedIn,
+          request: { params: conversationParams },
+          responses: {
+            200: {
+              description:
+                "A conversation, notes and events included, and its customer",
+              content: json(supportConversationSchema),
+            },
+            404: errorResponse("No such conversation"),
+          },
+        }),
+        async (c) =>
+          c.json(
+            await support.conversation(
+              c.req.valid("param").conversationId,
+              privacyOf(c),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "patch",
+          path: "/admin/support/conversations/{conversationId}",
+          tags: adminTags,
+          security: signedIn,
+          request: {
+            params: conversationParams,
+            body: { required: true, content: json(supportUpdateSchema) },
+          },
+          responses: {
+            200: {
+              description: "Its status or who has it, changed",
+              content: json(supportConversationSchema),
+            },
+            400: errorResponse("Only an admin can be assigned"),
+            404: errorResponse("No such conversation"),
+          },
+        }),
+        async (c) =>
+          c.json(
+            await support.update(
+              c.req.valid("param").conversationId,
+              adminOf(c),
+              c.req.valid("json"),
+              privacyOf(c),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/support/conversations/{conversationId}/messages",
+          tags: adminTags,
+          security: signedIn,
+          request: {
+            params: conversationParams,
+            body: { required: true, content: json(supportReplySchema) },
+          },
+          responses: {
+            200: {
+              description: "A reply to the customer, or a note for the team",
+              content: json(supportConversationSchema),
+            },
+            404: errorResponse("No such conversation"),
+          },
+        }),
+        async (c) => {
+          const input = c.req.valid("json");
+          const { messageId, conversation } = await support.reply(
+            c.req.valid("param").conversationId,
+            adminOf(c),
+            input,
+            privacyOf(c),
+          );
+          // The words stay in the conversation, not the audit log.
+          c.set("auditDetails", {
+            messageId,
+            kind: input.kind,
+            ...(input.resolve ? { resolve: true } : {}),
+          });
+          return c.json(conversation, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/support/conversations/{conversationId}/read",
+          tags: adminTags,
+          security: signedIn,
+          middleware: [emptyBodyAsJson] as const,
+          request: { params: conversationParams },
+          responses: {
+            204: { description: "Read by the team" },
+            404: errorResponse("No such conversation"),
+          },
+        }),
+        async (c) => {
+          // A viewer's look leaves no mark.
+          if (!privacyOf(c).masks)
+            await support.teamRead(c.req.valid("param").conversationId);
+          return c.body(null, 204);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/support/contacts/{contactId}/block",
+          tags: adminTags,
+          security: signedIn,
+          middleware: [emptyBodyAsJson] as const,
+          request: { params: contactParams },
+          responses: {
+            204: {
+              description: "Blocked: their messages no longer reach the inbox",
+            },
+            404: errorResponse("No such contact"),
+          },
+        }),
+        blockAs(true),
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/support/contacts/{contactId}/block",
+          tags: adminTags,
+          security: signedIn,
+          request: { params: contactParams },
+          responses: {
+            204: { description: "Unblocked" },
+            404: errorResponse("No such contact"),
+          },
+        }),
+        blockAs(false),
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/support/settings",
+          tags: adminTags,
+          security: signedIn,
+          responses: {
+            200: {
+              description: "Where the bubble shows",
+              content: json(supportSettingsSchema),
+            },
+          },
+        }),
+        async (c) => c.json(await support.settings(), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/support/settings",
+          tags: adminTags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(supportSettingsInputSchema) },
+          },
+          responses: {
+            200: {
+              description: "Saved",
+              content: json(supportSettingsSchema),
+            },
+          },
+        }),
+        async (c) =>
+          c.json(
+            await support.saveSettings(c.req.valid("json"), adminOf(c)),
+            200,
+          ),
+      )
+  );
+}

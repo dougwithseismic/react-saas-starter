@@ -549,12 +549,12 @@ A built-in support chat in place of Intercom or Crisp, on the plumbing the commu
 its own module: support is read by the whole team, DMs stay private. Market notes in
 `docs/MARKET.md` (Support chat).
 
-- [~] (building since 2026-12-08, lead; migration 0145_support, ports 4340/4341, gate db `starter_gate_140`) PRD 140 part A — Support chat: a bubble on the site and in the app, Admin → Support's inbox with notes, assignment, resolve and the customer's account beside it, live both ways, an email when a reply goes unread. L.
-- [ ] PRD 140 part B — Support settings (greeting, office hours, pages), offline mode, help suggestions from /docs and /answers, the app's Support page, push for customers, a sample conversation, `/features/support` and its clip (after 140 A). M.
+- [x] (LIVE 2026-12-08 349c9612 (#289), migration 0145_support; verified in production: the bubble on the site, Admin → Support's inbox, reply-email links and the admin check) PRD 140 part A — Support chat: a bubble on the site and in the app, Admin → Support's inbox with notes, assignment, resolve and the customer's account beside it, live both ways, an email when a reply goes unread. L.
+- [~] (building since 2026-12-08, lead; ports 4340/4341, gate db `starter_gate_140b`, migration numbered at merge) PRD 140 part B — Support settings (greeting, office hours, pages), offline mode, help suggestions from /docs and /answers, the app's Support page, push for customers, a sample conversation, `/features/support` and its clip, and the table stakes buyers expect from Intercom and Crisp: the team typing, seen marks and attachments (after 140 A). M.
 - [~] (building since 2026-12-08, side session "Live"; ports 8610/8611, gate db prefix `_l6`, no migration expected) PRD 141 part A — Who's on the site now (Admin → Live) and a Right now strip on Admin → Overview, from first-party analytics under the same consent. M.
 - [ ] PRD 141 part B — Say hi from Live into a visitor's bubble, open chats in the Right now strip, the team's presence in the widget (after 140 A). S–M.
-- [ ] PRD 142 — Your agent answers support: agent tools with Off/Approval/On, drafts above the composer, handover to a person, and Make it an answer (after 140 A). M.
-- [ ] PRD 143 — Run support well: saved replies, assignment, ratings, reports, snooze, export, import and transcripts (after 140 B). M.
+- [~] (building since 2026-12-08, side session "Agents"; ports 8620/8621, gate db prefix `_l7`, migration numbered at merge) PRD 142 — Your agent answers support: agent tools with Off/Approval/On, drafts above the composer, handover to a person, and Make it an answer (after 140 A). M.
+- [ ] PRD 143 — Run support well: saved replies, assignment, ratings, reports, snooze, export, import from Intercom and Crisp, and transcripts (after 140 B). M.
 
 Lanes (migrations and template points numbered at merge; e2e under the shared lock
 `~/.cache/starter-e2e.lock`):
@@ -628,6 +628,9 @@ Deep pass on production, 2026-12-07 (desktop and iPhone 13; evidence in the lead
 - [x] UX (wave pass; LIVE 2026-12-05 in #247, template point 71 applied on production): members' home on a phone says "Welcome back" on a first visit, shows "Nothing here yet" twice, puts "Start here" under the profile form, and says "The link is in the email we sent" when email is off (`members/blocks.tsx`). S.
 - [x] (live 2026-12-07, #273: a "Welcome a new member" starter comes first; starters, the editor, Turn on and the list say when a trigger can't fire, store purchases included) UX (wave pass): Automations → For people's four starters all need billing or courses; "Welcome to Pro" turns on with no warning that its trigger can't fire while billing is off; there's no welcome starter for new members. S.
 - [x] (LIVE 2026-12-07: a short episode reads "4 sec" and signed-in people see "Your account" in the site header (#273); the five community ones 8a22d9d5 (#276): the Chat kind's hint, join questions wait to be written, the search box keeps room on a phone (290px at 390), the Edit page bar slides away while typing in the room, the pinned message shows once with focus kept after Pin/Unpin/Hide; no migration) UX (wave pass, small ones): the Chat kind's hint says "Members post and reply"; a join question shows "Write something" before the admin has typed one; a 4-second episode reads "1 min"; the community search box is cut off on a phone; the page editor's toolbar covers the host's composer in the live room; the pinned message shows twice in the room; signed-in people still see "Get started" in the site header. S.
+- [ ] UX (found 2026-12-08 building PRD 140 A): on a phone the support bubble shares the bottom-right corner with the install prompt and toasts; check they don't sit on each other, and that the bubble lifts above them. S.
+- [ ] UX (found 2026-12-08 building PRD 140 A): Enter sends a support message on a phone too, where people expect it to start a new line; send with the button there. S.
+- [ ] UX (found 2026-12-08 in PRD 140 A's e2e): the end-to-end suite runs app screens with the app's bubble off (the shared shell stub), so nothing checks that it stays clear of app buttons in the bottom-right corner on a phone (sticky save bars, the editor's tools). Run the app specs once with it on and fix what it covers. S.
 
 ## Parking lot
 

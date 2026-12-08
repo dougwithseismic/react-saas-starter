@@ -17,7 +17,8 @@
  *   it missed from the last few minutes; after longer it gets `reset`, and
  *   refetches.
  * - Sign-in. The session cookie decides who's listening; signed out is
- *   401. At each heartbeat the session is checked again (signed out ends
+ *   401, unless the browser holds a support visitor's cookie (PRD 140,
+ *   support.ts): then it listens as that visitor, to their conversations. At each heartbeat the session is checked again (signed out ends
  *   the stream) and so is each topic (one they may no longer read is
  *   dropped).
  */
@@ -29,15 +30,25 @@ export const realtimeHeartbeatMs = 25_000;
 /** How far back a reconnecting stream catches up, in minutes. */
 export const realtimeReplayMinutes = 10;
 
-export const realtimeTopicKinds = ["user", "space", "event"] as const;
+export const realtimeTopicKinds = [
+  "user",
+  "space",
+  "event",
+  "support",
+  "staff",
+] as const;
 export type RealtimeTopicKind = (typeof realtimeTopicKinds)[number];
 export const realtimeTopicSchema = z
   .string()
-  .regex(/^(?:user|space|event):[A-Za-z0-9_-]{1,100}$/);
+  .regex(/^(?:user|space|event|support|staff):[A-Za-z0-9_-]{1,100}$/);
 export const realtimeTopic = {
   user: (id: string) => `user:${id}`,
   space: (id: string) => `space:${id}`,
   event: (id: string) => `event:${id}`,
+  /** PRD 140: a support conversation, for its customer. */
+  support: (id: string) => `support:${id}`,
+  /** PRD 140: the team's side of support (admins and the read-only demo). */
+  staff: (id: "support") => `staff:${id}`,
 };
 /** A topic's kind and id, or null. */
 export function realtimeTopicOf(topic: string) {
@@ -89,6 +100,13 @@ export const realtimeEventData = {
    * `event:` topic. Only the id: each listener reads the room again.
    */
   "room.changed": z.object({ eventId: z.string() }),
+  /**
+   * PRD 140: a support conversation changed (a message, a note, its
+   * status or who it's assigned to). On `support:<id>` for its customer
+   * (never for a note) and `staff:support` for the team. Only the id: each
+   * listener refetches what it may see.
+   */
+  "support.changed": z.object({ conversationId: z.string() }),
 } as const;
 export type RealtimeEventType = keyof typeof realtimeEventData;
 export const realtimeEventTypes = Object.keys(

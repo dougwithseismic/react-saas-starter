@@ -97,8 +97,9 @@ patch adds a new feature's page to a live site. The blocks are the Operator Stac
 - a feature's page: `PhotoHero` (with `size: "page"`, its breadcrumb and its clip on the card),
   `FeatureSplit`, `LaunchBand` (its steps on the right when it has no pictures, with its docs
   under them), `CardGroup` and `PhotoBand`;
-- `/features`: `PhotoHero`, `TourFilm` (the montage, with counts read from the code),
-  `FeatureGroup` per group, `QuestionStack` and `PhotoBand`;
+- `/features`: `PhotoHero`, `TourFilm` (the montage, with counts read from the code), the
+  home page's `FeatureSplit` on the look being yours (`yourDesignSection`), `FeatureGroup` per
+  group, `QuestionStack` and `PhotoBand`;
 - `/demos`: `PhotoHero` and `ClipLibrary`, then `PhotoBand`.
 
 The pictures are the home page's photographs (`apps/web/public/site/home/`), each group with

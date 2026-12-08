@@ -27,6 +27,8 @@ const notAdminChanges = [
   /^\/api\/admin\/pages\/[^/]+\/comments\/read$/,
   // Unread marks on notes (PRD 111), as on page comments.
   /^\/api\/admin\/design\/annotations\/read$/,
+  // Read marks in Admin → Support (PRD 140).
+  /^\/api\/admin\/support\/conversations\/[^/]+\/read$/,
   // A component's soft lock (PRD 78), as a page's.
   /^\/api\/admin\/components\/[^/]+\/presence(\/[^/]+)?$/,
 ];
