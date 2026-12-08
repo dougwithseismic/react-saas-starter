@@ -90,6 +90,8 @@ const visitorWrites = [
   /^\/api\/vitals$/,
   // The support chat (PRD 140): someone in the demo writes as a visitor.
   /^\/api\/support\/(messages|read|contact)$/,
+  // An unlisted tab saying it's open (PRD 141): counted, nothing stored.
+  /^\/api\/presence$/,
   // A video's view (PRD 132), kept by the visitor cookie alone.
   /^\/api\/videos\/views$/,
 ];

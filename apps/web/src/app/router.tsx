@@ -59,6 +59,8 @@ const AdminAgentAnalyticsPage = lazy(
   () => import("../features/admin/agents-analytics"),
 );
 const AdminAnalyticsPage = lazy(() => import("../features/admin/analytics"));
+// Who's on the site now (PRD 141).
+const AdminLivePage = lazy(() => import("../features/admin/live"));
 const AdminAuditPage = lazy(() => import("../features/admin/audit"));
 const AdminSetupPage = lazy(() => import("../features/admin/setup"));
 const AdminAlertsPage = lazy(() => import("../features/admin/alerts"));
@@ -529,6 +531,7 @@ import {
 import { onRemoteAuthChange } from "../lib/auth-events";
 import { useConsent } from "../lib/consent";
 import { routeHead } from "../lib/head";
+import { watchPresence } from "../lib/presence";
 import { queryClient } from "../lib/query-client";
 import { isBrowser, siteOrigin, useHydrated } from "../lib/ssr";
 import { ResponseShapeError, reloadOntoNewBuild } from "../lib/stale-build";
@@ -589,6 +592,17 @@ function Root() {
         : undefined,
     [pathname, session.isSuccess, tracked],
   );
+  // Without a yes from the opt-in banner, the tab is counted in Admin →
+  // Live's total and never listed (PRD 141); a yes lists it instead.
+  // Admins aren't counted, as analytics doesn't count them.
+  const unlisted =
+    session.isSuccess &&
+    session.data?.user.role !== "admin" &&
+    !untracked &&
+    !tracked &&
+    consent.mode !== null &&
+    consent.mode !== "off";
+  useEffect(() => (unlisted ? watchPresence() : undefined), [unlisted]);
   const theme = useUiStore((state) => state.theme);
   useEffect(() => {
     if (framed) return;
@@ -1330,6 +1344,12 @@ const adminAnalytics = createRoute({
   path: "analytics",
   component: AdminAnalyticsPage,
   validateSearch: (search) => analyticsSearch.parse(search),
+});
+// Who's on the site now (PRD 141, part A).
+const adminLive = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "live",
+  component: AdminLivePage,
 });
 const adminExperiments = createRoute({
   getParentRoute: () => adminRoute,
@@ -2175,6 +2195,7 @@ const routeTree = root.addChildren([
     adminOverlayResults,
     adminMedia,
     adminAnalytics,
+    adminLive,
     adminExperiments,
     adminNewExperiment,
     adminExperiment,

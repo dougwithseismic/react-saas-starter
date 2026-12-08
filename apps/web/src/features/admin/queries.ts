@@ -1,6 +1,7 @@
 import {
   type AnalyticsWindow,
   type AutomationRecipe,
+  adminLiveSchema,
   adminOrganisationListSchema,
   adminOverviewSchema,
   adminProfileSchema,
@@ -22,6 +23,7 @@ import {
   hookRunListSchema,
   type JobRunQuery,
   jobRunListSchema,
+  liveLimits,
   type OutboxQuery,
   outboxEventDetailSchema,
   outboxEventListSchema,
@@ -73,6 +75,14 @@ export const overviewOptions = queryOptions({
   queryKey: [...adminKey, "overview"],
   queryFn: ({ signal }) =>
     api("/api/admin/overview", adminOverviewSchema, signal),
+});
+
+// Who's on the site now (PRD 141): Admin → Live asks every 10 seconds, the
+// Right now strip on Overview every 30 (it passes its own interval).
+export const liveOptions = queryOptions({
+  queryKey: [...adminKey, "live"],
+  queryFn: ({ signal }) => api("/api/admin/live", adminLiveSchema, signal),
+  refetchInterval: liveLimits.refreshMs,
 });
 
 export const usersOptions = (search: { q?: string; page?: number }) =>

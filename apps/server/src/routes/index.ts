@@ -1383,6 +1383,7 @@ export function apiRoutes(
         env,
         attribution,
         createSpeed(db, { logger: createLogger(env) }),
+        { countryHeader },
       ),
     )
     .route("/api", audienceRoutes(auth, audience, formBudget))

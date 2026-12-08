@@ -19,7 +19,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 
 | Screen | What you do there |
 | --- | --- |
-| Overview | Counts of people, revenue and content, each linking to its screen, and the tests running or ready to call |
+| Overview | Right now (who's on the site, today's sign-ups, orders and takings, an event on now, an open incident), then counts of people, revenue and content, each linking to its screen, and the tests running or ready to call |
 | Setup | What's switched on and what's left (basics, payments, email, sign-in, site and agents), with the next step for each |
 | Pages | Create, edit, publish and delete site pages, in folders, several at once; duplicate a page; password-protect a folder; save pages as templates and start new ones from them; share a draft with a preview link; schedule a publish or unpublish; install the site template |
 | Overlays | Make modals, drawers and banners, copy the link that opens each, unpublish or delete them; see [Overlays](/docs/overlays) |
@@ -27,6 +27,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Answers | Write and publish answers; manage authors and topics |
 | Glossary | Write and publish terms, see where each is linked from, and what visitors searched for but didn't find; see [The glossary](/docs/the-glossary) |
 | Analytics | Traffic, bounces, events and the content report |
+| Live | Who's on the site now: their page, where they came from, country, device, time on site and, when signed in, who they are; see [Analytics and the audience](/docs/analytics-and-the-audience) |
 | Audience | Subscribers, enquiries and downloads |
 | Paywalls | What's locked and its lead-ins, the free reads a month and this month's use, and what paywalls earned in the last 30 days; see [Members-only content](/docs/members-only-content) |
 | Affiliates | Applications, affiliates, groups, invites, commissions, statements and payouts |

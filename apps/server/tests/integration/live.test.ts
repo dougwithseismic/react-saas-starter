@@ -1,0 +1,382 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { AdminLive, LiveVisitor } from "@repo/contracts";
+import { createDatabase, eq, inArray, schema } from "@repo/db";
+import { createApp } from "../../src/app.js";
+import { readEnvironment } from "../../src/config/env.js";
+import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
+import { createAnalytics } from "../../src/modules/analytics/analytics.js";
+import { createEventStore } from "../../src/modules/analytics/store.js";
+import { createAuth } from "../../src/modules/auth/auth.js";
+import { testIp } from "./client-ip.js";
+
+const browser =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+const phone =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+
+// Admin → Live and the Right now strip (PRD 141, part A), against a database.
+test("Admin → Live lists who's on the site now, for admins only", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const env = readEnvironment({
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+  });
+  const { db, pool } = createDatabase(env.DATABASE_URL);
+  const store = createEventStore(db);
+  // Sign-ups reach the same store as account.created, as in index.ts.
+  const analytics = createAnalytics(env, { warn() {} } as never, store);
+  const auth = createAuth(db, env, analytics);
+  const app = createApp(
+    db,
+    auth,
+    env,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    store,
+  );
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+  const path = (name: string) => `/live-${suffix}/${name}`;
+  const users: string[] = [];
+  const visitors: string[] = [];
+  const organisations: string[] = [];
+  const orders: string[] = [];
+  const incidents: string[] = [];
+  const before = await db.select().from(schema.siteSettings);
+
+  async function call(
+    method: string,
+    url: string,
+    options: {
+      cookie?: string;
+      body?: unknown;
+      agent?: string;
+      headers?: Record<string, string>;
+    } = {},
+  ) {
+    return app.request(url, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        origin: env.APP_ORIGIN,
+        "user-agent": options.agent ?? browser,
+        [CLIENT_IP_HEADER]: testIp(),
+        ...(options.cookie ? { cookie: options.cookie } : {}),
+        ...options.headers,
+      },
+      ...(options.body === undefined
+        ? {}
+        : { body: JSON.stringify(options.body) }),
+    });
+  }
+  async function account(name: string) {
+    const response = await call("POST", "/api/auth/sign-up/email", {
+      body: {
+        email: `${name.toLowerCase().replaceAll(" ", "-")}-${suffix}@example.com`,
+        name,
+        password: "correct-horse-battery-staple",
+      },
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const result = await response.json();
+    users.push(result.user.id);
+    await store.flush();
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie);
+    return { id: result.user.id as string, cookie };
+  }
+  // A visit: its events, in order, from one browser.
+  async function visit(
+    steps: {
+      name: string;
+      path?: string;
+      properties?: object;
+      referrer?: string;
+    }[],
+    options: { cookie?: string; agent?: string; country?: string } = {},
+  ) {
+    const session = `live-${suffix}-${crypto.randomUUID().slice(0, 8)}`;
+    const response = await call("POST", "/api/events", {
+      cookie: options.cookie,
+      agent: options.agent,
+      headers: options.country ? { "cf-ipcountry": options.country } : {},
+      body: {
+        events: steps.map((step, index) => ({
+          sessionId: session,
+          age: (steps.length - index) * 1000,
+          ...step,
+        })),
+      },
+    });
+    assert.equal(response.status, 204);
+    const visitor = response.headers
+      .get("set-cookie")
+      ?.match(/exp_vid=([^;]+)/)?.[1];
+    if (visitor) visitors.push(visitor);
+    await store.flush();
+    // Country and device are noted once the header's been read.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return visitor ? `exp_vid=${visitor}` : options.cookie;
+  }
+  async function live(cookie?: string, status = 200) {
+    const response = await call("GET", "/api/admin/live", { cookie });
+    assert.equal(response.status, status, await response.clone().text());
+    return status === 200 ? ((await response.json()) as AdminLive) : null;
+  }
+  const row = (data: AdminLive | null, at: string) =>
+    data?.rows.find((item: LiveVisitor) => item.path === at);
+  const presence = (
+    body: unknown,
+    options: { cookie?: string; agent?: string } = {},
+  ) => call("POST", "/api/presence", { ...options, body });
+
+  try {
+    const boss = await account("live-admin");
+    await db
+      .update(schema.user)
+      .set({ role: "admin" })
+      .where(eq(schema.user.id, boss.id));
+    await db
+      .update(schema.session)
+      .set({ passkeyVerifiedAt: new Date() })
+      .where(eq(schema.session.userId, boss.id));
+    const editor = await account("live-editor");
+    await db
+      .update(schema.user)
+      .set({ role: "content-editor" })
+      .where(eq(schema.user.id, editor.id));
+    const demo = await account("live-viewer");
+    await db
+      .update(schema.user)
+      .set({ role: "viewer" })
+      .where(eq(schema.user.id, demo.id));
+    const member = await account("Wilhelmina Fairweather");
+
+    // Admins only.
+    await live(undefined, 401);
+    await live(editor.cookie, 403);
+    await live(member.cookie, 403);
+    const empty = await live(boss.cookie);
+    assert.ok(empty);
+    assert.equal(empty.visitors, empty.listed + empty.unlisted);
+    assert.equal(empty.openChats, null);
+
+    // The site's proxy names the country.
+    assert.equal(
+      (
+        await call("PUT", "/api/admin/site/country", {
+          cookie: boss.cookie,
+          body: { header: "cf-ipcountry" },
+        })
+      ).status,
+      200,
+    );
+
+    // A visitor from a campaign who's read two pages, then stayed on the
+    // second: listed on it, with where they came from.
+    const reader = await visit(
+      [
+        {
+          name: "page_viewed",
+          path: path("home"),
+          referrer: `https://news-${suffix}.example/a`,
+          properties: { utm_source: "newsletter", utm_campaign: "spring" },
+        },
+        { name: "page_viewed", path: path("pricing") },
+        { name: "engagement", path: path("pricing") },
+      ],
+      { country: "DE" },
+    );
+    assert.ok(reader);
+    const first = await live(boss.cookie);
+    const listed = row(first, path("pricing"));
+    assert.ok(listed, "the reader is listed on the page they're on");
+    assert.equal(listed.pages, 2);
+    assert.equal(listed.campaign, "newsletter · spring");
+    assert.equal(listed.referrer, `news-${suffix}.example`);
+    assert.equal(listed.country, "DE");
+    assert.equal(listed.device, "desktop");
+    assert.equal(listed.user, null);
+    assert.equal(row(first, path("home")), undefined, "one row per visitor");
+
+    // A beat keeps them on the same row.
+    await visit([{ name: "engagement", path: path("pricing") }], {
+      cookie: reader,
+    });
+    assert.equal(
+      (await live(boss.cookie))?.rows.filter(
+        (item) => item.path === path("pricing"),
+      ).length,
+      1,
+    );
+
+    // Signed in: who, their plan and their workspace.
+    const organisation = `org_live_${suffix}`;
+    organisations.push(organisation);
+    await db.insert(schema.organization).values({
+      id: organisation,
+      name: "Fairweather Studio",
+      slug: `fairweather-${suffix}`,
+    });
+    await db.insert(schema.member).values({
+      id: `member_live_${suffix}`,
+      organizationId: organisation,
+      userId: member.id,
+      role: "owner",
+    });
+    await db.insert(schema.subscriptions).values({
+      id: `sub_live_${suffix}`,
+      organizationId: organisation,
+      stripeCustomerId: `cus_live_${suffix}`,
+      plan: "pro",
+      status: "active",
+      stripeEventAt: new Date(),
+    });
+    await visit([{ name: "page_viewed", path: path("account") }], {
+      cookie: member.cookie,
+      agent: phone,
+    });
+    const signedIn = row(await live(boss.cookie), path("account"));
+    assert.ok(signedIn);
+    assert.equal(signedIn.device, "phone");
+    assert.deepEqual(signedIn.user, {
+      id: member.id,
+      name: "Wilhelmina Fairweather",
+      plan: "pro",
+      organisation: { id: organisation, name: "Fairweather Studio" },
+    });
+
+    // The read-only demo sees the pages, never the names.
+    const masked = await live(demo.cookie);
+    const shown = row(masked, path("account"));
+    assert.ok(shown?.user);
+    assert.equal(shown.path, path("account"));
+    assert.equal(shown.user.name, "W. F.");
+    assert.equal(shown.user.organisation?.name, "F. S.");
+    assert.ok(!JSON.stringify(masked).includes("Fairweather"));
+    assert.equal(row(masked, path("pricing"))?.country, "DE");
+
+    // Today, counted as Admin → Analytics counts it: a sign-up and a paid
+    // order add one each, and the order's takings less refunds.
+    const today = (await live(boss.cookie))?.today;
+    assert.ok(today);
+    await account("live-newcomer");
+    const order = `order_live_${suffix}`;
+    orders.push(order);
+    await db.insert(schema.storeOrders).values({
+      id: order,
+      status: "partially_refunded",
+      currency: "usd",
+      subtotal: 4_000,
+      total: 4_500,
+      amountRefunded: 500,
+      paidAt: new Date(),
+    });
+    const later = (await live(boss.cookie))?.today;
+    assert.ok(later);
+    assert.equal(later.signUps, today.signUps + 1);
+    assert.equal(later.orders, today.orders + 1);
+    const usd = (sums: AdminLive["today"]["revenue"]) =>
+      sums.find((sum) => sum.currency === "usd")?.amount ?? 0;
+    assert.equal(usd(later.revenue), usd(today.revenue) + 4_000);
+
+    // The newest open incident on /status.
+    const incident = `inc_live_${suffix}`;
+    incidents.push(incident);
+    await db.insert(schema.statusIncidents).values({
+      id: incident,
+      title: `Slow checkout ${suffix}`,
+      impact: "major",
+      status: "identified",
+      createdAt: new Date(Date.now() + 60_000),
+    });
+    assert.deepEqual((await live(boss.cookie))?.incident, {
+      id: incident,
+      title: `Slow checkout ${suffix}`,
+      impact: "major",
+      status: "identified",
+    });
+    await db
+      .update(schema.statusIncidents)
+      .set({ status: "resolved" })
+      .where(eq(schema.statusIncidents.id, incident));
+    assert.notEqual((await live(boss.cookie))?.incident?.id, incident);
+    // Under an opt-in banner, a visitor who hasn't said yes is counted by
+    // their open tab and never listed.
+    assert.equal(
+      (
+        await call("PUT", "/api/admin/site/consent", {
+          cookie: boss.cookie,
+          body: {
+            mode: "opt-in",
+            regional: false,
+            text: "",
+            policyUrl: "/privacy",
+          },
+        })
+      ).status,
+      200,
+    );
+    const counted = (await live(boss.cookie))?.unlisted ?? 0;
+    const tab = crypto.randomUUID();
+    assert.equal((await presence({ tab })).status, 204);
+    // Saying it again counts the tab once.
+    assert.equal((await presence({ tab })).status, 204);
+    const unlisted = await live(boss.cookie);
+    assert.ok(unlisted);
+    assert.equal(unlisted.unlisted, counted + 1);
+    assert.equal(unlisted.visitors, unlisted.listed + unlisted.unlisted);
+    assert.equal(
+      unlisted.rows.filter((item) => item.path?.startsWith(`/live-${suffix}/`))
+        .length,
+      2,
+      "nothing was stored for the tab",
+    );
+    // A visitor who said yes is listed from their events instead, and bots,
+    // admins and bad tabs aren't counted.
+    await presence(
+      { tab: crypto.randomUUID() },
+      { cookie: "site_consent=yes" },
+    );
+    await presence({ tab: crypto.randomUUID() }, { agent: "Googlebot/2.1" });
+    await presence({ tab: crypto.randomUUID() }, { cookie: boss.cookie });
+    assert.equal((await presence({ tab: "not-a-tab" })).status, 400);
+    assert.equal((await live(boss.cookie))?.unlisted, counted + 1);
+    // Closing the tab takes it off at once.
+    assert.equal((await presence({ tab, left: true })).status, 204);
+    assert.equal((await live(boss.cookie))?.unlisted, counted);
+  } finally {
+    await db.delete(schema.siteSettings);
+    if (before.length) await db.insert(schema.siteSettings).values(before);
+    if (incidents.length)
+      await db
+        .delete(schema.statusIncidents)
+        .where(inArray(schema.statusIncidents.id, incidents));
+    if (orders.length)
+      await db
+        .delete(schema.storeOrders)
+        .where(inArray(schema.storeOrders.id, orders));
+    if (organisations.length)
+      await db
+        .delete(schema.organization)
+        .where(inArray(schema.organization.id, organisations));
+    if (visitors.length)
+      await db
+        .delete(schema.analyticsEvents)
+        .where(inArray(schema.analyticsEvents.visitorId, visitors));
+    if (users.length) {
+      await db
+        .delete(schema.analyticsEvents)
+        .where(inArray(schema.analyticsEvents.userId, users));
+      await db.delete(schema.user).where(inArray(schema.user.id, users));
+    }
+    await pool.end();
+  }
+});

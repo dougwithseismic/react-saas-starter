@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  adminLiveSchema,
   analyticsContentSchema,
   analyticsConversionQuerySchema,
   analyticsConversionSchema,
@@ -13,6 +14,7 @@ import {
   firstTouchResponseSchema,
   isReadOnly,
   isSitePath,
+  presenceSchema,
   revenueQuerySchema,
   revenueReportSchema,
   revenueWindowSchema,
@@ -37,8 +39,10 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import { ensureVisitor, isBot, visitorId } from "../experiments/visitor.js";
 import type { Attribution } from "./attribution.js";
+import { createPresence, type LivePresence } from "./live.js";
 import type { Metrics } from "./metrics.js";
 import type { Speed } from "./speed.js";
 import { cleanPath, clientEvents, type EventStore } from "./store.js";
@@ -59,13 +63,21 @@ export function analyticsRoutes(
   env: Pick<Environment, "NODE_ENV" | "APP_ORIGIN">,
   attribution: Pick<Attribution, "forUser" | "forOrganization">,
   speed: Pick<Speed, "record" | "assignments" | "summary" | "experiment">,
+  live: {
+    /** Who's here that only this server's memory knows (PRD 141). */
+    presence?: LivePresence;
+    /** Country targeting's header (PRD 61), for Admin → Live's country. */
+    countryHeader?: CountryHeader;
+  } = {},
   limits = ingestLimit,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
+  const presence = live.presence ?? createPresence();
   app.use("/events", rateLimit(limits));
   app.use("/vitals", rateLimit(limits));
+  app.use("/presence", rateLimit(limits));
 
   /**
    * Who's counted: a customer by their account, a visitor by the cookie
@@ -86,6 +98,7 @@ export function analyticsRoutes(
     return { userId: session?.user.id ?? null, siteOnly: false };
   }
   app.use("/admin/analytics/*", requireAdmin(auth));
+  app.use("/admin/live", requireAdmin(auth));
 
   return app
     .openapi(
@@ -125,6 +138,44 @@ export function analyticsRoutes(
             env.APP_ORIGIN,
           ),
         );
+        // Admin → Live's country and device: kept in memory for 5 minutes,
+        // never stored with the events (PRD 141).
+        const headers = c.req.raw.headers;
+        const kind = deviceClass(headers.get("user-agent"));
+        void visitorCountry(headers, live.countryHeader)
+          .catch(() => null)
+          .then((country) => presence.seen(id, { country, device: kind }));
+        return c.body(null, 204);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/presence",
+        tags,
+        request: {
+          body: { required: true, content: json(presenceSchema) },
+        },
+        responses: {
+          204: {
+            description:
+              "A tab the opt-in cookie banner hasn't had a yes from is open, or (`left`) closed (PRD 141): counted in Admin → Live's total, never listed. Only the tab's random id, made when the page loaded and kept in its memory, is taken; it's held in this server's memory for 5 minutes and nothing is stored. Ignored from visitors analytics already counts, bots, signed-in admins and impersonations. Sets no cookie. Public.",
+          },
+          400: errorResponse("The request is not valid"),
+          429: errorResponse("Too many requests from this address"),
+        },
+      }),
+      async (c) => {
+        const { tab, left } = c.req.valid("json");
+        // Gone, whoever asks: a yes moves the visitor to the list.
+        if (left) {
+          presence.left(tab);
+          return c.body(null, 204);
+        }
+        // A visitor analytics may count is listed from their events.
+        if (!c.get("untracked") || isBot(c.req.header("user-agent")))
+          return c.body(null, 204);
+        if (await customer(c)) presence.here(tab);
         return c.body(null, 204);
       },
     )
@@ -173,6 +224,24 @@ export function analyticsRoutes(
         );
         return c.body(null, 204);
       },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/live",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Who's on the site now (PRD 141): every visitor with a browser event in the last 5 minutes, the most recently seen 200 listed with the page they're on, pages this visit, where it came from, country, device, time on site and, signed in, their name, plan and workspace (initials for a read-only account); tabs the opt-in cookie banner hasn't had a yes from, counted and never listed; and today (the UTC day) as Admin → Analytics counts it: sign-ups, store orders and their takings less refunds, a community event on now and an open incident from /status. Admins, and read-only accounts masked; reads only.",
+            content: json(adminLiveSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(await metrics.live({ presence, privacy: privacyOf(c) }), 200),
     )
     .openapi(
       createRoute({

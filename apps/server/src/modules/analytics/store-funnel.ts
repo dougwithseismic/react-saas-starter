@@ -16,6 +16,34 @@ const int = (value: unknown) => Number(value ?? 0);
 /** Paid, whatever has come back since. */
 const paidStatuses = sql`('paid', 'partially_refunded', 'refunded')`;
 
+/**
+ * Store orders paid since `since` and what they took less refunds, by
+ * currency: Analytics → Store's orders and takings, and Admin → Overview's
+ * orders today (PRD 141), so the two always agree.
+ */
+export async function paidOrders(db: Database, since: Date) {
+  const rows = (
+    await db.execute<{
+      currency: string;
+      orders: unknown;
+      amount: unknown;
+    }>(sql`
+      select currency, count(*) as orders,
+        coalesce(sum(total - amount_refunded), 0) as amount
+      from store_orders
+      where status in ${paidStatuses} and paid_at >= ${since}
+      group by currency
+      order by amount desc`)
+  ).rows;
+  return {
+    orders: rows.reduce((sum, row) => sum + int(row.orders), 0),
+    revenue: rows.map((row) => ({
+      currency: row.currency,
+      amount: int(row.amount),
+    })),
+  };
+}
+
 export async function storeFunnel(
   db: Database,
   days: AnalyticsWindow,
@@ -45,13 +73,7 @@ export async function storeFunnel(
       where occurred_at >= ${since} and visitor_id is not null
         and name in ('store.product_viewed', 'store.added_to_cart',
           'store.checkout_started', 'store.purchased')`),
-    run<{ currency: string; orders: unknown; amount: unknown }>(sql`
-      select currency, count(*) as orders,
-        coalesce(sum(total - amount_refunded), 0) as amount
-      from store_orders
-      where status in ${paidStatuses} and paid_at >= ${since}
-      group by currency
-      order by amount desc`),
+    paidOrders(db, since),
     run<{
       id: string;
       title: string;
@@ -98,7 +120,7 @@ export async function storeFunnel(
       group by o.currency
       order by amount desc`),
   ]);
-  const orders = money.reduce((sum, row) => sum + int(row.orders), 0);
+  const { orders } = money;
   const withBundle = bundles.reduce((sum, row) => sum + int(row.orders), 0);
   const totals = steps[0];
   return {
@@ -110,10 +132,7 @@ export async function storeFunnel(
       purchased: int(totals?.purchased),
     },
     orders,
-    revenue: money.map((row) => ({
-      currency: row.currency,
-      amount: int(row.amount),
-    })),
+    revenue: money.revenue,
     bundles: {
       orders: withBundle,
       attachRate: orders ? withBundle / orders : 0,

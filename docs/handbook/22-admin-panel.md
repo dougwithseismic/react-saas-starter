@@ -79,6 +79,12 @@ place an admin can:
   editor (see [Answers library](answers));
 - write and publish answers, and manage their authors and topics (see [Answers library](answers));
 - see traffic, bounces and every event the product sends (see [Analytics](analytics));
+- see who's on the site now in Growth → Live (`/admin/live`, PRD 141, part A;
+  `features/admin/live.tsx`, `GET /api/admin/live`, `requireAdmin`): one row per visitor with
+  the page they're on, pages this visit, where they came from, country, device, time on site
+  and, when signed in, their name, plan and workspace linking to Users and Organisations, asked
+  again every 10 seconds; visitors an opt-in banner hasn't had a yes from are counted, never
+  listed (see [Analytics](analytics));
 - run experiments (see [Experiments](experiments));
 - run the affiliate program (see [Affiliates](affiliates));
 - run the store's catalogue: products, their variants and stock, categories and the currency
@@ -207,6 +213,7 @@ its siblings too. What a viewer sees:
 | Where | Masked for a viewer |
 | --- | --- |
 | Users, organisations, subscriptions, a user's detail (`admin/service.ts`) | names to initials, emails and organisation slugs masked, ban reasons hidden, sessions without address or browser |
+| Admin → Live and the Right now strip (`analytics/live.ts`, PRD 141) | signed-in visitors' names and workspaces to initials (sample ones whole); pages, campaigns, referring sites, countries and devices read whole |
 | Gifts (`billing/gifts.ts`, `adminList`) | buyers' and recipients' emails masked, a workspace's name to initials; search matches sample rows only |
 | Audit log and workspace audit (`audit/service.ts`) | actors' emails and an address used as a target's id (a suppression's) masked, a person's or workspace's label to initials, details through the allowlist, address and browser dropped. An entry on a content target (a page, form, component, design task, product and the like) made in the admin panel, with no workspace, keeps its details, with only emails and people's names masked, except a page comment's (`page.comment_*`), which is what someone wrote; a buyer's agent-tool entry carries their workspace, so it goes through the allowlist. A seed-written entry (`sample_audit_…`) reads whole. Filtering by a target or actor that isn't sample matches nothing, so the count can't confirm an address, and the "Everything done to this" links only show for sample rows |
 | Affiliates (`affiliates/privacy.ts`) | affiliates' and customers' names, emails, sites, pitches and payout references masked, invite links without their token; payout details refused (403) |
@@ -631,7 +638,7 @@ Drizzle renders unqualified columns in single-table selects.
 **The shell.** `AdminShell` draws a Framer-style top bar, a left panel of sections, and the
 current page in an `<Outlet />`. The sections come from `adminGroups` in
 `apps/web/src/features/admin/nav.ts`: Overview and Setup with no heading, then Site (Pages,
-Overlays, Media, Forms, Store, Courses, Community, Comments, Reviews, Experiments, Design), SEO (Answers, Glossary), Growth (Analytics, Audience,
+Overlays, Media, Forms, Store, Courses, Community, Comments, Reviews, Experiments, Design), SEO (Answers, Glossary), Growth (Analytics, Live, Audience,
 Affiliates), Customers (Support, Users, Organisations, Subscriptions, Gifts) and Settings (Site settings, Emails, Integrations, Developers, Alerts,
 Status, Automations, Agents, Audit),
 with Docs and "Back to the app" at the foot (`adminFoot`). Each section has `to`, `label`, a
@@ -721,8 +728,14 @@ Search, page and selected row live in the URL, validated by `adminListSearch` in
 while the next loads (`placeholderData`). Pages are the exception: `GET /api/admin/pages`
 returns every page, and `features/admin/pages.tsx` filters by `q` in the browser.
 
-**Overview.** `features/admin/overview.tsx` shows People, Revenue and Content cards from
-`/api/admin/overview`, each figure linking to its section. Its Experiments card reads
+**Overview.** `features/admin/overview.tsx` opens with Right now (PRD 141, part A), from
+`GET /api/admin/live` every 30 seconds and drawn apart from the rest, so it neither waits for
+nor breaks the cards: visitors on the site now (to Live, with how many aren't listed), sign-ups
+today (to Analytics), orders today with takings less refunds (to Analytics → Store), and, only
+while there is one, the community event on now (to Community) and the open incident (to
+Status). Today is the UTC day, counted with Analytics' own queries. Open chats join it with
+support (part B). Then People, Revenue and Content cards from `/api/admin/overview`, each
+figure linking to its section. Its Experiments card reads
 `GET /api/admin/experiments/dashboard`: running tests, tests flagged `winner` ("Ready to call")
 and visitors in tests over the dashboard window. Above the cards, a "Finish setting up" link
 shows while Admin → Setup has anything needed left.
@@ -1282,7 +1295,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 - `apps/web/tests/e2e/admin.spec.ts` runs against a stubbed API on desktop and mobile. Stub
   `**/api/auth/get-session*` with a user whose `role` is `admin`. Admin pages that list pages
   (Pages, Experiments, the editors and on-page editing) need `/api/admin/pages` stubbed. The
-  overview needs `/api/admin/overview` and `/api/admin/experiments/dashboard`.
+  overview needs `/api/admin/overview`, `/api/admin/experiments/dashboard` and
+  `/api/admin/live` (its Right now strip shows an error with a retry without it).
 - The suite fails on any console error or page error, so stub every call the page makes.
 - The formatted text editor: `apps/web/tests/rich-text-dialect.test.ts` (the dialect, the writer's
   house style and the round trip over every template article and answer and every public doc,

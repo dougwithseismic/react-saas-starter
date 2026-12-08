@@ -1,0 +1,301 @@
+/*
+ * Who's on the site now (PRD 141, part A), for Admin → Live and the Right
+ * now strip on Admin → Overview.
+ *
+ * - Listed: every visitor with a stored browser event in the last
+ *   `liveLimits.nowMinutes`, so only those analytics may count (the cookie
+ *   banner's yes, where it asks). The analytics client's `engagement` beat
+ *   keeps a reader on one page among them.
+ * - Unlisted: tabs open without that yes. They say so with a random id the
+ *   page holds in memory; `createPresence` counts the ids here, in this
+ *   server's memory, for the same 5 minutes, and stores nothing.
+ * - Country and device aren't stored with events: ingest notes them here,
+ *   in memory, for the visitors it hears from (`seen`).
+ * - Today's sign-ups and orders are Admin → Analytics' own queries
+ *   (`eventCounts`, `paidOrders`) over today's UTC day.
+ */
+import {
+  type AdminLive,
+  type CountryCode,
+  entitledStatuses,
+  type LiveDevice,
+  liveLimits,
+  liveVisitorSchema,
+} from "@repo/contracts";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  gt,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  schema,
+  sql,
+} from "@repo/db";
+import { fullView, type Privacy } from "../../lib/demo-privacy.js";
+import { eventCounts, windowDays } from "./metrics.js";
+import { paidOrders } from "./store-funnel.js";
+
+const nowMs = liveLimits.nowMinutes * 60_000;
+
+export type VisitorFacts = {
+  country: CountryCode | null;
+  device: LiveDevice | null;
+};
+
+/**
+ * What only this server's memory holds about who's here: unlisted tabs,
+ * and the country and device of visitors it took events from, each for
+ * `liveLimits.nowMinutes`. With several replicas each holds its own.
+ */
+export function createPresence(
+  now: () => number = () => Date.now(),
+  limit: number = liveLimits.tabs,
+) {
+  const tabs = new Map<string, number>();
+  const visitors = new Map<string, VisitorFacts & { at: number }>();
+  // Each map is in the order last heard: re-adding moves a key to the end,
+  // so the stale ones are at the front, and past the limit the longest
+  // unheard go first.
+  function keep<T>(map: Map<string, T>, key: string, value: T) {
+    map.delete(key);
+    map.set(key, value);
+    while (map.size > limit) {
+      const first = map.keys().next();
+      if (first.done) break;
+      map.delete(first.value);
+    }
+  }
+  function prune() {
+    const since = now() - nowMs;
+    for (const [key, at] of tabs) {
+      if (at >= since) break;
+      tabs.delete(key);
+    }
+    for (const [key, facts] of visitors) {
+      if (facts.at >= since) break;
+      visitors.delete(key);
+    }
+  }
+  return {
+    /** An unlisted tab is open. */
+    here(tab: string) {
+      keep(tabs, tab, now());
+    },
+    /** An unlisted tab closed, or its visitor said yes. */
+    left(tab: string) {
+      tabs.delete(tab);
+    },
+    /** Ingest took events from this visitor. */
+    seen(visitor: string, facts: VisitorFacts) {
+      // A request without the country header doesn't forget the country.
+      const country = facts.country ?? visitors.get(visitor)?.country ?? null;
+      keep(visitors, visitor, { ...facts, country, at: now() });
+    },
+    /** Unlisted tabs heard from in the last 5 minutes. */
+    unlisted() {
+      prune();
+      return tabs.size;
+    },
+    facts(visitor: string): VisitorFacts | null {
+      prune();
+      const found = visitors.get(visitor);
+      return found ? { country: found.country, device: found.device } : null;
+    },
+  };
+}
+export type LivePresence = ReturnType<typeof createPresence>;
+
+type Row = {
+  visitor_id: string;
+  session_id: string | null;
+  path: string | null;
+  user_id: string | null;
+  last_seen_at: Date | string;
+  total: unknown;
+  started_at: Date | string | null;
+  pages: unknown;
+  referrer: string | null;
+  utm_source: string | null;
+  utm_campaign: string | null;
+  user_name: string | null;
+  organisation_id: string | null;
+  organisation_name: string | null;
+  plan: string | null;
+};
+
+const iso = (value: Date | string) => new Date(value).toISOString();
+const int = (value: unknown) => Number(value ?? 0);
+
+export type LiveInput = {
+  presence: LivePresence;
+  privacy?: Privacy;
+  now?: Date;
+  /** Conversations waiting for a reply, once support is set up (part B). */
+  openChats?: () => Promise<number | null>;
+};
+
+export async function liveReport(
+  db: Database,
+  {
+    presence,
+    privacy = fullView,
+    now = new Date(),
+    openChats = async () => null,
+  }: LiveInput,
+): Promise<AdminLive> {
+  const since = new Date(now.getTime() - nowMs);
+  const today = new Date(`${windowDays(1, now)[0]}T00:00:00Z`);
+  const entitled = sql.join(
+    entitledStatuses.map((status) => sql`${status}`),
+    sql`, `,
+  );
+  const [visitors, signUps, orders, events, incidents, chats] =
+    await Promise.all([
+      db.execute<Row>(sql`
+        with recent as (
+          select visitor_id,
+            max(occurred_at) as last_seen_at,
+            (array_agg(session_id order by occurred_at desc))[1] as session_id,
+            (array_agg(path order by occurred_at desc))[1] as path,
+            (array_agg(user_id order by occurred_at desc)
+              filter (where user_id is not null))[1] as user_id
+          from analytics_events
+          where source = 'client' and visitor_id is not null
+            and occurred_at >= ${since}
+          group by visitor_id
+        ),
+        listed as (
+          select recent.*, count(*) over () as total
+          from recent
+          order by last_seen_at desc, visitor_id
+          limit ${liveLimits.rows}
+        )
+        select l.visitor_id, l.session_id, l.path, l.user_id, l.last_seen_at,
+          l.total, v.started_at, v.pages, v.referrer, v.utm_source,
+          v.utm_campaign, u.name as user_name, o.id as organisation_id,
+          o.name as organisation_name, o.plan
+        from listed l
+        left join lateral (
+          select min(e.occurred_at) as started_at,
+            count(*) filter (where e.name = 'page_viewed') as pages,
+            (array_agg(e.referrer order by e.occurred_at) filter (
+              where e.name = 'page_viewed' and e.referrer is not null))[1]
+              as referrer,
+            (array_agg(e.properties->>'utm_source' order by e.occurred_at)
+              filter (where e.properties ? 'utm_source'))[1] as utm_source,
+            (array_agg(e.properties->>'utm_campaign' order by e.occurred_at)
+              filter (where e.properties ? 'utm_campaign'))[1] as utm_campaign
+          from analytics_events e
+          where e.session_id = l.session_id and e.visitor_id = l.visitor_id
+        ) v on true
+        left join "user" u on u.id = l.user_id
+        left join lateral (
+          select org.id, org.name,
+            (select s.plan from subscriptions s
+              where s.organization_id = org.id and s.status in (${entitled})
+              order by s.created_at desc limit 1) as plan
+          from member m
+          join organization org on org.id = m.organization_id
+          where m.user_id = l.user_id
+          order by exists (
+              select 1 from subscriptions s
+              where s.organization_id = org.id and s.status in (${entitled})
+            ) desc, m.created_at, org.id
+          limit 1
+        ) o on true
+        order by l.last_seen_at desc, l.visitor_id`),
+      eventCounts(db, today, ["account.created"]),
+      paidOrders(db, today),
+      db
+        .select({
+          id: schema.communityEvents.id,
+          title: schema.communityEvents.title,
+          endsAt: schema.communityEvents.endsAt,
+        })
+        .from(schema.communityEvents)
+        .where(
+          and(
+            isNotNull(schema.communityEvents.publishedAt),
+            isNull(schema.communityEvents.cancelledAt),
+            lte(schema.communityEvents.startsAt, now),
+            gt(schema.communityEvents.endsAt, now),
+          ),
+        )
+        .orderBy(
+          asc(schema.communityEvents.startsAt),
+          asc(schema.communityEvents.id),
+        )
+        .limit(1),
+      // Open as /status shows it: anything not resolved.
+      db
+        .select({
+          id: schema.statusIncidents.id,
+          title: schema.statusIncidents.title,
+          impact: schema.statusIncidents.impact,
+          status: schema.statusIncidents.status,
+        })
+        .from(schema.statusIncidents)
+        .where(ne(schema.statusIncidents.status, "resolved"))
+        .orderBy(desc(schema.statusIncidents.createdAt))
+        .limit(1),
+      openChats().catch(() => null),
+    ]);
+  const rows = visitors.rows.map((row) => {
+    const facts = presence.facts(row.visitor_id);
+    const campaign = [row.utm_source, row.utm_campaign]
+      .filter(Boolean)
+      .join(" · ");
+    return liveVisitorSchema.parse({
+      id: row.session_id ?? row.visitor_id,
+      path: row.path,
+      pages: int(row.pages),
+      campaign: campaign || null,
+      referrer: row.referrer,
+      country: facts?.country ?? null,
+      device: facts?.device ?? null,
+      startedAt: iso(row.started_at ?? row.last_seen_at),
+      lastSeenAt: iso(row.last_seen_at),
+      user: row.user_id
+        ? {
+            id: row.user_id,
+            // A read-only account sees initials (PRD 114).
+            name: privacy.name(row.user_name ?? "", row.user_id),
+            plan: row.plan,
+            organisation: row.organisation_id
+              ? {
+                  id: row.organisation_id,
+                  name: privacy.name(
+                    row.organisation_name ?? "",
+                    row.organisation_id,
+                  ),
+                }
+              : null,
+          }
+        : null,
+    });
+  });
+  const listed = int(visitors.rows[0]?.total);
+  const unlisted = presence.unlisted();
+  const event = events[0];
+  return {
+    at: now.toISOString(),
+    visitors: listed + unlisted,
+    listed,
+    unlisted,
+    rows,
+    today: {
+      signUps: int(signUps[0]?.count),
+      orders: orders.orders,
+      revenue: orders.revenue,
+    },
+    event: event
+      ? { id: event.id, title: event.title, endsAt: iso(event.endsAt) }
+      : null,
+    incident: incidents[0] ?? null,
+    openChats: chats,
+  };
+}

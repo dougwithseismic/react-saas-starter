@@ -1,0 +1,228 @@
+/*
+ * Admin → Live (PRD 141, part A): one row per visitor on the site now, from
+ * first-party analytics, asked again every 10 seconds. Visitors the opt-in
+ * cookie banner hasn't had a yes from are counted above the table, never
+ * listed. The read-only demo gets initials for names, as everywhere else.
+ */
+import {
+  type AdminLive,
+  countryName,
+  isSampleData,
+  type LiveDevice,
+  type LiveVisitor,
+  liveLimits,
+  plans,
+} from "@repo/contracts";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { Monitor, Smartphone, Tablet } from "lucide-react";
+import { Loading, QueryError } from "../../components/query-state";
+import { SampleDataBadge } from "../../components/sample-data";
+import { EmptyRow, ListToolbar } from "./list";
+import { liveOptions } from "./queries";
+
+const devices: Record<LiveDevice, { label: string; icon: typeof Monitor }> = {
+  desktop: { label: "Desktop", icon: Monitor },
+  tablet: { label: "Tablet", icon: Tablet },
+  phone: { label: "Phone", icon: Smartphone },
+};
+
+/** "4 min" on the site, from a visit's first event to its latest. */
+export function timeOnSite(startedAt: string, lastSeenAt: string) {
+  const minutes = Math.floor(
+    (Date.parse(lastSeenAt) - Date.parse(startedAt)) / 60_000,
+  );
+  if (!(minutes >= 1)) return "Under a minute";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+}
+
+/** A campaign, else the referring site, else Direct. */
+export const cameFrom = (row: LiveVisitor) =>
+  row.campaign ?? row.referrer ?? "Direct";
+
+const planName = (plan: string | null) =>
+  plan
+    ? ((plans as Record<string, { name: string }>)[plan]?.name ?? plan)
+    : null;
+
+/** What the table tells apart, said in one line. */
+export function liveSummary(data: AdminLive) {
+  const minutes = liveLimits.nowMinutes;
+  const people = (count: number) =>
+    count === 1 ? "1 visitor" : `${count.toLocaleString()} visitors`;
+  const parts = [
+    `${people(data.visitors)} with a page open in the last ${minutes} minutes.`,
+  ];
+  if (data.unlisted > 0)
+    parts.push(
+      `${data.unlisted.toLocaleString()} of them haven't said yes to cookies, so they're counted, not listed.`,
+    );
+  if (data.listed > data.rows.length)
+    parts.push(
+      `Showing the ${data.rows.length.toLocaleString()} seen most recently.`,
+    );
+  return parts.join(" ");
+}
+
+function Device({ device }: { device: LiveDevice | null }) {
+  if (!device) return <span className="text-muted-foreground">—</span>;
+  const { label, icon: Icon } = devices[device];
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Icon aria-hidden className="size-3.5 text-muted-foreground" />
+      {label}
+    </span>
+  );
+}
+
+function Who({ user }: { user: LiveVisitor["user"] }) {
+  if (!user) return <span className="text-muted-foreground">Visitor</span>;
+  const plan = planName(user.plan);
+  return (
+    <span className="grid min-w-0 gap-0.5">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Link
+          to="/admin/users"
+          search={{ selected: user.id }}
+          className="truncate"
+        >
+          {user.name}
+        </Link>
+        {isSampleData(user.id) && <SampleDataBadge />}
+      </span>
+      {(plan || user.organisation) && (
+        <span className="truncate text-muted-foreground">
+          {plan}
+          {plan && user.organisation && " · "}
+          {user.organisation && (
+            <Link
+              to="/admin/organisations"
+              search={{ selected: user.organisation.id }}
+              className="text-muted-foreground"
+            >
+              {user.organisation.name}
+            </Link>
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function VisitorRow({ row }: { row: LiveVisitor }) {
+  const country = row.country ? countryName(row.country) : null;
+  const pages = row.pages === 1 ? "1 page" : `${row.pages} pages`;
+  const time = timeOnSite(row.startedAt, row.lastSeenAt);
+  return (
+    <TableRow>
+      <TableCell className="max-w-80 max-md:max-w-none">
+        <span className="grid min-w-0 gap-0.5">
+          <span
+            className="truncate font-mono text-[12px]"
+            title={row.path ?? ""}
+          >
+            {row.path ?? "—"}
+          </span>
+          {/* Narrow screens fold the other columns in under the page. */}
+          <span className="whitespace-normal text-muted-foreground md:hidden">
+            {[
+              pages,
+              cameFrom(row),
+              country,
+              row.device && devices[row.device].label,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          {row.user && (
+            <span className="sm:hidden">
+              <Who user={row.user} />
+            </span>
+          )}
+        </span>
+      </TableCell>
+      <TableCell className="tabular-nums max-md:hidden">{row.pages}</TableCell>
+      <TableCell className="max-w-50 truncate max-md:hidden">
+        {cameFrom(row)}
+      </TableCell>
+      <TableCell className="max-md:hidden">
+        {country ?? <span className="text-muted-foreground">—</span>}
+      </TableCell>
+      <TableCell className="max-md:hidden">
+        <Device device={row.device} />
+      </TableCell>
+      <TableCell
+        className="whitespace-nowrap tabular-nums"
+        title={`Last seen ${new Date(row.lastSeenAt).toLocaleTimeString()}`}
+      >
+        {time}
+      </TableCell>
+      <TableCell className="max-w-60 max-sm:hidden">
+        <Who user={row.user} />
+      </TableCell>
+    </TableRow>
+  );
+}
+
+export default function AdminLivePage() {
+  const live = useQuery(liveOptions);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ListToolbar title="Live" total={live.data?.visitors}>
+        <span className="pr-2.5 text-muted-foreground max-sm:hidden">
+          Updates every {liveLimits.refreshMs / 1000} seconds
+        </span>
+      </ListToolbar>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {live.isPending ? (
+          <Loading />
+        ) : live.isError ? (
+          <div className="p-5">
+            <QueryError error={live.error} retry={() => live.refetch()} />
+          </div>
+        ) : (
+          <>
+            <p className="border-border border-b px-5 py-3 text-muted-foreground">
+              {liveSummary(live.data)}
+            </p>
+            <Table aria-label="On the site now">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Page</TableHead>
+                  <TableHead className="max-md:hidden">Pages</TableHead>
+                  <TableHead className="max-md:hidden">From</TableHead>
+                  <TableHead className="max-md:hidden">Country</TableHead>
+                  <TableHead className="max-md:hidden">Device</TableHead>
+                  <TableHead>On the site</TableHead>
+                  <TableHead className="max-sm:hidden">Who</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {live.data.rows.length === 0 && (
+                  <EmptyRow columns={7}>
+                    {live.data.unlisted > 0
+                      ? "Nobody who said yes to cookies is on the site right now."
+                      : "Nobody's on the site right now."}
+                  </EmptyRow>
+                )}
+                {live.data.rows.map((row) => (
+                  <VisitorRow key={row.id} row={row} />
+                ))}
+              </TableBody>
+            </Table>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

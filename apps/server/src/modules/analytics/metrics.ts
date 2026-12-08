@@ -19,6 +19,7 @@ import {
 } from "@repo/contracts";
 import { type Database, not, type SQL, sql } from "@repo/db";
 import { overlayPages } from "../overlays/site.js";
+import { type LiveInput, liveReport } from "./live.js";
 import { type RevenueInput, revenueReport } from "./revenue.js";
 import { storeFunnel } from "./store-funnel.js";
 
@@ -66,6 +67,37 @@ export function stepCondition(step: GoalStep): SQL {
 type Row = Record<string, unknown>;
 const int = (value: unknown) => Number(value ?? 0);
 
+/**
+ * Each event's count, distinct visitors and last time since `since`, for
+ * every name or only `names`: the events table in Admin → Analytics, and
+ * Admin → Overview's sign-ups today (PRD 141), so the two always agree.
+ */
+export async function eventCounts(
+  db: Database,
+  since: Date,
+  names?: readonly string[],
+) {
+  const only = names?.length
+    ? sql`and name in (${sql.join(
+        names.map((name) => sql`${name}`),
+        sql`, `,
+      )})`
+    : sql``;
+  const result = await db.execute<{
+    name: string;
+    count: unknown;
+    visitors: unknown;
+    last_seen_at: Date | string | null;
+  }>(sql`
+    select name, count(*) as count,
+      count(distinct coalesce(visitor_id, 'user:' || user_id)) as visitors,
+      max(occurred_at) as last_seen_at
+    from analytics_events
+    where occurred_at >= ${since} ${only}
+    group by name`);
+  return result.rows;
+}
+
 export function createMetrics(
   db: Database,
   now: () => Date = () => new Date(),
@@ -83,6 +115,9 @@ export function createMetrics(
       contentReport(db, input, now()),
     /** The store's funnel (PRD 93, part C). */
     store: (days: AnalyticsWindow) => storeFunnel(db, days, now()),
+    /** Who's on the site now, and today so far (PRD 141). */
+    live: (input: Omit<LiveInput, "now">) =>
+      liveReport(db, { ...input, now: now() }),
     /** MRR, its movements and what else was paid (PRD 127). */
     revenue: (input: Omit<RevenueInput, "now" | "billing">) =>
       revenueReport(db, { ...input, now: now(), billing: billing() }),
@@ -166,18 +201,7 @@ export function createMetrics(
             group by s.referrer
             order by 2 desc, 1
             limit 10`),
-          rows<{
-            name: string;
-            count: unknown;
-            visitors: unknown;
-            last_seen_at: Date | string | null;
-          }>(sql`
-            select name, count(*) as count,
-              count(distinct coalesce(visitor_id, 'user:' || user_id)) as visitors,
-              max(occurred_at) as last_seen_at
-            from analytics_events
-            where occurred_at >= ${since}
-            group by name`),
+          eventCounts(db, since),
         ]);
 
       const byDay = new Map(

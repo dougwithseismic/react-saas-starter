@@ -2,6 +2,23 @@
 
 ## 2026-12-08
 
+### See who's on your site right now (PRD 141) · New
+- **Admin → Live**, under Growth, lists everyone with a page open in the last five minutes: the
+  page they're on, how many pages they've seen this visit, where they came from (a campaign,
+  the site that sent them, or Direct), their country, their device and how long they've been
+  on the site. It updates every 10 seconds.
+- A signed-in visitor shows their name, plan and workspace, and a click opens them in
+  **Users** or **Organisations**.
+- Someone reading one page for a long time stays on the list: while the page is visible it
+  says so once a minute, and a hidden tab says nothing.
+- Your cookie banner still decides. With an opt-in banner, visitors who haven't said yes are
+  counted in the total but never listed, and no new cookie is set.
+- **Right now** at the top of **Overview** shows who's on the site, today's sign-ups, orders
+  and takings (the same figures as Analytics for today), and the community event on now or an
+  open incident on your status page when there is one. Each one opens its screen.
+- Only admins can open Live. The read-only demo sees initials instead of names.
+- Try it: open **Admin → Overview**, then **On the site** to see who's there.
+
 ### The product is now called WithSeismic Starter (PRD 144) · Improved
 - The product has a new name, **WithSeismic Starter**. It was Operator Stack for three days, and
   that name turned out to belong to several other products, so search engines and AI assistants

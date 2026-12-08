@@ -61,6 +61,7 @@ browser's `analytics.track` accepts its client events (`ClientEventName`). A nam
 registered is a type error, and the ingest endpoint drops it.
 
 Browser events: `page_viewed`, `page_engaged` (10 seconds visible, once per page view),
+`engagement` (each further minute the page stays visible, PRD 141),
 `link_clicked` (`href`, `external`), `auth_flow_completed` (`action`, `method`), `signed_out`,
 `magic_link_requested`, `onboarding_step_completed` (`step`, `role`, `choice`, `invited`),
 `onboarding_completed`, `two_factor_enabled`, `account_deleted`, `account_action_completed`,
@@ -118,7 +119,9 @@ background, so analytics never holds up a request, then calls each listener regi
   with `$current_url`. Autocapture, recording and automatic page views stay off.
 
 `Root` in `app/router.tsx` tracks `page_viewed` on each new pathname and starts
-`watchEngagement` for it. `watchLinkClicks` (one capture-phase listener) tracks every followed
+`watchEngagement` for it, which sends `page_engaged` after 10 visible seconds and an
+`engagement` beat after every 60 (`liveLimits.beatSeconds`); a hidden tab counts no seconds and
+sends nothing. PostHog doesn't get the beat. `watchLinkClicks` (one capture-phase listener) tracks every followed
 link. `track` drops sensitive keys and non-scalar values before any plugin sees them.
 `analytics.pause` drops every call while an admin impersonates someone or the address is a
 preview link (`/preview/*`, PRD 81 part B), so neither records anything.
@@ -169,8 +172,10 @@ no visitor id without a yes), an overlay's frequency record (`site-overlay:<id>`
 overlay nagging; the overlay events themselves are gated like any other), the visit facts
 overlay rules read (`site-visit`, `site-visits`, `site-seed`, `site-forms-sent`,
 `site-forms-sent-at` and `site-variants` in `lib/visit.ts`: kept in the browser and never
-sent, PRD 88 part B), and the server's own account events (`account.created`,
-`session.created` and the like, sent from database hooks about accounts, not visitors).
+sent, PRD 88 part B), the server's own account events (`account.created`,
+`session.created` and the like, sent from database hooks about accounts, not visitors), and an
+unlisted tab saying it's open (`POST /api/presence`, PRD 141: a random id kept in the page's
+memory, counted in the server's memory and never stored; see Who's on the site now).
 
 ### Ingest (`POST /api/events`)
 
@@ -526,6 +531,48 @@ every organisation it's left with.
   it there). The site page itself is merged into the entry's chunks, so it's reached from
   `index.html`.
 
+### Who's on the site now (PRD 141, part A)
+
+Admin → Live (`features/admin/live.tsx`, `/admin/live`, under Growth until Support arrives) and
+the Right now strip at the top of Admin → Overview read `GET /api/admin/live` (`liveReport` in
+`analytics/live.ts`, `adminLiveSchema` and `liveLimits` in `packages/contracts/src/live.ts`).
+Admins only (`requireAdmin`): signed out gets 401, a content editor or a member 403. The
+read-only demo gets the same rows with signed-in people's names and their workspaces as initials
+(`privacyOf`); pages, countries and devices are left as they are.
+
+- **On the site now** is a visitor with a stored browser event in the last
+  `liveLimits.nowMinutes` (5). One row per visitor id, the most recently seen first, at most
+  `rows` (200; `listed` counts all of them): the path of their latest event, page views in that
+  visit (its session id), the visit's first campaign (`utm_source · utm_campaign`) or else its
+  first referring host, the time from the visit's first event to their latest, and when signed
+  in their name, plan and workspace (one with an entitled subscription first), linking to
+  Admin → Users and Admin → Organisations. Admins are never stored, so they never show.
+- **The beat** keeps a reader on one page listed: `engagement` each visible minute, sent only
+  where analytics is allowed, like every event. Someone who closes the tab leaves within 5
+  minutes and a beat.
+- **Country and device** aren't stored on events. Ingest notes them in the server's memory for
+  each visitor id it takes events from (the country from the header Site settings names, PRD 61,
+  and kept when a request lacks it; the device class from the user agent), forgotten 5 minutes
+  after the last.
+- **Counted, never listed.** Under an opt-in banner a visitor who hasn't said yes sends no
+  events, so `Root` starts `watchPresence` (`lib/presence.ts`) for them instead (not for admins):
+  `POST /api/presence {tab}` with a random id made when the page loaded and kept in that page's
+  memory only (no cookie, no storage, no page or referrer), once the tab is visible and then
+  each visible minute, and `{tab, left: true}` on `pagehide` or when they say yes and their
+  events list them. `createPresence` counts tabs heard from in the last 5 minutes, in memory, at
+  most `liveLimits.tabs`, oldest dropped first; nothing is written. It ignores a tracked
+  visitor, bots and admins, and `left` always takes the tab off. `unlisted` is that count and
+  `visitors` is `listed + unlisted`. The read-only middleware lets a viewer send it as a
+  visitor. The count lives in one server process: a second replica would need a shared store.
+- **Today** is the UTC day, counted with Admin → Analytics' own queries: sign-ups are
+  `account.created` from `eventCounts` (the events table's), orders and takings less refunds
+  from `paidOrders` (the store funnel's). Beside them: the community event on now (published,
+  not cancelled, started and not ended; the first to start), the newest incident /status shows
+  as open (anything not resolved), and `openChats`, null until support's chats fill it (PRD 141,
+  part B), when the strip hides its tile.
+- Admin → Live asks every 10 seconds (`refreshMs`), the strip every 30 (`stripRefreshMs`); they
+  share one query, so opening Live from the strip shows the strip's figures at once.
+
 ## Where it lives
 
 - `packages/contracts/src/analytics.ts`: `analyticsEvents`, `analyticsLimits`, `eventProperties`, goal schemas, `stepMatches`, `describeGoal`, response schemas.
@@ -536,7 +583,12 @@ every organisation it's left with.
 - `apps/server/src/modules/analytics/analytics.ts`: `AnalyticsSink`, `createAnalytics`, `protectAnalytics`.
 - `apps/server/src/modules/analytics/store.ts`: `createEventStore`, `clientEvents`, cleaners.
 - `apps/server/src/modules/analytics/metrics.ts`: `overview`, `conversion`, `content`
-  (`contentReport`), `stepCondition`.
+  (`contentReport`), `stepCondition`, `eventCounts` (the events table's counts, also today's
+  sign-ups in Live).
+- `packages/contracts/src/live.ts`, `apps/server/src/modules/analytics/live.ts`
+  (`createPresence`, `liveReport`), `apps/web/src/lib/presence.ts`,
+  `apps/web/src/features/admin/live.tsx` and the `RightNow` strip in `overview.tsx`: who's on
+  the site now (PRD 141, part A).
 - `apps/server/src/modules/analytics/routes.ts`: ingest and admin routes.
 - `packages/contracts/src/vitals.ts`, `apps/server/src/modules/analytics/speed.ts`,
   `apps/server/src/modules/seo/style-guard.ts`, `apps/server/scripts/check-site-styles.ts`,
@@ -546,7 +598,7 @@ every organisation it's left with.
 - Consent: `packages/contracts/src/consent.ts`, `apps/server/src/modules/consent/`,
   `apps/web/src/lib/consent.ts`, `apps/web/src/features/site/consent/banner.tsx`,
   `apps/web/src/features/admin/site-consent.tsx`.
-- `apps/server/src/modules/analytics/store-funnel.ts` and `apps/web/src/features/admin/store-report.tsx`: the store funnel (PRD 93, part C).
+- `apps/server/src/modules/analytics/store-funnel.ts` (`storeFunnel`, `paidOrders`) and `apps/web/src/features/admin/store-report.tsx`: the store funnel (PRD 93, part C).
 - `apps/server/src/modules/newsletter/revenue.ts` and `apps/web/src/features/admin/newsletter-report.tsx`: revenue per newsletter post (PRD 100, part B).
 - `packages/contracts/src/revenue.ts` (`monthlyAmount`, `mrrStatuses`, `mrrMovements`,
   `cancellationReasons`, `revenueReportSchema`), `apps/server/src/modules/analytics/mrr.ts`
@@ -624,6 +676,9 @@ guard checks it.
 - Never add amounts in different currencies, and never convert them for MRR.
 - Nothing about MCP calls leaves the server without `POSTHOG_PROJECT_KEY` and the Agents →
   Analytics switch, and never with an email as the distinct id.
+- A visitor who hasn't said yes is counted in Live, never listed: their tab sends its random id
+  and nothing else, and the server never writes it down. Today's figures in Live reuse
+  Analytics' queries; don't count them a second way.
 
 ## Check it
 
@@ -641,6 +696,10 @@ pnpm --filter @repo/web exec playwright test tests/e2e/ad-returns.spec.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/revenue.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/revenue.test.ts
 pnpm --filter @repo/web exec playwright test tests/e2e/revenue-report.spec.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/live-presence.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/live.test.ts
+pnpm --filter @repo/web exec vitest run tests/live.test.tsx
+pnpm --filter @repo/web exec playwright test tests/e2e/live.spec.ts
 ```
 
 - The integration test covers ingest filtering, bots, admins, server events, sessions and
@@ -678,5 +737,15 @@ pnpm --filter @repo/web exec playwright test tests/e2e/revenue-report.spec.ts
   route's 401 and 403, a viewer listed only the demo seed's movements, the agent tool for an
   admin and for a viewer, and billing switched off. `tests/e2e/revenue-report.spec.ts` drives the view: loaded, by keyboard, on a
   phone, empty, as the demo login and failing.
+- Who's on the site now: `live-presence.test.ts` (unit) covers the tab count's 5 minutes, its
+  limit and a visitor's country and device. The integration test, on a database, checks 401
+  and 403 for signed out, a content editor and a member; a visitor from a campaign listed once
+  on the page they're on with pages, campaign, referrer, country and device; a signed-in
+  member's name, plan and workspace, and the demo's initials; today's sign-ups, orders and
+  takings moving by one sign-up and one part-refunded order; the open incident; and under
+  opt-in a tab counted, not listed, bots, admins and tracked visitors ignored, and `left`.
+  `tests/live.test.tsx` covers the beat and the tab's ping (visible only, once a minute, only
+  its id) and draws the table; `tests/e2e/live.spec.ts` drives the strip and Live on desktop
+  and a phone.
 - By hand: open the site in a private window, click around for a minute, then check Admin →
   Analytics. The events table should show `page_viewed`, `page_engaged` and `link_clicked`.
