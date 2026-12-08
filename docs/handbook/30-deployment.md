@@ -198,7 +198,7 @@ its stored words are still the old ones, a form or popup copy by copy (draft and
 a person changed is listed as left alone. They're recorded in the audit log as "Site patch"
 like the pages, the popup's old live copy stays in its history, and `--skip content-fixes`
 leaves the old words be.
-Template point 77 (PRD 144) is a name, not a look: the product is WithSeismic Starter where
+Template point 78 (PRD 144) is a name, not a look: the product is WithSeismic Starter where
 point 76 said Operator Stack, so the patch replaces every page whose words name it (the header
 and footer, the home page, `/about`, `/pricing`, the comparisons and most others) where a site
 hasn't edited them. Its content fixes give the same answers, glossary terms, Get started

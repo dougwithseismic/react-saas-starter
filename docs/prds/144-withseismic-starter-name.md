@@ -46,7 +46,7 @@ that's already running through the site patch, as PRD 133 took the old one.
    case, as a description of the product.
 4. WHEN the copy describes the product's code THE SYSTEM SHALL call it public, never open
    source.
-5. WHEN the site patch runs on a site at template point 76 THE SYSTEM SHALL replace each page it
+5. WHEN the site patch runs on a site at an earlier template point THE SYSTEM SHALL replace each page it
    hasn't edited with the renamed copy, keep the replaced copy in the page's history, and leave
    an edited page's words alone.
 6. WHEN the site patch's content fixes run THE SYSTEM SHALL give an answer, a glossary term, the
@@ -59,7 +59,7 @@ that's already running through the site patch, as PRD 133 took the old one.
 ## Implementation Notes
 
 - **Template** (`packages/contracts/src/site-template/`): every "Operator Stack" in copy is
-  WithSeismic Starter, 175 mentions in 35 files: the header's wordmark and menus, the footer's
+  WithSeismic Starter, 176 mentions in 35 files: the header's wordmark and menus, the footer's
   ticker, copyright and credit, the home page and its title, `/about`, `/pricing`, `/features`,
   `/demos`, the comparisons and their hub, `/alternatives`, the case study, contact, the blog,
   guides, use cases, integrations, partners, the changelog, status, the UI kit, the answers, the
@@ -110,12 +110,12 @@ that's already running through the site patch, as PRD 133 took the old one.
   answer or glossary term is changed where it's as released ("the starter", `asReleased`) or as
   PRD 133's fix left it (today's words under the former name, `asFormerName`); each has a pinned
   hash (`released`, `formerly`). The Get started paragraph and the free-guide note list PRD
-  133's words as `interim`. So production, at point 76, and a copy still at an older point both
-  arrive at the new name, and a copy a person changed is listed as left alone.
+  133's words as `interim`. So production, after point 76's fixes, and a copy still at an older
+  point both arrive at the new name, and a copy a person changed is listed as left alone.
 - **The header** (`nav.css`): the wordmark is 38px longer. From 1280 to 1320 wide that left
   the links 19px short and "Open the demo" wrapped, so the links sit 2px closer on each side
   in that band. It's the only style rule this PRD changes.
-- **Template point 77** (`template-versions.json`, from `pnpm --filter @repo/server
+- **Template point 78** (`template-versions.json`, from `pnpm --filter @repo/server
   site:versions`).
 - **Tests**: the content fixes' unit test pins both hashes and the integration test adds a site
   as PRD 133 left it; the comparison, sample component, automations, site settings and sign-in

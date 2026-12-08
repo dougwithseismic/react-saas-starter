@@ -1,13 +1,13 @@
 {
   "version": 1,
   "base": {
-    "commit": "fc55d9a584",
-    "date": "2026-12-08T11:17:50.000Z"
+    "commit": "068236c470",
+    "date": "2026-12-08T14:41:21.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
       "hash": "3a3796be714f1c5bd16b45ed6be39f65d31cadbb",
-      "date": "2026-12-08T13:59:59.000Z",
+      "date": "2026-12-08T14:28:24.000Z",
       "commit": null
     },
     "docs/public/02-run-it-locally.md": {
@@ -27,7 +27,7 @@
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "cd869b38bcf9b0bb55ae7141df8ec5efdd0b5efd",
-      "date": "2026-12-08T13:59:59.000Z",
+      "date": "2026-12-08T14:28:24.000Z",
       "commit": null
     },
     "docs/public/11-organisations-members-and-roles.md": {
@@ -279,14 +279,14 @@
   "changes": [
     {
       "file": "docs/public/01-whats-in-the-starter.md",
-      "date": "2026-12-08T13:59:59.000Z",
+      "date": "2026-12-08T14:28:24.000Z",
       "commit": null,
       "line": "Rename the product to WithSeismic Starter",
       "added": false
     },
     {
       "file": "docs/public/10-sign-in-and-accounts.md",
-      "date": "2026-12-08T13:59:59.000Z",
+      "date": "2026-12-08T14:28:24.000Z",
       "commit": null,
       "line": "Rename the product to WithSeismic Starter",
       "added": false
@@ -2816,6 +2816,16 @@
     ],
     "docs/public/25-the-community.md": [
       {
+        "commit": "349c9612e4",
+        "date": "2026-12-08T14:37:17.000Z",
+        "line": "Merge pull request #289 from dougwithseismic/autopilot/140-support-chat",
+        "files": [
+          "apps/server/src/modules/realtime/routes.ts",
+          "packages/contracts/src/realtime.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
@@ -2885,6 +2895,13 @@
       }
     ],
     "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "349c9612e4",
+        "date": "2026-12-08T14:37:17.000Z",
+        "line": "Merge pull request #289 from dougwithseismic/autopilot/140-support-chat",
+        "files": ["packages/contracts/src/seo.ts"],
+        "more": 0
+      },
       {
         "commit": "769e6a1796",
         "date": "2026-12-07T21:33:16.000Z",
@@ -2988,6 +3005,13 @@
     ],
     "docs/public/46-comments-and-presence.md": [
       {
+        "commit": "349c9612e4",
+        "date": "2026-12-08T14:37:17.000Z",
+        "line": "Merge pull request #289 from dougwithseismic/autopilot/140-support-chat",
+        "files": ["packages/contracts/src/page-comments.ts"],
+        "more": 0
+      },
+      {
         "commit": "39f3c2beac",
         "date": "2026-12-07T18:52:08.000Z",
         "line": "Give a copywriter a seat that changes words and pictures, not your design",
@@ -2996,6 +3020,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "349c9612e4",
+        "date": "2026-12-08T14:37:17.000Z",
+        "line": "Merge pull request #289 from dougwithseismic/autopilot/140-support-chat",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "140f3846ac",
         "date": "2026-12-07T20:53:25.000Z",
@@ -3059,6 +3090,18 @@
       }
     ],
     "docs/public/50-the-admin-panel.md": [
+      {
+        "commit": "349c9612e4",
+        "date": "2026-12-08T14:37:17.000Z",
+        "line": "Merge pull request #289 from dougwithseismic/autopilot/140-support-chat",
+        "files": [
+          "apps/server/src/modules/admin/service.ts",
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/admin/nav.ts",
+          "packages/contracts/src/admin.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "140f3846ac",
         "date": "2026-12-07T20:53:25.000Z",
