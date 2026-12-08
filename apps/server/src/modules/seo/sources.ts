@@ -9,6 +9,7 @@ import {
   type SiteConsentInput,
   type SiteSettingsInput,
   type SiteStyles,
+  type SupportWidget,
   siteDefaults,
   toolPagePath,
   toolPages,
@@ -176,6 +177,8 @@ export function siteInfo(
   },
   /** Site styles (PRD 77): null while they're the template's own. */
   styles?: { published(): Promise<SiteStyles | null> },
+  /** Where the support bubble shows (PRD 140). */
+  support?: () => Promise<SupportWidget>,
 ) {
   async function resolve() {
     const [list, saved] = await Promise.all([published(), settings?.current()]);
@@ -197,8 +200,8 @@ export function siteInfo(
     },
     /** For every public page's head. */
     async publicSite(): Promise<PublicSite> {
-      const [{ name, shareImage, googleVerification, consent }, look] =
-        await Promise.all([resolve(), styles?.published()]);
+      const [{ name, shareImage, googleVerification, consent }, look, chat] =
+        await Promise.all([resolve(), styles?.published(), support?.()]);
       return {
         name,
         shareImage,
@@ -207,6 +210,7 @@ export function siteInfo(
         ...(consent && consent.mode !== "off" ? { consent } : {}),
         // The site's styles, only once they differ from the template's.
         ...(look ? { styles: look } : {}),
+        ...(chat ? { support: chat } : {}),
       };
     },
     /** What empty settings fall back to, for the admin form. */

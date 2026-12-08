@@ -124,11 +124,14 @@ test("admins set the site's settings and renamed pages keep their old addresses"
     assert.ok(saved.updatedAt);
     assert.ok(saved.defaults.name);
     const site = await ok(await call("GET", `/api/pages?path=/${slug}`));
-    assert.deepEqual(site.site, {
+    // Where the support bubble shows (PRD 140) rides along: its own test.
+    const { support, ...head } = site.site;
+    assert.deepEqual(head, {
       name: "Acme",
       shareImage: "/share.png",
       googleVerification: "tok-123",
     });
+    assert.equal(typeof support.siteChat, "boolean");
     const robots = await (await call("GET", "/robots.txt")).text();
     assert.match(robots, new RegExp(`^User-agent: Bot${suffix}$`, "m"));
     assert.match(

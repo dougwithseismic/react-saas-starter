@@ -1,0 +1,1300 @@
+/*
+ * Support chat (PRD 140): conversations between the people who use the site
+ * or the app and the team in Admin → Support. Shapes and limits are in
+ * packages/contracts/src/support.ts; routes.ts checks who's asking.
+ *
+ * - A contact is who's asking: an account (`userId`), or a visitor the
+ *   routes know by their signed `support_vid` cookie. A visitor who signs
+ *   in hands their conversations to the account's contact (`claim`).
+ * - The customer sees one conversation at a time: their latest. A message
+ *   reopens it if it was resolved less than `reopenHours` ago, or starts a
+ *   new one after that.
+ * - Notes are the team's alone: `thread` never reads them, and their live
+ *   events go only to `staff:support`.
+ * - A blocked contact's messages are kept for their own view, but their
+ *   conversations leave the inbox and nobody on the team is told.
+ */
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import {
+  realtimeTopic,
+  type SupportConversation,
+  type SupportCustomer,
+  type SupportCustomerPanel,
+  type SupportEvent,
+  type SupportInbox,
+  type SupportInboxQuery,
+  type SupportListItem,
+  type SupportMe,
+  type SupportMessage,
+  type SupportMessageKind,
+  type SupportReply,
+  type SupportSend,
+  type SupportSettings,
+  type SupportStatus,
+  type SupportTeammate,
+  type SupportThread,
+  type SupportUpdate,
+  supportHiddenText,
+  supportLimits,
+} from "@repo/contracts";
+import {
+  and,
+  count,
+  type Database,
+  desc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  or,
+  type SQL,
+  schema,
+  sql,
+  type Transaction,
+} from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import { fullView, type Privacy } from "../../lib/demo-privacy.js";
+import type { Logger } from "../../lib/logger.js";
+import { isUniqueViolation } from "../../lib/postgres-errors.js";
+import type { TransactionalEmail } from "../auth/email.js";
+import type { Realtime } from "../realtime/hub.js";
+import { clip } from "../seo/og.js";
+
+const {
+  supportContacts: contacts,
+  supportConversations: conversations,
+  supportMessages: messages,
+  supportEmailLinks: links,
+  supportSettings: settingsTable,
+  user,
+  member,
+  organization,
+  subscriptions,
+  storeOrders,
+  courseEnrolments,
+  courses,
+  courseLessons,
+  courseProgress,
+  memberProfiles,
+} = schema;
+
+/** Who's asking: their account, or the visitor their cookie names. */
+export type SupportWho = { userId: string | null; visitorId: string | null };
+
+type ContactRow = typeof contacts.$inferSelect;
+type ConversationRow = typeof conversations.$inferSelect;
+type MessageRow = typeof messages.$inferSelect;
+
+const staffTopic = realtimeTopic.staff("support");
+const minutes = (n: number) => n * 60_000;
+const hashOf = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+const iso = (value: Date) => value.toISOString();
+
+/** Event messages' words, for the customer and the team alike. */
+function eventText(event: SupportEvent, who: string | null) {
+  switch (event) {
+    case "assigned":
+      return who ? `Assigned to ${who}` : "Assigned";
+    case "unassigned":
+      return "Unassigned";
+    case "resolved":
+      return who ? `${who} marked this resolved` : "Marked resolved";
+    case "reopened":
+      return "Reopened";
+  }
+}
+/** Events the customer sees: whether it's resolved, not who has it. */
+const customerEvents: SupportEvent[] = ["resolved", "reopened"];
+
+export function createSupport(
+  db: Database,
+  {
+    realtime,
+    sendEmail,
+    emailReady = false,
+    origin,
+    teamName = () => Promise.resolve("The team"),
+    logger,
+  }: {
+    realtime: Realtime;
+    sendEmail?: (message: TransactionalEmail) => Promise<unknown>;
+    emailReady?: boolean;
+    /** The site's address, for links in emails. */
+    origin: string;
+    /** Who the reply email says it's from ("Acme"). */
+    teamName?: () => Promise<string>;
+    logger?: Pick<Logger, "warn" | "info">;
+  },
+) {
+  // Who may hear a conversation: its customer (their account, or the
+  // visitor their cookie names). The team listens on `staff:support`.
+  realtime.authorise("support", async (person, id) => {
+    const [row] = await db
+      .select({ contactId: contacts.id, userId: contacts.userId })
+      .from(conversations)
+      .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+      .where(eq(conversations.id, id))
+      .limit(1);
+    if (!row) return false;
+    // The demo hears ids only, as on `staff:support`, and reads masked.
+    if (person.readOnly) return true;
+    if (person.role === "visitor")
+      return person.id === visitorPerson(row.contactId) && !row.userId;
+    return row.userId === person.id;
+  });
+  realtime.authorise(
+    "staff",
+    async (person, id) =>
+      id === "support" && (person.role === "admin" || person.readOnly),
+  );
+
+  /** To the team, and to the customer's own view when `toCustomer`. */
+  async function publish(
+    conversationId: string,
+    { toCustomer = false, toTeam = true } = {},
+    on: Database | Transaction = db,
+  ) {
+    await realtime.publish(
+      [
+        ...(toCustomer ? [realtimeTopic.support(conversationId)] : []),
+        ...(toTeam ? [staffTopic] : []),
+      ],
+      "support.changed",
+      { conversationId },
+      on,
+    );
+  }
+
+  // ---- Settings ----
+
+  const settings = () => supportSettingsOf(db);
+
+  async function saveSettings(
+    input: SupportSettings,
+    adminId: string,
+  ): Promise<SupportSettings> {
+    await db
+      .insert(settingsTable)
+      .values({ id: "default", ...input, updatedBy: adminId })
+      .onConflictDoUpdate({
+        target: settingsTable.id,
+        set: { ...input, updatedAt: new Date(), updatedBy: adminId },
+      });
+    keptSettings.delete(db);
+    return settings();
+  }
+
+  // ---- Contacts ----
+
+  async function contactById(id: string) {
+    const [row] = await db
+      .select()
+      .from(contacts)
+      .where(eq(contacts.id, id))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** A visitor's contact, if their cookie still names one. */
+  async function visitorContact(visitorId: string | null) {
+    if (!visitorId) return null;
+    const row = await contactById(visitorId);
+    return row && !row.userId && !row.mergedIntoId ? row : null;
+  }
+
+  async function accountContact(userId: string) {
+    const [row] = await db
+      .select()
+      .from(contacts)
+      .where(eq(contacts.userId, userId))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /**
+   * Hands a visitor's conversations to the account that signed in on the
+   * same browser. Returns true when the visitor's cookie should go.
+   */
+  async function claim(who: SupportWho, retry = true): Promise<boolean> {
+    if (!who.userId || !who.visitorId) return false;
+    const visitor = await contactById(who.visitorId);
+    if (!visitor) return true;
+    if (visitor.userId || visitor.mergedIntoId) return true;
+    try {
+      await moveVisitor(who.userId, visitor);
+    } catch (error) {
+      // The account's contact was made meanwhile (another tab, a send):
+      // merge into it instead.
+      if (retry && isUniqueViolation(error)) return claim(who, false);
+      throw error;
+    }
+    return true;
+  }
+
+  async function moveVisitor(userId: string, visitor: ContactRow) {
+    await db.transaction(async (tx) => {
+      const [account] = await tx
+        .select()
+        .from(contacts)
+        .where(eq(contacts.userId, userId))
+        .limit(1);
+      if (!account) {
+        await tx
+          .update(contacts)
+          .set({ userId, lastSeenAt: new Date() })
+          .where(eq(contacts.id, visitor.id));
+      } else {
+        const moved = await tx
+          .update(conversations)
+          .set({ contactId: account.id })
+          .where(eq(conversations.contactId, visitor.id))
+          .returning({ id: conversations.id });
+        await tx
+          .update(contacts)
+          .set({ mergedIntoId: account.id })
+          .where(eq(contacts.id, visitor.id));
+        // A block on either stays on the account's contact.
+        if (visitor.blockedAt && !account.blockedAt)
+          await tx
+            .update(contacts)
+            .set({
+              blockedAt: visitor.blockedAt,
+              blockedBy: visitor.blockedBy,
+            })
+            .where(eq(contacts.id, account.id));
+        for (const { id } of moved) await publish(id, {}, tx);
+      }
+    });
+  }
+
+  /** The contact asking, made if `create` and there's none yet. */
+  async function contactOf(who: SupportWho, create: boolean) {
+    if (who.userId) {
+      const found = await accountContact(who.userId);
+      if (found || !create) return found;
+      const [account] = await db
+        .select({ name: user.name, email: user.email })
+        .from(user)
+        .where(eq(user.id, who.userId))
+        .limit(1);
+      const [made] = await db
+        .insert(contacts)
+        .values({
+          id: randomUUID(),
+          userId: who.userId,
+          name: account?.name ?? null,
+          email: account?.email ?? null,
+        })
+        .onConflictDoNothing()
+        .returning();
+      return made ?? (await accountContact(who.userId));
+    }
+    const found = await visitorContact(who.visitorId);
+    if (found || !create) return found;
+    const [made] = await db
+      .insert(contacts)
+      .values({ id: randomUUID() })
+      .returning();
+    return made ?? null;
+  }
+
+  // ---- The customer's side ----
+
+  async function latestOf(contactId: string) {
+    const [row] = await db
+      .select()
+      .from(conversations)
+      .where(eq(conversations.contactId, contactId))
+      .orderBy(desc(conversations.lastMessageAt))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async function teamPeople(ids: (string | null)[]) {
+    const unique = [
+      ...new Set(ids.filter((id): id is string => typeof id === "string")),
+    ];
+    if (!unique.length)
+      return new Map<string, { name: string; image: string | null }>();
+    const rows = await db
+      .select({ id: user.id, name: user.name, image: user.image })
+      .from(user)
+      .where(inArray(user.id, unique));
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  async function messagesOf(conversationId: string, withNotes: boolean) {
+    const rows = await db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, conversationId),
+          withNotes ? undefined : ne(messages.kind, "note"),
+        ),
+      )
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(supportLimits.page);
+    return rows.reverse();
+  }
+
+  function shaped(
+    row: MessageRow,
+    people: Map<string, { name: string; image: string | null }>,
+    { forCustomer, privacy }: { forCustomer: boolean; privacy: Privacy },
+  ): SupportMessage {
+    const person = row.authorId ? people.get(row.authorId) : undefined;
+    const author =
+      row.kind === "team" || row.kind === "note"
+        ? person && row.authorId
+          ? {
+              id: row.authorId,
+              name: forCustomer
+                ? firstName(person.name)
+                : privacy.name(person.name, row.authorId),
+              image: forCustomer
+                ? person.image
+                : privacy.drop(person.image, row.authorId),
+            }
+          : null
+        : null;
+    const event = (row.event as SupportEvent | null) ?? null;
+    const body =
+      row.kind === "event"
+        ? row.body
+        : privacy.masks
+          ? supportHiddenText
+          : row.body;
+    return {
+      id: row.id,
+      kind: row.kind as SupportMessageKind,
+      body,
+      event,
+      author,
+      createdAt: iso(row.createdAt),
+    };
+  }
+
+  async function threadOf(row: ConversationRow): Promise<SupportThread> {
+    const all = await messagesOf(row.id, false);
+    const visible = all.filter(
+      (message) =>
+        message.kind !== "event" ||
+        customerEvents.includes(message.event as SupportEvent),
+    );
+    const people = await teamPeople(visible.map((message) => message.authorId));
+    const readAt = row.customerReadAt?.getTime() ?? 0;
+    return {
+      id: row.id,
+      status: row.status as SupportStatus,
+      messages: visible.map((message) =>
+        shaped(message, people, { forCustomer: true, privacy: fullView }),
+      ),
+      unread: visible.filter(
+        (message) =>
+          message.kind === "team" && message.createdAt.getTime() > readAt,
+      ).length,
+      createdAt: iso(row.createdAt),
+    };
+  }
+
+  async function me(who: SupportWho): Promise<SupportMe> {
+    const [widget, contact] = await Promise.all([
+      settings(),
+      contactOf(who, false),
+    ]);
+    if (!contact) return { widget, contact: null, thread: null };
+    const latest = await latestOf(contact.id);
+    return {
+      widget,
+      contact: {
+        email: contact.email,
+        name: contact.name,
+        signedIn: !!contact.userId,
+      },
+      thread: latest ? await threadOf(latest) : null,
+    };
+  }
+
+  /**
+   * A customer's message: into their latest conversation, reopened if it
+   * was resolved lately, or a new one. `startAllowed` spends the address's
+   * budget for new conversations (429 when it's gone).
+   */
+  async function send(
+    who: SupportWho,
+    input: SupportSend,
+    startAllowed: () => void,
+  ): Promise<{ me: SupportMe; contactId: string }> {
+    const contact = await contactOf(who, true);
+    if (!contact) throw new HTTPException(500, { message: "Try again" });
+    const now = new Date();
+    const latest = await latestOf(contact.id);
+    const reopens =
+      latest &&
+      (latest.status !== "resolved" ||
+        (latest.resolvedAt &&
+          now.getTime() - latest.resolvedAt.getTime() <
+            supportLimits.reopenHours * 3_600_000));
+    if (!reopens) startAllowed();
+    const blocked = !!contact.blockedAt;
+    await db.transaction(async (tx) => {
+      let conversationId: string;
+      if (latest && reopens) {
+        conversationId = latest.id;
+        if (latest.status === "resolved")
+          await tx.insert(messages).values({
+            id: randomUUID(),
+            conversationId,
+            kind: "event",
+            event: "reopened",
+            body: eventText("reopened", null),
+            createdAt: new Date(now.getTime() - 1),
+          });
+      } else {
+        conversationId = randomUUID();
+        await tx.insert(conversations).values({
+          id: conversationId,
+          contactId: contact.id,
+          surface: input.surface,
+          startedPath: input.path ?? null,
+          subject: clip(input.body, supportLimits.subject),
+          createdAt: now,
+          lastMessageAt: now,
+        });
+      }
+      await tx.insert(messages).values({
+        id: randomUUID(),
+        conversationId,
+        kind: "customer",
+        body: input.body,
+        createdAt: now,
+      });
+      await tx
+        .update(conversations)
+        .set({
+          status: "open",
+          resolvedAt: null,
+          lastMessageAt: now,
+          lastCustomerAt: now,
+          customerReadAt: now,
+        })
+        .where(eq(conversations.id, conversationId));
+      await tx
+        .update(contacts)
+        .set({ lastSeenAt: now })
+        .where(eq(contacts.id, contact.id));
+      // A blocked contact's message goes nowhere: only their own view.
+      await publish(conversationId, { toCustomer: true, toTeam: !blocked }, tx);
+    });
+    // A new visitor is known by the contact just made.
+    const asked = who.userId ? who : { ...who, visitorId: contact.id };
+    return { me: await me(asked), contactId: contact.id };
+  }
+
+  /** The customer read their conversation. */
+  async function read(who: SupportWho) {
+    const contact = await contactOf(who, false);
+    if (!contact) return;
+    const latest = await latestOf(contact.id);
+    if (!latest) return;
+    await db
+      .update(conversations)
+      .set({ customerReadAt: new Date() })
+      .where(eq(conversations.id, latest.id));
+    await publish(latest.id);
+  }
+
+  /** Where to reply if a visitor leaves. Accounts use their own email. */
+  async function setContact(
+    who: SupportWho,
+    input: { email: string; name?: string },
+  ) {
+    const contact = await contactOf(who, false);
+    if (!contact)
+      throw new HTTPException(404, { message: "Send a message first" });
+    if (contact.userId)
+      throw new HTTPException(409, {
+        message: "You're signed in: replies go to your account's email.",
+      });
+    await db
+      .update(contacts)
+      .set({
+        email: input.email.toLowerCase(),
+        ...(input.name ? { name: input.name } : {}),
+      })
+      .where(eq(contacts.id, contact.id));
+    const latest = await latestOf(contact.id);
+    if (latest) await publish(latest.id);
+    return me(who);
+  }
+
+  /** For the real-time channel: whether a visitor's cookie still holds. */
+  async function visitorStill(visitorId: string) {
+    return !!(await visitorContact(visitorId));
+  }
+
+  // ---- The team's side ----
+
+  async function admins(): Promise<SupportTeammate[]> {
+    const rows = await db
+      .select({ id: user.id, name: user.name, image: user.image })
+      .from(user)
+      .where(eq(user.role, "admin"))
+      .orderBy(user.name);
+    return rows;
+  }
+
+  const listFields = {
+    conversation: conversations,
+    contactId: contacts.id,
+    contactName: contacts.name,
+    contactEmail: contacts.email,
+    contactUserId: contacts.userId,
+    contactBlockedAt: contacts.blockedAt,
+    accountName: user.name,
+    accountEmail: user.email,
+  };
+  type ListRow = Awaited<ReturnType<typeof rowOf>>;
+
+  /** Who a conversation is with: their account's details over the chat's. */
+  function customerOf(row: ListRow, privacy: Privacy): SupportCustomer {
+    const account = row.contactUserId ? row : null;
+    return {
+      contactId: row.contactId,
+      name: privacy.name(
+        account?.accountName ?? row.contactName,
+        row.contactUserId,
+      ),
+      email: privacy.email(
+        account?.accountEmail ?? row.contactEmail,
+        row.contactUserId,
+      ),
+      userId: row.contactUserId,
+      blocked: !!row.contactBlockedAt,
+    };
+  }
+
+  async function listItems(
+    rows: ListRow[],
+    privacy: Privacy,
+  ): Promise<SupportListItem[]> {
+    if (!rows.length) return [];
+    const ids = rows.map((row) => row.conversation.id);
+    // The newest message of each, events left out.
+    const [latest, people] = await Promise.all([
+      db
+        .selectDistinctOn([messages.conversationId], {
+          conversationId: messages.conversationId,
+          kind: messages.kind,
+          body: messages.body,
+        })
+        .from(messages)
+        .where(
+          and(
+            inArray(messages.conversationId, ids),
+            ne(messages.kind, "event"),
+          ),
+        )
+        .orderBy(
+          messages.conversationId,
+          desc(messages.createdAt),
+          desc(messages.id),
+        ),
+      teamPeople(rows.map((row) => row.conversation.assigneeId)),
+    ]);
+    const previews = new Map(latest.map((row) => [row.conversationId, row]));
+    return rows.map((row) => {
+      const c = row.conversation;
+      const preview = previews.get(c.id);
+      const assignee = c.assigneeId ? people.get(c.assigneeId) : undefined;
+      return {
+        id: c.id,
+        status: c.status as SupportStatus,
+        subject: privacy.masks ? supportHiddenText : c.subject,
+        customer: customerOf(row, privacy),
+        assignee:
+          assignee && c.assigneeId
+            ? {
+                id: c.assigneeId,
+                name: privacy.name(assignee.name, c.assigneeId),
+                image: privacy.drop(assignee.image, c.assigneeId),
+              }
+            : null,
+        surface: c.surface as SupportListItem["surface"],
+        startedPath: c.startedPath,
+        preview: privacy.masks
+          ? supportHiddenText
+          : clip(preview?.body ?? c.subject, 160),
+        previewKind: (preview?.kind ?? "customer") as SupportMessageKind,
+        unread:
+          !!c.lastCustomerAt &&
+          c.lastCustomerAt.getTime() > (c.teamReadAt?.getTime() ?? 0),
+        lastMessageAt: iso(c.lastMessageAt),
+        createdAt: iso(c.createdAt),
+      };
+    });
+  }
+
+  async function inbox(
+    query: SupportInboxQuery,
+    adminId: string,
+    privacy: Privacy,
+  ): Promise<SupportInbox> {
+    const conditions: (SQL | undefined)[] = [];
+    if (query.status !== "all") {
+      conditions.push(eq(conversations.status, query.status));
+      conditions.push(isNull(contacts.blockedAt));
+    }
+    if (query.assignee === "me")
+      conditions.push(eq(conversations.assigneeId, adminId));
+    else if (query.assignee === "none")
+      conditions.push(isNull(conversations.assigneeId));
+    else if (query.assignee)
+      conditions.push(eq(conversations.assigneeId, query.assignee));
+    const q = query.q?.trim();
+    if (q) {
+      // The demo's search can't find people by their details.
+      if (privacy.limitsSearch(q)) conditions.push(sql`false`);
+      else {
+        const like = `%${q.replace(/[%_\\]/g, (match) => `\\${match}`)}%`;
+        conditions.push(
+          or(
+            ilike(conversations.subject, like),
+            ilike(contacts.email, like),
+            ilike(contacts.name, like),
+            ilike(user.email, like),
+            ilike(user.name, like),
+          ),
+        );
+      }
+    }
+    if (query.before)
+      conditions.push(lt(conversations.lastMessageAt, new Date(query.before)));
+    const [rows, [counts], team] = await Promise.all([
+      db
+        .select(listFields)
+        .from(conversations)
+        .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+        .leftJoin(user, eq(user.id, contacts.userId))
+        .where(and(...conditions))
+        .orderBy(desc(conversations.lastMessageAt), desc(conversations.id))
+        .limit(supportLimits.inbox + 1),
+      db
+        .select({
+          open: sql<number>`count(*) filter (where ${conversations.status} = 'open')`.mapWith(
+            Number,
+          ),
+          waiting:
+            sql<number>`count(*) filter (where ${conversations.status} = 'waiting')`.mapWith(
+              Number,
+            ),
+          mine: sql<number>`count(*) filter (where ${conversations.status} <> 'resolved' and ${conversations.assigneeId} = ${adminId})`.mapWith(
+            Number,
+          ),
+          unassigned:
+            sql<number>`count(*) filter (where ${conversations.status} <> 'resolved' and ${conversations.assigneeId} is null)`.mapWith(
+              Number,
+            ),
+        })
+        .from(conversations)
+        .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+        .where(isNull(contacts.blockedAt)),
+      admins(),
+    ]);
+    const hasMore = rows.length > supportLimits.inbox;
+    return {
+      conversations: await listItems(
+        rows.slice(0, supportLimits.inbox),
+        privacy,
+      ),
+      counts: counts ?? { open: 0, waiting: 0, mine: 0, unassigned: 0 },
+      team: team.map((person) => ({
+        id: person.id,
+        name: privacy.name(person.name, person.id),
+        image: privacy.drop(person.image, person.id),
+      })),
+      hasMore,
+    };
+  }
+
+  async function rowOf(conversationId: string) {
+    const [row] = await db
+      .select(listFields)
+      .from(conversations)
+      .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+      .leftJoin(user, eq(user.id, contacts.userId))
+      .where(eq(conversations.id, conversationId))
+      .limit(1);
+    if (!row) throw new HTTPException(404, { message: "No such conversation" });
+    return row;
+  }
+
+  async function panelOf(
+    row: ListRow,
+    privacy: Privacy,
+  ): Promise<SupportCustomerPanel> {
+    const customer = customerOf(row, privacy);
+    const others = db
+      .select({
+        id: conversations.id,
+        subject: conversations.subject,
+        status: conversations.status,
+        lastMessageAt: conversations.lastMessageAt,
+      })
+      .from(conversations)
+      .where(
+        and(
+          eq(conversations.contactId, row.contactId),
+          ne(conversations.id, row.conversation.id),
+        ),
+      )
+      .orderBy(desc(conversations.lastMessageAt))
+      .limit(10);
+    const userId = row.contactUserId;
+    const account = userId ? accountOf(userId, privacy) : null;
+    const [otherRows, accountShown] = await Promise.all([others, account]);
+    return {
+      customer,
+      account: accountShown,
+      others: otherRows.map((other) => ({
+        id: other.id,
+        subject: privacy.masks ? supportHiddenText : other.subject,
+        status: other.status as SupportStatus,
+        lastMessageAt: iso(other.lastMessageAt),
+      })),
+    };
+  }
+
+  /** An account's workspaces and plans, orders, courses and profile. */
+  async function accountOf(
+    userId: string,
+    privacy: Privacy,
+  ): Promise<SupportCustomerPanel["account"]> {
+    const [[created], workspaces, orders, enrolled, [profile]] =
+      await Promise.all([
+        db
+          .select({ createdAt: user.createdAt })
+          .from(user)
+          .where(eq(user.id, userId))
+          .limit(1),
+        db
+          .select({
+            id: organization.id,
+            name: organization.name,
+            plan: sql<string | null>`(
+            select ${subscriptions.plan} from ${subscriptions}
+            where ${subscriptions.organizationId} = ${organization.id}
+              and ${subscriptions.status} in ('active', 'trialing', 'past_due')
+            order by ${subscriptions.createdAt} desc limit 1
+          )`,
+          })
+          .from(member)
+          .innerJoin(organization, eq(organization.id, member.organizationId))
+          .where(eq(member.userId, userId))
+          .limit(10),
+        db
+          .select({
+            currency: storeOrders.currency,
+            orders: count(),
+            amount:
+              sql<number>`coalesce(sum(${storeOrders.total} - ${storeOrders.amountRefunded}), 0)`.mapWith(
+                Number,
+              ),
+          })
+          .from(storeOrders)
+          .where(
+            and(
+              eq(storeOrders.userId, userId),
+              inArray(storeOrders.status, [
+                "paid",
+                "partially_refunded",
+                "refunded",
+              ]),
+            ),
+          )
+          .groupBy(storeOrders.currency),
+        db
+          .select({
+            title: courses.title,
+            completedAt: courseEnrolments.completedAt,
+            lessons:
+              sql<number>`(select count(*) from ${courseLessons} where ${courseLessons.courseId} = ${courses.id})`.mapWith(
+                Number,
+              ),
+            done: sql<number>`(select count(*) from ${courseProgress} where ${courseProgress.courseId} = ${courses.id} and ${courseProgress.userId} = ${userId} and ${courseProgress.completedAt} is not null)`.mapWith(
+              Number,
+            ),
+          })
+          .from(courseEnrolments)
+          .innerJoin(courses, eq(courses.id, courseEnrolments.courseId))
+          .where(eq(courseEnrolments.userId, userId))
+          .limit(10),
+        db
+          .select({ handle: memberProfiles.handle })
+          .from(memberProfiles)
+          .where(eq(memberProfiles.userId, userId))
+          .limit(1),
+      ]);
+    return {
+      userId,
+      createdAt: iso(created?.createdAt ?? new Date()),
+      workspaces: workspaces.map((workspace) => ({
+        id: workspace.id,
+        name: privacy.name(workspace.name, userId),
+        plan: workspace.plan,
+      })),
+      orders: {
+        count: orders.reduce((total, row) => total + row.orders, 0),
+        totals: orders.map((row) => ({
+          currency: row.currency,
+          amount: row.amount,
+        })),
+      },
+      courses: enrolled.map((course) => ({
+        title: course.title,
+        progress: course.completedAt
+          ? 1
+          : course.lessons
+            ? Math.min(1, course.done / course.lessons)
+            : 0,
+      })),
+      profilePath:
+        profile && !privacy.masks ? `/members/${profile.handle}` : null,
+    };
+  }
+
+  async function conversation(
+    conversationId: string,
+    privacy: Privacy,
+  ): Promise<SupportConversation> {
+    const row = await rowOf(conversationId);
+    const [[item], [all, people], panel] = await Promise.all([
+      listItems([row], privacy),
+      messagesOf(conversationId, true).then(
+        async (all) =>
+          [
+            all,
+            await teamPeople(all.map((message) => message.authorId)),
+          ] as const,
+      ),
+      panelOf(row, privacy),
+    ]);
+    return {
+      conversation: item as SupportListItem,
+      messages: all.map((message) =>
+        shaped(message, people, { forCustomer: false, privacy }),
+      ),
+      customerReadAt: row.conversation.customerReadAt
+        ? iso(row.conversation.customerReadAt)
+        : null,
+      panel,
+    };
+  }
+
+  async function nameOf(userId: string) {
+    const [row] = await db
+      .select({ name: user.name })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
+    return row ? firstName(row.name) : null;
+  }
+
+  async function addEvent(
+    tx: Transaction,
+    conversationId: string,
+    event: SupportEvent,
+    authorId: string,
+    who: string | null,
+    at: Date,
+  ) {
+    await tx.insert(messages).values({
+      id: randomUUID(),
+      conversationId,
+      kind: "event",
+      event,
+      authorId,
+      body: eventText(event, who),
+      createdAt: at,
+    });
+  }
+
+  /** The team's reply (to the customer) or note (the team's only). */
+  async function reply(
+    conversationId: string,
+    adminId: string,
+    input: SupportReply,
+    privacy: Privacy,
+  ) {
+    const row = await rowOf(conversationId);
+    const now = new Date();
+    const messageId = randomUUID();
+    const me = await nameOf(adminId);
+    await db.transaction(async (tx) => {
+      await tx.insert(messages).values({
+        id: messageId,
+        conversationId,
+        kind: input.kind,
+        authorId: adminId,
+        body: input.body,
+        createdAt: now,
+      });
+      if (input.kind === "team") {
+        const assign = !row.conversation.assigneeId;
+        const wasResolved = row.conversation.status === "resolved";
+        // Either side of the reply, by a millisecond or two.
+        const event = (what: SupportEvent, offset: number) =>
+          addEvent(
+            tx,
+            conversationId,
+            what,
+            adminId,
+            me,
+            new Date(now.getTime() + offset),
+          );
+        // Answering a resolved conversation without resolving it again
+        // opens it, as changing its status would.
+        if (wasResolved && !input.resolve) await event("reopened", -2);
+        if (assign) await event("assigned", -1);
+        if (input.resolve && !wasResolved) await event("resolved", 1);
+        await tx
+          .update(conversations)
+          .set({
+            status: input.resolve ? "resolved" : "waiting",
+            resolvedAt: input.resolve ? now : null,
+            lastMessageAt: now,
+            lastTeamAt: now,
+            teamReadAt: now,
+            ...(assign ? { assigneeId: adminId } : {}),
+          })
+          .where(eq(conversations.id, conversationId));
+      } else {
+        await tx
+          .update(conversations)
+          .set({ teamReadAt: now })
+          .where(eq(conversations.id, conversationId));
+      }
+      await publish(conversationId, { toCustomer: input.kind === "team" }, tx);
+    });
+    return {
+      messageId,
+      conversation: await conversation(conversationId, privacy),
+    };
+  }
+
+  async function update(
+    conversationId: string,
+    adminId: string,
+    input: SupportUpdate,
+    privacy: Privacy,
+  ) {
+    const row = await rowOf(conversationId);
+    const c = row.conversation;
+    const now = new Date();
+    const [assignee, me] = await Promise.all([
+      input.assigneeId
+        ? db
+            .select({ name: user.name, role: user.role })
+            .from(user)
+            .where(eq(user.id, input.assigneeId))
+            .limit(1)
+            .then(([found]) => found)
+        : null,
+      nameOf(adminId),
+    ]);
+    if (input.assigneeId && assignee?.role !== "admin")
+      throw new HTTPException(400, {
+        message: "Only an admin can be assigned",
+      });
+    let toCustomer = false;
+    await db.transaction(async (tx) => {
+      const set: Partial<ConversationRow> = {};
+      let at = now.getTime();
+      const event = (what: SupportEvent, who: string | null) =>
+        addEvent(tx, conversationId, what, adminId, who, new Date(at++));
+      if (input.assigneeId !== undefined && input.assigneeId !== c.assigneeId) {
+        set.assigneeId = input.assigneeId;
+        await event(
+          input.assigneeId ? "assigned" : "unassigned",
+          assignee ? firstName(assignee.name) : null,
+        );
+      }
+      if (input.status && input.status !== c.status) {
+        set.status = input.status;
+        if (input.status === "resolved") {
+          set.resolvedAt = now;
+          await event("resolved", me);
+          toCustomer = true;
+        } else if (c.status === "resolved") {
+          set.resolvedAt = null;
+          await event("reopened", me);
+          toCustomer = true;
+        }
+      }
+      if (!Object.keys(set).length) return;
+      await tx
+        .update(conversations)
+        .set(set)
+        .where(eq(conversations.id, conversationId));
+      await publish(conversationId, { toCustomer }, tx);
+    });
+    return conversation(conversationId, privacy);
+  }
+
+  async function teamRead(conversationId: string) {
+    const updated = await db
+      .update(conversations)
+      .set({ teamReadAt: new Date() })
+      .where(eq(conversations.id, conversationId))
+      .returning({ id: conversations.id });
+    if (!updated.length)
+      throw new HTTPException(404, { message: "No such conversation" });
+    await publish(conversationId);
+  }
+
+  async function block(contactId: string, adminId: string, on: boolean) {
+    const contact = await contactById(contactId);
+    if (!contact) throw new HTTPException(404, { message: "No such contact" });
+    await db
+      .update(contacts)
+      .set(
+        on
+          ? { blockedAt: new Date(), blockedBy: adminId }
+          : { blockedAt: null, blockedBy: null },
+      )
+      .where(eq(contacts.id, contactId));
+    const rows = await db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(eq(conversations.contactId, contactId));
+    for (const { id } of rows) await publish(id);
+  }
+
+  // ---- Reply emails ----
+
+  /** Not emailed since its latest reply, nor within the gap. */
+  const notEmailedSince = (gap: Date) =>
+    or(
+      isNull(conversations.emailedAt),
+      and(
+        lt(conversations.emailedAt, conversations.lastTeamAt),
+        lte(conversations.emailedAt, gap),
+      ),
+    );
+
+  /**
+   * Emails each customer whose team reply has gone unread for
+   * `emailAfterMinutes`, at most once per `emailGapMinutes`, with the
+   * replies since they last read and a link back. The server runs it every
+   * minute. Returns how many went.
+   */
+  async function emailUnread(now = new Date()) {
+    if (!emailReady || !sendEmail) return 0;
+    const due = new Date(
+      now.getTime() - minutes(supportLimits.emailAfterMinutes),
+    );
+    const gap = new Date(
+      now.getTime() - minutes(supportLimits.emailGapMinutes),
+    );
+    const rows = await db
+      .select({
+        conversation: conversations,
+        contactId: contacts.id,
+        email: sql<string | null>`coalesce(${user.email}, ${contacts.email})`,
+        name: sql<string | null>`coalesce(${user.name}, ${contacts.name})`,
+        signedIn: sql<boolean>`${contacts.userId} is not null`,
+      })
+      .from(conversations)
+      .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+      .leftJoin(user, eq(user.id, contacts.userId))
+      .where(
+        and(
+          isNotNull(conversations.lastTeamAt),
+          lte(conversations.lastTeamAt, due),
+          isNull(contacts.blockedAt),
+          or(
+            isNull(conversations.customerReadAt),
+            lt(conversations.customerReadAt, conversations.lastTeamAt),
+          ),
+          notEmailedSince(gap),
+          sql`coalesce(${user.email}, ${contacts.email}) is not null`,
+        ),
+      )
+      .limit(50);
+    let sent = 0;
+    const from = await teamName();
+    for (const row of rows) {
+      const c = row.conversation;
+      const since = new Date(
+        Math.max(c.customerReadAt?.getTime() ?? 0, c.emailedAt?.getTime() ?? 0),
+      );
+      const replies = await db
+        .select({ body: messages.body, authorId: messages.authorId })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.conversationId, c.id),
+            eq(messages.kind, "team"),
+            gt(messages.createdAt, since),
+          ),
+        )
+        .orderBy(messages.createdAt)
+        .limit(20);
+      // Marked first, so a failed send isn't retried every minute, and only
+      // if still due: a run that overlaps this one (or another server)
+      // may have taken it.
+      const [taken] = await db
+        .update(conversations)
+        .set({ emailedAt: now })
+        .where(and(eq(conversations.id, c.id), notEmailedSince(gap)))
+        .returning({ id: conversations.id });
+      if (!taken || !replies.length || !row.email) continue;
+      const people = await teamPeople(replies.map((reply) => reply.authorId));
+      const token = randomBytes(24).toString("base64url");
+      await db.insert(links).values({
+        id: randomUUID(),
+        contactId: row.contactId,
+        conversationId: c.id,
+        tokenHash: hashOf(token),
+        expiresAt: new Date(
+          now.getTime() + supportLimits.linkDays * 86_400_000,
+        ),
+      });
+      const body = replies
+        .map((reply) => {
+          const person = reply.authorId ? people.get(reply.authorId) : null;
+          return `${person ? firstName(person.name) : from}: ${reply.body}`;
+        })
+        .join("\n\n");
+      try {
+        await sendEmail({
+          kind: "notice",
+          email: row.email,
+          name: row.name ? firstName(row.name) : "there",
+          subject: `${from} replied to your message`,
+          title: `${from} replied`,
+          body: `${body}\n\nOpen the chat to reply.`,
+          url: `${origin}/api/support/link/${token}`,
+        });
+        sent++;
+      } catch (error) {
+        logger?.warn(
+          { errorName: error instanceof Error ? error.name : "Error" },
+          "A support reply email couldn't be sent",
+        );
+      }
+    }
+    return sent;
+  }
+
+  /**
+   * A reply email's link: unexpired, and within `linkReuseHours` of when
+   * it was first followed (a mail scanner may have been first). Gives the
+   * visitor's contact (to set their cookie) and where to send them.
+   */
+  async function followLink(token: string) {
+    if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+    const now = new Date();
+    const firstAfter = new Date(
+      now.getTime() - supportLimits.linkReuseHours * 3_600_000,
+    );
+    const [row] = await db
+      .update(links)
+      .set({ usedAt: sql`coalesce(${links.usedAt}, ${now})` })
+      .where(
+        and(
+          eq(links.tokenHash, hashOf(token)),
+          or(isNull(links.usedAt), gt(links.usedAt, firstAfter)),
+          gt(links.expiresAt, now),
+        ),
+      )
+      .returning({
+        contactId: links.contactId,
+        conversationId: links.conversationId,
+      });
+    if (!row) return null;
+    const contact = await contactById(row.contactId);
+    const [c] = await db
+      .select({
+        startedPath: conversations.startedPath,
+        surface: conversations.surface,
+      })
+      .from(conversations)
+      .where(eq(conversations.id, row.conversationId))
+      .limit(1);
+    if (!contact) return null;
+    const target = contact.mergedIntoId
+      ? await contactById(contact.mergedIntoId)
+      : contact;
+    return {
+      visitorId: target && !target.userId ? target.id : null,
+      path: c?.startedPath?.startsWith("/") ? c.startedPath : "/",
+    };
+  }
+
+  return {
+    settings,
+    saveSettings,
+    claim,
+    me,
+    send,
+    read,
+    setContact,
+    visitorStill,
+    inbox,
+    conversation,
+    reply,
+    update,
+    teamRead,
+    block,
+    emailUnread,
+    followLink,
+  };
+}
+
+/** Where the bubble shows: on everywhere until an admin turns it off. */
+export function supportSettingsOf(db: Database): Promise<SupportSettings> {
+  const kept = keptSettings.get(db);
+  if (kept && Date.now() - kept.at < settingsTtl) return kept.value;
+  const value = db
+    .select()
+    .from(settingsTable)
+    .limit(1)
+    .then(([row]) => ({
+      siteChat: row?.siteChat ?? true,
+      appChat: row?.appChat ?? true,
+    }));
+  value.catch(() => keptSettings.delete(db));
+  keptSettings.set(db, { at: Date.now(), value });
+  return value;
+}
+// Read for every public page, so kept a few seconds (as the site's own
+// settings are) and dropped when an admin saves.
+const settingsTtl = 10_000;
+const keptSettings = new WeakMap<
+  Database,
+  { at: number; value: Promise<SupportSettings> }
+>();
+
+/** Open conversations, blocked contacts' left out, as the inbox counts them. */
+export async function supportOpenCount(db: Database) {
+  const [row] = await db
+    .select({ open: count() })
+    .from(conversations)
+    .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+    .where(and(eq(conversations.status, "open"), isNull(contacts.blockedAt)));
+  return row?.open ?? 0;
+}
+
+/** A visitor's id on the real-time channel. */
+export const visitorPerson = (contactId: string) => `visitor-${contactId}`;
+
+export type Support = ReturnType<typeof createSupport>;

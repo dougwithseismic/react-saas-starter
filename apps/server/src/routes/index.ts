@@ -344,6 +344,12 @@ import {
   type Store,
 } from "../modules/store/service.js";
 import { storeSources } from "../modules/store/sources.js";
+import { supportGuest, supportRoutes } from "../modules/support/routes.js";
+import {
+  createSupport,
+  type Support,
+  supportSettingsOf,
+} from "../modules/support/service.js";
 import { videoRoutes } from "../modules/videos/routes.js";
 import { createVideos, type Videos } from "../modules/videos/service.js";
 import { webhookRoutes } from "../modules/webhooks/routes.js";
@@ -374,7 +380,9 @@ export function apiRoutes(
       audit,
       logger: createLogger(env),
     }),
-    site = siteInfo(publishedPages(pages), siteSettings, siteStyles),
+    site = siteInfo(publishedPages(pages), siteSettings, siteStyles, () =>
+      supportSettingsOf(db),
+    ),
     answers = createAnswers(db, { languages: () => siteSettings.current() }),
     glossary = createGlossary(db, {
       sources: glossaryLinkSources({
@@ -450,6 +458,7 @@ export function apiRoutes(
     googleFonts = createGoogleFonts({ media }),
     newsletter: givenNewsletter,
     automationFlows: givenAutomationFlows,
+    support: givenSupport,
     appEvents = createAppEvents(db, { events }),
     meta = metaEventsFromEnv(db, env, createLogger(env)),
     feeds = feedsFor(db, env, meta, {
@@ -609,6 +618,8 @@ export function apiRoutes(
     newsletter?: Newsletter;
     // Automations for people (PRD 123, part A); the server ticks them.
     automationFlows?: AutomationFlows;
+    // Support chat (PRD 140); the server's emails unread replies.
+    support?: Support;
     // Posts in the site's other languages (PRD 100, part C2), shared with
     // the sitemap and search.
     postTranslations?: PostTranslations;
@@ -696,6 +707,22 @@ export function apiRoutes(
       block: () => newsletter.sending.block(),
       logger: createLogger(env),
     });
+  // Support chat (PRD 140), live on the same channel.
+  const support =
+    givenSupport ??
+    createSupport(db, {
+      realtime,
+      sendEmail: createEmailSender(env),
+      emailReady: emailConfigured(env),
+      origin: env.APP_ORIGIN,
+      teamName: () =>
+        siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+      logger: createLogger(env),
+    });
+  const supportCookies = {
+    secret: env.BETTER_AUTH_SECRET,
+    secure: env.NODE_ENV === "production",
+  };
   // Saved segments of people (part B), which sends and automations check.
   const peopleSegments = createPeopleSegments(db, {
     options: () => automationFlows.options(),
@@ -1201,7 +1228,13 @@ export function apiRoutes(
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))
     .route("/api", communityPushRoutes(auth, community, communityPush))
     .route("/api", messageRoutes(auth, community, messages))
-    .route("/api", realtimeRoutes(auth, realtime))
+    .route("/api", supportRoutes(auth, support, supportCookies))
+    .route(
+      "/api",
+      realtimeRoutes(auth, realtime, {
+        guest: supportGuest(support, supportCookies),
+      }),
+    )
     .route(
       "/",
       newsletterFeedRoutes(newsletter.posts, {

@@ -250,6 +250,22 @@ export const screens: Record<string, Info> = {
     label: "Reviews",
     words: ["testimonials", "ratings", "stars", "verified reviews"],
   },
+  "/admin/support": {
+    label: "Support",
+    words: [
+      "support chat",
+      "live chat",
+      "help desk",
+      "inbox",
+      "conversations",
+      "customer messages",
+      "tickets",
+    ],
+  },
+  "/admin/support/settings": {
+    label: "Support settings",
+    words: ["chat bubble", "chat widget", "turn off chat", "support widget"],
+  },
   "/admin/newsletter": {
     label: "Newsletter",
     words: ["posts", "email newsletter", "broadcasts", "campaigns", "issues"],
@@ -317,6 +333,7 @@ export const recordRoutes: Record<string, string> = {
   "/admin/glossary/$termId/edit": "A term, from Glossary",
   "/admin/glossary/$termId/translations/$language":
     "A term's translation, from its editor",
+  "/admin/support/$conversationId": "A conversation, from Support's inbox",
 };
 
 type TabInfo = Info & { screen: string; search: string };
@@ -807,6 +824,27 @@ export const settings: readonly SettingInfo[] = [
     trail: ["Settings"],
     words,
   })),
+  // Support → Settings
+  ...(
+    [
+      [
+        "support.siteChat",
+        "Chat on the site",
+        ["chat bubble on the site", "live chat on pages", "chat widget"],
+      ],
+      [
+        "support.appChat",
+        "Chat in the app",
+        ["chat bubble in the app", "in-app chat", "chat widget"],
+      ],
+    ] as const
+  ).map(([key, label, words]) => ({
+    key,
+    label,
+    page: "/admin/support/settings",
+    trail: ["Where the chat shows"],
+    words,
+  })),
   // Reviews → Settings
   ...(
     [
@@ -1139,6 +1177,9 @@ export const settingsHomes: Record<
     },
   },
   ship: { fields: { requireApproval: "ship.requireApproval" } },
+  support: {
+    fields: { siteChat: "support.siteChat", appChat: "support.appChat" },
+  },
   site: {
     fields: {
       name: "site.name",

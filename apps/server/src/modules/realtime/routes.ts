@@ -4,7 +4,7 @@
  * packages/contracts/src/realtime.ts for what it sends.
  */
 import { isReadOnly, realtimeHeartbeatMs } from "@repo/contracts";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
 import type { AppEnv } from "../../lib/context.js";
@@ -23,10 +23,23 @@ function lastEventIdOf(value: string | undefined) {
 // at once (each fetches what's on screen when it's back).
 const reconnectMs = () => 1_000 + Math.floor(Math.random() * 9_000);
 
+/**
+ * Someone signed out who may still listen: a support visitor (PRD 140),
+ * known by their signed cookie. `id` is who they are on the channel.
+ */
+export type RealtimeGuest = {
+  of(c: Context<AppEnv>): Promise<string | null>;
+  /** Checked each beat, in place of the session. */
+  still(id: string): Promise<boolean>;
+};
+
 export function realtimeRoutes(
   auth: Auth,
   realtime: Realtime,
-  { heartbeatMs = realtimeHeartbeatMs }: { heartbeatMs?: number } = {},
+  {
+    heartbeatMs = realtimeHeartbeatMs,
+    guest,
+  }: { heartbeatMs?: number; guest?: RealtimeGuest } = {},
 ) {
   // Tabs on their way in, per person, counted with the open ones from the
   // check on: requests at the same moment can't all get past the limit
@@ -34,10 +47,15 @@ export function realtimeRoutes(
   const arriving = new Map<string, number>();
   return new Hono<AppEnv>().get("/realtime", async (c) => {
     const session = await requestSession(c, auth);
-    if (!session)
+    const guestId = session ? null : ((await guest?.of(c)) ?? null);
+    if (!session && !guestId)
       throw new HTTPException(401, { message: "Sign in to continue" });
-    const role = session.user.role ?? "user";
-    const person = { id: session.user.id, role, readOnly: isReadOnly(role) };
+    const role = session ? (session.user.role ?? "user") : "visitor";
+    const person = {
+      id: session ? session.user.id : (guestId as string),
+      role,
+      readOnly: isReadOnly(role),
+    };
     const tabs = realtime.streamsOf(person.id) + (arriving.get(person.id) ?? 0);
     if (tabs >= realtimeLimits.perPerson)
       throw new HTTPException(429, {
@@ -108,8 +126,12 @@ export function realtimeRoutes(
             () => done(),
           );
         void (async () => {
-          const still = await auth.api.getSession({ headers });
-          if (!still || still.user.id !== person.id) return done();
+          if (guestId) {
+            if (!(await guest?.still(guestId))) return done();
+          } else {
+            const still = await auth.api.getSession({ headers });
+            if (!still || still.user.id !== person.id) return done();
+          }
           topics = await realtime.allowed(person, topics);
           handle.keep(topics);
           // A check that fails ends the stream rather than keep topics it

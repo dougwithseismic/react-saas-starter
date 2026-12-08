@@ -677,6 +677,152 @@ Payments. Taking payments through an outside processor, such as your own Stripe 
 2% on Basic, 1% on Growth or 0.5% on Pro; PayPal is exempt ([kajabi.com/pricing](https://kajabi.com/pricing),
 read 2026-12-03; [creators-ai.md](market/creators-ai.md), line 16).
 
+## Support chat (scanned 2026-12-08)
+
+Prices are in US dollars, before tax, read from each vendor's own pricing page **as of December 2026** unless marked otherwise. "Annual" means billed yearly. Where a figure is our own arithmetic, it says "derived".
+
+Market context worth knowing first:
+
+- Intercom now trades as **Fin**. Salesforce completed its purchase of Fin (the former Intercom) on 10 September 2026 and has said nothing public about pricing or product continuity ([Salesforce, Sep 2026][sf-fin]).
+- Front stopped offering its legacy Front Chat to new customers on 26 October 2026; chat now goes through its "Resolve" product ([Front help][front-chat]).
+- Zendesk's live visitor list only works on legacy Zendesk Chat. It doesn't work on messaging or the Agent Workspace ([Zendesk help][zd-visitors]). Customers have asked for it back ([Zendesk community, Jan 2025][zd-visitors-request]).
+- Help Scout has moved back to per-user pricing, with AI billed per resolution ([Help Scout pricing][hs-pricing]).
+- PostHog now offers a free support inbox and widget that attaches session replays and events to every conversation, and you can reply from an MCP client ([PostHog docs][ph-support]). Of everything here, it comes closest to what we plan to build.
+
+### The alternatives at a glance
+
+| Product | Pricing model (as of Dec 2026) | Live visitor list | AI and its price (as of Dec 2026) | Self-host |
+|---|---|---|---|---|
+| **Intercom / Fin** | Per seat: Essential [$29/seat/mo annual, $19 for new customers][ic-pricing]; Advanced [$85][ic-pricing]; Expert [$132][ic-pricing] | No list of anonymous visitors. "See who's online now" shows known users ranked by last activity ([help][ic-online]), and customers have asked for a visitor list ([community idea][ic-visitors-idea]) | Fin agent [$0.99 per outcome][ic-pricing], with a monthly minimum when you use your own helpdesk; Copilot [$29/teammate/mo annual][ic-pricing] | No |
+| **Crisp** | Per workspace: Free [$0, 2 seats][crisp-pricing]; Mini [$45/mo, 4 seats][crisp-pricing]; Essentials [$95, 10 seats][crisp-pricing]; Plus [$295, 20 seats][crisp-pricing] | Yes. A "live geolocation map" of active visitors that you can start chats from ([pricing][crisp-pricing]), plus MagicBrowse co-browsing once the visitor clicks Allow ([help][crisp-magicbrowse]). Which plans include it isn't clear | Hugo agent runs on monthly AI credit: [$5 / $25 / $75][crisp-hugo] on Mini, Essentials and Plus. Billed by tokens, about [$0.05–$0.10 per conversation][crisp-hugo]; optional pay-as-you-go after that | No |
+| **tawk.to** | Free chat; [$29/mo][tawk-pricing] removes branding; hired human agents [$1/hr][tawk-pricing] | Yes. The Visitors tab shows each session's pages; the map view adds current page, referrer and time on site; you can filter by country and join a chat proactively ([help][tawk-visitors]) | AI Assist [from $29/mo][tawk-pricing], with a free tier for low volume. Its AI page also mentions a [$39/seat Pro plan][tawk-ai], so the two pages conflict | No |
+| **Chatwoot** | Cloud, per agent: free tier [(2 agents, 500 conv/mo)][cw-pricing]; [$19 / $39 / $99][cw-pricing] | No visitor list. "Live View" is a real-time dashboard of conversations ([features][cw-features]) | Captain AI: [300–800 credits/mo included][cw-pricing] on paid cloud plans, then [$20 per 1,000][cw-pricing]. Not in free self-host ([self-host plans][cw-selfhost]) | **Yes.** Core is MIT; the `enterprise/` folder has its own licence ([LICENSE][cw-licence]). Community [$0][cw-selfhost]; Premium [$19/agent][cw-selfhost]; Enterprise [$99/agent][cw-selfhost] |
+| **Help Scout (Beacon)** | Per user: [$25 / $45 / $75 annual][hs-pricing] ([$30 / $54 / $90 monthly][hs-pricing]); free plan [5 users, 25 contacts/mo][hs-pricing] | No live list found. Beacon records the pages and articles a customer read before getting in touch ([Help Scout blog, Jul 2025][hs-beacon-blog]) | Envoy AI agent [$0.75 per resolution][hs-pricing] with a spend cap; AI Drafts unlimited on Plus ([pricing][hs-pricing]) | No |
+| **Plain** | Per user: Foundation [$45 annual / $55 monthly][plain-pricing]; Horizon [$99 annual][plain-pricing] | No (none in its chat docs) ([docs][plain-chat]) | Ari agent costs [100 credits per resolution][plain-pricing], and top-ups cost [$10 per 1,000 credits][plain-pricing], so about $1.00 per resolution (derived) | No |
+| **Front** | Per seat: [$25 / $65 / $105 annual][front-pricing]. Starter gets [one channel type][front-pricing] | No (none found) | Autopilot [from $0.39 per conversation][front-pricing]; Copilot [$20/seat/mo][front-pricing] (included on Enterprise) | No |
+| **Zendesk** | Per agent: chat starts at Suite Team, [$55 annual / $69 monthly][zd-pricing]; Suite Professional [$115 / $149][zd-pricing] | Legacy Chat only. It shows time online, pages viewed, referrer, past visits and chats ([help][zd-visitors]). Messaging has none | [5–10 automated resolutions per agent/mo included][zd-pricing], then [$1.50 committed or $2.00 pay-as-you-go][zd-pricing]; Copilot [$50/agent/mo][zd-pricing] | No |
+| **HubSpot Service Hub** | Per seat: Free [(2 users, HubSpot branding)][hub-pricing]; Starter [$7–$20/seat/mo][hub-pricing] (the page shows both figures); Pro [$90–$100/seat + $1,500 onboarding][hub-pricing] | No live list found | Customer Agent [$0.50 per resolved conversation][hub-agent] (50 credits), down from $1.00 on 14 Apr 2026 | No |
+| **Tidio** (creator and e-commerce staple) | Metered by conversations: Starter [$33/mo][tidio-pricing]; Growth [from $63/mo][tidio-pricing]. AI and human replies share one conversation quota | Yes. Shows last page visited, country, browser and OS, and new or returning, with a Start Chat button ([help][tidio-visitors]) | Lyro uses up the same conversation quota, and plans with Lyro cost more than human-only ([pricing][tidio-pricing]) | No |
+| **Featurebase** (newcomer) | Per seat: free [(1 seat)][fb-pricing]; Growth [$29 annual / $37 monthly][fb-pricing]; up to [$99 / $129][fb-pricing] | No (a live-presence view is an open feature request, [Oct 2025][fb-presence]) | Fibi agent [$0.49 per resolution][fb-pricing]; Copilot [$19/seat/mo][fb-pricing] | No |
+| **PostHog Support** (newcomer) | [Free][ph-support]: widget, inbox, all channels, no per-seat charge and no ticket cap | No list. Instead, every conversation comes with its session replay, events, URL and identity attached ([docs][ph-support]) | AI agent [free during beta][ph-support]; a price will be set later | Not stated |
+
+### Table stakes
+
+What a buyer expects from any support chat in 2026, based on what the vendors above all ship:
+
+- **One widget for both the marketing site and the app**, showing business hours or expected reply times. Intercom shows reply times during office hours ([help][ic-messenger]), Plain shows business hours and agent status ([docs][plain-chat]), and Front hides the widget outside online hours ([help][front-chat]).
+- **Falling back to email when the visitor leaves, and carrying on there.** Intercom emails an unseen reply after 3 minutes, and the customer can answer by email ([help][ic-email]). Crisp offers "chat-to-email continuity" ([Crisp][crisp-livechat]). Front emails a transcript after 5 minutes of silence ([help][front-chat]). Help Scout keeps a contact form as the fallback ([docs][hs-contact]).
+- **Identity for signed-in users, checked with a signed token** so that nobody can pose as another customer: Intercom uses JWT ([help][ic-messenger]), Zendesk uses JWT ([dev docs][zd-auth]), Help Scout has Secure Mode ([dev docs][hs-secure]), and Front ([dev docs][front-identify]), Plain ([docs][plain-auth]) and Chatwoot ([docs][cw-hmac]) all use HMAC. Signed-in users also expect to see their past conversations on any device ([Help Scout][hs-secure]; [Zendesk "persistent"][zd-caps]).
+- **A shared inbox** with assignment, including automatic and round-robin; statuses; labels and priority; collision detection; and teams ([Chatwoot features][cw-features]; [Intercom round robin on Advanced][ic-pricing]).
+- **Private notes and @mentions**, or a "whisper" to a teammate ([Chatwoot][cw-features]; [tawk.to][tawk-features]).
+- **Saved replies**, also called canned responses, shortcuts or macros ([Chatwoot][cw-features]; [tawk.to][tawk-features]). Even Help Scout's free plan includes 10 ([pricing][hs-pricing]).
+- **Typing indicators and read receipts in both directions** ([Zendesk capabilities][zd-caps]; [Intercom "Seen" states, which can't be turned off][ic-rtm]; [Chatwoot][cw-features]; [tawk.to][tawk-features]). Crisp and tawk.to also show agents what a visitor is typing before they send it ([Crisp][crisp-livechat]; [tawk.to][tawk-features]).
+- **File and image attachments** in both directions ([Crisp][crisp-livechat]; [Zendesk][zd-caps]; [Plain][plain-chat]).
+- **Help articles suggested inside the widget** before a human is needed ([Intercom Help space][ic-messenger]; [Crisp][crisp-livechat]; Help Scout suggests up to 10 articles per call ([dev docs][hs-beacon-api]); [Front][front-chat]; [Chatwoot knowledge base][cw-features]).
+- **A satisfaction rating (CSAT) when a conversation closes**, with reports ([Crisp "Ratings"][crisp-livechat]; [Chatwoot CSAT reports][cw-features]; [Front Smart CSAT][front-pricing]).
+- **Mobile apps and push notifications for agents** ([Crisp iOS/Android][crisp-livechat]; [tawk.to iOS, Android, macOS, Windows plus push][tawk-features]).
+- **AI as standard, priced separately**: an answer bot that works from the help articles and hands over to a human, plus drafting and summaries for agents. Every paid vendor above bills for it apart from the seats (see the table).
+- **Starting chats proactively** from a list of who is on the site. This is expected by people on SMB chat tools ([tawk.to][tawk-visitors]; [Tidio][tidio-visitors]; [Crisp][crisp-pricing]), but not in Fin, Help Scout, Plain, Front or Zendesk messaging.
+
+### Our wedge
+
+Where a built-in support chat that the buyer owns can beat them:
+
+- **Customer context with no setup.** The conversation sits in the same Postgres as the buyer's plan, Stripe orders, course progress, community activity and first-party analytics (pages viewed this session). The hosted tools only see what you push to them with identify calls or custom attributes (for example Help Scout's Beacon `identify` call: [dev docs][hs-beacon-api]). Inside the app, identity comes from the existing Better Auth session, so the buyer never sets up JWT or HMAC.
+- **No per-seat or per-resolution meter.** Seats run [$19–$132/mo][ic-pricing] at Fin and [$25–$75][hs-pricing] at Help Scout. AI resolutions cost [$0.49][fb-pricing], [$0.50][hub-agent], [$0.75][hs-pricing], [$0.99][ic-pricing] and [$1.50–$2.00][zd-pricing] (all as of Dec 2026). A founder with two or three people, plus a VA, pays nothing extra to add a teammate or answer more conversations.
+- **The buyer's own agent drafts replies, with access to the whole business.** It works through our MCP tools and the buyer's own Claude subscription, so there's no AI fee from us. Intercom once declined requests for bring-your-own-key and for a spend cap ([community thread, 2023–24][ic-fin-thread]).
+- **A live visitor view built on analytics we already collect.** Fin has no anonymous-visitor list ([help][ic-online]), Zendesk dropped it from messaging ([help][zd-visitors]), and Chatwoot and Featurebase don't have one ([features][cw-features]; [request][fb-presence]). Today only the SMB chat tools (tawk.to, Crisp, Tidio) offer it.
+- **Resolved conversations become public answers.** We already have the page editor and community, so an agent can turn a resolved thread into a help article or community post on the buyer's own domain, with no separate help-centre tier to buy.
+- **The data is theirs and leaving costs nothing.** Leaving Fin, by contrast, means a CSV with no message content and API exports capped at 90 days per request ([Intercom help][ic-export]), and Crisp has no dashboard export for conversations ([Crisp help][crisp-export]).
+
+Where we'd be weaker (be honest about this in copy):
+
+- **No AI that answers on its own, 24/7.** Our server holds no model key, so instant automatic answers (Fin, Hugo, Envoy, Fibi) are not on offer. Until a human or the buyer's agent replies, the visitor gets article suggestions and an email fallback.
+- **MCP alone is no longer a differentiator.** Intercom ships an MCP server with 16 tools that can add notes and edit articles, though it "cannot send customer-visible replies" ([Intercom dev docs][ic-mcp]). Crisp's MCP server can take actions on the inbox ([Crisp docs][crisp-mcp]). Help Scout documents MCP access too ([Help Scout docs][hs-mcp]), and PostHog lets you reply from an MCP client ([PostHog][ph-support]). Our edge is the whole-business context in one database, not the protocol.
+- **PostHog Support is free and already attaches session replay and events to conversations** ([PostHog][ph-support]). Our pitch has to rest on everything else in the starter (orders, courses, community) and on not needing another vendor.
+- **No native mobile apps, no omnichannel** (WhatsApp, Instagram, SMS, voice) and no enterprise reporting (SLAs, QA) at launch. Crisp, tawk.to, Chatwoot and Zendesk have these.
+- **The buyer runs it.** That means real-time connections, email deliverability for the fallback, and uptime. Self-hosted Chatwoot users report disconnects and delayed notifications under load ([AWS Marketplace reviews][cw-aws-reviews]).
+
+### Switching
+
+What it takes for someone on Intercom/Fin or Crisp to move:
+
+- **Past conversations.** Intercom's report CSV holds metadata only. Message content has to come through the Conversations API (90-day window per export request), an S3/GCS JSON export, or bulk PDF/text exports of 200–300 at a time ([Intercom help][ic-export]). Crisp exports contacts as CSV on Essentials and up (up to 500,000 per export), but conversations only through its REST API or a third-party migration service ([Crisp help][crisp-export]). So we need API importers that land old threads as resolved history, the way Chatwoot's one-time Intercom importer does ([Chatwoot guide][cw-intercom-import]).
+- **Contacts.** Match to existing users by email. Anonymous visitor history won't carry over.
+- **Saved replies.** We found no official macro export from Intercom, so expect to rebuild them by hand or through the API. We should accept a CSV import of saved replies.
+- **Email continuity.** Intercom customers who answered a notification email have moved their conversation onto email ([Intercom help][ic-email]), and replies to old threads will keep going to the old vendor. The buyer needs to point `support@` forwarding at our inbound address and keep the old account open for a grace period. This is our inference, not something a vendor documents.
+- **Identity and widget swap.** Remove the vendor's script, along with its JWT/HMAC or token code. Signed-in users are identified automatically through Better Auth. Proactive messages, triggers and office hours have to be set up again.
+- **Help articles and AI knowledge.** Help-centre content that Fin, Hugo or Envoy answer from has to move into our pages (we didn't check each vendor's article export).
+- **Timing the contract.** Fin's seat prices are quoted annually ([pricing][ic-pricing]), and reviewers of both Intercom and Crisp report trouble cancelling or getting refunds ([Trustpilot: Intercom][tp-intercom]; [Crisp][tp-crisp]). Switch at renewal.
+
+### Common complaints in reviews
+
+Short paraphrases. Trustpilot scores are self-selected and lean negative, so read them as themes rather than verdicts.
+
+1. **AI bills that grow with volume.** Fin's per-outcome charge rises as usage grows. One team reported its bill roughly tripling over 14 months ([Macha's review of 24 Reddit threads, Nov 2026; Macha sells a rival product][macha-reddit]). Fin users had already asked for a spend cap and bring-your-own-key ([Intercom community][ic-fin-thread]).
+2. **Vendor support that is hard to reach or run by bots.** Zendesk scores 1.7/5 from 751 reviews ([Trustpilot][tp-zendesk]), tawk.to 2.0/5 from 110 ([Trustpilot][tp-tawk]) and Crisp 1.9/5 from 56 ([Trustpilot][tp-crisp]). All three draw complaints about slow or automated replies.
+3. **Suspended accounts and trouble cancelling.** Crisp reviewers describe suspensions soon after setup and refused refunds ([Trustpilot][tp-crisp]). An Intercom reviewer says they were still charged after deleting their account ([Trustpilot][tp-intercom]).
+4. **AI changing under them.** Crisp users report AI workflows switched off without notice and inaccurate AI answers ([Trustpilot][tp-crisp]).
+5. **Interfaces that are clunky or slow.** Zendesk reviewers describe a confusing, laggy interface ([Trustpilot][tp-zendesk]). tawk.to reviewers report a buggy macOS app, duplicate messages and being unable to message offline visitors ([Trustpilot][tp-tawk]).
+6. **Self-hosting reliability.** Chatwoot reviewers mention the portal disconnecting and notifications arriving late during spikes ([AWS Marketplace][cw-aws-reviews]).
+
+[sf-fin]: https://investor.salesforce.com/news/news-details/2026/Salesforce-Completes-Acquisition-of-Fin/default.aspx
+[ic-pricing]: https://www.intercom.com/pricing
+[ic-online]: https://www.intercom.com/help/en/articles/214-get-valuable-user-insight-from-day-one
+[ic-visitors-idea]: https://community.intercom.com/ideas/make-visitors-visible-in-the-contacts-section-7938
+[ic-messenger]: https://www.intercom.com/help/en/articles/6612589-set-up-and-install-the-messenger
+[ic-rtm]: https://www.intercom.com/help/en/articles/258-real-time-messaging-explained
+[ic-email]: https://www.intercom.com/help/en/articles/250-push-email-chat-and-post-notifications-for-customers
+[ic-export]: https://www.intercom.com/help/en/articles/2046229-export-your-conversations-data
+[ic-mcp]: https://developers.intercom.com/docs/guides/mcp
+[ic-fin-thread]: https://community.intercom.com/ask-the-intercom-team-about-fin-54/thoughts-on-fin-pricing-4479
+[crisp-pricing]: https://crisp.chat/en/pricing/
+[crisp-hugo]: https://help.crisp.chat/en/article/hugo-pricing-billing-explained-h78hkv/
+[crisp-livechat]: https://crisp.chat/livechat/
+[crisp-magicbrowse]: https://help.crisp.chat/en/article/magicbrowse-is-not-working-1e1pzcc/
+[crisp-export]: https://help.crisp.chat/en/article/how-to-export-user-data-g1h8jm/
+[crisp-mcp]: https://docs.crisp.chat/guides/mcp-server/
+[tawk-pricing]: https://www.tawk.to/pricing/
+[tawk-ai]: https://www.tawk.to/ai-assist/
+[tawk-features]: https://www.tawk.to/features/
+[tawk-visitors]: https://help.tawk.to/article/understanding-visitor-monitoring-and-chat-sessions
+[cw-pricing]: https://www.chatwoot.com/pricing
+[cw-selfhost]: https://www.chatwoot.com/pricing/self-hosted-plans/
+[cw-features]: https://www.chatwoot.com/features
+[cw-hmac]: https://www.chatwoot.com/docs/website-sdk/identity-validation
+[cw-licence]: https://github.com/chatwoot/chatwoot/blob/develop/LICENSE
+[cw-intercom-import]: https://www.chatwoot.com/hc/user-guide/articles/1696162098-how-to-migrate-from-intercom-to-chatwoot
+[cw-aws-reviews]: https://aws.amazon.com/marketplace/reviews/reviews-list/B09RQBNR3S?page=2
+[hs-pricing]: https://www.helpscout.com/pricing/
+[hs-contact]: https://docs.helpscout.com/article/1233-manage-contact-settings
+[hs-secure]: https://developer.helpscout.com/beacon-2/web/secure-mode
+[hs-beacon-api]: https://developer.helpscout.com/beacon-2/web/javascript-api/
+[hs-beacon-blog]: https://articles.helpscout.com/blog/docs-meets-beacon/
+[hs-mcp]: https://docs.helpscout.com/article/1779-connect-your-ai-agent-with-help-scout-to-search-conversations-and-pull-reports
+[plain-pricing]: https://www.plain.com/pricing
+[plain-chat]: https://www.plain.com/docs/product/channels/chat
+[plain-auth]: https://plain.com/docs/chat/authentication
+[front-pricing]: https://front.com/pricing
+[front-chat]: https://help.front.com/en/articles/2062
+[front-identify]: https://dev.frontapp.com/docs/identify-users
+[zd-pricing]: https://www.zendesk.com/pricing/
+[zd-visitors]: https://support.zendesk.com/hc/en-us/articles/4408821265178
+[zd-visitors-request]: https://community.zendesk.com/fid-0/tid-93
+[zd-caps]: https://developer.zendesk.com/documentation/zendesk-web-widget-sdks/capabilities/
+[zd-auth]: https://developer.zendesk.com/documentation/zendesk-web-widget-sdks/sdks/web/enabling_auth_visitors/
+[hub-pricing]: https://www.hubspot.com/pricing/service
+[hub-agent]: https://www.hubspot.com/company-news/hubspots-customer-agent-and-prospecting-agent-now-you-pay-when-the-task-is-complete
+[tidio-pricing]: https://www.tidio.com/pricing/
+[tidio-visitors]: https://help.tidio.com/hc/en-us/articles/5445057900188-The-Visitors-List
+[fb-pricing]: https://www.featurebase.app/pricing
+[fb-presence]: https://feedback.featurebase.app/p/real-time-user-presence-overview
+[ph-support]: https://posthog.com/docs/support
+[tp-intercom]: https://www.trustpilot.com/review/www.intercom.com
+[tp-crisp]: https://www.trustpilot.com/review/crisp.chat
+[tp-tawk]: https://www.trustpilot.com/review/tawk.to
+[tp-zendesk]: https://www.trustpilot.com/review/zendesk.com
+[macha-reddit]: https://www.getmacha.com/blog/intercom-reddit-opinions
+
 ## Sources (read 2026-11-29)
 
 - GrowthBook releases: https://www.growthbook.io/blog
