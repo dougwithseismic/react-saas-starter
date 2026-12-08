@@ -9,7 +9,15 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { createAppRouter } from "../src/app/router";
 import { SupportLauncher } from "../src/features/support/host";
 import { closeSupport, draft } from "../src/features/support/state";
@@ -103,6 +111,14 @@ class QuietSource {
   close() {}
 }
 
+// The launcher and panel load on demand; loaded once here, a slow first
+// transform doesn't count against a test's wait.
+beforeAll(async () => {
+  await Promise.all([
+    import("../src/features/support/launcher"),
+    import("../src/features/support/panel"),
+  ]);
+});
 beforeEach(() => {
   auth.session = null;
   me = { widget, contact: null, thread: null };
@@ -313,13 +329,8 @@ describe("what it costs", () => {
 describe("the panel", () => {
   it("opens for ?support=open and takes it out of the address", async () => {
     const { router } = renderAt("/pricing?support=open&ref=mail");
-    // The launcher's code and the panel's both load first.
     expect(
-      await screen.findByRole(
-        "dialog",
-        { name: "Chat with us" },
-        { timeout: 3000 },
-      ),
+      await screen.findByRole("dialog", { name: "Chat with us" }),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(router.state.location.href).toBe("/pricing?ref=mail"),
