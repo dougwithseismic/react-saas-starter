@@ -17,7 +17,7 @@ import {
 } from "../kit/editable";
 import type { Field } from "../kit/fields";
 import { LanguageSwitcher } from "../kit/languages";
-import { SocialMark, socialIconOptions } from "../kit/social";
+import { isProfileLink, SocialMark, socialIconOptions } from "../kit/social";
 import { Block, defineBlock } from "../kit/ui";
 import { SpotSwitch } from "../spotting/switch";
 
@@ -75,6 +75,9 @@ function SiteFooterView({
   spotting = false,
 }: FooterProps) {
   const editing = useEditing();
+  const shownSocials = editing
+    ? socials
+    : socials.filter((social) => isProfileLink(social.href));
   return (
     <Block as="footer" className="site-footer">
       <div className="site-wrap">
@@ -125,9 +128,9 @@ function SiteFooterView({
                 }
               />
             </div>
-            {socials.length > 0 && (
+            {shownSocials.length > 0 && (
               <ul className="site-footer-socials">
-                {socials.map((social, index) => (
+                {shownSocials.map((social, index) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
                   <li key={index}>
                     <SiteLink

@@ -1046,7 +1046,9 @@ prop, `light` (a `--nav-space` spacer under the header) or `transparent` (the he
 `PhotoHero`, the bar is clear with white words until the page scrolls or a menu opens
 (`nav-header-top`, `:root:has(.os-hero)` in `nav.css`). The footer (`SiteFooter` in
 `blocks/global.tsx`, `blocks/footer.css`) is ink on white that warms to yellow and cools to
-blue at its foot: link columns, the release-notes signup and social links beside them, a
+blue at its foot: link columns, the release-notes signup and social links beside them (a
+network's bare home page, the template's `https://x.com` placeholder, is left out until the
+owner sets a profile: `isProfileLink` in `kit/social.tsx`; the editor still shows it), a
 hairline, the copyright, credit and language switcher, then the `ticker` text in Tanker
 capitals across the full width (`Wordmark` in `kit/brand.tsx`, fitted to the width from
 Tanker's glyph metrics), its foot cropped.

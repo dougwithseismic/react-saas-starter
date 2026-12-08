@@ -21,7 +21,7 @@ import {
 } from "../kit/editable";
 import type { Field } from "../kit/fields";
 import { useEditing } from "../kit/motion";
-import { SocialMark, socialIconOptions } from "../kit/social";
+import { isProfileLink, SocialMark, socialIconOptions } from "../kit/social";
 import { Block, defineBlock } from "../kit/ui";
 import { signup } from "./audience";
 import "./site-status.css";
@@ -122,7 +122,7 @@ function Countdown({ at, zone }: { at: string; zone: string }) {
 type Social = { label?: string; href?: string; icon?: string };
 
 function Socials({ socials }: { socials: Social[] }) {
-  const shown = socials.filter((social) => social.href);
+  const shown = socials.filter((social) => isProfileLink(social.href));
   if (!shown.length) return null;
   return (
     <ul className="ss-socials" aria-label="Follow us">
