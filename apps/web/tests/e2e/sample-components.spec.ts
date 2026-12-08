@@ -179,7 +179,7 @@ test("the demo viewer finds the sample components in Insert, and opens one read-
   await expect(canvas.getByText("Typed end to end")).toBeVisible();
   await expect(canvas.getByText("Pages without a deploy")).toBeVisible();
   await expect(
-    canvas.getByText(/The story behind\s*the Operator Stack/),
+    canvas.getByText(/The story behind\s*the WithSeismic Starter/),
   ).toBeVisible();
   await expect(canvas.getByText("Ready to build your product")).toBeVisible();
 
@@ -229,10 +229,10 @@ test("the demo viewer finds the sample components in Insert, and opens one read-
 
   // The hero is an instance too, and its two-line title shows with its
   // line break, in a box a blur can't flatten.
-  await canvas.getByText(/The story behind\s*the Operator Stack/).click();
+  await canvas.getByText(/The story behind\s*the WithSeismic Starter/).click();
   await expect(panel.getByText("Page hero")).toBeVisible();
   await expect(panel.getByRole("textbox", { name: "Title" })).toHaveValue(
-    "The story behind\nthe Operator Stack",
+    "The story behind\nthe WithSeismic Starter",
   );
 
   // Looking around wrote nothing.

@@ -2387,7 +2387,14 @@ what keeps the public frame to the UI kit, is in
 
 **Theme.** The site's design system is the Operator Stack look, measured from ideogram.ai's
 home page (its layout, type scale, colours and motion; none of its images, logos or copy), and
-lives in `features/site/kit/site.css`, scoped to `.site`:
+lives in `features/site/kit/site.css`, scoped to `.site`. The look keeps the name the product
+had when it was drawn. The product itself is **WithSeismic Starter** since PRD 144
+(2026-12-08): the full name in titles, descriptions, the header's wordmark, the footer and the
+first mention on a page, "the Starter" after that where the full name reads heavily. "Operator
+Stack" is in public copy in two places only: `siteDefaults.alternateNames` (the home page's
+structured data, see [Search engines and assistants](seo-and-crawlers)) and, in lower case as
+a description, the uses picker's heading on the home page. The copy calls the product
+"public" or "free, with the code on GitHub", never "open source".
 
 - Colours: `--primary` (#2f6bff, `--primary-2` on hover), `--accent` (#ffe270, the main
   buttons' yellow, `--accent-2` on hover), `--blue`, `--neutral` (ink, #141b33), `--secondary`,
@@ -2437,7 +2444,7 @@ list sections by name with their content. The home page is `stack-home.ts`'s
 demos that opens the montage clip full screen once it's published, and the stack's logos from
 simple-icons running along its foot), `TourFilm` (`uses.tsx`, `uses.css`: the montage at full
 width, playing muted while it's on screen with Watch for sound, and the counters under it),
-`UsePicker` ("The Operator Stack is for…", then Everything and the uses as badges like the
+`UsePicker` ("WithSeismic Starter is the operator stack for…", then Everything and the uses as badges like the
 features' that tick on and off like checkboxes (an empty box on hover, a filled tick when on),
 several at once: newsletters, communities, courses, stores, websites and SaaS apps. Each ticked
 use shows its row with what it replaces, linked to the comparison pages, its line, its features
@@ -2648,7 +2655,10 @@ After the forms come the content fixes (`modules/pages/content-fixes.ts`, PRD 13
 once wrote into rows the installs never touch again, changed to today's only while they still
 read the old way. A form's or overlay's draft and live copies are each compared with the old
 words; an answer's or glossary term's single copy is compared with today's words with each
-renamed phrase put back (`asReleased`), whose hash the unit test pins. Each fix made is a
+renamed phrase put back (`asReleased`), whose hash the unit test pins. Since PRD 144 each
+fix also knows the words PRD 133's fix wrote, under the product's former name: `interim` on
+a form's or overlay's fix, and for an answer or term today's words under that name
+(`asFormerName`, its hash pinned as `formerly`). A copy at either wording gets today's. Each fix made is a
 "Site patch" audit entry (`contentFix` in its details), an overlay's old live copy goes into
 its history, and a copy a person changed is listed as left alone;
 `--skip content-fixes` leaves them all out.
@@ -2880,14 +2890,17 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   **Join with a free account** would become the page's main button.
 - **The header**: Shop, Courses, then Community once it's live (`whenLive`). The changelog's
   top-level link gives way to them; it's still in the Resources menu, the footer and the What's
-  new bar. Operator Stack is free and its code is the public template (docs/DECISIONS.md,
+  new bar. WithSeismic Starter is free and its code is the public template (docs/DECISIONS.md,
   2026-12-07), so from template point 76 (PRD 133) the header's button is **Get the code**, the
   public repository (`starterCode` in `sitemap.ts`), on the bar at every width, with **Open the
   demo** (`sitemap.demo`, `/sign-in?demo=1`, which signs into the read-only demo without a
   click) as the last link on a wide screen. Get the code is in the footer's About column too,
   and the footer's GitHub mark points at the same repository.
   From 1280 to 1440 the links sit closer, in the room between the brand and the buttons rather
-  than centred on the bar (`nav.css`), so the longer row never runs over the brand. The Resources menu and the footer's
+  than centred on the bar (`nav.css`), so the longer row never runs over the brand; up to 1320
+  they sit 2px closer still on each side, so the last link stays on one line beside the longer
+  wordmark (PRD 144). On a phone up to 393px wide the wordmark is cut short ("WithSeismic St…"
+  at 375), as the name gives way before the button. The Resources menu and the footer's
   Resources column link the newsletter after the blog (PRD 106 part B), and the newsletter
   archive's page has "Built with Newsletter" under it.
 - **Built with** (`BuiltWith`, `blocks/built-with.tsx`; props `feature`, a catalogue key, and

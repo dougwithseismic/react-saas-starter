@@ -49,7 +49,7 @@ const row = (slug: string) => {
   return found;
 };
 /**
- * The home page before the Operator Stack: a hero with badges and a band
+ * The home page before the Operator Stack look: a hero with badges and a band
  * per group, as installed sites may still have it. The tests of new bands
  * and new hero words use it; today's home has neither.
  */

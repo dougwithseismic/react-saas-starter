@@ -4,8 +4,9 @@
  * - TourFilm: the tour (the montage clip, PRD 91) at full width under the
  *   hero, playing muted while it's on screen, with Watch for sound, and
  *   the counters under it.
- * - UsePicker: "The Operator Stack is for", then Everything and the uses
- *   (newsletters, communities, …) as badges like the features' that tick
+ * - UsePicker: "WithSeismic Starter is the operator stack for", then
+ *   Everything and the uses (newsletters, communities, …) as badges like
+ *   the features' that tick
  *   on and off, like checkboxes: an empty box on hover, a tick when on.
  *   Each ticked use shows its row: what it replaces (the comparison
  *   pages), a line, its features as badges, a link to try it on this site,

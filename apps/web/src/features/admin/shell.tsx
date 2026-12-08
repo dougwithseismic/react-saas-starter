@@ -542,7 +542,7 @@ export function AdminShell() {
         }
         center={
           <span className="flex items-center gap-2 truncate">
-            <span className="truncate">Operator Stack</span>
+            <span className="truncate">WithSeismic Starter</span>
             <Badge
               variant="label"
               className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"

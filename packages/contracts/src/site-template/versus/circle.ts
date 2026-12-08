@@ -1,4 +1,4 @@
-// Operator Stack versus Circle (PRD 115). Circle's facts are from docs/MARKET.md
+// WithSeismic Starter versus Circle (PRD 115). Circle's facts are from docs/MARKET.md
 // ("Creator platforms", researched 2026-12-01) and docs/market/creators-ai.md
 // (checked again 2026-12-03); each one's source is below.
 import type { Competitor } from "./types.js";
@@ -12,13 +12,13 @@ export const circle: Competitor = {
   group: "creators",
   icon: "message",
   what: "A members' community with events, chat, courses and apps, on Circle's platform.",
-  title: "Operator Stack vs Circle",
+  title: "WithSeismic Starter vs Circle",
   description:
-    "Circle or Operator Stack for a members' community: where Circle is ahead today, what you own here instead, what each costs as you grow, and how to move over.",
+    "Circle or WithSeismic Starter for a members' community: where Circle is ahead today, what you own here instead, what each costs as you grow, and how to move over.",
   hero: {
     title:
-      "Circle has more community tools. Operator Stack gives you the code.",
-    text: "Circle runs chat, breakout rooms and apps for members today. Operator Stack's community is spaces, threads, chat, moderators, events and direct messages, beside courses, a newsletter and a store, in code you own.",
+      "Circle has more community tools. WithSeismic Starter gives you the code.",
+    text: "Circle runs chat, breakout rooms and apps for members today. WithSeismic Starter's community is spaces, threads, chat, moderators, events and direct messages, beside courses, a newsletter and a store, in code you own.",
     stats: [
       {
         value: "$2,616",
@@ -204,7 +204,7 @@ export const circle: Competitor = {
   ],
   faqs: [
     {
-      question: "Does Operator Stack have events, chat and apps?",
+      question: "Does WithSeismic Starter have events, chat and apps?",
       answer:
         "Events, yes: members answer going, maybe or can't go, with a waitlist, reminders and calendar files, and a recording becomes a course lesson. The meeting runs on your own link (Zoom, Meet or any). Points, levels, a leaderboard and a member directory are here too. Members can add your site to their home screen, where it opens like an app with a tab bar and can show their notifications. Members message each other one to one, live, with an inbox, and talk in chat spaces, with a thread on any message.",
     },

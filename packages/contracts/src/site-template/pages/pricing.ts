@@ -40,20 +40,20 @@ function planCard(plan: Plan) {
   };
 }
 
-// Operator Stack is free and its code is on GitHub (DECISIONS, 2026-12-07),
+// WithSeismic Starter is free and its code is on GitHub (DECISIONS, 2026-12-07),
 // so the plans are the demo's samples: what a site built on it can charge.
 export const pricingPage: TemplatePage = {
   slug: "pricing",
   title: "Pricing",
   description:
-    "Operator Stack is free and its code is on GitHub. Free, Pro and Team are the demo's sample plans, billed through Stripe as your own product's would be.",
+    "WithSeismic Starter is free and its code is on GitHub. Free, Pro and Team are the demo's sample plans, billed through Stripe as your own product's would be.",
   nav: "transparent",
   sections: [
     {
       block: "PageHero",
       props: {
         title: "Free.\nThe code is on GitHub",
-        text: "Operator Stack costs nothing. The plans below are the demo's samples: billed per organisation through Stripe, the way your own product charges, with their names, prices and limits in one file.",
+        text: "WithSeismic Starter costs nothing. The plans below are the demo's samples: billed per organisation through Stripe, the way your own product charges, with their names, prices and limits in one file.",
         cta: { label: "Get the code", href: starterCode },
         cta2: { label: "Open the demo", href: sitemap.demo },
       },

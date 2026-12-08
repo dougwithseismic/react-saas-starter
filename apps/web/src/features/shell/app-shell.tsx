@@ -231,7 +231,7 @@ export function AppShell() {
             <Menu className="size-4!" />
           </Button>
           <span className="font-[550] text-[13px] text-foreground">
-            Operator Stack
+            WithSeismic Starter
           </span>
           <Button
             variant="ghost"

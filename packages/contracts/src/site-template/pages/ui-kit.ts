@@ -8,7 +8,7 @@ export const uiKitPage: TemplatePage = {
   slug: "ui-kit",
   title: "UI kit",
   description:
-    "Every component the Operator Stack's app is built from, drawn live in each of its states: buttons, forms, menus, dialogs, tables, charts and more.",
+    "Every component the WithSeismic Starter's app is built from, drawn live in each of its states: buttons, forms, menus, dialogs, tables, charts and more.",
   nav: "transparent",
   sections: [
     {

@@ -310,7 +310,7 @@ describe("the brand on the sign-in pages", () => {
 
   it("is the name the site's header shows, with the home page's description", () => {
     expect(siteBrandOf(site())).toEqual({
-      name: "Operator Stack",
+      name: "WithSeismic Starter",
       summary: "Everything a business needs, in one place.",
     });
     // An owner's own name in the header.

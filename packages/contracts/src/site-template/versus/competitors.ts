@@ -1,5 +1,5 @@
 /*
- * Every platform Operator Stack is compared with (PRD 115), in the order the
+ * Every platform WithSeismic Starter is compared with (PRD 115), in the order the
  * footer and /compare list them within their group. Adding one is adding
  * its file next to kajabi.ts and its name here: the page, its card on
  * /compare, its footer link and its bars in the cost charts follow, and the

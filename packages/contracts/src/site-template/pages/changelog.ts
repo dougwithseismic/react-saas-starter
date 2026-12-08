@@ -10,7 +10,7 @@ export const changelogPage: TemplatePage = {
   slug: "changelog",
   title: "Changelog",
   description:
-    "Everything new, improved and fixed in the Operator Stack, newest first.",
+    "Everything new, improved and fixed in the WithSeismic Starter, newest first.",
   nav: "transparent",
   sections: [
     {
@@ -18,7 +18,7 @@ export const changelogPage: TemplatePage = {
       props: {
         size: "page",
         title: "What we\nshipped",
-        text: "Every change to Operator Stack, newest first, with a link to try each one.",
+        text: "Every change to WithSeismic Starter, newest first, with a link to try each one.",
         ...codeAndDemo,
         slides: canyonSlides(3),
       },

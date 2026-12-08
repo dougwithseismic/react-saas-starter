@@ -1,4 +1,4 @@
-// Operator Stack versus WordPress (PRD 115): WordPress.com, and self-hosted
+// WithSeismic Starter versus WordPress (PRD 115): WordPress.com, and self-hosted
 // WordPress with its plugins. The facts are from
 // docs/market/sites-commerce.md ("WordPress", researched 2026-12-03); each
 // one's source is below.
@@ -12,12 +12,12 @@ export const wordpress: Competitor = {
   group: "sites",
   icon: "plug",
   what: "The open-source site builder, on WordPress.com or your own server with plugins.",
-  title: "Operator Stack vs WordPress",
+  title: "WithSeismic Starter vs WordPress",
   description:
-    "WordPress and Operator Stack compared: ownership, plugins, payments, members and fees. Where WordPress wins, and when one owned codebase fits better.",
+    "WordPress and WithSeismic Starter compared: ownership, plugins, payments, members and fees. Where WordPress wins, and when one owned codebase fits better.",
   hero: {
     title: "Own it like WordPress, without a plugin for every part.",
-    text: "Self-hosted WordPress is software you own, extended by plugins. Operator Stack is owned the same way, with the store, courses, members and newsletter built into one typed, tested codebase you extend with Claude Code.",
+    text: "Self-hosted WordPress is software you own, extended by plugins. WithSeismic Starter is owned the same way, with the store, courses, members and newsletter built into one typed, tested codebase you extend with Claude Code.",
     stats: [
       {
         value: "38.2%",
@@ -58,7 +58,7 @@ export const wordpress: Competitor = {
     {
       topic: "roadmap",
       them: "Automattic's board was replaced and layoffs began in Oct 2026. LearnDash is now sold only in a bundle, from $350 a year.",
-      us: "Yours, in one codebase on your schedule. Take new features from Operator Stack when you want them.",
+      us: "Yours, in one codebase on your schedule. Take new features from WithSeismic Starter when you want them.",
     },
     {
       topic: "leaving",
@@ -96,7 +96,7 @@ export const wordpress: Competitor = {
     },
     {
       feature: "AI providers connected in the admin",
-      note: "WordPress 7.0 ships an AI Client and a Connectors screen. Operator Stack runs no model; your own agent does the work.",
+      note: "WordPress 7.0 ships an AI Client and a Connectors screen. WithSeismic Starter runs no model; your own agent does the work.",
       us: "no",
       them: "yes",
     },
@@ -183,7 +183,7 @@ export const wordpress: Competitor = {
     },
     {
       title: "Bring the pages over with your agent",
-      text: "Admin → Pages → Import with an agent gives Claude Code a prompt. It reads your WordPress site and rebuilds each page from Operator Stack's blocks as an unpublished draft, listing images that still load from your old site.",
+      text: "Admin → Pages → Import with an agent gives Claude Code a prompt. It reads your WordPress site and rebuilds each page from WithSeismic Starter's blocks as an unpublished draft, listing images that still load from your old site.",
       icon: "bot",
     },
     {
@@ -206,7 +206,7 @@ export const wordpress: Competitor = {
     {
       question: "Isn't self-hosted WordPress already something I own?",
       answer:
-        "Yes. The difference is shape, not ownership. WordPress is a core plus plugins from different vendors. Operator Stack is one codebase where the store, courses, members, newsletter and billing were built and tested together.",
+        "Yes. The difference is shape, not ownership. WordPress is a core plus plugins from different vendors. WithSeismic Starter is one codebase where the store, courses, members, newsletter and billing were built and tested together.",
     },
     {
       question: "Can I install plugins?",
@@ -221,7 +221,7 @@ export const wordpress: Competitor = {
     {
       question: "Can I take payments in person?",
       answer:
-        "No. Operator Stack sells online, with Stripe's form on your own checkout page. If card readers matter, WordPress with WooPayments is the better fit.",
+        "No. WithSeismic Starter sells online, with Stripe's form on your own checkout page. If card readers matter, WordPress with WooPayments is the better fit.",
     },
     {
       question: "When is WordPress the better choice?",

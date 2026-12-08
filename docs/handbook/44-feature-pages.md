@@ -15,7 +15,7 @@ and its copy in `feature-catalogue.ts` (PRD 104, part A):
   readers), the name, pitch, Try it and Read the docs, and a small card bottom right that opens
   its clip with sound; what it does, numbered, beside its clip; how it works on the dark band
   with Try it, its steps and its docs; three related features; and the photo band that ends
-  every selling page (Get the code, the public repository, then Open the demo: Operator Stack
+  every selling page (Get the code, the public repository, then Open the demo: WithSeismic Starter
   is free with the code on GitHub, docs/DECISIONS.md 2026-12-07; `/features` and `/demos` open
   with the same two buttons);
 - **a place in the header's Features menu**: on a computer, a panel with the groups as columns

@@ -99,7 +99,7 @@ export const codeAndDemo = {
 };
 
 /**
- * Operator Stack's one-click Railway template. The link carries Operator Stack's
+ * WithSeismic Starter's one-click Railway template. The link carries WithSeismic Starter's
  * Railway referral code, as the deploy docs say.
  */
 export const railwayTemplate =

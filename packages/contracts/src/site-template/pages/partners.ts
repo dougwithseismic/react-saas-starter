@@ -1,6 +1,6 @@
 // The affiliate program's page. The rate, how long it lasts, the cookie and
 // the payout minimum come from affiliates.ts through the AffiliateProgram
-// block, so the page offers what the program pays. Operator Stack is free
+// block, so the page offers what the program pays. WithSeismic Starter is free
 // (PRD 133), so the page says it's the programme your own product gets,
 // running here as a sample, like the demo's plans.
 import type { TemplatePage } from "../build.js";
@@ -11,7 +11,7 @@ import { facts } from "./common.js";
 export const partnersPage: TemplatePage = {
   slug: "partners",
   title: "Partner programme",
-  description: `The affiliate programme your own product gets with Operator Stack, running here as a sample: partners earn ${facts.commission} of what the customers they refer pay.`,
+  description: `The affiliate programme your own product gets from WithSeismic Starter, running here as a sample: partners earn ${facts.commission} of what the customers they refer pay.`,
   nav: "transparent",
   sections: [
     {

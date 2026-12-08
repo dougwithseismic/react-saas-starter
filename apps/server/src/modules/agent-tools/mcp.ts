@@ -20,7 +20,7 @@ const metaKey = {
 } as const;
 export const serverInfo = {
   name: "react-saas-starter",
-  title: "Operator Stack",
+  title: "WithSeismic Starter",
   version: "1.0.0",
 };
 const instructions =

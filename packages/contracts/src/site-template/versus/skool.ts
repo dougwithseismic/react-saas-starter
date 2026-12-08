@@ -1,4 +1,4 @@
-// Operator Stack versus Skool (PRD 115). Skool's facts are from docs/MARKET.md
+// WithSeismic Starter versus Skool (PRD 115). Skool's facts are from docs/MARKET.md
 // ("Creator platforms", researched 2026-12-01) and docs/market/creators-ai.md
 // (checked again 2026-12-03); each one's source is below.
 import type { Competitor } from "./types.js";
@@ -12,12 +12,12 @@ export const skool: Competitor = {
   group: "creators",
   icon: "users",
   what: "A paid community with courses and live calls, on Skool's platform and billing.",
-  title: "Operator Stack vs Skool",
+  title: "WithSeismic Starter vs Skool",
   description:
-    "Skool or Operator Stack for a paid community with courses: what each does better, who holds the billing, what each costs as you grow, and how to move your members.",
+    "Skool or WithSeismic Starter for a paid community with courses: what each does better, who holds the billing, what each costs as you grow, and how to move your members.",
   hero: {
     title:
-      "Skool brings members to you. Operator Stack puts all of it in your name.",
+      "Skool brings members to you. WithSeismic Starter puts all of it in your name.",
     text: "Both run a paid community with courses. Skool bills your members on its own Stripe, and every Skool community looks alike. Here the community, the courses, the newsletter and the Stripe account are yours, on your own site.",
     stats: [
       {
@@ -53,7 +53,7 @@ export const skool: Competitor = {
     {
       topic: "roadmap",
       them: "Skool's. Points and levels are fixed: a point per like, and owners can't change the values.",
-      us: "Yours. You set what each thing is worth, like points for answers, have your agent add the rules you want, and take new features from Operator Stack when you want them.",
+      us: "Yours. You set what each thing is worth, like points for answers, have your agent add the rules you want, and take new features from WithSeismic Starter when you want them.",
     },
     {
       topic: "design",

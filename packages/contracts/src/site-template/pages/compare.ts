@@ -12,14 +12,14 @@ import { homeProps } from "../home.js";
 import { codeAndDemo, sitemap, starterCode } from "../sitemap.js";
 import { facts, img } from "./common.js";
 
-const us = "Operator Stack";
+const us = "WithSeismic Starter";
 const them = "Building it yourself";
 
 export const comparisonPage: TemplatePage = {
   slug: sitemap.compare.diy.slice(1),
-  title: "Operator Stack vs building it yourself",
+  title: "WithSeismic Starter vs building it yourself",
   description:
-    "What you get on day one with Operator Stack and what you'd build yourself: sign-in, billing, admin, an editable site, tests and affiliates, row by row.",
+    "What you get on day one from WithSeismic Starter and what you'd build yourself: sign-in, billing, admin, an editable site, tests and affiliates, row by row.",
   nav: "transparent",
   sections: [
     {
@@ -29,7 +29,7 @@ export const comparisonPage: TemplatePage = {
         us,
         them,
         title:
-          "Build it yourself if the infrastructure is the product. Start from Operator Stack if the product is what you sell.",
+          "Build it yourself if the infrastructure is the product. Start from WithSeismic Starter if the product is what you sell.",
         text: "Sign-in, billing, an admin panel, an editable site, A/B tests and affiliates are already built and tested here, and the code is free. Building it yourself wins on control and on knowing every line.",
         stats: [
           { value: "$0", label: "for the code, on GitHub" },
@@ -48,7 +48,7 @@ export const comparisonPage: TemplatePage = {
       props: {
         kicker: "Ready on day one",
         title: "Everything a SaaS needs before it's different, row by row.",
-        text: "Building it yourself wins on control and on knowing every line. Operator Stack wins on everything you'd otherwise build before your first customer.",
+        text: "Building it yourself wins on control and on knowing every line. WithSeismic Starter wins on everything you'd otherwise build before your first customer.",
         us,
         them,
         rows: [
@@ -99,7 +99,7 @@ export const comparisonPage: TemplatePage = {
           },
           {
             feature: "Every library is your choice",
-            note: "Operator Stack picks React, Hono, Drizzle and Better Auth.",
+            note: "WithSeismic Starter picks React, Hono, Drizzle and Better Auth.",
             us: "partly",
             usText: "Swap what you like",
             them: "yes",
@@ -118,12 +118,12 @@ export const comparisonPage: TemplatePage = {
         ],
         picks: [
           {
-            title: "Choose Operator Stack if…",
+            title: "Choose WithSeismic Starter if…",
             text: "you want to sell a product this month and spend your time on what makes it different, not on sign-in, billing and an admin panel.",
           },
           {
             title: "Build it yourself if…",
-            text: "the infrastructure is the product, you need a stack Operator Stack doesn't use, or learning to build it is the point.",
+            text: "the infrastructure is the product, you need a stack WithSeismic Starter doesn't use, or learning to build it is the point.",
           },
         ],
       },
@@ -193,7 +193,7 @@ export const alternativesPage: TemplatePage = {
             bestFor: "When infrastructure is the product",
             text: "Full control and nothing to learn but your own code. Expect months on sign-in, billing and admin before the first customer.",
             link: {
-              label: "Compare it with Operator Stack",
+              label: "Compare it to WithSeismic Starter",
               href: sitemap.compare.diy,
             },
             ours: false,
@@ -207,9 +207,9 @@ export const alternativesPage: TemplatePage = {
 
 export const storyPage: TemplatePage = {
   slug: sitemap.customers.thisSite.slice(1),
-  title: "How this site runs on Operator Stack",
+  title: "How this site runs on WithSeismic Starter",
   description:
-    "A case study of this site: built in the page editor, tested with A/B tests and changed without a deploy, all on Operator Stack.",
+    "A case study of this site: built in the page editor, tested with A/B tests and changed without a deploy, all on WithSeismic Starter.",
   nav: "transparent",
   sections: [
     {
@@ -217,7 +217,7 @@ export const storyPage: TemplatePage = {
       props: {
         approved: true,
         client: "Case study · This site",
-        title: "How this site runs on Operator Stack",
+        title: "How this site runs on WithSeismic Starter",
         summary:
           "A template's own site has to prove the product. This one is built, tested and changed with the same editor, tests and analytics you get when you clone it.",
         image: img("desk", "A tidy desk with a laptop open"),
@@ -252,12 +252,12 @@ export const storyPage: TemplatePage = {
           },
           {
             title: "The result",
-            text: "Copy changes, new pages and tests ship from Admin → Pages with no deploy. The site is Operator Stack's longest-running demo, and its own proof.",
+            text: "Copy changes, new pages and tests ship from Admin → Pages with no deploy. The site is WithSeismic Starter's longest-running demo, and its own proof.",
           },
         ],
         quote: {
           text: "We change the site the way you will: in the editor, with a test running, and never with a deploy.",
-          name: "The Operator Stack team",
+          name: "The WithSeismic Starter team",
           role: "Builders of this site",
         },
       },

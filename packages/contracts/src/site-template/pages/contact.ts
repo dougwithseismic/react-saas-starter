@@ -40,14 +40,14 @@ export const contactPage: TemplatePage = {
   slug: "contact",
   title: "Contact",
   description:
-    "Ask about Operator Stack: setup, billing, the affiliate programme or the page editor.",
+    "Ask about WithSeismic Starter: setup, billing, the affiliate programme or the page editor.",
   nav: "transparent",
   sections: [
     {
       block: "PageHero",
       props: {
         title: "Ask us\nanything",
-        text: "Questions about a module, a setting or a plan? Write to the people who build Operator Stack.",
+        text: "Questions about a module, a setting or a plan? Write to the people who build WithSeismic Starter.",
       },
     },
     {
@@ -76,7 +76,7 @@ export const contactPage: TemplatePage = {
       props: {
         kicker: "Book a call",
         title: "Rather talk it through?",
-        text: "Pick a time for a 30-minute call. We'll look at your numbers with you and point you at the parts of Operator Stack that move them.",
+        text: "Pick a time for a 30-minute call. We'll look at your numbers with you and point you at the parts of WithSeismic Starter that move them.",
         // A Cal.com booking link, such as https://cal.com/your-team/30min.
         href: "",
         button: "Pick a time",

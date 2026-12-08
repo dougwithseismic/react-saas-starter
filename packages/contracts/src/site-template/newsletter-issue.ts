@@ -29,12 +29,12 @@ export type SampleNewsletterPost = {
 export const templateNewsletterIssue: SampleNewsletterPost = {
   id: "template_newsletter_everything_on_this_site",
   slug: "everything-on-this-site",
-  title: "Everything on this site is the Operator Stack",
+  title: "Everything on this site is the WithSeismic Starter",
   subtitle:
     "A short tour of the features running here, and where to try each one.",
   cover: img("desk", "A laptop, a notebook and a plant on a desk"),
   author: "sam-rivera",
-  body: `This site is built with the Operator Stack, the same code you'd clone. So rather than describe its features, it runs them. Here's where to find each one.
+  body: `This site is built with the WithSeismic Starter, the same code you'd clone. So rather than describe its features, it runs them. Here's where to find each one.
 
 ## Pages you edit in the browser
 

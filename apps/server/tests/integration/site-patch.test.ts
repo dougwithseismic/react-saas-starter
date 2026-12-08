@@ -1736,7 +1736,7 @@ test("the comparison pages come to a site from the release before, and an edited
     "compare",
     ...competitors.map((entry) => versusPath(entry.key).slice(1)),
   ];
-  // The home page before the Operator Stack, whose hero (HomeHero) is the
+  // The home page before the Operator Stack look, whose hero (HomeHero) is the
   // section that takes new words; today's home has none.
   const home: TemplatePageRow = {
     slug: formerHomePage.slug,

@@ -4,6 +4,6 @@ export type TemplateProps = { data: EmailData; brand: EmailBrand };
 
 /** The brand the previews show. */
 export const previewBrand: EmailBrand = {
-  name: "Operator Stack",
+  name: "WithSeismic Starter",
   origin: "https://starter.example.com",
 };

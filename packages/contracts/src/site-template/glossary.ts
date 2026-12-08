@@ -210,7 +210,7 @@ CSAT measures a single moment, such as a checkout or a support reply, so ask it 
 
 Version A is the page as it is. Version B changes one thing, such as the headline or the button label. Each visitor is assigned one version and keeps seeing it, and the test counts how many visitors in each version reach the goal. The version with the higher conversion rate, once enough visitors have seen it, wins.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 **Admin → Experiments** runs A/B tests on published pages. Visitors keep their version on every visit, and bots and admins aren't counted. A winner is suggested once every variant has at least 100 visitors and one has a 95% or better chance to be best. Applying the winner writes it into the page's draft for you to publish.
 
@@ -243,7 +243,7 @@ For example, 2,000 visitors and 50 sign-ups make a 2.5% conversion rate.
 
 ## Pick the goal first
 
-A page can have many goals, so say which one you're measuring: sign-ups, clicks on the main button, checkouts started. In Operator Stack, an experiment's goal is built from events, and its results show each variant's visitors, conversions and conversion rate day by day.
+A page can have many goals, so say which one you're measuring: sign-ups, clicks on the main button, checkouts started. In WithSeismic Starter, an experiment's goal is built from events, and its results show each variant's visitors, conversions and conversion rate day by day.
 
 ## Small rates, big differences
 
@@ -270,9 +270,9 @@ A move from 2% to 3% sounds small but means half as many sign-ups again from the
 
 A classic test calls a result significant when a difference this large would turn up by chance less than 5% of the time, often written as p < 0.05 or 95% confidence. The more visitors a test has, the smaller the difference it can tell apart from chance.
 
-## How Operator Stack decides
+## How WithSeismic Starter decides
 
-Operator Stack's experiments use each variant's chance to be best instead. It comes from 20,000 simulated draws over each variant's results, so it moves smoothly as visitors arrive rather than flipping between significant and not. A winner is suggested at a 95% or better chance to be best, with at least 100 visitors in every variant.
+WithSeismic Starter's experiments use each variant's chance to be best instead. It comes from 20,000 simulated draws over each variant's results, so it moves smoothly as visitors arrive rather than flipping between significant and not. A winner is suggested at a 95% or better chance to be best, with at least 100 visitors in every variant.
 
 ## Don't stop early
 
@@ -296,7 +296,7 @@ Early results swing. Checking every day and stopping the moment a result looks g
 - **Limits**, such as how many seats (people) or projects an account can have.
 - **Features**, such as API access or the audit log, that only some plans include.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 Each plan's entitlements live in one file, \`packages/contracts/src/billing.ts\`, which both the server and the app read. Seats and projects are numbers, where no number means no limit, and features are a list. In the example plans, Free has 1 seat and 3 projects, Pro has 5 seats, 25 projects and API access, and Team adds priority support and the audit log, billed per seat.
 
@@ -314,7 +314,7 @@ The server checks entitlements on every request that needs them, so a limit can'
       "Signing in to an app through your company's identity provider, such as Okta, Google Workspace or Microsoft Entra, instead of a separate password for each app.",
     body: `With single sign-on, a company manages its people's access in one place. When someone joins, they get access to every connected app; when they leave, it's removed everywhere at once.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 Each organisation can connect one OpenID Connect provider, such as Okta, Google Workspace or Microsoft Entra, from its settings. Only owners can set it up. Once the organisation proves it owns its email domain with a DNS record, anyone with an email at that domain signs in through the provider.
 
@@ -338,11 +338,11 @@ Every single sign-on change is written to the organisation's audit log.`,
 
 Anyone could send a request to your address, so good webhooks are signed. The sender signs each payload with a secret you share, and your server checks the signature before acting on it.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 **Admin → Integrations** sends events, such as a sign-up or a first payment, to Zapier, Make or your own server as signed JSON. The \`X-Webhook-Signature\` header holds an HMAC-SHA256 of the timestamp and the raw body, made with the webhook's secret. Failed deliveries are retried for about a day, and every attempt is logged.
 
-Operator Stack also receives webhooks: Stripe's webhook is the only thing that changes a subscription's state, so the app never trusts a browser to say a payment went through.`,
+WithSeismic Starter also receives webhooks: Stripe's webhook is the only thing that changes a subscription's state, so the app never trusts a browser to say a payment went through.`,
     topics: ["developers"],
     related: ["api-token"],
     answers: [],
@@ -362,7 +362,7 @@ Operator Stack also receives webhooks: Stripe's webhook is the only thing that c
 - Give it an expiry, so a forgotten token stops working by itself.
 - Revoke it as soon as you no longer need it.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 AI agents connect through MCP with a personal access token. Make one in **Account → Tokens** with a name and an expiry of 30 days, 90 days, a year or none. It's shown once. The agent then has your tools and role, and nothing more, and the token only works on the MCP endpoint. Revoke it in the same place and it stops working on the next call.`,
     topics: ["developers", "security"],
@@ -378,7 +378,7 @@ AI agents connect through MCP with a personal access token. Make one in **Accoun
       "A record of who changed what and when, kept so a team can answer questions after the fact and show a security review that changes are tracked.",
     body: `An audit log lists changes as they happen: who made each change, what it was, when, and usually from where. Entries can't be edited or deleted, so the log can be trusted.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 Owners and admins open the **Audit log** tab in their organisation's settings. It lists invitations, people joining and leaving, role changes, single sign-on changes, organisation edits and plan and seat changes, newest first, with the IP address each came from, for the last 365 days. Filters for the person and the action live in the address, and **Export CSV** downloads every matching entry.
 
@@ -425,7 +425,7 @@ A free trial or a lead magnet does a similar job with a lower bar: something val
 - It's quick to use: a checklist or a template beats a long ebook.
 - It leads naturally to what you sell.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 The **Gated download** block emails a link to a file in exchange for an address. An optional opt-in box also signs the address up for email, and opening the link confirms it. The template's guides page offers a launch checklist this way. An overlay can offer it too, for example on exit intent.`,
     topics: ["growth"],
@@ -446,7 +446,7 @@ The **Gated download** block emails a link to a file in exchange for an address.
 - **On a computer**, the pointer leaves the top of the window, towards the tabs and the address bar.
 - **On a phone or tablet**, where there's no pointer, a quick scroll back up after reading part of the page, or coming back to the tab after time away, stands in for it.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 An overlay can open on exit intent, on the pages it's set to show on. On computers that's the pointer leaving the top of the window. On phones and tablets it's scrolling a quarter of the screen back up within 400ms after reading a third of the page, or returning to the tab after more than 10 seconds away.
 
@@ -472,7 +472,7 @@ Show one exit offer per visit at most, make it easy to close, and make it worth 
 - **Card up front or not.** Asking for a card first means fewer trials but more of them turn into paying customers.
 - **What happens at the end.** Say it on the pricing page before anyone has to ask.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 Each plan sets its own trial length in \`packages/contracts/src/billing.ts\`. In the example plans, Pro and Team come with 14 days and Free has none. The trial applies to an organisation's first subscription, and checkout goes through Stripe, which shows the exact amount before anyone pays.`,
     topics: ["pricing"],
@@ -495,7 +495,7 @@ Each plan sets its own trial length in \`packages/contracts/src/billing.ts\`. In
 3. If they sign up and pay, the affiliate earns a share of each payment for an agreed time.
 4. Each commission waits out the refund window, then becomes payable.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 The affiliate programme is built in. Its example terms, which you replace with your own, are 20% of each paid invoice after tax for 12 months, a 60-day cookie, a 30-day refund window and a payout minimum of 50.00. Once a month you pay affiliates outside the app, by bank, PayPal or Wise, and record each payout. Groups give different partners their own rate, cookie length and way of joining.`,
     topics: ["affiliates"],
@@ -516,7 +516,7 @@ The affiliate programme is built in. Its example terms, which you replace with y
 
 If a commission were paid the moment an invoice was paid, a refund later would mean paying a partner for money you handed back. So each commission waits out the refund window first, then becomes payable.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 The affiliate programme's example refund window is 30 days: a commission becomes payable 30 days after the invoice it came from was paid, as long as that invoice wasn't refunded. Change it with the rest of the programme's terms before you invite anyone.`,
     topics: ["affiliates"],
@@ -537,7 +537,7 @@ The affiliate programme's example refund window is 30 days: a commission becomes
 
 It doesn't change what visitors see. It helps search engines show richer results, such as breadcrumbs or a question with its answer, and helps assistants quote the page accurately.
 
-## In Operator Stack
+## In WithSeismic Starter
 
 Pages describe themselves for you. An answer page is an article with a question and its accepted answer, plus breadcrumbs. A glossary term is a defined term in the site's glossary, with a "What is" question and its short definition. The glossary's index lists every term as part of one set.`,
     topics: ["being-found"],

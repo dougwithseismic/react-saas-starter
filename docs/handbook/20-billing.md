@@ -73,7 +73,7 @@ The marketing site reads `plans` when a page renders, never a copy: pricing card
 plan and `{plan.team.price}`-style tokens fill in prices, limits and trials in page text (see
 [Site editor](site-editor), "Plan prices and limits"). Change a plan here and the pricing page,
 the FAQ (on pricing, features, partners and contact) and the pricing JSON-LD follow on the next deploy, with no page edit.
-Operator Stack itself is free with its code on GitHub, so the template's pricing page (PRD 133)
+WithSeismic Starter itself is free with its code on GitHub, so the template's pricing page (PRD 133)
 opens on "Free. The code is on GitHub" and calls these plans the demo's samples; on your own
 site, change that hero's words to sell your plans.
 

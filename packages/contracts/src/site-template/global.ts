@@ -5,7 +5,7 @@ import type { TemplatePage } from "./build.js";
 import { sitemap, starterCode, versusPath } from "./sitemap.js";
 import { competitors } from "./versus/competitors.js";
 
-const brand = "Operator Stack";
+const brand = "WithSeismic Starter";
 
 const img = (name: string, alt: string) => ({ src: `/site/${name}.webp`, alt });
 
@@ -34,7 +34,7 @@ export const navProps = {
       href: sitemap.useCases,
       kicker: "Solutions",
       intro:
-        "What teams run on the Operator Stack, and the services it connects to, each with a demo to try.",
+        "What teams run on the WithSeismic Starter, and the services it connects to, each with a demo to try.",
       more: "All use cases",
       items: [
         {
@@ -139,7 +139,7 @@ export const navProps = {
         },
         {
           label: "Blog",
-          text: "Notes and updates from building the Operator Stack.",
+          text: "Notes and updates from building the WithSeismic Starter.",
           icon: "book",
           href: sitemap.blog,
         },
@@ -182,12 +182,12 @@ export const navProps = {
       href: sitemap.about,
       kicker: "Company",
       intro:
-        "Who builds the Operator Stack, who it's for and how to work with us.",
+        "Who builds the WithSeismic Starter, who it's for and how to work with us.",
       more: "About us",
       items: [
         {
           label: "About",
-          text: "Why the Operator Stack exists and how it's made.",
+          text: "Why the WithSeismic Starter exists and how it's made.",
           icon: "globe",
           href: sitemap.about,
         },
@@ -212,7 +212,7 @@ export const navProps = {
       ],
       feature: {
         tag: "Let's talk",
-        title: "Building something on the Operator Stack?",
+        title: "Building something on the WithSeismic Starter?",
         text: "Tell us what you're making and how we can help.",
         image: img("talk", "A woman pinning shapes to a glass wall"),
         href: sitemap.contact,
@@ -222,7 +222,7 @@ export const navProps = {
     // The read-only demo, beside the button (PRD 133).
     { label: "Open the demo", href: sitemap.demo },
   ],
-  // Operator Stack is free and its code is the public template on GitHub
+  // WithSeismic Starter is free and its code is the public template on GitHub
   // (docs/DECISIONS.md, 2026-12-07): the code is the site's main next step.
   cta: { label: "Get the code", href: starterCode },
 };
@@ -301,9 +301,9 @@ export const footerProps = {
       ],
     },
   ],
-  ticker: "Operator Stack",
+  ticker: "WithSeismic Starter",
   copyright: `© ${new Date().getUTCFullYear()} ${brand}. All rights reserved.`,
-  credit: "Built with the Operator Stack",
+  credit: "Built with the WithSeismic Starter",
   // Feature spotting's switch (PRD 106): every feature on the page, named.
   spotting: true,
 };

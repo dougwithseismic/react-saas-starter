@@ -34,7 +34,7 @@ The page marks the method each person used last with a "Last used" badge. Signin
 
 A user turns on two-factor from Account → Security with their password. They scan a QR code in an authenticator app, confirm a code and save ten backup codes. From then on, signing in with email and password asks for a six-digit code. "Trust this browser for 30 days" is on by default. Ten failed codes lock the second factor for 15 minutes.
 
-Two-factor applies to email and password sign-in only. Emailed links, passkeys and social sign-in don't ask for it, and an account with no password can't turn it on. `APP_NAME` is the name authenticator apps and passkey prompts show (default "Operator Stack").
+Two-factor applies to email and password sign-in only. Emailed links, passkeys and social sign-in don't ask for it, and an account with no password can't turn it on. `APP_NAME` is the name authenticator apps and passkey prompts show (default "WithSeismic Starter").
 
 > Changing your domain orphans the passkeys people added on the old one. Settle on your domain before you launch.
 

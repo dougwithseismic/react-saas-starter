@@ -521,7 +521,7 @@ export const featureIndex: FeatureSummary[] = [
  */
 export const montageClip = {
   key: "montage",
-  name: "A tour of the Operator Stack",
+  name: "A tour of the WithSeismic Starter",
   text: "The site, the tools that grow it and the business underneath, one after another.",
   docs: "whats-in-the-starter",
   pages: [

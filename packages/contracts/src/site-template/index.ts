@@ -118,7 +118,7 @@ export const siteTemplate: TemplatePage[] = withFeatureClips([
   homePage,
   ...innerPages,
 ]);
-/** The home page before the Operator Stack, with its clips (home.ts). */
+/** The home page before the Operator Stack look, with its clips (home.ts). */
 export const formerHomePage: TemplatePage =
   withFeatureClips([formerHome])[0] ?? formerHome;
 /** The features page before the Operator Stack look (pages/features.ts). */

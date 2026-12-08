@@ -178,7 +178,7 @@ export const stackHomeSections: BlockSpec[] = [
       // stay out of the hero; the uses picker names them (2026-12-06).
       title: "The platform you own,\ndown to the code.",
       text: "Your site, newsletter, store, courses and community, in one best-practice codebase. Extend it with Claude Code, take new features into it when you want them, and run it all from the editor.",
-      // Operator Stack is free with the code on GitHub (2026-12-07): the
+      // WithSeismic Starter is free with the code on GitHub (2026-12-07): the
       // code is the main next step, the demo the second.
       ...codeAndDemo,
       slides: canyonSlides(1),
@@ -221,7 +221,8 @@ export const stackHomeSections: BlockSpec[] = [
     props: {
       anchor: "for",
       eyebrow: "Who it's for",
-      lead: "The Operator Stack is for…",
+      // The old name, kept once as a description (PRD 144).
+      lead: "WithSeismic Starter is the operator stack for…",
       allLabel: "Everything",
       hint: "Tick what you're building to see what's in it. Press a feature for more, and try each one on this site.",
       insteadLabel: "Instead of",
@@ -479,7 +480,7 @@ export const stackHomeSections: BlockSpec[] = [
       anchor: "launch",
       eyebrow: "Get going",
       title: "From a fresh clone\nto a live product",
-      text: "How a fresh copy of the Operator Stack becomes a product taking payments.",
+      text: "How a fresh copy of the WithSeismic Starter becomes a product taking payments.",
       primary: { label: "Get the code", href: starterCode },
       secondary: { label: "Deploy guide", href: sitemap.guide.deploy },
       stepLabel: "Step",
@@ -525,8 +526,8 @@ export const stackHomeSections: BlockSpec[] = [
     block: "CardGroup",
     props: {
       anchor: "why",
-      eyebrow: "Why the Operator Stack",
-      title: "Why build\non the Operator Stack",
+      eyebrow: "Why the WithSeismic Starter",
+      title: "Why build\non the WithSeismic Starter",
       rows: [
         {
           name: "Auth you don't write",
@@ -554,7 +555,7 @@ export const stackHomeSections: BlockSpec[] = [
       anchor: "solutions",
       eyebrow: "Solutions",
       title:
-        "What teams run on the Operator Stack, and the services it connects to.",
+        "What teams run on the WithSeismic Starter, and the services it connects to.",
       text: "Each has its own page with a demo to try.",
       rows: [
         {
@@ -652,7 +653,7 @@ export const stackHomeSections: BlockSpec[] = [
     props: {
       anchor: "notes",
       eyebrow: "Blog",
-      title: "Notes from building the Operator Stack",
+      title: "Notes from building the WithSeismic Starter",
       more: { label: "Explore", href: sitemap.blog },
       cards: [
         {

@@ -393,6 +393,14 @@
       padding-inline: 8px;
     }
   }
+  /* Up to 1320 the wordmark's longer name (WithSeismic Starter, PRD 144)
+     leaves that row 19px short, and its last link wrapped: the links sit
+     2px closer on each side. */
+  @container page (min-width: 1280px) and (max-width: 1319.98px) {
+    .nav-link {
+      padding-inline: 6px;
+    }
+  }
   /* Below 1280 the links fold into the drawer. */
   @container page (max-width: 1279.98px) {
     .nav-bar {

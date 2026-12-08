@@ -230,11 +230,14 @@ test("a competitor's page is built from its entry, in the page's order", () => {
     primary: { href: string };
     secondary: { href: string };
   };
-  assert.equal(hero.us, "Operator Stack");
+  assert.equal(hero.us, "WithSeismic Starter");
   assert.match(hero.image?.src ?? "", /hero-canyon-\d\.webp$/);
   assert.equal(hero.primary.href, starterCode);
   assert.equal(hero.secondary.href, "/sign-in?demo=1");
-  assert.ok(!/\bthe starter\b/i.test(JSON.stringify(page)));
+  // Never the old "the starter", nor the name before this one. "The
+  // Starter", capital S, is the new name's short form (PRD 144).
+  assert.ok(!/\b[Tt]he starter\b/.test(JSON.stringify(page)));
+  assert.ok(!/operator stack/i.test(JSON.stringify(page)));
   assert.equal(
     blocks.filter((block) => block === "FeatureClip").length,
     kajabi.clips.length,

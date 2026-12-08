@@ -371,7 +371,7 @@ const library: BlockSpec[] = [
   {
     block: "TeamList",
     props: {
-      title: "Meet the modules\ninside Operator Stack",
+      title: "Meet the modules\ninside WithSeismic Starter",
       explore: { label: "Explore", href: sitemap.features },
       rows: [
         {
@@ -453,7 +453,7 @@ const library: BlockSpec[] = [
       title:
         "We help teams launch a real product sooner by handing them the accounts, billing and admin work every SaaS needs.",
       kicker: "Where a new product starts",
-      lead: "The Operator Stack is a full-stack codebase: a React app on TanStack Router and Query, a Hono API, Better Auth sessions and a Postgres schema managed with Drizzle, each module wired end to end.",
+      lead: "The WithSeismic Starter is a full-stack codebase: a React app on TanStack Router and Query, a Hono API, Better Auth sessions and a Postgres schema managed with Drizzle, each module wired end to end.",
       text: "Clone it, set a handful of environment variables and you have sign-up, teams, subscriptions and an affiliate programme running locally, with tests that cover the flows.",
       primary: { label: "Get started now", href: sitemap.signUp },
       secondary: { label: "Our story", href: sitemap.about },
@@ -463,7 +463,7 @@ const library: BlockSpec[] = [
     block: "FeatureTabs",
     props: {
       title: "Wired from\nend to end",
-      text: "Three parts of Operator Stack, each working on the day you clone it.",
+      text: "Three parts of WithSeismic Starter, each working on the day you clone it.",
       tabs: [
         {
           icon: "shield",
@@ -599,7 +599,7 @@ const library: BlockSpec[] = [
       ),
       title:
         "From an empty repository to a product people can pay for, without the plumbing.",
-      text: "Operator Stack keeps server routes in modules, shared types in a contracts package and the schema in a database package, so every feature has an obvious home as your product grows.",
+      text: "WithSeismic Starter keeps server routes in modules, shared types in a contracts package and the schema in a database package, so every feature has an obvious home as your product grows.",
       primary: { label: "See features", href: sitemap.features },
       secondary: { label: "Read guides", href: sitemap.guides },
       checks: [
@@ -655,7 +655,7 @@ const library: BlockSpec[] = [
         {
           tag: "Deploy",
           image: img("case-c", "A woman on a phone call by an office window"),
-          title: "Deploy Operator Stack to Railway in one click",
+          title: "Deploy WithSeismic Starter to Railway in one click",
           text: "Postgres, the API and the web proxy on one private network, with migrations run before each deploy.",
           link: { label: "Read guide", href: sitemap.guide.deploy },
         },
@@ -686,7 +686,7 @@ const library: BlockSpec[] = [
       cta: { label: "Ask us", href: sitemap.contact },
       items: [
         {
-          question: "What do I get when I clone Operator Stack?",
+          question: "What do I get when I clone WithSeismic Starter?",
           answer:
             "A React app and a Hono API with accounts, organisations, Stripe billing, an affiliate programme, an admin panel and a page editor, plus the schema, migrations and tests.",
         },
@@ -761,7 +761,7 @@ const library: BlockSpec[] = [
       projectPlaceholder: "example.com",
       topicLabel: "What is it about?",
       topics: [
-        { text: "Setting up Operator Stack" },
+        { text: "Setting up WithSeismic Starter" },
         { text: "Billing and plans" },
         { text: "The affiliate programme" },
         { text: "The page editor" },
@@ -778,7 +778,7 @@ const library: BlockSpec[] = [
   {
     block: "LetsTalk",
     props: {
-      title: "Ready to build your product\non the Operator Stack?",
+      title: "Ready to build your product\non the WithSeismic Starter?",
       cta: { label: "Get in touch", href: sitemap.contact },
       tone: "dark",
     },
@@ -787,7 +787,7 @@ const library: BlockSpec[] = [
 
 export const homePage: TemplatePage = {
   slug: "home",
-  title: "Operator Stack: the platform you own, down to the code",
+  title: "WithSeismic Starter: the platform you own, down to the code",
   description:
     "Your site, newsletter, store, courses and community in one best-practice codebase. Extend it with Claude Code, take new features when you want and run it from the editor.",
   nav: "transparent",
@@ -795,8 +795,8 @@ export const homePage: TemplatePage = {
 };
 
 /**
- * The home page releases wrote before the Operator Stack (2026-12-05): the
- * hero with the feature badges and a band per group. Kept for the site
+ * The home page releases wrote before the Operator Stack look (2026-12-05):
+ * the hero with the feature badges and a band per group. Kept for the site
  * patch's tests of new bands and new hero words (PRD 91, PRD 115), which an
  * installed site whose home is still this one can be given.
  */

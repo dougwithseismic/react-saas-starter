@@ -97,7 +97,7 @@ test("an admin names the site, previews its link, verifies Search Console and dr
   page.on("pageerror", (error) => errors.push(error.message));
   await signedInAdmin(page);
   const defaults = {
-    name: "Operator Stack",
+    name: "WithSeismic Starter",
     summary: "A starter with auth, billing and a page editor.",
   };
   let settings = {

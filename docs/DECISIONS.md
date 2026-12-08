@@ -110,6 +110,15 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   code, with Open the demo beside it. The £0, £15 and £8-a-seat plans, the shop's products and
   checkout are the demo's samples, showing what a buyer's own product can sell; the site says
   so wherever it shows them, and never asks a visitor to pay for Operator Stack.
+- The name (user, 2026-12-08): the product is **WithSeismic Starter**. Asked "Call the product
+  'WithSeismic Starter' and keep 'Operator Stack' as a tagline?", the answer was "Yes,
+  WithSeismic Starter". This replaces the name of 2026-12-05 (PRD 133), which a check of AI
+  assistants' answers found belongs to other products. Operator Stack stays only as an
+  alternate name in the home page's structured data, with React SaaS Starter, and once on the
+  home page as a description in lower case. The code is called public, never open source
+  ("Just keep it as public because I don't want it really as open source, honestly."). The
+  address, the repository's name and the design's name in code ("the Operator Stack look")
+  stay. PRD 144.
 - Site currency (user, 2026-12-03, "GBP for the demo site dude. Im UK"): the demo site sells and
   bills in GBP (£). Plans' labels and Stripe prices are in GBP like the shop, so one currency
   shows everywhere. Competitors' prices on the comparison pages keep the currency they publish.
