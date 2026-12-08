@@ -48,6 +48,13 @@ export const supportLimits = {
   linkDays: 14,
   /** How often the bubble asks again when the live stream can't open (ms). */
   pollMs: 15_000,
+  /**
+   * A message after a conversation was resolved this long ago (hours)
+   * reopens it; later, it starts a new one.
+   */
+  reopenHours: 24,
+  /** A visitor's cookie lasts this long (days). */
+  visitorDays: 180,
   /** A name's characters. */
   name: 80,
 } as const;
@@ -188,7 +195,7 @@ export const supportListItemSchema = z.object({
   assignee: supportTeammateSchema.nullable(),
   surface: supportSurfaceSchema,
   startedPath: z.string().nullable(),
-  /** The newest message the customer could see, cut short. */
+  /** The newest message or note (not an event), cut short. */
   preview: z.string(),
   previewKind: supportMessageKindSchema,
   /** The customer wrote since the team last read it. */
@@ -216,6 +223,7 @@ export type SupportInboxQuery = z.infer<typeof supportInboxQuerySchema>;
 
 export const supportInboxSchema = z.object({
   conversations: z.array(supportListItemSchema),
+  /** Open and waiting both count towards `mine` and `unassigned`. */
   counts: z.object({
     open: z.number().int(),
     waiting: z.number().int(),
@@ -249,6 +257,7 @@ export const supportCustomerPanelSchema = z.object({
           z.object({ currency: z.string(), amount: z.number().int() }),
         ),
       }),
+      /** `progress` is a share, 0 to 1. */
       courses: z.array(z.object({ title: z.string(), progress: z.number() })),
       /** Their community profile's page, if they have one. */
       profilePath: z.string().nullable(),

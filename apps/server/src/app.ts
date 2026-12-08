@@ -186,6 +186,7 @@ import { storeOrderHooks } from "./modules/store/orders.js";
 import { storeOpens } from "./modules/store/routes.js";
 import { checkoutOn, createStore } from "./modules/store/service.js";
 import { storeSources } from "./modules/store/sources.js";
+import { type Support, supportSettingsOf } from "./modules/support/service.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks, type Webhooks } from "./modules/webhooks/service.js";
 import { apiRoutes } from "./routes/index.js";
@@ -288,6 +289,9 @@ export function createApp(
   // Automations for people (PRD 123, part A). The server's is ticked every
   // minute; without one, the routes make their own, which nothing ticks.
   givenAutomationFlows?: AutomationFlows,
+  // Support chat (PRD 140). The server's emails unread replies every
+  // minute; without one, the routes make their own.
+  givenSupport?: Support,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -591,7 +595,9 @@ export function createApp(
   };
   // A course's old address follows its new one, as a page's does.
   const redirects = publishedRedirects([pages, answers, glossary, courses]);
-  const site = siteInfo(published, siteSettings, siteStyles);
+  const site = siteInfo(published, siteSettings, siteStyles, () =>
+    supportSettingsOf(db),
+  );
   // Coming soon and maintenance mode (PRD 92): a change of status shows on
   // the next request, rendered or not.
   const siteStatus =
@@ -821,6 +827,7 @@ export function createApp(
       dataExports: givenDataExports,
       realtime: givenRealtime,
       automationFlows: givenAutomationFlows,
+      support: givenSupport,
       siteFacts,
       onSiteChange: (clear) => siteCaches.push(clear),
     }),

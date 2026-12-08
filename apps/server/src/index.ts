@@ -96,6 +96,7 @@ import { createStatus, statusChecksFor } from "./modules/status/service.js";
 import { storeOrderHooks } from "./modules/store/orders.js";
 import { createStockAlerts } from "./modules/store/promos.js";
 import { createStore } from "./modules/store/service.js";
+import { createSupport } from "./modules/support/service.js";
 import { createVideos } from "./modules/videos/service.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks } from "./modules/webhooks/service.js";
@@ -379,6 +380,28 @@ async function pruneRealtime() {
 }
 const realtimePruning = setInterval(() => void pruneRealtime(), 10 * 60 * 1000);
 realtimePruning.unref();
+// Support chat (PRD 140): a reply unread for a few minutes is emailed.
+const support = createSupport(db, {
+  realtime,
+  sendEmail: createEmailSender(env),
+  emailReady: emailConfigured(env),
+  origin: env.APP_ORIGIN,
+  teamName: () =>
+    feedSettings.current().then((saved) => saved.name || env.APP_NAME),
+  logger,
+});
+async function emailSupportReplies() {
+  try {
+    await support.emailUnread();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Emailing support replies failed; the next run retries",
+    );
+  }
+}
+const supportEmails = setInterval(() => void emailSupportReplies(), 60 * 1000);
+supportEmails.unref();
 const app = createApp(
   db,
   auth,
@@ -408,6 +431,7 @@ const app = createApp(
   ads,
   realtime,
   automationFlows,
+  support,
 );
 const server = serve({
   fetch: (request, bindings) =>

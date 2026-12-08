@@ -881,6 +881,18 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
         ["reason", "note", "excerpt", "status", "outcome", "resolved_by"],
       ],
       [schema.directConversations, ["pair_key"]],
+      // Support chat (PRD 140): conversations with the team.
+      [schema.supportMessages, ["body", "event", "kind"]],
+      [
+        schema.supportConversations,
+        ["status", "surface", "started_path", "subject"],
+      ],
+      [
+        schema.supportContacts,
+        ["email", "name", "merged_into_id", "blocked_by"],
+      ],
+      [schema.supportEmailLinks, ["token_hash"]],
+      [schema.supportSettings, ["updated_by"]],
       [schema.comments, ["body", "held_why"]],
       [schema.commentReports, ["reason", "note", "status", "outcome"]],
       [schema.commentSettings, ["posts", "blocked_words"]],

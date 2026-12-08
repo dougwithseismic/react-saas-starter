@@ -147,6 +147,8 @@ export const adminOverviewSchema = z.object({
   pendingProposals: z.number().int().default(0),
   // Comments held for approval or reported (PRD 101, part B).
   waitingComments: z.number().int().default(0),
+  // Support conversations waiting on the team (PRD 140).
+  supportOpen: z.number().int().default(0),
   pages: z.number().int(),
   publishedPages: z.number().int(),
 });

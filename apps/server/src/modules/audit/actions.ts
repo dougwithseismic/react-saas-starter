@@ -2222,6 +2222,38 @@ export const auditRules: AuditRule[] = [
     action: "download.deleted",
     target: { type: "download", param: "downloadId" },
   },
+  // Support chat (PRD 140): Admin → Support. A message's words aren't
+  // kept here, only its kind (the route says).
+  {
+    method: "POST",
+    path: "/api/admin/support/conversations/{conversationId}/messages",
+    action: "support.message_sent",
+    target: { type: "support_conversation", param: "conversationId" },
+    routeDetails: true,
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/support/conversations/{conversationId}",
+    action: "support.conversation_updated",
+    target: { type: "support_conversation", param: "conversationId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/support/contacts/{contactId}/block",
+    action: "support.contact_blocked",
+    target: { type: "support_contact", param: "contactId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/support/contacts/{contactId}/block",
+    action: "support.contact_unblocked",
+    target: { type: "support_contact", param: "contactId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/support/settings",
+    action: "support.settings_updated",
+  },
   // The community (PRD 102, part A1): Admin → Community.
   {
     method: "POST",
@@ -2545,6 +2577,8 @@ export const notChanges = [
   /^\/api\/admin\/pages\/[^/]+\/comments\/read$/,
   // Unread marks on notes (PRD 111), as on page comments.
   /^\/api\/admin\/design\/annotations\/read$/,
+  // The team's read mark on a support conversation (PRD 140).
+  /^\/api\/admin\/support\/conversations\/[^/]+\/read$/,
   // A component's soft lock (PRD 78), as a page's.
   /^\/api\/admin\/components\/[^/]+\/presence(\/[^/]+)?$/,
   // An event's live room's heartbeat (PRD 118, part C), which writes

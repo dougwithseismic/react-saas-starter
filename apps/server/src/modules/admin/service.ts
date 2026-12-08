@@ -164,6 +164,7 @@ export function createAdmin(db: Database) {
         pendingProposals,
         pendingPageEdits,
         waitingComments,
+        supportOpen,
         pageCount,
         publishedPages,
       ] = await Promise.all([
@@ -192,6 +193,15 @@ export function createAdmin(db: Database) {
         countOf(schema.pageEdits, eq(schema.pageEdits.status, "pending")),
         // Comments held for approval or reported (PRD 101, part B).
         countOf(schema.comments, or(heldNow, reportedNow)),
+        // Support conversations waiting on the team (PRD 140), blocked
+        // contacts' left out as the inbox leaves them.
+        countOf(
+          schema.supportConversations,
+          and(
+            eq(schema.supportConversations.status, "open"),
+            sql`not exists (select 1 from ${schema.supportContacts} where ${schema.supportContacts.id} = ${schema.supportConversations.contactId} and ${schema.supportContacts.blockedAt} is not null)`,
+          ),
+        ),
         // Overlays (PRD 79, part C) have their own list.
         countOf(pages, not(overlayPages)),
         countOf(pages, and(isNotNull(pages.published), not(overlayPages))),
@@ -207,6 +217,7 @@ export function createAdmin(db: Database) {
         pendingApplications,
         pendingProposals: pendingProposals + pendingPageEdits,
         waitingComments,
+        supportOpen,
         pages: pageCount,
         publishedPages,
       };
