@@ -14,6 +14,7 @@ import {
   defaultEmailDesign,
   defaultSiteStyles,
   type EmailDesign,
+  type EmailDesignSave,
   type EmailDesignState,
   emailDesignFromSite,
   emailDesignProblems,
@@ -104,16 +105,29 @@ export function createEmailBrand(db: Database) {
       };
     },
 
-    /** Saves the design every email is drawn in; refused when a colour can't be read. */
-    async save(actorId: string, design: EmailDesign) {
+    /**
+     * Saves the design every email is drawn in; refused when a colour can't
+     * be read. The postal address is written to the newsletter's settings,
+     * and only when the save carries one.
+     */
+    async save(actorId: string, input: EmailDesignSave) {
+      const { postalAddress, ...footer } = input.footer;
+      // The row keeps no address of its own: reading puts the newsletter's in.
+      const design: EmailDesign = {
+        ...input,
+        footer: { ...footer, postalAddress: "" },
+      };
       const [problem] = emailDesignProblems(design);
       if (problem) throw new HTTPException(400, { message: problem.message });
       const values = { design, updatedBy: actorId, updatedAt: new Date() };
-      await db
-        .insert(emailBrand)
-        .values({ id: rowId, ...values })
-        .onConflictDoUpdate({ target: emailBrand.id, set: values });
-      await savePostalAddress(db, design.footer.postalAddress.trim(), actorId);
+      await db.transaction(async (tx) => {
+        await tx
+          .insert(emailBrand)
+          .values({ id: rowId, ...values })
+          .onConflictDoUpdate({ target: emailBrand.id, set: values });
+        if (postalAddress !== undefined)
+          await savePostalAddress(tx, postalAddress, actorId);
+      });
       last = null;
       return this.state();
     },

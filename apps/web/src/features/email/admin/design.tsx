@@ -10,6 +10,7 @@ import {
   type EmailButtonShape,
   type EmailCatalogId,
   type EmailDesign,
+  type EmailDesignSave,
   type EmailDesignState,
   type EmailFont,
   type EmailFontFallback,
@@ -107,8 +108,17 @@ function DesignEditor({ state }: { state: EmailDesignState }) {
     refreshEmailRenders();
   };
   const save = useMutation({
-    mutationFn: (design: EmailDesign) =>
-      post(emailDesignApi, emailDesignStateSchema, design, "PUT"),
+    // The postal address is the newsletter's too: it goes only when changed
+    // here, so an edit on Newsletter → Sending meanwhile isn't put back.
+    mutationFn: ({ footer, ...design }: EmailDesign) => {
+      const { postalAddress, ...rest } = footer;
+      const body: EmailDesignSave = {
+        ...design,
+        footer:
+          postalAddress === state.design.footer.postalAddress ? rest : footer,
+      };
+      return post(emailDesignApi, emailDesignStateSchema, body, "PUT");
+    },
     onSuccess: (next) => {
       saved(next);
       toast.success("Saved: every email from now on is drawn in it");

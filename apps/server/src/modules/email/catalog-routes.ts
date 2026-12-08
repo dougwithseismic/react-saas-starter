@@ -9,7 +9,7 @@ import {
   emailCatalogIdSchema,
   emailCatalogSchema,
   emailDesignPreviewSchema,
-  emailDesignSchema,
+  emailDesignSaveSchema,
   emailDesignStateSchema,
   emailRenderedSchema,
   emailTemplateTestResultSchema,
@@ -27,6 +27,7 @@ import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import type { EmailBrandStore } from "./brand.js";
 import type { EmailCatalog } from "./catalog.js";
+import { spendEmailPreview } from "./preview-limit.js";
 
 const adminErrors = {
   401: errorResponse("Sign in to continue"),
@@ -145,12 +146,12 @@ export function emailCatalogRoutes(
         tags,
         security: signedIn,
         request: {
-          body: { required: true, content: json(emailDesignSchema) },
+          body: { required: true, content: json(emailDesignSaveSchema) },
         },
         responses: {
           200: {
             description:
-              "Saved: the next email of every kind is drawn in it. The postal address is the newsletter's too.",
+              "Saved: the next email of every kind is drawn in it. The postal address is the newsletter's too: send it only to change it; left out, it stays.",
             content: json(emailDesignStateSchema),
           },
           400: errorResponse(
@@ -194,10 +195,12 @@ export function emailCatalogRoutes(
               "An email drawn in a design that isn't saved: a sign-in link unless another is asked for. Saves nothing.",
             content: json(emailRenderedSchema),
           },
+          429: errorResponse("Too many previews in a minute"),
           ...adminErrors,
         },
       }),
       async (c) => {
+        spendEmailPreview(c, person(c).id);
         const { design, sample } = c.req.valid("json");
         return c.json(
           await catalog.preview(

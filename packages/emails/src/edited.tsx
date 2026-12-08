@@ -21,6 +21,7 @@ import type { ReactNode } from "react";
 import {
   Action,
   Divider,
+  dark,
   Paragraph,
   Quote,
   Subheading,
@@ -78,11 +79,16 @@ function List({
   ordered?: boolean;
   children: ReactNode;
 }) {
-  const style = { ...textStyle(useLook()), paddingLeft: "24px" };
+  // The card's font and colour, inherited.
+  const style = { margin: "0 0 16px", paddingLeft: "24px" };
   return ordered ? (
-    <ol style={style}>{children}</ol>
+    <ol className={dark.text} style={style}>
+      {children}
+    </ol>
   ) : (
-    <ul style={style}>{children}</ul>
+    <ul className={dark.text} style={style}>
+      {children}
+    </ul>
   );
 }
 
@@ -90,6 +96,7 @@ function List({
 function Code({ children }: { children: ReactNode }) {
   return (
     <pre
+      className={dark.text}
       style={{
         ...textStyle(useLook()),
         fontFamily: "Menlo, Consolas, 'Courier New', monospace",

@@ -182,6 +182,22 @@ export const emailDesignSchema = z.object({
 export type EmailDesign = z.infer<typeof emailDesignSchema>;
 export type EmailDesignInput = z.input<typeof emailDesignSchema>;
 
+/**
+ * A save of the design. The postal address is the newsletter's too, so it's
+ * sent only when the admin changed it here: left out, it stays as it is, and
+ * an edit made on Newsletter → Sending meanwhile isn't put back.
+ */
+export const emailDesignSaveSchema = emailDesignSchema.extend({
+  footer: emailDesignSchema.shape.footer.extend({
+    postalAddress: z
+      .string()
+      .trim()
+      .max(emailDesignLimits.postalAddress)
+      .optional(),
+  }),
+});
+export type EmailDesignSave = z.infer<typeof emailDesignSaveSchema>;
+
 /* Contrast ----------------------------------------------------------- */
 
 /** A hex colour as red, green and blue, laid over white when it's see-through. */
@@ -413,16 +429,65 @@ export function emailDesignFromSite(
 export const defaultEmailDesign: EmailDesign =
   emailDesignFromSite(defaultSiteStyles);
 
+/** A value as an object's fields, or none. */
+const fieldsOf = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+
+/** One part of a stored design, or the default's when it doesn't parse. */
+function partOf<T>(schema: z.ZodType<T>, stored: unknown, fallback: T): T {
+  const parsed = schema.safeParse(stored);
+  return parsed.success ? parsed.data : fallback;
+}
+
 /**
- * A stored design over the defaults: whatever doesn't parse any more is
- * the default's, so an email always renders.
+ * A stored design over the defaults, field by field: a field that doesn't
+ * parse any more is the default's and the rest stay, so an email always
+ * renders and one bad field doesn't undo the others. A logo and a font are
+ * each one field. Colours that no longer read together are all the
+ * default's.
  */
 export function resolveEmailDesign(
   stored: unknown,
   defaults: EmailDesign,
 ): EmailDesign {
-  const parsed = emailDesignSchema.safeParse(stored);
-  return parsed.success ? parsed.data : defaults;
+  const whole = emailDesignSchema.safeParse(stored);
+  if (whole.success) return whole.data;
+  const value = fieldsOf(stored);
+  const colors = fieldsOf(value.colors);
+  const fonts = fieldsOf(value.fonts);
+  const footer = fieldsOf(value.footer);
+  const shape = emailDesignSchema.shape;
+  const color = (name: keyof EmailDesign["colors"]) =>
+    partOf(solidColor, colors[name], defaults.colors[name]);
+  const design: EmailDesign = {
+    logo: partOf(shape.logo, value.logo, defaults.logo),
+    colors: {
+      accent: color("accent"),
+      background: color("background"),
+      card: color("card"),
+      text: color("text"),
+    },
+    fonts: {
+      heading: partOf(emailFontSchema, fonts.heading, defaults.fonts.heading),
+      body: partOf(emailFontSchema, fonts.body, defaults.fonts.body),
+    },
+    button: partOf(shape.button, value.button, defaults.button),
+    footer: {
+      postalAddress: partOf(
+        shape.footer.shape.postalAddress,
+        footer.postalAddress,
+        defaults.footer.postalAddress,
+      ),
+      socials: partOf(
+        shape.footer.shape.socials,
+        footer.socials,
+        defaults.footer.socials,
+      ),
+    },
+  };
+  return emailDesignProblems(design).length
+    ? { ...design, colors: defaults.colors }
+    : design;
 }
 
 /* The admin's API ---------------------------------------------------- */

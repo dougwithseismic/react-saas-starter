@@ -286,7 +286,8 @@ free copy work as before; `tests/unit/email-design.test.ts` checks the links, im
 slots against the renderer before PRD 145 (`tests/fixtures/newsletter-email-v1.ts`). The postal
 address is one value: Newsletter → Sending and the Design page both edit it. The editor's email
 preview is the server's render (`POST /api/admin/newsletter/email-preview`, which only reads, so
-the demo login can use it), so it shows the design and what will arrive.
+the demo login can use it, at most 60 a minute per person with the Design page's), so it shows
+the design and what will arrive.
 
 **Each email** has an HTML and a plain-text part, alt text on images, the postal address, why
 the reader gets it, "Manage what you get", and the headers `List-Unsubscribe` (the audience's

@@ -31,9 +31,7 @@ import {
   useContext,
 } from "react";
 import {
-  Body,
   Button,
-  Container,
   Head,
   Heading,
   Hr,
@@ -82,19 +80,26 @@ const LookContext = createContext<Look>(lookOf());
 /** The brand's look, for parts drawn inside the frame. */
 export const useLook = () => useContext(LookContext);
 
-/** Body text, in the brand's font and colour. */
-export function textStyle(look: Look): CSSProperties {
+/** The words' font, size and colour, which the card sets once. */
+function bodyText(look: Look): CSSProperties {
   return {
     color: look.palette.text,
     fontFamily: look.body,
     fontSize: "16px",
     lineHeight: "26px",
-    margin: "0 0 16px",
   };
 }
 
-/** Class names the dark-mode styles find. */
-const dark = {
+/** Body text, in the brand's font and colour, for parts that set their own. */
+export function textStyle(look: Look): CSSProperties {
+  return { ...bodyText(look), margin: "0 0 16px" };
+}
+
+/**
+ * Class names the dark-mode styles find. Every element with a colour of its
+ * own (text or ground) carries one, or dark mode would leave it as it is.
+ */
+export const dark = {
   bg: "eb-bg",
   card: "eb-card",
   text: "eb-text",
@@ -102,6 +107,10 @@ const dark = {
   footer: "eb-footer",
   link: "eb-link",
   border: "eb-border",
+  /** Code: the text and its own ground. */
+  code: "eb-code",
+  /** The button keeps the accent and its label. */
+  button: "eb-button",
 } as const;
 
 /** A site path made absolute; an https:// address as it is. */
@@ -123,15 +132,46 @@ function styleSheet(look: Look, origin: string) {
     )
     .join("");
   const d = palette.dark;
-  const rules = `.${dark.bg}{background-color:${d.background}!important}.${dark.card}{background-color:${d.card}!important;border-color:${d.border}!important}.${dark.text}{color:${d.text}!important}.${dark.muted}{color:${d.muted}!important}.${dark.footer}{color:${d.footer}!important}.${dark.link}{color:${d.link}!important}.${dark.border}{border-color:${d.border}!important}`;
-  // Outlook.com marks its dark mode with data-ogsc and data-ogsb.
-  const outlook = rules
-    .replaceAll(`.${dark.bg}{`, `[data-ogsb] .${dark.bg}{`)
-    .replaceAll(`.${dark.card}{`, `[data-ogsb] .${dark.card}{`)
-    .replace(
-      /(^|\})\.(eb-(?:text|muted|footer|link|border))\{/g,
-      "$1[data-ogsc] .$2{",
-    );
+  // Each class's colours in dark mode: its text, its ground, its rules.
+  const looks: [
+    string,
+    { color?: string; ground?: string; border?: string },
+  ][] = [
+    [dark.bg, { ground: d.background }],
+    [dark.card, { ground: d.card, border: d.border }],
+    [dark.text, { color: d.text }],
+    [dark.muted, { color: d.muted }],
+    [dark.footer, { color: d.footer }],
+    [dark.link, { color: d.link }],
+    [dark.border, { border: d.border }],
+    [dark.code, { color: d.text, ground: d.border }],
+    [dark.button, { color: palette.label, ground: palette.accent }],
+  ];
+  const declare = (part: {
+    color?: string;
+    ground?: string;
+    border?: string;
+  }) =>
+    [
+      part.ground ? `background-color:${part.ground}!important` : "",
+      part.color ? `color:${part.color}!important` : "",
+      part.border ? `border-color:${part.border}!important` : "",
+    ]
+      .filter(Boolean)
+      .join(";");
+  const rules = looks
+    .map(([name, part]) => `.${name}{${declare(part)}}`)
+    .join("");
+  // Outlook.com marks its dark mode with data-ogsc (text) and data-ogsb
+  // (grounds).
+  const outlook = looks
+    .flatMap(([name, { color, ground, border }]) => [
+      color || (border && !ground)
+        ? `[data-ogsc] .${name}{${declare({ color, border: ground ? undefined : border })}}`
+        : "",
+      ground ? `[data-ogsb] .${name}{${declare({ ground, border })}}` : "",
+    ])
+    .join("");
   return `${faces}:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){${rules}}${outlook}`;
 }
 
@@ -212,129 +252,171 @@ export function Layout({
         {edited?.preview || preview ? (
           <Preview>{edited?.preview || preview}</Preview>
         ) : null}
-        <Body
+        {/* React Email's Body copies its style onto a cell without the
+            class, so dark mode couldn't reach that cell's ground. */}
+        <body
           className={dark.bg}
-          style={{
-            backgroundColor: palette.background,
-            fontFamily: look.body,
-            margin: 0,
-            padding: "24px 12px",
-          }}
+          style={{ backgroundColor: palette.background, margin: 0, padding: 0 }}
         >
-          {topLink ? (
-            <Text
-              style={{ ...small, margin: "0 auto 12px", maxWidth: "600px" }}
-              className={dark.footer}
-            >
-              <Link
-                href={topLink.href}
-                style={footerLink}
-                className={dark.footer}
-              >
-                {topLink.label}
-              </Link>
-            </Text>
-          ) : null}
-          <Container
-            className={dark.card}
-            style={{
-              backgroundColor: palette.card,
-              border: `1px solid ${palette.border}`,
-              borderRadius: "8px",
-              maxWidth: "600px",
-              padding: "32px",
-            }}
+          <table
+            role="presentation"
+            width="100%"
+            border={0}
+            cellPadding="0"
+            cellSpacing="0"
+            className={dark.bg}
+            style={{ backgroundColor: palette.background }}
           >
-            {design.logo.src ? (
-              <Img
-                src={absolute(brand.origin, design.logo.src)}
-                alt={brand.name}
-                width={design.logo.width}
-                style={{
-                  border: 0,
-                  color: palette.text,
-                  display: "block",
-                  fontFamily: look.heading,
-                  fontSize: "18px",
-                  fontWeight: 700,
-                  height: "auto",
-                  margin: "0 0 24px",
-                  maxWidth: "100%",
-                }}
-              />
-            ) : (
-              <Text
-                className={dark.text}
-                style={{
-                  ...textStyle(look),
-                  fontFamily: look.heading,
-                  fontSize: "18px",
-                  fontWeight: 700,
-                  lineHeight: "24px",
-                  margin: "0 0 24px",
-                }}
-              >
-                {brand.name}
-              </Text>
-            )}
-            {edited ? edited.words : children}
-          </Container>
-          <Section style={{ maxWidth: "600px", padding: "20px 16px 0" }}>
-            <Text style={small} className={dark.footer}>
-              {reason}
-              {reasonLink ? (
-                <>
-                  {" "}
-                  <Link
-                    href={brand.origin}
-                    style={footerLink}
-                    className={dark.footer}
+            <tbody>
+              <tr>
+                <td
+                  className={dark.bg}
+                  style={{ fontFamily: look.body, padding: "24px 12px" }}
+                >
+                  {topLink ? (
+                    <Text
+                      style={{
+                        ...small,
+                        margin: "0 auto 12px",
+                        maxWidth: "600px",
+                      }}
+                      className={dark.footer}
+                    >
+                      <Link
+                        href={topLink.href}
+                        style={footerLink}
+                        className={dark.footer}
+                      >
+                        {topLink.label}
+                      </Link>
+                    </Text>
+                  ) : null}
+                  <table
+                    role="presentation"
+                    align="center"
+                    width="100%"
+                    border={0}
+                    cellPadding="0"
+                    cellSpacing="0"
+                    className={dark.card}
+                    style={{
+                      backgroundColor: palette.card,
+                      border: `1px solid ${palette.border}`,
+                      borderRadius: "8px",
+                      maxWidth: "600px",
+                    }}
                   >
-                    {new URL(brand.origin).host}
-                  </Link>
-                </>
-              ) : null}
-            </Text>
-            {links.length ? (
-              <Text style={small} className={dark.footer}>
-                {links.map((link, index) => (
-                  <span key={link.label}>
-                    {index ? " · " : null}
-                    <Link
-                      href={link.href}
-                      style={footerLink}
-                      className={dark.footer}
-                    >
-                      {link.label}
-                    </Link>
-                  </span>
-                ))}
-              </Text>
-            ) : null}
-            {address ? (
-              <Text style={small} className={dark.footer}>
-                {address}
-              </Text>
-            ) : null}
-            {design.footer.socials.length ? (
-              <Text style={small} className={dark.footer}>
-                {design.footer.socials.map((social, index) => (
-                  <span key={social.url}>
-                    {index ? " · " : null}
-                    <Link
-                      href={social.url}
-                      style={footerLink}
-                      className={dark.footer}
-                    >
-                      {emailSocialNetworks[social.network]}
-                    </Link>
-                  </span>
-                ))}
-              </Text>
-            ) : null}
-          </Section>
-          {after}
-        </Body>
+                    <tbody>
+                      <tr>
+                        {/* The words' font and colour, once: paragraphs and
+                            links inherit them, as the newsletter's always
+                            did, which keeps a long post under Gmail's clip. */}
+                        <td
+                          className={dark.text}
+                          style={{ ...bodyText(look), padding: "32px" }}
+                        >
+                          {design.logo.src ? (
+                            <Img
+                              src={absolute(brand.origin, design.logo.src)}
+                              alt={brand.name}
+                              width={design.logo.width}
+                              // With images off the site's name stands in, in the text's
+                              // colour, so dark mode recolours it too.
+                              className={dark.text}
+                              style={{
+                                border: 0,
+                                color: palette.text,
+                                display: "block",
+                                fontFamily: look.heading,
+                                fontSize: "18px",
+                                fontWeight: 700,
+                                height: "auto",
+                                margin: "0 0 24px",
+                                maxWidth: "100%",
+                              }}
+                            />
+                          ) : (
+                            <Text
+                              className={dark.text}
+                              style={{
+                                ...textStyle(look),
+                                fontFamily: look.heading,
+                                fontSize: "18px",
+                                fontWeight: 700,
+                                lineHeight: "24px",
+                                margin: "0 0 24px",
+                              }}
+                            >
+                              {brand.name}
+                            </Text>
+                          )}
+                          {edited ? edited.words : children}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <Section
+                    style={{ maxWidth: "600px", padding: "20px 16px 0" }}
+                  >
+                    <Text style={small} className={dark.footer}>
+                      {reason}
+                      {reasonLink ? (
+                        <>
+                          {" "}
+                          <Link
+                            href={brand.origin}
+                            style={footerLink}
+                            className={dark.footer}
+                          >
+                            {new URL(brand.origin).host}
+                          </Link>
+                        </>
+                      ) : null}
+                    </Text>
+                    {links.length ? (
+                      <Text style={small} className={dark.footer}>
+                        {links.map((link, index) => (
+                          <span key={link.label}>
+                            {index ? " · " : null}
+                            <Link
+                              href={link.href}
+                              style={footerLink}
+                              className={dark.footer}
+                            >
+                              {link.label}
+                            </Link>
+                          </span>
+                        ))}
+                      </Text>
+                    ) : null}
+                    {address ? (
+                      <Text style={small} className={dark.footer}>
+                        {address}
+                      </Text>
+                    ) : null}
+                    {design.footer.socials.length ? (
+                      <Text style={small} className={dark.footer}>
+                        {design.footer.socials.map((social, index) => (
+                          <span key={social.url}>
+                            {index ? " · " : null}
+                            <Link
+                              href={social.url}
+                              style={footerLink}
+                              className={dark.footer}
+                            >
+                              {emailSocialNetworks[social.network]}
+                            </Link>
+                          </span>
+                        ))}
+                      </Text>
+                    ) : null}
+                  </Section>
+                  {after}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </body>
       </Html>
     </LookContext.Provider>
   );
@@ -389,12 +471,12 @@ export function Subheading({
 }
 
 export function Paragraph({ children }: { children: ReactNode }) {
-  const look = useLook();
   if (useWordsOnly()) return <p>{children}</p>;
   return (
-    <Text className={dark.text} style={textStyle(look)}>
+    // The card's font and colour, inherited: a post has many of these.
+    <p className={dark.text} style={{ margin: "0 0 16px" }}>
       {children}
-    </Text>
+    </p>
   );
 }
 
@@ -427,13 +509,15 @@ export function TextLink({
 }) {
   const look = useLook();
   return (
-    <Link
+    // No target: mail clients open links on their own, as the newsletter's
+    // always did.
+    <a
       href={href}
       className={dark.link}
       style={{ color: look.palette.link, textDecoration: "underline" }}
     >
       {children}
-    </Link>
+    </a>
   );
 }
 
@@ -449,6 +533,7 @@ export function BrandButton({
   return (
     <Button
       href={href}
+      className={dark.button}
       style={{
         backgroundColor: look.palette.accent,
         borderRadius: `${emailButtonRadius[look.design.button]}px`,
@@ -586,7 +671,11 @@ function Blocks({ blocks }: { blocks: readonly EmailBlock[] }) {
             );
           case "list":
             return (
-              <ul key={key} style={{ ...textStyle(look), paddingLeft: "20px" }}>
+              <ul
+                key={key}
+                className={dark.text}
+                style={{ margin: "0 0 16px", paddingLeft: "20px" }}
+              >
                 {block.items.map((item, at) => (
                   <li
                     // biome-ignore lint/suspicious/noArrayIndexKey: the list's own order

@@ -13,6 +13,7 @@ import {
   type EmailDesign,
   type EmailFrame,
   type EmailPost,
+  type EmailTemplateDraft,
   emailDesignFromSite,
   emailDesignProblems,
   emailDesignSchema,
@@ -108,11 +109,51 @@ test("a colour that fails contrast is refused with the reason", () => {
   assert.match(grey[0]?.message ?? "", /button's words/);
 });
 
-test("a stored design that no longer parses falls back to the site's", () => {
+test("a stored field that no longer parses falls back to the site's, and only it", () => {
   const fromSite = emailDesignFromSite(defaultSiteStyles);
   assert.deepEqual(resolveEmailDesign({ colors: "nope" }, fromSite), fromSite);
   assert.deepEqual(resolveEmailDesign(null, fromSite), fromSite);
   assert.deepEqual(resolveEmailDesign(branded, fromSite), branded);
+  // A shape that's gone: the button's the site's, the rest is as saved.
+  assert.deepEqual(
+    resolveEmailDesign({ ...branded, button: "blob" }, fromSite),
+    { ...branded, button: fromSite.button },
+  );
+  // A broken font and a social that's no longer allowed.
+  const mixed = resolveEmailDesign(
+    {
+      ...branded,
+      fonts: { ...branded.fonts, heading: { family: 3 } },
+      footer: { ...branded.footer, socials: [{ network: "myspace" }] },
+    },
+    fromSite,
+  );
+  assert.deepEqual(mixed, {
+    ...branded,
+    fonts: { ...branded.fonts, heading: fromSite.fonts.heading },
+    footer: { ...branded.footer, socials: fromSite.footer.socials },
+  });
+  // One colour gone: the others stay while they still read together...
+  const accentGone = resolveEmailDesign(
+    { ...branded, colors: { ...branded.colors, accent: "teal" } },
+    fromSite,
+  );
+  assert.deepEqual(accentGone.colors, {
+    ...branded.colors,
+    accent: fromSite.colors.accent,
+  });
+  assert.deepEqual(accentGone.logo, branded.logo);
+  // ...and are all the site's when they don't.
+  const unreadable = resolveEmailDesign(
+    {
+      ...branded,
+      colors: { ...branded.colors, text: "nope", card: "#202020" },
+    },
+    fromSite,
+  );
+  assert.deepEqual(unreadable.colors, fromSite.colors);
+  assert.deepEqual(emailDesignProblems(unreadable), []);
+  assert.deepEqual(unreadable.footer, branded.footer);
 });
 
 test("a font file that could end the email's stylesheet is refused", () => {
@@ -366,4 +407,209 @@ test("an automation's email is drawn in the design it's given", async () => {
     "List-Unsubscribe=One-Click",
   );
   assert.ok(!email.html.includes("%%"));
+});
+
+/* Dark mode: nothing keeps its light colours ------------------------- */
+
+/** The classes the dark-mode rules recolour: their text, their ground. */
+function darkClasses(html: string) {
+  const block =
+    html.match(
+      /@media \(prefers-color-scheme:dark\)\{((?:\.[\w-]+\{[^}]*\})*)\}/,
+    )?.[1] ?? "";
+  const text = new Set<string>();
+  const ground = new Set<string>();
+  for (const [, name = "", body = ""] of block.matchAll(
+    /\.([\w-]+)\{([^}]*)\}/g,
+  )) {
+    if (/(^|;)color:/.test(body)) text.add(name);
+    if (/background-color:/.test(body)) ground.add(name);
+  }
+  return { text, ground };
+}
+
+/** Elements with a colour of their own that dark mode would leave alone. */
+function leftLight(html: string) {
+  const { text, ground } = darkClasses(html);
+  assert.ok(text.size && ground.size, "no dark-mode rules");
+  const misses: string[] = [];
+  for (const tag of html.match(/<[a-z][^>]*\bstyle="[^"]*"[^>]*>/g) ?? []) {
+    const style = tag.match(/\bstyle="([^"]*)"/)?.[1] ?? "";
+    const classes = (tag.match(/\bclass="([^"]*)"/)?.[1] ?? "").split(/\s+/);
+    const own = (name: string) =>
+      [...style.matchAll(new RegExp(`(?:^|;)${name}:([^;]+)`, "g"))].some(
+        ([, value]) => !/^\s*(transparent|inherit)\b/.test(value ?? ""),
+      );
+    if (own("color") && !classes.some((name) => text.has(name)))
+      misses.push(tag.slice(0, 160));
+    if (own("background-color") && !classes.some((name) => ground.has(name)))
+      misses.push(tag.slice(0, 160));
+  }
+  return misses;
+}
+
+const richEdit: EmailTemplateDraft = {
+  subject: "Hello {{name}}",
+  preview: "",
+  content: {
+    type: "doc",
+    content: [
+      {
+        type: "heading",
+        attrs: { level: 1 },
+        content: [{ type: "text", text: "Hi {{name}}" }],
+      },
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "Read on, with " },
+          { type: "text", text: "code", marks: [{ type: "code" }] },
+          { type: "text", text: " in it." },
+        ],
+      },
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "One" }] },
+            ],
+          },
+        ],
+      },
+      {
+        type: "orderedList",
+        content: [
+          {
+            type: "listItem",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "First" }] },
+            ],
+          },
+        ],
+      },
+      { type: "codeBlock", content: [{ type: "text", text: "pnpm i" }] },
+      {
+        type: "blockquote",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Quoted" }] },
+        ],
+      },
+      { type: "paragraph", content: [{ type: "text", text: "{{body}}" }] },
+      {
+        type: "button",
+        attrs: { href: "{{url}}" },
+        content: [{ type: "text", text: "Open it" }],
+      },
+      { type: "horizontalRule" },
+    ],
+  },
+};
+
+const richPost: EmailPost = {
+  ...post,
+  body: [
+    post.body,
+    "",
+    "Run `pnpm i` first.",
+    "",
+    "```",
+    "pnpm dev",
+    "```",
+    "",
+    "1. First",
+    "2. Second",
+    "",
+    "- [x] Done",
+    "",
+    "| Plan | Price |",
+    "| --- | --- |",
+    "| Team | £9 |",
+    "",
+    "---",
+    "",
+    "<!-- paywall -->",
+  ].join("\n"),
+};
+
+test("in dark mode every part of every email is recoloured", async () => {
+  const designs = [
+    branded,
+    { ...branded, logo: { src: "", width: 140 } },
+    defaultEmailDesign,
+  ];
+  for (const design of designs) {
+    const at = design.logo.src ? "with a logo" : "with the site's name";
+    for (const kind of emailKinds) {
+      const data = sampleData(kind, origin);
+      const plain = await renderEmail(kind, data, { ...brand, design });
+      assert.deepEqual(leftLight(plain.html), [], `${kind} ${at}`);
+      const edited = await renderEmail(
+        kind,
+        data,
+        { ...brand, design },
+        richEdit,
+      );
+      assert.deepEqual(leftLight(edited.html), [], `${kind} edited ${at}`);
+    }
+    const report = await renderEmail(
+      "notice",
+      {
+        name: "Grace",
+        subject: "Audit",
+        body: "",
+        blocks: auditBlocks(sampleAudit()),
+        url: origin,
+      },
+      { ...brand, design },
+    );
+    assert.deepEqual(leftLight(report.html), [], `a report ${at}`);
+    for (const copy of ["full", "free"] as const) {
+      const email = await renderNewsletterEmail(richPost, copy, {
+        ...frame,
+        referrals: true,
+        design,
+      });
+      assert.deepEqual(
+        leftLight(email.html),
+        [],
+        `a post's ${copy} copy ${at}`,
+      );
+    }
+  }
+});
+
+test("a long post's email grows about as the old one did, so it's clipped no sooner", async () => {
+  const paragraph =
+    "We raised the **Team** plan by a pound, with [a link](/pricing) in a paragraph of a usual length.";
+  const ofLength = (count: number): EmailPost => ({
+    ...post,
+    body: Array.from({ length: count }, (_, at) =>
+      at % 10 ? paragraph : `## Part ${at}\n\n- one\n- two\n- three`,
+    ).join("\n\n"),
+    paidBody: "",
+    access: null,
+    poll: null,
+    episode: null,
+  });
+  const size = (html: string) => Buffer.byteLength(html);
+  const old = (count: number) =>
+    size(renderNewsletterEmailV1(ofLength(count), "full", frame).html);
+  const now = async (count: number) =>
+    size(
+      (
+        await renderNewsletterEmail(ofLength(count), "full", {
+          ...frame,
+          design: branded,
+        })
+      ).html,
+    );
+  // What 100 more paragraphs cost: the card sets the words' font and colour
+  // once, and paragraphs, lists and links inherit them.
+  const before = old(200) - old(100);
+  const after = (await now(200)) - (await now(100));
+  assert.ok(after < before * 1.25, `${after} bytes against ${before}`);
+  // A long post with the frame stays well under Gmail's 102 KB clip.
+  assert.ok((await now(200)) < 80_000);
 });

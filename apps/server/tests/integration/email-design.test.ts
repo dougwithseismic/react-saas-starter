@@ -22,6 +22,7 @@ import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { createEmailSender } from "../../src/modules/auth/email.js";
 import { setEmailDesign } from "../../src/modules/email/brand.js";
+import { emailPreviewLimit } from "../../src/modules/email/preview-limit.js";
 import { readSettings } from "../../src/modules/newsletter/service.js";
 import { stubResend } from "../fixtures/email.js";
 
@@ -169,6 +170,21 @@ test("an admin designs every email, previews them and tests them", {
     assert.equal(after.design.colors.accent, "#0b6e4f");
     const { settings } = await readSettings(db);
     assert.equal(settings.postalAddress, `9 Test Lane ${suffix}`);
+    // A save without the address leaves the newsletter's as it is.
+    const { postalAddress: _address, ...socialsOnly } = design.footer;
+    const kept = await call(admin.cookie, "PUT", "/email/design", {
+      ...design,
+      footer: socialsOnly,
+    });
+    assert.equal(kept.status, 200, await kept.clone().text());
+    assert.equal(
+      ((await kept.json()) as EmailDesignState).design.footer.postalAddress,
+      `9 Test Lane ${suffix}`,
+    );
+    assert.equal(
+      (await readSettings(db)).settings.postalAddress,
+      `9 Test Lane ${suffix}`,
+    );
 
     const visitor = `visitor-${suffix}@example.com`;
     await createEmailSender(env)({
@@ -226,6 +242,41 @@ test("an admin designs every email, previews them and tests them", {
       assert.ok(html.includes("/media/acme-logo.png"), `${id}: no logo`);
       assert.ok(!html.includes("%%"), `${id}: a slot left`);
     }
+    // An account email's saved words show in its preview, as a test sends them.
+    const reworded = await call(
+      admin.cookie,
+      "PUT",
+      "/email/templates/resetPassword",
+      {
+        subject: "Your reset link",
+        preview: "",
+        content: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: `Reworded ${suffix}` }],
+            },
+            {
+              type: "button",
+              attrs: { href: "{{url}}" },
+              content: [{ type: "text", text: "Choose a password" }],
+            },
+          ],
+        },
+      },
+    );
+    assert.equal(reworded.status, 200, await reworded.clone().text());
+    const asSaved = (await (
+      await call(
+        viewer.cookie,
+        "GET",
+        "/email/catalog/account.resetPassword/preview",
+      )
+    ).json()) as { subject: string; html: string };
+    assert.equal(asSaved.subject, "Your reset link");
+    assert.ok(asSaved.html.includes(`Reworded ${suffix}`));
+    assert.ok(asSaved.html.includes("/media/acme-logo.png"));
     const unknown = await call(
       admin.cookie,
       "GET",
@@ -357,14 +408,37 @@ test("an admin designs every email, previews them and tests them", {
       [
         "email.design_reset:",
         "email.design_saved:",
+        "email.design_saved:",
+        "email.template_saved:resetPassword",
         "email.test_sent:account.magicLink",
         "email.test_sent:reports.weekly-report",
       ],
     );
+
+    // Each preview is a render: so many a minute each, the demo login too.
+    const busy = await account("design-busy", "viewer");
+    let refused: Response | null = null;
+    for (let at = 0; at <= emailPreviewLimit.limit && !refused; at += 1) {
+      const drawnAgain = await call(
+        busy.cookie,
+        "POST",
+        "/email/design/preview",
+        {
+          design,
+        },
+      );
+      if (drawnAgain.status === 429) refused = drawnAgain;
+      else assert.equal(drawnAgain.status, 200);
+    }
+    assert.ok(refused, "never refused");
+    assert.ok(Number(refused.headers.get("retry-after")) > 0);
   } finally {
     setEmailDesign(null);
     resend.restore();
     await db.delete(schema.emailBrand);
+    await db
+      .delete(schema.emailTemplates)
+      .where(inArray(schema.emailTemplates.authorId, users));
     if (settingsBefore)
       await db
         .update(schema.newsletterSettings)

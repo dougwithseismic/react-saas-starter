@@ -32,6 +32,7 @@ import { Heading, Img, Link, render, Text } from "react-email";
 import {
   BrandButton,
   Divider,
+  dark,
   Layout,
   Panel,
   Paragraph,
@@ -100,8 +101,10 @@ function InlineCode({ children }: { children: string }) {
   const look = useLook();
   return (
     <code
+      className={dark.code}
       style={{
         backgroundColor: look.palette.border,
+        color: look.palette.text,
         borderRadius: "3px",
         fontFamily: mono,
         fontSize: "14px",
@@ -117,6 +120,7 @@ function CodeBlock({ children }: { children: string }) {
   const look = useLook();
   return (
     <pre
+      className={dark.code}
       style={{
         backgroundColor: look.palette.border,
         borderRadius: "6px",
@@ -144,13 +148,16 @@ function List({
   start?: number;
   children: ReactNode;
 }) {
-  const style = { ...textStyle(useLook()), paddingLeft: "24px" };
+  // The card's font and colour, inherited.
+  const style = { margin: "0 0 16px", paddingLeft: "24px" };
   return ordered ? (
-    <ol start={start} style={style}>
+    <ol start={start} className={dark.text} style={style}>
       {children}
     </ol>
   ) : (
-    <ul style={style}>{children}</ul>
+    <ul className={dark.text} style={style}>
+      {children}
+    </ul>
   );
 }
 
@@ -162,10 +169,15 @@ function Cell({ head, children }: { head: boolean; children: ReactNode }) {
     padding: "6px 8px",
     textAlign: "left" as const,
   };
+  const className = `${dark.text} ${dark.border}`;
   return head ? (
-    <th style={style}>{children}</th>
+    <th className={className} style={style}>
+      {children}
+    </th>
   ) : (
-    <td style={style}>{children}</td>
+    <td className={className} style={style}>
+      {children}
+    </td>
   );
 }
 

@@ -3,6 +3,7 @@ import {
   defaultEmailDesign,
   type EmailCatalog,
   type EmailDesign,
+  type EmailDesignSave,
   type EmailDesignState,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
@@ -180,7 +181,7 @@ test("an admin designs every email: contrast is checked, the preview follows, Sa
 }) => {
   await signedIn(page, "admin");
   const previews: { design: EmailDesign; sample?: string }[] = [];
-  const saves: EmailDesign[] = [];
+  const saves: EmailDesignSave[] = [];
   await page.route("**/api/admin/email/design/preview", (route) => {
     const body = route.request().postDataJSON() as {
       design: EmailDesign;
@@ -199,11 +200,18 @@ test("an admin designs every email: contrast is checked, the preview follows, Sa
   await page.route("**/api/admin/email/design", (route) => {
     if (route.request().method() !== "PUT")
       return route.fulfill({ json: current });
-    const design = route.request().postDataJSON() as EmailDesign;
-    saves.push(design);
+    const sent = route.request().postDataJSON() as EmailDesignSave;
+    saves.push(sent);
     current = {
       ...state,
-      design,
+      design: {
+        ...sent,
+        footer: {
+          ...sent.footer,
+          postalAddress:
+            sent.footer.postalAddress ?? state.design.footer.postalAddress,
+        },
+      },
       saved: true,
       updatedAt: now,
       updatedBy: "Grace",
@@ -277,6 +285,8 @@ test("an admin designs every email: contrast is checked, the preview follows, Sa
   expect(saves[0]?.footer.socials).toEqual([
     { network: "x", url: "https://github.com/acme" },
   ]);
+  // The address wasn't changed here, so it isn't sent: the newsletter's stays.
+  expect(saves[0]?.footer).not.toHaveProperty("postalAddress");
   await expect(page.getByText(/Changed .* by Grace/)).toBeVisible();
   await expect(save).toBeDisabled();
 });

@@ -82,11 +82,11 @@ type EmailData = {
 };
 ```
 
-It renders the kind's template with `renderEmail(kind, data, brand, edit, design)` from
+It renders the kind's template with `renderEmail(kind, data, brand, edit)` from
 `@repo/emails`, which gives a one-line subject, the HTML and a plain-text part made from the same
 tree, so the two never disagree. The brand is the site's name (`APP_NAME`) and address
-(`APP_ORIGIN`), shown at the top and in the footer with why the email came; the design is the
-email design (below), from `currentEmailDesign()`. It then hands one message to the shared
+(`APP_ORIGIN`), shown at the top and in the footer with why the email came, plus `design`: the
+email design (below), from `currentEmailDesign()`, which travels inside the brand. It then hands one message to the shared
 transport (`apps/server/src/modules/email/transport.ts`):
 
 - from `EMAIL_FROM`, to the address, with `replyTo` when set (enquiries and form notices use the
@@ -251,13 +251,19 @@ and socials). It's kept as one row in `email_brand` (`packages/db/src/schema/ema
 migration `0150_email-brand`); no row means "follow the site". `createEmailBrand(db)`
 (`apps/server/src/modules/email/brand.ts`) reads it:
 
-- `current()` is the saved design over the defaults (`resolveEmailDesign`: a field that no longer
-  parses takes the default's, so an email always renders), or `emailDesignFromSite(styles,
+- `current()` is the saved design over the defaults (`resolveEmailDesign`, field by field: a
+  field that no longer parses takes the default's and the rest stay, so an email always renders;
+  a logo and a font are each one field, and colours that no longer read together are all the
+  default's), or `emailDesignFromSite(styles,
   { logo, postalAddress })` from the published site styles, the app icon and the newsletter's
   postal address. It's kept for 10 seconds per process; a save or reset clears it.
 - `save(actorId, design)` refuses a design `emailDesignProblems` finds a problem with (400, with
-  its message), and writes the postal address to the newsletter's settings too, so Newsletter →
-  Sending and the Design page edit one address. `reset()` deletes the row; the address stays.
+  its message). The postal address lives in the newsletter's settings, so Newsletter → Sending
+  and the Design page edit one address: the save (`emailDesignSaveSchema`) carries it only when
+  the admin changed it on the Design page, and then writes it in the same transaction as the
+  design. Left out, the address stays as it is, so a save can't blank it or put back one changed
+  on Newsletter → Sending meanwhile. The row itself keeps no address. `reset()` deletes the row;
+  the address stays.
 
 Senders are made all over the server, so `app.ts` (and `jobs:run` and `hooks:fire`) set the
 lookup once with `setEmailDesign(brand.current, warn)`, beside `setTemplateEdits`.
@@ -274,8 +280,14 @@ the button radius. The frame:
 - shows the logo with the site's name as its alt text, or the site's name as text when there's
   no logo, so images off still says who it's from; every image carries alt text;
 - writes `<meta name="color-scheme" content="light dark">` and a
-  `@media (prefers-color-scheme:dark)` block (with Outlook's `[data-ogsc]` selectors) that swaps
-  the background, card and text for dark ones, keeping the accent and its label;
+  `@media (prefers-color-scheme:dark)` block (with Outlook's `[data-ogsc]` and `[data-ogsb]`
+  selectors) that swaps the background, card and text for dark ones, keeping the accent and its
+  label. It finds elements by the `eb-*` classes in `dark` (`layout.tsx`), so every element with
+  a text colour or ground of its own carries one: `eb-text`, `eb-muted`, `eb-link` and
+  `eb-footer` for words, `eb-code` for code and its ground, `eb-button` for the button, `eb-bg`,
+  `eb-card` and `eb-border` for the frame. An element without one keeps its light colours in
+  dark mode. The frame draws its own `<body>` and outer table rather than React Email's `Body`,
+  which copies its style onto a cell without the class;
 - draws buttons in the accent, with the shape's radius, and links in the accent only where it
   reads on the card (else the text colour);
 - ends with the footer: why the email came, the postal address, the social links.
@@ -291,7 +303,8 @@ catalog.ts`) lists 23 emails (`emailCatalogIds`): `account.<kind>` for the 17 ki
 to, what sends it, whether it's on and why not, whether an admin reworded it, and the page that
 opens it (`emailCatalogOthers` and `emailKindLabels` in `packages/contracts/src/emails.ts` hold
 the words). A preview is the real renderer with sample values and the signed-in admin as the
-recipient; a test sends that to the admin, through the account sender for account mail and
+recipient, and an account email's preview has the admin's saved words when it has some, as its
+test does; a test sends that to the admin, through the account sender for account mail and
 reports, the newsletter's sending for newsletter emails, and the automations' transport for an
 automation email.
 
@@ -306,7 +319,11 @@ automation email.
 | `POST /api/admin/email/design/preview` | a draft design drawn on one email (`sample`, the sign-in link by default); saves nothing |
 
 All are behind `requireAdmin`. The two previews only read, so the demo login can use them
-(`readPosts` in `middleware/admin.ts` and the allowed list in `middleware/read-only.ts`). Saves,
+(`readPosts` in `middleware/admin.ts` and the allowed list in `middleware/read-only.ts`). A draft
+drawn on the server costs a render, so `POST /api/admin/email/design/preview` and the post
+editor's `POST /api/admin/newsletter/email-preview` share a budget of 60 a minute per person
+(`spendEmailPreview` in `email/preview-limit.ts`; past it, 429 with `Retry-After`). The editors
+ask once typing settles, well inside it. Saves,
 resets and tests are in the audit log (`email.design_saved`, `email.design_reset`,
 `email.test_sent` with the email's id).
 
@@ -534,12 +551,15 @@ Easy DKIM, and add the three DKIM records SES shows for it.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/email-templates.spec.ts`: the editor
   against a stubbed API.
 - `tests/unit/email-design.test.ts`: contrast for the default, site-made and branded designs,
-  every kind drawn with the brand (logo, fonts, colours, footer, dark mode, alt text), buttons'
-  shapes, and newsletter posts rendered against the pre-PRD 145 renderer with the same links,
+  a stored design resolved field by field, every kind drawn with the brand (logo, fonts,
+  colours, footer, dark mode, alt text), every element with a colour of its own having a
+  dark-mode rule (every kind, plain and reworded, a report, and a post's full and free copies
+  with code, lists and tables), buttons' shapes, and newsletter posts rendered against the pre-PRD 145 renderer with the same links,
   images, words and slots, the free copy sealed and the pixel only where asked.
 - `tests/integration/email-design.test.ts` (needs `TEST_DATABASE_URL`): the design's API, a
-  refused colour, a save the next email uses, the shared postal address, the catalog and its
-  statuses, previews, test sends (and "Email isn't set up"), the newsletter preview, Reset, the
+  refused colour, a save the next email uses, the shared postal address (and a save without it
+  leaving it be), the catalog and its statuses, previews (a reworded email's with its words),
+  the previews' limit, test sends (and "Email isn't set up"), the newsletter preview, Reset, the
   demo login's access and the audit log.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/email-design.spec.ts`: the list and the
   Design page against a stubbed API.

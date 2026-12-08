@@ -226,7 +226,9 @@ export function createEmailCatalog(deps: EmailCatalogDeps) {
     design?: EmailDesign,
   ): Promise<EmailRendered> {
     const kind = accountKind(id);
-    if (kind) return templates.preview(kind, null, design);
+    // An account email as it sends now: the admin's saved words, if any.
+    if (kind)
+      return templates.preview(kind, await templates.current(kind), design);
     const brand = {
       name: siteName,
       origin,

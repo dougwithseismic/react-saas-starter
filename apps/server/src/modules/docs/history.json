@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "b1be8e35a5",
-    "date": "2026-12-08T22:37:44.000Z"
+    "commit": "76056dcf5e",
+    "date": "2026-12-08T23:58:58.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -37,7 +37,7 @@
     },
     "docs/public/12-email.md": {
       "hash": "3771851ed69055e6dbde9d4e8e8742c6f7d85b03",
-      "date": "2026-12-08T22:56:09.000Z",
+      "date": "2026-12-08T23:59:45.000Z",
       "commit": null
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
@@ -284,7 +284,7 @@
   "changes": [
     {
       "file": "docs/public/12-email.md",
-      "date": "2026-12-08T22:56:09.000Z",
+      "date": "2026-12-08T23:59:45.000Z",
       "commit": null,
       "line": "On-brand email: one design for every email",
       "added": false
@@ -2933,6 +2933,13 @@
     ],
     "docs/public/30-edit-pages-in-place.md": [
       {
+        "commit": "6576d043b2",
+        "date": "2026-12-08T23:56:57.000Z",
+        "line": "Hide placeholder social links, wrap the Store tabs, page address under the title on a phone",
+        "files": ["apps/web/src/features/admin/pages.tsx"],
+        "more": 0
+      },
+      {
         "commit": "140f3846ac",
         "date": "2026-12-07T20:53:25.000Z",
         "line": "Simplify the code from today's five PRs, and open a content editor's grid card once",
@@ -3254,6 +3261,13 @@
     ],
     "docs/public/49-coming-soon-and-maintenance-mode.md": [
       {
+        "commit": "6576d043b2",
+        "date": "2026-12-08T23:56:57.000Z",
+        "line": "Hide placeholder social links, wrap the Store tabs, page address under the title on a phone",
+        "files": ["apps/web/src/features/site/blocks/site-status.tsx"],
+        "more": 0
+      },
+      {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
@@ -3376,6 +3390,13 @@
       }
     ],
     "docs/public/59-the-store.md": [
+      {
+        "commit": "6576d043b2",
+        "date": "2026-12-08T23:56:57.000Z",
+        "line": "Hide placeholder social links, wrap the Store tabs, page address under the title on a phone",
+        "files": ["apps/web/src/features/store/admin/shared.tsx"],
+        "more": 0
+      },
       {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
