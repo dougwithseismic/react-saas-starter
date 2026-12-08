@@ -21,6 +21,7 @@ import {
   type CountryCode,
   entitledStatuses,
   type LiveDevice,
+  type LiveHelloState,
   liveLimits,
   liveVisitorSchema,
 } from "@repo/contracts";
@@ -199,22 +200,69 @@ type Row = {
 const iso = (value: Date | string) => new Date(value).toISOString();
 const int = (value: unknown) => Number(value ?? 0);
 
+/** A row of Live as support sees it: who, and the page they're on. */
+export type LiveChatRow = {
+  id: string;
+  visitorId: string;
+  userId: string | null;
+  path: string | null;
+};
+
+/**
+ * Support's part of Live (PRD 141, part B), given by the support module so
+ * analytics doesn't reach into it: the open chats for the strip, Say hi on
+ * each row, and whether a hello waits for a beat's browser.
+ */
+export type LiveChat = {
+  /** Conversations waiting for a reply. */
+  openChats(): Promise<number>;
+  /** Say hi on a row: asked once a report, for every row. */
+  hellos(): Promise<(row: LiveChatRow) => LiveHelloState>;
+  /** A hello waits for this browser (its visitor cookie, or its account). */
+  waiting(visitorId: string | null, userId: string | null): boolean;
+};
+
 export type LiveInput = {
   presence: LivePresence;
   privacy?: Privacy;
   now?: Date;
-  /** Conversations waiting for a reply, once support is set up (part B). */
-  openChats?: () => Promise<number | null>;
+  /** Support's part: open chats and Say hi. Without it, neither. */
+  chat?: LiveChat;
 };
+
+/**
+ * Who a row of Live is while they're on the site: their visitor id, their
+ * account and their page, from their latest event in the last 5 minutes.
+ * `id` is the row's (their visit, else their visitor id). Null once
+ * they've gone.
+ */
+export async function liveVisitorOf(
+  db: Database,
+  id: string,
+  now = new Date(),
+): Promise<Omit<LiveChatRow, "id"> | null> {
+  const since = new Date(now.getTime() - nowMs);
+  const result = await db.execute<{
+    visitor_id: string;
+    user_id: string | null;
+    path: string | null;
+  }>(sql`
+    select visitor_id, user_id, path
+    from analytics_events
+    where source = 'client' and visitor_id is not null
+      and occurred_at >= ${since}
+      and (session_id = ${id} or visitor_id = ${id})
+    order by occurred_at desc
+    limit 1`);
+  const row = result.rows[0];
+  return row
+    ? { visitorId: row.visitor_id, userId: row.user_id, path: row.path }
+    : null;
+}
 
 export async function liveReport(
   db: Database,
-  {
-    presence,
-    privacy = fullView,
-    now = new Date(),
-    openChats = async () => null,
-  }: LiveInput,
+  { presence, privacy = fullView, now = new Date(), chat }: LiveInput,
 ): Promise<AdminLive> {
   const since = new Date(now.getTime() - nowMs);
   const today = new Date(`${windowDays(1, now)[0]}T00:00:00Z`);
@@ -241,6 +289,7 @@ export async function liveReport(
     events,
     incidents,
     chats,
+    hellos,
     minutes,
     signUpsByHour,
     ordersByHour,
@@ -342,7 +391,9 @@ export async function liveReport(
       .where(ne(schema.statusIncidents.status, "resolved"))
       .orderBy(desc(schema.statusIncidents.createdAt))
       .limit(1),
-    openChats().catch(() => null),
+    // Support's figures never hold Live up: without them, nothing shows.
+    chat ? chat.openChats().catch(() => null) : null,
+    chat ? chat.hellos().catch(() => null) : null,
     // Visitors at the end of each minute, counted as now is: an event in
     // the 5 minutes before, one person per visit.
     db.execute<{ i: unknown; visitors: unknown }>(sql`
@@ -389,6 +440,12 @@ export async function liveReport(
       device: facts?.device ?? null,
       startedAt: iso(row.started_at ?? row.last_seen_at),
       lastSeenAt: iso(row.last_seen_at),
+      hello: hellos?.({
+        id: row.session_id ?? row.visitor_id,
+        visitorId: row.visitor_id,
+        userId: row.user_id,
+        path: row.path,
+      }),
       user: row.user_id
         ? {
             id: row.user_id,

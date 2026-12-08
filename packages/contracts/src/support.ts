@@ -267,6 +267,11 @@ export type SupportSettingsInput = z.infer<typeof supportSettingsInputSchema>;
 export const supportWidgetSchema = supportSettingsSchema.extend({
   /** The faces, when Team faces is on: first names only. */
   team: z.array(supportTeammateSchema).max(supportLimits.faces),
+  /**
+   * An admin has had the admin open in the last two minutes (PRD 141 B):
+   * the bubble says "We're here" instead of the office hours.
+   */
+  here: z.boolean().optional(),
 });
 export type SupportWidget = z.infer<typeof supportWidgetSchema>;
 

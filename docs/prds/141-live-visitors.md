@@ -61,3 +61,10 @@ Part A shipped 2026-12-08 in 38b41812 (PR #290, merged together with #291), no m
 - Production, 2026-12-08: in the demo Live showed 0 visitors and "+ 1 page open, no cookie answer yet" (the checking tab); the signed-out API answers 401.
 - The batch gate's full e2e first failed 47 tests, nearly all on the phone project, while the machine's load average was 65 to 88; all 46 locations passed on a re-run at normal load.
 - Open: presence lives in per-process memory (a second API replica needs a shared store); an unlisted tab back after 5 quiet minutes starts a new stay; the open-chats tile waits for part B.
+
+Part B built 2026-12-08 on `autopilot/141b-live-chats`, no migration.
+
+- Open chats: `openChats` is support's open count (`supportOpenCount`); the strip shows it as a row linking to Admin → Support, hidden at none.
+- Say hi: `POST /api/admin/live/hello` (admins, step-up, audited as `support.hello_said` without the words, 10 a minute per admin) keeps the hello in memory for 30 minutes; the visitor's next beat answers 200 `{hello: true}` (the beat is now sent with `fetch` so its answer can be read), and the bubble takes it with `POST /api/support/hello`, which makes the conversation then (in their open one if they have one, under part C's per-contact lock, so never a second open one), assigned to the admin and marked emailed so it never is. It shows as a peek above the chat button, never opening the panel by itself. Only where the bubble shows on the visitor's page (`bubbleOn`), else 409.
+- Presence: the admin shell pings `POST /api/admin/support/here` each visible minute; `widget.here` is true while an admin was heard from in the last 2 minutes, and the bubble says "We're here" instead of the office hours.
+- Open: hellos and presence are per-process memory like part A's tabs; Live stays under Growth (moving it under Support is a nav change left for later).

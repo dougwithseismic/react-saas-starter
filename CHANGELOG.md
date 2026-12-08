@@ -2,6 +2,17 @@
 
 ## 2026-12-08
 
+### Say hi to someone on your site, and tell visitors you're here (PRD 141) · New
+- In **Admin → Live**, **Say hi** next to a visitor sends them a message that pops up from
+  their chat bubble within a minute. It starts a conversation assigned to you, and it's never
+  emailed.
+- You can only say hi where the chat bubble shows on the page they're reading. The row then
+  says it's waiting, and **Open chat** once it has reached them.
+- While anyone on your team has the admin open, the bubble says **We're here** instead of
+  your office hours.
+- **Right now** on **Overview** shows how many chats are waiting and opens **Support**.
+- Try it: open **Admin → Live** and choose **Say hi** on a row.
+
 ### Customers can keep several support chats, with one open at a time (PRD 140) · Improved
 - Once a chat is resolved, the bubble keeps it on screen with its whole history, and offers
   **Start a new chat**.

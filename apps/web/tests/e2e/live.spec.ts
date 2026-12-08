@@ -2,7 +2,8 @@ import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import type { AdminLive } from "@repo/contracts";
 import { stubShell } from "./shell";
 
-// Admin → Live and the Right now strip on Overview (PRD 141, part A). The
+// Admin → Live and the Right now strip on Overview (PRD 141, part A), and
+// part B's open chats, Say hi and the admin's presence for the bubble. The
 // API is stubbed: who counts as on the site now, the opt-in count, the
 // masking for the read-only demo and who may read it are tested against a
 // database in apps/server (tests/integration/live.test.ts).
@@ -252,4 +253,71 @@ test("Overview says what's happening right now, and Live lists who's on the site
   // A signed-in visitor's name opens them in Admin → Users.
   await ada.getByRole("link", { name: "Ada Lovelace" }).click();
   await expect(page).toHaveURL(/\/admin\/users\?selected=user_ada$/);
+});
+
+test("Say hi from a Live row, and open chats on Overview", async ({ page }) => {
+  await signedIn(page);
+  const [ada, visitor] = live.rows as [
+    AdminLive["rows"][number],
+    AdminLive["rows"][number],
+  ];
+  let rows: AdminLive["rows"] = [
+    { ...ada, hello: { can: true, said: null, conversationId: null } },
+    { ...visitor, hello: { can: false, said: null, conversationId: null } },
+  ];
+  const said: unknown[] = [];
+  await page.route("**/api/admin/live", (route) =>
+    route.fulfill({ json: { ...live, rows, openChats: 2 } }),
+  );
+  await page.route("**/api/admin/live/hello", (route) => {
+    said.push(route.request().postDataJSON());
+    const state = { can: true, said: "waiting", conversationId: null };
+    rows = rows.map((row) =>
+      row.id === ada.id ? { ...row, hello: state as never } : row,
+    );
+    return route.fulfill({ status: 202, json: state });
+  });
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({
+      json: {
+        users: 12,
+        admins: 1,
+        newUsers30d: 3,
+        organisations: 4,
+        activeSubscriptions: 2,
+        pastDueSubscriptions: 0,
+        affiliates: 1,
+        pendingApplications: 0,
+        pages: 1,
+        publishedPages: 0,
+      },
+    }),
+  );
+  // The admin says it's open, for the bubble's "We're here".
+  const here = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/admin/support/here",
+  );
+  await page.goto("/admin");
+  await here;
+  await expect(
+    page.getByRole("link", { name: /^Open chats\s*2 conversations waiting/ }),
+  ).toHaveAttribute("href", "/admin/support");
+
+  await page.goto("/admin/live");
+  const table = page.getByRole("table", { name: "On the site now" });
+  const first = table.getByRole("row").nth(1);
+  const second = table.getByRole("row").nth(2);
+  await expect(second).toContainText("No chat here");
+  await first.getByRole("button", { name: "Say hi" }).click();
+  const words = page.getByRole("textbox", { name: /^Say hi to Ada Lovelace/ });
+  await expect(words).toHaveValue("Hi! Anything we can help you with?");
+  await words.fill("Need a hand choosing a plan?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(first).toContainText("Waiting for their tab");
+  expect(said).toEqual([
+    { visitor: ada.id, body: "Need a hand choosing a plan?" },
+  ]);
+  await expectNoSideways(page);
 });

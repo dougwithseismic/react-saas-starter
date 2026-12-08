@@ -18,6 +18,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useHydrated } from "../../lib/ssr";
 import { sessionOptions } from "../auth/queries";
+import { useHelloArrivals } from "./hello";
 import { supportMeOptions } from "./queries";
 import { closeSupport, openSupport, useSupportOpen } from "./state";
 import {
@@ -74,6 +75,8 @@ export function SupportLauncher() {
       : surface === "app"
         ? me.data?.widget.appChat === true
         : false;
+  // A hello from Admin → Live (PRD 141, part B), taken where it shows.
+  useHelloArrivals(hydrated && on && surface !== null, userId);
   const open = useSupportOpen();
   // A page without the bubble (sign-in, the admin, a site page Which pages
   // leaves out) leaves it closed, so it doesn't open again by itself, and

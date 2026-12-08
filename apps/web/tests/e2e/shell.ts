@@ -50,6 +50,11 @@ export async function stubShell(
   await page.route("**/api/admin/components", (route) =>
     route.fulfill({ json: { components: [] } }),
   );
+  // An admin's open admin says so once a minute, for the bubble's "We're
+  // here" (PRD 141, part B).
+  await page.route("**/api/admin/support/here", (route) =>
+    route.fulfill({ status: 204 }),
+  );
   // The support bubble asks on every app page (PRD 140). Off in the app,
   // so a spec about another screen sees it as it was (no bubble, no
   // Support in the sidebar); the bubble's own specs answer this themselves.

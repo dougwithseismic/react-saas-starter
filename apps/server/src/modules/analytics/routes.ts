@@ -15,6 +15,7 @@ import {
   firstTouchResponseSchema,
   isReadOnly,
   isSitePath,
+  liveBeatAnswerSchema,
   liveBeatSchema,
   presenceSchema,
   revenueQuerySchema,
@@ -46,7 +47,7 @@ import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import { ensureVisitor, isBot, visitorId } from "../experiments/visitor.js";
 import type { Attribution } from "./attribution.js";
-import { createPresence, type LivePresence } from "./live.js";
+import { createPresence, type LiveChat, type LivePresence } from "./live.js";
 import type { Metrics } from "./metrics.js";
 import type { Speed } from "./speed.js";
 import { cleanPath, clientEvents, type EventStore } from "./store.js";
@@ -78,6 +79,8 @@ export function analyticsRoutes(
     presence?: LivePresence;
     /** Country targeting's header (PRD 61), for Admin → Live's country. */
     countryHeader?: CountryHeader;
+    /** Support's part (part B): open chats, Say hi and hellos waiting. */
+    chat?: LiveChat;
   } = {},
   limits = ingestLimit,
   beats = liveLimit,
@@ -170,6 +173,11 @@ export function analyticsRoutes(
           body: { required: true, content: json(liveBeatSchema) },
         },
         responses: {
+          200: {
+            description:
+              "Stored as below, and the team said hi to this browser from Admin → Live (part B): its chat bubble takes the hello with `POST /api/support/hello`.",
+            content: json(liveBeatAnswerSchema),
+          },
           204: {
             description:
               "The beat (PRD 141): a page stayed visible another minute, stored as an `engagement` event in the visit the browser names, so Admin → Live keeps a reader on one page. Taken only from a visitor analytics already counts (the exp_vid cookie and, with the opt-in banner, a yes); it never sets the cookie. Bots, signed-in admins and impersonations are ignored; a read-only account's count on site pages only. Its own budget per address, apart from /events. Public.",
@@ -199,6 +207,9 @@ export function analyticsRoutes(
         void visitorCountry(headers, live.countryHeader)
           .catch(() => null)
           .then((country) => presence.seen(id, { country, device: kind }));
+        // Said hi to from Live (part B): the bubble asks for it.
+        if (live.chat?.waiting(id, visitor.userId))
+          return c.json({ hello: true }, 200);
         return c.body(null, 204);
       },
     )
@@ -303,14 +314,21 @@ export function analyticsRoutes(
         responses: {
           200: {
             description:
-              "Who's on the site now (PRD 141): every visitor with a browser event in the last 5 minutes, the most recently seen 200 listed with the page they're on, pages this visit, where it came from, country, device, time on site and, signed in, their name, plan and workspace (initials for a read-only account); tabs the opt-in cookie banner hasn't had a yes from, counted and never listed; and today (the UTC day) as Admin → Analytics counts it: sign-ups, store orders and their takings less refunds, a community event on now and an open incident from /status. Admins, and read-only accounts masked; reads only.",
+              "Who's on the site now (PRD 141): every visitor with a browser event in the last 5 minutes, the most recently seen 200 listed with the page they're on, pages this visit, where it came from, country, device, time on site and, signed in, their name, plan and workspace (initials for a read-only account); tabs the opt-in cookie banner hasn't had a yes from, counted and never listed; and today (the UTC day) as Admin → Analytics counts it: sign-ups, store orders and their takings less refunds, a community event on now and an open incident from /status. With support (part B): conversations waiting on the team (`openChats`), and on each row whether the chat bubble is on their page and a hello said to them from here, waiting or opened (`hello`). Admins, and read-only accounts masked; reads only.",
             content: json(adminLiveSchema),
           },
           ...adminErrors,
         },
       }),
       async (c) =>
-        c.json(await metrics.live({ presence, privacy: privacyOf(c) }), 200),
+        c.json(
+          await metrics.live({
+            presence,
+            privacy: privacyOf(c),
+            chat: live.chat,
+          }),
+          200,
+        ),
     )
     .openapi(
       createRoute({

@@ -223,16 +223,19 @@ export default function Panel({
   // Up to three of the team's faces: the server sends none when the admin
   // doesn't show them.
   const faces = widget?.team ?? noFaces;
+  // Someone on the team has the admin open (PRD 141, part B): they're
+  // here, whatever the office hours say.
+  const here = widget?.here === true;
   // Outside office hours: away, and when they're back in this visitor's
   // own time. No office hours, always in. Worked out once a minute.
   const hours = widget?.hours;
   const minute = Math.floor(now / 60_000);
   const { away, back } = useMemo(() => {
-    if (hours === undefined) return { away: false, back: null };
+    if (hours === undefined || here) return { away: false, back: null };
     const at = new Date(minute * 60_000);
     if (supportOpenNow(hours, at)) return { away: false, back: null };
     return { away: true, back: supportNextOpen(hours, at) };
-  }, [hours, minute]);
+  }, [hours, minute, here]);
   const seen = seenByTeamId(thread);
   const typing = useTeamTyping(thread?.id ?? null, newestId(thread));
   const typist = useMemo(
@@ -377,17 +380,23 @@ export default function Panel({
               {past.subject}
             </p>
           ) : (
-            <p className="support-sub" data-away={away || undefined}>
+            <p
+              className="support-sub"
+              data-away={away || undefined}
+              data-here={here || undefined}
+            >
               {faces.length > 0 && (
                 <span className="support-names">
                   {namesText(faces.map((teammate) => teammate.name))}
                 </span>
               )}
-              {away
-                ? awayText(back, now)
-                : widget
-                  ? supportReplyTimeLabels[widget.replyTime]
-                  : "Ask us anything. We reply right here."}
+              {here
+                ? "We're here"
+                : away
+                  ? awayText(back, now)
+                  : widget
+                    ? supportReplyTimeLabels[widget.replyTime]
+                    : "Ask us anything. We reply right here."}
             </p>
           )}
         </div>

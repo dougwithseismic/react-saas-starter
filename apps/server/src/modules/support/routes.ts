@@ -72,7 +72,8 @@ export async function whoOf(
   return { userId, visitorId: typeof cookie === "string" ? cookie : null };
 }
 
-async function keepVisitor(
+/** Names the visitor's contact in their signed cookie. */
+export async function keepVisitor(
   c: Context<AppEnv>,
   contactId: string,
   { secret, secure }: CookieOptions,

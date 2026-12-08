@@ -613,6 +613,29 @@ read-only demo gets the same rows with signed-in people's names and their worksp
   any others named. An event on now, an open incident and (part B) open chats sit under them
   as rows.
 
+### Chats from Live (PRD 141, part B)
+
+Part B joins Live to support (handbook page 51); the beat carries a greeting back.
+
+- **Open chats.** `openChats` is now support's count of conversations waiting on the team
+  (`supportOpenCount`, status open, blocked contacts left out), given to `analyticsRoutes` as
+  `chat` (`createLiveChat` in `support/hello.ts`). The strip shows it as an Open chats row
+  linking to Admin → Support, and leaves the row out at none. It's null only when the count
+  fails.
+- **Say hi.** Each Live row carries `hello` (`liveHelloStateSchema`): `can`, whether the bubble
+  shows on that visitor's page (`bubbleOn`: Chat on the site and Which pages for a site page,
+  Chat in the app for a signed-in person's app screen, never the app's Support page), and
+  `said`, `waiting` or `opened` with the `conversationId` once their bubble took it. Live's
+  Chat column (`features/admin/live-say-hi.tsx`) shows Say hi, "Waiting for their tab", Open
+  chat (to the conversation) or "No chat here"; the read-only demo sees none of the buttons.
+- **The beat answers.** `POST /api/events/beat` answers 200 `{hello: true}` (`liveBeatAnswerSchema`)
+  when a hello waits for that visitor (by `exp_vid`, or their account), else 204 as before. The
+  browser sends the beat with `fetch` (`sendBeat` in `lib/analytics-first-party.ts`), not
+  `sendBeacon`, so it can read the answer, and passes it on (`helloWaiting` in
+  `lib/live-hello.ts`) to the bubble, which takes the hello. The beat is sent only where
+  analytics is allowed, so Say hi reaches only a visitor Live lists; a hello arrives within a
+  visible minute.
+
 ## Where it lives
 
 - `packages/contracts/src/analytics.ts`: `analyticsEvents`, `analyticsLimits`, `eventProperties`, goal schemas, `stepMatches`, `describeGoal`, response schemas.
@@ -629,6 +652,9 @@ read-only demo gets the same rows with signed-in people's names and their worksp
   (`createPresence`, `liveReport`), `apps/web/src/lib/presence.ts`,
   `apps/web/src/features/admin/live.tsx`, `live-charts.tsx` and the `RightNow` strip in
   `overview.tsx`: who's on the site now (PRD 141, part A).
+- `apps/server/src/modules/support/hello.ts` and `hello-routes.ts`, `lib/live-hello.ts` and
+  `features/admin/live-say-hi.tsx`: open chats and Say hi from Live (PRD 141, part B; handbook
+  page 51).
 - `apps/server/src/modules/analytics/routes.ts`: ingest and admin routes.
 - `packages/contracts/src/vitals.ts`, `apps/server/src/modules/analytics/speed.ts`,
   `apps/server/src/modules/seo/style-guard.ts`, `apps/server/scripts/check-site-styles.ts`,
@@ -741,6 +767,10 @@ pnpm --filter @repo/server exec tsx --test tests/unit/live-presence.test.ts test
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/live.test.ts
 pnpm --filter @repo/web exec vitest run tests/live.test.tsx
 pnpm --filter @repo/web exec playwright test tests/e2e/live.spec.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/support-hello.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/live-hello.test.ts
+pnpm --filter @repo/web exec vitest run tests/support-hello.test.tsx
+pnpm --filter @repo/web exec playwright test tests/e2e/live-hello.spec.ts
 ```
 
 - The integration test covers ingest filtering, bots, admins, server events, sessions and

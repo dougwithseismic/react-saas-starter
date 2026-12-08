@@ -166,6 +166,7 @@ export function createSupport(
     logger,
     files,
     push,
+    teamHere = () => false,
   }: {
     realtime: Realtime;
     sendEmail?: (message: TransactionalEmail) => Promise<unknown>;
@@ -179,6 +180,8 @@ export function createSupport(
     files?: SupportFiles;
     /** Part B2: a push to a signed-in customer's browsers. */
     push?: (userId: string, message: PushMessage) => Promise<unknown>;
+    /** An admin has the admin open (PRD 141, part B): "We're here". */
+    teamHere?: () => boolean;
   },
 ) {
   // Who may hear a conversation: its customer (their account, or the
@@ -287,6 +290,7 @@ export function createSupport(
       ...saved,
       greeting: saved.greeting || supportDefaultGreeting,
       team: saved.teamFaces ? await supportFacesOf(db) : [],
+      here: teamHere(),
     };
   }
 

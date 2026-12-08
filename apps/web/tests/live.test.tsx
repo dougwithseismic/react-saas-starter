@@ -1,4 +1,8 @@
-import type { AdminLive } from "@repo/contracts";
+import {
+  type AdminLive,
+  type LiveVisitor,
+  liveHelloDefault,
+} from "@repo/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -8,7 +12,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminLivePage, {
   cameFrom,
@@ -32,7 +36,26 @@ import {
 } from "../src/lib/analytics-first-party";
 import { watchPresence } from "../src/lib/presence";
 
-// Who's on the site now (PRD 141, part A).
+// Who's on the site now (PRD 141, part A), and Say hi from it (part B).
+
+// Who's looking: Say hi is for admins, never the read-only demo.
+const auth = vi.hoisted(() => ({ role: "admin" }));
+vi.mock("../src/features/auth/queries", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/features/auth/queries")>();
+  const { queryOptions } = await import("@tanstack/react-query");
+  return {
+    ...actual,
+    sessionOptions: queryOptions({
+      queryKey: ["auth", "session"],
+      queryFn: async () => ({
+        user: { id: "admin-1", role: auth.role },
+        session: { id: "s" },
+      }),
+      staleTime: Number.POSITIVE_INFINITY,
+    }),
+  };
+});
 
 let visibility: DocumentVisibilityState = "visible";
 beforeEach(() => {
@@ -348,5 +371,109 @@ describe("Admin → Live", () => {
     expect(screen.getByRole("region", { name: "Countries" })).toHaveTextContent(
       "Germany",
     );
+  });
+
+  // Part B: Say hi into a visitor's chat bubble.
+  function renderLive(role: string, rows: AdminLive["rows"]) {
+    const root = createRootRoute({ component: Outlet });
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: "/admin/live",
+      component: AdminLivePage,
+    });
+    const chat = createRoute({
+      getParentRoute: () => root,
+      path: "/admin/support/$conversationId",
+      component: () => null,
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([page, chat]),
+      history: createMemoryHistory({ initialEntries: ["/admin/live"] }),
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    client.setQueryData(liveOptions.queryKey, { ...data, rows });
+    auth.role = role;
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return { router, client };
+  }
+  const [first, second] = data.rows as [LiveVisitor, LiveVisitor];
+
+  it("says hi to a visitor from their row, and shows it waiting", async () => {
+    const said: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        said.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+        return new Response(
+          JSON.stringify({ can: true, said: "waiting", conversationId: null }),
+          { status: 202, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+    const { router } = renderLive("admin", [
+      { ...first, hello: { can: true, said: null, conversationId: null } },
+      { ...second, hello: { can: false, said: null, conversationId: null } },
+    ]);
+    await act(() => router.load());
+    const table = await screen.findByRole("table", {
+      name: "On the site now",
+    });
+    const [, signedIn, visitor] = within(table).getAllByRole("row") as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
+    expect(visitor).toHaveTextContent("No chat here");
+    expect(
+      within(visitor).queryByRole("button", { name: "Say hi" }),
+    ).toBeNull();
+    fireEvent.click(within(signedIn).getByRole("button", { name: "Say hi" }));
+    const words = await screen.findByRole("textbox", {
+      name: /^Say hi to W\. F\./,
+    });
+    expect(words).toHaveValue(liveHelloDefault);
+    fireEvent.change(words, { target: { value: "Need a hand with plans?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(
+      await within(signedIn).findByText("Waiting for their tab"),
+    ).toBeInTheDocument();
+    expect(said).toEqual([
+      {
+        url: "/api/admin/live/hello",
+        body: { visitor: "session-a", body: "Need a hand with plans?" },
+      },
+    ]);
+    vi.unstubAllGlobals();
+  });
+
+  it("links to the chat a hello started, and never offers it to the demo", async () => {
+    const { router } = renderLive("viewer", [
+      {
+        ...first,
+        hello: { can: true, said: "opened", conversationId: "conv-1" },
+      },
+      { ...second, hello: { can: true, said: null, conversationId: null } },
+    ]);
+    await act(() => router.load());
+    const table = await screen.findByRole("table", {
+      name: "On the site now",
+    });
+    const [, signedIn, visitor] = within(table).getAllByRole("row") as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
+    expect(
+      within(signedIn).getByRole("link", { name: "Open chat" }),
+    ).toHaveAttribute("href", "/admin/support/conv-1");
+    expect(
+      within(visitor).queryByRole("button", { name: "Say hi" }),
+    ).toBeNull();
   });
 });

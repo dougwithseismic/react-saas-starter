@@ -5,17 +5,21 @@
  * The `engagement` beat (PRD 141) is the exception: it goes straight to
  * /api/events/beat, on a budget of its own, in the session as it stands,
  * and never moves the session's idle clock, so a tab left open doesn't
- * stretch a visit. Once the session has gone idle, beats stop.
+ * stretch a visit. Once the session has gone idle, beats stop. A beat's
+ * answer can say the team said hi from Admin → Live (part B): the support
+ * bubble hears it through live-hello.ts.
  */
 import {
   analyticsLimits,
   formClickIdKeys,
   type LiveBeat,
+  liveBeatAnswerSchema,
   type UtmKey,
   utmKeys,
 } from "@repo/contracts";
 import type { ClientAnalyticsPlugin, EventProperties } from "./analytics-core";
 import { postJson } from "./beacon";
+import { helloWaiting } from "./live-hello";
 
 type Queued = {
   name: string;
@@ -114,6 +118,27 @@ export function campaignTags(query: string) {
   return Object.keys(tags).length ? tags : null;
 }
 
+/**
+ * Sends a beat and reads its answer: 200 says a hello waits for this
+ * browser. Never a beacon, whose answer can't be read; a visible tab is
+ * staying, so nothing is lost. Failures are dropped.
+ */
+export async function sendBeat(body: LiveBeat) {
+  try {
+    const response = await fetch("/api/events/beat", {
+      method: "POST",
+      body: JSON.stringify(body),
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    });
+    if (response.status !== 200) return;
+    const answer = liveBeatAnswerSchema.safeParse(await response.json());
+    if (answer.success && answer.data.hello) helloWaiting();
+  } catch {
+    // The next beat, a minute on.
+  }
+}
+
 export function firstPartyPlugin(
   options: {
     send?: (events: Sent[]) => void;
@@ -125,8 +150,7 @@ export function firstPartyPlugin(
   } = {},
 ): ClientAnalyticsPlugin & { flush(): void } {
   const deliver = options.send ?? send;
-  const beat =
-    options.beat ?? ((body: LiveBeat) => postJson("/api/events/beat", body));
+  const beat = options.beat ?? ((body: LiveBeat) => void sendBeat(body));
   const live = options.session ?? (() => currentSession());
   const path = options.path ?? (() => window.location.pathname);
   const referrer = options.referrer ?? (() => document.referrer);

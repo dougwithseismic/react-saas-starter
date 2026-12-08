@@ -29,6 +29,8 @@ const notAdminChanges = [
   /^\/api\/admin\/design\/annotations\/read$/,
   // Read marks and typing signals in Admin → Support (PRD 140).
   /^\/api\/admin\/support\/conversations\/[^/]+\/(read|typing)$/,
+  // An admin's open admin saying so, for the bubble (PRD 141, part B).
+  /^\/api\/admin\/support\/here$/,
   // A component's soft lock (PRD 78), as a page's.
   /^\/api\/admin\/components\/[^/]+\/presence(\/[^/]+)?$/,
 ];
