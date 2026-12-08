@@ -101,6 +101,7 @@ import type { CourseTranslations } from "../courses/translations.js";
 import type { Design } from "../design/service.js";
 import type { DesignTasks } from "../design-tasks/service.js";
 import type { DocsCoverageService } from "../docs/coverage.js";
+import type { PublicDocs } from "../docs/service.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
 import type { MetaEventsService } from "../feeds/events.js";
@@ -127,6 +128,8 @@ import type { SiteStylesStore } from "../site-styles/service.js";
 import type { StatusService } from "../status/service.js";
 import type { OrderAdmin } from "../store/order-admin.js";
 import type { Store } from "../store/service.js";
+import type { SupportAgent } from "../support/agent.js";
+import type { Support } from "../support/service.js";
 import { adTools } from "./ad-tools.js";
 import { annotationTools } from "./annotation-tools.js";
 import { automationTools } from "./automation-tools.js";
@@ -156,6 +159,7 @@ import { type RevenueReader, revenueTools } from "./revenue-tools.js";
 import { shipTools } from "./ship-tools.js";
 import { statusTools } from "./status-tools.js";
 import { storeTools } from "./store-tools.js";
+import { supportTools } from "./support-tools.js";
 
 /** The services tools call, so authorization and rules stay in their modules. */
 export type AgentToolServices = {
@@ -262,6 +266,11 @@ export type AgentToolServices = {
   // The public docs' coverage (PRD 117): what no doc covers, and the docs
   // whose sources changed after them, so agents can pick docs work.
   docsCoverage?: Pick<DocsCoverageService, "report">;
+  // Your agent answers support (PRD 142): the inbox, the agent's drafts
+  // and replies, and the public docs it searches with Answers.
+  support?: Pick<Support, "inbox" | "conversation">;
+  supportAgent?: SupportAgent;
+  publicDocs?: Pick<PublicDocs, "search">;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1899,6 +1908,14 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...shipTools({
       ship: services.ship,
       tasks: services.designTasks,
+      origin: services.origin,
+    }),
+    // Support, answered by the owner's agent (PRD 142).
+    ...supportTools({
+      support: services.support,
+      agent: services.supportAgent,
+      answers: services.answers,
+      docs: services.publicDocs,
       origin: services.origin,
     }),
   ];

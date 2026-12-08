@@ -41,6 +41,7 @@ import { requireAdmin } from "../../middleware/admin.js";
 import { fixedWindow } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { RealtimeGuest } from "../realtime/routes.js";
+import type { SupportAgent } from "./agent.js";
 import { type Support, type SupportWho, visitorPerson } from "./service.js";
 
 const tags = ["Support"];
@@ -52,7 +53,7 @@ const busy = errorResponse("Too many messages at once: wait a little");
 type CookieOptions = { secret: string; secure: boolean };
 
 /** Who's asking, by their session or their visitor cookie. */
-async function whoOf(
+export async function whoOf(
   c: Context<AppEnv>,
   auth: Auth,
   { secret }: CookieOptions,
@@ -102,6 +103,8 @@ export function supportRoutes(
   auth: Auth,
   support: Support,
   cookies: CookieOptions,
+  /** The owner's agent (PRD 142): a message asking for a person hands over. */
+  agent?: Pick<SupportAgent, "customerWrote">,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -212,6 +215,18 @@ export function supportRoutes(
           );
           if (!who.userId && who.visitorId !== contactId)
             await keepVisitor(c, contactId, cookies);
+          // "Talk to a person" (PRD 142): handed over, and read again.
+          if (
+            agent &&
+            me.thread &&
+            (await agent.customerWrote(me.thread.id, input.body))
+          )
+            return c.json(
+              await support.me(
+                who.userId ? who : { ...who, visitorId: contactId },
+              ),
+              200,
+            );
           return c.json(me, 200);
         },
       )

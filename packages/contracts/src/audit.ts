@@ -526,6 +526,11 @@ export const auditActions = {
   "support.contact_blocked": "Blocked someone from support",
   "support.contact_unblocked": "Let someone write to support again",
   "support.settings_updated": "Changed where the support chat shows",
+  // Your agent answers support (PRD 142).
+  "support.agent_updated": "Changed support's agent mode or name",
+  "support.draft_sent": "Sent a support reply the agent drafted",
+  "support.draft_discarded": "Discarded a support reply the agent drafted",
+  "support.answer_drafted": "Made a support conversation into a draft answer",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",

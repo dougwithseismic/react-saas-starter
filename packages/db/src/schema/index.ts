@@ -40,5 +40,6 @@ export * from "./sso.js";
 export * from "./status.js";
 export * from "./store.js";
 export * from "./support.js";
+export * from "./support-agent.js";
 export * from "./videos.js";
 export * from "./webhooks.js";

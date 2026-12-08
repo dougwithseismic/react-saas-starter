@@ -11,6 +11,7 @@ import { ChevronLeft } from "lucide-react";
 import { useId } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { sessionOptions } from "../../auth/queries";
+import { AgentSettings } from "./agent-settings";
 import {
   saveSupportSettings,
   settingsKey,
@@ -167,6 +168,7 @@ export default function AdminSupportSettingsPage() {
           ) : (
             <Settings saved={settings.data} readOnly={readOnly} />
           )}
+          <AgentSettings readOnly={readOnly} />
         </div>
       </div>
     </div>

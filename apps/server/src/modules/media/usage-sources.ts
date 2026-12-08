@@ -882,7 +882,7 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       ],
       [schema.directConversations, ["pair_key"]],
       // Support chat (PRD 140): conversations with the team.
-      [schema.supportMessages, ["body", "event", "kind"]],
+      [schema.supportMessages, ["body", "event", "kind", "agent_name"]],
       [
         schema.supportConversations,
         ["status", "surface", "started_path", "subject"],
@@ -893,6 +893,9 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       ],
       [schema.supportEmailLinks, ["token_hash"]],
       [schema.supportSettings, ["updated_by"]],
+      // Your agent answers support (PRD 142): its draft replies and settings.
+      [schema.supportDrafts, ["body"]],
+      [schema.supportAgentSettings, ["mode", "name", "updated_by"]],
       [schema.comments, ["body", "held_why"]],
       [schema.commentReports, ["reason", "note", "status", "outcome"]],
       [schema.commentSettings, ["posts", "blocked_words"]],

@@ -71,6 +71,7 @@ const {
   supportMessages: messages,
   supportEmailLinks: links,
   supportSettings: settingsTable,
+  supportDrafts: agentDrafts,
   user,
   member,
   organization,
@@ -98,7 +99,7 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 const iso = (value: Date) => value.toISOString();
 
 /** Event messages' words, for the customer and the team alike. */
-function eventText(event: SupportEvent, who: string | null) {
+export function eventText(event: SupportEvent, who: string | null) {
   switch (event) {
     case "assigned":
       return who ? `Assigned to ${who}` : "Assigned";
@@ -108,10 +109,12 @@ function eventText(event: SupportEvent, who: string | null) {
       return who ? `${who} marked this resolved` : "Marked resolved";
     case "reopened":
       return "Reopened";
+    case "handed_over":
+      return "Asked for a person";
   }
 }
 /** Events the customer sees: whether it's resolved, not who has it. */
-const customerEvents: SupportEvent[] = ["resolved", "reopened"];
+const customerEvents: SupportEvent[] = ["resolved", "reopened", "handed_over"];
 
 export function createSupport(
   db: Database,
@@ -350,6 +353,17 @@ export function createSupport(
     people: Map<string, { name: string; image: string | null }>,
     { forCustomer, privacy }: { forCustomer: boolean; privacy: Privacy },
   ): SupportMessage {
+    // The owner's agent's reply (PRD 142): under its name, to both sides.
+    if (row.agentName)
+      return {
+        id: row.id,
+        kind: row.kind as SupportMessageKind,
+        body: privacy.masks ? supportHiddenText : row.body,
+        event: null,
+        author: { id: "agent", name: row.agentName, image: null },
+        createdAt: iso(row.createdAt),
+        byAgent: true,
+      };
     const person = row.authorId ? people.get(row.authorId) : undefined;
     const author =
       row.kind === "team" || row.kind === "note"
@@ -402,6 +416,11 @@ export function createSupport(
           message.kind === "team" && message.createdAt.getTime() > readAt,
       ).length,
       createdAt: iso(row.createdAt),
+      // The agent answers here until they ask for a person (PRD 142).
+      agentAnswering:
+        !row.handedOverAt &&
+        !row.assigneeId &&
+        all.some((message) => !!message.agentName),
     };
   }
 
@@ -976,6 +995,10 @@ export function createSupport(
             ...(assign ? { assigneeId: adminId } : {}),
           })
           .where(eq(conversations.id, conversationId));
+        // The agent's draft waiting here is out of date now (PRD 142).
+        await tx
+          .delete(agentDrafts)
+          .where(eq(agentDrafts.conversationId, conversationId));
       } else {
         await tx
           .update(conversations)
@@ -1044,6 +1067,12 @@ export function createSupport(
         .update(conversations)
         .set(set)
         .where(eq(conversations.id, conversationId));
+      // Someone on the team has it now: the agent's draft is out of date
+      // (PRD 142).
+      if (set.assigneeId)
+        await tx
+          .delete(agentDrafts)
+          .where(eq(agentDrafts.conversationId, conversationId));
       await publish(conversationId, { toCustomer }, tx);
     });
     return conversation(conversationId, privacy);
@@ -1137,7 +1166,11 @@ export function createSupport(
         Math.max(c.customerReadAt?.getTime() ?? 0, c.emailedAt?.getTime() ?? 0),
       );
       const replies = await db
-        .select({ body: messages.body, authorId: messages.authorId })
+        .select({
+          body: messages.body,
+          authorId: messages.authorId,
+          agentName: messages.agentName,
+        })
         .from(messages)
         .where(
           and(
@@ -1171,7 +1204,9 @@ export function createSupport(
       const body = replies
         .map((reply) => {
           const person = reply.authorId ? people.get(reply.authorId) : null;
-          return `${person ? firstName(person.name) : from}: ${reply.body}`;
+          const name =
+            reply.agentName ?? (person ? firstName(person.name) : from);
+          return `${name}: ${reply.body}`;
         })
         .join("\n\n");
       try {
