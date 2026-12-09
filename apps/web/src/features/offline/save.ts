@@ -84,26 +84,47 @@ async function fetchJson(url: string, signal?: AbortSignal) {
   return (await response.json()) as unknown;
 }
 
-/** Runs `work` over `items`, at most `limit` at once, in order of results. */
+/**
+ * Runs `work` over `items`, at most `limit` at once, in order of results.
+ * The first failure stops new work (and aborts `stop`, for the fetches in
+ * flight), and is thrown once every lane has finished, so nothing lands
+ * after the caller cleans up.
+ */
 async function eachLimit<T, R>(
   items: readonly T[],
   limit: number,
   work: (item: T, index: number) => Promise<R>,
   signal?: AbortSignal,
+  stop?: AbortController,
 ): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
+  let failure: { error: unknown } | null = null;
   const lane = async () => {
-    while (next < items.length) {
-      signal?.throwIfAborted();
+    while (!failure && next < items.length) {
       const index = next++;
-      out[index] = await work(items[index] as T, index);
+      try {
+        signal?.throwIfAborted();
+        out[index] = await work(items[index] as T, index);
+      } catch (error) {
+        failure ??= { error };
+        stop?.abort();
+      }
     }
   };
   await Promise.all(
     Array.from({ length: Math.min(limit, items.length) }, lane),
   );
+  if (failure) throw (failure as { error: unknown }).error;
   return out;
+}
+
+/** A signal that aborts with `signal` or with `stop`. */
+function linked(stop: AbortController, signal?: AbortSignal) {
+  if (!signal) return stop.signal;
+  if (signal.aborted) stop.abort();
+  else signal.addEventListener("abort", () => stop.abort(), { once: true });
+  return stop.signal;
 }
 
 /** A file's size, by a HEAD request; 0 when the server doesn't say. */
@@ -194,7 +215,9 @@ export async function prepareSave(
   let videoBytes = 0;
   const videoItems = videoList.map((url, index) => {
     const bytes = videoSizes[index] ?? 0;
-    const kept = videoBytes + bytes <= offlineVideoCap;
+    // A video whose size the server doesn't give can't be held to the
+    // cap: it stays online.
+    const kept = bytes > 0 && videoBytes + bytes <= offlineVideoCap;
     if (kept) videoBytes += bytes;
     return { url, bytes, kept };
   });
@@ -302,6 +325,9 @@ export async function storeSave(
   ];
   const held = savedFiles();
   const stored: string[] = [];
+  // A file that fails stops the rest, in flight too.
+  const stop = new AbortController();
+  const fetching = linked(stop, signal);
   const total = copies.length + answers.length + files.length + 1;
   let done = 0;
   const tick = () => onProgress?.(++done, total);
@@ -318,7 +344,10 @@ export async function storeSave(
       answers,
       4,
       async (url) => {
-        const response = await fetch(url, { credentials: "include", signal });
+        const response = await fetch(url, {
+          credentials: "include",
+          signal: fetching,
+        });
         // A quiz that can't be read now is left for online.
         if (response.ok) {
           await cache.put(url, response);
@@ -327,13 +356,17 @@ export async function storeSave(
         tick();
       },
       signal,
+      stop,
     );
     await eachLimit(
       files,
       4,
       async (url) => {
         if (held.has(url) && (await cache.match(url))) return tick();
-        const response = await fetch(url, { credentials: "include", signal });
+        const response = await fetch(url, {
+          credentials: "include",
+          signal: fetching,
+        });
         if (!response.ok || response.type !== "basic")
           throw new OfflineSaveError(
             `A file couldn't be saved (${new URL(url).pathname}). Try again.`,
@@ -343,6 +376,7 @@ export async function storeSave(
         tick();
       },
       signal,
+      stop,
     );
   } catch (error) {
     await deleteFiles(

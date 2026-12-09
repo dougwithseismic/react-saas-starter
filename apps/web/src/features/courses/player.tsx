@@ -635,7 +635,7 @@ function Player({
               </Go>
             </p>
           )}
-          {!online && (
+          {!online && (saves || courseSaves.length > 0) && (
             <p className="ol-note" role="status">
               <CloudOff aria-hidden="true" />
               <span>

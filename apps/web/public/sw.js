@@ -195,6 +195,8 @@ function savedKey(url) {
 /** A saved file's bytes in the range asked for (a video seeking). */
 async function partial(request, response) {
   const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") || "");
+  // No bound at all isn't a range: the whole copy.
+  if (range && !range[1] && !range[2]) return response;
   const blob = await response.blob();
   const size = blob.size;
   let start = range?.[1] ? Number(range[1]) : null;
@@ -312,8 +314,12 @@ self.addEventListener("fetch", (event) => {
   if (request.mode !== "navigate") {
     const key = savedKey(url);
     // The saves known: only what they hold is answered here. Not read
-    // yet: read first (once, as the worker starts).
-    if (key && (!saved || saved.files.has(key))) {
+    // yet: read first (once, as the worker starts), for what the server
+    // answers; the app's own files come after a navigation, which reads
+    // them, so they're left alone until then.
+    const early =
+      serverPaths.test(url.pathname) || url.pathname.startsWith("/media/");
+    if (key && (saved ? saved.files.has(key) : early)) {
       event.respondWith(saved ? fromSave(event, key) : maybeSaved(event, key));
       return;
     }

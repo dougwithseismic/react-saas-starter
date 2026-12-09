@@ -9,6 +9,7 @@
  * robot check or a file to upload waits for a connection.
  */
 import type { QuizResult } from "@repo/contracts";
+import { toast } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
 import { useState } from "react";
@@ -171,7 +172,7 @@ function QuizBox({
             onSendFailed={(error, input) => {
               if (!saved || needsConnection || !isNetworkFailure(error))
                 return false;
-              void enqueue({
+              enqueue({
                 kind: "quiz",
                 userId: saved.userId,
                 slug,
@@ -179,7 +180,11 @@ function QuizBox({
                 formId,
                 at: Date.now(),
                 input,
-              });
+              }).catch(() =>
+                toast.error(
+                  "Your answers couldn't be kept on this phone. Take the quiz again when you're back online.",
+                ),
+              );
               return true;
             }}
             onQuizScored={(result) => {
