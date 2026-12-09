@@ -44,8 +44,14 @@ one, it's made from the site's own published styles and app icon, so a new site'
 look like it; **Use the site's styles** goes back to that. A colour that wouldn't read is
 refused with the reason ("Text on the card is 1.58:1; it needs 4.5:1 to read…"). The canvas
 redraws as it changes, on the email open (any campaign, template or automation email, or the
-sample), in the editor's Desktop, Phone, Dark and Images off views. **Save styles** changes
-every email, not only the one open.
+sample), in the editor's Desktop, Phone, Dark and Images off views. A typed colour takes as soon
+as it's a whole `#rrggbb`, and a typed logo width as soon as it's a whole number from 24 to 240
+(leaving the field or Enter brings it into range). A font name that isn't letters, digits and
+spaces says so under the field, and the footer names what to fix ("Fix social link 1 above to
+save."). **Save styles** changes every email, not only the one open; until it's pressed the top
+bar says "Styles not saved". By keyboard nothing drops the focus: Save and Discard leave it on
+the footer's line, removing a social link on the next link (else **Add a link**), adding one on
+the new link's network, and shutting the logo picker on **Choose a logo**.
 
 **Emails built like pages (PRD 146).** A campaign, a saved template, an automation's email, an
 account email and a newsletter post designed on the canvas (part C) open in the site's page
@@ -72,8 +78,10 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   **Send me a test** (with "Test" in the subject). A campaign has **Schedule** and **Send**
   (and **Unschedule** once scheduled); a template and an automation's email **Save**.
   Everything else saves as you go: the subject line a moment after typing stops, and at once on
-  Back or when the editor closes (leaving the page while it waits asks first). Email styles
-  changed and not saved ask before leaving too.
+  Back or when the editor closes (leaving the page while it waits asks first). A subject line
+  whose save fails stays waiting: the top bar says "Subject line not saved", leaving asks first,
+  and the next change or Publish tries again. Email styles changed and not saved ask before
+  leaving too. The size check renders only once the canvas has its tree.
 - **Checks** lists what stops it sending (no subject line, a button without words or a link, a
   link or picture that isn't a page on the site or an `https://` address, an empty email) and
   what's worth a look (no preview text, an image without a picture or alt text, a card with
@@ -93,7 +101,13 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   subject line, Results and canvas are shut too. A shut canvas takes only the keys that move
   the selection or copy a style.
 - On a phone the panels come up as sheets over the canvas (Insert from the top bar, Style from
-  the canvas toolbar), and the subject line is behind the envelope button.
+  the canvas toolbar), and the subject line is behind the envelope button. Look's **Open
+  Styles** hides while Styles is open beside the canvas, and a control in Styles scrolls clear of
+  the sticky Save footer as it takes focus. The email editors are `React.lazy` chunks, as the page
+  editor is (`lazyRouteComponent` inside `AdminGate` threw React's `use()` error on the first
+  key press).
+- In the list, an email's second line and its recipients show two lines before cutting off, and
+  "Last sent" wraps below 1024px so it can't squeeze "Goes to".
 - **An account email** (part C) opens as itself: its draft, or what it sends now made into
   blocks (`emailTreeFromTemplateHtml`: headings, paragraphs, lists, quotes and dividers; the first
   link to `{{url}}` becomes the **action button**, a paragraph of only `{{body}}` the
@@ -105,15 +119,22 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   one is missing, when a `{{value}}` isn't one this kind has ("it would arrive as braces"), and
   when the subject is empty. The top bar has **Publish** (shut until the draft differs from what
   sends), **Discard changes** (back to what sends; the draft stays in History) or **Start over**
-  (back to the template in code, at once), each asked first. The Style panel with nothing chosen
-  says what sends now (its design, its written words or the template it came with), whether
-  there's a draft, and who published it when.
+  (back to the original, the template in code, at once), each asked first and each an icon
+  with its name, so the saved state beside them is never cut short. Enter and Escape in the
+  subject line or preview text keep the focus there (on the page, Backspace would delete the
+  chosen block). The Style panel with
+  nothing chosen says what's in use now (its design, its written words or the original), whether
+  there's a draft, and who published it when. While email isn't set up it also says "Off" with
+  the list's reason, and **Send me a test** is shut with that reason. Its **Sending** section
+  says account mail goes from `EMAIL_FROM` (with the account domain once one is set), set where
+  the server runs, not the newsletter's sender in Newsletter → Sending.
 - **A newsletter post** (part C) is designed from the post editor's **Design it on the canvas**,
   full window at `/admin/newsletter/<id>/design`, starting from blocks made from its words. It
   saves as it goes (Save says so); publishing and sending stay in the post editor. A post with a
   paywall break isn't offered the canvas (the server refuses one too), and a scheduled or sent
   one opens shut. See [Newsletter](newsletter).
-- **History** (part C, every email but a starting template): a version is kept for each stretch
+- **History** (part C, every email but a starting template; the History button is the dialog's
+  trigger, so closing it puts the focus back on it): a version is kept for each stretch
   of one person's saves (10 minutes apart at most), and each publish, send and restore, up to
   100 per email. Each shows who, when and what changed ("Changed 2 blocks, subject"), drawn as
   it arrived, alone or **Beside now**. **Restore** puts it on the canvas (an account email's
@@ -129,19 +150,29 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
 same table, toolbar and grid as Admin → Pages, grouped by stream: **Account emails** (resets,
 sign-in links, receipts and the other kinds), the **Newsletter** (posts and welcome emails),
 **Campaigns**, **Automations** (each journey's emails and the reports recipes send admins) and
-**Templates**. Each group folds away, and its heading says in one plain line what it is and when
+**Templates**. Each group folds away (the folds last the visit, so coming back from an email
+finds the list and its scroll as they were; while searching, every group with a match is open
+and its heading is only a heading), and its heading says in one plain line what it is and when
 it sends (`emailListStreamLabels` in `packages/contracts/src/email-list.ts`). Each row says who it
 goes to, whether it's on (or why it's off: email isn't set up, a recipe is off), and when it last
 went, with a sent post's or campaign's people, opens and clicks. Account emails say "Not
 tracked" there: they go the moment someone needs them and their sends aren't kept one by one.
-When every email in a group is off for the same reason, one quiet line above the list says so
-(`OffNotice`), not the heading or each row; the newsletter's emails held to the test list
-(`emailListBlockedNote`) are left to the sending alert. Each email is one row or card, and the
+When every email in a group is off for the same reason, a line under the group's heading says
+so ("Each one is off: …", `OffLine` in `emails.tsx`), in rows and the grid and in the group's own
+view, not each row; the newsletter's emails held to the test list (`emailListBlockedNote`) are
+left to the sending alert, which names the streams it holds back ("Newsletter, campaign and
+automation emails…", or the view's own stream). In a view, only that view's tab is current, and
+on a phone it is scrolled into sight. Templates are badged **Built in** or **Your team's**, and
+an unedited one was last sent "Never". The grid's live renders draw each email in its light
+scheme, as the editor's Desktop view does. Each email is one row or card, and the
 whole of it opens the email (there is no "Edit the words" and no Design button: the styles are in
 every email's editor): an account email at `/admin/email/templates/<kind>`, a post in the
 newsletter's editor, a recipe or the welcome emails, and a campaign, an automation's email or a
 template in the email builder (`emailHref` in `list-queries.ts`). The builder's Back returns to
-the list's Campaigns or Templates view. Its **⋯** menu has **Send me a test** (account emails
+the list's Campaigns or Templates view; an account email's **Back to emails** returns to the
+list as it was last shown, its search, view and layout (`shownListSearch` in `list-search.ts`),
+with the focus on the email just left.
+Each row's **⋯** (shown at rest, as Pages' rows show theirs) has **Send me a test** (account emails
 and reports), which sends it to you with sample values or says email isn't set up, and a saved
 template's **Rename** and **Delete**. The grid
 draws each email live in the design as it scrolls near, four at a time. The tabs above the list
@@ -754,8 +785,8 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 2. Set the colours, fonts, logo, button shape and footer. A colour that doesn't read says why,
    and **Save styles** waits until it does.
 3. Read the canvas in Desktop, Phone, Dark and Images off.
-4. **Save styles**. Every email from then on, in every stream, is drawn in it. **Site's** goes
-   back to following the site.
+4. **Save styles**. Every email from then on, in every stream, is drawn in it. **Use site's
+   styles** goes back to following the site.
 
 ### Build an email with blocks
 

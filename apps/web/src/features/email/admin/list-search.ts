@@ -13,3 +13,13 @@ export const emailListSearch = z.object({
   layout: pagesLayout,
 });
 export type EmailListSearch = z.infer<typeof emailListSearch>;
+
+/**
+ * The list's address as last shown, kept for the visit (not stored): an
+ * account email's Back returns to it, search, view and layout as they were.
+ */
+let lastShown: EmailListSearch = {};
+export const keepListSearch = (search: EmailListSearch) => {
+  lastShown = search;
+};
+export const shownListSearch = () => lastShown;

@@ -245,7 +245,14 @@ export function NewsletterPagesAlert() {
  * paused for complaints, with a link to the Sending tab. Nothing while
  * sending may go.
  */
-export function SendingAlert({ linked = true }: { linked?: boolean }) {
+export function SendingAlert({
+  linked = true,
+  what = "Emails",
+}: {
+  linked?: boolean;
+  /** What's held to the test list, where it isn't every email shown. */
+  what?: string;
+}) {
   const sending = useQuery(sendingOptions);
   const data = sending.data;
   if (!data) return null;
@@ -264,7 +271,7 @@ export function SendingAlert({ linked = true }: { linked?: boolean }) {
     return (
       <Alert
         tone="warning"
-        title="Emails can only go to your test list"
+        title={`${what} can only go to your test list`}
         action={open}
       >
         {data.blocked}

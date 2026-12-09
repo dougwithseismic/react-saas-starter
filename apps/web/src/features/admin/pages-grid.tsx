@@ -18,7 +18,10 @@ export function groupTitle(folder: string) {
   return `${pagePath(folder)}/`;
 }
 
-/** A section of the grid: a heading that opens and closes it, and its cards. */
+/**
+ * A section of the grid: a heading that opens and closes it, and its cards.
+ * Without `onToggle` the heading is only a heading, held open.
+ */
 export function GridSection({
   id,
   title,
@@ -27,39 +30,50 @@ export function GridSection({
   onToggle,
   icon,
   action,
+  description,
   children,
 }: {
   id: string;
   title: string;
   total: number;
   open: boolean;
-  onToggle: () => void;
+  onToggle?: () => void;
   icon?: ReactNode;
   action?: ReactNode;
+  /** A line under the heading, at the title's edge. */
+  description?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section aria-label={title} data-grid-section={id} className="grid gap-3">
       <div className="flex min-w-0 items-center gap-1">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={onToggle}
-          className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 font-[550] text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-tint"
-        >
-          <ChevronRight
-            aria-hidden="true"
-            className={cn(
-              "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
-              open && "rotate-90",
-            )}
-          />
-          {icon}
-          <span className="truncate">{title}</span>
-        </button>
+        {onToggle ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={onToggle}
+            className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 font-[550] text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-tint"
+          >
+            <ChevronRight
+              aria-hidden="true"
+              className={cn(
+                "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
+                open && "rotate-90",
+              )}
+            />
+            {icon}
+            <span className="truncate">{title}</span>
+          </button>
+        ) : (
+          <span className="flex min-w-0 items-center gap-1.5 py-1 pr-1.5 pl-6.5 font-[550] text-foreground">
+            {icon}
+            <span className="truncate">{title}</span>
+          </span>
+        )}
         <Badge variant="count">{count(total)}</Badge>
         {action}
       </div>
+      {description && <div className="-mt-2 pl-6.5">{description}</div>}
       {open && (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4">
           {children}
@@ -136,7 +150,7 @@ export function GridCard({
         className="absolute inset-0 rounded-(--fr-radius-card) outline-none focus-visible:ring-2 focus-visible:ring-tint focus-visible:ring-inset"
       />
       {menu && (
-        <div className="absolute top-2 right-2 rounded-(--fr-radius-control) bg-card/90 shadow-card">
+        <div className="absolute top-2 right-2 rounded-(--fr-radius) bg-panel shadow-card">
           {menu}
         </div>
       )}

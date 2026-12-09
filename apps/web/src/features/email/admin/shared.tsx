@@ -73,6 +73,8 @@ export function EmailThumbnail<T extends { html: string }, K extends QueryKey>({
           sandbox=""
           tabIndex={-1}
           className="pointer-events-none absolute top-0 left-0 h-[200%] w-[200%] origin-top-left scale-50 border-0 bg-white"
+          // Light, as the editor's Desktop view draws it.
+          style={{ colorScheme: "light" }}
         />
       ) : preview.isError ? (
         <p className="p-3.5 text-muted-foreground">

@@ -4,6 +4,7 @@
  */
 import {
   Button,
+  cn,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -38,7 +39,7 @@ function Line({
 }) {
   const near = value.length > max * 0.9;
   return (
-    <label className="group flex h-6 min-w-0 items-center gap-2 rounded-md px-1.5 focus-within:bg-input hover:bg-(--fr-input)">
+    <label className="group flex h-6 min-w-0 items-baseline gap-2 rounded-md px-1.5 focus-within:bg-input hover:bg-(--fr-input)">
       <span className="w-[4.75rem] shrink-0 text-[11px] text-muted-foreground">
         {label}
       </span>
@@ -51,17 +52,15 @@ function Line({
         aria-label={label}
         spellCheck
         onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          // Enter is done; the canvas's shortcuts never see these keys.
-          if (event.key === "Enter" || event.key === "Escape")
-            (event.target as HTMLInputElement).blur();
-          event.stopPropagation();
-        }}
-        className={
-          strong
-            ? "min-w-0 flex-1 truncate bg-transparent font-[550] text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground"
-            : "min-w-0 flex-1 truncate bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-        }
+        // The canvas's shortcuts never see these keys. Enter and Escape keep
+        // the focus here: on the page, Backspace would delete the block.
+        onKeyDown={(event) => event.stopPropagation()}
+        // The row is the field: its own box, border and padding would make
+        // it taller than the row and cut it off at the window's top.
+        className={cn(
+          "h-full min-w-0 flex-1 truncate rounded-none border-0 bg-transparent p-0 text-foreground outline-none placeholder:text-muted-foreground",
+          strong && "font-[550] placeholder:font-normal",
+        )}
       />
       <span
         className={`shrink-0 text-[10px] tabular-nums opacity-0 group-focus-within:opacity-100 ${near ? "text-[#d58a00]" : "text-muted-foreground"}`}
@@ -108,14 +107,14 @@ export function EmailEnvelope() {
   return (
     <div
       data-email-envelope
-      className="grid w-[min(460px,38vw)] gap-0.5 max-md:hidden"
+      className="grid w-[min(460px,calc(100vw-730px))] gap-0.5 max-lg:hidden xl:w-[min(460px,calc(100vw-920px))]"
     >
       <EnvelopeFields />
     </div>
   );
 }
 
-/** On a phone, where the top bar has no middle: the same in a popover. */
+/** Below 1024, where the top bar has no room in its middle: the same in a popover. */
 export function EnvelopeButton() {
   const [open, setOpen] = useState(false);
   const draft = useEmailDraft();
@@ -131,7 +130,7 @@ export function EnvelopeButton() {
           variant="ghost"
           size="icon"
           aria-label="Subject line"
-          className="md:hidden"
+          className="lg:hidden"
           data-state={open ? "on" : undefined}
         >
           <Mail />
@@ -250,8 +249,11 @@ export function InboxPreview() {
           </div>
         )}
         <p className="text-(--fr-text-muted) text-[11px] leading-[1.5]">
-          From {draft.from}. Phones show about 40 characters of the subject and
-          90 of the preview text
+          {spec.kind === "account"
+            ? "From the server's EMAIL_FROM address."
+            : `From ${draft.from}.`}{" "}
+          Phones show about 40 characters of the subject and 90 of the preview
+          text
           {spec.kind === "automation"
             ? "; a first name shows as the reader's own."
             : "."}

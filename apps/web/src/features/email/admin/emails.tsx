@@ -46,7 +46,13 @@ import {
   Megaphone,
   Plus,
 } from "lucide-react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { relativeTime } from "../../account/shared";
 import { useReadOnly } from "../../admin/export-link";
@@ -64,6 +70,7 @@ import {
 } from "./list-actions";
 import { EmailListPreview } from "./list-preview";
 import { emailHref, emailListOptions } from "./list-queries";
+import { keepListSearch } from "./list-search";
 
 type BadgeVariant = ComponentProps<typeof Badge>["variant"];
 
@@ -73,6 +80,13 @@ const marketing = new Set<EmailListStream>([
   "campaigns",
   "automations",
 ]);
+
+/** What the sending alert holds to the test list, in a stream's own view. */
+const heldBack: Partial<Record<EmailListStream, string>> = {
+  newsletter: "Newsletter emails",
+  campaigns: "Campaign emails",
+  automations: "Automation emails",
+};
 
 /** Why a stream's emails are all off, when it's one reason for them all. */
 const streamOff = (emails: EmailListItem[]) => {
@@ -85,39 +99,55 @@ const streamOff = (emails: EmailListItem[]) => {
 };
 
 /**
- * The streams that are all off, said once above the list and quietly,
- * one line a reason. Sending held back for the newsletter's streams is
- * the sending alert's to say.
+ * Why a whole stream is off, said under its heading: one reason for each of
+ * its emails ("the recipe is off" is each automation's own). Sending held
+ * back for the newsletter's streams is the sending alert's to say.
  */
-function OffNotice({
-  streams,
+function OffLine({
+  off,
+  className,
 }: {
-  streams: { stream: EmailListStream; off: string | null }[];
+  off: string | null;
+  className?: string;
 }) {
-  const reasons = new Map<string, string[]>();
-  for (const { stream, off } of streams)
-    if (off && off !== emailListBlockedNote)
-      reasons.set(off, [
-        ...(reasons.get(off) ?? []),
-        emailListStreamLabels[stream].label,
-      ]);
-  if (reasons.size === 0) return null;
+  if (!off || off === emailListBlockedNote) return null;
+  const why = /^[A-Z][a-z]/.test(off)
+    ? off.charAt(0).toLowerCase() + off.slice(1)
+    : off;
   return (
-    <div
-      data-email-off=""
-      className="grid gap-1 px-5 pt-3 text-[13px] text-muted-foreground max-sm:px-3"
-    >
-      {[...reasons].map(([reason, labels]) => (
-        <p key={reason} className="flex min-w-0 items-start gap-1.5">
-          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            {labels.join(" and ")}: all off for now. {reason}
-          </span>
-        </p>
-      ))}
-    </div>
+    <span data-email-off="" className={cn("flex min-w-0 gap-1.5", className)}>
+      <Info aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+      <span>
+        Each one is off: {why}
+        {/[.!?]$/.test(why) ? "" : "."}
+      </span>
+    </span>
   );
 }
+
+/** What a stream is, whole at every width, and why it's all off. */
+function StreamLine({
+  stream,
+  off,
+  className,
+}: {
+  stream: EmailListStream;
+  off: string | null;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "grid gap-0.5 whitespace-normal text-(--fr-text-muted) text-[12px] leading-snug",
+        className,
+      )}
+    >
+      <span>{emailListStreamLabels[stream].description}</span>
+      <OffLine off={off} />
+    </span>
+  );
+}
+
 const stateBadges: Record<EmailListState, BadgeVariant> = {
   on: "success",
   off: "neutral",
@@ -147,7 +177,7 @@ function lastSent(email: EmailListItem) {
   if (email.stream === "templates")
     return email.state === "saved" && email.updatedAt
       ? `Edited ${relativeTime(email.updatedAt)}`
-      : "Built in";
+      : "Never";
   if (!email.logged) return "Not tracked";
   return email.lastSentAt ? relativeTime(email.lastSentAt) : "Never";
 }
@@ -185,6 +215,12 @@ const emptyStreams: Record<
   },
 };
 
+// Folded groups outlast a visit to an email, so Back finds the list as it
+// was left and its scroll lands on the same rows.
+let keptClosed: ReadonlySet<string> = new Set();
+// The email opened from here, to stand on again on the way back.
+let left: { id: string; label: string } | null = null;
+
 export default function AdminEmailsPage() {
   const search = useSearch({ from: "/admin/email" });
   const navigate = useNavigate({ from: "/admin/email" });
@@ -193,7 +229,11 @@ export default function AdminEmailsPage() {
   const router = useRouter();
   const readOnly = useReadOnly();
   const list = useQuery(emailListOptions);
-  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => keptClosed);
+  useEffect(() => {
+    keptClosed = closed;
+  }, [closed]);
+  useEffect(() => keepListSearch(search), [search]);
   const [creating, setCreating] = useState<NewEmail | null>(null);
   const all = list.data?.emails ?? [];
   const grid = search.layout === "grid";
@@ -224,9 +264,22 @@ export default function AdminEmailsPage() {
     if (folds)
       setClosed((current) => withIds(current, [stream], !current.has(stream)));
   };
-  const open = (email: EmailListItem) =>
-    void router.navigate({ href: emailHref(email.ref) });
   const openLabel = (email: EmailListItem) => `Open ${email.name}`;
+  const open = (email: EmailListItem) => {
+    left = { id: email.id, label: openLabel(email) };
+    void router.navigate({ href: emailHref(email.ref) });
+  };
+  // Back from an email: the focus is on its row or card again, not the page.
+  useEffect(() => {
+    if (!left || !list.data) return;
+    const { id, label } = left;
+    left = null;
+    const mark = document.querySelector<HTMLElement>(
+      `tr[data-email="${CSS.escape(id)}"], [data-grid-section] button[aria-label="${CSS.escape(label)}"]`,
+    );
+    if (mark && document.activeElement === document.body)
+      mark.focus({ preventScroll: true });
+  }, [list.data]);
   const actions = (email: EmailListItem) =>
     !readOnly && hasEmailActions(email) ? <EmailRowMenu email={email} /> : null;
   const morePosts = list.data?.morePosts ?? 0;
@@ -321,16 +374,28 @@ export default function AdminEmailsPage() {
       />
       <div className="min-h-0 flex-1 overflow-auto">
         {(!search.view || marketing.has(search.view)) && (
-          <div className="grid gap-3 px-5 pt-4 empty:hidden max-sm:px-3">
-            <SendingAlert />
+          <div
+            // As far from the table as from the toolbar; the grid has its own.
+            className={cn(
+              "grid gap-3 px-5 pt-4 empty:hidden max-sm:px-3",
+              !grid && "pb-2",
+            )}
+          >
+            <SendingAlert
+              what={
+                search.view
+                  ? heldBack[search.view]
+                  : "Newsletter, campaign and automation emails"
+              }
+            />
           </div>
         )}
         {search.view && (
-          <p className="px-5 pt-4 text-muted-foreground max-sm:px-3">
-            {emailListStreamLabels[search.view].description}
-          </p>
+          <div className="grid gap-1 px-5 pt-4 text-muted-foreground max-sm:px-3">
+            <p>{emailListStreamLabels[search.view].description}</p>
+            <OffLine off={streams[0]?.off ?? null} />
+          </div>
         )}
-        <OffNotice streams={streams} />
         {list.isError ? (
           <div className="p-5">
             <QueryError error={list.error} retry={() => list.refetch()} />
@@ -347,22 +412,17 @@ export default function AdminEmailsPage() {
               data-emails-grid=""
               className="grid gap-8 px-5 pt-4 pb-10 max-sm:px-3"
             >
-              {streams.map(({ stream, emails }) => (
+              {streams.map(({ stream, emails, off }) => (
                 <GridSection
                   key={stream}
                   id={stream}
                   title={emailListStreamLabels[stream].label}
                   total={emails.length}
                   open={isOpen(stream)}
-                  onToggle={() => toggle(stream)}
-                  action={
+                  onToggle={folds ? () => toggle(stream) : undefined}
+                  description={
                     search.view ? undefined : (
-                      <span
-                        className="truncate pl-1 text-(--fr-text-muted) text-[12px]"
-                        title={emailListStreamLabels[stream].description}
-                      >
-                        {emailListStreamLabels[stream].description}
-                      </span>
+                      <StreamLine stream={stream} off={off} />
                     )
                   }
                 >
@@ -371,7 +431,8 @@ export default function AdminEmailsPage() {
                       key={email.id}
                       title={email.name}
                       detail={
-                        <span className="font-sans text-[12px]">
+                        // Cut short in its own face, not the detail's mono.
+                        <span className="block truncate font-sans text-[12px]">
                           {email.to}
                         </span>
                       }
@@ -423,7 +484,7 @@ export default function AdminEmailsPage() {
                       off={off}
                       grouped={!search.view}
                       open={isOpen(stream)}
-                      onToggle={() => toggle(stream)}
+                      onToggle={folds ? () => toggle(stream) : undefined}
                       onOpen={open}
                       actions={actions}
                       after={
@@ -473,8 +534,26 @@ function ViewTabs({
   counts?: Map<EmailListStream | undefined, number>;
 }) {
   const views = [undefined, ...emailListStreams] as const;
+  const nav = useRef<HTMLElement>(null);
+  // On a phone the chosen tab can sit past the edge: bring it in, again
+  // once the counts have widened the tabs. Not on every render, or it would
+  // undo the scroll that brings a focused tab into view.
+  const counted = counts !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again as the view changes or the counts arrive
+  useEffect(() => {
+    const strip = nav.current;
+    const tab = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!strip || !tab) return;
+    const edge = strip.getBoundingClientRect();
+    const box = tab.getBoundingClientRect();
+    // Clear of the strip's fade on the right.
+    if (box.right > edge.right - 40)
+      strip.scrollLeft += box.right - edge.right + 40;
+    else if (box.left < edge.left) strip.scrollLeft -= edge.left - box.left;
+  }, [current, counted]);
   return (
     <nav
+      ref={nav}
       aria-label="Streams"
       className="flex h-11 shrink-0 items-center gap-0.5 overflow-x-auto border-border border-b px-2.5 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)]"
     >
@@ -483,12 +562,19 @@ function ViewTabs({
           key={view ?? "all"}
           to="/admin/email"
           search={(prev) => ({ ...prev, view })}
+          // Only the view shown is current: by default "All" (no view) would
+          // match every view's address too.
+          activeOptions={{ exact: true, includeSearch: true }}
           aria-current={view === current ? "page" : undefined}
           className={cn(tabTriggerClass, "shrink-0")}
         >
           {view ? emailListStreamLabels[view].label : "All"}
           {counts && (
-            <Badge variant="count" className="tabular-nums">
+            <Badge
+              variant="count"
+              // On the current tab's fill, a step up so it still reads.
+              className={cn("tabular-nums", view === current && "bg-button")}
+            >
               {count(counts.get(view) ?? 0)}
             </Badge>
           )}
@@ -512,52 +598,50 @@ function StreamRows({
 }: {
   stream: EmailListStream;
   emails: EmailListItem[];
-  /** The reason they're all off, said once above the list; or null. */
+  /** The reason they're all off, said under the heading; or null. */
   off: string | null;
   /** Under a heading row; not when the stream is shown alone. */
   grouped: boolean;
   open: boolean;
-  onToggle: () => void;
+  /** None while searching: the heading is only a heading, held open. */
+  onToggle?: () => void;
   onOpen: (email: EmailListItem) => void;
   actions: (email: EmailListItem) => ReactNode;
   after?: ReactNode;
 }) {
-  const { label, description } = emailListStreamLabels[stream];
+  const { label } = emailListStreamLabels[stream];
+  const heading = (
+    <TableCell colSpan={5} className="max-w-0">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
+            open && "rotate-90",
+            !onToggle && "invisible",
+          )}
+        />
+        <span className="shrink-0 font-[550] text-foreground">{label}</span>
+        <Badge variant="count">{count(emails.length)}</Badge>
+      </span>
+      {/* What it is goes under its name, whole at every width. */}
+      <StreamLine stream={stream} off={off} className="mt-0.5 pl-5" />
+    </TableCell>
+  );
   return (
     <>
-      {grouped && (
-        <ClickableRow
-          aria-expanded={open}
-          data-stream={stream}
-          onActivate={onToggle}
-        >
-          <TableCell colSpan={5} className="max-w-0">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <ChevronRight
-                aria-hidden="true"
-                className={cn(
-                  "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
-                  open && "rotate-90",
-                )}
-              />
-              <span className="shrink-0 font-[550] text-foreground">
-                {label}
-              </span>
-              <Badge variant="count">{count(emails.length)}</Badge>
-              <span
-                className="truncate text-(--fr-text-muted) max-md:hidden"
-                title={description}
-              >
-                {description}
-              </span>
-            </span>
-            {/* On a phone, what it is goes under its name, whole. */}
-            <span className="mt-0.5 block whitespace-normal pl-5 text-(--fr-text-muted) text-[12px] leading-snug md:hidden">
-              {description}
-            </span>
-          </TableCell>
-        </ClickableRow>
-      )}
+      {grouped &&
+        (onToggle ? (
+          <ClickableRow
+            aria-expanded={open}
+            data-stream={stream}
+            onActivate={onToggle}
+          >
+            {heading}
+          </ClickableRow>
+        ) : (
+          <TableRow data-stream={stream}>{heading}</TableRow>
+        ))}
       {(!grouped || open) &&
         emails.map((email) => (
           <EmailRow
@@ -609,19 +693,26 @@ function EmailRow({
               </Badge>
             )}
           </span>
-          <span className="truncate text-(--fr-text-muted) text-[12px]">
+          {/* Two lines before it cuts off: a phone has no hover to read the rest. */}
+          <span
+            className="line-clamp-2 whitespace-normal text-(--fr-text-muted) text-[12px]"
+            title={secondLine(email)}
+          >
             {secondLine(email)}
           </span>
           {/* On a phone, who it goes to sits under its name. */}
           {email.stream !== "templates" && (
-            <span className="truncate text-(--fr-text-muted) text-[12px] md:hidden">
+            <span
+              className="line-clamp-2 whitespace-normal text-(--fr-text-muted) text-[12px] md:hidden"
+              title={email.to}
+            >
               To: {email.to}
             </span>
           )}
         </span>
       </TableCell>
       <TableCell className="max-w-0 max-md:hidden">
-        <span className="block truncate" title={email.to}>
+        <span className="line-clamp-2 whitespace-normal" title={email.to}>
           {email.to}
         </span>
       </TableCell>
@@ -657,7 +748,8 @@ function EmailRow({
         <span className="grid gap-0.5">
           <span
             className={cn(
-              "whitespace-nowrap",
+              // Below a laptop it wraps rather than squeeze "Goes to".
+              "whitespace-normal lg:whitespace-nowrap",
               (sent === "Never" || sent === "Not tracked") &&
                 "text-(--fr-text-muted)",
             )}
@@ -666,7 +758,7 @@ function EmailRow({
             {sent}
           </span>
           {email.results && (
-            <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px] tabular-nums">
+            <span className="whitespace-normal text-(--fr-text-muted) text-[11px] tabular-nums lg:whitespace-nowrap">
               {count(email.results.recipients)} people ·{" "}
               {count(email.results.opens)} opened ·{" "}
               {count(email.results.clicks)} clicked
@@ -675,10 +767,8 @@ function EmailRow({
         </span>
       </TableCell>
       <TableCell className="w-10 pr-2 pl-0 text-right">
-        {/* On a pointer screen, shown on the row's hover or focus. */}
-        <span className="inline-flex transition-opacity sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/row:opacity-100 sm:group-focus-visible/row:opacity-100 sm:has-[[data-state=open]]:opacity-100">
-          {actions}
-        </span>
+        {/* At rest too, as Pages' rows and the grid show it. */}
+        <span className="inline-flex">{actions}</span>
       </TableCell>
     </ClickableRow>
   );

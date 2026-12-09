@@ -19,6 +19,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
+  DialogTrigger,
   Segmented,
   SegmentedItem,
   Skeleton,
@@ -290,31 +291,20 @@ export function EmailHistoryActions({
   const [share, setShare] = useState(false);
   return (
     <>
-      <Tooltip content="Versions of this email: compare and restore">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="History"
-          className="max-md:hidden"
-          onClick={() => setHistory(true)}
-        >
-          <History />
-        </Button>
-      </Tooltip>
-      {canShare && (
-        <Tooltip content="Share a link to this email, to see it signed out">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Share"
-            className="max-md:hidden"
-            onClick={() => setShare(true)}
-          >
-            <Link2 />
-          </Button>
-        </Tooltip>
-      )}
       <Dialog open={history} onOpenChange={setHistory}>
+        {/* The dialog's trigger, so closing it hands the focus back. */}
+        <Tooltip content="Versions of this email: compare and restore">
+          <DialogTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="History"
+              className="max-md:hidden"
+            >
+              <History />
+            </Button>
+          </DialogTrigger>
+        </Tooltip>
         <DialogContent className="grid h-[min(760px,calc(100dvh-32px))] w-[min(1080px,calc(100%-32px))] max-w-none grid-rows-[auto_1fr] gap-3">
           <div className="grid gap-1 pr-6">
             <DialogTitle>History</DialogTitle>
@@ -344,6 +334,19 @@ export function EmailHistoryActions({
           )}
         </DialogContent>
       </Dialog>
+      {canShare && (
+        <Tooltip content="Share a link to this email, to see it signed out">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Share"
+            className="max-md:hidden"
+            onClick={() => setShare(true)}
+          >
+            <Link2 />
+          </Button>
+        </Tooltip>
+      )}
       {canShare && (
         <ShareDialog
           pageId={emailKey}

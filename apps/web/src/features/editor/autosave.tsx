@@ -10,6 +10,7 @@ import {
 import { Button, cn } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -380,6 +381,7 @@ export function SaveStatus({
   error,
   reload,
   conflict,
+  saved,
 }: {
   state: SaveState;
   error: string | null;
@@ -387,6 +389,11 @@ export function SaveStatus({
   reload?: () => Promise<void>;
   /** What to say then, for what isn't a page (a component's main). */
   conflict?: string;
+  /**
+   * Said in place of "Saved": something else on screen saves on its own
+   * and may not be (an email's Styles).
+   */
+  saved?: ReactNode;
 }) {
   if (state === "conflict")
     return (
@@ -412,7 +419,7 @@ export function SaveStatus({
         (state === "error" || state === "refused") && "text-destructive",
       )}
     >
-      {text}
+      {state === "saved" && saved ? saved : text}
     </span>
   );
 }

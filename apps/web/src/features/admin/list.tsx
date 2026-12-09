@@ -70,8 +70,9 @@ export function ListSearch({
   const [value, setValue] = useState(search ?? "");
   useEffect(() => setValue(search ?? ""), [search]);
   // Waits for a pause in typing before the URL (and the query) changes.
+  // Compared trimmed, as the URL keeps it: a trailing space changes nothing.
   useEffect(() => {
-    if (value === (search ?? "")) return;
+    if (value.trim() === (search ?? "")) return;
     const timer = setTimeout(() => onSearch(value.trim()), 250);
     return () => clearTimeout(timer);
   }, [value, search, onSearch]);
@@ -80,6 +81,8 @@ export function ListSearch({
       aria-label={label}
       placeholder="Search…"
       value={value}
+      // The lists' URLs keep up to 200 characters.
+      maxLength={200}
       onChange={(event) => setValue(event.target.value)}
       className={className}
     />
@@ -166,7 +169,8 @@ export function ClickableRow({
         }
       }}
       className={cn(
-        "cursor-default outline-none focus-visible:bg-muted",
+        // The system's focus ring, inside the row as on a grid card.
+        "cursor-default outline-none focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-tint focus-visible:outline-solid focus-visible:-outline-offset-2",
         className,
       )}
       {...props}

@@ -421,6 +421,8 @@ function DraftInput({
           if (event.key === "Enter" && !multiline)
             commit(event.currentTarget.value);
         }}
+        // Words show whole, up to about ten lines, rather than cut off at three.
+        className={multiline ? "max-h-60 [field-sizing:content]" : undefined}
       />
       {error && <p className="text-destructive text-[11px]">{error}</p>}
     </div>

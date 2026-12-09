@@ -274,6 +274,8 @@ export type VariantMode = {
   presence?: { path: string; noun: string };
   /** What the save status says when it changed elsewhere. */
   conflict?: string;
+  /** Said in place of "Saved", for what saves apart (an email's Styles). */
+  saved?: ReactNode;
   /** Drawn as tall as it is, as the header and footer are. */
   fit?: boolean;
   /** A component's main that isn't a section: drawn at its own width. */
@@ -886,7 +888,8 @@ function StylePanel({
         )}
       {!selected && (
         <p className="px-2.5 pt-2.5 text-(--fr-text-muted) leading-[1.6]">
-          Select a block on the canvas or in Layers to style it.
+          Select a block on the canvas or in Layers to style it; double-click
+          its words to change them.
         </p>
       )}
     </SidePanel>
@@ -910,6 +913,7 @@ export function Canvas({
   onZoom,
   view,
   menu,
+  inert,
   preview,
   aside,
   drop = true,
@@ -930,6 +934,8 @@ export function Canvas({
   view?: Ref<CanvasView>;
   /** A right-click menu on the canvas. */
   menu?: { content: ReactNode; disabled: boolean };
+  /** Out of reach: under a panel's sheet on a phone. */
+  inert?: boolean;
   preview: boolean;
   /** Floats over the canvas, with the overlay layer to draw on. */
   aside?: ReactNode;
@@ -1095,6 +1101,7 @@ export function Canvas({
   const canvas = (
     <div
       ref={scroller}
+      inert={inert}
       // A field or inline text keeps the browser's own menu.
       onContextMenuCapture={keepTextMenu}
       // Space or the middle button pans (PRD 77): a hand, over the page too.
@@ -1821,13 +1828,48 @@ function EditorChrome({
   // A phone has no room for the panels beside the canvas: one at a time
   // comes up over it as a sheet.
   const [panelSheet, setPanelSheet] = useState<PanelSheet>(null);
+  // What opened a sheet has the focus back when it goes.
+  const sheetOpener = useRef<HTMLElement | null>(null);
   const showSheet = useCallback((side: PanelSheet) => {
-    setPanelSheet(side && narrow(side) ? side : null);
+    const next = side && narrow(side) ? side : null;
+    if (next && document.activeElement instanceof HTMLElement)
+      sheetOpener.current = document.activeElement;
+    setPanelSheet(next);
   }, []);
   useEffect(() => {
+    if (panelSheet) return;
+    const opener = sheetOpener.current;
+    sheetOpener.current = null;
+    const now = document.activeElement as HTMLElement | null;
+    // Only from nowhere: a block added from Insert keeps the canvas's focus.
+    if (
+      opener?.isConnected &&
+      (!now || now === document.body || !now.checkVisibility())
+    )
+      opener.focus();
+  }, [panelSheet]);
+  useEffect(() => {
     if (!panelSheet) return;
+    // What opened it goes inert behind it: the focus moves into the sheet,
+    // onto its tab, else its Done (not its first button, which may delete
+    // the block; not a text field, which would raise the keyboard).
+    const sheet = [
+      ...document.querySelectorAll<HTMLElement>("[data-slot=side-panel]"),
+    ].find((panel) => !panel.closest("[inert]") && panel.checkVisibility());
+    if (sheet && !sheet.contains(document.activeElement))
+      (
+        sheet.querySelector<HTMLElement>("[role=tab][data-state=active]") ??
+        document.querySelector<HTMLElement>("[data-sheet-done]")
+      )?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // One Escape, one layer: an open dropdown, menu or dialog shuts first.
+      if (
+        (event.target as Element | null)?.closest?.(
+          "[role=listbox], [role=menu], [role=dialog], [role=alertdialog], [data-radix-popper-content-wrapper]",
+        )
+      )
+        return;
       event.stopPropagation();
       setPanelSheet(null);
     };
@@ -2002,6 +2044,11 @@ function EditorChrome({
         case "selectChild":
         case "selectParent": {
           if (onControl && id !== "selectParent") return;
+          // Enter on a layer's row that isn't selected selects it, as a click.
+          const row = target
+            ?.closest("[data-layer]")
+            ?.getAttribute("data-layer");
+          if (id === "selectChild" && row && !selected.includes(row)) return;
           event.preventDefault();
           const moved = tools.select(
             id === "selectPrevious"
@@ -2028,6 +2075,8 @@ function EditorChrome({
         // Phones hide the title, so the controls take its room and the
         // start's: a split Publish, History and a Reload don't fit in half.
         className="max-md:grid-cols-[auto_0_1fr]"
+        // Behind a panel's sheet, out of the tab walk until it's closed.
+        inert={!!panelSheet}
         start={
           <>
             <Tooltip content={backLabel}>
@@ -2126,6 +2175,7 @@ function EditorChrome({
               state={autosave.state}
               error={autosave.error}
               reload={reloadDraft}
+              saved={variant?.saved}
               conflict={
                 variant?.conflict ??
                 (translation
@@ -2278,7 +2328,7 @@ function EditorChrome({
                 aria-label="Pages and layers"
                 // In view mode the panels stay, faded and out of reach, so
                 // nothing moves as it starts or ends.
-                inert={lock.locked}
+                inert={lock.locked || panelSheet === "right"}
                 className={cn(
                   panelSheet === "left" ? leftSheet : "max-[809px]:hidden",
                   lock.locked && "opacity-60",
@@ -2328,6 +2378,7 @@ function EditorChrome({
             )}
             <ZoomedCanvas
               view={view}
+              inert={!!panelSheet}
               menu={{
                 content: <LayerMenuContent from={{}} />,
                 disabled: !editable || touch || writer,
@@ -2404,7 +2455,7 @@ function EditorChrome({
             {!preview && !comments.mode && (
               <BreakpointContext.Provider value={viewportId}>
                 <div
-                  inert={lock.locked}
+                  inert={lock.locked || panelSheet === "left"}
                   className={cn(
                     "contents",
                     lock.locked && "[&>*]:opacity-60",
@@ -2442,6 +2493,7 @@ function EditorChrome({
       {!preview && (
         <FloatingToolbar
           aria-label="Canvas"
+          inert={!!panelSheet}
           // A phone's width takes the toolbar with its Layer button when
           // it sits closer; an overlay's stage controls scroll if need be.
           className="bottom-2.5 left-1/2 max-[809px]:max-w-[calc(100vw-16px)] max-[809px]:gap-0.5 max-[809px]:overflow-x-auto max-[809px]:px-1.5"
@@ -2655,13 +2707,16 @@ function SheetBackdrop({
       <button
         type="button"
         aria-label="Close the panel"
+        // A tap anywhere; the keyboard has Done and Escape.
+        tabIndex={-1}
         className="absolute inset-0 size-full cursor-default"
         onClick={onClose}
       />
+      {/* Opaque: it sits over the dimmed canvas, light or dark. */}
       <Button
         variant="secondary"
-        size="sm"
-        className="absolute right-3 bottom-[calc(min(70dvh,560px)+10px)] shadow-toolbar"
+        data-sheet-done=""
+        className="absolute right-3 bottom-[calc(min(70dvh,560px)+10px)] bg-panel shadow-toolbar hover:bg-panel"
         onClick={onClose}
       >
         Done

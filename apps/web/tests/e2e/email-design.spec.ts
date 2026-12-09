@@ -432,7 +432,7 @@ test("Campaigns and Templates are views of the list, in its address; the grid dr
   await expect(page).toHaveURL(/\/admin\/email\/templates\/magicLink$/);
 });
 
-test("a group that's all off says so once, quietly, above the list", async ({
+test("a group that's all off says so once, quietly, under its heading", async ({
   page,
 }) => {
   await signedIn(page, "admin");
@@ -474,15 +474,21 @@ test("a group that's all off says so once, quietly, above the list", async ({
   await page.goto("/admin/email");
   await expect(emailRow(page, "Password reset")).toBeVisible();
 
-  // Said once, not in the group's heading or each row; the newsletter's
+  // Said once, under the group's heading, not on each row; the newsletter's
   // test-list hold is the sending alert's to say.
   const notice = page.locator("[data-email-off]");
   await expect(notice).toHaveCount(1);
-  await expect(notice).toHaveText(`Account emails: all off for now. ${unset}`);
-  await expect(page.getByText(unset)).toHaveCount(1);
-  await expect(page.locator("tr[data-stream=account]")).not.toContainText(
-    "off",
+  await expect(notice).toHaveText(
+    "Each one is off: email isn't set up: add RESEND_API_KEY and EMAIL_FROM.",
   );
+  await expect(
+    page.locator("tr[data-stream=account] [data-email-off]"),
+  ).toHaveCount(1);
+  await expect(emailRow(page, "Password reset")).not.toContainText(
+    "isn't set up",
+  );
+  // The reason, once on the page (getByText ignores case).
+  await expect(page.getByText(unset)).toHaveCount(1);
 });
 
 test("an admin designs every email in the editor's Styles: contrast is checked, the canvas follows, Save saves", async ({

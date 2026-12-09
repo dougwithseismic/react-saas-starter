@@ -24,7 +24,7 @@ import {
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Images, Upload } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { mediaListOptions } from "./queries";
 import { DropZone, FileButton, PendingItems, Tile } from "./tiles";
@@ -328,9 +328,21 @@ export function MediaPicker({
   /** Which of the library's files to offer: all of them, unless told. */
   offer?: (asset: MediaAsset) => boolean;
 }) {
+  // Opened from state, with no trigger: what had the focus gets it back.
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(760px,calc(100%-32px))]">
+      <DialogContent
+        className="w-[min(760px,calc(100%-32px))]"
+        onOpenAutoFocus={() => {
+          opener.current = document.activeElement as HTMLElement | null;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!opener.current?.isConnected) return;
+          event.preventDefault();
+          opener.current.focus();
+        }}
+      >
         <div className="grid gap-1 pr-8">
           <DialogTitle>Choose {words[kind].one}</DialogTitle>
           <DialogDescription>

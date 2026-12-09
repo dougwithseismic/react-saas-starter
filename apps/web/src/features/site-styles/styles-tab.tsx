@@ -252,7 +252,8 @@ export function StyleListRow({
         {leading}
         <span className="min-w-0 flex-1 truncate text-left">{label}</span>
         {trailing && (
-          <span className="shrink-0 text-(--fr-text-muted) text-[10px] tabular-nums">
+          // At most half the row, so a long font name never hides the label.
+          <span className="min-w-0 max-w-1/2 truncate text-(--fr-text-muted) text-[10px] tabular-nums">
             {trailing}
           </span>
         )}
@@ -354,7 +355,12 @@ export function HexRow({
           value={draft}
           placeholder={placeholder}
           aria-invalid={error || undefined}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            // A whole #rrggbb takes at once, as the picker beside it does.
+            if (/^#?[0-9a-f]{6}$/i.test(event.target.value.trim()))
+              commit(event.target.value);
+          }}
           onBlur={(event) => commit(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") commit(event.currentTarget.value);
