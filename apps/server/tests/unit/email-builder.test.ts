@@ -1,0 +1,469 @@
+/*
+ * Emails built like pages (PRD 146, part A): a design is the site editor's
+ * node tree of email-safe blocks. Writing turns into one, one way; a saved
+ * tree is checked, and read leniently; the server draws it in the brand's
+ * frame through React Email, as tables with inline styles, 600 px wide,
+ * columns that stack on a phone, dark mode, and the same slots, tracked
+ * links, open pixel and unsubscribe as every newsletter email; its text
+ * part follows the same order; the pre-send checks read it.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  defaultEmailDesign,
+  type EmailCardData,
+  type EmailFrame,
+  type EmailPost,
+  type EmailTree,
+  emailBlockProps,
+  emailCardKey,
+  emailSlots,
+  emailTreeBuilder,
+  emailTreeCards,
+  emailTreeFromMarkdown,
+  emailTreeHasContent,
+  emailTreePlain,
+  emailTreeProblems,
+  emailTreeRoot,
+  emailTreeSchema,
+  emailTreeView,
+  fillEmail,
+  flowProblem,
+  flowStepSchema,
+  postIssues,
+  presendIssues,
+  starterEmailTree,
+  templateForFlowEmail,
+} from "@repo/contracts";
+import { renderNewsletterEmail } from "@repo/emails";
+import { renderFlowEmail } from "../../src/modules/automations/flow-mail.js";
+
+const origin = "https://example.com";
+const frame: EmailFrame = {
+  siteName: "Fieldnotes",
+  origin,
+  webUrl: null,
+  upgradeUrl: `${origin}/pricing`,
+  postalAddress: "1 Harbour Row, Leith, EH6 6LX",
+  design: {
+    ...defaultEmailDesign,
+    footer: {
+      ...defaultEmailDesign.footer,
+      socials: [
+        { network: "linkedin", url: "https://linkedin.com/company/fieldnotes" },
+      ],
+    },
+  },
+};
+
+const cards: Record<string, EmailCardData> = {
+  [emailCardKey({ kind: "product", ref: "field-notebook" })]: {
+    title: "Field notebook",
+    detail: "£12.00",
+    image: { src: "/media/notebook.jpg", alt: "A notebook" },
+    path: "/products/field-notebook",
+    action: "View the product",
+  },
+};
+
+/** A design with every block: an accent band, columns of three, and the rest. */
+function everyBlock(): EmailTree {
+  const { tree, add } = emailTreeBuilder();
+  const band = add("EmailSection", emailTreeRoot, {
+    ground: "accent",
+    padding: "large",
+  });
+  add("EmailHeading", band, {
+    text: "Spring is here",
+    level: "h1",
+    align: "center",
+  });
+  add("EmailText", band, {
+    text: "Read the **notes** on [pricing](/pricing).",
+    style: "large",
+  });
+  add("EmailButton", band, {
+    label: "See the plans",
+    href: "/pricing",
+    align: "center",
+  });
+  const body = add("EmailSection", emailTreeRoot);
+  add("EmailImage", body, {
+    src: "/media/hero.png",
+    alt: "The new editor",
+    href: "https://example.com/editor",
+  });
+  const row = add("EmailColumns", body);
+  for (const word of ["One", "Two", "Three"])
+    add("EmailText", add("EmailColumn", row), { text: `${word} column` });
+  add("EmailDivider", body);
+  add("EmailSpacer", body, { size: "large" });
+  add("EmailCard", body, {
+    kind: "product",
+    ref: "field-notebook",
+    label: "Field notebook",
+  });
+  add("EmailText", body, { text: "A quote to finish", style: "quote" });
+  const end = add("EmailSection", emailTreeRoot, {
+    ground: "background",
+    padding: "small",
+  });
+  add("EmailSocial", end);
+  add("EmailFooter", end, { text: "Sent by the Fieldnotes team." });
+  return tree;
+}
+
+const post = (design: EmailTree): EmailPost => ({
+  title: "Spring campaign",
+  subtitle: "",
+  cover: null,
+  body: "",
+  paidBody: "",
+  access: null,
+  preheader: "What's new this spring",
+  authors: [],
+  campaign: true,
+  subject: "Spring is here",
+  cards,
+  design,
+});
+
+test("writing turns into a design one way, block for block", () => {
+  const tree = emailTreeFromMarkdown(
+    [
+      "# Hello there",
+      "Some **bold** words and a [link](/pricing).\nOn one line.",
+      "- one\n- two\n  - nested",
+      "> A quote",
+      "![The editor](/media/a.png)",
+      "---",
+      "::button[See the plans](/pricing)",
+      ":::columns\n![Left](/media/b.png)\n+++\nBeside it.\n:::",
+      '::card[Notebook]{product="field-notebook"}',
+      "```\nconst a = 1;\n```",
+    ].join("\n\n"),
+  );
+  assert.ok(emailTreeSchema.safeParse(tree).success);
+  const [section] = emailTreeView(tree);
+  assert.ok(section);
+  assert.deepEqual(
+    section.blocks.map((block) => block.name),
+    [
+      "EmailHeading",
+      "EmailText",
+      "EmailText",
+      "EmailText",
+      "EmailImage",
+      "EmailDivider",
+      "EmailButton",
+      "EmailColumns",
+      "EmailCard",
+      "EmailText",
+    ],
+  );
+  const [heading, words, list, quote, image, , button, columns, card, code] =
+    section.blocks;
+  assert.deepEqual(heading?.name === "EmailHeading" && heading.props, {
+    text: "Hello there",
+    level: "h1",
+    align: "left",
+  });
+  // A soft break reads as a space; the marks stay inline Markdown.
+  assert.equal(
+    words?.name === "EmailText" && words.props.text,
+    "Some **bold** words and a [link](/pricing). On one line.",
+  );
+  assert.equal(
+    list?.name === "EmailText" && list.props.text,
+    "• one\n• two\n  • nested",
+  );
+  assert.equal(quote?.name === "EmailText" && quote.props.style, "quote");
+  assert.equal(image?.name === "EmailImage" && image.props.alt, "The editor");
+  assert.deepEqual(
+    button?.name === "EmailButton" && [button.props.label, button.props.href],
+    ["See the plans", "/pricing"],
+  );
+  assert.equal(columns?.name === "EmailColumns" && columns.columns.length, 2);
+  assert.equal(card?.name === "EmailCard" && card.props.ref, "field-notebook");
+  assert.equal(code?.name === "EmailText" && code.props.text, "const a = 1;");
+  assert.deepEqual(emailTreeCards(tree), [
+    { kind: "product", ref: "field-notebook", label: "Notebook" },
+  ]);
+  // Nothing written starts the starter design.
+  assert.deepEqual(emailTreeFromMarkdown("  "), starterEmailTree());
+  assert.equal(emailTreeHasContent(starterEmailTree()), false);
+});
+
+test("a saved design is checked, and read leniently", () => {
+  const tree = everyBlock();
+  assert.ok(emailTreeSchema.safeParse(tree).success);
+  // No root, a child that isn't there, a prop out of range, too many blocks.
+  const { [emailTreeRoot]: _root, ...rootless } = tree;
+  assert.equal(emailTreeSchema.safeParse(rootless).success, false);
+  const broken = structuredClone(tree);
+  broken[emailTreeRoot]?.nodes.push("gone");
+  assert.equal(emailTreeSchema.safeParse(broken).success, false);
+  const wide = structuredClone(tree);
+  const section = wide[emailTreeRoot]?.nodes[0] as string;
+  (wide[section] as { props: Record<string, unknown> }).props.ground =
+    "#ff0000";
+  assert.equal(emailTreeSchema.safeParse(wide).success, false);
+  const { tree: big, add } = emailTreeBuilder();
+  const many = add("EmailSection", emailTreeRoot);
+  for (let i = 0; i < 300; i++) add("EmailDivider", many);
+  assert.equal(emailTreeSchema.safeParse(big).success, false);
+
+  // A free colour reads as the brand's card; a missing prop as its default.
+  assert.deepEqual(emailBlockProps("EmailSection", { ground: "#ff0000" }), {
+    ground: "card",
+    padding: "medium",
+  });
+  assert.equal(emailBlockProps("EmailButton", null).width, "auto");
+
+  // Hidden layers, blocks where they can't go and loops are left out.
+  const odd = structuredClone(tree);
+  const [first] = emailTreeView(odd);
+  const hidden = first?.blocks[0]?.id as string;
+  (odd[hidden] as { hidden: boolean }).hidden = true;
+  odd[emailTreeRoot]?.nodes.push(hidden);
+  const loose = add("EmailHeading", emailTreeRoot, { text: "Loose" });
+  odd[loose] = big[loose] as EmailTree[string];
+  odd[emailTreeRoot]?.nodes.push(loose);
+  const view = emailTreeView(odd);
+  assert.equal(view.length, 3);
+  assert.ok(!view[0]?.blocks.some((block) => block.id === hidden));
+  assert.ok(!emailTreePlain(odd).includes("Loose"));
+});
+
+test("a design's checks: empty, a button or link that goes nowhere, a missing picture", () => {
+  assert.deepEqual(
+    emailTreeProblems(starterEmailTree()).map((each) => each.level),
+    ["error"],
+  );
+  assert.deepEqual(emailTreeProblems(everyBlock()), []);
+  const { tree, add } = emailTreeBuilder();
+  const section = add("EmailSection", emailTreeRoot);
+  add("EmailText", section, {
+    text: "Words, and [a bad link](javascript:alert(1)).",
+  });
+  add("EmailButton", section, { label: "Buy" });
+  add("EmailButton", section, { label: "Pay", href: "ftp://example.com" });
+  add("EmailImage", section, { alt: "Nothing yet" });
+  const problems = emailTreeProblems(tree);
+  assert.deepEqual(
+    problems.map((each) => [each.kind, each.level]),
+    [
+      ["links", "error"],
+      ["links", "error"],
+      ["links", "error"],
+      ["content", "warning"],
+    ],
+  );
+  assert.match(problems[1]?.message ?? "", /The button "Buy" has no link/);
+
+  // The pre-send check reads the design, not the empty body.
+  const rendered = { html: "<p></p>", images: [], words: 40 };
+  const issues = presendIssues({
+    post: { body: "", paidBody: "", cover: null, design: tree },
+    subject: "Spring",
+    rendered,
+    postalAddress: "1 Harbour Row",
+  });
+  assert.ok(!issues.some((issue) => issue.message === "The post is empty."));
+  assert.equal(issues.filter((issue) => issue.level === "error").length, 3);
+  assert.match(
+    presendIssues({
+      post: {
+        body: "Hello",
+        paidBody: "",
+        cover: null,
+        design: starterEmailTree(),
+      },
+      subject: "Spring",
+      rendered,
+      postalAddress: "1 Harbour Row",
+    })[0]?.message ?? "",
+    /The design is empty/,
+  );
+  // A campaign with a design needs it to say something, not a body.
+  const campaign = { segmentId: "s1" };
+  const base = {
+    title: "Spring",
+    body: "",
+    paidBody: "",
+    access: null,
+    campaign,
+  };
+  assert.equal(postIssues({ ...base, design: everyBlock() }), null);
+  assert.match(
+    postIssues({ ...base, design: starterEmailTree() }) ?? "",
+    /design is empty/,
+  );
+  assert.match(
+    postIssues({ ...base, design: tree }) ?? "",
+    /A link goes to javascript/,
+  );
+  assert.match(postIssues(base) ?? "", /Write the email/);
+
+  // An automation's email: its design checked as the body is.
+  const step = flowStepSchema.parse({
+    id: "e1",
+    type: "email",
+    subject: "Welcome",
+    preheader: "",
+    body: "",
+    design: tree,
+  });
+  assert.match(
+    flowProblem({ steps: [step] }) ?? "",
+    /email: A link goes to javascript/,
+  );
+  // A template keeps its design when an automation email starts from it.
+  assert.deepEqual(
+    templateForFlowEmail({
+      subject: "S",
+      preheader: "",
+      body: "",
+      design: tree,
+    }),
+    { subject: "S", preheader: "", body: "", design: tree },
+  );
+});
+
+test("the server draws every block in the brand's frame, email-safe", async () => {
+  const email = await renderNewsletterEmail(post(everyBlock()), "full", frame);
+  const { html, text } = email;
+  // Tables and inline styles, never flex or grid; the card is 600 px.
+  assert.doesNotMatch(html, /display:\s*(flex|grid)/);
+  assert.match(html, /max-width:600px/);
+  // The accent band: the brand's accent ground, its words in the label colour.
+  assert.match(html, /class="eb-accent"/);
+  assert.match(html, /Spring is here<\/h1>/);
+  assert.match(html, /<strong>notes<\/strong>/);
+  // Three columns that stack on a phone.
+  assert.equal(html.match(/class="eb-col"/g)?.length, 3);
+  assert.match(html, /width="33%"/);
+  assert.match(
+    html,
+    /@media \(max-width:600px\)\{\.eb-col\{display:block!important;width:100%!important/,
+  );
+  // Dark mode as every email, plus the accent's own rules.
+  assert.match(html, /@media \(prefers-color-scheme:dark\)\{[^}]*\.eb-bg\{/);
+  assert.match(html, /\.eb-accent \.eb-button\{background-color:/);
+  assert.match(html, /\[data-ogsb\] \.eb-accent\{/);
+  // An image in a padded section is 536 px; it links through a slot.
+  assert.match(html, /src="https:\/\/example.com\/media\/hero.png"/);
+  assert.match(html, /width="536"/);
+  assert.match(html, /<hr/);
+  assert.match(html, /height="48"/);
+  assert.match(html, /Field notebook/);
+  assert.match(html, /LinkedIn/);
+  assert.match(html, /Sent by the Fieldnotes team/);
+  // Links are slots, numbered in reading order, the same in the text part.
+  assert.deepEqual(email.links, [
+    `${origin}/pricing`,
+    `${origin}/editor`,
+    `${origin}/products/field-notebook`,
+    "https://linkedin.com/company/fieldnotes",
+  ]);
+  assert.match(html, new RegExp(`href="${emailSlots.link(0)}"`));
+  assert.match(html, new RegExp(`href="${emailSlots.link(3)}"`));
+  assert.ok(html.includes(emailSlots.unsubscribe));
+  assert.ok(html.includes(emailSlots.pixel));
+  assert.deepEqual(
+    email.images.map((image) => image.src),
+    [`${origin}/media/hero.png`, `${origin}/media/notebook.jpg`],
+  );
+  // The text part: headings in capitals, links as slots, the quote marked.
+  assert.match(text, /^SPRING IS HERE/);
+  assert.match(text, /Read the notes on pricing \(%%LINK_0%%\)\./);
+  assert.match(text, /See the plans: %%LINK_0%%/);
+  assert.match(text, /One column\n\nTwo column\n\nThree column/);
+  assert.match(text, /> A quote to finish/);
+  assert.match(text, /View the product: %%LINK_2%%/);
+  assert.match(text, /LinkedIn: %%LINK_3%%/);
+  assert.match(text, /Unsubscribe: %%UNSUBSCRIBE%%/);
+  assert.equal(email.words, emailTreePlain(everyBlock()).split(/\s+/).length);
+
+  // Filled as a send fills it: tracked links, the unsubscribe, the pixel.
+  const filled = fillEmail(email, {
+    link: (index) => `${origin}/l/abc/${index}`,
+    unsubscribe: `${origin}/u/abc`,
+    preferences: `${origin}/p/abc`,
+    vote: () => origin,
+    pixel: `${origin}/o/abc.gif`,
+  });
+  assert.doesNotMatch(filled.html, /%%[A-Z_0-9]+%%/);
+  assert.match(filled.html, /href="https:\/\/example.com\/l\/abc\/0"/);
+  assert.match(filled.html, /https:\/\/example.com\/u\/abc/);
+  assert.match(filled.html, /src="https:\/\/example.com\/o\/abc.gif"/);
+
+  // An edge-to-edge section: the picture is the card's width.
+  const { tree, add } = emailTreeBuilder();
+  const flush = add("EmailSection", emailTreeRoot, { padding: "none" });
+  add("EmailImage", flush, {
+    src: "https://cdn.example.com/a.png",
+    alt: "Wide",
+  });
+  const two = add("EmailColumns", flush);
+  add("EmailText", add("EmailColumn", two), { text: "Left" });
+  add("EmailText", add("EmailColumn", two), { text: "Right" });
+  const wide = await renderNewsletterEmail(post(tree), "full", frame);
+  assert.match(wide.html, /width="600"/);
+  assert.match(wide.html, /width="50%"/);
+  // A written email keeps its padded card, untouched by any of this.
+  const written = await renderNewsletterEmail(
+    { ...post(tree), design: null, body: "Hello" },
+    "full",
+    frame,
+  );
+  assert.doesNotMatch(written.html, /eb-accent/);
+  assert.match(written.html, /padding:32px/);
+});
+
+test("an automation's designed email fills the first name and carries one-click unsubscribe", async () => {
+  const { tree, add } = emailTreeBuilder();
+  const section = add("EmailSection", emailTreeRoot);
+  add("EmailHeading", section, { text: "Welcome, {{first_name}}" });
+  add("EmailText", section, {
+    text: "Hi {{first_name}}, here's **where** to start.",
+  });
+  add("EmailButton", section, { label: "Open your account", href: "/account" });
+  const message = await renderFlowEmail({
+    step: {
+      subject: "Hi {{first_name}}",
+      preheader: "",
+      body: "",
+      design: tree,
+    },
+    name: "Ada Lovelace",
+    to: "ada@example.com",
+    from: "Fieldnotes <news@example.com>",
+    siteName: "Fieldnotes",
+    origin,
+    postalAddress: "1 Harbour Row",
+    links: {
+      page: `${origin}/email/automations?token=t`,
+      oneClick: `${origin}/api/automations/unsubscribe/one-click?token=t`,
+      open: `${origin}/api/automations/open/t.gif`,
+    },
+    design: defaultEmailDesign,
+    cards: {},
+  });
+  assert.equal(message.subject, "Hi Ada");
+  assert.match(message.html, /Welcome, Ada<\/h2>/);
+  assert.match(message.html, /Hi Ada, here/);
+  assert.match(
+    message.text,
+    /Open your account: https:\/\/example.com\/account/,
+  );
+  assert.equal(
+    message.headers["List-Unsubscribe"],
+    `<${origin}/api/automations/unsubscribe/one-click?token=t>`,
+  );
+  assert.match(
+    message.html,
+    /src="https:\/\/example.com\/api\/automations\/open\/t.gif"/,
+  );
+  assert.doesNotMatch(message.html, /\{\{first_name\}\}/);
+});
