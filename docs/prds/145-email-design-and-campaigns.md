@@ -146,6 +146,10 @@ Queued 2026-12-08, after the support wave (PRD 140 C, 143, 141 B).
   in one React Email frame (account mail, newsletter posts and welcome emails, automation
   emails, reports and audits); Admin → Emails lists all 23 by stream with live renders, status
   and Send me a test; the post editor's preview is the server's render. Render-parity tests
-  compare posts' links, images, words and slots with the renderer before. In review.
+  compare posts' links, images, words and slots with the renderer before. Live 2026-12-09 (#299,
+  456eb2ced): on production Admin → Emails → Design follows the site's styles (not saved yet), and
+  its preview draws the sign-in email with the dark-mode rules on every coloured element. Review
+  fixes: dark mode for lists, tables and code; saved rewording in previews; the postal address
+  only written when changed; preview rate limits and size caps; field-by-field fallback.
 - [ ] Part B: templates for newsletters and campaigns.
 - [ ] Part C: campaigns and onboarding.
