@@ -18,7 +18,7 @@
     "site:patch": "tsx --env-file-if-exists=.env src/site-patch.ts",
     "hooks:fire": "tsx --env-file-if-exists=.env src/hooks-fire.ts",
     "jobs:run": "tsx --env-file-if-exists=.env src/jobs-run.ts",
-    "site:versions": "TSX_DISABLE_CACHE=1 NODE_OPTIONS=--max-old-space-size=8192 tsx scripts/template-versions.ts",
+    "site:versions": "TSX_DISABLE_CACHE=1 NODE_OPTIONS=--max-old-space-size=16384 tsx scripts/template-versions.ts",
     "demo:sample-data": "tsx --env-file-if-exists=.env scripts/demo-sample-data.ts",
     "demos:publish": "tsx --env-file-if-exists=.env scripts/demos-publish.ts",
     "push:keys": "web-push generate-vapid-keys"
