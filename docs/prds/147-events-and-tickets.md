@@ -225,3 +225,19 @@ passes, the waitlist, transfers and VAT invoices are what make a ticketing tool 
 - Production: the site patch added the two pages and the sample workshop and meetup, and replaced five untouched template pages. `/events` lists both samples; Admin → Events lists 11 (nine weekly office hours and the two samples).
 - Fixed at merge: the community events view hid an event's `address` from the read-only demo but not the new `venue` block (its name, address, map link, directions and accessibility); the demo-privacy sweep caught it on the merged tree and the venue is now masked like the address.
 - Open: the two sample events read "Hidden in the demo" to the demo viewer in Admin → Events (they aren't in the sample allowlist), and handbook page 52 is shared with short links.
+
+### Part B1 (LIVE 2026-12-09, 1b6284282, #321)
+
+- Ticket kinds per event for anyone (price, places, sales dates), set in Admin → Events → Tickets;
+  paid ones go through the store's Stripe checkout (`store_products.event_id`), free ones register
+  as before. Each person gets a ticket email and a ticket page with a QR code for the door.
+- Migration `0162_tickets.sql` (`event_ticket_tiers`, `event_tickets`, `store_products.event_id`);
+  regenerated from 0161 after PRD 148 B1 took that number, same SQL.
+- On a phone the event editor's tabs sit on their own row: main's Share button had pushed the top
+  bar 29px past 390px once both landed.
+- Gates on the merge with #324: web unit 1648, e2e 137 passed (events, community-events,
+  store-checkout, store-orders, the email specs, admin, page-folders); the tickets session's full
+  server suite on the same base 1699/1700 (one timing race in `support-data.test.ts`, passing alone).
+- Production: the sample workshop's Tickets tab reads "No tickets: the event takes free
+  registrations", with no sideways scroll; no tickets are made in production by the lead.
+- Next: part B2 (the "Left for B2" list in #321, seams in `docs/handbook/52-events.md`), then C.

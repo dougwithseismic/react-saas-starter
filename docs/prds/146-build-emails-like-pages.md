@@ -225,3 +225,9 @@ the "isn't set up" notice said once, and no Design button. Server: `GET /api/adm
 three workers. For the craft pass: the group heading and its line truncate at 800px wide, and the
 test-list alert plus two "all off" lines stack above the list.
 
+**Craft pass, live 2026-12-09** (1b6284282, #324). Eight rounds on the list, an account email in
+the editor and Styles, held to Admin → Pages: 67 of 87 findings fixed, none open. The fixes include
+each group's line under its heading, whole rows opening, an account email saying when it's off and
+why, focus returned when panels close, and a phone sheet no longer opening on Delete. Decisions
+D1–D52 and parked ideas P1–P4 are in `docs/craft/admin-emails/`. Put to the user: F56 (the canvas
+toolbar overflows on a phone) and F69 (an input's focus border at 7% opacity). PRD 146 is complete.
