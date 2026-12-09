@@ -60,6 +60,11 @@ store sales".
 
 ## Implementation Notes
 
+**Live 2026-12-09** (#300, fa8b6be11). On production the sample course's Analytics tab shows the
+revenue block (subscriptions, new monthly revenue, cancelled, store sales less refunds, refunded)
+with its empty states, and Download CSV returns `text/csv` with the six columns and no rows (no
+students or sales on the demo yet). Gate: server 1599/1599, web 1551, full e2e 1901 passed.
+
 ### Built (2026-12-09)
 
 - **Checkout and webhook.** `courseIdAt` in `modules/paywalls/attribution.ts` reads the course
