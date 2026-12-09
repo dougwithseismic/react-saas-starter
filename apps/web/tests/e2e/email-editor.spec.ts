@@ -124,14 +124,35 @@ test("Checks names the subject line, the views redraw the email, and the inbox p
 
 test("a template, an automation's email and the email styles open in the editor", async ({
   page,
+  isMobile,
 }) => {
   const { flowSaves } = await signedIn(page, "admin");
+  const templateSaves: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "PUT" &&
+      request.url().includes("/api/admin/email/library/tpl_welcome")
+    )
+      templateSaves.push(request.postData() ?? "");
+  });
 
   await page.goto("/admin/email/library/tpl_welcome");
   await expect(canvas(page).getByText("Spring is here")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save", exact: true }),
   ).toBeVisible();
+  // A subject line typed just before Back still saves.
+  if (!isMobile) {
+    await page
+      .getByRole("textbox", { name: "Subject", exact: true })
+      .fill("Welcome aboard");
+    await page.getByRole("button", { name: "Back to templates" }).click();
+    await expect
+      .poll(() => templateSaves.some((body) => body.includes("Welcome aboard")))
+      .toBe(true);
+    // Only the subject: the design wasn't touched, so it isn't sent.
+    expect(templateSaves.some((body) => body.includes('"design"'))).toBe(false);
+  }
 
   // An automation's email, from Markdown: a first name shows as a sample.
   await page.goto("/admin/automations/people/flow_welcome/emails/step-hello");

@@ -252,7 +252,23 @@ function EmailState({
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush().catch(() => undefined), 700);
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // A change still waiting goes when the editor closes, and leaving the
+  // page while one waits asks first.
+  const flushNow = useRef(flush);
+  flushNow.current = flush;
+  useEffect(() => {
+    const leaving = (event: BeforeUnloadEvent) => {
+      if (!due.current) return;
+      event.preventDefault();
+      void flushNow.current().catch(() => undefined);
+    };
+    window.addEventListener("beforeunload", leaving);
+    return () => {
+      window.removeEventListener("beforeunload", leaving);
+      if (due.current) void flushNow.current().catch(() => undefined);
+      else clearTimeout(timer.current);
+    };
+  }, []);
   const latest = useRef({ subject, preheader });
   latest.current = { subject, preheader };
 
@@ -351,6 +367,7 @@ function EmailShell({ spec }: { spec: EmailEditorSpec }) {
   const adopt = useContext(AdoptContext);
   const viewer = useReadOnly();
   const readOnly = viewer || !!spec.readOnly;
+  const { flush } = useEmailDraft();
   const footerId =
     spec.initial.design[ROOT_NODE]?.linkedNodes?.[emailFooterSlot];
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once
@@ -385,7 +402,11 @@ function EmailShell({ spec }: { spec: EmailEditorSpec }) {
     () => ({
       title: spec.name,
       backLabel: spec.backLabel,
-      back: spec.back,
+      // The subject line's change still waiting goes first.
+      back: async () => {
+        await flush().catch(() => undefined);
+        await spec.back();
+      },
       persist: (content) =>
         readOnly
           ? Promise.resolve()
@@ -443,7 +464,7 @@ function EmailShell({ spec }: { spec: EmailEditorSpec }) {
         </>
       ),
     }),
-    [spec, readOnly, serial, adopt, viewport, footerId],
+    [spec, readOnly, serial, adopt, viewport, footerId, flush],
   );
   return <EditorShell key={page.id} page={page} variant={variant} />;
 }
