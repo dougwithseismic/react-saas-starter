@@ -391,11 +391,14 @@ function EventEditor({
             <ArrowLeft />
           </Link>
         </Button>
-        <h1 className="truncate font-[550] text-[12px] text-foreground">
+        <h1 className="min-w-16 flex-1 truncate font-[550] text-[12px] text-foreground">
           {event?.title || "New event"}
         </h1>
-        {event && <EventStatusBadge event={event} />}
-        <span className="flex-1" />
+        {event && (
+          <span className="max-sm:hidden">
+            <EventStatusBadge event={event} />
+          </span>
+        )}
         {event && (
           <Segmented
             type="single"

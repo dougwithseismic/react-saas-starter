@@ -11,8 +11,8 @@ sources: apps/server/src/modules/events/*.ts, apps/server/src/modules/community/
 Events are the meetups, workshops, talks and calls you run on your own site. Each one is for one of three audiences:
 
 - **Anyone**: listed at `/events` with its own page at `/events/<its address>`, and anyone can register for free with their name and email, no account needed.
-- **Anyone with the link**: the same page and registration, but it isn't listed, isn't in search engines and isn't in your site's search. Share the link with who you want.
-- **A space's members**: inside your [community](/docs/the-community), for whoever reads that space, so the plans that decide who reads also decide who comes. Members answer Going, Maybe or Can't go.
+- **Unlisted**: for anyone with the link. The same page and registration, but it isn't listed, isn't in search engines and isn't in your site's search. Share the link with who you want.
+- **Members of a space**: inside your [community](/docs/the-community), for whoever reads that space, so the plans that decide who reads also decide who comes. Members answer Going, Maybe or Can't go.
 
 Everyone gets reminded and can put it in their calendar, and once it's over the recording can become a course lesson.
 
@@ -50,7 +50,7 @@ Registration asks for a name and an email, and offers a box to get your newslett
 
 Registering again with the same email sends that registration's link again, and nothing else, so nobody sees someone else's registration. A member who's signed in sees their own registration on the page, and their registration is linked to their account.
 
-## Events for a space's members
+## Events for members of a space
 
 ### What members see
 
@@ -116,7 +116,7 @@ Event emails go out through your newsletter's sending, like the rest of the comm
 ## Set up an event
 
 1. Go to **Admin → Events** and choose **New event**.
-2. Choose who it's for: **Anyone**, **Anyone with the link**, or **A space's members** and which space. For anyone or by link, its address at `/events/…` is made from the title unless you type one.
+2. Choose who it's for: **Anyone**, **Unlisted** or **Members of a space**, and which space. For anyone or unlisted, its address at `/events/…` is made from the title unless you type one.
 3. Give it a title, a summary for its card, a description and a cover, and a category (such as Meetup or Workshop) to filter by.
 4. Set when it starts and ends, in which time zone (your site's, unless you pick another), and when the doors open. To repeat it, choose **Every week**, **Every two weeks** or **Every month** under **Repeats**, and a **Last date** if it ends.
 5. Choose where: online, with a meeting's link or a stream's link, in person, with the venue, or both.

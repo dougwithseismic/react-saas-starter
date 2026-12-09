@@ -3,8 +3,8 @@
 ## 2026-12-09
 
 ### Events anyone can register for, at /events (PRD 147) · New
-- An event can now be for **anyone** (listed at `/events`), for **anyone with the link**, or for
-  a community space's members as before. Your existing events stay in their spaces.
+- An event can now be for **Anyone** (listed at `/events`), **Unlisted** (anyone with the
+  link), or **Members of a space** as before. Your existing events stay in their spaces.
 - `/events` lists what's coming up as cards, filtered by category, online or in person, and
   month, with past events below. Each event has its own page with its cover, when (in its own
   time zone and the visitor's), where with a map link, hosts and speakers, an agenda, questions,
