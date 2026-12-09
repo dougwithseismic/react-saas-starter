@@ -160,4 +160,12 @@ Queued 2026-12-08, after the support wave (PRD 140 C, 143, 141 B).
   the paywall break; blocks only in the slash menu; a card for an unpublished post links on the
   site but is left out of the email; products looked up one at a time (30-second cache); reading
   time and the spam check count block syntax as words.
-- [ ] Part C: campaigns and onboarding.
+- [~] Part C: campaigns and onboarding. C1 live 2026-12-09, 29208398a (#307), no migration: the
+  Onboarding starter (welcome, getting started on day 1, a nudge on day 3 if the key action isn't
+  done, a check-in on day 7, and with billing on a plan reminder on day 10 for anyone on Free),
+  the "They've done something" condition (any analytics goal event; `onboarding_completed` also
+  reads `users.onboarded_at`) and a "markets something" flag that sends only to confirmed
+  newsletter subscribers. On production the starters list offers Onboarding first. The Digest
+  preview now draws post cards (the newsletter has issues since #302). Open: a `(user_id, name)`
+  index on `analytics_events`; recording `onboarding_completed` on the server; `did` as a segment
+  rule. C2 (Campaigns to a segment, migration 0154) is building.
