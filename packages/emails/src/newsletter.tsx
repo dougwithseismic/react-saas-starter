@@ -27,6 +27,7 @@ import {
   emailCardKey,
   emailPartsOf,
   emailSlots,
+  emailTreeFooter,
   emailTreePlain,
   emailTreeView,
   episodeLength,
@@ -42,7 +43,13 @@ import {
 import type { Nodes } from "mdast";
 import { Fragment, type ReactNode } from "react";
 import { Heading, Img, Link, render, Text } from "react-email";
-import { type DesignKit, designedParts, designedText } from "./designed.js";
+import {
+  type DesignKit,
+  designedFooterNote,
+  designedFooterText,
+  designedParts,
+  designedText,
+} from "./designed.js";
 import {
   BrandButton,
   columnClass,
@@ -798,6 +805,10 @@ export async function renderNewsletterEmail(
     design && kit
       ? designedParts(design, kit)
       : parts.map((each, index) => blocks(each, ctx, `part-${index}`));
+  // A design's footer (PRD 146): its note's links come after the words'.
+  const footer = post.design && kit ? emailTreeFooter(post.design) : null;
+  const footerNote =
+    footer && kit ? designedFooterNote(footer.text, kit) : null;
   const upgrade = sealed ? linkSlot(ctx, frame.upgradeUrl) : null;
   const action =
     sealed && post.access ? breakCallToAction(post.access.rule) : "";
@@ -838,6 +849,7 @@ export async function renderNewsletterEmail(
       }
       postalAddress={frame.postalAddress}
       designed={!!design}
+      footer={footer ? { note: footerNote, align: footer.align } : undefined}
       title={post.campaign ? post.subject || post.title : post.title}
       after={
         lifecycle && !lifecycle.pixel ? null : (
@@ -905,6 +917,7 @@ export async function renderNewsletterEmail(
     sealed ? `\n---- ${paywallBreakLine} ----\n\n${action}: ${upgrade}` : "",
     "",
     "----",
+    footer && kit ? designedFooterText(footer.text, kit) : "",
     reason,
     frame.postalAddress,
     ...(frame.referrals && !lifecycle

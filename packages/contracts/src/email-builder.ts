@@ -144,6 +144,14 @@ export type EmailButtonWidth = (typeof emailButtonWidths)[number];
  */
 export const emailFirstNameSlot = "{{first_name}}";
 
+/**
+ * The footer (PRD 146): every design has exactly one, the root's linked
+ * node under this name, drawn under the card with why the email came, the
+ * unsubscribe link and the postal address. It can be styled (a note of
+ * its own, its alignment) but never moved or removed.
+ */
+export const emailFooterSlot = "footer";
+
 /* Each block's props ---------------------------------------------------- */
 
 const text = (max: number) => z.string().max(max);
@@ -305,8 +313,21 @@ export const emailTreeSchema = z
       ctx.addIssue({ code: "custom", message: "The design has no root." });
       return;
     }
+    let footers = 0;
     for (const [id, node] of Object.entries(tree)) {
       const name = node.type.resolvedName;
+      if (name === "EmailFooter") footers += 1;
+      for (const [slot, child] of Object.entries(node.linkedNodes))
+        if (
+          id !== emailTreeRoot ||
+          slot !== emailFooterSlot ||
+          tree[child]?.type.resolvedName !== "EmailFooter"
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: [id, "linkedNodes"],
+            message: "Only the email's footer is fixed in place.",
+          });
       if (name === "EmailRoot" && id !== emailTreeRoot)
         ctx.addIssue({
           code: "custom",
@@ -328,6 +349,11 @@ export const emailTreeSchema = z
           message: `${blockLabels[name]} has a setting out of range: ${props.error.issues[0]?.message ?? ""}`,
         });
     }
+    if (footers > 1)
+      ctx.addIssue({
+        code: "custom",
+        message: "An email has one footer.",
+      });
     if (JSON.stringify(tree).length > emailTreeLimits.bytes)
       ctx.addIssue({
         code: "custom",
@@ -375,7 +401,7 @@ export function emailTreeView(
       const node = take(id);
       if (!node) return [];
       const name = node.type.resolvedName;
-      if (!isEmailLeaf(name)) return [];
+      if (!isEmailLeaf(name) || name === "EmailFooter") return [];
       return [
         { id, name, props: emailBlockProps(name, node.props) } as EmailLeafView,
       ];
@@ -398,7 +424,7 @@ export function emailTreeView(
           .slice(0, emailTreeLimits.columns.max);
         return columns.length ? [{ id: childId, name, columns }] : [];
       }
-      if (!isEmailLeaf(name)) return [];
+      if (!isEmailLeaf(name) || name === "EmailFooter") return [];
       return [
         {
           id: childId,
@@ -409,6 +435,20 @@ export function emailTreeView(
     });
     return [{ id, props: emailBlockProps("EmailSection", node.props), blocks }];
   });
+}
+
+/**
+ * The footer's settings: the root's footer, or the defaults when a design
+ * has none (the footer's required lines are drawn either way).
+ */
+export function emailTreeFooter(
+  tree: EmailTree | null | undefined,
+): EmailBlockProps<"EmailFooter"> & { id: string | null } {
+  const id = tree?.[emailTreeRoot]?.linkedNodes[emailFooterSlot] ?? null;
+  const node = id ? tree?.[id] : undefined;
+  return node?.type.resolvedName === "EmailFooter" && !node.hidden
+    ? { id, ...emailBlockProps("EmailFooter", node.props) }
+    : { id: null, ...emailBlockDefaults.EmailFooter };
 }
 
 /** Every block of a design, columns opened, in reading order. */
@@ -462,6 +502,7 @@ export function emailTreePlain(tree: EmailTree | null | undefined): string {
           return "";
       }
     })
+    .concat(inlineMarkdownPlain(emailTreeFooter(tree).text))
     .filter((words) => words.trim())
     .join("\n\n");
 }
@@ -524,7 +565,20 @@ export function emailTreeProblems(
       level: "error",
       message: "The design is empty: add a heading, some text or an image.",
     });
-  for (const block of emailTreeLeaves(tree)) {
+  const footer = emailTreeFooter(tree);
+  const blocks: EmailLeafView[] = [
+    ...emailTreeLeaves(tree),
+    ...(footer.id
+      ? [
+          {
+            id: footer.id,
+            name: "EmailFooter" as const,
+            props: { text: footer.text, align: footer.align },
+          },
+        ]
+      : []),
+  ];
+  for (const block of blocks) {
     switch (block.name) {
       case "EmailButton": {
         const label = block.props.label.trim();
@@ -564,6 +618,14 @@ export function emailTreeProblems(
             kind: "content",
             level: "error",
             message: `An image's picture (${block.props.src}) isn't from the media library or an https:// address.`,
+            nodeId: block.id,
+          });
+        else if (!block.props.alt.trim())
+          problems.push({
+            kind: "content",
+            level: "warning",
+            message:
+              "An image has no alt text: with images off, readers see nothing there.",
             nodeId: block.id,
           });
         if (block.props.href.trim() && !emailButtonHref(block.props.href))
@@ -687,15 +749,56 @@ export function emailTreeBuilder() {
     return id;
   };
   add("EmailRoot", null, {}, emailTreeRoot);
-  return { tree, add };
+  /** Sets the footer: the root's fixed last part. */
+  const footer = (props: Partial<EmailBlockProps<"EmailFooter">> = {}) => {
+    const id = "footer";
+    tree[id] = {
+      type: { resolvedName: "EmailFooter" },
+      isCanvas: false,
+      props: { ...emailBlockDefaults.EmailFooter, ...props },
+      displayName: blockDisplayNames.EmailFooter,
+      custom: {},
+      hidden: false,
+      nodes: [],
+      linkedNodes: {},
+      parent: emailTreeRoot,
+    };
+    const root = tree[emailTreeRoot];
+    if (root) root.linkedNodes = { [emailFooterSlot]: id };
+    return id;
+  };
+  return { tree, add, footer };
+}
+
+/** A design with its footer, as every design the editor saves has one. */
+export function withEmailFooter(tree: EmailTree): EmailTree {
+  const root = tree[emailTreeRoot];
+  if (!root || emailTreeFooter(tree).id) return tree;
+  const id = tree.footer ? `footer${Object.keys(tree).length}` : "footer";
+  return {
+    ...tree,
+    [emailTreeRoot]: { ...root, linkedNodes: { [emailFooterSlot]: id } },
+    [id]: {
+      type: { resolvedName: "EmailFooter" },
+      isCanvas: false,
+      props: { ...emailBlockDefaults.EmailFooter },
+      displayName: blockDisplayNames.EmailFooter,
+      custom: {},
+      hidden: false,
+      nodes: [],
+      linkedNodes: {},
+      parent: emailTreeRoot,
+    },
+  };
 }
 
 /** A design to start from: one section with a heading, words and a button. */
 export function starterEmailTree(): EmailTree {
-  const { tree, add } = emailTreeBuilder();
+  const { tree, add, footer } = emailTreeBuilder();
   const section = add("EmailSection", emailTreeRoot);
   add("EmailHeading", section, { level: "h1" });
   add("EmailText", section);
+  footer();
   return tree;
 }
 
@@ -894,9 +997,10 @@ function addParts(
  */
 export function emailTreeFromMarkdown(markdown: string): EmailTree {
   if (!markdown.trim()) return starterEmailTree();
-  const { tree, add } = emailTreeBuilder();
+  const { tree, add, footer } = emailTreeBuilder();
   const section = add("EmailSection", emailTreeRoot);
   addParts(add, section, emailPartsOf(markdown).parts, false);
+  footer();
   return tree;
 }
 

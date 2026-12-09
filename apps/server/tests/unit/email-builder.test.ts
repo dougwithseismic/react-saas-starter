@@ -20,6 +20,7 @@ import {
   emailSlots,
   emailTreeBuilder,
   emailTreeCards,
+  emailTreeFooter,
   emailTreeFromMarkdown,
   emailTreeHasContent,
   emailTreePlain,
@@ -34,6 +35,7 @@ import {
   presendIssues,
   starterEmailTree,
   templateForFlowEmail,
+  withEmailFooter,
 } from "@repo/contracts";
 import { renderNewsletterEmail } from "@repo/emails";
 import { renderFlowEmail } from "../../src/modules/automations/flow-mail.js";
@@ -68,7 +70,7 @@ const cards: Record<string, EmailCardData> = {
 
 /** A design with every block: an accent band, columns of three, and the rest. */
 function everyBlock(): EmailTree {
-  const { tree, add } = emailTreeBuilder();
+  const { tree, add, footer } = emailTreeBuilder();
   const band = add("EmailSection", emailTreeRoot, {
     ground: "accent",
     padding: "large",
@@ -109,7 +111,7 @@ function everyBlock(): EmailTree {
     padding: "small",
   });
   add("EmailSocial", end);
-  add("EmailFooter", end, { text: "Sent by the Fieldnotes team." });
+  footer({ text: "Sent by the Fieldnotes team." });
   return tree;
 }
 
@@ -212,6 +214,23 @@ test("a saved design is checked, and read leniently", () => {
   const many = add("EmailSection", emailTreeRoot);
   for (let i = 0; i < 300; i++) add("EmailDivider", many);
   assert.equal(emailTreeSchema.safeParse(big).success, false);
+  // One footer, fixed to the root: a second, or one elsewhere, is refused.
+  const twice = structuredClone(tree);
+  twice.extra = { ...(tree.footer as EmailTree[string]) };
+  twice[section]?.nodes.push("extra");
+  assert.equal(emailTreeSchema.safeParse(twice).success, false);
+  const pinned = structuredClone(tree);
+  (pinned[section] as { linkedNodes: Record<string, string> }).linkedNodes = {
+    footer: "footer",
+  };
+  assert.equal(emailTreeSchema.safeParse(pinned).success, false);
+  assert.equal(emailTreeFooter(tree).text, "Sent by the Fieldnotes team.");
+  assert.equal(emailTreeFooter(rootless as EmailTree).id, null);
+  assert.ok(
+    emailTreeFooter(withEmailFooter(rootless as EmailTree)).id === null,
+  );
+  const { tree: bare } = emailTreeBuilder();
+  assert.equal(emailTreeFooter(withEmailFooter(bare)).id, "footer");
 
   // A free colour reads as the brand's card; a missing prop as its default.
   assert.deepEqual(emailBlockProps("EmailSection", { ground: "#ff0000" }), {

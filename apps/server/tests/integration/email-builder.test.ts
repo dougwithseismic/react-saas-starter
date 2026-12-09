@@ -29,7 +29,7 @@ import { createNewsletter } from "../../src/modules/newsletter/index.js";
 import { testIp } from "./client-ip.js";
 
 function design(suffix: string, href = "/pricing"): EmailTree {
-  const { tree, add } = emailTreeBuilder();
+  const { tree, add, footer } = emailTreeBuilder();
   const band = add("EmailSection", emailTreeRoot, { ground: "accent" });
   add("EmailHeading", band, { text: `Spring is here ${suffix}`, level: "h1" });
   add("EmailText", band, {
@@ -40,7 +40,7 @@ function design(suffix: string, href = "/pricing"): EmailTree {
   const row = add("EmailColumns", body);
   add("EmailText", add("EmailColumn", row), { text: "Left words" });
   add("EmailText", add("EmailColumn", row), { text: "Right words" });
-  add("EmailFooter", body, { text: "From the Fieldnotes team." });
+  footer({ text: "From the Fieldnotes team." });
   return tree;
 }
 

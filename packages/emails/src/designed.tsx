@@ -625,6 +625,39 @@ function AccentLook({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The footer's note (PRD 146): its paragraphs as one line of the footer,
+ * links tracked like the rest.
+ */
+export function designedFooterNote(markdown: string, kit: DesignKit) {
+  const runs = paragraphs(markdown, kit);
+  if (!runs.length) return null;
+  return (
+    <>
+      {runs.map((run, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the note's own paragraphs
+        <Fragment key={index}>
+          {index ? (
+            <>
+              <br />
+              <br />
+            </>
+          ) : null}
+          {run.parts}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/** The footer's note as plain text, its links registered in the same order. */
+export function designedFooterText(markdown: string, kit: DesignKit) {
+  return inlineMarkdownRuns(markdown)
+    .map((run) => phrasingText(run.children, kit))
+    .join("\n\n")
+    .trim();
+}
+
 /* Text ---------------------------------------------------------------- */
 
 function leafText(block: EmailLeafView, kit: DesignKit): string {

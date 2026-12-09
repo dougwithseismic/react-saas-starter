@@ -199,73 +199,103 @@ function styleSheet(look: Look, origin: string, designed = false) {
 
 export type FooterLink = { href: string; label: string };
 
-export function Layout({
-  brand,
-  preview,
-  reason,
-  reasonLink = true,
-  unsubscribeUrl,
-  unsubscribeLabel = "Unsubscribe",
-  footerLinks,
-  topLink,
-  postalAddress,
-  title,
-  after,
+/** The inbox's ground the card sits on, edge to edge. */
+export function Backdrop({
+  look,
+  children,
+}: {
+  look: Look;
+  children: ReactNode;
+}) {
+  return (
+    <table
+      role="presentation"
+      width="100%"
+      border={0}
+      cellPadding="0"
+      cellSpacing="0"
+      className={dark.bg}
+      style={{ backgroundColor: look.palette.background }}
+    >
+      <tbody>
+        <tr>
+          <td
+            className={dark.bg}
+            style={{ fontFamily: look.body, padding: "24px 12px" }}
+          >
+            {children}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * The card the words sit on, 600 px at most. A designed email's sections
+ * (PRD 146) run to its edges, so it has no padding of its own then.
+ */
+export function Card({
+  look,
   designed = false,
   children,
 }: {
-  brand: EmailBrand;
-  /** The inbox's preview line. */
-  preview: string;
-  /** Why this email came, for the footer. */
-  reason: string;
-  /** The reason ends with a link to the site; false for a whole sentence. */
-  reasonLink?: boolean;
-  unsubscribeUrl?: string;
-  unsubscribeLabel?: string;
-  /** The footer's links, in place of the unsubscribe (the newsletter's three). */
-  footerLinks?: FooterLink[];
-  /** Above the card: "Read it on the web". */
-  topLink?: FooterLink;
-  /** An address of the email's own; else the brand's. */
-  postalAddress?: string;
-  /** The document's title, which some clients show. */
-  title?: string;
-  /** After the footer: the open pixel. */
-  after?: ReactNode;
-  /**
-   * A designed email (PRD 146): its sections run to the card's edges, so
-   * the card has no padding of its own and the logo sits in a band above.
-   */
+  look: Look;
   designed?: boolean;
   children: ReactNode;
 }) {
-  const slot = useContext(LayoutContext);
-  if (slot.mode === "words") {
-    slot.seen.preview = preview;
-    return <>{children}</>;
-  }
-  const edited = slot.mode === "edited" ? slot : null;
-  const look = lookOf(brand.design);
+  const { palette } = look;
+  return (
+    <table
+      role="presentation"
+      align="center"
+      width="100%"
+      border={0}
+      cellPadding="0"
+      cellSpacing="0"
+      className={dark.card}
+      style={{
+        backgroundColor: palette.card,
+        border: `1px solid ${palette.border}`,
+        borderRadius: "8px",
+        maxWidth: "600px",
+        ...(designed ? { overflow: "hidden" } : {}),
+      }}
+    >
+      <tbody>
+        <tr>
+          {/* The words' font and colour, once: paragraphs and links
+              inherit them, as the newsletter's always did, which keeps a
+              long post under Gmail's clip. */}
+          <td
+            className={dark.text}
+            style={{
+              ...bodyText(look),
+              padding: designed ? "0" : "32px",
+            }}
+          >
+            {children}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * The brand's logo, or its name: the card's first line. A designed email
+ * (PRD 146) has it in a band of its own, its sections bringing their room.
+ */
+export function Logo({
+  brand,
+  look,
+  designed = false,
+}: {
+  brand: Pick<EmailBrand, "name" | "origin">;
+  look: Look;
+  designed?: boolean;
+}) {
   const { palette, design } = look;
-  const links =
-    footerLinks ??
-    (unsubscribeUrl ? [{ href: unsubscribeUrl, label: unsubscribeLabel }] : []);
-  const address = (postalAddress ?? design.footer.postalAddress).trim();
-  const small: CSSProperties = {
-    color: palette.footer,
-    fontFamily: look.body,
-    fontSize: "13px",
-    lineHeight: "20px",
-    margin: "0 0 8px",
-    textAlign: "center",
-  };
-  const footerLink: CSSProperties = {
-    color: palette.footer,
-    textDecoration: "underline",
-  };
-  // The brand's logo, or its name: the card's first line. A designed
-  // email's sections bring their own room above, so it keeps less below.
   const logoGap = designed ? "0 0 16px" : "0 0 24px";
   const logo = design.logo.src ? (
     <Img
@@ -302,6 +332,162 @@ export function Layout({
       {brand.name}
     </Text>
   );
+  return designed ? <div style={{ padding: "32px 32px 0" }}>{logo}</div> : logo;
+}
+
+/**
+ * Under the card: why the email came, its links (the unsubscribe always
+ * among them), the postal address and the brand's social links. A designed
+ * email's footer (PRD 146) adds a note of its own above and can set the
+ * alignment.
+ */
+export function FooterLines({
+  brand,
+  look,
+  reason,
+  reasonLink = true,
+  links,
+  address,
+  note,
+  align = "center",
+}: {
+  brand: Pick<EmailBrand, "origin">;
+  look: Look;
+  reason: string;
+  reasonLink?: boolean;
+  links: readonly FooterLink[];
+  address: string;
+  note?: ReactNode;
+  align?: "left" | "center" | "right";
+}) {
+  const { palette, design } = look;
+  const small: CSSProperties = {
+    color: palette.footer,
+    fontFamily: look.body,
+    fontSize: "13px",
+    lineHeight: "20px",
+    margin: "0 0 8px",
+    textAlign: align,
+  };
+  const footerLink: CSSProperties = {
+    color: palette.footer,
+    textDecoration: "underline",
+  };
+  return (
+    <Section style={{ maxWidth: "600px", padding: "20px 16px 0" }}>
+      {note ? (
+        <Text style={small} className={dark.footer}>
+          {note}
+        </Text>
+      ) : null}
+      <Text style={small} className={dark.footer}>
+        {reason}
+        {reasonLink ? (
+          <>
+            {" "}
+            <Link
+              href={brand.origin}
+              style={footerLink}
+              className={dark.footer}
+            >
+              {new URL(brand.origin).host}
+            </Link>
+          </>
+        ) : null}
+      </Text>
+      {links.length ? (
+        <Text style={small} className={dark.footer}>
+          {links.map((link, index) => (
+            <span key={link.label}>
+              {index ? " · " : null}
+              <Link href={link.href} style={footerLink} className={dark.footer}>
+                {link.label}
+              </Link>
+            </span>
+          ))}
+        </Text>
+      ) : null}
+      {address ? (
+        <Text style={small} className={dark.footer}>
+          {address}
+        </Text>
+      ) : null}
+      {design.footer.socials.length ? (
+        <Text style={small} className={dark.footer}>
+          {design.footer.socials.map((social, index) => (
+            <span key={social.url}>
+              {index ? " · " : null}
+              <Link
+                href={social.url}
+                style={footerLink}
+                className={dark.footer}
+              >
+                {emailSocialNetworks[social.network]}
+              </Link>
+            </span>
+          ))}
+        </Text>
+      ) : null}
+    </Section>
+  );
+}
+
+export function Layout({
+  brand,
+  preview,
+  reason,
+  reasonLink = true,
+  unsubscribeUrl,
+  unsubscribeLabel = "Unsubscribe",
+  footerLinks,
+  topLink,
+  postalAddress,
+  title,
+  after,
+  designed = false,
+  footer,
+  children,
+}: {
+  brand: EmailBrand;
+  /** The inbox's preview line. */
+  preview: string;
+  /** Why this email came, for the footer. */
+  reason: string;
+  /** The reason ends with a link to the site; false for a whole sentence. */
+  reasonLink?: boolean;
+  unsubscribeUrl?: string;
+  unsubscribeLabel?: string;
+  /** The footer's links, in place of the unsubscribe (the newsletter's three). */
+  footerLinks?: FooterLink[];
+  /** Above the card: "Read it on the web". */
+  topLink?: FooterLink;
+  /** An address of the email's own; else the brand's. */
+  postalAddress?: string;
+  /** The document's title, which some clients show. */
+  title?: string;
+  /** After the footer: the open pixel. */
+  after?: ReactNode;
+  /**
+   * A designed email (PRD 146): its sections run to the card's edges, so
+   * the card has no padding of its own and the logo sits in a band above.
+   */
+  designed?: boolean;
+  /** A designed email's footer (PRD 146): its note and alignment. */
+  footer?: { note: ReactNode; align: "left" | "center" | "right" };
+  children: ReactNode;
+}) {
+  const slot = useContext(LayoutContext);
+  if (slot.mode === "words") {
+    slot.seen.preview = preview;
+    return <>{children}</>;
+  }
+  const edited = slot.mode === "edited" ? slot : null;
+  const look = lookOf(brand.design);
+  const { palette, design } = look;
+  const links =
+    footerLinks ??
+    (unsubscribeUrl ? [{ href: unsubscribeUrl, label: unsubscribeLabel }] : []);
+  const address = (postalAddress ?? design.footer.postalAddress).trim();
   return (
     <LookContext.Provider value={look}>
       <Html lang="en">
@@ -326,138 +512,48 @@ export function Layout({
           className={dark.bg}
           style={{ backgroundColor: palette.background, margin: 0, padding: 0 }}
         >
-          <table
-            role="presentation"
-            width="100%"
-            border={0}
-            cellPadding="0"
-            cellSpacing="0"
-            className={dark.bg}
-            style={{ backgroundColor: palette.background }}
-          >
-            <tbody>
-              <tr>
-                <td
-                  className={dark.bg}
-                  style={{ fontFamily: look.body, padding: "24px 12px" }}
+          <Backdrop look={look}>
+            {topLink ? (
+              <Text
+                style={{
+                  color: palette.footer,
+                  fontFamily: look.body,
+                  fontSize: "13px",
+                  lineHeight: "20px",
+                  margin: "0 auto 12px",
+                  textAlign: "center",
+                  maxWidth: "600px",
+                }}
+                className={dark.footer}
+              >
+                <Link
+                  href={topLink.href}
+                  style={{
+                    color: palette.footer,
+                    textDecoration: "underline",
+                  }}
+                  className={dark.footer}
                 >
-                  {topLink ? (
-                    <Text
-                      style={{
-                        ...small,
-                        margin: "0 auto 12px",
-                        maxWidth: "600px",
-                      }}
-                      className={dark.footer}
-                    >
-                      <Link
-                        href={topLink.href}
-                        style={footerLink}
-                        className={dark.footer}
-                      >
-                        {topLink.label}
-                      </Link>
-                    </Text>
-                  ) : null}
-                  <table
-                    role="presentation"
-                    align="center"
-                    width="100%"
-                    border={0}
-                    cellPadding="0"
-                    cellSpacing="0"
-                    className={dark.card}
-                    style={{
-                      backgroundColor: palette.card,
-                      border: `1px solid ${palette.border}`,
-                      borderRadius: "8px",
-                      maxWidth: "600px",
-                      ...(designed ? { overflow: "hidden" } : {}),
-                    }}
-                  >
-                    <tbody>
-                      <tr>
-                        {/* The words' font and colour, once: paragraphs and
-                            links inherit them, as the newsletter's always
-                            did, which keeps a long post under Gmail's clip. */}
-                        <td
-                          className={dark.text}
-                          style={{
-                            ...bodyText(look),
-                            padding: designed ? "0" : "32px",
-                          }}
-                        >
-                          {designed ? (
-                            <div style={{ padding: "32px 32px 0" }}>{logo}</div>
-                          ) : (
-                            logo
-                          )}
-                          {edited ? edited.words : children}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  <Section
-                    style={{ maxWidth: "600px", padding: "20px 16px 0" }}
-                  >
-                    <Text style={small} className={dark.footer}>
-                      {reason}
-                      {reasonLink ? (
-                        <>
-                          {" "}
-                          <Link
-                            href={brand.origin}
-                            style={footerLink}
-                            className={dark.footer}
-                          >
-                            {new URL(brand.origin).host}
-                          </Link>
-                        </>
-                      ) : null}
-                    </Text>
-                    {links.length ? (
-                      <Text style={small} className={dark.footer}>
-                        {links.map((link, index) => (
-                          <span key={link.label}>
-                            {index ? " · " : null}
-                            <Link
-                              href={link.href}
-                              style={footerLink}
-                              className={dark.footer}
-                            >
-                              {link.label}
-                            </Link>
-                          </span>
-                        ))}
-                      </Text>
-                    ) : null}
-                    {address ? (
-                      <Text style={small} className={dark.footer}>
-                        {address}
-                      </Text>
-                    ) : null}
-                    {design.footer.socials.length ? (
-                      <Text style={small} className={dark.footer}>
-                        {design.footer.socials.map((social, index) => (
-                          <span key={social.url}>
-                            {index ? " · " : null}
-                            <Link
-                              href={social.url}
-                              style={footerLink}
-                              className={dark.footer}
-                            >
-                              {emailSocialNetworks[social.network]}
-                            </Link>
-                          </span>
-                        ))}
-                      </Text>
-                    ) : null}
-                  </Section>
-                  {after}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                  {topLink.label}
+                </Link>
+              </Text>
+            ) : null}
+            <Card look={look} designed={designed}>
+              <Logo brand={brand} look={look} designed={designed} />
+              {edited ? edited.words : children}
+            </Card>
+            <FooterLines
+              brand={brand}
+              look={look}
+              reason={reason}
+              reasonLink={reasonLink}
+              links={links}
+              address={address}
+              note={footer?.note}
+              align={footer?.align}
+            />
+            {after}
+          </Backdrop>
         </body>
       </Html>
     </LookContext.Provider>
