@@ -1,6 +1,6 @@
 {
-  "commits": 274,
-  "point": 79,
+  "commits": 310,
+  "point": 80,
   "earlier": [
     "about",
     "account/member-profile",
@@ -77,6 +77,7 @@
     "features/site-status",
     "features/sso",
     "features/store",
+    "features/support",
     "features/webhooks",
     "get-started",
     "guides",
@@ -1461,6 +1462,7 @@
       "0351f3977cecd5d0",
       "07ab5538c6bdffe8",
       "0b16228ee8ff40b3",
+      "0e67444b9a7c37a2",
       "1eb77cff9040c043",
       "42066faa9192fb16",
       "4587497d6fa20331",
@@ -1468,7 +1470,8 @@
       "73f6058cd650902d",
       "7c4dd8346ee4b309",
       "a7290b3e7212d115",
-      "a9edc8e593320b62"
+      "a9edc8e593320b62",
+      "d3c013916692ad30"
     ],
     "integrations/stripe": [
       "033e9a8f1e4b47a9",
@@ -2794,13 +2797,15 @@
       "0351f3977cecd5d0": 17,
       "07ab5538c6bdffe8": 55,
       "0b16228ee8ff40b3": 13,
+      "0e67444b9a7c37a2": 80,
       "1eb77cff9040c043": 23,
       "42066faa9192fb16": 55,
       "4587497d6fa20331": 78,
       "73f6058cd650902d": 19,
       "7c4dd8346ee4b309": 76,
       "a7290b3e7212d115": 52,
-      "a9edc8e593320b62": 76
+      "a9edc8e593320b62": 76,
+      "d3c013916692ad30": 80
     },
     "integrations/stripe": {
       "033e9a8f1e4b47a9": 78,
