@@ -272,6 +272,19 @@ test("an admin designs every email in the editor's Styles: contrast is checked, 
   if (isMobile) await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Dark", exact: true }).click();
   await expect(canvas).toHaveAttribute("data-email-view", "dark");
+
+  // A change not saved asks before leaving.
+  if (isMobile) await page.getByRole("button", { name: "Insert" }).click();
+  await page.getByRole("tab", { name: "Styles" }).click();
+  await page.getByRole("radio", { name: "Square" }).click();
+  await page.getByRole("button", { name: "Back to Emails" }).click();
+  const leave = page.getByRole("alertdialog", {
+    name: "Leave without saving your styles?",
+  });
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "Stay" }).click();
+  await expect(page).toHaveURL(/\/admin\/email\/design$/);
+  expect(saves).toHaveLength(1);
 });
 
 test("the demo login reads every email and the design but changes nothing", async ({

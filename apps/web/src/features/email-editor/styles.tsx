@@ -43,6 +43,7 @@ import {
   toast,
 } from "@repo/ui";
 import { useMutation } from "@tanstack/react-query";
+import { useBlocker } from "@tanstack/react-router";
 import { ImageIcon, Plus, RotateCcw, X } from "lucide-react";
 import { createContext, useContext, useId, useState } from "react";
 import { post } from "../../lib/api";
@@ -67,6 +68,43 @@ const useBrand = () => useContext(EmailBrandContext) as EmailBrand;
 
 const same = (a: EmailDesign, b: EmailDesign) =>
   JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Styles changed and not saved: leaving the email, or the page, asks
+ * first. It's mounted with the editor, so it holds on any tab.
+ */
+export function EmailStylesGuard() {
+  const { state, draft, readOnly } = useBrand();
+  const dirty = !readOnly && !same(draft, state.design);
+  const blocker = useBlocker({
+    shouldBlockFn: ({ current, next }) =>
+      dirty && current.pathname !== next.pathname,
+    enableBeforeUnload: () => dirty,
+    withResolver: true,
+  });
+  return (
+    <AlertDialog
+      open={blocker.status === "blocked"}
+      onOpenChange={(open) => !open && blocker.reset?.()}
+    >
+      <AlertDialogContent>
+        <AlertDialogTitle>Leave without saving your styles?</AlertDialogTitle>
+        <AlertDialogDescription>
+          Your changes to the email styles haven't been saved. Save styles puts
+          them on every email.
+        </AlertDialogDescription>
+        <div className="flex justify-end gap-2">
+          <AlertDialogCancel onClick={() => blocker.reset?.()}>
+            Stay
+          </AlertDialogCancel>
+          <AlertDialogAction onClick={() => blocker.proceed?.()}>
+            Leave
+          </AlertDialogAction>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
 
 const colours = [
   ["accent", "Accent", "Buttons, and links where it reads"],

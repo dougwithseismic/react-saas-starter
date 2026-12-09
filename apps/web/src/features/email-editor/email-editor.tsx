@@ -62,7 +62,7 @@ import {
   useJumpToCheck,
 } from "./checks";
 import { EmailInsertTab } from "./insert";
-import { EmailBrandContext, EmailStylesTab } from "./styles";
+import { EmailBrandContext, EmailStylesGuard, EmailStylesTab } from "./styles";
 import { EmailEnvelope, EnvelopeButton, InboxPreview } from "./top-bar";
 
 export type EmailKind = "campaign" | "template" | "automation" | "design";
@@ -339,6 +339,7 @@ function EmailState({
                   <PersistContext.Provider value={serial}>
                     <AdoptContext.Provider value={adopt}>
                       {children}
+                      <EmailStylesGuard />
                     </AdoptContext.Provider>
                   </PersistContext.Provider>
                 </ReportContext.Provider>
