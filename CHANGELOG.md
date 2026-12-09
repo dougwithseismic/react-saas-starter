@@ -228,6 +228,9 @@
 - When an update to the site template adds a group of features, a /features page you edited
   gets the new group in its draft, ready to look over and publish, as it already did in the
   site's earlier look.
+- In Admin → Pages' grid, a card that opens the page (for a content editor, and in Admin →
+  Design) no longer tells screen readers it's a toggle switched off. A card that selects the
+  page still says whether it's selected.
 
 ## 2026-12-08
 

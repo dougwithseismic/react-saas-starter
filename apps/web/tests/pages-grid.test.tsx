@@ -7,7 +7,11 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { GridCard } from "../src/features/admin/pages-grid";
 
-function card(props: { onDoubleClick?: () => void; label: string }) {
+function card(props: {
+  onDoubleClick?: () => void;
+  label: string;
+  selected?: boolean;
+}) {
   const onOpen = vi.fn();
   render(
     <ul>
@@ -38,6 +42,16 @@ describe("GridCard", () => {
     // A click from the keyboard (Enter, Space) has no count, and opens it.
     fireEvent.click(button, { detail: 0 });
     expect(onOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it("is a plain button where the click opens it, never pressed", () => {
+    const { button } = card({ label: "Open About us" });
+    expect(button.hasAttribute("aria-pressed")).toBe(false);
+  });
+
+  it("says whether it's pressed where the click selects it", () => {
+    const { button } = card({ label: "Select About us", selected: false });
+    expect(button.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("selects on each click and edits on a double-click where it has one", () => {
