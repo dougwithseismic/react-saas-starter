@@ -343,6 +343,7 @@ async function admin(page: Page) {
 
 const adminPost: AdminPost = {
   id: "post_episode",
+  kind: "post",
   title: "Episode 12: pricing the second product",
   slug: "episode-twelve",
   subtitle: "",

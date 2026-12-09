@@ -44,6 +44,13 @@ export type EmailPost = {
    * product gone) is left out.
    */
   cards?: Record<string, EmailCardData>;
+  /**
+   * A campaign (PRD 145, part C): its name is only the admin's, so the
+   * email has no headline or byline, and its HTML title is `subject`.
+   */
+  campaign?: boolean;
+  /** The subject line, the HTML title of a campaign's email. */
+  subject?: string;
   /** A poll (PRD 120), at the end of what each copy reads. */
   poll?: Pick<
     PollSettings,

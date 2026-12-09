@@ -416,10 +416,13 @@ newsletter.
   count goes through the same function, so it matches what sends. A segment that's gone sends
   to nobody rather than everyone, and a post's save naming one that doesn't exist is refused
   (400).
+- **Campaigns** (PRD 145, part C): one email to a segment, a newsletter post of kind
+  `campaign` whose recipients are the confirmed subscribers the segment matches
+  ([Newsletter](newsletter) has how). A scheduled or sent one keeps its segment.
 - **Automations**: the `in_segment` condition, in conditions or a branch. A save naming a
   segment that doesn't exist is refused (400).
 - **Saving** checks `baseUpdatedAt` (409 for an older copy). A segment named by an automation
-  (any step or condition, including inside branches), a post not sent yet, or a post whose send
+  (any step or condition, including inside branches), a post or campaign not sent yet, or one whose send
   hasn't started (queued, or paused before it started: it reads the rules when it starts) can't
   be deleted (409, saying what uses it). The
   delete locks the segment's row and saves that name it hold it (`segmentsFound`), so neither

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -40,6 +41,9 @@ export const newsletterPosts = pgTable(
     poll: jsonb("poll"),
     // The break's lock: { rule, paywall } (PRD 94's rules). Null: no break.
     access: jsonb("access"),
+    // post, or campaign (PRD 145, part C): one email to a segment of
+    // people, always email only, kept out of the posts list.
+    kind: text("kind").default("post").notNull(),
     // draft, scheduled, published or archived.
     status: text("status").default("draft").notNull(),
     // both (web and email), web or email.
@@ -98,7 +102,15 @@ export const newsletterPosts = pgTable(
   },
   (t) => [
     index("newsletter_posts_status_idx").on(t.status, t.publishedAt),
+    index("newsletter_posts_kind_idx").on(t.kind, t.updatedAt),
     index("newsletter_posts_scheduled_idx").on(t.scheduledAt),
+    // A campaign (PRD 145, part C) is only ever an email: never on the
+    // site, in the archive or in the feeds, whatever reads them.
+    check("newsletter_posts_kind", sql`${t.kind} in ('post', 'campaign')`),
+    check(
+      "newsletter_posts_campaign_email_only",
+      sql`${t.kind} = 'post' or ${t.delivery} = 'email'`,
+    ),
   ],
 );
 

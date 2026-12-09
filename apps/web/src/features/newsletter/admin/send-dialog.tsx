@@ -39,6 +39,7 @@ import { Send } from "lucide-react";
 import { useId, useState } from "react";
 import { post } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
+import { CampaignReach } from "../../email/campaigns/reach";
 import { fromLocalInput, toLocalInput } from "../../experiments/schedule";
 import {
   postApi,
@@ -72,6 +73,18 @@ export function AudienceLine({ postId }: { postId: string }) {
         (suppressed, or not in the post's segment)
       </span>
     </div>
+  );
+}
+
+/**
+ * Who it goes to: a post's split, or a campaign's reach with who it leaves
+ * out and why (PRD 145, part C).
+ */
+function GoesTo({ saved }: { saved: AdminPost }) {
+  return saved.kind === "campaign" ? (
+    <CampaignReach campaignId={saved.id} />
+  ) : (
+    <AudienceLine postId={saved.id} />
   );
 }
 
@@ -150,7 +163,11 @@ export function SendDialog({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <div className="grid gap-1">
-          <DialogTitle>Publish and send</DialogTitle>
+          <DialogTitle>
+            {saved.kind === "campaign"
+              ? "Send the campaign"
+              : "Publish and send"}
+          </DialogTitle>
           <DialogDescription>
             {showsOnWeb(saved.delivery)
               ? `It goes on the site at ${postPath(saved.slug)} and to these people's inboxes, once. You can't unsend it.`
@@ -162,12 +179,13 @@ export function SendDialog({
           <h3 id="send-to" className="font-[550] text-foreground">
             Goes to
           </h3>
-          <AudienceLine postId={saved.id} />
+          <GoesTo saved={saved} />
           <SubjectTestNote saved={saved} />
           {total === 0 && (
             <p className="text-muted-foreground">
-              Nobody in this segment can get it yet. Publishing still counts as
-              its one send, so people who join later won't get it.
+              Nobody in this segment can get it yet.{" "}
+              {saved.kind === "campaign" ? "Sending" : "Publishing"} still
+              counts as its one send, so people who join later won't get it.
             </p>
           )}
         </section>
@@ -295,9 +313,13 @@ export function SendDialog({
               publish.mutate();
             }}
           >
-            {total === undefined
-              ? "Publish and send"
-              : `Publish and send to ${people(total)}`}
+            {saved.kind === "campaign"
+              ? total === undefined
+                ? "Send"
+                : `Send to ${people(total)}`
+              : total === undefined
+                ? "Publish and send"
+                : `Publish and send to ${people(total)}`}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -440,13 +462,15 @@ export function ScheduleDialog({
           <div className="grid gap-1">
             <DialogTitle>Schedule</DialogTitle>
             <DialogDescription>
-              {emails
-                ? "It publishes and is emailed at this time, once. Until then it stays a draft nobody sees."
-                : "It publishes at this time. Until then nobody sees it."}
+              {saved.kind === "campaign"
+                ? "It's emailed at this time, once. Until then it stays a draft."
+                : emails
+                  ? "It publishes and is emailed at this time, once. Until then it stays a draft nobody sees."
+                  : "It publishes at this time. Until then nobody sees it."}
             </DialogDescription>
           </div>
           <Field
-            label="Publish at"
+            label={saved.kind === "campaign" ? "Send at" : "Publish at"}
             htmlFor={id}
             hint={`Your time (${timeZone()}).`}
             error={error}
@@ -465,7 +489,7 @@ export function ScheduleDialog({
           {emails && (
             <div className="grid gap-1.5">
               <span className="text-foreground">Goes to, as of now</span>
-              <AudienceLine postId={saved.id} />
+              <GoesTo saved={saved} />
               <span className="text-muted-foreground">
                 Counted again when it sends: people who join or leave by then
                 are counted then.
@@ -501,5 +525,9 @@ export function ScheduleDialog({
 }
 
 /** "Publishes Tue 2 Dec, 09:00", for the editor's header. */
-export const scheduledLine = (saved: Pick<AdminPost, "scheduledAt">) =>
-  saved.scheduledAt ? `Publishes ${when(saved.scheduledAt)}` : null;
+export const scheduledLine = (
+  saved: Pick<AdminPost, "scheduledAt" | "kind">,
+) =>
+  saved.scheduledAt
+    ? `${saved.kind === "campaign" ? "Sends" : "Publishes"} ${when(saved.scheduledAt)}`
+    : null;

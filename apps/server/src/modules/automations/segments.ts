@@ -26,9 +26,9 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
-import { bestPlan, viewersByEmail } from "../newsletter/recipients.js";
+import { matchByPlan } from "../newsletter/recipients.js";
 import { readFlow } from "./flow-engine.js";
-import { matchPeople, readSegmentRules } from "./segment-match.js";
+import { readSegmentRules } from "./segment-match.js";
 
 const {
   automationFlows: flows,
@@ -42,7 +42,11 @@ const {
 type Reader = Pick<Database, "select">;
 
 /** What uses a segment nothing uses. */
-const noUse = (): PeopleSegment["usedBy"] => ({ automations: [], posts: [] });
+const noUse = (): PeopleSegment["usedBy"] => ({
+  automations: [],
+  posts: [],
+  campaigns: [],
+});
 
 const notFound = () =>
   new HTTPException(404, { message: "That segment doesn't exist" });
@@ -62,9 +66,9 @@ export function createPeopleSegments(
   const now = deps.now ?? (() => new Date());
 
   /**
-   * Who names each segment: automations, and posts not sent yet. A post
-   * whose send hasn't started (queued or paused) counts too, since the
-   * send reads the segment's rules when it starts.
+   * Who names each segment: automations, and posts and campaigns not sent
+   * yet. One whose send hasn't started (queued or paused) counts too,
+   * since the send reads the segment's rules when it starts.
    */
   async function usage(ids: string[], reader: Reader = db) {
     const used = new Map<string, PeopleSegment["usedBy"]>(
@@ -77,6 +81,7 @@ export function createPeopleSegments(
         .select({
           id: posts.id,
           title: posts.title,
+          kind: posts.kind,
           segmentId: sql<string>`${posts.segment}->>'segmentId'`,
         })
         .from(posts)
@@ -91,6 +96,7 @@ export function createPeopleSegments(
         .select({
           id: posts.id,
           title: posts.title,
+          kind: posts.kind,
           segmentId: sql<string>`${sends.segment}->>'segmentId'`,
         })
         .from(sends)
@@ -114,7 +120,8 @@ export function createPeopleSegments(
         used.get(id)?.automations.push({ id: row.id, name: row.name });
     }
     for (const row of [...postRows, ...queuedRows]) {
-      const list = used.get(row.segmentId)?.posts;
+      const use = used.get(row.segmentId);
+      const list = row.kind === "campaign" ? use?.campaigns : use?.posts;
       if (list && !list.some((post) => post.id === row.id))
         list.push({ id: row.id, title: row.title });
     }
@@ -169,15 +176,7 @@ export function createPeopleSegments(
       after = found.at(-1)?.id ?? after;
       total += found.length;
       const emails = found.map((row) => row.email.toLowerCase());
-      const matched = await matchPeople(db, rules, emails, {
-        now: now(),
-        plans: async (wanted) => {
-          const viewers = await viewersByEmail(db, wanted);
-          return new Map(
-            wanted.map((email) => [email, bestPlan(viewers, email)]),
-          );
-        },
-      });
+      const matched = await matchByPlan(db, rules, emails, now());
       matching += matched.size;
       if (found.length < chunk) break;
     }
@@ -255,6 +254,7 @@ export function createPeopleSegments(
         const users = [
           ...used.automations.map((flow) => `the automation "${flow.name}"`),
           ...used.posts.map((post) => `the post "${post.title}"`),
+          ...used.campaigns.map((each) => `the campaign "${each.title}"`),
         ];
         if (users.length)
           throw conflict(

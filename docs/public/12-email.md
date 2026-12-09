@@ -1,12 +1,12 @@
 ---
 title: Email
-summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to give every email your design and reword any email in Admin → Emails, start newsletter posts and automation emails from templates with buttons, cards and columns, or change a template in the repo, and what happens when email isn't set up.
+summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to give every email your design and reword any email in Admin → Emails, start newsletter posts and automation emails from templates with buttons, cards and columns, send a campaign to a segment of people, or change a template in the repo, and what happens when email isn't set up.
 section: Accounts and teams
 covers-features: email
-covers-screens: /admin/email, /admin/email/design, /admin/email/library, /admin/email/templates/$kind
+covers-screens: /admin/email, /admin/email/design, /admin/email/library, /admin/email/templates/$kind, /admin/email/campaigns, /admin/email/campaigns/$campaignId
 covers-api: Email
 covers-env: EMAIL_FROM, EMAIL_PROVIDER, NEWSLETTER_PROVIDER, RESEND_API_KEY, RESEND_WEBHOOK_SECRET, AWS_SES_REGION, AWS_SES_ACCESS_KEY_ID, AWS_SES_SECRET_ACCESS_KEY, AWS_SES_CONFIGURATION_SET, AWS_SES_SNS_TOPIC_ARN
-sources: apps/server/src/modules/email/**, packages/emails/**, packages/contracts/src/emails.ts, apps/web/src/features/email/**
+sources: apps/server/src/modules/email/**, packages/emails/**, packages/contracts/src/emails.ts, packages/contracts/src/campaigns.ts, apps/server/src/modules/newsletter/campaigns.ts, apps/web/src/features/email/**
 ---
 
 The starter sends every email through one provider: Resend by default, or Amazon SES. Account emails (password resets, sign-in links, invitations, orders and the rest) go from `EMAIL_FROM`, an address on a `mail.` subdomain of yours. The newsletter goes from its own sender on `news.`, so a newsletter's complaints never hurt the mail people need to sign in.
@@ -99,6 +99,19 @@ In a post or an automation's email, type `/` to add:
 - **two columns**, side by side, one under the other on a phone.
 
 Images, quotes and dividers work as they always have. On your site, a post's buttons and cards read as plain links. The pre-send check warns about a block that isn't written right and a card whose post or product isn't there any more, which is left out of the email.
+
+## Campaigns
+
+A campaign is one email to a [segment](/docs/automations#segments) of people, sent now or at a time you pick: a launch to everyone on a trial, an offer to people who haven't bought. **Admin → Emails → Campaigns** lists yours with their segment and, once sent, how many it went to, opens, clicks and unsubscribes.
+
+1. Choose **New campaign**, name it, pick the segment and a template to start from (or Blank).
+2. Write the subject, preview line and email in the editor. **Preview** shows it in your design.
+3. Beside it, the campaign says who it goes to: how many people, the first few by name, and how many in the segment it leaves out and why.
+4. Choose **Send**, or **Schedule** to pick a time. The check before it goes and **Send a test** are the newsletter's.
+
+A campaign goes only to people in the segment who agreed to marketing email by subscribing to your newsletter and confirming their address. Everyone else in the segment is left out and counted by why: they have an account but don't subscribe, signed up but never confirmed, unsubscribed, or their address bounced or they marked an email as spam. Every campaign goes from your newsletter's sender on `news.`, with one-click unsubscribe, so the newsletter's sending domain has to pass its checks first ([The newsletter](/docs/the-newsletter) has how).
+
+The segment is read when the campaign sends, so someone who joins it before then gets it. Once a campaign is scheduled it keeps its segment: unschedule it to change who it goes to. After it's sent, **Results** in the editor shows what a newsletter post's shows: delivered, opens (including Apple Mail privacy opens), clicks per link, unsubscribes and the revenue it brought. A campaign is never on your site.
 
 ## Change what an email says
 

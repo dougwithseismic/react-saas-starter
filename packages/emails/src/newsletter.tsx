@@ -773,6 +773,8 @@ export async function renderNewsletterEmail(
   const poll = post.poll ?? null;
   const pollNote = poll ? emailPollNote(poll) : "";
   const lifecycle = frame.lifecycle ?? null;
+  // An automation's email, or a campaign, has no headline: the words open.
+  const headless = !!lifecycle || !!post.campaign;
   const reason =
     lifecycle?.reason ??
     `You're getting this because you subscribed to ${frame.siteName}.`;
@@ -801,7 +803,7 @@ export async function renderNewsletterEmail(
         webLink ? { href: webLink, label: "Read it on the web" } : undefined
       }
       postalAddress={frame.postalAddress}
-      title={post.title}
+      title={post.campaign ? post.subject || post.title : post.title}
       after={
         lifecycle && !lifecycle.pixel ? null : (
           <img
@@ -829,7 +831,7 @@ export async function renderNewsletterEmail(
           }}
         />
       ) : null}
-      {lifecycle ? null : <PostHead post={post} byline={byline} />}
+      {headless ? null : <PostHead post={post} byline={byline} />}
       {listen && webLink ? (
         <Text style={{ margin: "0 0 24px" }}>
           <BrandButton href={webLink}>&#9654; {listen}</BrandButton>
@@ -842,7 +844,7 @@ export async function renderNewsletterEmail(
   );
 
   const textParts = [
-    ...(lifecycle ? [] : [post.title, post.subtitle, byline]),
+    ...(headless ? [] : [post.title, post.subtitle, byline]),
     "",
     frame.webUrl ? `Read it on the web: ${webLink}` : "",
     listen ? `${listen}: ${webLink}` : "",

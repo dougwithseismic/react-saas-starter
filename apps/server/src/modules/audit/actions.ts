@@ -1015,6 +1015,14 @@ export const auditRules: AuditRule[] = [
     action: "newsletter.post_created",
     target: { type: "newsletter_post", response: "id" },
   },
+  // A campaign (PRD 145, part C) is a post: its saves, schedule and send
+  // are the posts' routes.
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/campaigns",
+    action: "newsletter.campaign_created",
+    target: { type: "newsletter_post", response: "id" },
+  },
   {
     method: "PUT",
     path: "/api/admin/newsletter/posts/{postId}",

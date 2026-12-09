@@ -59,6 +59,7 @@ export * from "./auth.js";
 export * from "./automation-flows.js";
 export * from "./automations.js";
 export * from "./billing.js";
+export * from "./campaigns.js";
 export * from "./captions.js";
 export * from "./changelog.js";
 export * from "./comments.js";

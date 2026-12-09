@@ -1,7 +1,7 @@
 /*
  * What Admin → Emails' screens share (PRD 145): the tabs between the list,
- * the templates and the design, and a live render that draws only once it
- * scrolls near the screen.
+ * the campaigns (part C), the templates and the design, and a live render
+ * that draws only once it scrolls near the screen.
  */
 import { cn, tabTriggerClass } from "@repo/ui";
 import {
@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 
 const tabs = [
   { to: "/admin/email", label: "Emails" },
+  { to: "/admin/email/campaigns", label: "Campaigns" },
   { to: "/admin/email/library", label: "Templates" },
   { to: "/admin/email/design", label: "Design" },
 ] as const;

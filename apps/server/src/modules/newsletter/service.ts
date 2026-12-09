@@ -36,6 +36,7 @@ import {
   type PostCard,
   type PostCover,
   type PostDelivery,
+  type PostKind,
   type PostListQuery,
   type PostStatus,
   type PostUpdate,
@@ -125,6 +126,8 @@ const slugTaken = (error: unknown) => {
     found.constraint === "newsletter_posts_slug_unique"
   );
 };
+/** A scheduled post's send that waits because the post failed its check. */
+export const scheduleCheckFailed = "It was due to send, but it isn't ready:";
 export const refused = (message: string, code = "INVALID") =>
   new HTTPException(400, { message, cause: { code } });
 
@@ -148,6 +151,8 @@ export type SendContent = {
   episode?: { duration: number; paid: boolean } | null;
   /** Its poll as it went out (PRD 120): each answer's link votes for it. */
   poll?: Poll | null;
+  /** A campaign (PRD 145, part C): drawn without the post's headline. */
+  campaign?: boolean;
   /**
    * Its cards as they were when it was queued (PRD 145, part B), so every
    * copy of one send shows the same; looked up when drawn if missing.
@@ -245,7 +250,13 @@ const coverOf = (row: Pick<PostRow, "cover">): PostCover | null => {
   const parsed = postCoverSchema.safeParse(row.cover);
   return parsed.success ? parsed.data : null;
 };
-const segmentOf = (value: unknown): Segment => {
+/** A campaign's: everyone in the segment of people, whatever their topics. */
+const campaignSegment = (segmentId: string | null): Segment => ({
+  ...everyoneSegment,
+  segmentId,
+});
+
+export const segmentOf = (value: unknown): Segment => {
   const parsed = segmentSchema.safeParse(value);
   return parsed.success ? parsed.data : everyoneSegment;
 };
@@ -345,6 +356,31 @@ export async function broadcastsOf(db: Db, postIds: string[]) {
   return byPost;
 }
 
+/**
+ * Each send's recipients who opened (privacy opens included), clicked and
+ * unsubscribed from it.
+ */
+export async function engagementOf(db: Db, rows: SendRow[]) {
+  const counts = rows.length
+    ? await db
+        .select({
+          sendId: deliveries.sendId,
+          opens: sql<number>`count(*) filter (where ${deliveries.openedAt} is not null)::int`,
+          clicks: sql<number>`count(*) filter (where ${deliveries.clickedAt} is not null)::int`,
+          unsubscribes: sql<number>`count(*) filter (where ${deliveries.unsubscribedAt} is not null)::int`,
+        })
+        .from(deliveries)
+        .where(
+          inArray(
+            deliveries.sendId,
+            rows.map((row) => row.id),
+          ),
+        )
+        .groupBy(deliveries.sendId)
+    : [];
+  return new Map(counts.map((row) => [row.sendId, row]));
+}
+
 /** The newsletter's saved settings, or the defaults. */
 export async function readSettings(db: Db) {
   const [row] = await db
@@ -413,6 +449,7 @@ export function createNewsletterPosts(
       : null;
     return {
       id: found.id,
+      kind: found.kind as PostKind,
       title: found.title,
       slug: found.slug,
       subtitle: found.subtitle,
@@ -490,6 +527,27 @@ export function createNewsletterPosts(
     }
   }
 
+  /** What stops a post going out as it is (the pre-send check), or null. */
+  function issueOf(found: PostRow) {
+    return postIssues({
+      title: found.title,
+      body: found.body,
+      paidBody: found.paidBody,
+      access: accessOf(found),
+      subject: found.subject,
+      subjectB: found.subjectB,
+      subjectTest:
+        sendsEmail(found.delivery as PostDelivery) && !found.publishedAt
+          ? subjectTestOf(found.subjectTest)
+          : null,
+      episode: episodeOf(found),
+      campaign:
+        found.kind === "campaign"
+          ? { segmentId: segmentOf(found.segment).segmentId }
+          : undefined,
+    });
+  }
+
   /** The post's content as a send keeps it. */
   async function contentOf(found: PostRow, tx: Db = db): Promise<SendContent> {
     const names = (await authorsOf(tx, [found.id])).get(found.id) ?? [];
@@ -515,6 +573,7 @@ export function createNewsletterPosts(
         ? { subjectB: found.subjectB.trim() }
         : {}),
       poll: readPoll(found.poll),
+      ...(found.kind === "campaign" && { campaign: true }),
       cards: await emailCardsFor([
         found.body,
         hasPaidPart(found) ? found.paidBody : "",
@@ -578,10 +637,36 @@ export function createNewsletterPosts(
     contentOf,
     publishNow,
 
+    /**
+     * A send that hasn't started, before it's resumed: the post checked
+     * again (refused with what to fix), and its words read again, so a fix
+     * made while it waited is what goes.
+     */
+    async refreshUnstarted(send: Pick<SendRow, "id" | "postId">) {
+      if (!send.postId) return;
+      const found = await row(send.postId);
+      const issue = issueOf(found);
+      if (issue) throw refused(issue);
+      const content = await contentOf(found);
+      await db
+        .update(sends)
+        .set({
+          content,
+          subjectTest:
+            content.subjectB && found.subjectTest
+              ? { ...found.subjectTest }
+              : null,
+        })
+        .where(eq(sends.id, send.id));
+    },
+
     /* Admin: posts ---------------------------------------------------- */
 
     async list(query: PostListQuery): Promise<AdminPostList> {
+      // Campaigns (PRD 145, part C) have their own list.
+      const isPost = eq(posts.kind, "post");
       const filters = [
+        isPost,
         query.status ? eq(posts.status, query.status) : undefined,
         query.q
           ? or(
@@ -604,6 +689,7 @@ export function createNewsletterPosts(
           db
             .select({ status: posts.status, value: count() })
             .from(posts)
+            .where(isPost)
             .groupBy(posts.status),
           db
             .select({ value: count() })
@@ -618,24 +704,8 @@ export function createNewsletterPosts(
       const sendRows = [...broadcasts.values()];
       const [summaries, engagement] = await Promise.all([
         summariesOf(db, sendRows),
-        sendRows.length
-          ? db
-              .select({
-                sendId: deliveries.sendId,
-                opens: sql<number>`count(*) filter (where ${deliveries.openedAt} is not null)::int`,
-                clicks: sql<number>`count(*) filter (where ${deliveries.clickedAt} is not null)::int`,
-              })
-              .from(deliveries)
-              .where(
-                inArray(
-                  deliveries.sendId,
-                  sendRows.map((send) => send.id),
-                ),
-              )
-              .groupBy(deliveries.sendId)
-          : Promise.resolve([]),
+        engagementOf(db, sendRows),
       ]);
-      const engagementOf = new Map(engagement.map((row) => [row.sendId, row]));
       const counts = Object.fromEntries(
         postStatuses.map((status) => [status, 0]),
       ) as Record<PostStatus, number>;
@@ -657,8 +727,8 @@ export function createNewsletterPosts(
             agentDrafted: !!post.agentDraftedAt,
             scheduleRequested: !!post.scheduleRequestedAt,
             send: send ? (summaries.get(send.id) ?? null) : null,
-            opens: send ? (engagementOf.get(send.id)?.opens ?? 0) : 0,
-            clicks: send ? (engagementOf.get(send.id)?.clicks ?? 0) : 0,
+            opens: send ? (engagement.get(send.id)?.opens ?? 0) : 0,
+            clicks: send ? (engagement.get(send.id)?.clicks ?? 0) : 0,
           };
         }),
         total: total?.value ?? 0,
@@ -674,35 +744,59 @@ export function createNewsletterPosts(
       return adminPost(await row(id));
     },
 
-    /** A new draft with its title, and an address made from it when none is given. */
+    /**
+     * A new draft with its title, and an address made from it when none is
+     * given. A campaign (PRD 145, part C) is email only, to a segment of
+     * people; its address, never shown, only tags its links' visits.
+     */
     async create(
       actorId: string,
       input: z.infer<typeof postCreateSchema>,
-      { agent = false }: { agent?: boolean } = {},
+      {
+        agent = false,
+        campaign,
+      }: { agent?: boolean; campaign?: { segmentId: string | null } } = {},
     ) {
       const at = now();
       const base = input.slug ?? (slugFrom(input.title) || "post");
       for (let attempt = 0; attempt < 5; attempt += 1) {
-        const slug =
-          attempt === 0 || input.slug
+        const id = crypto.randomUUID();
+        const slug = campaign
+          ? `${base.slice(0, 80)}-${id.slice(0, 8)}`
+          : attempt === 0 || input.slug
             ? base
             : `${base.slice(0, 90)}-${attempt + 1}`;
         try {
-          const [created] = await db
-            .insert(posts)
-            .values({
-              id: crypto.randomUUID(),
-              slug,
-              title: input.title,
-              ...input.start,
-              createdBy: actorId,
-              updatedBy: actorId,
-              createdAt: at,
-              updatedAt: at,
-              agentDraftedAt: agent ? at : null,
-            })
-            .returning();
-          return adminPost(created as PostRow);
+          const created = await db.transaction(async (tx) => {
+            // Held until the campaign is in, so it can't be deleted meanwhile.
+            const segmentId = campaign?.segmentId;
+            if (segmentId && !(await segmentsFound(tx, [segmentId])).size)
+              throw refused(
+                "That segment doesn't exist any more. Choose another.",
+              );
+            const [inserted] = await tx
+              .insert(posts)
+              .values({
+                id,
+                slug,
+                title: input.title,
+                ...input.start,
+                ...(campaign && {
+                  kind: "campaign",
+                  delivery: "email",
+                  comments: false,
+                  segment: campaignSegment(segmentId ?? null),
+                }),
+                createdBy: actorId,
+                updatedBy: actorId,
+                createdAt: at,
+                updatedAt: at,
+                agentDraftedAt: agent ? at : null,
+              })
+              .returning();
+            return inserted as PostRow;
+          });
+          return adminPost(created);
         } catch (error) {
           if (!slugTaken(error)) throw error;
           if (input.slug)
@@ -758,8 +852,36 @@ export function createNewsletterPosts(
           authorIds,
           topicIds,
           poll: pollInput,
-          ...fields
+          ...given
         } = input;
+        // A campaign stays one email to a segment of people: nothing on
+        // the site, no paywall, episode or poll, and once it's scheduled
+        // it can't be widened to every subscriber.
+        const campaign = found.kind === "campaign";
+        const savedSegment = segmentOf(found.segment).segmentId;
+        if (campaign && given.segment) {
+          if (found.publishedAt && given.segment.segmentId !== savedSegment)
+            throw refused(
+              "This campaign has been sent, so who it went to can't change.",
+            );
+          if (found.status !== "draft" && !given.segment.segmentId)
+            throw refused(
+              "A scheduled or sent campaign keeps a segment. Unschedule it to change who it goes to.",
+            );
+        }
+        const fields: typeof given = campaign
+          ? {
+              ...given,
+              delivery: "email",
+              access: null,
+              paidBody: "",
+              episode: null,
+              comments: false,
+              ...(given.segment && {
+                segment: campaignSegment(given.segment.segmentId),
+              }),
+            }
+          : given;
         // An episode's audio is a library audio file (PRD 122).
         if (
           fields.episode &&
@@ -769,16 +891,22 @@ export function createNewsletterPosts(
             "That audio file isn't in the library any more. Choose another.",
           );
         // A saved segment of people it narrows to (PRD 123, part B), held
-        // until the save is in so it can't be deleted meanwhile.
+        // until the save is in so it can't be deleted meanwhile. The one it
+        // has already isn't checked: a sent one's may be gone since, and
+        // an unsent one's can't be deleted from under it.
         const segmentId = fields.segment?.segmentId;
-        if (segmentId && !(await segmentsFound(tx, [segmentId])).size)
+        if (
+          segmentId &&
+          segmentId !== savedSegment &&
+          !(await segmentsFound(tx, [segmentId])).size
+        )
           throw refused(
             "That segment doesn't exist any more. Choose another, or none.",
           );
         // The poll keeps its ids through an edit, and loses the votes for
         // what the edit takes away. Left out, it stays as it is.
         let pollChange = {};
-        if (pollInput !== undefined) {
+        if (pollInput !== undefined && !campaign) {
           const before = readPoll(found.poll);
           const poll = pollInput && settlePoll(pollInput, before);
           await polls.settleEdit(tx, before, poll);
@@ -842,19 +970,7 @@ export function createNewsletterPosts(
           .where(eq(posts.id, id))
           .for("update");
         if (!found) throw notFound();
-        const issue = postIssues({
-          title: found.title,
-          body: found.body,
-          paidBody: found.paidBody,
-          access: accessOf(found),
-          subject: found.subject,
-          subjectB: found.subjectB,
-          subjectTest:
-            sendsEmail(found.delivery as PostDelivery) && !found.publishedAt
-              ? subjectTestOf(found.subjectTest)
-              : null,
-          episode: episodeOf(found),
-        });
+        const issue = issueOf(found);
         if (issue) throw refused(issue);
         const emails =
           !found.publishedAt && sendsEmail(found.delivery as PostDelivery);
@@ -952,8 +1068,14 @@ export function createNewsletterPosts(
             .limit(1)
             .for("update", { skipLocked: true });
           if (!due) return null;
-          const blocked =
-            !due.publishedAt && sendsEmail(due.delivery as PostDelivery)
+          // Edited since it was scheduled, it may no longer pass the check
+          // Send runs (an emptied body): its send waits, saying why.
+          const emails =
+            !due.publishedAt && sendsEmail(due.delivery as PostDelivery);
+          const issue = emails ? issueOf(due) : null;
+          const blocked = issue
+            ? `${scheduleCheckFailed} ${issue}`
+            : emails
               ? await sendBlock()
               : null;
           const send = await publishNow(tx, due, null, { blocked });

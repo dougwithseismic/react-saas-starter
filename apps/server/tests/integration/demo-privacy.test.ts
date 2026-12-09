@@ -1826,6 +1826,8 @@ test("the read-only demo login never shows a real person", {
         enquiryId: ids.enquiry,
         recipe: "weekly-report",
         flowId: ids.flow,
+        // A campaign's reach (PRD 145, part C): none here, so a 404.
+        campaignId: "missing",
         // Their agent's: a tool it called (what came back is theirs), and
         // its session.
         name: "get_my_account",
