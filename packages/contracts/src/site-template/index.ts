@@ -77,6 +77,7 @@ export {
   showcasePages,
 } from "./showcases.js";
 export {
+  alternativesPath,
   railwayTemplate,
   sitemap,
   starterCode,
@@ -96,6 +97,8 @@ export { isSampleConversation, templateSupport } from "./support.js";
 export { competitors } from "./versus/competitors.js";
 export {
   agentCommand,
+  alternativesPage as competitorAlternativesPage,
+  alternativesPages,
   buildVersusHub,
   checkCompetitors,
   competitorIssues,
@@ -108,6 +111,7 @@ export {
 } from "./versus/pages.js";
 export {
   type Competitor,
+  type CompetitorAlternatives,
   type CompetitorGroup,
   type CompetitorRow,
   competitorGroups,

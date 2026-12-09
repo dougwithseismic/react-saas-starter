@@ -300,4 +300,23 @@ export const wordpress: Competitor = {
       read,
     },
   ],
+  alternatives: {
+    bestFor: "A plugin for everything",
+    reasons: [
+      {
+        title: "A stack of plugin licences",
+        text: "Memberships and courses come from plugins such as MemberPress and LearnDash, each with a yearly licence.",
+      },
+      {
+        title: "A cut on the lower plans",
+        text: "WordPress.com takes 2% to 10% of payments on plans below Commerce, plus the processor's fee.",
+      },
+      {
+        title: "Change at Automattic",
+        text: "Automattic's board was replaced and layoffs began in October 2026.",
+      },
+    ],
+    others: ["squarespace", "wix", "webflow", "ghost"],
+  },
+  footer: true,
 };

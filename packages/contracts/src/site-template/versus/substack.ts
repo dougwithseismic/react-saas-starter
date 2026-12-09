@@ -10,7 +10,7 @@ const checked = "2026-12-03";
 export const substack: Competitor = {
   key: "substack",
   name: "Substack",
-  group: "creators",
+  group: "newsletters",
   icon: "newsletter",
   what: "Free and paid newsletters on Substack's network, for 10% of paid subscriptions.",
   title: "WithSeismic Starter vs Substack",
@@ -280,4 +280,23 @@ export const substack: Competitor = {
       read,
     },
   ],
+  alternatives: {
+    bestFor: "A free start and a reader network",
+    reasons: [
+      {
+        title: "10% of every paid subscription",
+        text: "Substack takes 10% of paid subscriptions, on top of Stripe's fees.",
+      },
+      {
+        title: "Mail from substack.com",
+        text: "Even with a custom domain, mail goes from substack.com, so the sender reputation stays with Substack.",
+      },
+      {
+        title: "The cut follows you out",
+        text: "Substack keeps taking its 10% on existing paid subscriptions after you move, Ghost's migration guide warns.",
+      },
+    ],
+    others: ["beehiiv", "ghost", "kit", "patreon"],
+  },
+  footer: true,
 };

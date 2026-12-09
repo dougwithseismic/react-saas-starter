@@ -270,4 +270,23 @@ export const framer: Competitor = {
       read: "2026-09-03",
     },
   ],
+  alternatives: {
+    bestFor: "Design and motion, with nothing to host",
+    reasons: [
+      {
+        title: "No members or checkout",
+        text: "Framer has no members, store or checkout built in; selling runs through plugins or Shopify.",
+      },
+      {
+        title: "No self-hosting",
+        text: "Framer's help centre says self-hosting isn't offered, and sites rely on Framer's rendering.",
+      },
+      {
+        title: "Credits for agent features",
+        text: "AI credits came to every plan in June 2026, and agent features stop when they run out.",
+      },
+    ],
+    others: ["webflow", "squarespace", "wix", "wordpress"],
+  },
+  footer: true,
 };

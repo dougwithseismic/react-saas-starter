@@ -299,4 +299,27 @@ export const lovable: Competitor = {
       read,
     },
   ],
+  alternatives: {
+    bestFor: "An app from a prompt",
+    reasons: [
+      {
+        title: "One balance for everything",
+        text: "Since 18 June 2026 one credit balance pays for building, Cloud hosting and AI inside your app.",
+      },
+      {
+        title: "Apps pause without credits",
+        text: "Lovable Cloud apps pause when credits run out.",
+      },
+      {
+        title: "Visual changes cost credits",
+        text: "Beyond 100 free inline text edits, visual changes cost credits like any build message.",
+      },
+      {
+        title: "Paddle subscriptions stay put",
+        text: "Paddle subscriptions don't move if you switch payment provider.",
+      },
+    ],
+    others: ["bolt", "v0", "bubble"],
+  },
+  footer: true,
 };

@@ -15,6 +15,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import {
+  alternativesPath,
   type CatalogueFeature,
   competitors,
   demoKeysIn,
@@ -93,6 +94,14 @@ const pagesSellingNone: Record<string, string> = {
   compare: "the list of comparisons",
   // A clip would sit between what anyone reads and what members read.
   "guides/know-your-numbers": "the members' guide: its paywall is the demo",
+  // PRD 115 part B: each lists the platforms worth a look instead of one,
+  // and links to their comparisons, which carry the clips.
+  ...Object.fromEntries(
+    competitors.map((entry) => [
+      alternativesPath(entry.key).slice(1),
+      `the list of alternatives to ${entry.name}`,
+    ]),
+  ),
 };
 /** The template pages that sell features: one clip slot each at least. */
 const sellingKinds = [

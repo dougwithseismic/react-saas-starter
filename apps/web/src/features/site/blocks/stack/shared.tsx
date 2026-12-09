@@ -316,5 +316,6 @@ export const rowFields = (key: string, label: string): Field => ({
     linkField("docs", "Docs link"),
   ],
   make: () => ({ name: "New entry", text: "" }),
-  max: 24,
+  // The comparison hub lists an alternatives page per platform (PRD 115).
+  max: 40,
 });

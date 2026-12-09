@@ -667,6 +667,17 @@ claim with its link and the date it was read:
 - [docs/market/sites-commerce.md](market/sites-commerce.md): Webflow, Framer, WordPress and
   Shopify, and Railway, the starter's own hosting line (Pro's $20 a month covers a typical app
   with Postgres, so the cost charts count $20 for us).
+- [docs/market/versus-part-b.md](market/versus-part-b.md) (part B, read 2026-12-09): Teachable,
+  Thinkific, Podia, Mighty (formerly Mighty Networks), Patreon, beehiiv, Kit, Gumroad,
+  Squarespace, Wix, Bubble, Bolt, v0, and the starter kits ShipFast, MakerKit, supastarter and
+  Open SaaS. The owner approved naming them on 2026-12-09.
+
+Some platforms in part B cost less than we do at some level of sales, and their pages say so:
+Kit's free plan always does; Teachable Builder does above about $7,000 a month in sales, Squarespace
+Advanced above about $7,200, Podia Shaker above about $9,100 and Wix Business Elite above about
+$19,900. None of those pages leads with a saving. Teachable has no course export, and from
+3 September 2026 it charges $0.50 a month for each student above 100 who didn't buy at checkout.
+Mighty Networks now trades as Mighty.
 
 Every claim on a comparison page traces to one of them or to this file. Anything they mark
 unconfirmed stays off the pages, and `checkCompetitors` refuses an entry without dated sources or

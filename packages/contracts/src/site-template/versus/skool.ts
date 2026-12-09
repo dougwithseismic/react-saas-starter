@@ -286,4 +286,27 @@ export const skool: Competitor = {
       read,
     },
   ],
+  alternatives: {
+    bestFor: "A community members find",
+    reasons: [
+      {
+        title: "No export for your content",
+        text: "Skool has no API, and no export for posts or courses.",
+      },
+      {
+        title: "Members you may not reach",
+        text: "The Members export may hold only the answers to membership questions, not emails.",
+      },
+      {
+        title: "Skool's Stripe, not yours",
+        text: "Skool bills on its own Stripe as merchant of record, so you can't bring your own account.",
+      },
+      {
+        title: "Points you can't change",
+        text: "Points and levels are fixed: a point per like, and owners can't change the values.",
+      },
+    ],
+    others: ["circle", "mighty-networks", "kajabi", "patreon"],
+  },
+  footer: true,
 };

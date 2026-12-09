@@ -223,4 +223,34 @@ export const kajabi: Competitor = {
       read,
     },
   ],
+  alternatives: {
+    bestFor: "Courses with nothing to host",
+    reasons: [
+      {
+        title: "A platform fee every month",
+        text: "Kajabi starts at $143 a month on yearly billing, before card fees.",
+      },
+      {
+        title: "Prices rose for everyone",
+        text: "Kajabi raised prices in January 2026 without keeping existing plans on the old price.",
+      },
+      {
+        title: "Courses stay on Kajabi",
+        text: "Courses copy only to another Kajabi site, and videos come out by hand.",
+      },
+      {
+        title: "A fee on your own Stripe",
+        text: "Taking payments through your own Stripe instead of Kajabi Payments adds 2% on Basic.",
+      },
+    ],
+    others: [
+      "teachable",
+      "thinkific",
+      "podia",
+      "skool",
+      "circle",
+      "mighty-networks",
+    ],
+  },
+  footer: true,
 };

@@ -85,6 +85,10 @@ export const sitemap = {
 export const versusPath = (key: string) =>
   `${sitemap.compare.hub}/starter-vs-${key}`;
 
+/** A named platform's alternatives (PRD 115, part B): `/alternatives/<key>`. */
+export const alternativesPath = (key: string) =>
+  `${sitemap.compare.alternatives}/${key}`;
+
 /**
  * The code itself: the public GitHub template this site is built from, for
  * the header's and the footer's Get the code (PRD 133) and Get started's end.

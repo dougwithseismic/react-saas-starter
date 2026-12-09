@@ -277,4 +277,23 @@ export const circle: Competitor = {
       read,
     },
   ],
+  alternatives: {
+    bestFor: "Live events and member apps",
+    reasons: [
+      {
+        title: "A cut on top of Stripe",
+        text: "Circle takes 2% of sales on Professional, 1% on Business and 0.5% on Plus, on top of Stripe's fees.",
+      },
+      {
+        title: "Email costs extra",
+        text: "The newsletter is the Email Hub add-on: $19 a month for 101 to 1,000 contacts, and $439 at 100,000.",
+      },
+      {
+        title: "Hard to leave with paying members",
+        text: "To disconnect your Stripe account you must first cancel every active member subscription, and only support can do it.",
+      },
+    ],
+    others: ["mighty-networks", "skool", "kajabi", "podia"],
+  },
+  footer: true,
 };

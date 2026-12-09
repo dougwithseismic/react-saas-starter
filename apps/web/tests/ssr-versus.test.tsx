@@ -2,11 +2,13 @@
 /*
  * The comparison pages rendered on the server (PRD 115): the cost chart as
  * a real table at the default sales, with its sentence, workings and
- * sources; the agent session in its final state; the hub's cards. From the
- * real render bundle with the API answered in-process.
+ * sources; the agent session in its final state; the hub's cards; an
+ * "Alternatives to" page (part B). From the real render bundle with the API
+ * answered in-process.
  */
 import {
   agentCommand,
+  alternativesPath,
   competitors,
   siteTemplate,
   starterCode,
@@ -104,8 +106,30 @@ describe("comparison pages on the server", () => {
       expect(html).toContain(`href="${versusPath(entry.key)}"`);
     expect(html).toContain('href="/compare/starter-vs-building-it-yourself"');
     expect(html).toContain('href="/alternatives"');
+    // Every alternatives page (part B).
+    for (const entry of competitors)
+      expect(html).toContain(`href="${alternativesPath(entry.key)}"`);
     // The footer's Compare column.
     expect(html).toContain(">vs Kajabi<");
+  });
+
+  it("draws an alternatives page with its reasons, options and cost chart", async () => {
+    const { html, status } = await page("alternatives/kajabi");
+    expect(status).toBe(200);
+    expect(html).toContain("Why people look for an alternative to Kajabi.");
+    // Ours first, linking to its comparison, and staying last.
+    const options = html.slice(html.indexOf("mk-plans"));
+    expect(options.indexOf("WithSeismic Starter")).toBeLessThan(
+      options.indexOf("Staying on Kajabi"),
+    );
+    expect(options).toContain('href="/compare/starter-vs-kajabi"');
+    expect(options).toContain('href="/compare/starter-vs-teachable"');
+    // The bars at the default sales, as a table, with every platform's fees.
+    expect(html).toContain(
+      "What each costs a month at $10,000 a month in sales",
+    );
+    expect(html).toContain("https://kajabi.com/pricing");
+    expect(html).not.toContain("The starter");
   });
 });
 
