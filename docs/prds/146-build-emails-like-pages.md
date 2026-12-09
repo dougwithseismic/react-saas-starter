@@ -77,6 +77,17 @@ Done means:
 - **Header, footer and signature are components**, with variants, edited once for every email
   that uses them.
 
+### The look
+- **Emails look like the site's design system.** The user, 2026-12-09, on seeing the emails:
+  "Those emails are fucking ugly. Can we please get them to look the same as our design
+  system, surely?" Every email (account mail, the newsletter, campaigns, automations) is drawn
+  in the site's tokens: Tanker headings (caps, with a heavy condensed fallback where web fonts
+  don't load), Geist text, ink #141b33, yellow #ffe270 pill buttons with ink text, primary blue
+  links, white and #f5f6f8 cards with #e1e3e8 hairlines, the logo mark and name in the header,
+  and the footer in small grey type. The email brand's defaults come from the site's styles in
+  that shape; a saved brand keeps its colours and fonts but gets the new frame and type scale.
+  Built on `autopilot/146-email-look` and merged with part A1.
+
 ### Output and sending
 - **Email-safe output.** The server renders a design through PRD 145's React Email frame:
   - tables and inline styles, 600 px wide, no flex or grid, Outlook's conditional markup;
