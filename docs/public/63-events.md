@@ -48,7 +48,7 @@ Registration asks for a name and an email, and offers a box to get your newslett
 - **a waitlist**: once an event with a limit on places is full, registering joins the waitlist, and each place that frees up goes to the next in line;
 - **reminders** a day and an hour before, and an email if you cancel the event or change its time.
 
-Registering again with the same email sends that registration's link again, and nothing else, so nobody sees someone else's registration. A member who's signed in sees their own registration on the page, and their registration is linked to their account.
+Registering again with the same email sends that registration's link again, and nothing else, so nobody sees someone else's registration. A member who's signed in with a verified email sees their own registration on the page, and their registration is linked to their account.
 
 ## Events for members of a space
 

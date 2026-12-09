@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "915e50d940",
-    "date": "2026-12-09T11:27:20.000Z"
+    "commit": "37fb9c925f",
+    "date": "2026-12-09T12:52:16.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -241,8 +241,8 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "e9ec3d8cd4dabbd66ca815465abb9605d7c62ccb",
-      "date": "2026-12-09T13:01:01.000Z",
+      "hash": "379cbfff2165353b4446fcbda92ad10cd0b10911",
+      "date": "2026-12-09T13:11:53.460Z",
       "commit": null
     },
     "docs/public/64-comments.md": {
@@ -284,9 +284,9 @@
   "changes": [
     {
       "file": "docs/public/63-events.md",
-      "date": "2026-12-09T13:01:01.000Z",
+      "date": "2026-12-09T13:11:53.460Z",
       "commit": null,
-      "line": "E2e for /events, event pages and registration; Admin → Events specs",
+      "line": "Updated",
       "added": false
     },
     {
@@ -2910,6 +2910,28 @@
         "more": 0
       }
     ],
+    "docs/public/12-email.md": [
+      {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": [
+          "apps/server/src/modules/email/cards.ts",
+          "apps/server/src/modules/email/catalog-routes.ts",
+          "apps/server/src/modules/email/fonts.ts",
+          "apps/server/src/modules/email/library.ts",
+          "apps/web/src/features/email/admin/design.tsx",
+          "apps/web/src/features/email/campaigns/list.tsx",
+          "apps/web/src/features/email/templates.tsx",
+          "packages/emails/package.json",
+          "packages/emails/src/canvas.ts",
+          "packages/emails/src/designed.tsx",
+          "packages/emails/src/index.ts",
+          "packages/emails/src/layout.tsx"
+        ],
+        "more": 1
+      }
+    ],
     "docs/public/20-plans-and-billing.md": [
       {
         "commit": "140f3846ac",
@@ -3094,6 +3116,18 @@
     ],
     "docs/public/30-edit-pages-in-place.md": [
       {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": [
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/editor/layer-actions.tsx",
+          "apps/web/src/features/editor/layers.tsx",
+          "apps/web/src/features/site-styles/styles-tab.tsx"
+        ],
+        "more": 0
+      },
+      {
         "commit": "6576d043b2",
         "date": "2026-12-08T23:56:57.000Z",
         "line": "Hide placeholder social links, wrap the Store tabs, page address under the title on a phone",
@@ -3173,6 +3207,13 @@
       }
     ],
     "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": ["apps/server/src/modules/seo/og.ts"],
+        "more": 0
+      },
       {
         "commit": "30d26f1195",
         "date": "2026-12-09T08:08:57.000Z",
@@ -3492,6 +3533,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
         "commit": "30d26f1195",
         "date": "2026-12-09T08:08:57.000Z",
         "line": "Owners download one zip of the whole business",
@@ -3581,6 +3629,13 @@
     ],
     "docs/public/51-agents-and-the-api.md": [
       {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": ["apps/server/src/modules/agent-tools/automation-tools.ts"],
+        "more": 0
+      },
+      {
         "commit": "f04ae22f8e",
         "date": "2026-12-09T09:03:48.000Z",
         "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
@@ -3636,6 +3691,23 @@
         "more": 0
       }
     ],
+    "docs/public/52-automations.md": [
+      {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": [
+          "apps/server/src/modules/automations/flow-engine.ts",
+          "apps/server/src/modules/automations/flow-mail.ts",
+          "apps/server/src/modules/automations/flow-routes.ts",
+          "apps/server/src/modules/automations/flows.ts",
+          "apps/web/src/features/automations/editor.tsx",
+          "apps/web/src/features/automations/fields.tsx",
+          "packages/contracts/src/automation-flows.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/53-webhooks-and-alerts.md": [
       {
         "commit": "04b9b8e24c",
@@ -3677,6 +3749,21 @@
       }
     ],
     "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": [
+          "apps/server/src/modules/newsletter/routes.ts",
+          "apps/server/src/modules/newsletter/sending.ts",
+          "apps/server/src/modules/newsletter/service.ts",
+          "apps/web/src/features/newsletter/admin/editor.tsx",
+          "apps/web/src/features/newsletter/admin/posts.tsx",
+          "packages/contracts/src/newsletter-email.ts",
+          "packages/contracts/src/newsletter.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "cd8ec2fdf8",
         "date": "2026-12-09T07:07:32.000Z",

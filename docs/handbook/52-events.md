@@ -105,7 +105,9 @@ how long the form took catch bots, which get the same answer and nothing is kept
   through `event_registration_notices`, written by the community's event code and emailed by
   the events module once each.
 - **A signed-in member** whose email registered sees their registration on the page
-  (`GET /api/events/<slug>/mine`), and the registration is linked to their account.
+  (`GET /api/events/<slug>/mine`), and the registration is linked to their account, once
+  they've verified that email: until then only a registration already linked to them shows,
+  because anyone can sign up with an address they don't own.
 - **The newsletter tick** subscribes them through the audience's double opt-in.
 
 ## Sample events
