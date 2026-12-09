@@ -36,6 +36,9 @@ export function EmailListPreview({ email }: { email: EmailListItem }) {
             // The card's 4:3, at the inbox's width.
             height: inboxWidth * 0.75,
             transform: `scale(${scale})`,
+            // Drawn light, as the editor's Desktop view draws it: the
+            // admin's dark scheme would otherwise reach its dark styles.
+            colorScheme: "light",
           }}
         />
       ) : preview.isError ? (

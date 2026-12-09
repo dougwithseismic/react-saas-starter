@@ -46,7 +46,13 @@ import {
   Megaphone,
   Plus,
 } from "lucide-react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { relativeTime } from "../../account/shared";
 import { useReadOnly } from "../../admin/export-link";
@@ -74,6 +80,13 @@ const marketing = new Set<EmailListStream>([
   "automations",
 ]);
 
+/** What the sending alert holds to the test list, in a stream's own view. */
+const heldBack: Partial<Record<EmailListStream, string>> = {
+  newsletter: "Newsletter emails",
+  campaigns: "Campaign emails",
+  automations: "Automation emails",
+};
+
 /** Why a stream's emails are all off, when it's one reason for them all. */
 const streamOff = (emails: EmailListItem[]) => {
   const note = emails[0]?.note;
@@ -85,39 +98,55 @@ const streamOff = (emails: EmailListItem[]) => {
 };
 
 /**
- * The streams that are all off, said once above the list and quietly,
- * one line a reason. Sending held back for the newsletter's streams is
- * the sending alert's to say.
+ * Why a whole stream is off, said under its heading: one reason for each of
+ * its emails ("the recipe is off" is each automation's own). Sending held
+ * back for the newsletter's streams is the sending alert's to say.
  */
-function OffNotice({
-  streams,
+function OffLine({
+  off,
+  className,
 }: {
-  streams: { stream: EmailListStream; off: string | null }[];
+  off: string | null;
+  className?: string;
 }) {
-  const reasons = new Map<string, string[]>();
-  for (const { stream, off } of streams)
-    if (off && off !== emailListBlockedNote)
-      reasons.set(off, [
-        ...(reasons.get(off) ?? []),
-        emailListStreamLabels[stream].label,
-      ]);
-  if (reasons.size === 0) return null;
+  if (!off || off === emailListBlockedNote) return null;
+  const why = /^[A-Z][a-z]/.test(off)
+    ? off.charAt(0).toLowerCase() + off.slice(1)
+    : off;
   return (
-    <div
-      data-email-off=""
-      className="grid gap-1 px-5 pt-3 text-[13px] text-muted-foreground max-sm:px-3"
-    >
-      {[...reasons].map(([reason, labels]) => (
-        <p key={reason} className="flex min-w-0 items-start gap-1.5">
-          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            {labels.join(" and ")}: all off for now. {reason}
-          </span>
-        </p>
-      ))}
-    </div>
+    <span data-email-off="" className={cn("flex min-w-0 gap-1.5", className)}>
+      <Info aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+      <span>
+        Each one is off: {why}
+        {/[.!?]$/.test(why) ? "" : "."}
+      </span>
+    </span>
   );
 }
+
+/** What a stream is, whole at every width, and why it's all off. */
+function StreamLine({
+  stream,
+  off,
+  className,
+}: {
+  stream: EmailListStream;
+  off: string | null;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "grid gap-0.5 whitespace-normal text-(--fr-text-muted) text-[12px] leading-snug",
+        className,
+      )}
+    >
+      <span>{emailListStreamLabels[stream].description}</span>
+      <OffLine off={off} />
+    </span>
+  );
+}
+
 const stateBadges: Record<EmailListState, BadgeVariant> = {
   on: "success",
   off: "neutral",
@@ -147,7 +176,7 @@ function lastSent(email: EmailListItem) {
   if (email.stream === "templates")
     return email.state === "saved" && email.updatedAt
       ? `Edited ${relativeTime(email.updatedAt)}`
-      : "Built in";
+      : "Never";
   if (!email.logged) return "Not tracked";
   return email.lastSentAt ? relativeTime(email.lastSentAt) : "Never";
 }
@@ -322,15 +351,21 @@ export default function AdminEmailsPage() {
       <div className="min-h-0 flex-1 overflow-auto">
         {(!search.view || marketing.has(search.view)) && (
           <div className="grid gap-3 px-5 pt-4 empty:hidden max-sm:px-3">
-            <SendingAlert />
+            <SendingAlert
+              what={
+                search.view
+                  ? heldBack[search.view]
+                  : "Newsletter, campaign and automation emails"
+              }
+            />
           </div>
         )}
         {search.view && (
-          <p className="px-5 pt-4 text-muted-foreground max-sm:px-3">
-            {emailListStreamLabels[search.view].description}
-          </p>
+          <div className="grid gap-1 px-5 pt-4 text-muted-foreground max-sm:px-3">
+            <p>{emailListStreamLabels[search.view].description}</p>
+            <OffLine off={streams[0]?.off ?? null} />
+          </div>
         )}
-        <OffNotice streams={streams} />
         {list.isError ? (
           <div className="p-5">
             <QueryError error={list.error} retry={() => list.refetch()} />
@@ -347,7 +382,7 @@ export default function AdminEmailsPage() {
               data-emails-grid=""
               className="grid gap-8 px-5 pt-4 pb-10 max-sm:px-3"
             >
-              {streams.map(({ stream, emails }) => (
+              {streams.map(({ stream, emails, off }) => (
                 <GridSection
                   key={stream}
                   id={stream}
@@ -355,14 +390,9 @@ export default function AdminEmailsPage() {
                   total={emails.length}
                   open={isOpen(stream)}
                   onToggle={() => toggle(stream)}
-                  action={
+                  description={
                     search.view ? undefined : (
-                      <span
-                        className="truncate pl-1 text-(--fr-text-muted) text-[12px]"
-                        title={emailListStreamLabels[stream].description}
-                      >
-                        {emailListStreamLabels[stream].description}
-                      </span>
+                      <StreamLine stream={stream} off={off} />
                     )
                   }
                 >
@@ -473,8 +503,17 @@ function ViewTabs({
   counts?: Map<EmailListStream | undefined, number>;
 }) {
   const views = [undefined, ...emailListStreams] as const;
+  const nav = useRef<HTMLElement>(null);
+  // On a phone the chosen tab can sit past the edge: bring it in.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again as the view changes
+  useEffect(() => {
+    nav.current
+      ?.querySelector('[aria-current="page"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [current]);
   return (
     <nav
+      ref={nav}
       aria-label="Streams"
       className="flex h-11 shrink-0 items-center gap-0.5 overflow-x-auto border-border border-b px-2.5 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)]"
     >
@@ -483,6 +522,9 @@ function ViewTabs({
           key={view ?? "all"}
           to="/admin/email"
           search={(prev) => ({ ...prev, view })}
+          // Only the view shown is current: by default "All" (no view) would
+          // match every view's address too.
+          activeOptions={{ exact: true, includeSearch: true }}
           aria-current={view === current ? "page" : undefined}
           className={cn(tabTriggerClass, "shrink-0")}
         >
@@ -512,7 +554,7 @@ function StreamRows({
 }: {
   stream: EmailListStream;
   emails: EmailListItem[];
-  /** The reason they're all off, said once above the list; or null. */
+  /** The reason they're all off, said under the heading; or null. */
   off: string | null;
   /** Under a heading row; not when the stream is shown alone. */
   grouped: boolean;
@@ -522,7 +564,7 @@ function StreamRows({
   actions: (email: EmailListItem) => ReactNode;
   after?: ReactNode;
 }) {
-  const { label, description } = emailListStreamLabels[stream];
+  const { label } = emailListStreamLabels[stream];
   return (
     <>
       {grouped && (
@@ -544,17 +586,9 @@ function StreamRows({
                 {label}
               </span>
               <Badge variant="count">{count(emails.length)}</Badge>
-              <span
-                className="truncate text-(--fr-text-muted) max-md:hidden"
-                title={description}
-              >
-                {description}
-              </span>
             </span>
-            {/* On a phone, what it is goes under its name, whole. */}
-            <span className="mt-0.5 block whitespace-normal pl-5 text-(--fr-text-muted) text-[12px] leading-snug md:hidden">
-              {description}
-            </span>
+            {/* What it is goes under its name, whole at every width. */}
+            <StreamLine stream={stream} off={off} className="mt-0.5 pl-5" />
           </TableCell>
         </ClickableRow>
       )}
@@ -609,12 +643,18 @@ function EmailRow({
               </Badge>
             )}
           </span>
-          <span className="truncate text-(--fr-text-muted) text-[12px]">
+          <span
+            className="truncate text-(--fr-text-muted) text-[12px]"
+            title={secondLine(email)}
+          >
             {secondLine(email)}
           </span>
           {/* On a phone, who it goes to sits under its name. */}
           {email.stream !== "templates" && (
-            <span className="truncate text-(--fr-text-muted) text-[12px] md:hidden">
+            <span
+              className="truncate text-(--fr-text-muted) text-[12px] md:hidden"
+              title={email.to}
+            >
               To: {email.to}
             </span>
           )}

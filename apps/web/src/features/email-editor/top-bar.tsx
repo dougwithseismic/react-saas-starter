@@ -108,14 +108,14 @@ export function EmailEnvelope() {
   return (
     <div
       data-email-envelope
-      className="grid w-[min(460px,38vw)] gap-0.5 max-md:hidden"
+      className="grid w-[min(460px,29vw)] gap-0.5 max-lg:hidden"
     >
       <EnvelopeFields />
     </div>
   );
 }
 
-/** On a phone, where the top bar has no middle: the same in a popover. */
+/** Below 1024, where the top bar has no room in its middle: the same in a popover. */
 export function EnvelopeButton() {
   const [open, setOpen] = useState(false);
   const draft = useEmailDraft();
@@ -131,7 +131,7 @@ export function EnvelopeButton() {
           variant="ghost"
           size="icon"
           aria-label="Subject line"
-          className="md:hidden"
+          className="lg:hidden"
           data-state={open ? "on" : undefined}
         >
           <Mail />
@@ -250,8 +250,11 @@ export function InboxPreview() {
           </div>
         )}
         <p className="text-(--fr-text-muted) text-[11px] leading-[1.5]">
-          From {draft.from}. Phones show about 40 characters of the subject and
-          90 of the preview text
+          {spec.kind === "account"
+            ? "From the server's EMAIL_FROM address."
+            : `From ${draft.from}.`}{" "}
+          Phones show about 40 characters of the subject and 90 of the preview
+          text
           {spec.kind === "automation"
             ? "; a first name shows as the reader's own."
             : "."}

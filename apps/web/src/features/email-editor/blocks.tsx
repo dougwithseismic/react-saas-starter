@@ -192,7 +192,8 @@ function SlotChip({ variable }: { variable: EmailVariable }) {
   );
 }
 
-const slotPattern = /(\{\{\s*[a-z_]+\s*\}\})/;
+// Names are camelCase (`siteName`), not lower case only.
+const slotPattern = /(\{\{\s*[a-zA-Z_]+\s*\}\})/;
 
 /** Words with each `{{name}}` the email is given drawn as its chip. */
 function withSlots(
@@ -203,7 +204,7 @@ function withSlots(
   if (typeof node === "string") {
     if (!slotPattern.test(node)) return node;
     return node.split(slotPattern).map((piece, index) => {
-      const name = /^\{\{\s*([a-z_]+)\s*\}\}$/.exec(piece)?.[1];
+      const name = /^\{\{\s*([a-zA-Z_]+)\s*\}\}$/.exec(piece)?.[1];
       const variable = name
         ? variables.find((each) => each.name === name)
         : undefined;
@@ -1246,7 +1247,7 @@ const notes: Partial<Record<EmailBlockName, ReactNode>> = {
   EmailDivider: "A thin line across, in the brand's border colour.",
   EmailSocial: `Your brand's social links (${Object.values(emailSocialNetworks).slice(0, 3).join(", ")}…), set in Styles.`,
   EmailFooter:
-    "Why they're getting it, the unsubscribe link and your postal address are always there. It can't be moved or removed.",
+    "It says why they're getting it; marketing email adds the unsubscribe link and your postal address. The footer can't be moved or removed.",
   EmailMessage:
     "The words this email carries (a reply, an order's lines), written as it sends. Move it where it reads best; it can't be removed.",
 };

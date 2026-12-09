@@ -111,8 +111,8 @@ export const emailListStateLabels: Record<EmailListState, string> = {
   sending: "Sending",
   paused: "Paused",
   sent: "Sent",
-  starter: "Starter",
-  saved: "Saved",
+  starter: "Built in",
+  saved: "Your team's",
 };
 
 /** What a post's or campaign's send did: who it went to, who opened and clicked. */

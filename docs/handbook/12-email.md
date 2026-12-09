@@ -44,8 +44,9 @@ one, it's made from the site's own published styles and app icon, so a new site'
 look like it; **Use the site's styles** goes back to that. A colour that wouldn't read is
 refused with the reason ("Text on the card is 1.58:1; it needs 4.5:1 to read…"). The canvas
 redraws as it changes, on the email open (any campaign, template or automation email, or the
-sample), in the editor's Desktop, Phone, Dark and Images off views. **Save styles** changes
-every email, not only the one open.
+sample), in the editor's Desktop, Phone, Dark and Images off views. A typed colour takes as soon
+as it's a whole `#rrggbb`. **Save styles** changes every email, not only the one open; until it's
+pressed the top bar says "Styles not saved".
 
 **Emails built like pages (PRD 146).** A campaign, a saved template, an automation's email, an
 account email and a newsletter post designed on the canvas (part C) open in the site's page
@@ -105,9 +106,12 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   one is missing, when a `{{value}}` isn't one this kind has ("it would arrive as braces"), and
   when the subject is empty. The top bar has **Publish** (shut until the draft differs from what
   sends), **Discard changes** (back to what sends; the draft stays in History) or **Start over**
-  (back to the template in code, at once), each asked first. The Style panel with nothing chosen
-  says what sends now (its design, its written words or the template it came with), whether
-  there's a draft, and who published it when.
+  (back to the original, the template in code, at once), each asked first. The Style panel with
+  nothing chosen says what's in use now (its design, its written words or the original), whether
+  there's a draft, and who published it when. While email isn't set up it also says "Off" with
+  the list's reason, and **Send me a test** is shut with that reason. Its **Sending** section
+  says account mail goes from `EMAIL_FROM` (with the account domain once one is set), set where
+  the server runs, not the newsletter's sender in Newsletter → Sending.
 - **A newsletter post** (part C) is designed from the post editor's **Design it on the canvas**,
   full window at `/admin/newsletter/<id>/design`, starting from blocks made from its words. It
   saves as it goes (Save says so); publishing and sending stay in the post editor. A post with a
@@ -134,9 +138,14 @@ it sends (`emailListStreamLabels` in `packages/contracts/src/email-list.ts`). Ea
 goes to, whether it's on (or why it's off: email isn't set up, a recipe is off), and when it last
 went, with a sent post's or campaign's people, opens and clicks. Account emails say "Not
 tracked" there: they go the moment someone needs them and their sends aren't kept one by one.
-When every email in a group is off for the same reason, one quiet line above the list says so
-(`OffNotice`), not the heading or each row; the newsletter's emails held to the test list
-(`emailListBlockedNote`) are left to the sending alert. Each email is one row or card, and the
+When every email in a group is off for the same reason, a line under the group's heading says
+so ("Each one is off: …", `OffLine` in `emails.tsx`), in rows and the grid and in the group's own
+view, not each row; the newsletter's emails held to the test list (`emailListBlockedNote`) are
+left to the sending alert, which names the streams it holds back ("Newsletter, campaign and
+automation emails…", or the view's own stream). In a view, only that view's tab is current, and
+on a phone it is scrolled into sight. Templates are badged **Built in** or **Your team's**, and
+an unedited one was last sent "Never". The grid's live renders draw each email in its light
+scheme, as the editor's Desktop view does. Each email is one row or card, and the
 whole of it opens the email (there is no "Edit the words" and no Design button: the styles are in
 every email's editor): an account email at `/admin/email/templates/<kind>`, a post in the
 newsletter's editor, a recipe or the welcome emails, and a campaign, an automation's email or a
@@ -752,8 +761,8 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 2. Set the colours, fonts, logo, button shape and footer. A colour that doesn't read says why,
    and **Save styles** waits until it does.
 3. Read the canvas in Desktop, Phone, Dark and Images off.
-4. **Save styles**. Every email from then on, in every stream, is drawn in it. **Site's** goes
-   back to following the site.
+4. **Save styles**. Every email from then on, in every stream, is drawn in it. **Use site's
+   styles** goes back to following the site.
 
 ### Build an email with blocks
 

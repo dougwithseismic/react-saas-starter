@@ -134,7 +134,8 @@ export function useJumpToCheck(
     if (check.field) {
       const id = check.field === "subject" ? subjectFieldId : preheaderFieldId;
       const field = document.getElementById(id);
-      if (field) field.focus();
+      // Hidden in the bar below 1024: its popover opens instead.
+      if (field?.offsetParent) field.focus();
       else window.dispatchEvent(new CustomEvent("email-editor:subject"));
       return;
     }
@@ -168,11 +169,11 @@ export function ChecksTab({
         ) : (
           <p className="flex items-center gap-2 font-[550] text-foreground">
             <CircleCheck aria-hidden className="size-4 text-[#14ae5c]" />
-            Ready to go
+            Nothing to fix
           </p>
         )}
         <p className="pt-1 text-(--fr-text-muted) leading-[1.6]">
-          Checked as you build, as it's checked again before it's sent.
+          Checked as you build, and again when you publish or send.
           {drawing ? " Measuring its size…" : ""}
         </p>
       </div>

@@ -416,9 +416,9 @@ export function EmailInsertTab({
       )}
       <PanelSection title="Footer">
         <p className="px-2.5 text-(--fr-text-muted) leading-[1.6]">
-          Every email has one, at the bottom: why they're getting it, the
-          unsubscribe link and your postal address. Add a note of your own to
-          it.
+          Every email ends with one: why they're getting it and, in marketing
+          email, the unsubscribe link and your postal address. Add a note of
+          your own to it.
         </p>
         <PanelRow
           icon={(() => {

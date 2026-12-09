@@ -27,6 +27,7 @@ export function GridSection({
   onToggle,
   icon,
   action,
+  description,
   children,
 }: {
   id: string;
@@ -36,6 +37,8 @@ export function GridSection({
   onToggle: () => void;
   icon?: ReactNode;
   action?: ReactNode;
+  /** A line under the heading, at the title's edge. */
+  description?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -60,6 +63,7 @@ export function GridSection({
         <Badge variant="count">{count(total)}</Badge>
         {action}
       </div>
+      {description && <div className="-mt-2 pl-6.5">{description}</div>}
       {open && (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4">
           {children}

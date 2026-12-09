@@ -68,7 +68,12 @@ import {
 } from "./checks";
 import { EmailHistoryActions } from "./history";
 import { EmailInsertTab } from "./insert";
-import { EmailBrandContext, EmailStylesGuard, EmailStylesTab } from "./styles";
+import {
+  EmailBrandContext,
+  EmailSaved,
+  EmailStylesGuard,
+  EmailStylesTab,
+} from "./styles";
 import { EmailEnvelope, EnvelopeButton, InboxPreview } from "./top-bar";
 
 export type EmailKind =
@@ -115,6 +120,11 @@ export type EmailEditorSpec = {
   footer: { reason: string; links: { href: string; label: string }[] };
   /** The right panel with nothing chosen: its settings. */
   settings?: ReactNode;
+  /**
+   * Who it goes from, in place of the newsletter's sender: account mail
+   * goes from EMAIL_FROM, not Newsletter → Sending.
+   */
+  sending?: ReactNode;
   tabs?: VariantMode["tabs"];
   tab?: string;
   /** The top bar's last word: Schedule and Send, or Save. */
@@ -335,7 +345,7 @@ function EmailState({
   const siteName = sending.data?.siteName ?? "";
   const from = settings?.domain
     ? fromAddress(settings, siteName)
-    : `${settings?.fromName || siteName || "Your site"} (choose a sending domain in Sending)`;
+    : `${settings?.fromName || siteName || "Your site"} (choose a sending domain in Newsletter → Sending)`;
 
   const adopt = useCallback((next: { subject: string; preheader: string }) => {
     clearTimeout(timer.current);
@@ -502,6 +512,7 @@ function EmailShell({ spec }: { spec: EmailEditorSpec }) {
       conflict:
         spec.conflict ??
         "This email changed elsewhere (an agent or another tab may have saved it).",
+      saved: <EmailSaved />,
       resolver: emailResolver,
       pageLevel: emailPageLevel,
       rootLabel: "Email",
@@ -727,7 +738,8 @@ function EmailPagePanel() {
   return (
     <>
       {spec.settings}
-      {spec.envelope && (
+      {spec.envelope && spec.sending}
+      {spec.envelope && !spec.sending && (
         <PanelSection title="Sending">
           <PropertyRow label="From">
             <span
@@ -846,13 +858,17 @@ function EmailActions() {
           }
         >
           <span className="max-md:hidden">
+            {/* Its words from 1280: below, the bar's middle needs the room. */}
             <Button
               variant="ghost"
               disabled={!!spec.testBlocked || test.isPending}
               onClick={() => test.mutate()}
+              className="max-xl:w-7.5 max-xl:px-0"
             >
               <Send />
-              {test.isPending ? "Sending…" : "Send me a test"}
+              <span className="max-xl:sr-only">
+                {test.isPending ? "Sending…" : "Send me a test"}
+              </span>
             </Button>
           </span>
         </Tooltip>

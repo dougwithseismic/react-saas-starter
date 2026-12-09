@@ -69,6 +69,12 @@ const useBrand = () => useContext(EmailBrandContext) as EmailBrand;
 const same = (a: EmailDesign, b: EmailDesign) =>
   JSON.stringify(a) === JSON.stringify(b);
 
+/** The top bar's "Saved", which isn't so while Styles has changes. */
+export function EmailSaved() {
+  const { state, draft, readOnly } = useBrand();
+  return !readOnly && !same(draft, state.design) ? "Styles not saved" : "Saved";
+}
+
 /**
  * Styles changed and not saved: leaving the email, or the page, asks
  * first. It's mounted with the editor, so it holds on any tab.
@@ -107,7 +113,7 @@ export function EmailStylesGuard() {
 }
 
 const colours = [
-  ["accent", "Accent", "Buttons, and links where it reads"],
+  ["accent", "Accent", "Buttons, and links where it's dark enough to read"],
   ["background", "Background", "Around the card, and the footer"],
   ["card", "Card", "Behind the words"],
   ["text", "Text", "The words; dark mode uses its own"],
@@ -248,7 +254,7 @@ export function EmailStylesTab() {
                   }}
                 />
               </PropertyRow>
-              <PropertyRow label="Otherwise">
+              <PropertyRow label="Backup">
                 <Select
                   value={font.fallback}
                   disabled={readOnly}
@@ -265,7 +271,7 @@ export function EmailStylesTab() {
                     }))
                   }
                 >
-                  <SelectTrigger aria-label={`${label}: otherwise`}>
+                  <SelectTrigger aria-label={`${label}: backup font`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -282,8 +288,7 @@ export function EmailStylesTab() {
                 </Select>
               </PropertyRow>
               <p className="px-2.5 pb-1 text-(--fr-text-muted) text-[11px]">
-                The font shows where the mail app loads web fonts; the rest show
-                the one after it.
+                Mail apps that can't load web fonts show the backup.
               </p>
             </StyleListRow>
           );
@@ -316,7 +321,7 @@ export function EmailStylesTab() {
                 )}
               </span>
               <span className="min-w-0 flex-1 truncate">
-                {draft.logo.src ? "From the library" : "Your site's name"}
+                {draft.logo.src ? "From the library" : "Site name in text"}
               </span>
             </button>
             {draft.logo.src && (
@@ -413,8 +418,8 @@ export function EmailStylesTab() {
           />
         </PropertyRow>
         <p className="px-2.5 pb-1 text-(--fr-text-muted) text-[11px] leading-[1.5]">
-          Under every email; the law asks for one in marketing email. The
-          newsletter's Sending page shows the same.
+          Under every email; the law asks for one in marketing email. Newsletter
+          → Sending shows the same.
         </p>
         <h4 className="px-2.5 pt-2 pb-1 font-[550] text-foreground">
           Social links
@@ -576,7 +581,7 @@ export function EmailStylesTab() {
                 }
               >
                 <RotateCcw />
-                Site's
+                Use site's styles
               </Button>
             )}
           </div>
@@ -585,7 +590,9 @@ export function EmailStylesTab() {
               ? "Fix the colours above to save."
               : dirty
                 ? "Saving changes every email, not only this one."
-                : "Saved."}
+                : state.saved
+                  ? "Saved."
+                  : "Following your site's styles."}
           </p>
         </div>
       )}

@@ -38,14 +38,16 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { RotateCcw, Upload } from "lucide-react";
+import { Info, RotateCcw, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { api, post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
 import { useReadOnly } from "../admin/export-link";
 import { useVariantChrome } from "../editor/editor";
+import { emailListOptions } from "../email/admin/list-queries";
 import { emailTemplatesKey, templateApi } from "../email/queries";
+import { sendingOptions } from "../newsletter/queries";
 import { clash, useSerial } from "./autosave";
 import type { EmailVariable } from "./canvas";
 import {
@@ -63,13 +65,22 @@ const accountDesignOptions = (kind: EmailKind) => ({
   staleTime: 0,
 });
 
+/** A note as a sentence, its first word lower-cased after a colon. */
+const sentence = (note: string, after = false) => {
+  const text =
+    after && /^[A-Z][a-z]/.test(note)
+      ? note.charAt(0).toLowerCase() + note.slice(1)
+      : note;
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+};
+
 const isEmailKind = (kind: string): kind is EmailKind =>
   (emailKinds as readonly string[]).includes(kind);
 
 const liveCopy: Record<AccountEmailDesign["live"], string> = {
   design: "Its design",
   words: "Its written words",
-  code: "The template it came with",
+  code: "The original",
 };
 
 export function AccountEmailPage() {
@@ -141,6 +152,12 @@ function AccountEmailEditor({
     base.current = next.draft.updatedAt;
     setState(next);
   }, []);
+  // Off, and why, as the list says it: account mail is off only while
+  // email isn't set up, and then no test can go either.
+  const listed = useQuery(emailListOptions).data?.emails.find(
+    (email) => email.ref.kind === "account" && email.ref.emailKind === kind,
+  );
+  const off = listed?.state === "off" ? listed.note : null;
   const refetch = useCallback(async () => {
     const next = await api(designApi(kind), accountEmailDesignSchema);
     adopt(next);
@@ -211,6 +228,7 @@ function AccountEmailEditor({
         post(`${designApi(kind)}/test`, emailTemplateTestResultSchema, {}).then(
           (sent) => sent.to,
         ),
+      testBlocked: off ? sentence(off) : null,
       limits: { subject: 300, preheader: 300 },
       envelope: true,
       footer: initial.footer,
@@ -220,25 +238,39 @@ function AccountEmailEditor({
       slots: accountEmailSlots(kind),
       cards: false,
       share: true,
-      settings: <AccountSettings state={state} />,
+      settings: <AccountSettings state={state} off={off} />,
+      sending: <AccountSending />,
       primary: (go) => (
         <AccountPrimary kind={kind} go={go} state={state} adopt={adopt} />
       ),
       tab,
     }),
-    [kind, state, adopt, refetch, variables, message],
+    [kind, state, off, adopt, refetch, variables, message],
   );
   return <EmailEditor spec={spec} />;
 }
 
 /** The right panel with nothing chosen: what it is and what sends now. */
-function AccountSettings({ state }: { state: AccountEmailDesign }) {
+function AccountSettings({
+  state,
+  off,
+}: {
+  state: AccountEmailDesign;
+  /** Why it doesn't send now, as the list says; or null. */
+  off: string | null;
+}) {
   return (
     <PanelSection title="Account email">
       <p className="px-2.5 text-(--fr-text-muted) leading-[1.6]">
         {state.description}
       </p>
-      <PropertyRow label="Sends" className="grid-cols-[auto_1fr]">
+      {off && (
+        <p className="flex gap-1.5 px-2.5 pt-1 text-(--fr-text-muted) leading-[1.6]">
+          <Info aria-hidden="true" className="mt-1 size-3 shrink-0" />
+          <span>Off: {sentence(off, true)}</span>
+        </p>
+      )}
+      <PropertyRow label="In use" className="grid-cols-[auto_1fr]">
         <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
           <span className="text-right text-foreground leading-snug">
             {liveCopy[state.live]}
@@ -256,8 +288,27 @@ function AccountSettings({ state }: { state: AccountEmailDesign }) {
       )}
       <p className="px-2.5 pt-1.5 text-(--fr-text-muted) leading-[1.6]">
         {state.changed
-          ? "Your changes are a draft: the email sends as it was until you publish."
+          ? "Your changes are a draft: the one in use stays as it was until you publish."
           : "Changes you make are a draft until you publish them."}
+      </p>
+    </PanelSection>
+  );
+}
+
+/** Who account mail goes from: EMAIL_FROM, not the newsletter's sender. */
+function AccountSending() {
+  const sending = useQuery(sendingOptions);
+  const domain = sending.data?.account.domain;
+  const from = domain ? `EMAIL_FROM, on ${domain}` : "EMAIL_FROM";
+  return (
+    <PanelSection title="Sending">
+      <PropertyRow label="From">
+        <span className="block min-w-0 truncate text-foreground" title={from}>
+          {from}
+        </span>
+      </PropertyRow>
+      <p className="px-2.5 pt-1 text-(--fr-text-muted) leading-[1.6]">
+        Set where the server runs, not in Newsletter → Sending.
       </p>
     </PanelSection>
   );
@@ -306,14 +357,14 @@ function AccountPrimary({
       await after(next);
       toast.success(
         what === "discard"
-          ? "Draft discarded: this is what sends."
-          : "Back to the template it came with: it sends like this now.",
+          ? "Draft discarded: this is the one in use."
+          : "Back to the original: it's the one in use now.",
       );
     },
     onError: (error) => toast.error(error.message),
   });
   if (viewer) return null;
-  // Nothing to undo: no draft, and it sends the template it came with.
+  // Nothing to undo: no draft, and the original is in use.
   const undoable = changed || state.live !== "code";
   return (
     <>
@@ -334,7 +385,7 @@ function AccountPrimary({
       <Button
         disabled={!changed || publish.isPending}
         loading={publish.isPending}
-        title={changed ? undefined : "Nothing to publish: it sends as it is"}
+        title={changed ? undefined : "Nothing to publish yet"}
         onClick={() => publish.mutate()}
       >
         <Upload />
@@ -350,12 +401,12 @@ function AccountPrimary({
           <AlertDialogTitle>
             {confirm === "discard"
               ? "Discard your changes?"
-              : "Start over from the template?"}
+              : "Start over from the original?"}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {confirm === "discard"
-              ? "The canvas goes back to what sends now. Your draft stays in History."
-              : `The next ${state.label.toLowerCase()} email sends the template that ships with the site. What it sends now stays in History.`}
+              ? "The canvas goes back to the one in use. Your draft stays in History."
+              : `The next ${state.label.toLowerCase()} email uses the original, as it ships with the site. What's in use now stays in History.`}
           </AlertDialogDescription>
           <div className="flex justify-end gap-2">
             <AlertDialogCancel>Cancel</AlertDialogCancel>

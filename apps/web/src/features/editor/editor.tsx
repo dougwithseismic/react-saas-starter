@@ -273,6 +273,8 @@ export type VariantMode = {
   presence?: { path: string; noun: string };
   /** What the save status says when it changed elsewhere. */
   conflict?: string;
+  /** Said in place of "Saved", for what saves apart (an email's Styles). */
+  saved?: ReactNode;
   /** Drawn as tall as it is, as the header and footer are. */
   fit?: boolean;
   /** A component's main that isn't a section: drawn at its own width. */
@@ -885,7 +887,8 @@ function StylePanel({
         )}
       {!selected && (
         <p className="px-2.5 pt-2.5 text-(--fr-text-muted) leading-[1.6]">
-          Select a block on the canvas or in Layers to style it.
+          Select a block on the canvas or in Layers to style it; double-click
+          its words to change them.
         </p>
       )}
     </SidePanel>
@@ -2125,6 +2128,7 @@ function EditorChrome({
               state={autosave.state}
               error={autosave.error}
               reload={reloadDraft}
+              saved={variant?.saved}
               conflict={
                 variant?.conflict ??
                 (translation
