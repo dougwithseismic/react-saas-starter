@@ -587,7 +587,7 @@ for anyone, unlisted or a space's members, tickets sold as store products throug
 checkout with no platform fee. Spec in `docs/prds/147-events-and-tickets.md`; market notes in
 `docs/MARKET.md`, "Events and ticketing".
 
-- [ ] PRD 147 — Events and tickets: part A, events of their own (the event model with its
+- [~] (part A building since 2026-12-09, a side session for the lead, branch from `claude/147a-events`, migration 0157 reserved, db prefix `_b147`, ports 4400/4401) PRD 147 — Events and tickets: part A, events of their own (the event model with its
   audience, venue/online/hybrid, Admin → Events on the Pages list, `/events` and
   `/events/<slug>` in the site's design with editor blocks and Event structured data, free
   registration without an account, community events moved over unchanged); part B, tickets
