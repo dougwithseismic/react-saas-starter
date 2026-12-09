@@ -27,6 +27,13 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
   lock, so two sends at once can't both start one. On a 409 the bubble and the page ask for
   their chats again (`useOneOpenRefusal`), which shows the open one. The team can still reopen
   any from the inbox; the rule is for customers.
+- **Writing.** Enter sends and Shift+Enter starts a new line, in the bubble and on the Support
+  page. On a touch screen (`(pointer: coarse) and (hover: none)`) Enter starts a new line, as
+  people expect on a phone's keyboard, and the Send button sends (`message-box.ts`).
+- **Out of the way.** The bubble sits above whatever holds the foot of the window: the cookie
+  card and the "Add to home screen" card (each publishes the room it takes with `useFootRoom`,
+  `apps/web/src/lib/foot-room.ts`), the installed app's tab bar and a lesson's phone bar.
+  Toasts stack above the bubble, not over it (`launcher.css`).
 - **The app's Support page** (`/account/support`) lists every conversation of the signed-in person's, the open one
   first, then newest first (`GET /api/support/conversations`). A reply there names its conversation (`conversationId`),
   which reopens it however long ago it was resolved, unless another is open: then that one is
@@ -502,7 +509,10 @@ before signing in, the sweep's order and grace, a failed store leaving no row) a
 the sound) and `support-settings.test.tsx` (the settings screen), with the e2e specs
 `admin-support.spec.ts`, `support-widget.spec.ts` (with Your chats, a new chat after a
 resolved one, and a refused one showing the open chat) and `support-page.spec.ts` (the app's
-Support page, on a phone too, and one open at a time) in `apps/web/tests/e2e/`.
+Support page, on a phone too, and one open at a time) in `apps/web/tests/e2e/`. `install.spec.ts`
+checks the bubble clears the "Add to home screen" card and a toast. The app's other specs run with
+the app's bubble off (`stubShell`); `E2E_APP_BUBBLE=1` turns it on, to run them on a phone now and
+then and check it covers nothing a screen needs.
 
 The agent (PRD 142): `apps/server/tests/integration/support-agent.test.ts` (the modes, the
 draft and its Send, Edit and Discard, the handover in words and by button, conversations the

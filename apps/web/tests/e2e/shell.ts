@@ -58,12 +58,14 @@ export async function stubShell(
   // The support bubble asks on every app page (PRD 140). Off in the app,
   // so a spec about another screen sees it as it was (no bubble, no
   // Support in the sidebar); the bubble's own specs answer this themselves.
+  // E2E_APP_BUBBLE=1 turns it on, to check it covers nothing a screen
+  // needs (run the app's specs on a phone with it now and then).
   await page.route("**/api/support/me", (route) =>
     route.fulfill({
       json: {
         widget: {
           siteChat: true,
-          appChat: false,
+          appChat: process.env.E2E_APP_BUBBLE === "1",
           greeting: "Hi! Ask us anything and we'll answer right here.",
           replyTime: "hours",
           hours: null,

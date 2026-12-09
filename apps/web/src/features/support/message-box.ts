@@ -8,7 +8,8 @@
  * - The words, once they pause, for help suggestions.
  * - The box growing with what's typed, up to a point, then scrolling.
  * - Enter sends, Shift+Enter starts a new line, and neither while an input
- *   method is composing.
+ *   method is composing. On a touch screen Enter starts a new line, as
+ *   people expect on a phone's keyboard, and the button sends.
  * - The typing signal, at most every `supportLimits.typingEveryMs`.
  * - How many characters are left.
  */
@@ -22,6 +23,7 @@ import {
   useReducer,
   useRef,
 } from "react";
+import { useMediaQuery } from "../../lib/media-query";
 import { drafts } from "./state";
 import { useTypingSignal } from "./typing";
 
@@ -74,6 +76,8 @@ export function useMessageBox({
     return () => window.clearTimeout(timer);
   }, [text, onWords]);
   const typed = useTypingSignal(onTyping);
+  // A phone or tablet: a touch screen and nothing to hover with.
+  const touch = useMediaQuery("(pointer: coarse) and (hover: none)");
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each change of text
   useLayoutEffect(() => {
     const element = box.current;
@@ -94,9 +98,17 @@ export function useMessageBox({
     /** Clears what was sent: anything typed while it went stays. */
     sent: (body: string) =>
       setText((current) => (current.trim() === body ? "" : current)),
-    /** Whether this key sends (Enter, not Shift+Enter or mid-composition). */
+    /** A touch screen, where Enter starts a new line and the button sends. */
+    touch,
+    /** What the keyboard's Enter key says: a new line on a touch screen. */
+    enterKeyHint: touch ? ("enter" as const) : ("send" as const),
+    /**
+     * Whether this key sends: Enter, not Shift+Enter, mid-composition or on
+     * a touch screen.
+     */
     sends: (event: KeyboardEvent<HTMLTextAreaElement>) => {
       if (
+        touch ||
         event.key !== "Enter" ||
         event.shiftKey ||
         event.nativeEvent.isComposing

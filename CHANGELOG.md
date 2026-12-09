@@ -2,6 +2,13 @@
 
 ## 2026-12-09
 
+### The support chat on a phone · Improved
+- On a phone, Enter starts a new line in a support message, as it does elsewhere on a phone's
+  keyboard. The Send button sends it.
+- The chat bubble rises above the "Add to home screen" card instead of hiding under it, and
+  notifications stack above the bubble rather than over it.
+- Try it: open the chat bubble on your phone and write a message over two lines.
+
 ### Tidier footer, Store tabs and Pages list on a phone · Fixed
 - The footer no longer links to X's or LinkedIn's home page while your social links are still
   the template's placeholders. Each one shows once you set your own profile.

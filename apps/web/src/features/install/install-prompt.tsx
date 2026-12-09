@@ -5,8 +5,9 @@
  * iPhone and iPad get Safari's two steps. "Not now" waits two months.
  */
 import { Share, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConsent } from "../../lib/consent";
+import { useFootRoom } from "../../lib/foot-room";
 import { visitFacts, visitStartedEvent } from "../../lib/visit";
 import {
   acceptInstallOffer,
@@ -57,19 +58,23 @@ export default function InstallPrompt() {
   // The cookie banner goes first: both sit at the bottom.
   const consent = useConsent();
   const ios = isIos();
-  if (
+  const shown = !(
     closed ||
     visit < installPromptVisit ||
     consent.showing ||
     (!offered && !ios)
-  )
-    return null;
+  );
+  // While it shows, the support bubble rises above it.
+  const root = useRef<HTMLElement>(null);
+  useFootRoom(root, shown, "--site-install-room");
+  if (!shown) return null;
   const close = () => {
     dismiss();
     setClosed(true);
   };
   return (
     <aside
+      ref={root}
       className="site install-prompt"
       aria-labelledby="install-prompt-title"
     >
