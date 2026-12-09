@@ -94,7 +94,7 @@ export function eventPages(events: Pick<Events, "list" | "page">, auth: Auth) {
         events: { kind: "list", list: await events.list() },
       };
     const shown = await events.page(at.slug, {
-      admin: await seesDrafts(c, auth),
+      admin: () => seesDrafts(c, auth),
     });
     return {
       slug: eventPageSlugs.event,
@@ -183,7 +183,7 @@ export function eventRoutes(
       async (c) => {
         const { slug } = c.req.valid("param");
         const shown = await events.page(slug, {
-          admin: await seesDrafts(c, auth),
+          admin: () => seesDrafts(c, auth),
         });
         c.header(
           "Cache-Control",

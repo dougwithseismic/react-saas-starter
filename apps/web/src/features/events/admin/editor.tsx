@@ -44,6 +44,7 @@ import {
   Field,
   Input,
   PrefixedInput,
+  RadioCards,
   Segmented,
   SegmentedItem,
   SettingsCard,
@@ -177,36 +178,24 @@ function AudienceChoice({
   value: EventAudience;
   onChange: (value: EventAudience) => void;
 }) {
-  const name = useId();
+  const label = useId();
   return (
-    <fieldset className="grid gap-2">
-      <legend className="mb-1.5 font-[550] text-foreground">
+    <div className="grid gap-2">
+      <span id={label} className="mb-1.5 font-[550] text-foreground">
         Who it's for
-      </legend>
-      <div className="grid gap-2 sm:grid-cols-3">
-        {eventAudiences.map((audience) => (
-          <label
-            key={audience}
-            className="grid cursor-pointer gap-1 rounded-lg border border-(--fr-card-border) p-3 has-checked:border-(--fr-tint) has-checked:ring-1 has-checked:ring-(--fr-tint)"
-          >
-            <span className="flex items-center gap-2 font-[550] text-foreground">
-              <input
-                type="radio"
-                name={name}
-                value={audience}
-                checked={value === audience}
-                onChange={() => onChange(audience)}
-                className="size-3.5 shrink-0 accent-(--fr-tint)"
-              />
-              {eventAudienceLabels[audience]}
-            </span>
-            <span className="text-muted-foreground leading-[1.5]">
-              {eventAudienceHints[audience]}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+      </span>
+      <RadioCards
+        aria-labelledby={label}
+        columns={3}
+        value={value}
+        onValueChange={(next) => onChange(next as EventAudience)}
+        options={eventAudiences.map((audience) => ({
+          value: audience,
+          label: eventAudienceLabels[audience],
+          description: eventAudienceHints[audience],
+        }))}
+      />
+    </div>
   );
 }
 

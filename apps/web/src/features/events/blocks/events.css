@@ -606,13 +606,6 @@
     margin-top: 2px;
     accent-color: var(--ink);
   }
-  .ev-trap {
-    position: absolute;
-    left: -10000px;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
   .site .ev-form .site-btn {
     width: 100%;
     min-height: 46px;

@@ -105,7 +105,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { privacyFor } from "../../lib/demo-privacy.js";
 import { importedLessonContent } from "../courses/imports.js";
-import type { Courses } from "../courses/service.js";
+import { type Courses, freeSlug } from "../courses/service.js";
 import type { Pages } from "../pages/service.js";
 import { communityEventsView } from "./privacy.js";
 import { roomSummaryOf } from "./room.js";
@@ -160,7 +160,7 @@ type Shown = {
 
 const fail = (status: 400 | 401 | 403 | 404 | 409, message: string) =>
   new HTTPException(status, { message });
-const goneMessage = "That event isn't here any more";
+export const goneMessage = "That event isn't here any more";
 const day = 24 * 60 * 60_000;
 // A day's reminder goes only while more than this is left; nearer the
 // start, the hour's reminder is the one.
@@ -169,7 +169,7 @@ const none: Counts = { going: 0, maybe: 0, waitlist: 0 };
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 /** The answers that count: who's going, maybe, or waiting for a place. */
 const answered = ["going", "maybe", "waitlist"] as const;
-const statusOf = (row: EventRow, at: Date) =>
+export const statusOf = (row: EventRow, at: Date) =>
   eventStatus(
     {
       startsAt: row.startsAt,
@@ -178,7 +178,7 @@ const statusOf = (row: EventRow, at: Date) =>
     },
     at,
   );
-const coverOf = (row: EventRow) =>
+export const coverOf = (row: EventRow) =>
   courseImageSchema.safeParse(row.cover).data ?? null;
 const hostsSchema = z.array(eventHostSchema);
 const agendaSchema = z.array(eventAgendaItemSchema);
@@ -550,25 +550,29 @@ export function createCommunityEvents(
   async function countsOf(ids: string[]) {
     const out = new Map<string, Counts>();
     if (!ids.length) return out;
-    const rows = await db
-      .select({ eventId: rsvps.eventId, status: rsvps.status, n: count() })
-      .from(rsvps)
-      .where(and(inArray(rsvps.eventId, ids), inArray(rsvps.status, answered)))
-      .groupBy(rsvps.eventId, rsvps.status);
-    const guests = await db
-      .select({
-        eventId: registrations.eventId,
-        status: registrations.status,
-        n: count(),
-      })
-      .from(registrations)
-      .where(
-        and(
-          inArray(registrations.eventId, ids),
-          inArray(registrations.status, ["going", "waitlist"]),
-        ),
-      )
-      .groupBy(registrations.eventId, registrations.status);
+    const [rows, guests] = await Promise.all([
+      db
+        .select({ eventId: rsvps.eventId, status: rsvps.status, n: count() })
+        .from(rsvps)
+        .where(
+          and(inArray(rsvps.eventId, ids), inArray(rsvps.status, answered)),
+        )
+        .groupBy(rsvps.eventId, rsvps.status),
+      db
+        .select({
+          eventId: registrations.eventId,
+          status: registrations.status,
+          n: count(),
+        })
+        .from(registrations)
+        .where(
+          and(
+            inArray(registrations.eventId, ids),
+            inArray(registrations.status, ["going", "waitlist"]),
+          ),
+        )
+        .groupBy(registrations.eventId, registrations.status),
+    ]);
     for (const row of [...rows, ...guests]) {
       const counted = out.get(row.eventId) ?? { ...none };
       counted[row.status as keyof Counts] += Number(row.n);
@@ -1230,12 +1234,11 @@ export function createCommunityEvents(
               exceptId ? ne(events.id, exceptId) : undefined,
             ),
           )
-      ).map((row) => row.slug),
+      ).flatMap((row) => (row.slug ? [row.slug] : [])),
     );
-    if (!taken.has(base)) return base;
-    if (input.slug) throw fail(409, "Another event has that address");
-    for (let n = 2; ; n += 1)
-      if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+    if (input.slug && taken.has(base))
+      throw fail(409, "Another event has that address");
+    return freeSlug(base, taken);
   }
 
   /** An event's fields as its form holds them, for a change to merge into. */

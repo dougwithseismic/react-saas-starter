@@ -15,7 +15,6 @@ import {
   type EventFaq,
   type EventPlace,
   type EventRepeat,
-  isPublicAudience,
   placeHasVenue,
   placeIsOnline,
   seriesLabel,
@@ -278,7 +277,3 @@ export function repeatPreview(draft: Draft) {
     ? seriesLabel({ every: draft.repeat, anchorAt, timeZone: draft.timeZone })
     : "";
 }
-
-/** Where visitors find it, for the editor's address line. */
-export const isPublic = (draft: Pick<Draft, "audience">) =>
-  isPublicAudience(draft.audience);

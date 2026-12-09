@@ -54,7 +54,7 @@ export type EventSamples =
 const day = 24 * 60 * 60_000;
 
 /** A moment `days` from `at`'s date, at a wall-clock time in a zone. */
-function dayAt(at: Date, days: number, time: string, zone: string) {
+export function dayAt(at: Date, days: number, time: string, zone: string) {
   const date = zonedPickerValue(new Date(at.getTime() + days * day), zone);
   const moment = zonedPickerMoment(`${date.slice(0, 10)}T${time}`, zone);
   return new Date(moment ?? at);

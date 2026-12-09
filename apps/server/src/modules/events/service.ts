@@ -27,7 +27,6 @@
 import {
   calendarFile,
   communityEventLimits,
-  courseImageSchema,
   type EmailBlock,
   type EventAudience,
   type EventCard,
@@ -36,13 +35,11 @@ import {
   type EventRegistration,
   type EventRepeat,
   type EventsList,
-  type EventsQuery,
   eventCalendar,
   eventMonth,
   eventPageSlugList,
   eventPath,
   eventRegistrationInputSchema,
-  eventStatus,
   eventsQuerySchema,
   eventWhenWords,
   isPublicAudience,
@@ -76,10 +73,13 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { SendEmail } from "../auth/email.js";
 import {
+  coverOf,
   goingCount,
+  goneMessage,
   locationOf,
   partsOf,
   promoteGuests,
+  statusOf,
   venueOf,
 } from "../community/events.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
@@ -106,7 +106,6 @@ export type EventsLogger = {
 
 const fail = (status: 400 | 404 | 409, message: string) =>
   new HTTPException(status, { message });
-const goneMessage = "That event isn't here any more";
 const day = 24 * 60 * 60_000;
 /** Registering again sends its link at most this often. */
 const resendEvery = 10 * 60_000;
@@ -114,18 +113,22 @@ const resendEvery = 10 * 60_000;
 const noticeFresh = 2 * day;
 const noticeBatch = 50;
 const publicAudiences: EventAudience[] = ["anyone", "unlisted"];
-const statusOf = (row: EventRow, at: Date) =>
-  eventStatus(
-    {
-      startsAt: row.startsAt,
-      endsAt: row.endsAt,
-      cancelled: !!row.cancelledAt,
-    },
-    at,
-  );
-const coverOf = (row: EventRow) =>
-  courseImageSchema.safeParse(row.cover).data ?? null;
 const placeOf = (row: EventRow) => row.place as EventPlace;
+/** Listed on /events, the sitemap and search: published, for anyone. */
+const listed = and(
+  eq(events.audience, "anyone"),
+  isNotNull(events.publishedAt),
+  isNotNull(events.slug),
+);
+/** What a calendar shows of it, at its page's address `url`. */
+const calendarEntry = (row: EventRow, url: string) => ({
+  id: row.id,
+  title: row.title,
+  description: row.summary || row.description,
+  startsAt: row.startsAt,
+  endsAt: row.endsAt,
+  location: locationOf(row, url),
+});
 
 /** Why it can't be registered for now, if it can't. */
 function closedReason(row: EventRow, at: Date) {
@@ -294,15 +297,7 @@ export function createEvents(
             timeZone: series.timeZone,
           })
         : null,
-      calendar: eventCalendar(origin, {
-        id: row.id,
-        slug,
-        title: row.title,
-        description: row.summary || row.description,
-        startsAt: row.startsAt,
-        endsAt: row.endsAt,
-        location: locationOf(row, url),
-      }),
+      calendar: eventCalendar(origin, { ...calendarEntry(row, url), slug }),
       updatedAt: row.updatedAt.toISOString(),
     };
   }
@@ -320,10 +315,6 @@ export function createEvents(
       lt(events.startsAt, new Date(Date.UTC(year, number, 2))),
     );
   };
-
-  /** Filters the list's rows by the address's month (in each one's zone). */
-  const inMonth = (query: EventsQuery) => (row: EventRow) =>
-    !query.month || eventMonth(row.startsAt, row.timeZone) === query.month;
 
   async function registrationRow(id: string) {
     const [row] = await db
@@ -353,6 +344,10 @@ export function createEvents(
 
   async function registrationView(id: string): Promise<EventRegistration> {
     const { registration: row, event } = await registrationRow(id);
+    const [position, shown] = await Promise.all([
+      positionOf(row),
+      viewOf(event),
+    ]);
     const at = now();
     const status = statusOf(event, at);
     const going = row.status === "going";
@@ -365,13 +360,13 @@ export function createEvents(
       name: row.name,
       email: row.email,
       status: row.status as EventRegistration["status"],
-      position: await positionOf(row),
+      position,
       join:
         going && online && joinable && event.meetingUrl
           ? event.meetingUrl
           : null,
       stream: going && online && event.streamUrl ? event.streamUrl : null,
-      event: await viewOf(event),
+      event: shown,
       canCancel:
         row.status !== "cancelled" &&
         (status === "upcoming" || status === "live"),
@@ -444,13 +439,8 @@ export function createEvents(
     ];
     if (kind === "cancelled") return [{ type: "table", rows, strong: 0 }];
     const calendar = eventCalendar(origin, {
-      id: event.id,
+      ...calendarEntry(event, url),
       slug: event.slug ?? "",
-      title: event.title,
-      description: event.summary || event.description,
-      startsAt: event.startsAt,
-      endsAt: event.endsAt,
-      location: locationOf(event, url),
     });
     return [
       { type: "table", rows, strong: 0 },
@@ -546,9 +536,7 @@ export function createEvents(
       const query = eventsQuerySchema.parse(raw);
       const at = now();
       const where = and(
-        eq(events.audience, "anyone"),
-        isNotNull(events.publishedAt),
-        isNotNull(events.slug),
+        listed,
         query.category ? eq(events.category, query.category) : undefined,
         query.format
           ? inArray(events.place, [query.format, "hybrid"])
@@ -572,32 +560,33 @@ export function createEvents(
           .selectDistinct({ category: events.category })
           .from(events)
           .where(
-            and(
-              eq(events.audience, "anyone"),
-              isNotNull(events.publishedAt),
-              isNotNull(events.slug),
-              gt(events.endsAt, at),
-              sql`${events.category} <> ''`,
-            ),
+            and(listed, gt(events.endsAt, at), sql`${events.category} <> ''`),
           )
           .orderBy(asc(events.category)),
       ]);
-      const shown = [...upcoming, ...past].filter(inMonth(query));
-      const going = await goingOf(shown.map((row) => row.id));
+      const inMonth = (row: EventRow) =>
+        !query.month || eventMonth(row.startsAt, row.timeZone) === query.month;
+      const coming = upcoming.filter(inMonth);
+      const gone = past.filter(inMonth);
+      const going = await goingOf([...coming, ...gone].map((row) => row.id));
       const card = (row: EventRow) => cardOf(row, going.get(row.id) ?? 0, at);
       return {
-        upcoming: upcoming.filter(inMonth(query)).map(card),
-        past: past.filter(inMonth(query)).map(card),
+        upcoming: coming.map(card),
+        past: gone.map(card),
         categories: categories.map((row) => row.category),
       };
     },
 
-    /** An event's page, as its system page shows it; a draft for an admin. */
+    /**
+     * An event's page, as its system page shows it; a draft for an admin
+     * (asked only for a draft, so a published page needs no session).
+     */
     async page(
       slug: string,
-      { admin = false } = {},
+      { admin = async () => false }: { admin?: () => Promise<boolean> } = {},
     ): Promise<Extract<SiteEvents, { kind: "event" }>> {
-      const row = await publicRow(slug, { admin });
+      const row = await publicRow(slug, { admin: true });
+      if (!row.publishedAt && !(await admin())) throw fail(404, goneMessage);
       return {
         kind: "event",
         event: await viewOf(row),
@@ -821,12 +810,7 @@ export function createEvents(
       return calendarFile(
         [
           {
-            id: row.id,
-            title: row.title,
-            description: row.summary || row.description,
-            startsAt: row.startsAt,
-            endsAt: row.endsAt,
-            location: locationOf(row, url),
+            ...calendarEntry(row, url),
             url,
             cancelled: !!row.cancelledAt,
             updatedAt: row.updatedAt,
@@ -859,13 +843,7 @@ export function createEvents(
       return db
         .select()
         .from(events)
-        .where(
-          and(
-            eq(events.audience, "anyone"),
-            isNotNull(events.publishedAt),
-            isNotNull(events.slug),
-          ),
-        )
+        .where(listed)
         .orderBy(desc(events.startsAt))
         .limit(1_000);
     },

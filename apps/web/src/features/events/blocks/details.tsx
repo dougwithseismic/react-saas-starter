@@ -33,6 +33,7 @@ import {
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
+import { Honeypot } from "../../audience/fields";
 import { sessionOptions } from "../../auth/queries";
 import { CommunityMarkdown } from "../../community/body";
 import { cx, PAD_Y, Section, WRAP } from "../../site/blocks/pages/shared";
@@ -271,7 +272,7 @@ function RegisterForm({
   onRegistered: (registration: EventRegistration) => void;
 }) {
   const editing = useEditing();
-  const ids = { name: useId(), email: useId(), news: useId(), trap: useId() };
+  const ids = { name: useId(), email: useId(), news: useId() };
   const session = useQuery({ ...sessionOptions, enabled: !editing });
   const user = session.data?.user;
   const [name, setName] = useState("");
@@ -279,7 +280,6 @@ function RegisterForm({
   const [newsletter, setNewsletter] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [already, setAlready] = useState(false);
-  const trap = useRef<HTMLInputElement>(null);
   const started = useRef(Date.now());
   // A signed-in member's name and email, until they type their own.
   useEffect(() => {
@@ -288,13 +288,13 @@ function RegisterForm({
     setEmail((was) => was || user.email || "");
   }, [user]);
   const register = useMutation({
-    mutationFn: () =>
+    mutationFn: (nickname: string | undefined) =>
       registerFor(event.slug, {
         name,
         email,
         newsletter,
         consent: newsletter ? newsletterLabel : undefined,
-        nickname: trap.current?.value || undefined,
+        nickname,
         elapsedMs: Date.now() - started.current,
       }),
     onSuccess: (answer) => {
@@ -313,7 +313,7 @@ function RegisterForm({
             : "That didn't go through. Try again in a moment.",
       }),
   });
-  const submit = (submitted: FormEvent) => {
+  const submit = (submitted: FormEvent<HTMLFormElement>) => {
     submitted.preventDefault();
     if (editing) return;
     const checked = eventRegistrationInputSchema.safeParse({ name, email });
@@ -328,7 +328,8 @@ function RegisterForm({
     }
     setErrors({});
     setAlready(false);
-    register.mutate();
+    const trap = new FormData(submitted.currentTarget).get("nickname");
+    register.mutate(typeof trap === "string" && trap ? trap : undefined);
   };
   const full = event.placesLeft === 0;
   if (already)
@@ -406,16 +407,7 @@ function RegisterForm({
           <EText path="newsletterLabel" placeholder={defaultNewsletterLabel} />
         </label>
       </div>
-      <div className="ev-trap" aria-hidden="true">
-        <label htmlFor={ids.trap}>Nickname</label>
-        <input
-          ref={trap}
-          id={ids.trap}
-          name="nickname"
-          tabIndex={-1}
-          autoComplete="off"
-        />
-      </div>
+      <Honeypot />
       <button type="submit" className="site-btn" disabled={register.isPending}>
         {register.isPending
           ? "Registering…"

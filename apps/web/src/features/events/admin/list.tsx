@@ -30,7 +30,7 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarDays, ImageOff, LayoutGrid, List, Plus } from "lucide-react";
+import { CalendarDays, LayoutGrid, List, Plus } from "lucide-react";
 import { useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { queryClient } from "../../../lib/query-client";
@@ -38,6 +38,7 @@ import { ClickableRow, EmptyRow, ListToolbar } from "../../admin/list";
 import { GridCard, GridSection } from "../../admin/pages-grid";
 import type { AdminEventsSearch, AdminEventsShow } from "../../admin/search";
 import { adminEventsOptions } from "../../community/queries";
+import { Cover } from "../../store/admin/products";
 import { useReadOnly } from "../../store/admin/shared";
 import { addEventPages, eventPagesOptions } from "../queries";
 import { EventStatusBadge, selectClass } from "./shared";
@@ -68,23 +69,6 @@ function whereOf(event: AdminCommunityEvent) {
 function goingOf(event: AdminCommunityEvent) {
   const places = event.capacity === null ? "" : ` of ${event.capacity}`;
   return `${event.going}${places}`;
-}
-
-function Cover({ src }: { src: string | null }) {
-  return (
-    <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-md border border-(--fr-card-border) bg-muted">
-      {src ? (
-        <img
-          src={src}
-          alt=""
-          className="size-full object-cover"
-          loading="lazy"
-        />
-      ) : (
-        <ImageOff className="size-3.5 text-(--fr-text-muted)" aria-hidden />
-      )}
-    </span>
-  );
 }
 
 /** A grid card's picture: the cover, or the date on the site's yellow. */

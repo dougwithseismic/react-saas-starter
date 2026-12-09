@@ -14,6 +14,7 @@ import {
   type EventVenue,
   eventClock,
   eventDay,
+  eventFormat,
   eventPlaceLabels,
   eventWhenWords,
   eventZoneName,
@@ -56,12 +57,14 @@ export function DateBadge({
   timeZone: string;
 }) {
   const at = new Date(startsAt);
-  const part = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat("en-GB", { ...options, timeZone }).format(at);
   return (
     <span className="ev-date" aria-hidden="true">
-      <span className="ev-date-day">{part({ day: "numeric" })}</span>
-      <span className="ev-date-month">{part({ month: "short" })}</span>
+      <span className="ev-date-day">
+        {eventFormat(timeZone, { day: "numeric" }).format(at)}
+      </span>
+      <span className="ev-date-month">
+        {eventFormat(timeZone, { month: "short" }).format(at)}
+      </span>
     </span>
   );
 }

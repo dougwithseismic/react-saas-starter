@@ -26,7 +26,6 @@ import { absoluteUrl, breadcrumbs } from "./seo.js";
 /* Addresses ------------------------------------------------------------- */
 
 export const eventsPath = "/events";
-export const eventsFolder = "events";
 export const eventPath = (slug: string) => `${eventsPath}/${slug}`;
 
 /**
@@ -43,13 +42,6 @@ export const eventPageSlugList = Object.values(eventPageSlugs);
 export function isEventPageSlug(slug: string) {
   return (eventPageSlugList as readonly string[]).includes(slug);
 }
-/** Where a system page shows, for the pages list. */
-export function eventPageAddress(slug: string) {
-  return slug === eventPageSlugs.list
-    ? "The events list, at /events"
-    : "Every event, at /events/…";
-}
-
 /** What an events address shows: the list, an event, or null. */
 export function eventsAddress(
   path: string,
@@ -232,20 +224,7 @@ export type EventRegistrationInput = z.input<
   typeof eventRegistrationInputSchema
 >;
 
-export const eventRegistrationStates = [
-  "going",
-  "waitlist",
-  "cancelled",
-] as const;
-export type EventRegistrationState = (typeof eventRegistrationStates)[number];
-export const eventRegistrationStateLabels: Record<
-  EventRegistrationState,
-  string
-> = {
-  going: "You're going",
-  waitlist: "On the waitlist",
-  cancelled: "Cancelled",
-};
+const eventRegistrationStates = ["going", "waitlist", "cancelled"] as const;
 
 /**
  * A registration as its own page shows it, at its signed link: who, their
@@ -443,30 +422,47 @@ export function eventsSiteStructuredData({
 
 /* Words ----------------------------------------------------------------- */
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+/**
+ * A formatter per zone and options, made once: making one is the slow
+ * part, and lists, feeds and emails format many events in few zones.
+ */
+export function eventFormat(
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+  locale = "en-GB",
+) {
+  const key = `${locale}|${timeZone}|${JSON.stringify(options)}`;
+  let made = formatters.get(key);
+  if (!made) {
+    made = new Intl.DateTimeFormat(locale, { ...options, timeZone });
+    formatters.set(key, made);
+  }
+  return made;
+}
+
 /** "Thu 14 Jan 2027" in the event's zone. */
 export function eventDay(at: string | Date, timeZone: string) {
-  return new Intl.DateTimeFormat("en-GB", {
+  return eventFormat(timeZone, {
     weekday: "short",
     day: "numeric",
     month: "short",
     year: "numeric",
-    timeZone,
   }).format(new Date(at));
 }
 
 /** "18:30" in the event's zone. */
 export function eventClock(at: string | Date, timeZone: string) {
-  return new Intl.DateTimeFormat("en-GB", {
+  return eventFormat(timeZone, {
     hour: "2-digit",
     minute: "2-digit",
-    timeZone,
   }).format(new Date(at));
 }
 
 /** "GMT", "CET": the zone's short name on that day. */
 export function eventZoneName(at: string | Date, timeZone: string) {
   return (
-    new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "short" })
+    eventFormat(timeZone, { timeZoneName: "short" })
       .formatToParts(new Date(at))
       .find((part) => part.type === "timeZoneName")?.value ?? timeZone
   );
@@ -494,11 +490,7 @@ export function eventWhenWords(event: {
 
 /** The month an event starts in, in its zone: "2027-01". */
 export const eventMonth = (at: string | Date, timeZone: string) =>
-  new Intl.DateTimeFormat("en-CA", {
-    year: "numeric",
-    month: "2-digit",
-    timeZone,
-  })
+  eventFormat(timeZone, { year: "numeric", month: "2-digit" }, "en-CA")
     .format(new Date(at))
     .slice(0, 7);
 

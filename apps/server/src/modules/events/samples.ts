@@ -11,12 +11,7 @@
  * anyone or unlisted, with an `events.samples_added` audit entry.
  */
 import { randomUUID } from "node:crypto";
-import {
-  type EventAgendaItem,
-  type EventFaq,
-  zonedPickerMoment,
-  zonedPickerValue,
-} from "@repo/contracts";
+import type { EventAgendaItem, EventFaq } from "@repo/contracts";
 import {
   and,
   asc,
@@ -28,6 +23,7 @@ import {
   sql,
   type Transaction,
 } from "@repo/db";
+import { dayAt } from "../community/event-samples.js";
 import type { CommunitySampleActor } from "../community/samples.js";
 import { siteTimeZone } from "../courses/locks.js";
 import { sitePatchActor } from "../pages/template-patch.js";
@@ -37,8 +33,6 @@ const { auditLog, communityEvents, user: users } = schema;
 export type PublicEventSamples =
   | { added: number; host: string; reason: null }
   | { added: null; host: null; reason: string };
-
-const day = 24 * 60 * 60_000;
 
 type Sample = {
   id: string;
@@ -168,13 +162,6 @@ The link to join shows on your registration's page 15 minutes before the start. 
     refundPolicy: "",
   },
 ];
-
-/** A moment `days` from `at`'s date, at a wall-clock time in a zone. */
-function dayAt(at: Date, days: number, time: string, zone: string) {
-  const date = zonedPickerValue(new Date(at.getTime() + days * day), zone);
-  const moment = zonedPickerMoment(`${date.slice(0, 10)}T${time}`, zone);
-  return new Date(moment ?? at);
-}
 
 async function blocked(tx: Database): Promise<string | null> {
   const [before] = await tx

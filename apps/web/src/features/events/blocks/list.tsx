@@ -233,8 +233,7 @@ function EventListView({
   // Cards and "Past events" sit a level under the list's heading: its h1 on
   // /events, its h2 elsewhere (or under the page's own when it has none).
   const under = !own && (heading || editing) ? 3 : 2;
-  const cardHeading = `h${under}` as "h2" | "h3";
-  const PastHeading = cardHeading;
+  const CardHeading = `h${under}` as "h2" | "h3";
   const pastCard = `h${under + 1}` as "h3" | "h4";
   return (
     <Section className="bg-white">
@@ -281,7 +280,7 @@ function EventListView({
           <ul className="ev-grid">
             {upcoming.map((event) => (
               <li key={event.id} className="flex min-w-0">
-                <EventTile event={event} heading={cardHeading} />
+                <EventTile event={event} heading={CardHeading} />
               </li>
             ))}
           </ul>
@@ -317,9 +316,9 @@ function EventListView({
         )}
         {past.length > 0 && (
           <section className="ev-past" aria-labelledby="ev-past-heading">
-            <PastHeading id="ev-past-heading" className="t-h4">
+            <CardHeading id="ev-past-heading" className="t-h4">
               Past events
-            </PastHeading>
+            </CardHeading>
             <ul className="ev-grid">
               {past.map((event) => (
                 <li key={event.id} className="flex min-w-0">
