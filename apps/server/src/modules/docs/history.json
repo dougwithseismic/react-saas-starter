@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "8f3574aa62",
-    "date": "2026-12-09T13:56:59.000Z"
+    "commit": "59a93564c3",
+    "date": "2026-12-09T15:58:02.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -66,19 +66,19 @@
       "commit": "64319c035e"
     },
     "docs/public/24-courses.md": {
-      "hash": "435b44f5f43d729ea7391a88b56f594c575565a6",
-      "date": "2026-12-09T05:55:54.000Z",
-      "commit": "c48480018a"
+      "hash": "9ad1764d926d1b709cf549c03904e5bd516dbeb3",
+      "date": "2026-12-09T14:10:42.000Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
-      "hash": "dd1f4742ff9860f4478127f085c0380a3c1b18d4",
-      "date": "2026-12-07T14:01:28.000Z",
-      "commit": "eb66ff66bb"
+      "hash": "780721945b07b8f1833b5c2bff346120cf13f4bf",
+      "date": "2026-12-09T13:59:12.000Z",
+      "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
-      "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
-      "date": "2026-12-06T23:37:12.000Z",
-      "commit": "c06c269880"
+      "hash": "c37e86bc32d03e9cbe015640c493a68b3f25bc6c",
+      "date": "2026-12-09T14:17:30.000Z",
+      "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "d3a02cef288ad78d922ff22fb96158062e9e862e",
@@ -151,9 +151,9 @@
       "commit": "c06c269880"
     },
     "docs/public/45-preview-links-and-scheduling.md": {
-      "hash": "d94eab77bc6a833987a819274c40af963990eec2",
-      "date": "2026-11-30T22:14:32.000Z",
-      "commit": "fe7b11332a"
+      "hash": "bd91d9699ce18b5e9808c1f9282f17a66990108b",
+      "date": "2026-12-09T13:57:00.000Z",
+      "commit": null
     },
     "docs/public/46-comments-and-presence.md": {
       "hash": "ec62458fd678aa994d5891a34a550fa5177b2566",
@@ -206,8 +206,8 @@
       "commit": "79f17bee42"
     },
     "docs/public/56-the-newsletter.md": {
-      "hash": "70ba9a7423cb6e51ba262de5b88842ac791d5fab",
-      "date": "2026-12-09T14:28:43.000Z",
+      "hash": "5c6124a08dc9451c1cd960e814610b97106ac883",
+      "date": "2026-12-09T15:58:32.000Z",
       "commit": null
     },
     "docs/public/57-hooks.md": {
@@ -242,8 +242,8 @@
     },
     "docs/public/63-events.md": {
       "hash": "379cbfff2165353b4446fcbda92ad10cd0b10911",
-      "date": "2026-12-09T13:12:06.000Z",
-      "commit": null
+      "date": "2026-12-09T14:40:53.000Z",
+      "commit": "9e22987102"
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -282,11 +282,25 @@
     },
     "docs/public/71-short-links-and-qr-codes.md": {
       "hash": "2a49c459fa91be560871d89ce99ef895ef1f9ec4",
-      "date": "2026-12-09T13:13:55.000Z",
-      "commit": null
+      "date": "2026-12-09T15:33:36.000Z",
+      "commit": "f7365d4860"
     }
   },
   "changes": [
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-09T15:58:32.000Z",
+      "commit": null,
+      "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
+      "added": false
+    },
+    {
+      "file": "docs/public/71-short-links-and-qr-codes.md",
+      "date": "2026-12-09T15:33:36.000Z",
+      "commit": "f7365d4860",
+      "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
+      "added": true
+    },
     {
       "file": "docs/public/12-email.md",
       "date": "2026-12-09T15:25:38.000Z",
@@ -302,10 +316,38 @@
       "added": false
     },
     {
-      "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-09T14:28:43.000Z",
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-09T14:40:53.000Z",
+      "commit": "9e22987102",
+      "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-09T14:17:30.000Z",
       "commit": null,
-      "line": "Account emails, designed posts, email history, comments, share links and the email design tools",
+      "line": "Simplify: shared conflict message and banner, usage list with links, one stale-marking helper",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-09T14:10:42.000Z",
+      "commit": null,
+      "line": "Saving a course for offline",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-09T13:59:12.000Z",
+      "commit": null,
+      "line": "Keep community point totals, and give agents tools for levels",
+      "added": false
+    },
+    {
+      "file": "docs/public/45-preview-links-and-scheduling.md",
+      "date": "2026-12-09T13:57:00.000Z",
+      "commit": null,
+      "line": "Check a colour's uses before removing it, refuse stale style saves, and preview draft styles",
       "added": false
     },
     {
@@ -313,20 +355,6 @@
       "date": "2026-12-09T13:54:27.000Z",
       "commit": "8118718e23",
       "line": "Every email in one list, grouped and opened in the editor",
-      "added": false
-    },
-    {
-      "file": "docs/public/71-short-links-and-qr-codes.md",
-      "date": "2026-12-09T13:13:55.000Z",
-      "commit": null,
-      "line": "Short links: changelog, handbook page, public doc; describe the report's days query for OpenAPI",
-      "added": true
-    },
-    {
-      "file": "docs/public/63-events.md",
-      "date": "2026-12-09T13:12:06.000Z",
-      "commit": null,
-      "line": "Docs: a registration matches a member's verified email",
       "added": false
     },
     {
@@ -2867,6 +2895,20 @@
   "stale": {
     "docs/public/01-whats-in-the-starter.md": [
       {
+        "commit": "f7365d4860",
+        "date": "2026-12-09T15:33:36.000Z",
+        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
+        "files": ["packages/contracts/src/feature-catalogue.ts"],
+        "more": 0
+      },
+      {
+        "commit": "9e22987102",
+        "date": "2026-12-09T14:40:53.000Z",
+        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
+        "files": ["packages/contracts/src/feature-catalogue.ts"],
+        "more": 0
+      },
+      {
         "commit": "c0fd11ab46",
         "date": "2026-12-08T20:45:04.000Z",
         "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
@@ -2908,6 +2950,15 @@
         "date": "2026-12-06T14:59:51.000Z",
         "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
         "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/03-deploy-to-railway.md": [
+      {
+        "commit": "9e22987102",
+        "date": "2026-12-09T14:40:53.000Z",
+        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
+        "files": ["apps/server/src/site-patch.ts"],
         "more": 0
       }
     ],
@@ -2964,6 +3015,13 @@
       }
     ],
     "docs/public/21-the-affiliate-program.md": [
+      {
+        "commit": "f7365d4860",
+        "date": "2026-12-09T15:33:36.000Z",
+        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
+        "files": ["apps/server/src/modules/affiliates/links.ts"],
+        "more": 0
+      },
       {
         "commit": "81c9c96588",
         "date": "2026-12-09T01:37:00.000Z",
@@ -3028,180 +3086,6 @@
         "date": "2026-12-06T14:59:51.000Z",
         "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
         "files": ["apps/web/src/features/site/paywall/paywall.css"],
-        "more": 0
-      }
-    ],
-    "docs/public/24-courses.md": [
-      {
-        "commit": "f04ae22f8e",
-        "date": "2026-12-09T09:03:48.000Z",
-        "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
-        "files": [
-          "apps/web/src/features/courses/lesson-player.ts",
-          "apps/web/src/features/courses/lesson-quiz.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "11e6231c25",
-        "date": "2026-12-09T06:31:02.000Z",
-        "line": "Owners export their orders, customers, students and members as CSV",
-        "files": ["apps/web/src/features/courses/admin/list.tsx"],
-        "more": 0
-      }
-    ],
-    "docs/public/25-the-community.md": [
-      {
-        "commit": "f04ae22f8e",
-        "date": "2026-12-09T09:03:48.000Z",
-        "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
-        "files": [
-          "apps/web/src/features/community/live-host.tsx",
-          "apps/web/src/features/community/live.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "11e6231c25",
-        "date": "2026-12-09T06:31:02.000Z",
-        "line": "Owners export their orders, customers, students and members as CSV",
-        "files": ["apps/web/src/features/community/admin/page.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "047c47ab55",
-        "date": "2026-12-09T05:10:00.000Z",
-        "line": "A sample chat space and the demo's community in use",
-        "files": [
-          "apps/server/src/modules/community/chat-sample.ts",
-          "apps/server/src/modules/community/mail.ts",
-          "apps/server/src/modules/community/privacy.ts",
-          "apps/server/src/modules/community/service.ts",
-          "apps/web/src/features/community/body.tsx",
-          "apps/web/src/features/community/body.workshop.tsx",
-          "apps/web/src/features/community/feed.tsx",
-          "apps/web/src/features/community/moderation.tsx",
-          "apps/web/src/features/community/thread.tsx",
-          "packages/contracts/src/community.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "c0fd11ab46",
-        "date": "2026-12-08T20:45:04.000Z",
-        "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
-        "files": [
-          "apps/server/src/modules/community/push.ts",
-          "apps/web/src/features/community/on-device.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "676a0bc741",
-        "date": "2026-12-08T18:31:23.000Z",
-        "line": "Support settings, office hours, typing and Seen, and the app's Support page",
-        "files": [
-          "apps/server/src/modules/realtime/hub.ts",
-          "apps/web/src/features/community/live.tsx",
-          "packages/contracts/src/realtime.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "349c9612e4",
-        "date": "2026-12-08T14:37:17.000Z",
-        "line": "Merge pull request #289 from dougwithseismic/autopilot/140-support-chat",
-        "files": [
-          "apps/server/src/modules/realtime/routes.ts",
-          "packages/contracts/src/realtime.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": [
-          "apps/web/src/features/community/admin/address.tsx",
-          "apps/web/src/features/community/admin/join.tsx",
-          "apps/web/src/features/community/admin/levels.tsx",
-          "apps/web/src/features/community/admin/moderation.tsx",
-          "apps/web/src/features/community/admin/page.tsx",
-          "apps/web/src/features/community/admin/profile-fields.tsx"
-        ],
-        "more": 0
-      }
-    ],
-    "docs/public/30-edit-pages-in-place.md": [
-      {
-        "commit": "bde953eb25",
-        "date": "2026-12-09T12:47:26.000Z",
-        "line": "Build emails in the page editor, in the site's look",
-        "files": [
-          "apps/web/src/features/editor/editor.tsx",
-          "apps/web/src/features/editor/layer-actions.tsx",
-          "apps/web/src/features/editor/layers.tsx",
-          "apps/web/src/features/site-styles/styles-tab.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "6576d043b2",
-        "date": "2026-12-08T23:56:57.000Z",
-        "line": "Hide placeholder social links, wrap the Store tabs, page address under the title on a phone",
-        "files": ["apps/web/src/features/admin/pages.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "140f3846ac",
-        "date": "2026-12-07T20:53:25.000Z",
-        "line": "Simplify the code from today's five PRs, and open a content editor's grid card once",
-        "files": [
-          "apps/web/src/features/admin/pages.tsx",
-          "apps/web/src/features/editor/content-panel.tsx",
-          "apps/web/src/features/editor/content-save.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": [
-          "apps/web/src/features/admin/pages.tsx",
-          "apps/web/src/features/editor/command-palette.tsx",
-          "apps/web/src/features/editor/editor.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "39f3c2beac",
-        "date": "2026-12-07T18:52:08.000Z",
-        "line": "Give a copywriter a seat that changes words and pictures, not your design",
-        "files": [
-          "apps/server/src/modules/pages/routes.ts",
-          "apps/server/src/modules/pages/service.ts",
-          "apps/web/src/features/admin/pages.tsx",
-          "apps/web/src/features/editor/autosave.tsx",
-          "apps/web/src/features/editor/canvas-tools.tsx",
-          "apps/web/src/features/editor/comments/presence.tsx",
-          "apps/web/src/features/editor/components/page-components.tsx",
-          "apps/web/src/features/editor/content-mode.ts",
-          "apps/web/src/features/editor/content-panel.tsx",
-          "apps/web/src/features/editor/content-save.ts",
-          "apps/web/src/features/editor/editor.tsx",
-          "apps/web/src/features/editor/layers.tsx"
-        ],
-        "more": 2
-      },
-      {
-        "commit": "f1e94882bc",
-        "date": "2026-12-07T10:56:34.000Z",
-        "line": "Verified reviews from buyers, students and members",
-        "files": [
-          "apps/server/src/modules/pages/routes.ts",
-          "apps/web/src/features/editor/icons.tsx"
-        ],
         "more": 0
       }
     ],
@@ -3382,6 +3266,13 @@
     ],
     "docs/public/41-analytics-and-the-audience.md": [
       {
+        "commit": "f7365d4860",
+        "date": "2026-12-09T15:33:36.000Z",
+        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
+        "files": ["apps/web/src/features/admin/analytics.tsx"],
+        "more": 0
+      },
+      {
         "commit": "e05c7bb971",
         "date": "2026-12-09T03:36:22.000Z",
         "line": "Newsletter sample issues and the demo's sample traffic report",
@@ -3420,6 +3311,20 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "f7365d4860",
+        "date": "2026-12-09T15:33:36.000Z",
+        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
+        "commit": "9e22987102",
+        "date": "2026-12-09T14:40:53.000Z",
+        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "9d05153858",
         "date": "2026-12-09T03:37:34.000Z",
@@ -3551,6 +3456,26 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "f7365d4860",
+        "date": "2026-12-09T15:33:36.000Z",
+        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/admin/nav.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "9e22987102",
+        "date": "2026-12-09T14:40:53.000Z",
+        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/admin/nav.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "8118718e23",
         "date": "2026-12-09T13:54:27.000Z",
         "line": "Every email in one list, grouped and opened in the editor",
@@ -3654,6 +3579,23 @@
     ],
     "docs/public/52-automations.md": [
       {
+        "commit": "f7365d4860",
+        "date": "2026-12-09T15:33:36.000Z",
+        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
+        "files": [
+          "apps/server/src/modules/automations/report.ts",
+          "packages/contracts/src/automations.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "9e22987102",
+        "date": "2026-12-09T14:40:53.000Z",
+        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
+        "files": ["apps/server/src/modules/automations/flow-engine.ts"],
+        "more": 0
+      },
+      {
         "commit": "bde953eb25",
         "date": "2026-12-09T12:47:26.000Z",
         "line": "Build emails in the page editor, in the site's look",
@@ -3670,6 +3612,13 @@
       }
     ],
     "docs/public/53-webhooks-and-alerts.md": [
+      {
+        "commit": "f7365d4860",
+        "date": "2026-12-09T15:33:36.000Z",
+        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
+        "files": ["packages/contracts/src/alerts.ts"],
+        "more": 0
+      },
       {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
@@ -3719,6 +3668,20 @@
       }
     ],
     "docs/public/59-the-store.md": [
+      {
+        "commit": "f7365d4860",
+        "date": "2026-12-09T15:33:36.000Z",
+        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
+        "files": ["apps/web/src/features/store/admin/shared.workshop.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "9e22987102",
+        "date": "2026-12-09T14:40:53.000Z",
+        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
+        "files": ["apps/web/src/features/store/admin/products.workshop.tsx"],
+        "more": 0
+      },
       {
         "commit": "11e6231c25",
         "date": "2026-12-09T06:31:02.000Z",
@@ -3794,6 +3757,13 @@
       }
     ],
     "docs/public/65-the-design-workspace.md": [
+      {
+        "commit": "9e22987102",
+        "date": "2026-12-09T14:40:53.000Z",
+        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
+        "files": ["apps/web/src/features/design/feature-workshops.ts"],
+        "more": 0
+      },
       {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",

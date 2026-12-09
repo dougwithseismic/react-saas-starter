@@ -1,6 +1,6 @@
 {
-  "commits": 310,
-  "point": 80,
+  "commits": 350,
+  "point": 82,
   "earlier": [
     "about",
     "account/member-profile",
@@ -29,6 +29,8 @@
     "courses/list",
     "customers/this-site",
     "demos",
+    "events/event",
+    "events/list",
     "features",
     "features/ab-tests",
     "features/admin-panel",
@@ -1522,7 +1524,7 @@
       "c99cecce6b72e6d9",
       "ce3730f08df76f14"
     ],
-    "overlays/launch-checklist": ["2c27161c3ef726b2"],
+    "overlays/launch-checklist": ["2c27161c3ef726b2", "c987052099b66660"],
     "overlays/try-a-form": ["c3f6b624b7835c14"],
     "overlays/try-it": ["75c8269df0020b18"],
     "overlays/was-this-helpful": ["835b429c4a4c86a0"],
@@ -1583,6 +1585,7 @@
       "9667360f6995c0f2",
       "992117c8d358dcad",
       "9bdb68accbf6987c",
+      "a91b14ccf2b2e06f",
       "aca3922b7a63ce8c",
       "b276d742d2796b79",
       "c42ec7c115e82ec1",
@@ -1593,6 +1596,7 @@
       "d8f40c5a62338c7e",
       "dd4b37da51e7e783",
       "f23bdd69cddcaec4",
+      "f41a151e466a1dc6",
       "f55d15ae4741644a",
       "f650bf66109b1719",
       "f6b7c92dc6547987",
@@ -2817,7 +2821,7 @@
       "0351f3977cecd5d0": 17,
       "07ab5538c6bdffe8": 55,
       "0b16228ee8ff40b3": 13,
-      "0e67444b9a7c37a2": 80,
+      "0e67444b9a7c37a2": 81,
       "1eb77cff9040c043": 23,
       "42066faa9192fb16": 55,
       "4587497d6fa20331": 78,
@@ -2825,7 +2829,7 @@
       "7c4dd8346ee4b309": 76,
       "a7290b3e7212d115": 52,
       "a9edc8e593320b62": 76,
-      "d3c013916692ad30": 80
+      "d3c013916692ad30": 81
     },
     "integrations/stripe": {
       "033e9a8f1e4b47a9": 78,
@@ -2868,7 +2872,8 @@
       "ce3730f08df76f14": 2
     },
     "overlays/launch-checklist": {
-      "2c27161c3ef726b2": 47
+      "2c27161c3ef726b2": 47,
+      "c987052099b66660": 82
     },
     "overlays/try-a-form": {
       "c3f6b624b7835c14": 47
@@ -2937,6 +2942,7 @@
       "9667360f6995c0f2": 64,
       "992117c8d358dcad": 31,
       "9bdb68accbf6987c": 76,
+      "a91b14ccf2b2e06f": 82,
       "aca3922b7a63ce8c": 32,
       "b276d742d2796b79": 78,
       "c42ec7c115e82ec1": 33,
@@ -2947,6 +2953,7 @@
       "d8f40c5a62338c7e": 19,
       "dd4b37da51e7e783": 79,
       "f23bdd69cddcaec4": 42,
+      "f41a151e466a1dc6": 82,
       "f55d15ae4741644a": 38,
       "f650bf66109b1719": 55,
       "f73bdab4f96ee4a8": 64,
