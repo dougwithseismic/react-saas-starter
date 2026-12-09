@@ -367,9 +367,12 @@ automation email.
 | `PUT /api/admin/email/design` | saves a design; 400 with the reason for a colour that doesn't read |
 | `POST /api/admin/email/design/reset` | back to the site's styles |
 | `POST /api/admin/email/design/preview` | a draft design drawn on one email (`sample`, the sign-in link by default); saves nothing |
+| `POST /api/admin/email/cards` | what each card in `cards` (`kind` and `ref`) shows, as a send would draw it, for the email editor's canvas (PRD 146); one that isn't there is left out |
 
-All are behind `requireAdmin`. The two previews only read, so the demo login can use them
-(`readPosts` in `middleware/admin.ts` and the allowed list in `middleware/read-only.ts`). A draft
+All are behind `requireAdmin`. The two previews and the cards only read, so the demo login can
+use them (`readPosts` in `middleware/admin.ts` and the allowed list in `middleware/read-only.ts`)
+and none is audited (`notChanges`); the cards skip the passkey step-up too (`notAdminChanges`),
+as the canvas asks for them when it opens. A draft
 drawn on the server costs a render, so `POST /api/admin/email/design/preview` and the post
 editor's `POST /api/admin/newsletter/email-preview` share a budget of 60 a minute per person
 (`spendEmailPreview` in `email/preview-limit.ts`; past it, 429 with `Retry-After`). The editors
