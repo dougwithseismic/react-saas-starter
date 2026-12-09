@@ -75,7 +75,8 @@ export function lookOf(design: EmailDesign = defaultEmailDesign): Look {
   };
 }
 
-const LookContext = createContext<Look>(lookOf());
+/** The look parts inside the frame draw in; a designed section can change it. */
+export const LookContext = createContext<Look>(lookOf());
 
 /** The brand's look, for parts drawn inside the frame. */
 export const useLook = () => useContext(LookContext);
@@ -116,11 +117,18 @@ export const dark = {
 /** Two columns' cells (PRD 145, part B): one under the other on a phone. */
 export const columnClass = "eb-col";
 
+/**
+ * A designed email's accent section (PRD 146): its ground stays the accent
+ * in dark mode, and the words, links and rules on it stay the label's
+ * colour; its button turns the other way round, the label's ground.
+ */
+export const accentClass = "eb-accent";
+
 /** A site path made absolute; an https:// address as it is. */
 const absolute = (origin: string, src: string) =>
   src.startsWith("/") ? `${origin.replace(/\/$/, "")}${src}` : src;
 
-function styleSheet(look: Look, origin: string) {
+function styleSheet(look: Look, origin: string, designed = false) {
   const { palette, design } = look;
   const faces = [design.fonts.heading, design.fonts.body]
     .filter(
@@ -176,7 +184,17 @@ function styleSheet(look: Look, origin: string) {
     ])
     .join("");
   const phone = `@media (max-width:600px){.${columnClass}{display:block!important;width:100%!important;padding:0!important}}`;
-  return `${faces}:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){${rules}}${outlook}${phone}`;
+  // Only a designed email (PRD 146) has accent sections.
+  const onAccent = [dark.text, dark.muted, dark.link]
+    .map((name) => `.${accentClass} .${name}`)
+    .join(",");
+  const accent = designed
+    ? {
+        dark: `.${accentClass}{background-color:${palette.accent}!important;color:${palette.label}!important}${onAccent}{color:${palette.label}!important}.${accentClass} .${dark.border}{border-color:${palette.label}!important}.${accentClass} .${dark.button}{background-color:${palette.label}!important;color:${palette.accent}!important}`,
+        outlook: `[data-ogsb] .${accentClass}{background-color:${palette.accent}!important}${[dark.text, dark.muted, dark.link].map((name) => `[data-ogsc] .${accentClass} .${name}`).join(",")}{color:${palette.label}!important}[data-ogsb] .${accentClass} .${dark.button}{background-color:${palette.label}!important}[data-ogsc] .${accentClass} .${dark.button}{color:${palette.accent}!important}`,
+      }
+    : { dark: "", outlook: "" };
+  return `${faces}:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){${rules}${accent.dark}}${outlook}${accent.outlook}${phone}`;
 }
 
 export type FooterLink = { href: string; label: string };
@@ -193,6 +211,7 @@ export function Layout({
   postalAddress,
   title,
   after,
+  designed = false,
   children,
 }: {
   brand: EmailBrand;
@@ -214,6 +233,11 @@ export function Layout({
   title?: string;
   /** After the footer: the open pixel. */
   after?: ReactNode;
+  /**
+   * A designed email (PRD 146): its sections run to the card's edges, so
+   * the card has no padding of its own and the logo sits in a band above.
+   */
+  designed?: boolean;
   children: ReactNode;
 }) {
   const slot = useContext(LayoutContext);
@@ -240,6 +264,44 @@ export function Layout({
     color: palette.footer,
     textDecoration: "underline",
   };
+  // The brand's logo, or its name: the card's first line. A designed
+  // email's sections bring their own room above, so it keeps less below.
+  const logoGap = designed ? "0 0 16px" : "0 0 24px";
+  const logo = design.logo.src ? (
+    <Img
+      src={absolute(brand.origin, design.logo.src)}
+      alt={brand.name}
+      width={design.logo.width}
+      // With images off the site's name stands in, in the text's
+      // colour, so dark mode recolours it too.
+      className={dark.text}
+      style={{
+        border: 0,
+        color: palette.text,
+        display: "block",
+        fontFamily: look.heading,
+        fontSize: "18px",
+        fontWeight: 700,
+        height: "auto",
+        margin: logoGap,
+        maxWidth: "100%",
+      }}
+    />
+  ) : (
+    <Text
+      className={dark.text}
+      style={{
+        ...textStyle(look),
+        fontFamily: look.heading,
+        fontSize: "18px",
+        fontWeight: 700,
+        lineHeight: "24px",
+        margin: logoGap,
+      }}
+    >
+      {brand.name}
+    </Text>
+  );
   return (
     <LookContext.Provider value={look}>
       <Html lang="en">
@@ -250,7 +312,9 @@ export function Layout({
           <style
             // Built here from checked colours, family names and addresses.
             // biome-ignore lint/security/noDangerouslySetInnerHtml: see above
-            dangerouslySetInnerHTML={{ __html: styleSheet(look, brand.origin) }}
+            dangerouslySetInnerHTML={{
+              __html: styleSheet(look, brand.origin, designed),
+            }}
           />
         </Head>
         {edited?.preview || preview ? (
@@ -308,6 +372,7 @@ export function Layout({
                       border: `1px solid ${palette.border}`,
                       borderRadius: "8px",
                       maxWidth: "600px",
+                      ...(designed ? { overflow: "hidden" } : {}),
                     }}
                   >
                     <tbody>
@@ -317,42 +382,15 @@ export function Layout({
                             did, which keeps a long post under Gmail's clip. */}
                         <td
                           className={dark.text}
-                          style={{ ...bodyText(look), padding: "32px" }}
+                          style={{
+                            ...bodyText(look),
+                            padding: designed ? "0" : "32px",
+                          }}
                         >
-                          {design.logo.src ? (
-                            <Img
-                              src={absolute(brand.origin, design.logo.src)}
-                              alt={brand.name}
-                              width={design.logo.width}
-                              // With images off the site's name stands in, in the text's
-                              // colour, so dark mode recolours it too.
-                              className={dark.text}
-                              style={{
-                                border: 0,
-                                color: palette.text,
-                                display: "block",
-                                fontFamily: look.heading,
-                                fontSize: "18px",
-                                fontWeight: 700,
-                                height: "auto",
-                                margin: "0 0 24px",
-                                maxWidth: "100%",
-                              }}
-                            />
+                          {designed ? (
+                            <div style={{ padding: "32px 32px 0" }}>{logo}</div>
                           ) : (
-                            <Text
-                              className={dark.text}
-                              style={{
-                                ...textStyle(look),
-                                fontFamily: look.heading,
-                                fontSize: "18px",
-                                fontWeight: 700,
-                                lineHeight: "24px",
-                                margin: "0 0 24px",
-                              }}
-                            >
-                              {brand.name}
-                            </Text>
+                            logo
                           )}
                           {edited ? edited.words : children}
                         </td>

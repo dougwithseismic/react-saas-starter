@@ -11,11 +11,15 @@
  * automations' emails all render through here, so what's checked is what's
  * sent. Email blocks (PRD 145, part B) sit between the Markdown on lines of
  * their own: a button in the brand, a card for a post or a product (looked
- * up before drawing, in `post.cards`), and two columns.
+ * up before drawing, in `post.cards`), and two columns. A designed email
+ * (PRD 146) draws its blocks (`designed.tsx`) in place of the words, in the
+ * same frame with the same slots.
  */
 import {
   breakCallToAction,
+  defaultEmailDesign,
   type EmailCardData,
+  type EmailCardKind,
   type EmailCopy,
   type EmailFrame,
   type EmailPart,
@@ -23,6 +27,8 @@ import {
   emailCardKey,
   emailPartsOf,
   emailSlots,
+  emailTreePlain,
+  emailTreeView,
   episodeLength,
   hasPaidPart,
   markdownText,
@@ -36,6 +42,7 @@ import {
 import type { Nodes } from "mdast";
 import { Fragment, type ReactNode } from "react";
 import { Heading, Img, Link, render, Text } from "react-email";
+import { type DesignKit, designedParts, designedText } from "./designed.js";
 import {
   BrandButton,
   columnClass,
@@ -415,6 +422,45 @@ function Card({
   );
 }
 
+/** A card's look-up, its link and picture registered as met. */
+function cardParts(ctx: Ctx, kind: EmailCardKind, ref: string) {
+  const data = ctx.cards[emailCardKey({ kind, ref })];
+  if (!data) return null;
+  // Registered here, in reading order, as the text part meets them.
+  const href = linkSlot(ctx, data.path);
+  const image = data.image
+    ? { ...data.image, src: absolute(ctx.origin, data.image.src) }
+    : null;
+  if (image) ctx.images.push(image);
+  return { data, href, image };
+}
+
+/** A card's lines in the text part. */
+function cardText(ctx: Ctx, kind: EmailCardKind, ref: string) {
+  const data = ctx.cards[emailCardKey({ kind, ref })];
+  if (!data) return "";
+  const detail = data.detail ? `\n${data.detail}` : "";
+  return `${data.title}${detail}\n${data.action}: ${linkSlot(ctx, data.path)}\n\n`;
+}
+
+/** What a design's blocks (PRD 146) need from this email. */
+function designKit(ctx: Ctx, frame: EmailFrame): DesignKit {
+  return {
+    link: (raw) => linkSlot(ctx, raw),
+    image: (src, alt) => {
+      const url = absolute(ctx.origin, src);
+      ctx.images.push({ src: url, alt });
+      return url;
+    },
+    card: (kind, ref, narrow) => {
+      const found = cardParts(ctx, kind, ref);
+      return found ? <Card {...found} narrow={narrow} /> : null;
+    },
+    cardText: (kind, ref) => cardText(ctx, kind, ref),
+    socials: (frame.design ?? defaultEmailDesign).footer.socials,
+  };
+}
+
 /** A post's parts: its Markdown, and the email blocks between it. */
 function blocks(
   parts: readonly EmailPart[],
@@ -435,23 +481,9 @@ function blocks(
           </div>
         );
       case "card": {
-        const data = ctx.cards[emailCardKey(part)];
-        if (!data) return null;
-        // Registered here, in reading order, as the text part meets them.
-        const href = linkSlot(ctx, data.path);
-        const image = data.image
-          ? { ...data.image, src: absolute(ctx.origin, data.image.src) }
-          : null;
-        if (image) ctx.images.push(image);
-        return (
-          <Card
-            key={at}
-            data={data}
-            href={href}
-            image={image}
-            narrow={!!ctx.narrow}
-          />
-        );
+        const found = cardParts(ctx, part.kind, part.ref);
+        if (!found) return null;
+        return <Card key={at} {...found} narrow={!!ctx.narrow} />;
       }
       case "columns": {
         const narrow = { ...ctx, narrow: true };
@@ -502,12 +534,8 @@ function blocksText(parts: readonly EmailPart[], ctx: Ctx): string {
           return text(treeOf(ctx, part.markdown), ctx, "");
         case "button":
           return `${part.label}: ${linkSlot(ctx, part.href)}\n\n`;
-        case "card": {
-          const data = ctx.cards[emailCardKey(part)];
-          if (!data) return "";
-          const detail = data.detail ? `\n${data.detail}` : "";
-          return `${data.title}${detail}\n${data.action}: ${linkSlot(ctx, data.path)}\n\n`;
-        }
+        case "card":
+          return cardText(ctx, part.kind, part.ref);
         case "columns":
           return part.columns.map((side) => blocksText(side, ctx)).join("");
         default:
@@ -749,21 +777,27 @@ export async function renderNewsletterEmail(
     cards: post.cards ?? {},
     trees: new Map(),
   };
-  const sealed = copy === "free" && hasPaidPart(post);
-  const parts: EmailPart[][] = [emailPartsOf(post.body).parts];
-  if (hasPaidPart(post) && !sealed)
+  // A design (PRD 146) is the whole email: no headline, cover or break.
+  const design = post.design ? emailTreeView(post.design) : null;
+  const sealed = !design && copy === "free" && hasPaidPart(post);
+  const parts: EmailPart[][] = design ? [] : [emailPartsOf(post.body).parts];
+  if (!design && hasPaidPart(post) && !sealed)
     parts.push(emailPartsOf(post.paidBody).parts);
+  const kit = design ? designKit(ctx, frame) : null;
 
   // Links are numbered as met: the web link, the words, then the upgrade.
   const webLink = frame.webUrl ? linkSlot(ctx, frame.webUrl) : null;
   const listen =
-    post.episode && webLink
+    post.episode && webLink && !design
       ? `Listen to the episode (${episodeLength(post.episode.duration)})`
       : "";
-  const coverSrc = post.cover ? absolute(frame.origin, post.cover.src) : null;
-  if (post.cover && coverSrc)
-    ctx.images.push({ src: coverSrc, alt: post.cover.alt });
-  const words = parts.map((each, index) => blocks(each, ctx, `part-${index}`));
+  const cover = design ? null : post.cover;
+  const coverSrc = cover ? absolute(frame.origin, cover.src) : null;
+  if (cover && coverSrc) ctx.images.push({ src: coverSrc, alt: cover.alt });
+  const words =
+    design && kit
+      ? designedParts(design, kit)
+      : parts.map((each, index) => blocks(each, ctx, `part-${index}`));
   const upgrade = sealed ? linkSlot(ctx, frame.upgradeUrl) : null;
   const action =
     sealed && post.access ? breakCallToAction(post.access.rule) : "";
@@ -774,7 +808,7 @@ export async function renderNewsletterEmail(
   const pollNote = poll ? emailPollNote(poll) : "";
   const lifecycle = frame.lifecycle ?? null;
   // An automation's email, or a campaign, has no headline: the words open.
-  const headless = !!lifecycle || !!post.campaign;
+  const headless = !!lifecycle || !!post.campaign || !!design;
   const reason =
     lifecycle?.reason ??
     `You're getting this because you subscribed to ${frame.siteName}.`;
@@ -803,6 +837,7 @@ export async function renderNewsletterEmail(
         webLink ? { href: webLink, label: "Read it on the web" } : undefined
       }
       postalAddress={frame.postalAddress}
+      designed={!!design}
       title={post.campaign ? post.subject || post.title : post.title}
       after={
         lifecycle && !lifecycle.pixel ? null : (
@@ -816,10 +851,10 @@ export async function renderNewsletterEmail(
         )
       }
     >
-      {post.cover && coverSrc ? (
+      {cover && coverSrc ? (
         <Img
           src={coverSrc}
-          alt={post.cover.alt}
+          alt={cover.alt}
           width="536"
           style={{
             border: 0,
@@ -838,7 +873,16 @@ export async function renderNewsletterEmail(
         </Text>
       ) : null}
       {words}
-      {poll ? <PollPanel poll={poll} note={pollNote} /> : null}
+      {poll ? (
+        design ? (
+          // A designed card has no padding of its own.
+          <div style={{ padding: "0 32px 16px" }}>
+            <PollPanel poll={poll} note={pollNote} />
+          </div>
+        ) : (
+          <PollPanel poll={poll} note={pollNote} />
+        )
+      ) : null}
       {sealed && upgrade ? <BreakPanel href={upgrade} action={action} /> : null}
     </Layout>,
   );
@@ -849,10 +893,10 @@ export async function renderNewsletterEmail(
     frame.webUrl ? `Read it on the web: ${webLink}` : "",
     listen ? `${listen}: ${webLink}` : "",
     "",
-    parts
-      .map((each) => blocksText(each, ctx))
-      .join("")
-      .trim(),
+    (design && kit
+      ? designedText(design, kit)
+      : parts.map((each) => blocksText(each, ctx)).join("")
+    ).trim(),
     poll
       ? `\n---- Poll ----\n\n${poll.question}\n\n${poll.answers
           .map((answer, index) => `${answer.label}: ${emailSlots.vote(index)}`)
@@ -875,8 +919,14 @@ export async function renderNewsletterEmail(
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-  const count = markdownText(
-    plainEmailMarkdown([post.body, sealed ? "" : post.paidBody].join("\n\n")),
+  const count = (
+    post.design
+      ? emailTreePlain(post.design)
+      : markdownText(
+          plainEmailMarkdown(
+            [post.body, sealed ? "" : post.paidBody].join("\n\n"),
+          ),
+        )
   )
     .split(/\s+/)
     .filter(Boolean).length;
