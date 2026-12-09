@@ -182,7 +182,7 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "b4c5006b92d217660c8682580a1248c8b8061ee0",
-      "date": "2026-12-09T17:59:43.459Z",
+      "date": "2026-12-09T18:03:28.000Z",
       "commit": null
     },
     "docs/public/52-automations.md": {
@@ -282,23 +282,23 @@
     },
     "docs/public/71-short-links-and-qr-codes.md": {
       "hash": "008ba9ae74d1060dcfa4f91f6db032d7ebeedf5a",
-      "date": "2026-12-09T17:59:43.459Z",
+      "date": "2026-12-09T18:03:28.000Z",
       "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-09T17:59:43.459Z",
+      "date": "2026-12-09T18:03:28.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Bulk CSV import and export for short links, and link agent tools",
       "added": false
     },
     {
       "file": "docs/public/71-short-links-and-qr-codes.md",
-      "date": "2026-12-09T17:59:43.459Z",
+      "date": "2026-12-09T18:03:28.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Bulk CSV import and export for short links, and link agent tools",
       "added": false
     },
     {

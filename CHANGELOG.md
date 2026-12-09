@@ -156,7 +156,7 @@
 - On the read-only demo you see the list and the grid, without New or the row menus.
 - Try it: open **Admin → Emails**, pick the **Campaigns** tab, then the grid button beside the
   search.
-||||||| 9dcc2af95
+
 ### Events anyone can register for, at /events (PRD 147) · New
 - An event can now be for **Anyone** (listed at `/events`), **Unlisted** (anyone with the
   link), or **Members of a space** as before. Your existing events stay in their spaces.
