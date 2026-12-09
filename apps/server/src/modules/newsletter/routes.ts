@@ -8,6 +8,8 @@ import {
   dnsCheckSchema,
   growOverviewSchema,
   newsletterAddress,
+  newsletterEmailHtmlSchema,
+  newsletterEmailPreviewSchema,
   newsletterPageSlugList,
   newsletterPageSlugs,
   newsletterPreferencesInputSchema,
@@ -65,6 +67,7 @@ import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Audience } from "../audience/service.js";
 import type { Auth } from "../auth/auth.js";
+import { spendEmailPreview } from "../email/preview-limit.js";
 import type { Pages } from "../pages/service.js";
 import type { Newsletter } from "./index.js";
 import {
@@ -803,6 +806,54 @@ export function newsletterRoutes(
             await posts.audience(c.req.valid("param").postId, segment),
             200,
           );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/email-preview",
+          tags,
+          security: signedIn,
+          request: {
+            body: {
+              required: true,
+              content: json(newsletterEmailPreviewSchema),
+            },
+          },
+          responses: {
+            200: {
+              description:
+                "The editor's draft as subscribers get it, drawn in the email brand (PRD 145) and filled as a test fills it. Saves nothing.",
+              content: json(newsletterEmailHtmlSchema),
+            },
+            429: errorResponse("Too many previews in a minute"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          spendEmailPreview(c, c.get("session").user.id);
+          const { post, webPath, copy } = c.req.valid("json");
+          const { html } = await sending.previewHtml(
+            {
+              ...post,
+              cover: post.cover?.src.trim() ? post.cover : null,
+              // A draft's poll has no ids yet; its vote links go nowhere.
+              poll: post.poll && {
+                ...post.poll,
+                id: "preview",
+                anonymous: false,
+                answers: post.poll.answers.map((answer, index) => ({
+                  id: `answer-${index}`,
+                  label: answer.label,
+                })),
+              },
+              slug: "",
+              subject: post.title,
+              webPath,
+            },
+            copy,
+          );
+          return c.json({ html }, 200);
         },
       )
       .openapi(

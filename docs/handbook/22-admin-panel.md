@@ -679,9 +679,13 @@ engines won't see the switch. While the site isn't live,
 what visitors see and Change status (hidden on the Site status page itself). It reads
 `siteStatusOptions` without retrying and draws nothing if the status can't be read.
 
-**Emails (PRD 116, part B).** Emails (`/admin/email/templates`) lists the 16 kinds of account
-email, whether each sends an admin's edit or its template in code, and who changed it last. A row
-opens its editor at `/admin/email/templates/<kind>` (`features/email/admin/`): the subject,
+**Emails (PRD 116, part B; PRD 145, part A).** Emails (`/admin/email`, `emails.tsx`) lists
+every email the product sends, grouped by stream (account, newsletter, automations, reports): a
+live render of each, who it goes to, what sends it, whether it's on and why not, Send me a test,
+and a link to its editor or the page that owns it. Its Design tab (`/admin/email/design`,
+`design.tsx`) sets the one design every email is drawn in, beside a preview in light, dark or
+images off. The old `/admin/email/templates` leads to `/admin/email`. An account email opens its
+editor at `/admin/email/templates/<kind>` (`features/email/admin/`): the subject,
 preview line and words in React Email's editor, the variables that email is given, the server's
 preview of the draft with its size against Gmail's clip, Send me a test, Reset to default and the
 version history. [Email](email) has how edits send. Viewers see the editor read-only; the server

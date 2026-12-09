@@ -5,6 +5,7 @@
  */
 import {
   ageText,
+  type EmailBlock,
   type SiteAudit,
   type SiteAuditPage,
   siteAuditPhrases,
@@ -20,12 +21,6 @@ const shownPages = 5;
 const shownIssues = 3;
 const shownStale = 5;
 
-const escapeHtml = (text: string) =>
-  text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
 const plural = (count: number, one: string, many = `${one}s`) =>
@@ -124,59 +119,110 @@ export function auditText(
   return lines.join("\n");
 }
 
-export function auditHtml(
-  audit: SiteAudit,
-  { site, url, test }: { site: string; url: string; test: boolean },
-) {
-  const muted = "color:#666";
-  const parts = [
-    `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;line-height:1.5;color:#111;max-width:560px">`,
-    `<p style="margin:0 0 4px;${muted}">${test ? "Test · " : ""}${escapeHtml(site)}</p>`,
-    `<h1 style="margin:0 0 4px;font-size:18px">Site audit</h1>`,
-    `<p style="margin:0 0 16px">${escapeHtml(headline(audit))}</p>`,
-  ];
+/**
+ * The audit as the email brand draws it (PRD 145): the notice's title is
+ * its subject and its button opens the full list, so these are the words
+ * between.
+ */
+export function auditBlocks(audit: SiteAudit): EmailBlock[] {
+  const blocks: EmailBlock[] = [{ type: "paragraph", text: headline(audit) }];
   for (const page of audit.pages.slice(0, shownPages)) {
-    parts.push(
-      `<h2 style="margin:16px 0 4px;font-size:15px">${escapeHtml(pageName(page))}</h2>`,
-      `<ul style="margin:0;padding-left:20px">`,
-      ...page.issues
-        .slice(0, shownIssues)
-        .map((issue) => `<li>${escapeHtml(issue.message)}</li>`),
-    );
     const rest = problemCount(page) - Math.min(page.issues.length, shownIssues);
-    if (rest > 0)
-      parts.push(`<li style="${muted}">and ${plural(rest, "more")}</li>`);
-    parts.push("</ul>");
+    blocks.push(
+      { type: "heading", text: pageName(page) },
+      {
+        type: "list",
+        items: [
+          ...page.issues
+            .slice(0, shownIssues)
+            .map((issue) => ({ text: issue.message })),
+          ...(rest > 0
+            ? [{ text: `and ${plural(rest, "more")}`, quiet: true }]
+            : []),
+        ],
+      },
+    );
   }
   const morePages = audit.pages.length + audit.pagesLeftOut - shownPages;
   if (morePages > 0)
-    parts.push(
-      `<p style="margin:12px 0 0;${muted}">And ${plural(morePages, "more page")}.</p>`,
-    );
+    blocks.push({
+      type: "paragraph",
+      text: `And ${plural(morePages, "more page")}.`,
+      quiet: true,
+    });
   const stale = staleLine(audit);
   if (stale)
-    parts.push(
-      `<h2 style="margin:20px 0 4px;font-size:15px">Pages to refresh</h2>`,
-      `<p style="margin:0 0 4px;${muted}">${escapeHtml(stale)}</p>`,
-      `<ul style="margin:0;padding-left:20px">`,
-      ...audit.stale
-        .slice(0, shownStale)
-        .map(
-          (page) =>
-            `<li>${escapeHtml(clip(page.title, 80))}, ${escapeHtml(page.path)}: ${escapeHtml(ageText(page.days))}</li>`,
-        ),
-      "</ul>",
+    blocks.push(
+      { type: "heading", text: "Pages to refresh" },
+      { type: "paragraph", text: stale, quiet: true },
+      {
+        type: "list",
+        items: audit.stale.slice(0, shownStale).map((page) => ({
+          text: `${clip(page.title, 80)}, ${page.path}: ${ageText(page.days)}`,
+        })),
+      },
     );
   const skipped = siteAuditSkippedText(audit);
-  if (skipped)
-    parts.push(
-      `<p style="margin:16px 0 0;${muted}">${escapeHtml(skipped)}</p>`,
-    );
-  parts.push(
-    `<p style="margin:20px 0 0"><a href="${escapeHtml(url)}">See every problem</a></p>`,
-    "</div>",
-  );
-  return parts.join("");
+  if (skipped) blocks.push({ type: "paragraph", text: skipped, quiet: true });
+  return blocks;
+}
+
+/** An audit to show before the first has run: Admin → Emails' sample (PRD 145). */
+export function sampleAudit(): SiteAudit {
+  return {
+    checkedAt: new Date().toISOString(),
+    staleDays: 180,
+    checked: { pages: 12, links: 140, images: 36 },
+    counts: {
+      links: 1,
+      alt: 2,
+      descriptions: 0,
+      speed: 0,
+      unreachable: 0,
+      unchecked: 0,
+      stale: 1,
+    },
+    externalLinks: 18,
+    externalChecked: 18,
+    externalSkipped: 0,
+    pages: [
+      {
+        kind: "page",
+        pageId: "sample",
+        language: null,
+        title: "Pricing",
+        path: "/pricing",
+        editPath: null,
+        issues: [
+          {
+            kind: "broken-link",
+            message: "The link to /pricing-old goes nowhere",
+            block: null,
+            target: "/pricing-old",
+          },
+          {
+            kind: "missing-alt",
+            message: "An image has no alt text",
+            block: null,
+            target: null,
+          },
+        ],
+        more: 1,
+      },
+    ],
+    stale: [
+      {
+        pageId: "sample-about",
+        title: "About",
+        path: "/about",
+        editPath: "/admin/pages",
+        changedAt: new Date(Date.now() - 200 * 86_400_000).toISOString(),
+        days: 200,
+      },
+    ],
+    truncated: false,
+    pagesLeftOut: 0,
+  };
 }
 
 /** Slack's Block Kit, each section kept under Slack's 3,000 characters. */

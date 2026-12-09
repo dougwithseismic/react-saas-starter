@@ -264,8 +264,9 @@ see the email before the domain is set up.
 **The queue.** Publishing writes a **send** and one **delivery** row per recipient, with the
 copy each gets, in one transaction; the post's content is frozen into the send. The server's
 tick (every 20 seconds, in `index.ts`) claims queued deliveries in batches of 100 with
-`FOR UPDATE SKIP LOCKED`, renders each email (`packages/contracts/src/newsletter-email.ts`)
-and hands the batch to the provider. A delivery is sent once even when two servers tick at
+`FOR UPDATE SKIP LOCKED`, renders each email (`renderNewsletterEmail` in
+`packages/emails/src/newsletter.tsx`, with `fillEmail` from
+`packages/contracts/src/newsletter-email.ts`) and hands the batch to the provider. A delivery is sent once even when two servers tick at
 once, and a retried Resend batch carries the same idempotency key, so Resend sends nothing new.
 SES has no such key, so a batch interrupted mid-call isn't resent. The tick also publishes
 scheduled posts that come due, and clears the site's rendered pages when it does.
@@ -274,6 +275,19 @@ scheduled posts that come due, and clears the site's rendered pages when it does
 400, 750, 1,250, 2,000, 3,000, 5,000, 8,000, 12,000, 20,000, 30,000 and 50,000, then none. A
 send bigger than the day's cap carries on the next day. An admin can turn the warm-up off for a
 domain with a sending history.
+
+**The email's design (PRD 145, part A).** Posts and welcome emails are drawn in React Email,
+in the same frame and design as every other email the product sends ([Email](email) has how):
+the logo, colours, fonts, button shape and footer set in Admin → Emails → Design, or the site's
+own styles until one is saved. `renderNewsletterEmail(content, copy, frame)` renders a copy once
+with slots (`%%LINK_n%%`, `%%VOTE_n%%`, `%%UNSUBSCRIBE%%`, `%%PREFERENCES%%`, `%%REFERRALS%%`,
+`%%PIXEL%%`) and `fillEmail` puts in each recipient's, so tracking, polls, unsubscribe and the
+free copy work as before; `tests/unit/email-design.test.ts` checks the links, images, words and
+slots against the renderer before PRD 145 (`tests/fixtures/newsletter-email-v1.ts`). The postal
+address is one value: Newsletter → Sending and the Design page both edit it. The editor's email
+preview is the server's render (`POST /api/admin/newsletter/email-preview`, which only reads, so
+the demo login can use it, at most 60 a minute per person with the Design page's), so it shows
+the design and what will arrive.
 
 **Each email** has an HTML and a plain-text part, alt text on images, the postal address, why
 the reader gets it, "Manage what you get", and the headers `List-Unsubscribe` (the audience's
@@ -533,7 +547,8 @@ of members with a private feed (a count, never who).
 | Path | What it holds |
 | --- | --- |
 | `packages/contracts/src/newsletter.ts` | Post, segment, send, results, settings and DNS schemas; limits, the warm-up caps and complaint rates; `dnsBlock`. |
-| `packages/contracts/src/newsletter-email.ts` | The email's HTML and text, the free copy at the break, slots per recipient, `presendIssues` and the spam phrases. |
+| `packages/contracts/src/newsletter-email.ts` | What a copy is, the frame's settings, slots per recipient and `fillEmail`, `presendIssues` and the spam phrases. |
+| `packages/emails/src/newsletter.tsx` | `renderNewsletterEmail`: a post's HTML and text in the email design, the free copy at the break, with slots. |
 | `packages/contracts/src/newsletter-site.ts` | Addresses (`/newsletter`, `/l/`), the archive and public post shapes, head tags and structured data. |
 | `packages/contracts/src/site-template/pages/newsletter.ts` | The post and archive system pages. |
 | `packages/contracts/src/site-template/newsletter-issue.ts`, `apps/server/src/modules/newsletter/samples.ts` | The template's first issue (PRD 106, part B), and adding it once to a newsletter with no posts. |

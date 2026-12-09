@@ -11,6 +11,24 @@
 
 ## 2026-12-08
 
+### Every email you send looks like your site (PRD 145) · New
+- Set your emails' design once in **Admin → Emails → Design**: your logo, an accent colour for
+  buttons and links, background, card and text colours, heading and body fonts, the buttons'
+  shape, and a footer with your postal address and social links.
+- It starts from your site's own colours, fonts and icon, so emails match the site before you
+  change anything.
+- Every email uses it: sign-in links, password resets, receipts and the rest, newsletter posts
+  and welcome emails, automation emails, and the weekly report and site audit.
+- A colour that would be hard to read is refused, and you're told why.
+- The preview beside the form redraws as you change it, on any email, in light mode, dark mode
+  or with images off. Without images, your site's name stands in for the logo.
+- **Admin → Emails** now lists every email the product sends, grouped into account, newsletter,
+  automations and reports: a live preview of each, who gets it, what sends it, whether it's on
+  (and why not), and **Send me a test**.
+- The email preview in the post editor now shows exactly what subscribers will get, design and
+  all.
+- Try it: **Admin → Emails → Design**, change the accent, then **Send me a test** on the
+  sign-in link.
 ### Say hi to someone on your site, and tell visitors you're here (PRD 141) · New
 - In **Admin → Live**, **Say hi** next to a visitor sends them a message that pops up from
   their chat bubble within a minute. It starts a conversation assigned to you, and it's never
@@ -23,6 +41,7 @@
   your office hours.
 - **Right now** on **Overview** shows how many chats are waiting and opens **Support**.
 - Try it: open **Admin → Live** and choose **Say hi** on a row.
+||||||| parent of 09c31673f (On-brand email: one design for every email (PRD 145 A))
 
 ### Customers can keep several support chats, with one open at a time (PRD 140) · Improved
 - Once a chat is resolved, the bubble keeps it on screen with its whole history, and offers

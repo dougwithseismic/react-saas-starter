@@ -1,5 +1,6 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import type {
+  EmailCatalog,
   EmailTemplateDetail,
   EmailTemplateDraft,
   EmailTemplateSummary,
@@ -78,6 +79,39 @@ async function signedIn(page: BrowserPage, role: "admin" | "viewer") {
   await page.route("**/api/admin/email/templates", (route) =>
     route.fulfill({ json: { templates: [summary(false, null)] } }),
   );
+  // Admin → Emails lists it among every email (PRD 145).
+  await page.route("**/api/admin/email/catalog", (route) =>
+    route.fulfill({
+      json: {
+        emails: [
+          {
+            id: "account.resetPassword",
+            stream: "account",
+            label: "Reset password",
+            description: "The link to choose a new password.",
+            to: "The member who asked",
+            sentBy: "Forgot password, on the sign-in page",
+            on: true,
+            status: "On",
+            edited: false,
+            open: {
+              to: "/admin/email/templates/resetPassword",
+              label: "Edit the words",
+            },
+          },
+        ],
+      } satisfies EmailCatalog,
+    }),
+  );
+  await page.route("**/api/admin/email/catalog/*/preview", (route) =>
+    route.fulfill({
+      json: {
+        subject: "Reset your Acme password",
+        html: "<p>Hi</p>",
+        bytes: 2,
+      },
+    }),
+  );
 }
 
 test("an admin edits an email's words, previews the draft and saves it", async ({
@@ -124,8 +158,13 @@ test("an admin edits an email's words, previews the draft and saves it", async (
     },
   );
 
+  // The list's old address leads to Admin → Emails.
   await page.goto("/admin/email/templates");
-  await page.getByRole("link", { name: "Reset password" }).click();
+  await expect(page).toHaveURL(/\/admin\/email$/);
+  await page
+    .getByRole("article", { name: "Reset password" })
+    .getByRole("link", { name: "Edit the words" })
+    .click();
   await expect(page).toHaveURL(/\/admin\/email\/templates\/resetPassword$/);
 
   // It starts from the template in code, showing what sends now.

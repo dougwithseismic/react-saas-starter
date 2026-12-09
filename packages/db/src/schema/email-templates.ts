@@ -34,3 +34,18 @@ export const emailTemplates = pgTable(
     uniqueIndex("email_templates_kind_version_idx").on(t.kind, t.version),
   ],
 );
+
+/**
+ * The email brand (PRD 145, part A): one row, the design every email is
+ * drawn in. No row means the design follows the site's styles.
+ */
+export const emailBrand = pgTable("email_brand", {
+  id: text("id").primaryKey(),
+  design: jsonb("design").$type<Record<string, unknown>>().notNull(),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});

@@ -161,10 +161,12 @@ const AdminNewsletterPostPage = lazy(
 const AdminNewsletterSendingPage = lazy(
   () => import("../features/newsletter/admin/sending"),
 );
-// Account emails edited in the admin (PRD 116, part B)
-const AdminEmailTemplatesPage = lazy(
-  () => import("../features/email/admin/templates"),
+// Every email and the design they're drawn in (PRD 145, part A)
+const AdminEmailsPage = lazy(() => import("../features/email/admin/emails"));
+const AdminEmailDesignPage = lazy(
+  () => import("../features/email/admin/design"),
 );
+// Account emails edited in the admin (PRD 116, part B)
 const AdminEmailTemplatePage = lazy(
   () => import("../features/email/admin/template"),
 );
@@ -1757,12 +1759,26 @@ const adminNewsletterPost = createRoute({
   component: AdminNewsletterPostPage,
   validateSearch: (search) => newsletterPostSearch.parse(search),
 });
-// Admin → Email → Templates (PRD 116, part B): the kind is in the URL.
+// Admin → Emails and its Design (PRD 145, part A).
+const adminEmails = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "email",
+  component: AdminEmailsPage,
+});
+const adminEmailDesign = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "email/design",
+  component: AdminEmailDesignPage,
+});
+// The list's address before PRD 145, in bookmarks.
 const adminEmailTemplates = createRoute({
   getParentRoute: () => adminRoute,
   path: "email/templates",
-  component: AdminEmailTemplatesPage,
+  beforeLoad: () => {
+    throw redirect({ to: "/admin/email", replace: true });
+  },
 });
+// One account email's words (PRD 116, part B): the kind is in the URL.
 const adminEmailTemplate = createRoute({
   getParentRoute: () => adminRoute,
   path: "email/templates/$kind",
@@ -2303,6 +2319,8 @@ const routeTree = root.addChildren([
     adminNewsletterImport,
     adminNewsletterPodcast,
     adminNewsletterPost,
+    adminEmails,
+    adminEmailDesign,
     adminEmailTemplates,
     adminEmailTemplate,
     adminCommunity,

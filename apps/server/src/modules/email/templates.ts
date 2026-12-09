@@ -3,10 +3,11 @@
  * version of its kind; the latest is what sends, and a Reset is a version
  * with no content, so the kind is back on its template in code and the
  * history keeps both. Previews and test sends use each template's sample
- * values with links to this site.
+ * values with links to this site, drawn in the email brand (PRD 145).
  */
 import { randomUUID } from "node:crypto";
 import {
+  type EmailDesign,
   type EmailKind,
   type EmailRendered,
   type EmailTemplateDetail,
@@ -25,6 +26,7 @@ import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../config/env.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { SendEmail } from "../auth/email.js";
+import { currentEmailDesign } from "./brand.js";
 
 const { emailTemplates, user } = schema;
 
@@ -84,7 +86,7 @@ function summary(kind: EmailKind, latest: Row | undefined) {
   } satisfies EmailTemplateSummary;
 }
 
-/** One value per kind, made once: a template in code doesn't change while the server runs. */
+/** One value per kind, made once: a template's words don't change while the server runs. */
 function perKind<T>(make: (kind: EmailKind) => Promise<T>) {
   const made = new Map<EmailKind, Promise<T>>();
   return (kind: EmailKind) => {
@@ -99,7 +101,7 @@ function perKind<T>(make: (kind: EmailKind) => Promise<T>) {
 }
 
 export function createEmailTemplates(db: Database, env: TemplatesEnv) {
-  const brand = { name: env.APP_NAME, origin: env.APP_ORIGIN };
+  const site = { name: env.APP_NAME, origin: env.APP_ORIGIN };
 
   const history = (kind: EmailKind, limit: number) =>
     db
@@ -124,15 +126,19 @@ export function createEmailTemplates(db: Database, env: TemplatesEnv) {
     return asEdit(latest);
   }
 
-  /** An email of the kind as it would arrive, with sample values. */
+  /**
+   * An email of the kind as it would arrive, with sample values: in the
+   * brand's design now, or the one given (the Design page's draft).
+   */
   async function preview(
     kind: EmailKind,
     edit: EmailTemplateDraft | null,
+    design?: EmailDesign,
   ): Promise<EmailRendered> {
     const email = await renderEmail(
       kind,
-      sampleData(kind, brand.origin),
-      brand,
+      sampleData(kind, site.origin),
+      { ...site, design: design ?? (await currentEmailDesign()) },
       edit,
     );
     return {
@@ -142,8 +148,7 @@ export function createEmailTemplates(db: Database, env: TemplatesEnv) {
     };
   }
 
-  const startOf = perKind((kind) => templateDefault(kind, brand.origin));
-  const inCode = perKind((kind) => preview(kind, null));
+  const startOf = perKind((kind) => templateDefault(kind, site.origin));
 
   async function list() {
     const latest = await db
@@ -166,7 +171,7 @@ export function createEmailTemplates(db: Database, env: TemplatesEnv) {
       current(kind),
       startOf(kind),
     ]);
-    const sample = edit ? await preview(kind, edit) : await inCode(kind);
+    const sample = await preview(kind, edit);
     const { allowed, required } = emailTemplateVariables[kind];
     return {
       ...summary(kind, rows[0]),
@@ -257,10 +262,7 @@ export function createEmailTemplates(db: Database, env: TemplatesEnv) {
     const problem = draft && emailTemplateProblem(kind, draft);
     if (problem) throw new HTTPException(400, { message: problem });
     const edit = draft ?? (await current(kind));
-    await send(
-      { kind, email: to, ...sampleData(kind, brand.origin) },
-      { edit },
-    );
+    await send({ kind, email: to, ...sampleData(kind, site.origin) }, { edit });
   }
 
   return { current, preview, list, detail, version, save, reset, sendTest };

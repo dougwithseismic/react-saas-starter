@@ -133,6 +133,7 @@ const {
   courseWords,
   courses,
   downloads,
+  emailBrand,
   emailTemplates,
   experimentVariants,
   experiments,
@@ -612,9 +613,19 @@ const elsewhere: MediaSource[] = [
       edit: `/admin/automations/people/${encodeURIComponent(row.id)}`,
     }),
   }),
+  source(emailBrand, {
+    label: "The email design",
+    edit: "/admin/email/design",
+    describe: () => ({
+      type: "email",
+      id: "design",
+      title: "The email design (its logo)",
+      edit: "/admin/email/design",
+    }),
+  }),
   source(emailTemplates, {
     label: "An email template",
-    edit: "/admin/email/templates",
+    edit: "/admin/email",
     describe: (row) => ({
       type: "email",
       id: row.kind,

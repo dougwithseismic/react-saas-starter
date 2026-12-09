@@ -88,6 +88,7 @@ export * from "./design-tasks.js";
 export * from "./doc-video.js";
 export * from "./docs.js";
 export * from "./docs-coverage.js";
+export * from "./email-design.js";
 export * from "./emails.js";
 export * from "./embeds.js";
 export * from "./experiment-templates.js";

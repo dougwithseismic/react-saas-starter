@@ -19,8 +19,13 @@ import { contentEditorMay } from "./content-editor.js";
 const readMethods = new Set(["GET", "HEAD"]);
 // POSTs that only read, their query too big for an address: a viewer runs
 // them too, as the read-only guard lets it (middleware/read-only.ts). The
-// experiment form's measured baseline, in the demo tour, is one.
-const readPosts = [/^\/api\/admin\/analytics\/conversion$/];
+// experiment form's measured baseline, in the demo tour, is one. The email
+// design's preview and the post editor's email (PRD 145) only draw.
+const readPosts = [
+  /^\/api\/admin\/analytics\/conversion$/,
+  /^\/api\/admin\/email\/design\/preview$/,
+  /^\/api\/admin\/newsletter\/email-preview$/,
+];
 const reads = (method: string, path: string) =>
   readMethods.has(method) ||
   (method === "POST" && readPosts.some((read) => read.test(path)));

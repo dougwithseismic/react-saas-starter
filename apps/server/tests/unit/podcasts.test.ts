@@ -10,8 +10,8 @@ import {
   podcastChecks,
   podcastShowSchema,
   postIssues,
-  renderNewsletterEmail,
 } from "@repo/contracts";
+import { renderNewsletterEmail } from "@repo/emails";
 import { loggedPath } from "../../src/middleware/request-log.js";
 import {
   episodeNotes,
@@ -363,8 +363,8 @@ test("an episode is the post: its words may be empty, and a paid one needs a loc
   );
 });
 
-test("an episode's email links to its page to listen, in both parts", () => {
-  const rendered = renderNewsletterEmail(
+test("an episode's email links to its page to listen, in both parts", async () => {
+  const rendered = await renderNewsletterEmail(
     {
       title: "First episode",
       subtitle: "",
@@ -391,7 +391,7 @@ test("an episode's email links to its page to listen, in both parts", () => {
     rendered.links.includes("https://example.com/newsletter/first-episode"),
   );
   // An email-only post has no page to listen on: no button.
-  const emailOnly = renderNewsletterEmail(
+  const emailOnly = await renderNewsletterEmail(
     {
       title: "First episode",
       subtitle: "",

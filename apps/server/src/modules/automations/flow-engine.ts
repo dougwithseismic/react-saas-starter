@@ -1086,7 +1086,7 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
         at: new Date(recent.oldest.getTime() + day + minute),
       };
     }
-    const message = renderFlowEmail({
+    const message = await renderFlowEmail({
       step,
       name: run.name,
       to: run.email,

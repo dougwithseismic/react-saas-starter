@@ -93,7 +93,7 @@ function allPlaces(): Place[] {
       trail: ["Emails"],
       words: email.words,
       href: `/admin/email/templates/${email.kind}`,
-      section: "/admin/email/templates",
+      section: "/admin/email",
     });
   for (const action of actions)
     places.push({

@@ -15,6 +15,7 @@ import {
   complaintRates,
   type DnsCheck,
   type EmailCopy,
+  type EmailDesign,
   type EmailFrame,
   fillEmail,
   fromAddress,
@@ -27,7 +28,6 @@ import {
   presendIssues,
   type RenderedEmail,
   readPoll,
-  renderNewsletterEmail,
   type SendingOverview,
   type SubjectTestResults,
   type Suppression,
@@ -36,6 +36,7 @@ import {
   subjectVariants,
   suppressionReasons,
   warmupCap,
+  withoutPixel,
 } from "@repo/contracts";
 import {
   and,
@@ -51,11 +52,13 @@ import {
   schema,
   sql,
 } from "@repo/db";
+import { renderNewsletterEmail } from "@repo/emails";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import { byMachine } from "../../lib/tracking-pixel.js";
 import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
+import { currentEmailDesign } from "../email/brand.js";
 import type { OutgoingEmail, Transport } from "../email/transport.js";
 import { TransportError } from "../email/transport.js";
 import { createPolls, type Polls } from "../polls/service.js";
@@ -260,31 +263,41 @@ export function createSending(db: Database, deps: SendingDeps) {
 
   /* Rendering ---------------------------------------------------------- */
 
-  const frameOf = (
+  const frameOf = async (
     content: SendContent,
     settings: NewsletterSettings,
     referrals = false,
-  ): EmailFrame => ({
+    design?: EmailDesign,
+  ): Promise<EmailFrame> => ({
     siteName: deps.siteName,
     origin,
     webUrl: content.webPath ? absoluteUrl(origin, content.webPath) : null,
     upgradeUrl: absoluteUrl(origin, content.webPath ?? "/pricing"),
     postalAddress: settings.postalAddress,
     referrals,
+    design: design ?? (await currentEmailDesign()),
   });
-  const render = (
+  /** A copy of the post as the email brand draws it (PRD 145). */
+  const render = async (
     content: SendContent,
     copy: EmailCopy,
     settings: NewsletterSettings,
     referrals = false,
+    design?: EmailDesign,
   ) =>
-    renderNewsletterEmail(content, copy, frameOf(content, settings, referrals));
+    renderNewsletterEmail(
+      content,
+      copy,
+      await frameOf(content, settings, referrals, design),
+    );
 
   /** Every distinct link a send's copies have, in order, numbered. */
-  function linkList(content: SendContent, settings: NewsletterSettings) {
+  async function linkList(content: SendContent, settings: NewsletterSettings) {
     const all = [
-      ...render(content, "full", settings).links,
-      ...(content.access ? render(content, "free", settings).links : []),
+      ...(await render(content, "full", settings)).links,
+      ...(content.access
+        ? (await render(content, "free", settings)).links
+        : []),
     ];
     return [...new Set(all)];
   }
@@ -394,7 +407,7 @@ export function createSending(db: Database, deps: SendingDeps) {
               )
               .onConflictDoNothing();
           }
-        await saveLinks(tx, send.id, linkList(content, settings));
+        await saveLinks(tx, send.id, await linkList(content, settings));
         const state: SubjectTestState | null = test
           ? {
               ...test,
@@ -620,7 +633,7 @@ export function createSending(db: Database, deps: SendingDeps) {
       const key = `${row.sendId}:${copy}`;
       let email = rendered.get(key);
       if (!email) {
-        email = render(entry.content, copy, settings, referrals);
+        email = await render(entry.content, copy, settings, referrals);
         rendered.set(key, email);
       }
       const token = audience.unsubscribeToken(row.subscriberId as string);
@@ -1118,6 +1131,19 @@ export function createSending(db: Database, deps: SendingDeps) {
     };
   }
 
+  /** A copy filled as a test fills it: links untracked, no pixel. */
+  const fillTest = (email: RenderedEmail) => {
+    const filled = fillEmail(email, {
+      vote: () => `${origin}/email/poll?test=1`,
+      link: (index) => email.links[index] ?? origin,
+      unsubscribe: `${origin}/email/unsubscribe`,
+      preferences: `${origin}/email/preferences`,
+      referrals: `${origin}/email/referrals`,
+      pixel: "",
+    });
+    return { html: withoutPixel(filled.html), text: filled.text };
+  };
+
   /**
    * Test emails to the given addresses, from `content` as a send would
    * render it: each subject with the whole post, and the copy that stops
@@ -1144,15 +1170,7 @@ export function createSending(db: Database, deps: SendingDeps) {
     const copies: EmailCopy[] = content.access ? ["full", "free"] : ["full"];
     const outgoing: OutgoingEmail[] = [];
     for (const copy of copies) {
-      const email = render(content, copy, settings, referrals);
-      const filled = fillEmail(email, {
-        vote: () => `${origin}/email/poll?test=1`,
-        link: (index) => email.links[index] ?? origin,
-        unsubscribe: `${origin}/email/unsubscribe`,
-        preferences: `${origin}/email/preferences`,
-        referrals: `${origin}/email/referrals`,
-        pixel: "",
-      });
+      const filled = fillTest(await render(content, copy, settings, referrals));
       for (const { label, subject } of copy === "full"
         ? subjects
         : subjects.slice(0, 1))
@@ -1162,7 +1180,7 @@ export function createSending(db: Database, deps: SendingDeps) {
             to: address,
             ...(settings.replyTo ? { replyTo: settings.replyTo } : {}),
             subject: `[Test${copy === "free" ? ", free copy" : label}] ${subject}`,
-            html: filled.html.replace(/<img src="" [^>]*>/g, ""),
+            html: filled.html,
             text: filled.text,
             headers: {},
             stream: "newsletter",
@@ -1206,6 +1224,31 @@ export function createSending(db: Database, deps: SendingDeps) {
   return {
     block,
     testContent,
+    /** A test of sample content to one address alone (Admin → Emails). */
+    async testTo(content: SendContent, to: string) {
+      const saved = await testSettings();
+      return sendTests(content, [to], saved.settings, saved.referralsOn);
+    },
+    /**
+     * A copy as subscribers get it, filled as a test fills it: the post
+     * editor's preview and Admin → Emails' (PRD 145), in the brand's
+     * design or the one given.
+     */
+    async previewHtml(
+      content: SendContent,
+      copy: EmailCopy,
+      design?: EmailDesign,
+    ) {
+      const saved = await readSettings(db);
+      const email = await render(
+        content,
+        content.access ? copy : "full",
+        saved.settings,
+        saved.referralsOn,
+        design,
+      );
+      return { subject: content.subject, html: fillTest(email).html };
+    },
     checkDns,
     results,
     suppress,
@@ -1213,7 +1256,7 @@ export function createSending(db: Database, deps: SendingDeps) {
     /** Writes a send's links for its content, as a send would number them. */
     async prepareLinks(tx: Db, sendId: string, content: SendContent) {
       const { settings } = await readSettings(tx);
-      await saveLinks(tx, sendId, linkList(content, settings));
+      await saveLinks(tx, sendId, await linkList(content, settings));
     },
 
     /**
@@ -1381,8 +1424,10 @@ export function createSending(db: Database, deps: SendingDeps) {
       const post = await posts.row(postId);
       const content = await posts.contentOf(post);
       const { settings } = await readSettings(db);
-      const full = render(content, "full", settings);
-      const free = content.access ? render(content, "free", settings) : null;
+      const full = await render(content, "full", settings);
+      const free = content.access
+        ? await render(content, "free", settings)
+        : null;
       // Links to this site that go nowhere.
       const paths = deps.sitePaths
         ? await deps.sitePaths().catch(() => null)

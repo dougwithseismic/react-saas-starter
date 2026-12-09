@@ -14,7 +14,6 @@ import {
   referralCodeSchema,
   referralParam,
   referralRewardInputSchema,
-  renderNewsletterEmail,
   subjectTestSchema,
   welcomeCampaign,
   welcomeCampaignLabel,
@@ -22,6 +21,7 @@ import {
   welcomeEmailInputSchema,
   withInPlaceOverlays,
 } from "@repo/contracts";
+import { renderNewsletterEmail } from "@repo/emails";
 import {
   pickWinner,
   splitForTest,
@@ -264,7 +264,7 @@ test("a newsletter post's block counts as the page's article", () => {
   assert.deepEqual(placed.ROOT?.nodes, ["post", inPlaceNodeId("a"), "more"]);
 });
 
-test("“Refer a friend” is in the footer only while referrals are on", () => {
+test("“Refer a friend” is in the footer only while referrals are on", async () => {
   const post: EmailPost = {
     title: "Welcome",
     subtitle: "",
@@ -282,12 +282,15 @@ test("“Refer a friend” is in the footer only while referrals are on", () => 
     upgradeUrl: "https://example.com/pricing",
     postalAddress: "1 Harbour Row, Leith, EH6 6LX",
   };
-  const off = renderNewsletterEmail(post, "full", frame);
+  const off = await renderNewsletterEmail(post, "full", frame);
   assert.ok(!off.html.includes("Refer a friend"));
   assert.ok(!off.text.includes("Refer a friend"));
   // No blank line left where it would be.
   assert.ok(off.text.includes("EH6 6LX\nManage what you get"));
-  const on = renderNewsletterEmail(post, "full", { ...frame, referrals: true });
+  const on = await renderNewsletterEmail(post, "full", {
+    ...frame,
+    referrals: true,
+  });
   assert.ok(on.html.includes("Refer a friend"));
   const filled = fillEmail(on, {
     link: () => "https://example.com/",
