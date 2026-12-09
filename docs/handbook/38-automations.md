@@ -238,11 +238,18 @@ model.
 PRD 123, parts A and B. An automation is a trigger, up to 5 conditions and up to 20 steps, a
 branch's paths included in a limit of 40 in all (`flowInputSchema` in
 `packages/contracts/src/automation-flows.ts`), saved as a draft by an admin or an agent and
-turned on by an admin. Statuses: `draft` (never on), `on`, `off`. Six starters (`flowStarters`:
-welcome a new member, welcome to Pro, welcome to Team, win-back, unfinished course, recover a
-failed payment) make drafts. Welcome a new member comes first: two emails to everyone who signs
-up (a welcome, then a check-in three days later), so it works on any site, with no billing or
-courses.
+turned on by an admin. Statuses: `draft` (never on), `on`, `off`. Seven starters (`flowStarters`:
+onboarding, welcome a new member, welcome to Pro, welcome to Team, win-back, unfinished course,
+recover a failed payment) make drafts. Onboarding and Welcome a new member come first: both start
+everyone who signs up, so they work on any site, with no billing or courses.
+
+- **Onboarding** (PRD 145, part C): a welcome; getting started on day 1; on day 3 a branch on
+  the site's key action (`did`, `onboarding_completed` until the admin picks another) with a
+  nudge on the no path; a check-in on day 7. A starter's `billingSteps` go on the end only when
+  billing is on (`starterInput`, called by `create` with the server's `billingOn()`): here a wait
+  to day 10 and a branch on the Free plan whose email is a plan reminder, worded from `plans`
+  (the trial when Pro has one) and marked `marketing`. Welcome a new member stays: two emails (a
+  welcome, then a check-in three days later).
 
 - **Can't fire yet** (`triggerCantFire` in `apps/server/src/modules/automations/can-fire.ts`).
   The server says, in a sentence, when nothing on the site can set a trigger off as it is now:
@@ -304,7 +311,14 @@ courses.
   `segment-match.ts` (a deleted one matches nobody). `payment_overdue` asks billing's own rule,
   `isPaymentFailing` (a failed payment Stripe is still retrying, or `past_due`/`unpaid`, and the
   subscription not ended), of the trigger's organisation, or else of the ones they own (a member
-  who isn't an owner can't change the card), read only. Every condition goes through `holds`; person rules share `matchPeople` with segments.
+  who isn't an owner can't change the card), read only. `did` (PRD 145, part C) takes an event
+  from `flowEventNames` (every event in the analytics registry that can be a goal) and holds when
+  the run's account has one in `analytics_events` (kept `analyticsLimits.retentionDays`, 400 days); a run with
+  no account (a subscriber) never has. Browser events are only recorded while analytics is
+  allowed, and never for admins or the read-only login, so those count as not done, except
+  `onboarding_completed`, which also holds once the account's `onboarded_at` is set.
+  `flowEventText` says it as something they did ("They've finished onboarding"). Every
+  condition goes through `holds`; person rules share `matchPeople` with segments.
 - **Branches** (`type: "branch"`): a condition, then a `yes` and a `no` list of ordinary steps
   (at most 10 each; no branch inside a branch). `flowPlaces` walks the tree in order (a branch,
   its yes path, its no path) and gives each step its name ("Step 2's yes path, step 1"), its
@@ -335,7 +349,11 @@ courses.
   keeps the step's for posts and other automations (PRD 145, part B; [Email](email) has how). While sending can't
   happen, the step is recorded `skipped` with the reason and the person moves on: emails aren't
   held. Suppressed addresses, automation unsubscribes (`automation_unsubscribes`) and newsletter
-  unsubscribes are skipped. At most 5 automation emails per address per 24 hours
+  unsubscribes are skipped. An email step marked `marketing` ("It markets something", PRD 145,
+  part C) goes only to people who agreed to marketing email, which is a confirmed newsletter
+  subscription (the only consent to marketing the product records); anyone else's row is
+  `skipped` with "Not sent: it markets something, and they haven't agreed to marketing email"
+  and they move on (`stopped`). At most 5 automation emails per address per 24 hours
   (`emailsPerDay`, counted on `automation_flow_steps_sent_idx`): the next is a `retry` due when
   the oldest of them is a day old, plus a minute. A provider failure that may pass is tried
   again, 3 tries in all, 5 then 10 minutes apart; one that won't ends the run as `left` with the
@@ -585,7 +603,7 @@ The recipes:
 ## Check it
 
 ```sh
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/automation-flows.test.ts tests/integration/automation-flow-branches.test.ts tests/integration/automation-flow-routes.test.ts tests/unit/automation-flows.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/automation-flows.test.ts tests/integration/automation-flow-branches.test.ts tests/integration/automation-flow-routes.test.ts tests/integration/automation-onboarding.test.ts tests/unit/automation-flows.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/automations.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/automation-flows.spec.ts tests/e2e/automations.spec.ts
 ```
@@ -623,10 +641,16 @@ pnpm --filter @repo/web test:e2e tests/e2e/automation-flows.spec.ts tests/e2e/au
   one that couldn't be turned on, sending people back to the branch when their step moves into
   it or between its paths (someone on the other path never getting its steps), and moving
   people past a step that became a branch. It deletes only its own rows.
+- `apps/server/tests/integration/automation-onboarding.test.ts`: the Onboarding starter offered
+  first; made without its plan reminder while billing is off and with it once billing is on;
+  through the engine, the welcome and getting started, the day-3 branch taking someone with an
+  `onboarding_completed` event down the yes path and nudging someone without, the day-7
+  check-in, and the plan reminder sent to the confirmed subscriber (with one-click unsubscribe)
+  and skipped for the member who never agreed to marketing email.
 - `apps/server/tests/unit/automation-flows.test.ts`: `flowPlaces` and `flowAllSteps`, what
   stops a branching automation being turned on, ids unique across the tree, no branch in a
-  branch, the 40-step limit, every starter complete, and the open pixel only where it's asked
-  for.
+  branch, the 40-step limit, every starter complete, the open pixel only where it's asked
+  for, and a key action only from the goal events, said as something they did.
 - `apps/server/tests/integration/automation-flow-routes.test.ts`: 401/403, viewers read with
   people masked and can't write, starters and drafts, invalid saves, turning on refused with
   what's missing, delete refused while on, the test email, people and activity, the public

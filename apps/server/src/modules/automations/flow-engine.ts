@@ -46,6 +46,7 @@ import {
   type FlowTriggerType,
   flowConditionLabels,
   flowConditionSchema,
+  flowEventText,
   flowPlaces,
   flowStepSchema,
   flowTriggerSchema,
@@ -88,6 +89,7 @@ import { flowEmailLinks, renderFlowEmail } from "./flow-mail.js";
 import { matchPeople, segmentRules } from "./segment-match.js";
 
 const {
+  analyticsEvents,
   appEvents,
   automationFlowRuns: runs,
   automationFlowSteps: stepRows,
@@ -229,6 +231,8 @@ export function conditionText(
       return `${label} ${name ?? "that was deleted"}`;
     case "opened":
       return `${label} in ${name ?? "an earlier step"}`;
+    case "did":
+      return flowEventText(condition.event);
     default:
       return label;
   }
@@ -430,6 +434,31 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
               eq(stepRows.runId, run.id),
               eq(stepRows.stepId, condition.stepId),
               isNotNull(stepRows.openedAt),
+            ),
+          )
+          .limit(1);
+        return !!found;
+      }
+      // Their account's events, as long as analytics keeps them (400 days).
+      case "did": {
+        if (!run.userId) return false;
+        // Finishing onboarding is on the account too, so someone who said
+        // no to analytics still counts.
+        if (condition.event === "onboarding_completed") {
+          const [account] = await db
+            .select({ onboardedAt: users.onboardedAt })
+            .from(users)
+            .where(eq(users.id, run.userId))
+            .limit(1);
+          if (account?.onboardedAt) return true;
+        }
+        const [found] = await db
+          .select({ id: analyticsEvents.id })
+          .from(analyticsEvents)
+          .where(
+            and(
+              eq(analyticsEvents.userId, run.userId),
+              eq(analyticsEvents.name, condition.event),
             ),
           )
           .limit(1);
@@ -1006,7 +1035,7 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
   }
 
   /** Why someone mustn't be emailed, or null. */
-  async function stopped(email: string) {
+  async function stopped(email: string, marketing: boolean) {
     const [suppressed] = await db
       .select({ email: newsletterSuppressions.email })
       .from(newsletterSuppressions)
@@ -1020,17 +1049,16 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       .where(eq(unsubscribes.email, email))
       .limit(1);
     if (left) return "Not sent: they unsubscribed from these emails.";
-    const [unsubscribed] = await db
-      .select({ id: subscribers.id })
+    const [subscriber] = await db
+      .select({ status: subscribers.status })
       .from(subscribers)
-      .where(
-        and(
-          eq(subscribers.email, email),
-          eq(subscribers.status, "unsubscribed"),
-        ),
-      )
+      .where(eq(subscribers.email, email))
       .limit(1);
-    if (unsubscribed) return "Not sent: they unsubscribed from the newsletter.";
+    if (subscriber?.status === "unsubscribed")
+      return "Not sent: they unsubscribed from the newsletter.";
+    // Marketing goes only to people who agreed to it (PRD 145, part C).
+    if (marketing && subscriber?.status !== "confirmed")
+      return "Not sent: it markets something, and they haven't agreed to marketing email (they haven't a confirmed newsletter subscription).";
     return null;
   }
 
@@ -1058,7 +1086,7 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       );
       return { kind: "done" };
     }
-    const stop = await stopped(run.email);
+    const stop = await stopped(run.email, step.marketing === true);
     if (stop) {
       await settle(row.id, "skipped", stop);
       return { kind: "done" };

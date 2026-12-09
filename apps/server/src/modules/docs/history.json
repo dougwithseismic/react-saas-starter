@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "17c70d4fb8",
-    "date": "2026-12-09T02:58:20.000Z"
+    "commit": "d976bd7470",
+    "date": "2026-12-09T03:41:55.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -27,8 +27,8 @@
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "3458a3f53233cc7b97106d7eaa9e38c0552b60d6",
-      "date": "2026-12-09T02:59:26.000Z",
-      "commit": null
+      "date": "2026-12-09T03:37:34.000Z",
+      "commit": "9d05153858"
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "6935f386a2a0f61cc690d55161a8cf8b7901f6a6",
@@ -186,9 +186,9 @@
       "commit": "c602694333"
     },
     "docs/public/52-automations.md": {
-      "hash": "fd72292af676b423932378f8be9c5ec85535a290",
-      "date": "2026-12-07T10:22:09.000Z",
-      "commit": "c9af740e61"
+      "hash": "bc5b6ea09f154bd0fb6ccfd42d5c8c4a52aaf0d9",
+      "date": "2026-12-09T04:07:18.309Z",
+      "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
@@ -277,23 +277,30 @@
     },
     "docs/public/70-support-chat.md": {
       "hash": "2fd178f71f3aab3a70b73d16e1f21c46c51be2ed",
-      "date": "2026-12-09T02:59:26.000Z",
-      "commit": null
+      "date": "2026-12-09T03:37:34.000Z",
+      "commit": "9d05153858"
     }
   },
   "changes": [
     {
-      "file": "docs/public/10-sign-in-and-accounts.md",
-      "date": "2026-12-09T02:59:26.000Z",
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-09T04:07:18.309Z",
       "commit": null,
-      "line": "Support data: export every conversation, forget a deleted account, import past conversations from a CSV",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-09T03:37:34.000Z",
+      "commit": "9d05153858",
+      "line": "Support data: import, export and reports",
       "added": false
     },
     {
       "file": "docs/public/70-support-chat.md",
-      "date": "2026-12-09T02:59:26.000Z",
-      "commit": null,
-      "line": "Support data: export every conversation, forget a deleted account, import past conversations from a CSV",
+      "date": "2026-12-09T03:37:34.000Z",
+      "commit": "9d05153858",
+      "line": "Support data: import, export and reports",
       "added": false
     },
     {
@@ -2829,6 +2836,18 @@
         "more": 0
       }
     ],
+    "docs/public/03-deploy-to-railway.md": [
+      {
+        "commit": "e05c7bb971",
+        "date": "2026-12-09T03:36:22.000Z",
+        "line": "Newsletter sample issues and the demo's sample traffic report",
+        "files": [
+          "apps/server/src/modules/pages/template-patch.ts",
+          "apps/server/src/site-patch.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/04-take-new-features.md": [
       {
         "commit": "140f3846ac",
@@ -2918,6 +2937,13 @@
       }
     ],
     "docs/public/24-courses.md": [
+      {
+        "commit": "9d05153858",
+        "date": "2026-12-09T03:37:34.000Z",
+        "line": "Support data: import, export and reports",
+        "files": ["packages/contracts/src/course-import.ts"],
+        "more": 0
+      },
       {
         "commit": "fa8b6be117",
         "date": "2026-12-09T01:16:16.000Z",
@@ -3208,6 +3234,20 @@
         "more": 0
       }
     ],
+    "docs/public/41-analytics-and-the-audience.md": [
+      {
+        "commit": "e05c7bb971",
+        "date": "2026-12-09T03:36:22.000Z",
+        "line": "Newsletter sample issues and the demo's sample traffic report",
+        "files": [
+          "apps/server/src/modules/analytics/routes.ts",
+          "apps/server/src/modules/analytics/sample-overview.ts",
+          "apps/web/src/features/admin/analytics.tsx",
+          "packages/contracts/src/analytics.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/46-comments-and-presence.md": [
       {
         "commit": "349c9612e4",
@@ -3225,6 +3265,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "9d05153858",
+        "date": "2026-12-09T03:37:34.000Z",
+        "line": "Support data: import, export and reports",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "17c70d4fb8",
         "date": "2026-12-09T02:58:20.000Z",
@@ -3349,6 +3396,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "9d05153858",
+        "date": "2026-12-09T03:37:34.000Z",
+        "line": "Support data: import, export and reports",
+        "files": ["packages/contracts/src/admin.ts"],
+        "more": 0
+      },
+      {
         "commit": "17c70d4fb8",
         "date": "2026-12-09T02:58:20.000Z",
         "line": "Saved email templates and email blocks",
@@ -3444,40 +3498,6 @@
         "more": 0
       }
     ],
-    "docs/public/52-automations.md": [
-      {
-        "commit": "17c70d4fb8",
-        "date": "2026-12-09T02:58:20.000Z",
-        "line": "Saved email templates and email blocks",
-        "files": [
-          "apps/server/src/modules/automations/flow-engine.ts",
-          "apps/server/src/modules/automations/flow-mail.ts",
-          "apps/web/src/features/automations/fields.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "456eb2cedd",
-        "date": "2026-12-09T00:32:06.000Z",
-        "line": "On-brand email: one design for every email",
-        "files": [
-          "apps/server/src/modules/automations/audit-message.ts",
-          "apps/server/src/modules/automations/flow-engine.ts",
-          "apps/server/src/modules/automations/flow-mail.ts",
-          "apps/server/src/modules/automations/flows.ts",
-          "apps/server/src/modules/automations/report.ts",
-          "apps/server/src/modules/automations/service.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "769e6a1796",
-        "date": "2026-12-07T21:33:16.000Z",
-        "line": "The whole site in the Operator Stack design, and Operator Stack is free with the code on GitHub",
-        "files": ["apps/server/src/modules/automations/audit.ts"],
-        "more": 0
-      }
-    ],
     "docs/public/53-webhooks-and-alerts.md": [
       {
         "commit": "04b9b8e24c",
@@ -3488,6 +3508,13 @@
       }
     ],
     "docs/public/54-the-glossary.md": [
+      {
+        "commit": "9d05153858",
+        "date": "2026-12-09T03:37:34.000Z",
+        "line": "Support data: import, export and reports",
+        "files": ["packages/contracts/src/glossary-import.ts"],
+        "more": 0
+      },
       {
         "commit": "e20a72d192",
         "date": "2026-12-06T14:59:51.000Z",
@@ -3508,6 +3535,22 @@
           "apps/web/src/features/markdown/markdown-editor.tsx",
           "packages/contracts/src/markdown.ts"
         ],
+        "more": 0
+      }
+    ],
+    "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "9d05153858",
+        "date": "2026-12-09T03:37:34.000Z",
+        "line": "Support data: import, export and reports",
+        "files": ["packages/contracts/src/newsletter-import.ts"],
+        "more": 0
+      },
+      {
+        "commit": "e05c7bb971",
+        "date": "2026-12-09T03:36:22.000Z",
+        "line": "Newsletter sample issues and the demo's sample traffic report",
+        "files": ["apps/server/src/modules/newsletter/samples.ts"],
         "more": 0
       }
     ],

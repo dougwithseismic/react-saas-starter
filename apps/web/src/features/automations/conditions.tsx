@@ -4,10 +4,12 @@
  * offers the kinds it can check; the fields for each kind are the same.
  */
 import {
+  analyticsEvents,
   type FlowBranchCondition,
   type FlowBranchConditionType,
   type FlowOptions,
   flowConditionLabels,
+  flowEventNames,
   segmentLimits,
 } from "@repo/contracts";
 import { Button, CheckboxField, Field, Input } from "@repo/ui";
@@ -120,6 +122,8 @@ function freshCondition(
       return { type, segmentId: choices.segments?.[0]?.id ?? "" };
     case "opened":
       return { type, stepId: choices.emails?.at(-1)?.id ?? "" };
+    case "did":
+      return { type, event: "onboarding_completed" };
     case "subscribed":
     case "payment_overdue":
       return { type };
@@ -336,6 +340,30 @@ export function ConditionFields<T extends FlowBranchCondition>({
                   A segment that's gone
                 </option>
               )}
+          </Select>
+        </Field>
+      )}
+      {condition.type === "did" && (
+        <Field
+          label="What they did"
+          htmlFor={ids.detail}
+          hint="Any time, as the product records it for their account. What the browser sends is recorded only while they allow analytics, and never for admins; finishing onboarding counts either way."
+        >
+          <Select
+            id={ids.detail}
+            value={condition.event}
+            onChange={(event) =>
+              change({
+                ...condition,
+                event: event.target.value as typeof condition.event,
+              })
+            }
+          >
+            {flowEventNames.map((name) => (
+              <option key={name} value={name}>
+                {analyticsEvents[name].label}
+              </option>
+            ))}
           </Select>
         </Field>
       )}

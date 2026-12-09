@@ -21,6 +21,7 @@ An automation is a trigger, optional conditions and a list of steps. When someon
 
 | Starter | Trigger | What it does |
 | --- | --- | --- |
+| Onboarding | Signs up | A week for every new member: a welcome, getting started on day 1, on day 3 a nudge for anyone who hasn't done your site's key action yet, and a check-in on day 7. With billing on, it ends with a plan reminder on day 10 for anyone still on Free, marked as marketing. It works on any site: pick the key action in step 5 before you turn it on. |
 | Welcome a new member | Signs up | A welcome email with where to begin, then a check-in 3 days later. It works on any site, with no billing or courses. |
 | Welcome to Pro | Starts a paid plan: Pro | A welcome email, then tips 3 days later. Anyone no longer on Pro leaves. |
 | Welcome to Team | Starts a paid plan: Team | A welcome email and a note to the admins, then a reminder to invite the team 5 days later. |
@@ -52,10 +53,12 @@ Only what happens after you turn an automation on starts anyone, and only people
 
 Conditions are checked when someone would start and again before every step, so someone who stops matching leaves, with why. You can ask for a plan (Free, Pro or Team), a tag they have or don't have, a newsletter subscription, something they bought or haven't bought (a product or anything, ever or in the last so many days), a [segment](#segments) they're in, a payment that's overdue (Stripe couldn't take it and is still trying, or gave up) on the organisation that started them, or on one they own, or a course they haven't finished (the one that started them, or one you pick).
 
+**They've done something** asks whether their account has done a thing your product records in the last 400 days (as long as Analytics keeps it), such as finishing onboarding, using a free tool or creating a workspace: any event Analytics can use as a goal. It's how a branch tells who has taken your site's key action. What the browser sends is recorded only while someone allows analytics, and never for admins, so a person who said no to analytics counts as not having done it. Finishing onboarding is the exception: their account keeps that, so it counts either way.
+
 ### Steps
 
 - **Wait** a number of hours or days. A wait counts from when they reached it.
-- **Send an email** to them, with a subject, a preview line and words in Markdown. `{{first_name}}` is their first name, or "there". Only its letters go in (and dashes and apostrophes), so a name can't add a link or formatting to your email. **Send me a test** sends the saved email to you, marked as a test.
+- **Send an email** to them, with a subject, a preview line and words in Markdown. `{{first_name}}` is their first name, or "there". Only its letters go in (and dashes and apostrophes), so a name can't add a link or formatting to your email. **Send me a test** sends the saved email to you, marked as a test. Tick **It markets something** for an email about a plan, an offer or anything to buy: it then goes only to people who agreed to marketing email by subscribing to the newsletter, and everyone else passes it, with that as the reason.
 - **Add or remove a tag**. Tags are short words joined by dashes, like `vip`. Adding a tag starts the automations that wait for it. When tags have started three automations in a row (one tags, which starts another that tags, and so on), the next tag still goes on but starts nothing, and the step says so: two automations that tag each other can't go round for ever.
 - **Give or take access**: give months of a paid plan, or take back what an automation gave. It goes to their organisation (the one that set it off, or the first they own) as a prepaid term, like a store purchase that includes a plan. It never changes a Stripe subscription. Someone with no organisation of their own passes the step.
 - **Tell the admins**: an email to every admin, naming who and which automation, with a link to it.

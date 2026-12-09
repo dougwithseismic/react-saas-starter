@@ -16,6 +16,7 @@ import {
   type PeopleSegment,
   type PeopleSegmentCount,
   type PeopleSegmentInput,
+  starterInput,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
@@ -347,9 +348,10 @@ async function stub(
               status: 400,
               json: { error: { message: "There's no starter by that name" } },
             });
-          const { id: starterId, ...input } = starter;
-          flow = makeFlow(id, input, { starter: starterId });
-          usedBy.set(starterId, id);
+          flow = makeFlow(id, starterInput(starter, { billing }), {
+            starter: starter.id,
+          });
+          usedBy.set(starter.id, id);
         } else flow = makeFlow(id, body);
         state.set(id, flow);
         return route.fulfill({ status: 201, json: sent(flow) });
@@ -515,8 +517,11 @@ const card = (page: Page, title: string) =>
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
 
+/** A step by its whole name: "Step 1" is in a path step's name too. */
 const step = (page: Page, name: string) =>
-  page.getByRole("list", { name: "Steps" }).getByRole("listitem", { name });
+  page
+    .getByRole("list", { name: "Steps" })
+    .getByRole("listitem", { name, exact: true });
 
 /** Sideways overflow of the page and of the admin's scrolling column. */
 const overflow = (page: Page) =>
@@ -1226,19 +1231,86 @@ test("an automation email's link asks, then stops the emails; a bad link says so
   await expect(page.getByText("That link isn't valid.")).toBeVisible();
 });
 
+test("the Onboarding starter: a week of emails, a branch on the site's key action, and a plan reminder only for people who agreed to marketing", async ({
+  page,
+}) => {
+  const api = await stub(page);
+  await page.goto("/admin/automations/people");
+  await page
+    .getByRole("list", { name: "Starters" })
+    .getByRole("listitem", { name: "Onboarding" })
+    .getByRole("button", { name: "Use this" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Onboarding", level: 1 }),
+  ).toBeVisible();
+  expect(api.creates).toEqual([{ starter: "onboarding" }]);
+  const welcome = step(page, "Step 1: Send an email");
+  await expect(welcome.getByLabel("Subject")).toHaveValue(
+    "Welcome, {{first_name}}",
+  );
+  await expect(
+    welcome.getByRole("checkbox", { name: "It markets something" }),
+  ).not.toBeChecked();
+  await expect(
+    step(page, "Step 3: Send an email").getByLabel("Subject"),
+  ).toHaveValue("Getting started");
+  // Day 3: a nudge for anyone who hasn't done the key action.
+  const keyAction = step(page, "Step 5: If, otherwise");
+  await expect(keyAction.getByLabel("If", { exact: true })).toHaveValue("did");
+  const what = keyAction.getByLabel("What they did");
+  await expect(what).toHaveValue("onboarding_completed");
+  await expect(
+    step(page, "Step 5's no path, step 1: Send an email").getByLabel("Subject"),
+  ).toHaveValue("You're one step from getting going");
+  await expect(
+    step(page, "Step 7: Send an email").getByLabel("Subject"),
+  ).toHaveValue("How's your first week going?");
+  // With billing on, a plan reminder for anyone on Free that markets
+  // something, so only people who agreed to marketing email get it.
+  const reminder = step(page, "Step 9's yes path, step 1: Send an email");
+  await expect(reminder.getByLabel("Subject")).toHaveValue(
+    "Try Pro free for 14 days",
+  );
+  await expect(
+    reminder.getByRole("checkbox", { name: "It markets something" }),
+  ).toBeChecked();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  // The site's key action is the admin's to pick.
+  await what.selectOption({ label: "Used a free tool" });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => api.puts.length).toBe(1);
+  const saved = api.puts[0] as FlowInput;
+  expect(saved.steps[4]).toMatchObject({
+    id: "key-action",
+    type: "branch",
+    condition: { type: "did", event: "tool_used" },
+  });
+  expect(saved.steps[8]).toMatchObject({
+    id: "on-free",
+    condition: { type: "plan", plans: ["free"] },
+    yes: [{ id: "plans", marketing: true }],
+  });
+});
+
 test("a starter says when nothing can set it off yet, Turn on asks first, and the list shows one that's on and waiting", async ({
   page,
 }) => {
   const api = await stub(page, { billing: false });
   await page.goto("/admin/automations/people");
 
-  // The welcome for everyone who signs up works on any site, and comes
-  // first; the ones billing sets off say so before they're used.
+  // Onboarding and the welcome, for everyone who signs up, work on any
+  // site, and come first; the ones billing sets off say so before they're
+  // used.
   const starters = page.getByRole("list", { name: "Starters" });
-  const first = starters.getByRole("listitem").first();
-  await expect(first).toHaveAccessibleName("Welcome a new member");
-  await expect(first).toContainText("Works on any site");
-  await expect(first).not.toContainText("Billing is switched off");
+  const items = starters.getByRole("listitem");
+  await expect(items.nth(0)).toHaveAccessibleName("Onboarding");
+  await expect(items.nth(1)).toHaveAccessibleName("Welcome a new member");
+  for (const first of [items.nth(0), items.nth(1)]) {
+    await expect(first).toContainText("Works on any site");
+    await expect(first).not.toContainText("Billing is switched off");
+  }
   const pro = starters.getByRole("listitem", { name: "Welcome to Pro" });
   await expect(pro).toContainText(billingOff);
   await expect(

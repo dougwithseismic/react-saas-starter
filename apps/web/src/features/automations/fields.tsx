@@ -694,6 +694,15 @@ function EmailFields({
           onChange={(body) => onChange({ ...step, body })}
         />
       </Field>
+      <CheckboxField
+        label="It markets something"
+        description="A plan, an offer or anything to buy. It goes only to people who agreed to marketing email by subscribing to the newsletter; anyone else is passed over."
+        checked={step.marketing === true}
+        disabled={readOnly}
+        onCheckedChange={(checked) =>
+          onChange({ ...step, marketing: checked === true })
+        }
+      />
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-2">
           <Button

@@ -1,12 +1,13 @@
 /*
  * Which triggers nothing on a site can set off as it is now: plan and
  * payment triggers while billing is off, course triggers with no course
- * (or with theirs gone). And the starters: one works on any site, and each
- * of the others names what it waits for.
+ * (or with theirs gone). And the starters: onboarding and a welcome work
+ * on any site, and each of the others names what it waits for.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  type FlowBranchStep,
   type FlowTrigger,
   flowInputSchema,
   flowProblem,
@@ -14,6 +15,7 @@ import {
   flowStarters,
   flowTriggerSchema,
   flowTriggerTypes,
+  starterInput,
 } from "@repo/contracts";
 import {
   type FlowSiteState,
@@ -108,9 +110,37 @@ test("a site with no billing and no courses: only what any site has can fire", (
   );
 });
 
-test("the starters: a welcome that works on any site comes first, and the rest say what they wait for", () => {
+test("the starters: onboarding that works on any site comes first, and the rest say what they wait for", () => {
   const first = flowStarters[0];
-  assert.equal(first?.id, "welcome-member");
+  assert.equal(first?.id, "onboarding");
+  const onboarding = flowStarter("onboarding");
+  assert.ok(onboarding);
+  assert.deepEqual(onboarding.trigger, { type: "signed_up" });
+  assert.deepEqual(onboarding.conditions, []);
+  // Its plan reminder comes only with billing on, and only to people who
+  // agreed to marketing email.
+  const withBilling = starterInput(onboarding, { billing: true });
+  const without = starterInput(onboarding, { billing: false });
+  for (const input of [withBilling, without]) {
+    assert.equal(flowInputSchema.safeParse(input).success, true);
+    assert.equal(flowProblem(input), null);
+  }
+  assert.equal(withBilling.steps.length, without.steps.length + 2);
+  const onFree = withBilling.steps.at(-1) as FlowBranchStep;
+  assert.deepEqual(onFree.condition, { type: "plan", plans: ["free"] });
+  const reminder = onFree.yes[0];
+  assert.ok(reminder?.type === "email");
+  assert.equal(reminder.marketing, true);
+  // Each paid plan in a line, worded from billing.
+  assert.match(
+    reminder.body,
+    /- \*\*Pro\*\*, for small teams doing real work: £\d+ a month, with a 14-day free trial\./,
+  );
+  const keyAction = without.steps.find((step) => step.id === "key-action");
+  assert.deepEqual(keyAction?.type === "branch" && keyAction.condition, {
+    type: "did",
+    event: "onboarding_completed",
+  });
   const welcome = flowStarter("welcome-member");
   assert.ok(welcome);
   assert.deepEqual(welcome.trigger, { type: "signed_up" });
@@ -119,12 +149,12 @@ test("the starters: a welcome that works on any site comes first, and the rest s
   assert.equal(flowProblem(welcome), null);
   assert.equal(welcome.steps.filter((step) => step.type === "email").length, 2);
   assert.equal(triggerCantFire(welcome.trigger, bare), null);
-  // On a bare site it's the only one that can fire.
+  // On a bare site they're the only ones that can fire.
   assert.deepEqual(
     flowStarters
       .filter((starter) => !triggerCantFire(starter.trigger, bare))
       .map((starter) => starter.id),
-    ["welcome-member"],
+    ["onboarding", "welcome-member"],
   );
   assert.deepEqual(
     flowStarters.map((starter) => [
