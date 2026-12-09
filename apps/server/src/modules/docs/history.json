@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "0bcf2bee5d",
-    "date": "2026-12-09T05:58:19.000Z"
+    "commit": "2e5e0636b5",
+    "date": "2026-12-09T06:34:48.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -37,7 +37,7 @@
     },
     "docs/public/12-email.md": {
       "hash": "2c4276f513f3c8053afa68da340d319a588ee4b0",
-      "date": "2026-12-09T06:10:06.436Z",
+      "date": "2026-12-09T07:05:25.000Z",
       "commit": null
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
@@ -187,7 +187,7 @@
     },
     "docs/public/52-automations.md": {
       "hash": "a4422fef7f18fa8299f0e31f3d50fc0cca62a9dd",
-      "date": "2026-12-09T06:10:06.436Z",
+      "date": "2026-12-09T07:05:25.000Z",
       "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
@@ -284,16 +284,16 @@
   "changes": [
     {
       "file": "docs/public/12-email.md",
-      "date": "2026-12-09T06:10:06.436Z",
+      "date": "2026-12-09T07:05:25.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Campaigns: one email to a segment, with its reach, who's left out and results",
       "added": false
     },
     {
       "file": "docs/public/52-automations.md",
-      "date": "2026-12-09T06:10:06.436Z",
+      "date": "2026-12-09T07:05:25.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Campaigns: one email to a segment, with its reach, who's left out and results",
       "added": false
     },
     {
@@ -2952,7 +2952,23 @@
         "more": 0
       }
     ],
+    "docs/public/24-courses.md": [
+      {
+        "commit": "11e6231c25",
+        "date": "2026-12-09T06:31:02.000Z",
+        "line": "Owners export their orders, customers, students and members as CSV",
+        "files": ["apps/web/src/features/courses/admin/list.tsx"],
+        "more": 0
+      }
+    ],
     "docs/public/25-the-community.md": [
+      {
+        "commit": "11e6231c25",
+        "date": "2026-12-09T06:31:02.000Z",
+        "line": "Owners export their orders, customers, students and members as CSV",
+        "files": ["apps/web/src/features/community/admin/page.tsx"],
+        "more": 0
+      },
       {
         "commit": "047c47ab55",
         "date": "2026-12-09T05:10:00.000Z",
@@ -3391,6 +3407,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "11e6231c25",
+        "date": "2026-12-09T06:31:02.000Z",
+        "line": "Owners export their orders, customers, students and members as CSV",
+        "files": ["packages/contracts/src/admin.ts"],
+        "more": 0
+      },
+      {
         "commit": "9d05153858",
         "date": "2026-12-09T03:37:34.000Z",
         "line": "Support data: import, export and reports",
@@ -3566,6 +3589,16 @@
       }
     ],
     "docs/public/59-the-store.md": [
+      {
+        "commit": "11e6231c25",
+        "date": "2026-12-09T06:31:02.000Z",
+        "line": "Owners export their orders, customers, students and members as CSV",
+        "files": [
+          "apps/server/src/modules/store/orders.ts",
+          "apps/web/src/features/store/admin/orders.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "6576d043b2",
         "date": "2026-12-08T23:56:57.000Z",
