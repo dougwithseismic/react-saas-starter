@@ -188,10 +188,6 @@ const AutomationEmailPage = lazyRouteComponent(
   () => import("../features/email-editor/kinds"),
   "AutomationEmailPage",
 );
-const EmailStylesPage = lazyRouteComponent(
-  () => import("../features/email-editor/kinds"),
-  "EmailStylesPage",
-);
 // An account email on the canvas (PRD 146, part C).
 const AccountEmailPage = lazyRouteComponent(
   () => import("../features/email-editor/account-kind"),
@@ -2232,17 +2228,14 @@ const automationEmail = createRoute({
     await requireSession(location);
   },
 });
-// The email styles, on a sample email in the editor's Styles tab.
+// The email styles' old page, which drew them on a sample: there's no
+// sample now (PRD 146, part C). Every email's editor has its Styles tab,
+// so bookmarks go to the list.
 const emailStyles = createRoute({
   getParentRoute: () => root,
   path: "/admin/email/design",
-  component: () => (
-    <AdminGate search>
-      <EmailStylesPage />
-    </AdminGate>
-  ),
-  beforeLoad: async ({ location }) => {
-    await requireSession(location);
+  beforeLoad: () => {
+    throw redirect({ to: "/admin/email", replace: true });
   },
 });
 const variantEditor = createRoute({

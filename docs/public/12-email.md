@@ -67,7 +67,7 @@ Set `EMAIL_PROVIDER=ses`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SE
 
 ## Give every email your design
 
-The **Styles** tab of the email editor (open any campaign, template or automation email in **Admin → Emails**) sets how every email the site sends looks: sign-in links, receipts and the rest, newsletter posts and welcome emails, automation emails, and the weekly report and site audit.
+The **Styles** tab of the email editor (open any email in **Admin → Emails**, or search the admin for **Email styles**, which opens the password reset email on it) sets how every email the site sends looks: sign-in links, receipts and the rest, newsletter posts and welcome emails, automation emails, and the weekly report and site audit.
 
 - **Logo.** Pick an image from your media library or give an address, and its width. Without one, or when a reader's client blocks images, your site's name shows instead.
 - **Colours.** An accent for buttons and links, the background around the email, the card behind the words, and the text. A colour that would be hard to read (under 4.5:1 against what it sits on) is refused, and the form says which and why.
@@ -75,7 +75,7 @@ The **Styles** tab of the email editor (open any campaign, template or automatio
 - **Buttons.** Square, rounded or pill.
 - **Footer.** Your postal address (the same one the newsletter uses) and up to eight social links.
 
-It starts from your site's own styles and icon, so your emails match the site before you change anything, and **Use the site's styles** goes back to that. The preview beside the form redraws as you type: pick any email, and see it in light mode, dark mode or with images off. Readers whose email app uses dark mode get darker colours; buttons keep your accent.
+It starts from your site's own styles and icon, so your emails match the site before you change anything, and **Use the site's styles** goes back to that. The email you're editing redraws as you type, so you see your styles on a real email, never a sample: switch to dark mode or images off above the canvas to check those too. Readers whose email app uses dark mode get darker colours; buttons keep your accent.
 
 **Admin → Emails** lists every email the product sends in one list, grouped into account emails, the newsletter (posts and welcome emails), campaigns, automations (your journeys' emails and the reports recipes send) and templates. Each group says in a line what it is and when it sends, and folds away. Each row says who gets it, whether it's on (or why not: email isn't set up, a report's recipe is off) and when it last went, with how many people a sent post or campaign reached, opened and clicked. When a whole group is off for one reason, such as email not being set up, one quiet line above the list says so. Account emails say "Not tracked" there, since those emails go one at a time as people need them. Click anywhere on an email to open it. Its **⋯** menu has **Send me a test**, which sends it to you with sample values, in your design, or tells you email isn't set up. The tabs above the list show one group alone, and the grid button beside the search draws each email live. The tab, the search and the grid stay in the page's address, so a link opens the same view. **New** starts a campaign or a template, or takes you to Newsletter or Automations to start a post or an automation.
 

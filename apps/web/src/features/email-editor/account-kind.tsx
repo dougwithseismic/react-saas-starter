@@ -32,7 +32,12 @@ import {
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import { RotateCcw, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
@@ -75,6 +80,9 @@ const liveCopy: Record<AccountEmailDesign["live"], string> = {
 
 export function AccountEmailPage() {
   const { kind } = useParams({ strict: false }) as { kind?: string };
+  // `?tab=styles` opens it on Styles: where admin search's "Email styles"
+  // lands, since there's no sample email to show them on.
+  const { tab } = useSearch({ strict: false }) as { tab?: unknown };
   const back = <Link to="/admin/email">Back to emails</Link>;
   if (!kind || !isEmailKind(kind))
     return (
@@ -86,10 +94,22 @@ export function AccountEmailPage() {
         {back}
       </main>
     );
-  return <AccountEmailLoader key={kind} kind={kind} />;
+  return (
+    <AccountEmailLoader
+      key={kind}
+      kind={kind}
+      tab={tab === "styles" ? "styles" : undefined}
+    />
+  );
 }
 
-function AccountEmailLoader({ kind }: { kind: EmailKind }) {
+function AccountEmailLoader({
+  kind,
+  tab,
+}: {
+  kind: EmailKind;
+  tab?: "styles";
+}) {
   const design = useQuery(accountDesignOptions(kind));
   if (design.isPending) return <Loading page />;
   if (design.error || !design.data)
@@ -104,7 +124,7 @@ function AccountEmailLoader({ kind }: { kind: EmailKind }) {
         </Link>
       </main>
     );
-  return <AccountEmailEditor kind={kind} initial={design.data} />;
+  return <AccountEmailEditor kind={kind} initial={design.data} tab={tab} />;
 }
 
 /** One request at a time, in the order asked. */
@@ -120,9 +140,11 @@ function useSerial() {
 function AccountEmailEditor({
   kind,
   initial,
+  tab,
 }: {
   kind: EmailKind;
   initial: AccountEmailDesign;
+  tab?: "styles";
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -220,6 +242,7 @@ function AccountEmailEditor({
       primary: (go) => (
         <AccountPrimary kind={kind} go={go} state={state} adopt={adopt} />
       ),
+      tab,
     }),
     [kind, state, adopt, refetch, variables, message],
   );

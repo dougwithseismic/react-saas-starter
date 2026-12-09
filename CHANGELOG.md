@@ -14,6 +14,9 @@
   goes back to what sends now, and **Start over** goes back to the template the site came
   with. An email you never design keeps sending its words.
 - The old "Edit the words" form is gone: every account email opens as itself on the canvas.
+- There's no sample email any more. The **Styles** tab in every email's editor shows the email
+  you're editing, searching the admin for **Email styles** opens the password reset email on
+  it, and the old Email styles page takes you to **Admin → Emails**.
 - Newsletter posts can be designed on the canvas too: choose **Design it on the canvas** under
   a post's words. Subscribers get the design, and the post's page on your site draws the same
   design in your site's styles. Posts you write in Markdown are unchanged, **Write it in

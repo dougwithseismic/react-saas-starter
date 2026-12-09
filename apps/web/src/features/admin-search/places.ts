@@ -15,6 +15,7 @@ import {
 import { type Searchable, searchable } from "./fuzzy";
 import {
   actions,
+  emailStyles,
   emails,
   type Place,
   screens,
@@ -95,6 +96,15 @@ function allPlaces(): Place[] {
       href: `/admin/email/templates/${email.kind}`,
       section: "/admin/email",
     });
+  places.push({
+    id: `tab:${emailStyles.href}`,
+    kind: "tab",
+    label: emailStyles.label,
+    trail: ["Emails"],
+    words: emailStyles.words,
+    href: emailStyles.href,
+    section: "/admin/email",
+  });
   for (const action of actions)
     places.push({
       id: `action:${action.id}`,

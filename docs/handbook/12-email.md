@@ -34,8 +34,9 @@ rest are all on together. Account mail never adds anyone to a marketing list.
 **One design for every email (PRD 145, part A).** Every email the product sends is drawn in one
 frame: the 17 account kinds, newsletter posts and welcome emails, automations' emails, and the
 reports and audits that go to admins. The email editor's **Styles** tab sets it for the site
-(open any campaign, template or automation email; `/admin/email/design`, which the list no
-longer links to, opens the editor on a sample email; redirecting it to a real email is still to do): a logo,
+(open any email; there's no sample email: `/admin/email/design` redirects to the list, and
+admin search's "Email styles" opens the password reset at
+`/admin/email/templates/resetPassword?tab=styles`): a logo,
 an accent colour for buttons and links, background and card colours, text colour, heading and
 body fonts (each with an email-safe fallback stack), the buttons' shape (square, rounded or
 pill), and a footer with the postal address and up to eight social links. Until an admin saves
