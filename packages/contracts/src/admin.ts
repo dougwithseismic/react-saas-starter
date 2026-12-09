@@ -73,6 +73,8 @@ export const csvExports = {
     "/api/admin/overlays/{pageId}/results/export",
     // A course's revenue (PRD 135): dates, plans, amounts and lessons only.
     "/api/admin/courses/{courseId}/funnel/export",
+    // Team members' names, masked for the demo like any read.
+    "/api/admin/support/reports.csv",
   ],
 } as const;
 

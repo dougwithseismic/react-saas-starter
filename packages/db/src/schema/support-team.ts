@@ -1,4 +1,4 @@
-import { boolean, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { supportConversations } from "./support.js";
 
@@ -36,14 +36,19 @@ export const supportAvailability = pgTable("support_availability", {
 });
 
 // "How did we do?": one per conversation, with who had it then.
-export const supportRatings = pgTable("support_ratings", {
-  conversationId: text("conversation_id")
-    .primaryKey()
-    .references(() => supportConversations.id, { onDelete: "cascade" }),
-  score: text("score").notNull(),
-  comment: text("comment"),
-  assigneeId: text("assignee_id").references(() => user.id, {
-    onDelete: "set null",
-  }),
-  createdAt: at("created_at").defaultNow().notNull(),
-});
+export const supportRatings = pgTable(
+  "support_ratings",
+  {
+    conversationId: text("conversation_id")
+      .primaryKey()
+      .references(() => supportConversations.id, { onDelete: "cascade" }),
+    score: text("score").notNull(),
+    comment: text("comment"),
+    assigneeId: text("assignee_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  // Reports (PRD 143): the ratings given in a range.
+  (t) => [index("support_ratings_created_idx").on(t.createdAt)],
+);

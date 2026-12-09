@@ -12,6 +12,7 @@
  * asked at once for someone signed in.
  */
 import {
+  supportChatParam,
   supportOpenParam,
   supportOpenValue,
   supportRateForParam,
@@ -27,7 +28,7 @@ import { sessionOptions } from "../auth/queries";
 import { useHelloArrivals } from "./hello";
 import { supportMeOptions } from "./queries";
 import { pickRating } from "./rating-pick";
-import { closeSupport, openSupport, useSupportOpen } from "./state";
+import { closeSupport, linkChat, openSupport, useSupportOpen } from "./state";
 import {
   appShellRouteId,
   inFrame,
@@ -110,8 +111,12 @@ export function SupportLauncher() {
     );
     if (rate.success)
       pickRating(rate.data, params.get(supportRateForParam) || null);
+    // A reply email's link opens the conversation it's about.
+    const chat = params.get(supportChatParam);
+    if (chat && /^[0-9a-f-]{36}$/i.test(chat)) linkChat(chat);
     openSupport();
     params.delete(supportOpenParam);
+    params.delete(supportChatParam);
     params.delete(supportRateParam);
     params.delete(supportRateForParam);
     const rest = params.toString();

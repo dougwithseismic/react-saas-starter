@@ -54,6 +54,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../config/env.js";
+import { csvCell } from "../../lib/csv.js";
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
@@ -73,7 +74,6 @@ import {
   courseSaleHooks,
 } from "./commissions.js";
 import { createCoupons } from "./coupons.js";
-import { csvCell } from "./csv.js";
 import { createFlags } from "./flags.js";
 import { createGroups, type GroupRow, groupNotFound } from "./groups.js";
 import { createInvites } from "./invites.js";

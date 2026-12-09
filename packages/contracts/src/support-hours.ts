@@ -95,9 +95,38 @@ export function supportNextOpen(
 }
 
 /**
+ * When the window the team is in at `at` closes (PRD 143): every minute
+ * from `at` until then is in. Null while it's out, and when the clocks
+ * change before then, so a count goes a minute at a time over that stretch.
+ */
+export function supportNextClose(
+  hours: SupportHours | null,
+  at = new Date(),
+): Date | null {
+  if (!hours) return null;
+  const { day, minutes } = wallClock(at, hours.timezone);
+  const window = hours.days.find(
+    (each) =>
+      supportWeekdays.indexOf(each.day) === day &&
+      minutes >= minutesOf(each.open) &&
+      minutes < minutesOf(each.close),
+  );
+  if (!window) return null;
+  const close = minutesOf(window.close);
+  const start = Math.floor(at.getTime() / 60_000) * 60_000;
+  const next = new Date(start + (close - minutes) * 60_000);
+  // The minute before it reads as the window's last unless the clocks
+  // changed in between.
+  const last = wallClock(new Date(next.getTime() - 60_000), hours.timezone);
+  return last.day === day && last.minutes === close - 1 ? next : null;
+}
+
+/**
  * Minutes in office hours from `from` to `to` (PRD 143), counted up to
  * `enough`: a wait over a weekend counts only the open minutes on either
- * side of it. No office hours: every minute counts.
+ * side of it. No office hours: every minute counts. Each minute that
+ * starts in office hours counts; it jumps from an opening to its close and
+ * from a close to the next opening, so 90 days of resolves stay quick.
  */
 export function supportOpenMinutes(
   hours: SupportHours | null,
@@ -111,8 +140,14 @@ export function supportOpenMinutes(
   let at = from.getTime();
   while (at < to.getTime() && counted < enough) {
     if (supportOpenNow(hours, new Date(at))) {
-      counted++;
-      at += minute;
+      const close = supportNextClose(hours, new Date(at))?.getTime();
+      const inside =
+        close && close > at
+          ? Math.ceil((Math.min(close, to.getTime()) - at) / minute)
+          : 1;
+      const take = Math.min(inside, enough - counted);
+      counted += take;
+      at += take * minute;
       continue;
     }
     // Closed: on to the next opening, a minute on when the clocks change.

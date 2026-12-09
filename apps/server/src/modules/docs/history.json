@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "c8c48e479d",
-    "date": "2026-12-09T00:35:22.000Z"
+    "commit": "3af918c654",
+    "date": "2026-12-09T01:18:46.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -132,8 +132,8 @@
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "c0311982ffb6ce273fcd4cede0f9a4b36b8d8937",
-      "date": "2026-12-09T00:44:00.000Z",
-      "commit": null
+      "date": "2026-12-09T01:16:16.000Z",
+      "commit": "fa8b6be117"
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -276,17 +276,24 @@
       "commit": "f1e94882bc"
     },
     "docs/public/70-support-chat.md": {
-      "hash": "b4d7e6559d33797f7c439e10941446e41b964280",
-      "date": "2026-12-08T22:35:07.000Z",
-      "commit": "4280f4150c"
+      "hash": "5d4ccf0f2cfa5cb70e8083719a0bcf2f3d83e1e2",
+      "date": "2026-12-09T01:35:57.175Z",
+      "commit": null
     }
   },
   "changes": [
     {
-      "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-09T00:44:00.000Z",
+      "file": "docs/public/70-support-chat.md",
+      "date": "2026-12-09T01:35:57.175Z",
       "commit": null,
-      "line": "Course revenue counts the course's id, its old and language addresses, store sales and who left",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-12-09T01:16:16.000Z",
+      "commit": "fa8b6be117",
+      "line": "Course revenue you can trust",
       "added": false
     },
     {
@@ -2858,6 +2865,17 @@
     ],
     "docs/public/22-members-only-content.md": [
       {
+        "commit": "fa8b6be117",
+        "date": "2026-12-09T01:16:16.000Z",
+        "line": "Course revenue you can trust",
+        "files": [
+          "apps/server/src/modules/paywalls/attribution.ts",
+          "apps/server/src/modules/paywalls/service.ts",
+          "packages/contracts/src/paywalls.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
@@ -2880,6 +2898,19 @@
       }
     ],
     "docs/public/24-courses.md": [
+      {
+        "commit": "fa8b6be117",
+        "date": "2026-12-09T01:16:16.000Z",
+        "line": "Course revenue you can trust",
+        "files": [
+          "apps/server/src/modules/agent-tools/course-tools.ts",
+          "apps/server/src/modules/courses/funnel.ts",
+          "apps/server/src/modules/courses/routes.ts",
+          "apps/server/src/modules/courses/service.ts",
+          "apps/web/src/features/courses/admin/analytics.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
@@ -3284,6 +3315,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "fa8b6be117",
+        "date": "2026-12-09T01:16:16.000Z",
+        "line": "Course revenue you can trust",
+        "files": ["packages/contracts/src/admin.ts"],
+        "more": 0
+      },
+      {
         "commit": "456eb2cedd",
         "date": "2026-12-09T00:32:06.000Z",
         "line": "On-brand email: one design for every email",
@@ -3313,6 +3351,13 @@
       }
     ],
     "docs/public/51-agents-and-the-api.md": [
+      {
+        "commit": "fa8b6be117",
+        "date": "2026-12-09T01:16:16.000Z",
+        "line": "Course revenue you can trust",
+        "files": ["apps/server/src/modules/agent-tools/course-tools.ts"],
+        "more": 0
+      },
       {
         "commit": "4280f4150c",
         "date": "2026-12-08T22:35:07.000Z",

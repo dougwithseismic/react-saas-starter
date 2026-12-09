@@ -47,6 +47,8 @@ import {
   ArrowUp,
   ChevronLeft,
   LifeBuoy,
+  LoaderCircle,
+  Mail,
   MessageSquarePlus,
   MessagesSquare,
   Search,
@@ -105,6 +107,7 @@ import {
   useHelpSuggestions,
   useMarkRead,
 } from "./thread";
+import { transcriptLabel, useTranscript } from "./transcript";
 import { typingText, useTeamTyping } from "./typing";
 
 const statusBadges = {
@@ -756,6 +759,8 @@ function Thread({
     subject ??
     thread.messages.find((message) => message.kind === "customer")?.body ??
     "Conversation";
+  // Theirs emailed to their account's address (PRD 143, part B1).
+  const transcript = useTranscript(thread.id);
 
   return (
     <>
@@ -767,6 +772,23 @@ function Thread({
         <Badge variant={statusBadges[thread.status]}>
           {supportStatusWords[thread.status]}
         </Badge>
+        {thread.messages.length > 0 && (
+          <button
+            type="button"
+            aria-label={transcriptLabel}
+            title={transcriptLabel}
+            aria-busy={transcript.sending || undefined}
+            disabled={transcript.sending}
+            onClick={transcript.send}
+            className="inline-grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-60 [&_svg]:size-4"
+          >
+            {transcript.sending ? (
+              <LoaderCircle className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Mail aria-hidden="true" />
+            )}
+          </button>
+        )}
         <ReplySoundToggle className="inline-grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:text-foreground [&_svg]:size-4" />
       </header>
       <section
@@ -832,6 +854,17 @@ function Thread({
               }
             />
           </>
+        )}
+        {(transcript.sent || transcript.problem) && (
+          <p
+            role={transcript.problem ? "alert" : "status"}
+            data-transcript=""
+            className="pt-3 text-center text-[12px] text-muted-foreground"
+          >
+            {transcript.sent
+              ? `We've emailed this chat to ${transcript.sent}.`
+              : transcript.problem}
+          </p>
         )}
         <ReplyPushOffer className="support-push mt-3" />
       </section>

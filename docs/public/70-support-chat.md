@@ -1,6 +1,6 @@
 ---
 title: Support chat
-summary: Answer questions from anyone on your site or in your app through a chat bubble in the corner, with a greeting, office hours and your team's faces, and work every conversation from one inbox in Admin → Support, with saved replies, round robin, snoozes and a "How did we do?" once it's resolved.
+summary: Answer questions from anyone on your site or in your app through a chat bubble in the corner, with a greeting, office hours and your team's faces, and work every conversation from one inbox in Admin → Support, with saved replies, round robin, snoozes, a "How did we do?" once it's resolved and Reports on how your team is doing.
 section: Operate
 covers-features: support
 covers-screens: /account/support, /admin/support, /admin/support/$conversationId, /admin/support/settings
@@ -45,13 +45,17 @@ Signed-in members also have **Support** in the app's sidebar. It lists every con
 
 Once you resolve a conversation, the bubble and the Support page ask "How did we do?": **Good**, **Okay** or **Bad**, and a comment if they like. They answer once, and aren't asked again even if the conversation is reopened. The reply email after you resolve asks the same: its three answers open the chat with theirs picked, and nothing is recorded until they send it.
 
+### Email me this chat
+
+A signed-in customer can choose **Email me this chat** (the envelope at the top of the bubble, or of a conversation on the Support page) to get the conversation by email at their account's address, once they've confirmed it: their messages and your team's replies, never your notes. A long chat sends its newest 500 messages and says so. Visitors who haven't signed in aren't offered it, since the address they typed could be anyone's. This needs email to be set up.
+
 ### Office hours
 
 Set a time zone and one or two windows per day. Outside them, the bubble says your team is away and when it's back, in the visitor's own time ("Back Monday at 09:00"), and asks for an email with their first message so you can answer later. Messages still arrive as usual. With no office hours set, the bubble always shows you as available.
 
 ### Emails when they've gone
 
-A reply someone hasn't read after five minutes is emailed to them with a link back to the conversation. Visitors are asked for an email after their first message. This needs email to be set up.
+A reply someone hasn't read after five minutes is emailed to them with a link back to that conversation. If it's resolved by then, it opens as a past chat to read, and writing again starts a new one. Visitors are asked for an email after their first message. This needs email to be set up.
 
 Your team gets an email too: when a customer has waited 10 minutes for a reply, counted in your office hours, whoever has the conversation is emailed, or every admin when nobody has it. It's sent once a wait.
 
@@ -72,6 +76,21 @@ Type `/` at the start of a reply, or after a space, and a few letters of a title
 ### Snooze
 
 From an open or waiting conversation's status, **Snooze** it for an hour, until tomorrow, for 3 days, until next week or until a date and time you pick. It leaves your inbox for **Snoozed** and comes back as open at that time, or as soon as the customer writes. The customer never sees it: to them it stays open.
+
+## Reports
+
+**Admin → Support → Reports** (the chart button at the top of the inbox) shows how your team did over the last 7, 30 or 90 days:
+
+- **Conversations** started, and how many nobody has answered yet. A chat you resolved without replying isn't waiting, and a hello from Live counts only once the visitor writes back.
+- **Median first response**: how long customers waited for your first reply, with the 90th percentile (the slowest tenth) beneath it. Your agent's replies count, since that's what the customer saw; a hello from Live doesn't.
+- **Median time to resolve**: from the customer's first message to the conversation being resolved.
+- **Ratings**: the share rated Good, with the counts of each answer.
+- A chart of conversations started and resolved each day.
+- A row for each person on the team, and one for your agent: the conversations they have, their replies, their median first response and their ratings.
+
+Times count only your office hours, in their time zone: a question that comes in on Friday evening and is answered on Monday at 9:15 counts 15 minutes. With no office hours set, every minute counts and days are in UTC. The sample conversation is left out.
+
+**Download CSV** gets the same figures, a row for each day and a row for each person, for a spreadsheet. The demo account can read Reports too.
 
 ## Settings
 
@@ -95,3 +114,4 @@ The demo account can look around but can't change these settings.
 - **Which pages** takes up to 50 paths.
 - Up to 300 saved replies, each with a title of up to 80 characters.
 - A snooze goes up to 90 days ahead, and a rating's comment is up to 1,000 characters.
+- A customer can have a chat emailed to them 3 times an hour.

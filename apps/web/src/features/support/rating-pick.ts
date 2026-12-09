@@ -21,13 +21,20 @@ export const pickRating = (
 
 /**
  * The picked answer, once, if it's for this conversation: a later "How did
- * we do?", or one for another conversation, starts empty.
+ * we do?" starts empty. One for another conversation stays for that one:
+ * the bubble's latest chat asks before the panel opens the older chat the
+ * link is about, and mustn't use up its answer.
  */
-export function takePickedRating(conversationId?: string) {
-  const pick = picked;
+export function takePickedRating(conversationId: string) {
+  if (!picked) return null;
+  if (picked.conversationId && picked.conversationId !== conversationId)
+    return null;
+  const { score } = picked;
   picked = null;
-  if (!pick || !conversationId) return null;
-  return !pick.conversationId || pick.conversationId === conversationId
-    ? pick.score
-    : null;
+  return score;
 }
+
+/** Drops the picked answer: there's nothing on show for it to answer. */
+export const dropPickedRating = () => {
+  picked = null;
+};

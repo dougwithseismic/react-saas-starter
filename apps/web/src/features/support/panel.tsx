@@ -33,7 +33,14 @@ import {
 } from "@repo/contracts";
 import { initials } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, ChevronLeft, History, LoaderCircle, X } from "lucide-react";
+import {
+  ArrowUp,
+  ChevronLeft,
+  History,
+  LoaderCircle,
+  Mail,
+  X,
+} from "lucide-react";
 import {
   type FormEvent,
   Fragment,
@@ -69,9 +76,15 @@ import { leftFrom, leftText, useMessageBox } from "./message-box";
 import { AskForPerson } from "./person";
 import { supportMeKey } from "./queries";
 import { RatingAsk } from "./rating";
-import { takePickedRating } from "./rating-pick";
+import { dropPickedRating } from "./rating-pick";
 import { ReplyPushOffer, ReplySoundToggle } from "./reply-alerts";
-import { setSkippedEmail, setThreadHint, skippedEmail } from "./state";
+import {
+  hasLinkedChat,
+  setSkippedEmail,
+  setThreadHint,
+  skippedEmail,
+  takeLinkedChat,
+} from "./state";
 import {
   arrange,
   awayText,
@@ -85,6 +98,7 @@ import {
   useMarkRead,
   useNow,
 } from "./thread";
+import { transcriptLabel, useTranscript } from "./transcript";
 import { type Typing, typingText, useTeamTyping } from "./typing";
 import "./panel.css";
 
@@ -94,7 +108,8 @@ const phoneQuery = "(max-width: 479px)";
  * What the panel shows (PRD 140 C): their chat, a new one once that's
  * resolved, the list of theirs, or an older one to read.
  */
-type View = "chat" | "new" | "chats" | { past: string; subject: string };
+/** A past chat's subject comes from the list; a reply email's link has none. */
+type View = "chat" | "new" | "chats" | { past: string; subject?: string };
 const noFaces: readonly SupportTeammate[] = [];
 const focusable =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([tabindex="-1"]), [tabindex="0"]';
@@ -222,6 +237,15 @@ export default function Panel({
   }, [view, openNow]);
   const messages = thread?.messages ?? [];
   const items = useMemo(() => arrange(messages, now), [messages, now]);
+  // Theirs emailed to their account's address (PRD 143, part B1): never
+  // a visitor's, whose address nobody checked.
+  const transcript = useTranscript(thread?.id ?? null);
+  const mailable =
+    !listing &&
+    !!thread &&
+    messages.length > 0 &&
+    signedIn &&
+    !!me?.contact?.email;
   // Up to three of the team's faces: the server sends none when the admin
   // doesn't show them.
   const faces = widget?.team ?? noFaces;
@@ -270,10 +294,22 @@ export default function Panel({
   });
   // A rating email's answer is for a resolved conversation: one that's
   // open again by now doesn't keep it for a later "How did we do?".
+  // Not while the chat a reply email's link is about is still to show.
   const ratable = thread?.status === "resolved" && !thread.rating;
+  const loadingPast = !!past && !pastQuery.data;
   useEffect(() => {
-    if (me && !ratable) takePickedRating();
-  }, [me, ratable]);
+    if (me && !ratable && !loadingPast && !hasLinkedChat()) dropPickedRating();
+  }, [me, ratable, loadingPast]);
+  // A reply email's link opens the chat it's about (PRD 143, part B1): as
+  // a past chat when it isn't the bubble's, which reads it and never
+  // reopens it. After the effect above, which waits for it.
+  useEffect(() => {
+    if (!open || !me || !hasLinkedChat()) return;
+    const linked = takeLinkedChat();
+    if (!linked || linked === me.thread?.id) return;
+    stick.current = true;
+    setView({ past: linked });
+  }, [open, me]);
   // A visitor is asked where to reply just after their first message, so
   // what comes later (the team's answer) arrives below it.
   const firstMine = messages.find((message) => message.kind === "customer")?.id;
@@ -385,7 +421,7 @@ export default function Panel({
             </p>
           ) : past ? (
             <p className="support-sub" data-subject="">
-              {past.subject}
+              {past.subject ?? subjectOf(thread)}
             </p>
           ) : (
             <p
@@ -417,6 +453,23 @@ export default function Panel({
             onClick={() => go("chats")}
           >
             <History aria-hidden="true" />
+          </button>
+        )}
+        {mailable && (
+          <button
+            type="button"
+            className="support-close"
+            aria-label={transcriptLabel}
+            title={transcriptLabel}
+            aria-busy={transcript.sending || undefined}
+            disabled={transcript.sending}
+            onClick={transcript.send}
+          >
+            {transcript.sending ? (
+              <LoaderCircle className="support-spin" aria-hidden="true" />
+            ) : (
+              <Mail aria-hidden="true" />
+            )}
           </button>
         )}
         {signedIn && <ReplySoundToggle className="support-close" />}
@@ -522,6 +575,17 @@ export default function Panel({
             {typing && <TypingItem typing={typing} who={typist} />}
           </ol>
         )}
+        {mailable && (transcript.sent || transcript.problem) && (
+          <p
+            className="support-note"
+            role={transcript.problem ? "alert" : "status"}
+            data-transcript=""
+          >
+            {transcript.sent
+              ? `We've emailed this chat to ${transcript.sent}.`
+              : transcript.problem}
+          </p>
+        )}
         {composing && links.length > 0 && <Suggestions links={links} />}
         {!past && thread?.status === "resolved" && (
           <>
@@ -538,6 +602,9 @@ export default function Panel({
             </div>
             <RatingAsk thread={thread} userId={userId} />
           </>
+        )}
+        {past && thread?.status === "resolved" && (
+          <RatingAsk key={thread.id} thread={thread} userId={userId} />
         )}
         {!past && thread?.agentAnswering && thread.status !== "resolved" && (
           <AskForPerson userId={userId} />
@@ -1023,4 +1090,13 @@ function Composer({
       )}
     </form>
   );
+}
+
+/** A chat's first words, for one opened from a reply email's link. */
+function subjectOf(thread: SupportThread | null) {
+  const first = thread?.messages.find((message) => message.kind === "customer");
+  const words = first?.body.trim() ?? "";
+  return words.length > supportLimits.subject
+    ? `${words.slice(0, supportLimits.subject - 1)}…`
+    : words;
 }

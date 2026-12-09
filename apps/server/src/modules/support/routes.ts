@@ -7,6 +7,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   isReadOnly,
+  supportChatParam,
   supportContactInputSchema,
   supportConversationSchema,
   supportInboxQuerySchema,
@@ -16,6 +17,7 @@ import {
   supportMyConversationsSchema,
   supportOpenParam,
   supportOpenValue,
+  supportPagePath,
   supportRateForParam,
   supportRateParam,
   supportRatingScoreSchema,
@@ -119,7 +121,7 @@ export function spendFrom(
   c.header("Retry-After", String(taken.retryAfter));
   throw new HTTPException(429, { message });
 }
-const ipOf = (c: Context<AppEnv>) =>
+export const ipOf = (c: Context<AppEnv>) =>
   c.req.header(CLIENT_IP_HEADER) ?? "unknown";
 /** Whose budget a customer's request spends. */
 export const keyOf = (c: Context<AppEnv>, who: SupportWho) =>
@@ -384,7 +386,7 @@ export function supportRoutes(
           responses: {
             302: {
               description:
-                "A reply email's link: back to where they started, with the bubble open",
+                "A reply email's link: back to where they started, with the bubble open on that conversation",
             },
           },
         }),
@@ -394,6 +396,18 @@ export function supportRoutes(
           if (found?.visitorId) await keepVisitor(c, found.visitorId, cookies);
           const url = new URL(path, "http://here");
           url.searchParams.set(supportOpenParam, supportOpenValue);
+          // The conversation it's about, for the bubble, where this browser
+          // can open it: a visitor's (the cookie was just set), or an
+          // account's signed in here. A signed-in customer reading the
+          // email on a phone that isn't gets their own bubble instead of a
+          // chat it can't load. The Support page has it in its path.
+          const opens =
+            !!found &&
+            (!!found.visitorId ||
+              (!!found.userId &&
+                (await requestSession(c, auth))?.user.id === found.userId));
+          if (found && opens && !path.startsWith(supportPagePath))
+            url.searchParams.set(supportChatParam, found.conversationId);
           const rate = supportRatingScoreSchema.safeParse(
             c.req.valid("query")[supportRateParam],
           );

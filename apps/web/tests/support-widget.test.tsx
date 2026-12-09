@@ -20,6 +20,7 @@ import {
 } from "@tanstack/react-router";
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   renderHook,
@@ -164,8 +165,30 @@ async function answer(input: RequestInfo | URL, init?: RequestInit) {
     if (me.thread) me = { ...me, thread: { ...me.thread, rating } };
     return json(rating);
   }
+  if (url.pathname.startsWith("/api/support/conversations/")) {
+    const past = pastThreads.get(url.pathname.split("/").at(-1) ?? "");
+    return past
+      ? json(past)
+      : json({ error: { message: "Conversation not found" } }, 404);
+  }
+  if (url.pathname === "/api/support/transcript") {
+    if (transcriptRefused)
+      return json(
+        {
+          error: {
+            message:
+              "You've had this chat by email 3 times in the last hour. Try again later.",
+          },
+        },
+        429,
+      );
+    return json({ email: me.contact?.email });
+  }
   return json({ error: { message: "Not stubbed" } }, 404);
 }
+let transcriptRefused = false;
+/** Their other conversations, by id, as `GET /api/support/conversations/:id`. */
+let pastThreads = new Map<string, NonNullable<SupportMe["thread"]>>();
 const asked = (path: string) => calls.filter((call) => call.path === path);
 
 class QuietSource {
@@ -221,6 +244,8 @@ beforeEach(() => {
   auth.session = null;
   me = { widget, contact: null, thread: null };
   sendFails = false;
+  transcriptRefused = false;
+  pastThreads = new Map();
   calls = [];
   found = [];
   LiveSource.current = null;
@@ -754,6 +779,171 @@ describe("which pages (part B1)", () => {
     expect(
       await screen.findByRole("button", { name: "Chat with us" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("email me this chat (PRD 143, part B1)", () => {
+  it("emails a signed-in customer's chat to their account, and says where", async () => {
+    me = {
+      widget,
+      contact: { email: "ana@example.com", name: "Ana", signedIn: true },
+      thread: myThread(),
+    };
+    const { dialog } = await openPanel();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Email me this chat" }),
+    );
+    expect(await within(dialog).findByRole("status")).toHaveTextContent(
+      "We've emailed this chat to ana@example.com.",
+    );
+    expect(asked("/api/support/transcript")[0]?.body).toEqual({
+      conversationId: "conv_1",
+    });
+  });
+
+  it("says why when the server refuses", async () => {
+    transcriptRefused = true;
+    me = {
+      widget,
+      contact: { email: "ana@example.com", name: "Ana", signedIn: true },
+      thread: myThread(),
+    };
+    const { dialog } = await openPanel();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Email me this chat" }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "3 times in the last hour",
+    );
+  });
+
+  it("isn't offered to a visitor, or before a message", async () => {
+    // A visitor's address is only what they typed: never mailed.
+    me = {
+      widget,
+      contact: { email: "ana@example.com", name: "Ana", signedIn: false },
+      thread: myThread(),
+    };
+    const { dialog } = await openPanel();
+    expect(
+      within(dialog).queryByRole("button", { name: "Email me this chat" }),
+    ).not.toBeInTheDocument();
+    cleanup();
+    closeSupport({ restoreFocus: false });
+    calls = [];
+    me = {
+      widget,
+      contact: { email: "ana@example.com", name: null, signedIn: true },
+      thread: null,
+    };
+    const second = await openPanel();
+    expect(
+      within(second.dialog).queryByRole("button", {
+        name: "Email me this chat",
+      }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("a reply email's link opens the chat it's about (PRD 143, part B1)", () => {
+  const openId = "6a0e5f1c-2b3d-4e5f-8a9b-0c1d2e3f4a5b";
+  const pastId = "9b8c7d6e-5f4a-4b3c-9d2e-1f0a9b8c7d6e";
+  const pastChat = (more: Partial<NonNullable<SupportMe["thread"]>> = {}) =>
+    myThread({
+      id: pastId,
+      status: "resolved",
+      messages: [
+        {
+          id: "m_past",
+          kind: "customer",
+          body: "Where is my order?",
+          event: null,
+          author: null,
+          attachments: [],
+          createdAt: at,
+        },
+      ],
+      ...more,
+    });
+  const contact = { email: "ana@example.com", name: "Ana", signedIn: false };
+
+  it("opens a resolved one as a past chat, to read, and leaves the open one open", async () => {
+    me = { widget, contact, thread: myThread({ id: openId }) };
+    pastThreads.set(pastId, pastChat());
+    const { router } = renderAt(`/pricing?support=open&chat=${pastId}`);
+    const dialog = await screen.findByRole("dialog", { name: "Your chat" });
+    await waitFor(() => expect(router.state.location.href).toBe("/pricing"));
+    expect(
+      await within(dialog).findByText("Where is my order?", {
+        selector: ".support-bubble",
+      }),
+    ).toBeInTheDocument();
+    expect(dialog.querySelector("[data-subject]")).toHaveTextContent(
+      "Where is my order?",
+    );
+    // Read, never written into, so it isn't made open again.
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(asked(`/api/support/conversations/${pastId}`)).toHaveLength(1);
+    expect(asked("/api/support/messages")).toEqual([]);
+  });
+
+  it("opens theirs as usual when the link is about it", async () => {
+    me = { widget, contact, thread: myThread({ id: openId }) };
+    const { router } = renderAt(`/pricing?support=open&chat=${openId}`);
+    const dialog = await screen.findByRole("dialog", { name: "Chat with us" });
+    await waitFor(() => expect(router.state.location.href).toBe("/pricing"));
+    expect(
+      await within(dialog).findByText("Do you ship to Spain?", {
+        selector: ".support-bubble",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      calls.filter((call) =>
+        call.path.startsWith("/api/support/conversations/"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("asks how we did about an older chat, with the email's answer picked", async () => {
+    me = { widget, contact, thread: myThread({ id: openId }) };
+    pastThreads.set(pastId, pastChat());
+    renderAt(
+      `/pricing?support=open&chat=${pastId}&rate=good&rateFor=${pastId}`,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Your chat" });
+    const form = await within(dialog).findByRole("form", {
+      name: "How did we do?",
+    });
+    expect(within(form).getByRole("button", { name: "Good" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(asked("/api/support/rating")).toEqual([]);
+  });
+
+  it("keeps the email's answer for the older chat when the latest is resolved too", async () => {
+    // The latest chat asks first; the answer is the older one's to keep.
+    me = {
+      widget,
+      contact,
+      thread: myThread({ id: openId, status: "resolved", rating: null }),
+    };
+    pastThreads.set(pastId, pastChat());
+    renderAt(
+      `/pricing?support=open&chat=${pastId}&rate=good&rateFor=${pastId}`,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Your chat" });
+    // The older chat, once it's shown, asks with the email's answer.
+    await waitFor(() => {
+      expect(dialog).toHaveTextContent("Where is my order?");
+      const form = within(dialog).getByRole("form", {
+        name: "How did we do?",
+      });
+      expect(
+        within(form).getByRole("button", { name: "Good" }),
+      ).toHaveAttribute("aria-pressed", "true");
+    });
+    expect(asked("/api/support/rating")).toEqual([]);
   });
 });
 

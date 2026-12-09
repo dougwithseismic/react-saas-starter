@@ -131,6 +131,10 @@ const AdminSupportConversation = lazy(
 const AdminSupportSettingsPage = lazy(
   () => import("../features/admin/support/settings"),
 );
+// Support's Reports (PRD 143, part B1): how the team did, and a CSV.
+const AdminSupportReportsPage = lazy(
+  () => import("../features/admin/support/reports"),
+);
 // The app's Support page (PRD 140, part B1): their own conversations.
 const AppSupportPage = lazy(() => import("../features/support/page"));
 const AdminCoursePage = lazy(() => import("../features/courses/admin/course"));
@@ -343,7 +347,10 @@ import {
   pagesSearch,
 } from "../features/admin/search";
 import { AdminGate, AdminShell } from "../features/admin/shell";
-import { adminSupportSearch } from "../features/admin/support/search";
+import {
+  adminSupportReportsSearch,
+  adminSupportSearch,
+} from "../features/admin/support/search";
 import {
   captureReferral,
   sendReferralVisit,
@@ -1723,6 +1730,13 @@ const adminSupportSettings = createRoute({
   path: "support/settings",
   component: AdminSupportSettingsPage,
 });
+// Reports, its range in the address (`?days=30`).
+const adminSupportReports = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "support/reports",
+  component: AdminSupportReportsPage,
+  validateSearch: (search) => adminSupportReportsSearch.parse(search),
+});
 // Newsletter (PRD 100, part A): posts, sending, and a post in the editor.
 const adminNewsletter = createRoute({
   getParentRoute: () => adminRoute,
@@ -2328,6 +2342,7 @@ const routeTree = root.addChildren([
     adminReviews,
     adminSupport.addChildren([adminSupportConversation]),
     adminSupportSettings,
+    adminSupportReports,
   ]),
   pageEditor,
   designFrame,

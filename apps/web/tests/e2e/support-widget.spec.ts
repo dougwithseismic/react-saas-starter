@@ -791,6 +791,82 @@ test("a failed send keeps what was written", async ({ page }) => {
   await expect(box).toHaveValue("Hello?");
 });
 
+test("a reply email's link opens the chat it's about, to read (PRD 143)", async ({
+  page,
+}) => {
+  await site(page);
+  const older = "9b8c7d6e-5f4a-4b3c-9d2e-1f0a9b8c7d6e";
+  const latest = "6a0e5f1c-2b3d-4e5f-8a9b-0c1d2e3f4a5b";
+  const line = (
+    id: string,
+    kind: SupportMessage["kind"],
+    body: string,
+  ): SupportMessage => ({
+    id,
+    kind,
+    body,
+    event: kind === "event" ? "resolved" : null,
+    author: kind === "team" ? { id: "u_ana", name: "Ana", image: null } : null,
+    attachments: [],
+    createdAt: now,
+  });
+  const resolved = (id: string, asked: string, answer: string) => ({
+    id,
+    status: "resolved" as const,
+    unread: 0,
+    teamReadAt: now,
+    rating: null,
+    createdAt: now,
+    messages: [
+      line(`${id}-1`, "customer", asked),
+      line(`${id}-2`, "team", answer),
+      line(`${id}-3`, "event", "Marked resolved"),
+    ],
+  });
+  const me: SupportMe = {
+    widget: {
+      siteChat: true,
+      appChat: true,
+      greeting: "Hi there. What can we help you with?",
+      replyTime: "hours",
+      hours: null,
+      pages: { mode: "all", paths: [] },
+      teamFaces: false,
+      suggestions: false,
+      team: [],
+    },
+    contact: { email: "sam@example.com", name: "Sam", signedIn: false },
+    thread: resolved(latest, "Where's my invoice?", "It's under Billing."),
+  };
+  const written: string[] = [];
+  await page.route(
+    (url) => url.pathname.startsWith("/api/support/"),
+    async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/support/me") return route.fulfill({ json: me });
+      if (path === `/api/support/conversations/${older}`)
+        return route.fulfill({
+          json: resolved(older, "Do you ship to Canada?", "Yes, we do."),
+        });
+      if (path === "/api/support/messages") written.push(path);
+      return route.fulfill({ status: 204 });
+    },
+  );
+  // Where the server's redirect sends it (support.test.ts).
+  await page.goto(`/pricing?support=open&chat=${older}`);
+  const panel = page.getByRole("dialog", { name: "Your chat" });
+  await expect(panel).toBeVisible({ timeout: 15_000 });
+  await expect(page).toHaveURL(/\/pricing$/);
+  await expect(panel).toContainText("Yes, we do.");
+  await expect(panel).not.toContainText("It's under Billing.");
+  await expect(panel.locator("[data-subject]")).toHaveText(
+    "Do you ship to Canada?",
+  );
+  // A past chat is read, not written into, so it stays resolved.
+  await expect(panel.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  expect(written).toEqual([]);
+});
+
 test("stays off the page when chat on the site is off", async ({ page }) => {
   await site(page, { siteChat: false });
   await page.goto("/pricing");

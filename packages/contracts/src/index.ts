@@ -175,6 +175,7 @@ export * from "./support.js";
 export * from "./support-agent.js";
 export * from "./support-files.js";
 export * from "./support-hours.js";
+export * from "./support-reports.js";
 export * from "./support-team.js";
 export * from "./text-fields.js";
 export * from "./tools.js";
