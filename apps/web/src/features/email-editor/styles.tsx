@@ -240,7 +240,7 @@ export function EmailStylesTab() {
       className="min-w-0 [&_:is(button,input,textarea):not([data-styles-footer]_*)]:scroll-mb-24"
     >
       <legend className="sr-only">Email styles</legend>
-      <p className="px-2.5 pt-3 pb-1 text-(--fr-text-muted) leading-[1.6]">
+      <p className="px-2.5 pt-1 pb-3 text-(--fr-text-muted) text-[11px] leading-snug">
         Every email is drawn in these: account emails, newsletter posts,
         automations and campaigns.
         {state.saved ? "" : " They follow your site's styles until you save."}
@@ -441,9 +441,12 @@ export function EmailStylesTab() {
       </PanelSection>
 
       <PanelSection title="Buttons">
-        {/* Three words don't fit the usual value column: the row gives
-            them the panel's width. */}
-        <PropertyRow label="Shape" className="grid-cols-[auto_1fr]">
+        {/* Three words don't fit the usual value column: as Pages stacks a
+            wide control, it goes under its label at the panel's width. */}
+        <div className="grid gap-1.5 py-1.25 pl-2.5">
+          <span aria-hidden="true" className="text-label">
+            Shape
+          </span>
           <Segmented
             type="single"
             aria-label="Button shape"
@@ -463,7 +466,7 @@ export function EmailStylesTab() {
               </SegmentedItem>
             ))}
           </Segmented>
-        </PropertyRow>
+        </div>
       </PanelSection>
 
       <PanelSection title="Footer">
@@ -486,9 +489,7 @@ export function EmailStylesTab() {
           Under every email; the law asks for one in marketing email. Newsletter
           → Sending shows the same.
         </p>
-        <h4 className="px-2.5 pt-2 pb-1 font-[550] text-foreground">
-          Social links
-        </h4>
+        <h4 className="pt-2 pb-1 pl-2.5 text-label">Social links</h4>
         {draft.footer.socials.map((social, index) => {
           const bad = social.url !== "" && !/^https:\/\/\S+$/.test(social.url);
           const change = (next: typeof social) =>

@@ -4,6 +4,7 @@
  */
 import {
   Button,
+  cn,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -57,11 +58,12 @@ function Line({
             (event.target as HTMLInputElement).blur();
           event.stopPropagation();
         }}
-        className={
-          strong
-            ? "min-w-0 flex-1 truncate bg-transparent font-[550] text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground"
-            : "min-w-0 flex-1 truncate bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-        }
+        // The row is the field: its own box, border and padding would make
+        // it taller than the row and cut it off at the window's top.
+        className={cn(
+          "h-full min-w-0 flex-1 truncate rounded-none border-0 bg-transparent p-0 text-foreground outline-none placeholder:text-muted-foreground",
+          strong && "font-[550] placeholder:font-normal",
+        )}
       />
       <span
         className={`shrink-0 text-[10px] tabular-nums opacity-0 group-focus-within:opacity-100 ${near ? "text-[#d58a00]" : "text-muted-foreground"}`}

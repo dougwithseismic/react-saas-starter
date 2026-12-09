@@ -215,3 +215,40 @@ Was: Back went to plain `/admin/email`, dropping the list's search, view and lay
 Now: the list keeps its last address for the visit, and an account email's Back (and its
 not-found link) returns to it. Campaigns' and Templates' Backs already went to their views.
 Evidence: from `?q=reset&layout=grid`, open Reset password, Back: `?q=reset&layout=grid`.
+
+## D32 (r6) The top bar's subject and preview text fill their rows (F8, reopened)
+Was: each input kept the base control's 30px height, border and padding inside a 24px row, so
+the two overlapped by 4px and a focused subject's box was cut off at the window's top.
+Now: the input is the row (`h-full border-0 p-0 rounded-none`); the row's own fill shows hover
+and focus. Evidence: both inputs 24px tall at the top of their 24px rows (y 0 and 26).
+
+## D33 (r6) "In use" sits in the shared value column (F58)
+Was: `grid-cols-[auto_1fr]` and right-aligned, so "The original" started 50px left of From's.
+Now: the default row; the Draft badge wraps under it when the words are long.
+Evidence: In use and From both start at x879 (1024 wide).
+
+## D34 (r6) The Styles intro is Pages' size (F59)
+Was: 12px at 1.6 in `pt-3 pb-1`. Now: 11px snug in `pt-1 pb-3`, as Pages' Styles intro.
+Declined: the email editor's other panel help keeps `leading-[1.6]`. It is one value across the
+email editor, forms, comments and design tools, so changing it is a system change, not this
+scope's. Revisit if: the admin's panel help is set to one leading everywhere.
+
+## D35 (r6) Social links and Shape read as Pages' labels and stacked rows (F60, F61)
+Was: Social links was a section-weight heading; Shape's control sat in a second value column.
+Now: Social links is an `h4` in the label style; Shape stacks its label over the full-width
+control (`grid gap-1.5 py-1.25 pl-2.5`, as Pages' JSON and image fields do).
+Evidence: Shape's label and control both start at x20 with the other labels.
+
+## D36 (r6) Each row's ⋯ shows at rest (F62)
+Was: hidden until hover or focus on a pointer screen: a blank 40px column with a rule, the only
+such menu in the admin. Now: always shown, as Pages' rows, the grid and a phone show it.
+
+## D37 (r6) The sending notice sits 16px from the table as from the toolbar (F64)
+Was: 16px above, 8px below, so it read as part of the table. Now: `pb-2` in rows (the grid has
+its own top space). Evidence: 16px above and 16px below at 1024.
+
+## D38 (r6) The top bar's icon order stays (F63)
+Declined: Preview comes from the shared top bar and History and Share from the email's own
+actions slot; share-148b is adding a Share button to that slot now, and the brief says not to
+restyle around it beyond spacing. Revisit if: share-148b lands and the order still differs from
+Pages'.

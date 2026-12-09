@@ -359,7 +359,13 @@ export default function AdminEmailsPage() {
       />
       <div className="min-h-0 flex-1 overflow-auto">
         {(!search.view || marketing.has(search.view)) && (
-          <div className="grid gap-3 px-5 pt-4 empty:hidden max-sm:px-3">
+          <div
+            // As far from the table as from the toolbar; the grid has its own.
+            className={cn(
+              "grid gap-3 px-5 pt-4 empty:hidden max-sm:px-3",
+              !grid && "pb-2",
+            )}
+          >
             <SendingAlert
               what={
                 search.view
@@ -741,10 +747,8 @@ function EmailRow({
         </span>
       </TableCell>
       <TableCell className="w-10 pr-2 pl-0 text-right">
-        {/* On a pointer screen, shown on the row's hover or focus. */}
-        <span className="inline-flex transition-opacity sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/row:opacity-100 sm:group-focus-visible/row:opacity-100 sm:has-[[data-state=open]]:opacity-100">
-          {actions}
-        </span>
+        {/* At rest too, as Pages' rows and the grid show it. */}
+        <span className="inline-flex">{actions}</span>
       </TableCell>
     </ClickableRow>
   );

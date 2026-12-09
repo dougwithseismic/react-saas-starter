@@ -165,7 +165,8 @@ every email's editor): an account email at `/admin/email/templates/<kind>`, a po
 newsletter's editor, a recipe or the welcome emails, and a campaign, an automation's email or a
 template in the email builder (`emailHref` in `list-queries.ts`). The builder's Back returns to
 the list's Campaigns or Templates view; an account email's **Back to emails** returns to the
-list as it was last shown, its search, view and layout (`shownListSearch` in `list-search.ts`). Its **⋯** menu has **Send me a test** (account emails
+list as it was last shown, its search, view and layout (`shownListSearch` in `list-search.ts`).
+Each row's **⋯** (shown at rest, as Pages' rows show theirs) has **Send me a test** (account emails
 and reports), which sends it to you with sample values or says email isn't set up, and a saved
 template's **Rename** and **Delete**. The grid
 draws each email live in the design as it scrolls near, four at a time. The tabs above the list

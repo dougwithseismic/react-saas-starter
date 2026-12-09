@@ -275,9 +275,9 @@ function AccountSettings({
           <span>Off: {sentence(off, true)}</span>
         </p>
       )}
-      <PropertyRow label="In use" className="grid-cols-[auto_1fr]">
-        <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-          <span className="text-right text-foreground leading-snug">
+      <PropertyRow label="In use">
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="text-foreground leading-snug">
             {liveCopy[state.live]}
           </span>
           {state.changed && <Badge variant="tint">Draft</Badge>}
