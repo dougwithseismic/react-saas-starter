@@ -241,8 +241,8 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "85686345dd65ba520eb3e66a87ae4ef16b1cfde6",
-      "date": "2026-12-09T20:36:27.000Z",
+      "hash": "efc0e95b708550193d9a38029d0819b72e1d43b1",
+      "date": "2026-12-09T21:24:05.000Z",
       "commit": null
     },
     "docs/public/64-comments.md": {
@@ -289,9 +289,9 @@
   "changes": [
     {
       "file": "docs/public/63-events.md",
-      "date": "2026-12-09T20:36:27.000Z",
+      "date": "2026-12-09T21:24:05.000Z",
       "commit": null,
-      "line": "Ticket options for events: codes for an event or its tiers, a group discount, a booking fee, questions, names later, transfers and cancelling",
+      "line": "Ticket options review fixes: a code's limit counts checkouts being paid for, a ticket passed on gets a new code and leaves its buyer's order page, holders' changes are rate-limited, and a cancel never refunds an order in full under its other tickets",
       "added": false
     },
     {

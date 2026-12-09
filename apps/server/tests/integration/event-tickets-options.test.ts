@@ -15,7 +15,10 @@ import type {
   BillingGateway,
   StoreCheckoutGateway,
 } from "../../src/modules/billing/stripe.js";
-import { ticketHref } from "../../src/modules/events/ticket-links.js";
+import {
+  ticketHref,
+  ticketToken,
+} from "../../src/modules/events/ticket-links.js";
 import { createTickets } from "../../src/modules/events/tickets.js";
 import { storeOrderHooks } from "../../src/modules/store/orders.js";
 import { usableDiscounts } from "../../src/modules/store/promos.js";
@@ -32,7 +35,11 @@ import { testIp } from "./client-ip.js";
  * ticket, unnamed tickets answered later; and on a ticket's page, its
  * holder changing the name and answers, passing it on (the old link then
  * gone) and cancelling it, refunded its price without the fee, up to the
- * event's cut-off.
+ * event's cut-off. And what review found: a code's limit counts checkouts
+ * still being paid for (one paid after its hold lapsed is kept, noted); a
+ * ticket passed on gets a new door code and drops off its buyer's order
+ * page; a cancel that would refund an order in full while its other
+ * tickets stand isn't refunded; and a holder's changes are rate-limited.
  */
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's loose read of JSON
@@ -295,6 +302,21 @@ test("event tickets B2a: codes, group discount, fee, questions, transfers, cance
           : eq(schema.eventTickets.eventId, where.eventId ?? ""),
       );
   const tokenOf = (href: string) => href.split("/").pop() ?? "";
+  const notesOf = async (orderId: string) =>
+    (
+      await db
+        .select({ message: schema.storeOrderEvents.message })
+        .from(schema.storeOrderEvents)
+        .where(eq(schema.storeOrderEvents.orderId, orderId))
+    ).map((row) => row.message);
+  const ticketRow = async (id: string) => {
+    const [row] = await db
+      .select()
+      .from(schema.eventTickets)
+      .where(eq(schema.eventTickets.id, id));
+    assert.ok(row);
+    return row;
+  };
 
   const human = { elapsedMs: 8_000 };
 
@@ -667,6 +689,62 @@ test("event tickets B2a: codes, group discount, fee, questions, transfers, cance
       "a code used up says so",
     );
 
+    /* A code's limit counts checkouts still being paid for ----------------- */
+
+    const oneCode = `ONE${suffix}`.toUpperCase();
+    await ok(
+      await call("POST", discountsPath, admin.cookie, {
+        code: oneCode,
+        kind: "percent",
+        value: 10,
+        eventId: event.id,
+        tierIds: [vip.id],
+        maxRedemptions: 1,
+      }),
+      201,
+    );
+    const vipWith = (name: string) =>
+      checkout({
+        buyer: { name, email: `${name.toLowerCase()}-${suffix}@example.com` },
+        lines: [{ tierId: vip.id, quantity: 1 }],
+        attendees: [{ name: "", email: "", answers: { diet: "None" } }],
+        code: oneCode,
+      });
+    const holding = await ok(await vipWith("Kay"));
+    assert.equal(holding.total, 5000 - 500 + 225);
+    const refused = await vipWith("Lee");
+    assert.equal(refused.status, 409, "the first checkout holds its one use");
+    assert.match((await refused.json()).error.message, /used up/);
+    assert.equal(
+      (await withCode(oneCode)).codeIssue,
+      "That code has been used up",
+    );
+    // Its hold lapses unpaid: the use is free again.
+    await db
+      .update(schema.storeOrders)
+      .set({ reservedUntil: new Date(Date.now() - 60_000) })
+      .where(eq(schema.storeOrders.id, holding.orderId));
+    const taken = await ok(await vipWith("Lee"));
+    await paid(taken.orderId, `pi_one_b_${suffix}`);
+    // The first is paid after all: the sale stands, and its order says so.
+    await paid(holding.orderId, `pi_one_a_${suffix}`);
+    const [latePaid] = await db
+      .select()
+      .from(schema.storeOrders)
+      .where(eq(schema.storeOrders.id, holding.orderId));
+    assert.equal(latePaid?.status, "paid");
+    assert.ok(
+      (await notesOf(holding.orderId)).some((message) =>
+        /used 2 times, past its limit of 1/.test(message),
+      ),
+      "the order paid past the code's limit is noted",
+    );
+    assert.ok(
+      !(await notesOf(taken.orderId)).some((message) =>
+        /past its limit/.test(message),
+      ),
+    );
+
     /* Free tickets, one named later ---------------------------------------- */
 
     sent.length = 0;
@@ -817,6 +895,152 @@ test("event tickets B2a: codes, group discount, fee, questions, transfers, cance
       .from(schema.eventTickets)
       .where(eq(schema.eventTickets.id, heldVip.id));
     assert.equal(vipStill?.status, "valid", "the rest of the order stands");
+
+    /* Passed on: a new code, and off the buyer's order page ---------------- */
+
+    const pair = await ok(
+      await checkout({
+        buyer: { name: "Max Planck", email: `max-${suffix}@example.com` },
+        lines: [{ tierId: standard.id, quantity: 2 }],
+        attendees: [
+          { name: "", email: "", answers: { diet: "None" } },
+          {
+            name: "Nia Long",
+            email: `nia-${suffix}@example.com`,
+            answers: { diet: "Vegan" },
+          },
+        ],
+      }),
+    );
+    assert.equal(pair.total, 4000 + 300);
+    await paid(pair.orderId, `pi_pair_${suffix}`);
+    const pairRows = await ticketsOf({ orderId: pair.orderId });
+    const kept = pairRows.find((row) => row.name === "Max Planck");
+    const given = pairRows.find((row) => row.name === "Nia Long");
+    assert.ok(kept && given);
+    sent.length = 0;
+    await tickets.transferTicket(
+      ticketToken(env.BETTER_AUTH_SECRET, given.id),
+      {
+        name: "Omar Diaz",
+        email: `omar-${suffix}@example.com`,
+      },
+    );
+    const givenNow = await ticketRow(given.id);
+    assert.equal(givenNow.version, 1);
+    assert.notEqual(givenNow.code, given.code, "a new door code");
+    assert.match(
+      JSON.stringify(sent),
+      new RegExp(`its old code \\(${given.code}\\) doesn't get in`),
+      "its last holder hears the old code is gone",
+    );
+    const completion = await ok(
+      await call(
+        "GET",
+        `/api/store/orders/session/${sessionOf(pair.orderId).id}`,
+      ),
+    );
+    assert.deepEqual(
+      (completion.items[0].tickets as Json[])
+        .map((each) => [each.name, each.passedOn, each.href === null])
+        .sort((a, b) => Number(a[1]) - Number(b[1])),
+      [
+        ["Max Planck", false, false],
+        ["", true, true],
+      ],
+      "the buyer's order page doesn't open the ticket they passed on",
+    );
+
+    /* Cancelling never refunds an order in full under its other tickets ---- */
+
+    // A refund by amount took most of the order back: cancelling one now
+    // would refund it in full and void the other, so it isn't refunded.
+    await db
+      .update(schema.storeOrders)
+      .set({ amountRefunded: 3000, status: "partially_refunded" })
+      .where(eq(schema.storeOrders.id, pair.orderId));
+    refunds.length = 0;
+    const keptCancel = await ok(
+      await call(
+        "POST",
+        `/api${ticketHref(env.BETTER_AUTH_SECRET, kept.id)}/cancel`,
+        undefined,
+        {},
+      ),
+    );
+    assert.equal(keptCancel.refund, 0);
+    assert.equal(refunds.length, 0, "nothing asked of Stripe");
+    assert.equal((await ticketRow(given.id)).status, "valid", "it stands");
+    assert.ok(
+      (await notesOf(pair.orderId)).some((message) =>
+        /\(Max Planck\) was cancelled from its page and is owed £20\.00, but only £13\.00 .* wasn't refunded/.test(
+          message,
+        ),
+      ),
+    );
+    // The last ticket standing gets what's left, noted before Stripe's asked.
+    const lastCancel = await ok(
+      await call(
+        "POST",
+        `/api${ticketHref(env.BETTER_AUTH_SECRET, given.id, 1)}/cancel`,
+        undefined,
+        {},
+      ),
+    );
+    assert.equal(lastCancel.refund, 1300);
+    assert.deepEqual(
+      refunds.map((each) => [each.amount, each.key]),
+      [[1300, `ticket-cancel-${given.id}`]],
+    );
+    assert.ok(
+      (await notesOf(pair.orderId)).some((message) =>
+        /\(Omar Diaz\) was cancelled from its page: refunding £13\.00$/.test(
+          message,
+        ),
+      ),
+    );
+
+    /* A holder's changes are rate-limited ---------------------------------- */
+
+    const spares = await tickets.checkout(
+      slug,
+      {
+        ...human,
+        buyer: { name: "Rae Smith", email: `rae-${suffix}@example.com` },
+        lines: [{ tierId: community.id, quantity: 2 }],
+        attendees: [
+          { name: "", email: "", answers: { diet: "None" } },
+          { name: "", email: "", answers: {} },
+        ],
+        answers: {},
+      },
+      null,
+    );
+    assert.ok(spares.kind === "free");
+    const [one, two] = spares.tickets;
+    assert.ok(one && two);
+    const passOn = (href: string, ip: string) =>
+      app.request(`/api${href}/transfer`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: env.APP_ORIGIN,
+          [CLIENT_IP_HEADER]: ip,
+        },
+        body: JSON.stringify({
+          name: "Someone",
+          email: `target-${suffix}@example.com`,
+        }),
+      });
+    // From one address, five an hour whatever the ticket (this app can't
+    // send email, so the ones let through stop at 503).
+    const here = testIp();
+    const statuses: number[] = [];
+    for (const href of [one, one, one, two, two, two].map((each) => each.href))
+      statuses.push((await passOn(href, here)).status);
+    assert.deepEqual(statuses, [503, 503, 503, 503, 503, 429]);
+    // One ticket, three a day from anywhere.
+    assert.equal((await passOn(one.href, testIp())).status, 429);
 
     // Inside the cut-off, it can't be cancelled.
     await db

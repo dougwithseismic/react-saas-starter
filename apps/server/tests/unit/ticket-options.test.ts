@@ -1,7 +1,8 @@
 /*
  * Ticket options (PRD 147, part B2a), without a database: how an order of
- * tickets is priced (a code for some tiers, the group discount and the
- * better of the two, the booking fee, an amount shared by price), the
+ * tickets is priced (a code for some tiers, the group discount counting
+ * paid tickets and the better of the two, the booking fee and none on a
+ * ticket made free, an amount shared by price, what Stripe charges), the
  * answers kept and the first one missing, and ticket links that move on
  * when a ticket is passed on while the old style still opens.
  */
@@ -11,6 +12,7 @@ import {
   priceTickets,
   type TicketQuestion,
   ticketAnswers,
+  ticketCharges,
   ticketCutoffWords,
   ticketFeeOf,
   ticketSettingsInputSchema,
@@ -92,6 +94,18 @@ test("a code and the group discount don't add up: the better one applies, the co
     code: null,
   });
   assert.deepEqual([two.applied, two.discount], [null, 0]);
+  // Free tickets don't make an order a group: two paid and a free one
+  // aren't three.
+  const withFree = priceTickets({
+    lines: [
+      { tierId: "std", amount: 2000, quantity: 2 },
+      { tierId: "community", amount: 0, quantity: 4 },
+    ],
+    fee: null,
+    group,
+    code: null,
+  });
+  assert.deepEqual([withFree.applied, withFree.discount], [null, 0]);
 });
 
 test("a code says why it takes nothing off: not these tickets, or under its minimum", () => {
@@ -143,7 +157,7 @@ test("an amount off is shared by price, its pennies one each to the first", () =
   assert.deepEqual([capped.discount, capped.total], [500, 0]);
 });
 
-test("tickets a code makes free carry no booking fee", () => {
+test("a ticket a code makes free carries no booking fee; the rest pay theirs", () => {
   const comped = priceTickets({
     lines: [{ tierId: "std", amount: 2000, quantity: 2 }],
     fee,
@@ -152,7 +166,7 @@ test("tickets a code makes free carry no booking fee", () => {
   });
   assert.deepEqual([comped.fees, comped.total], [0, 0]);
   assert.ok(comped.units.every((unit) => unit.fee === 0));
-  // One paid ticket left: the fees are due on each.
+  // The Standard made free pays none; the VIP pays its own.
   const partly = priceTickets({
     lines: [
       { tierId: "std", amount: 2000, quantity: 1 },
@@ -162,8 +176,58 @@ test("tickets a code makes free carry no booking fee", () => {
     group: null,
     code: code({ value: 100, tierIds: ["std"] }),
   });
-  assert.equal(partly.fees, 375);
-  assert.equal(partly.total, 5000 + 375);
+  assert.deepEqual(
+    partly.units.map((unit) => [unit.tierId, unit.off, unit.fee]),
+    [
+      ["std", 2000, 0],
+      ["vip", 0, 225],
+    ],
+  );
+  assert.equal(partly.fees, 225);
+  assert.equal(partly.total, 5000 + 225);
+  // Stripe charges the VIP's line with its fee and the Standard's without.
+  const charged = ticketCharges(
+    [
+      { amount: 2000, quantity: 1 },
+      { amount: 5000, quantity: 1 },
+    ],
+    partly,
+    fee,
+  );
+  assert.deepEqual(
+    charged.lines.map((line) => [line.unitAmount, line.fee]),
+    [
+      [2000, 0],
+      [5225, 225],
+    ],
+  );
+  assert.equal(charged.subtotal - charged.discount, partly.total);
+});
+
+test("what Stripe charges comes to the order's total when a line's tickets differ", () => {
+  // Two £0.01 tickets, 1p off: the first is made free, the second isn't,
+  // so the line charges the fee on each and the waived one comes off.
+  const pennies = priceTickets({
+    lines: [{ tierId: "std", amount: 1, quantity: 2 }],
+    fee: { fixed: 50, percent: 0 },
+    group: null,
+    code: code({ kind: "amount", value: 1 }),
+  });
+  assert.deepEqual(
+    pennies.units.map((unit) => [unit.off, unit.fee]),
+    [
+      [1, 0],
+      [0, 50],
+    ],
+  );
+  const charged = ticketCharges([{ amount: 1, quantity: 2 }], pennies, {
+    fixed: 50,
+    percent: 0,
+  });
+  assert.deepEqual(charged.lines, [{ unitAmount: 51, fee: 50, quantity: 2 }]);
+  assert.deepEqual([charged.subtotal, charged.discount], [102, 51]);
+  assert.equal(charged.subtotal - charged.discount, pennies.total);
+  assert.equal(pennies.total, 51);
 });
 
 const questions: TicketQuestion[] = [

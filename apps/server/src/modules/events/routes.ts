@@ -35,8 +35,10 @@ import {
   ticketTransferSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
+import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
 import {
   errorResponse,
@@ -46,7 +48,7 @@ import {
 } from "../../lib/openapi.js";
 import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
-import { rateLimit } from "../../middleware/rate-limit.js";
+import { fixedWindow, rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Pages } from "../pages/service.js";
 import type { Events } from "./service.js";
@@ -164,6 +166,44 @@ export function eventRoutes(
     rateLimit({ limit: 20, windowMs: 10 * 60 * 1000 }),
   );
   app.use("/tickets/*", rateLimit({ limit: 120, windowMs: 10 * 60 * 1000 }));
+  // A holder's changes (part B2a), per address and per ticket: a name
+  // fixed or a ticket passed on now and then, not a script sending "X
+  // passed you a ticket" emails to any address.
+  const ticketBudgets = {
+    writes: fixedWindow({ limit: 20, windowMs: 10 * 60_000 }),
+    transfers: fixedWindow({ limit: 5, windowMs: 60 * 60_000 }),
+    ticketWrites: fixedWindow({ limit: 10, windowMs: 60 * 60_000 }),
+    ticketTransfers: fixedWindow({ limit: 3, windowMs: 24 * 60 * 60_000 }),
+  };
+  const ticketChange = (method: string, transfer = false) =>
+    createMiddleware(async (c, next) => {
+      if (c.req.method !== method) return next();
+      const address = c.req.header(CLIENT_IP_HEADER) ?? "unknown";
+      // The ticket's id, the token's first part: its version moves on.
+      const ticket = (c.req.param("token") ?? "").split(".")[0] ?? "";
+      const checks: [keyof typeof ticketBudgets, string][] = [
+        ["writes", address],
+        ["ticketWrites", ticket],
+        ...(transfer
+          ? ([
+              ["transfers", address],
+              ["ticketTransfers", ticket],
+            ] as [keyof typeof ticketBudgets, string][])
+          : []),
+      ];
+      for (const [budget, key] of checks) {
+        const taken = ticketBudgets[budget].take(key);
+        if (taken.ok) continue;
+        c.header("Retry-After", String(taken.retryAfter));
+        throw new HTTPException(429, {
+          message: "Too many changes to tickets from here. Try again later.",
+        });
+      }
+      await next();
+    });
+  app.use("/tickets/:token", ticketChange("PATCH"));
+  app.use("/tickets/:token/transfer", ticketChange("POST", true));
+  app.use("/tickets/:token/cancel", ticketChange("POST"));
 
   return app
     .openapi(
@@ -454,6 +494,7 @@ export function eventRoutes(
           404: errorResponse("That link isn't a ticket"),
           409: errorResponse("The ticket can't change now"),
           410: errorResponse("The ticket was passed on: this link is old"),
+          429: errorResponse("Too many changes from here or to this ticket"),
         },
       }),
       async (c) => {
@@ -486,6 +527,9 @@ export function eventRoutes(
           404: errorResponse("That link isn't a ticket"),
           409: errorResponse("The ticket can't be passed on now"),
           410: errorResponse("The ticket was passed on: this link is old"),
+          429: errorResponse(
+            "Too many tickets passed on from here, or this one too often",
+          ),
           503: errorResponse("The site can't send email"),
         },
       }),
@@ -513,6 +557,7 @@ export function eventRoutes(
           404: errorResponse("That link isn't a ticket"),
           409: errorResponse("The ticket can't be cancelled now"),
           410: errorResponse("The ticket was passed on: this link is old"),
+          429: errorResponse("Too many changes from here or to this ticket"),
         },
       }),
       async (c) =>

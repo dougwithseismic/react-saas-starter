@@ -258,8 +258,11 @@ export function priceTickets(input: {
   const subtotal = units.reduce((sum, unit) => sum + unit.amount, 0);
   const feeOf = (amount: number) => ticketFeeOf(amount, input.fee);
   const { group, code } = input;
+  // The group discount counts the tickets paid for: free ones don't make
+  // an order a group.
+  const paid = units.filter((unit) => unit.amount > 0).length;
   const groupOff =
-    group && units.length >= group.minTickets
+    group && paid >= group.minTickets
       ? units.map((unit) => Math.round((unit.amount * group.percentOff) / 100))
       : null;
   let codeOff: number[] | null = null;
@@ -311,12 +314,18 @@ export function priceTickets(input: {
   const off =
     applied === "code" ? codeOff : applied === "group" ? groupOff : null;
   const discount = sum(off);
-  // Tickets a discount makes free altogether carry no booking fee: there's
-  // nothing to pay for.
-  const feesDue = subtotal - discount > 0;
-  const fees = feesDue
-    ? units.reduce((total, unit) => total + feeOf(unit.amount), 0)
-    : 0;
+  // A ticket a discount makes free carries no booking fee: there's nothing
+  // to pay for. The rest pay it on their price before the discount.
+  const priced = units.map((unit, index) => {
+    const unitOff = off?.[index] ?? 0;
+    return {
+      tierId: unit.tierId,
+      amount: unit.amount,
+      off: unitOff,
+      fee: unit.amount - unitOff > 0 ? feeOf(unit.amount) : 0,
+    };
+  });
+  const fees = priced.reduce((total, unit) => total + unit.fee, 0);
   return {
     subtotal,
     fees,
@@ -324,15 +333,43 @@ export function priceTickets(input: {
     applied,
     codeIssue,
     total: subtotal - discount + fees,
-    units: units.map((unit, index) => ({
-      tierId: unit.tierId,
-      amount: unit.amount,
-      off: off?.[index] ?? 0,
-      fee: feesDue ? feeOf(unit.amount) : 0,
-    })),
+    units: priced,
   };
 }
 export type TicketPricing = ReturnType<typeof priceTickets>;
+
+/**
+ * What Stripe is asked to charge for an order of tickets: each line's
+ * unit price with its booking fee, and the order's discount as one
+ * coupon. A line's fee is left off when none of its tickets pays it; one
+ * where only some do (a penny's rounding) charges it on each and takes
+ * the ones waived off with the discount, so the total is the order's.
+ */
+export function ticketCharges(
+  lines: { amount: number; quantity: number }[],
+  pricing: Pick<TicketPricing, "units" | "discount" | "total">,
+  fee: TicketFee | null,
+) {
+  let at = 0;
+  let waived = 0;
+  const charged = lines.map((line) => {
+    const units = pricing.units.slice(at, at + line.quantity);
+    at += line.quantity;
+    const full = ticketFeeOf(line.amount, fee);
+    const unitFee = units.some((unit) => unit.fee > 0) ? full : 0;
+    for (const unit of units) waived += unitFee - unit.fee;
+    return {
+      unitAmount: line.amount + unitFee,
+      fee: unitFee,
+      quantity: line.quantity,
+    };
+  });
+  const subtotal = charged.reduce(
+    (total, line) => total + line.unitAmount * line.quantity,
+    0,
+  );
+  return { lines: charged, subtotal, discount: pricing.discount + waived };
+}
 
 /**
  * Answers kept for these questions (the order's or each ticket's), and the
@@ -778,10 +815,13 @@ export const ticketPassedOnMessage =
 
 /** A ticket on its order, in Account → Orders and the completion page. */
 export const orderTicketSchema = z.object({
+  /** Who it's for; empty once it's passed on. */
   name: z.string(),
   tier: z.string(),
   status: z.enum(ticketStatuses),
-  /** Its page while it's good (or held); null once void. */
+  /** Passed on to someone else (part B2a): no longer the buyer's to open. */
+  passedOn: z.boolean(),
+  /** Its page while it's good (or held) and the buyer's; null otherwise. */
   href: z.string().nullable(),
 });
 export type OrderTicket = z.infer<typeof orderTicketSchema>;

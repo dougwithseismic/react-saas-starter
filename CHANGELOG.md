@@ -6,17 +6,20 @@
 - Make a discount code for one event's tickets, or only some of them, in **Admin → Store →
   Discounts**: set **Works on** to the event. Buyers type it on the event's page.
 - **Ticket options**, under the tickets in Admin → Events, add a group discount (a percentage
-  off when someone buys at least so many), a booking fee on each paid ticket, and questions
-  asked once per order or for each ticket.
+  off when someone buys at least so many paid tickets), a booking fee on each paid ticket, and
+  questions asked once per order or for each ticket.
 - Buyers see each price with its fee, then the discount, the fees and the total before they
   pay. A code and the group discount don't add up: they get whichever takes more off.
 - A buyer can leave the names out and put one on each ticket later, from its page.
 - From a ticket's page its holder can change the name or answers, send it to someone else (the
-  old link stops opening it), and cancel it if you allow it, with the price refunded to their
-  card.
+  old link and door code stop working, and the buyer's order page no longer opens it), and
+  cancel it if you allow it, with the price refunded to their card.
+- A code with a usage limit counts checkouts still being paid for, so two buyers can't both
+  take its last use.
 - **People** shows each ticket's answers.
 - Try it: open an event with a paid ticket, turn on a booking fee in **Ticket options**, save,
   and see the fee on the event's page.
+
 ### Point a short link or QR code at one variant of a page's A/B test (PRD 149, part A) · New
 - When a link goes to a page with an A/B test on it, a **Variant** field lets it open one
   variant for everyone it sends, or leave the choice to the test. Device destinations,

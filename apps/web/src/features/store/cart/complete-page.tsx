@@ -188,11 +188,16 @@ export default function CompletePage() {
                         ? "These tickets are void: the event sold out first, so your payment is being refunded."
                         : "Your tickets are on their way by email."}
                     {item.tickets
-                      .filter((ticket) => ticket.href)
+                      .filter((ticket) => ticket.href || ticket.passedOn)
                       .map((ticket, at) => (
-                        <span key={ticket.href}>
+                        // biome-ignore lint/suspicious/noArrayIndexKey: fixed order
+                        <span key={at}>
                           {at > 0 ? ", " : ""}
-                          <a href={ticket.href ?? ""}>{ticket.name}'s ticket</a>
+                          {ticket.href ? (
+                            <a href={ticket.href}>{ticket.name}'s ticket</a>
+                          ) : (
+                            `a ${ticket.tier} ticket, passed to someone else`
+                          )}
                         </span>
                       ))}
                   </span>

@@ -56,7 +56,11 @@ export const ticketHref = (secret: string, id: string, version = 0) =>
 
 /**
  * The tickets on an order's ticket lines, by line id, each with its page
- * while it stands (a void one has none).
+ * while it stands and is still the buyer's: a void one has none, and one
+ * passed on (part B2a) is someone else's now, so it shows as passed on
+ * with neither its page nor its new holder's name. The order's pages open
+ * from a checkout session id in the buyer's history, which mustn't open,
+ * cancel or pass on a ticket that's no longer theirs.
  */
 export async function orderTickets(
   runner: Pick<Database, "select">,
@@ -83,12 +87,14 @@ export async function orderTickets(
   for (const row of rows) {
     if (!row.orderItemId) continue;
     const list = out.get(row.orderItemId) ?? [];
+    const passedOn = row.version > 0;
     list.push({
-      name: row.name,
+      name: passedOn ? "" : row.name,
       tier: row.tier,
       status: row.status as TicketStatus,
+      passedOn,
       href:
-        row.status === "void" ? null : ticketHref(secret, row.id, row.version),
+        row.status === "void" || passedOn ? null : ticketHref(secret, row.id),
     });
     out.set(row.orderItemId, list);
   }

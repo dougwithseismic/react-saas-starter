@@ -175,10 +175,11 @@ or held ticket says so. An event with tickets sold can't be deleted: cancel it i
 Below the tiers, the Tickets tab's **Ticket options** card holds the rest, saved with the tiers
 by the same **Save tickets** (`settings` on the same `PUT`, kept in `event_ticket_settings`):
 
-- **Group discount**: a percentage off every ticket in an order of at least so many.
+- **Group discount**: a percentage off every ticket in an order of at least so many paid
+  tickets (free ones don't count).
 - **Booking fee**: a fixed amount, a percentage of the price or both, added to each paid
-  ticket and worked out on its price before any discount. Free tickets, and tickets a code
-  makes free, carry none. The card shows what it comes to on the first paid tier.
+  ticket and worked out on its price before any discount. Free tickets, and each ticket a
+  discount makes free, carry none. The card shows what it comes to on the first paid tier.
 - **Questions** (10 at most): a short answer, a choice from a list or yes or no, each asked
   **once per order** or **for each ticket**, and required or not. A per-ticket question is
   required only of the first ticket and of tickets named at checkout: a ticket named later
@@ -200,26 +201,47 @@ total before paying.
 
 At checkout the server prices the order again. A paid order with a discount gets a one-use
 Stripe coupon for exactly what came off (`ticket-order-<order id>`, named after the code or
-"Group discount"), and each Stripe line carries the ticket's price with its fee. The order
+"Group discount"), and each Stripe line carries the ticket's price with its fee
+(`ticketCharges`; a line none of whose tickets pays a fee carries none). The order
 keeps the code the buyer typed (the webhook no longer replaces it with the coupon's id), each
 ticket keeps its `price`, `fee`, `answers` and the code that took something off it, and the
 order's own answers sit on every ticket of the order. A code that makes an order free issues
 the tickets without Stripe; those count towards the code's uses too.
+
+Because each order has its own coupon, Stripe can't hold a code to its **usage limit**, so the
+server does: a checkout still being paid for counts as a use until its hold lapses
+(`ticketCodeUses(..., { holds: true })`), and checkouts for an event take turns on its row, so
+two buyers can't both take a code's last use. One whose hold lapsed and who pays anyway after
+someone else took the use keeps the sale; the webhook notes on the order that the code went
+past its limit.
 
 **The ticket's page** shows the answers and, while the event hasn't started and isn't
 cancelled:
 
 - **Change the name or answers** (`PATCH /api/tickets/<token>`): the per-ticket questions only.
 - **Send to someone else** (`POST /api/tickets/<token>/transfer`, needs email set up): the
-  ticket gets the new name and email, its own answers are cleared, and its **version** goes
-  up, so its link changes: the new holder is emailed the ticket, the old one is told, and the
-  old link answers 410 with "This ticket was passed on…". A link without a version (part
-  B1's) is version 0, so old emails still open their tickets.
+  ticket gets the new name and email, its own answers are cleared, it gets a **new door code**
+  (the old holder's email no longer matches a ticket), and its **version** goes up, so its
+  link changes: the new holder is emailed the ticket, the old one is told, and the old link
+  answers 410 with "This ticket was passed on…". A link without a version (part B1's) is
+  version 0, so old emails still open their tickets. The order's pages (the completion page,
+  Account → Orders) link only the tickets still held as bought: one passed on shows as
+  "passed to someone else", with neither its link nor its new holder's name, since the
+  completion page opens from a checkout session id in the buyer's browser history.
 - **Cancel it** (`POST /api/tickets/<token>/cancel`, when the event allows it and until its
   cut-off): the ticket is void (`cancelled`), its place goes back, a paid one is refunded its
-  price at Stripe (the booking fee isn't; idempotency key `ticket-cancel-<id>`) with the
-  refund on the order's timeline, and the holder is emailed. A refund Stripe refuses leaves a
-  note on the order to refund it by hand.
+  price at Stripe (the booking fee isn't; idempotency key `ticket-cancel-<id>`), and the
+  holder is emailed. What it's owed is worked out with the order's row held and noted on the
+  order in the same transaction as the void, before Stripe is asked, so a refund that never
+  reaches Stripe still shows. One that would refund the order in full while its other
+  tickets stand (after an earlier refund by amount) isn't made, since a refund in full takes
+  back every ticket on the order: the note says so, for the shop to sort out. A refund
+  Stripe refuses leaves a note to refund it by hand.
+
+A holder's changes are rate-limited in memory, on top of the 120 requests per address in ten
+minutes every ticket route has: 20 changes per address in ten minutes and 10 per ticket an
+hour, and of those, 5 tickets passed on per address an hour and 3 per ticket a day, so the
+"X passed you a ticket" email can't be sent to any address at will.
 
 The People tab shows each ticket's answers. The demo login sees them masked like the rest of
 a real person's row.

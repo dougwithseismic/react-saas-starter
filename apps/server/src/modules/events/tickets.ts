@@ -63,9 +63,9 @@ import {
   type TicketTierState,
   type TicketTransfer,
   ticketAnswers,
+  ticketCharges,
   ticketCheckoutInputSchema,
   ticketEditInputSchema,
-  ticketFeeOf,
   ticketLimits,
   ticketPassedOnMessage,
   ticketPath,
@@ -300,10 +300,18 @@ async function settingsOf(
 
 /**
  * The orders that used a code: paid store orders, and free ticket
- * checkouts it made free (their tickets share a buyer and a moment).
+ * checkouts it made free (their tickets share a buyer and a moment). With
+ * `holds`, a ticket checkout still being paid for counts too, until its
+ * hold lapses: each paid order has a coupon of its own, so Stripe can't
+ * hold a code to its limit, and two buyers in the same few minutes would
+ * otherwise both get it.
  */
-export async function ticketCodeUses(runner: Executor, code: string) {
-  const [paid, free] = await Promise.all([
+export async function ticketCodeUses(
+  runner: Executor,
+  code: string,
+  { holds = false }: { holds?: boolean } = {},
+) {
+  const [paid, free, held] = await Promise.all([
     timesUsed(runner, code),
     runner
       .select({
@@ -318,8 +326,21 @@ export async function ticketCodeUses(runner: Executor, code: string) {
         ),
       )
       .then(([row]) => Number(row?.n ?? 0)),
+    holds
+      ? runner
+          .select({ n: sql<number>`count(*)::int` })
+          .from(orders)
+          .where(
+            and(
+              sql`${orders.promotionCodes} @> jsonb_build_array(${code}::text)`,
+              eq(orders.status, "pending"),
+              gt(orders.reservedUntil, sql`now()`),
+            ),
+          )
+          .then(([row]) => Number(row?.n ?? 0))
+      : 0,
   ]);
-  return paid + free;
+  return paid + free + held;
 }
 
 /** When a ticket can no longer be cancelled by its holder. */
@@ -410,8 +431,12 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         issue: "That code isn't for these tickets",
         ours: false,
       };
+    // Checkouts paying for it count: the event's row is held while one is
+    // placed, so two for its codes take turns and the second sees the first.
     const used =
-      row.maxRedemptions === null ? 0 : await ticketCodeUses(runner, row.code);
+      row.maxRedemptions === null
+        ? 0
+        : await ticketCodeUses(runner, row.code, { holds: true });
     // The minimum is the tickets' it's for: priceTickets checks it.
     const issue = discountIssue(
       row,
@@ -913,6 +938,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       const usedCode =
         pricing.applied === "code" ? (found?.discount?.code ?? null) : null;
       const total = pricing.total;
+      // What Stripe charges: each line with its fee, less one discount.
+      const charges = ticketCharges(lines, pricing, options.bookingFee);
       if (total > 0 && !checkoutOn())
         throw fail(
           503,
@@ -961,8 +988,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
             userId: viewer?.id ?? null,
             currency: settings.currency,
             // Stripe's subtotal: each line's price and its booking fee.
-            subtotal: pricing.subtotal + pricing.fees,
-            discount: pricing.discount,
+            subtotal: charges.subtotal,
+            discount: charges.discount,
             total,
             // Kept by the webhook: Stripe knows only the order's coupon.
             promotionCodes: usedCode ? [usedCode] : [],
@@ -985,9 +1012,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
             variantTitle: line.tier.name,
             image: coverOf(event)?.src || null,
             kind: "ticket",
-            unitPrice:
-              line.amount +
-              (pricing.fees ? ticketFeeOf(line.amount, options.bookingFee) : 0),
+            unitPrice: charges.lines[position]?.unitAmount ?? line.amount,
             quantity: line.quantity,
           });
         }
@@ -1034,8 +1059,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         lines,
         reservedUntil,
         pricing,
+        charges,
         usedCode,
-        fee: options.bookingFee,
       };
     });
     if (!placed.orderId) {
@@ -1064,13 +1089,13 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       // The discount, a coupon made for this order alone: a code for some
       // tiers, or the group discount, comes off exactly what was shown.
       const coupon =
-        placed.pricing.discount > 0
+        placed.charges.discount > 0
           ? (
               await stripe.createDiscount({
                 discountId: `ticket-order-${placed.orderId}`,
                 code: placed.usedCode ?? "Group discount",
                 percentOff: null,
-                amountOff: placed.pricing.discount,
+                amountOff: placed.charges.discount,
                 currency: settings.currency,
                 maxRedemptions: 1,
               })
@@ -1080,10 +1105,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         orderId: placed.orderId,
         orderNumber: placed.number,
         currency: settings.currency,
-        lines: placed.lines.map((line) => {
-          const fee = placed.pricing.fees
-            ? ticketFeeOf(line.amount, placed.fee)
-            : 0;
+        lines: placed.lines.map((line, index) => {
+          const fee = placed.charges.lines[index]?.fee ?? 0;
           const when = eventWhenWords(placed.event);
           return {
             name: `${line.tier.name}: ${placed.event.title}`,
@@ -1206,6 +1229,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
             updatedAt: at,
           })
           .where(inArray(tickets.id, ids));
+        await noteOverLimit(tx, order, at);
         context.afterCommit(
           () => void mailTickets({ ids }).catch(() => undefined),
         );
@@ -1235,6 +1259,32 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       context.afterCommit(() => void refundSoldOut(order.id, event));
     },
   };
+
+  /**
+   * A code paid for past its limit (a buyer whose hold lapsed paid after
+   * another took the last use): the sale stands, and the order says so.
+   */
+  async function noteOverLimit(
+    tx: BillingTransaction,
+    order: typeof orders.$inferSelect,
+    at: Date,
+  ) {
+    for (const code of order.promotionCodes) {
+      const [row] = await tx
+        .select()
+        .from(discounts)
+        .where(eq(discounts.code, code));
+      if (!row?.eventId || row.maxRedemptions === null) continue;
+      const used = await ticketCodeUses(tx, code);
+      if (used <= row.maxRedemptions) continue;
+      await recordOrderEvent(tx, {
+        orderId: order.id,
+        kind: "note",
+        message: `${code} has been used ${used} times, past its limit of ${row.maxRedemptions}: this order was paid after its checkout's hold lapsed, so the sale stands`,
+        at,
+      });
+    }
+  }
 
   /** Refunds an order whose event filled first, and tells its buyer. */
   async function refundSoldOut(orderId: string, event: EventRow) {
@@ -1717,8 +1767,9 @@ export function createTickets(db: Database, deps: TicketsDeps) {
 
   /**
    * Passes a ticket on: it's the new attendee's, its link moves on (the
-   * old one stops working), and they get it by email. Their answers are
-   * theirs to give; the order's stay.
+   * old one stops working), it gets a new door code (the old holder's
+   * email no longer matches it), and they get it by email. Their answers
+   * are theirs to give; the order's stay.
    */
   async function transferTicket(
     token: string,
@@ -1743,6 +1794,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           email: input.email,
           answers: orderAnswersOf(row, options),
           version: row.version + 1,
+          code: newCode(),
           emailedAt: null,
           updatedAt: now(),
         })
@@ -1764,7 +1816,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           email: moved.row.email,
           name: moved.row.name.split(" ")[0] || "there",
           subject: `Your ticket for ${moved.event.title} was passed on`,
-          body: `Your ${moved.row.tierName} ticket for ${moved.event.title} is now ${moved.next.name}'s, and they've been emailed it. Its old link doesn't open it any more.`,
+          body: `Your ${moved.row.tierName} ticket for ${moved.event.title} is now ${moved.next.name}'s, and they've been emailed it. Its old link doesn't open it any more, and its old code (${moved.row.code}) doesn't get in.`,
           title: "See the event",
           url: `${origin}${eventPath(moved.event.slug ?? "")}`,
         },
@@ -1779,7 +1831,13 @@ export function createTickets(db: Database, deps: TicketsDeps) {
   /**
    * Its holder cancels a ticket, when the event's policy allows it and
    * before its cut-off: void at once (the place is free), and a paid one
-   * refunded its price through Stripe (the booking fee isn't).
+   * refunded its price through Stripe (the booking fee isn't). What it's
+   * owed is worked out and noted on the order in the same transaction as
+   * the void, with the order's row held, so a refund that never reaches
+   * Stripe still shows there. One that would refund the order in full
+   * while its other tickets stand (after a refund by amount) isn't made:
+   * a refund in full takes back every ticket on it, so it's left to the
+   * shop, noted.
    */
   async function cancelTicket(token: string): Promise<TicketCancel> {
     const at = now();
@@ -1805,22 +1863,27 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           updatedAt: at,
         })
         .where(eq(tickets.id, row.id));
-      if (row.orderId)
+      const owed = row.orderId ? await owedFor(tx, row) : null;
+      if (owed)
         await recordOrderEvent(tx, {
-          orderId: row.orderId,
+          orderId: owed.order.id,
           kind: "note",
-          message: `Ticket ${row.code} (${row.name}) was cancelled from its page`,
+          message: owed.message,
           at,
         });
-      return { row, event };
+      return { row, event, owed };
     });
     const settings = await readStoreSettings(db);
-    const refunded = done.row.orderId
-      ? await refundTicket(done.row, done.event)
-      : null;
-    const refund = refunded?.amount ?? 0;
+    const refunded = done.owed?.refund
+      ? await refundTicket(
+          done.row,
+          done.event,
+          done.owed.order,
+          done.owed.refund,
+        )
+      : 0;
     // A paid ticket's refund is in its order's currency.
-    const currency = refunded?.currency ?? settings.currency;
+    const currency = done.owed?.order.currency ?? settings.currency;
     if (deps.sendEmail && deps.emailReady)
       await deps
         .sendEmail(
@@ -1829,32 +1892,66 @@ export function createTickets(db: Database, deps: TicketsDeps) {
             email: done.row.email,
             name: done.row.name.split(" ")[0] || "there",
             subject: `Your ticket for ${done.event.title} is cancelled`,
-            body: `Your ${done.row.tierName} ticket for ${done.event.title} is cancelled, and its place has gone back.${refund > 0 ? ` We've refunded ${formatPrice(refund, currency)}: it shows on your statement in 5 to 10 days.` : ""}`,
+            body: `Your ${done.row.tierName} ticket for ${done.event.title} is cancelled, and its place has gone back.${refunded > 0 ? ` We've refunded ${formatPrice(refunded, currency)}: it shows on your statement in 5 to 10 days.` : ""}`,
             title: "See the event",
             url: `${origin}${eventPath(done.event.slug ?? "")}`,
           },
           { idempotencyKey: `ticket-cancelled-${done.row.id}` },
         )
         .catch(() => undefined);
-    return { refund, currency };
+    return { refund: refunded, currency };
   }
 
   /**
-   * Refunds a cancelled ticket's price: what Stripe was asked for, in its
-   * order's currency.
+   * What a cancelled ticket's order owes it, its row held: its price, up
+   * to what's left to refund; nothing when that would refund the order in
+   * full while another of its tickets stands. With the note that says so.
+   */
+  async function owedFor(tx: Executor, row: TicketRow) {
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, row.orderId ?? ""))
+      .for("update");
+    if (!order) return null;
+    const money = (amount: number) => formatPrice(amount, order.currency);
+    const who = `Ticket ${row.code} (${row.name}) was cancelled from its page`;
+    const left = order.total - order.amountRefunded;
+    const amount = Math.min(row.price, left);
+    if (amount <= 0) return { order, refund: 0, message: who };
+    const [standing] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(tickets)
+      .where(
+        and(
+          eq(tickets.orderId, order.id),
+          ne(tickets.id, row.id),
+          inArray(tickets.status, ["valid", "held"]),
+        ),
+      );
+    if (amount >= left && Number(standing?.n ?? 0) > 0)
+      return {
+        order,
+        refund: 0,
+        message: `${who} and is owed ${money(row.price)}, but only ${money(left)} of this order is left to refund and its other tickets stand: refunding it would refund the order in full and void them, so it wasn't refunded. Check this order's refunds`,
+      };
+    return {
+      order,
+      refund: amount,
+      message: `${who}: refunding ${money(amount)}`,
+    };
+  }
+
+  /**
+   * Refunds a cancelled ticket what its order owes it through Stripe:
+   * what Stripe was asked for, or 0 when it can't be (noted to do here).
    */
   async function refundTicket(
     row: TicketRow,
     event: EventRow,
-  ): Promise<{ amount: number; currency: string } | null> {
-    const [order] = await db
-      .select()
-      .from(orders)
-      .where(eq(orders.id, row.orderId ?? ""));
-    if (!order) return null;
-    const none = { amount: 0, currency: order.currency };
-    const amount = Math.min(row.price, order.total - order.amountRefunded);
-    if (amount <= 0) return none;
+    order: typeof orders.$inferSelect,
+    amount: number,
+  ): Promise<number> {
     const stripe = gateway();
     const note = (message: string) =>
       recordOrderEvent(db, {
@@ -1867,7 +1964,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       await note(
         `Ticket ${row.code} was cancelled and is owed ${formatPrice(amount, order.currency)}: refund it here`,
       );
-      return none;
+      return 0;
     }
     try {
       const made = await stripe.refund({
@@ -1890,7 +1987,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         })
         .onConflictDoNothing()
         .catch(() => undefined);
-      return { amount: made.amount, currency: order.currency };
+      return made.amount;
     } catch (error) {
       logger?.warn(
         {
@@ -1902,7 +1999,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       await note(
         `Ticket ${row.code} was cancelled and its refund of ${formatPrice(amount, order.currency)} failed: refund it here`,
       );
-      return none;
+      return 0;
     }
   }
 
