@@ -645,8 +645,13 @@ export function createLinks(db: Database, options: LinksOptions) {
       return new Set(lists.flat().map((entry) => entry.path));
     },
 
+    /**
+     * A check's verdict, kept only if the link still goes where it was
+     * checked: false when it was changed meanwhile.
+     */
     async markHealth(
       id: string,
+      destination: string,
       health: {
         state: "ok" | "broken";
         status: number | null;
@@ -654,7 +659,7 @@ export function createLinks(db: Database, options: LinksOptions) {
       },
       now = new Date(),
     ) {
-      await db
+      const marked = await db
         .update(links)
         .set({
           healthState: health.state,
@@ -664,7 +669,9 @@ export function createLinks(db: Database, options: LinksOptions) {
           // The check isn't an edit.
           updatedAt: sql`${links.updatedAt}`,
         })
-        .where(eq(links.id, id));
+        .where(and(eq(links.id, id), eq(links.destination, destination)))
+        .returning({ id: links.id });
+      return marked.length > 0;
     },
 
     /** Broken links, for the weekly report. */

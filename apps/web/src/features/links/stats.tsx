@@ -151,7 +151,7 @@ function Report({ stats }: { stats: LinkStats }) {
         <Tile
           label="People"
           value={count(stats.totals.unique)}
-          hint="Different visitors in the range"
+          hint="Through this link for the first time"
         />
         <Tile
           label="Revenue"

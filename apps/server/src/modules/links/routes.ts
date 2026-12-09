@@ -346,9 +346,13 @@ export function linkAdminRoutes(
       async (c) => {
         const { linkId } = c.req.valid("param");
         const patch = c.req.valid("json");
-        if (patch.qr) {
+        // A new key makes a denser code, so the design is checked again.
+        if (patch.qr || patch.key) {
           const current = await links.detail(linkId);
-          await assertScans(patch.key ?? current.link.key, patch.qr);
+          await assertScans(
+            patch.key ?? current.link.key,
+            patch.qr ?? current.link.qr,
+          );
         }
         return c.json(
           await links.update(linkId, patch, c.get("session")?.user.id ?? null),

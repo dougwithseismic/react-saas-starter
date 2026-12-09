@@ -139,6 +139,15 @@ function changesOf(saved: Draft, draft: Draft): UpdateShortLink {
   return patch;
 }
 
+/** The saved draft, with the fields changed since `sent` went kept as typed. */
+function keepTyped(fresh: Draft, current: Draft, sent: Draft): Draft {
+  const kept = { ...fresh } as Record<keyof Draft, unknown>;
+  for (const key of Object.keys(fresh) as (keyof Draft)[])
+    if (JSON.stringify(current[key]) !== JSON.stringify(sent[key]))
+      kept[key] = current[key];
+  return kept as Draft;
+}
+
 const changeText = (change: LinkChange) =>
   change.source === "created"
     ? "Made, going to"
@@ -210,6 +219,7 @@ function LinkForm({ saved: detail }: { saved: LinkDetail }) {
     setSaved(next);
     if (message) toast.success(message);
   };
+  const sentRef = useRef<Draft | null>(null);
   const save = useMutation({
     mutationFn: (body: UpdateShortLink) =>
       post(
@@ -221,8 +231,10 @@ function LinkForm({ saved: detail }: { saved: LinkDetail }) {
     onSuccess: (next) => {
       apply(next, "Saved");
       const fresh = draftOf(next);
+      const sent = sentRef.current;
       setBase(fresh);
-      setDraft(fresh);
+      // What was typed while it saved stays, still unsaved.
+      setDraft((current) => (sent ? keepTyped(fresh, current, sent) : fresh));
       setAttempted(false);
       setServerError(null);
     },
@@ -239,6 +251,7 @@ function LinkForm({ saved: detail }: { saved: LinkDetail }) {
       toast.error("Check the marked fields before saving.");
       return;
     }
+    sentRef.current = draft;
     save.mutate(patch);
   };
   const submitRef = useRef(submit);

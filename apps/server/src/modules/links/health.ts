@@ -13,7 +13,7 @@ import {
   appPaths,
   isOnSite,
 } from "@repo/contracts";
-import { type Database, schema, sql } from "@repo/db";
+import { type Database, eq, schema, sql } from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
 import type { Alerts } from "../alerts/service.js";
 import {
@@ -135,7 +135,9 @@ export async function checkLinkHealth(
       if (!check) continue;
       verdict = verdictOf(check);
     }
-    await links.markHealth(link.id, verdict, now);
+    // Changed while it was checked: the next check sees the new one.
+    if (!(await links.markHealth(link.id, link.destination, verdict, now)))
+      continue;
     if (verdict.state !== "broken") continue;
     broken += 1;
     if (link.healthState !== "broken")
@@ -181,6 +183,12 @@ export function createLinkJobs(
       .returning({ name: schema.jobRuns.name });
     return rows.length > 0;
   }
+  async function release() {
+    await db
+      .update(schema.jobRuns)
+      .set({ lastRunAt: new Date(0) })
+      .where(eq(schema.jobRuns.name, jobName));
+  }
   const failed = (error: unknown, what: string) =>
     deps.logger?.warn(
       { errorName: error instanceof Error ? error.name : "Error" },
@@ -194,13 +202,17 @@ export function createLinkJobs(
       } catch (error) {
         failed(error, "Applying short link swaps");
       }
+      let claimed = false;
       try {
-        if (!(await claim(now))) return;
+        claimed = await claim(now);
+        if (!claimed) return;
         const result = await checkLinkHealth(links, { ...deps, now });
         await links.prune(now, analyticsLimits.retentionDays);
         deps.logger?.info(result, "Short links checked");
       } catch (error) {
         failed(error, "The short link health check");
+        // Hand the day back, so the next tick tries again.
+        if (claimed) await release().catch(() => undefined);
       }
     },
   };
