@@ -15,6 +15,7 @@ import {
 import { PanelSection } from "@repo/ui";
 import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import { useMemo } from "react";
+import type { VariantChrome } from "../editor/editor";
 import { revealLayer } from "../editor/layer-actions";
 
 export type EmailCheck = {
@@ -107,19 +108,25 @@ export function emailChecks({
 }
 
 /** Goes to what a check is about: its block, its field or the brand. */
-export function useJumpToCheck(setTab: (tab: string) => void) {
+export function useJumpToCheck(
+  chrome: Pick<VariantChrome, "setTab" | "sheet">,
+) {
   const { actions, query } = useEditor();
   return (check: EmailCheck) => {
+    // On a phone the block's panel comes up, ready to fix it.
     if (check.nodeId && query.getNodes()[check.nodeId]) {
       const id = check.nodeId;
       actions.selectNode(id);
       revealLayer(() => query.node(id).get()?.dom);
+      chrome.sheet("right");
       return;
     }
     if (check.field === "styles") {
-      setTab("styles");
+      chrome.setTab("styles");
+      chrome.sheet("left");
       return;
     }
+    chrome.sheet(null);
     if (check.field) {
       const id = check.field === "subject" ? subjectFieldId : preheaderFieldId;
       const field = document.getElementById(id);
@@ -128,6 +135,7 @@ export function useJumpToCheck(setTab: (tab: string) => void) {
       return;
     }
     actions.selectNode(ROOT_NODE);
+    chrome.sheet("right");
   };
 }
 
