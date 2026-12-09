@@ -63,9 +63,11 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
   or,
   schema,
@@ -93,7 +95,11 @@ const {
 
 type EventRow = typeof events.$inferSelect;
 type RegistrationRow = typeof registrations.$inferSelect;
-type Viewer = { id: string; email: string } | null;
+/**
+ * Who's signed in. Their email matches a registration only once they've
+ * verified it: anyone can sign up with an address they don't own.
+ */
+type Viewer = { id: string; email: string; emailVerified: boolean } | null;
 export type EventsLogger = {
   warn: (details: Record<string, unknown>, message: string) => void;
 };
@@ -300,6 +306,20 @@ export function createEvents(
       updatedAt: row.updatedAt.toISOString(),
     };
   }
+
+  /**
+   * The address's month as a window on the start, a day wider each side so
+   * every zone's month falls inside it (`inMonth` then keeps the exact ones).
+   * In SQL, so the list's limit counts that month's events only.
+   */
+  const monthWindow = (month: string | undefined) => {
+    if (!month) return undefined;
+    const [year = 0, number = 1] = month.split("-").map(Number);
+    return and(
+      gte(events.startsAt, new Date(Date.UTC(year, number - 1, 0))),
+      lt(events.startsAt, new Date(Date.UTC(year, number, 2))),
+    );
+  };
 
   /** Filters the list's rows by the address's month (in each one's zone). */
   const inMonth = (query: EventsQuery) => (row: EventRow) =>
@@ -533,6 +553,7 @@ export function createEvents(
         query.format
           ? inArray(events.place, [query.format, "hybrid"])
           : undefined,
+        monthWindow(query.month),
       );
       const [upcoming, past, categories] = await Promise.all([
         db
@@ -554,6 +575,7 @@ export function createEvents(
             and(
               eq(events.audience, "anyone"),
               isNotNull(events.publishedAt),
+              isNotNull(events.slug),
               gt(events.endsAt, at),
               sql`${events.category} <> ''`,
             ),
@@ -632,7 +654,7 @@ export function createEvents(
             ),
           );
         const mine =
-          viewer && viewer.email.toLowerCase() === input.email
+          viewer?.emailVerified && viewer.email.toLowerCase() === input.email
             ? viewer.id
             : null;
         if (own && own.status !== "cancelled") {
@@ -721,7 +743,7 @@ export function createEvents(
       return id ? registrationView(id) : null;
     },
 
-    /** A signed-in member's own registration, matched by their email. */
+    /** A signed-in member's own registration, matched by their verified email. */
     async mine(slug: string, viewer: Viewer) {
       if (!viewer) return null;
       const row = await publicRow(slug);
@@ -731,10 +753,12 @@ export function createEvents(
         .where(
           and(
             eq(registrations.eventId, row.id),
-            or(
-              eq(registrations.userId, viewer.id),
-              eq(registrations.email, viewer.email.toLowerCase()),
-            ),
+            viewer.emailVerified
+              ? or(
+                  eq(registrations.userId, viewer.id),
+                  eq(registrations.email, viewer.email.toLowerCase()),
+                )
+              : eq(registrations.userId, viewer.id),
           ),
         )
         .orderBy(desc(registrations.updatedAt))

@@ -95,12 +95,18 @@ function sampleFor(query: EventsQuery): EventsList {
   };
 }
 
-/** This month and the eleven after it, for the month filter. */
-function nextMonths(now = new Date()) {
-  return Array.from({ length: 12 }, (_, step) => {
-    const at = new Date(Date.UTC(now.getFullYear(), now.getMonth() + step, 1));
+/**
+ * This month and the eleven after it, for the month filter: in UTC, so the
+ * server's render and the visitor's agree, plus one the address asks for.
+ */
+function nextMonths(chosen?: string, now = new Date()) {
+  const months = Array.from({ length: 12 }, (_, step) => {
+    const at = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + step, 1),
+    );
     return at.toISOString().slice(0, 7);
   });
+  return chosen && !months.includes(chosen) ? [chosen, ...months] : months;
 }
 
 function Filters({
@@ -116,7 +122,7 @@ function Filters({
 }) {
   const formatId = useId();
   const monthId = useId();
-  const months = useMemo(() => nextMonths(), []);
+  const months = useMemo(() => nextMonths(filters.month), [filters.month]);
   return (
     <div className="ev-filters">
       {categories.length > 0 && (
@@ -224,7 +230,12 @@ function EventListView({
   // Off its own page, a list with nothing coming up isn't shown.
   if (!editing && !own && !query.isPending && !upcoming.length && !filtered)
     return null;
-  const cardHeading = heading || editing ? "h3" : "h2";
+  // Cards and "Past events" sit a level under the list's heading: its h1 on
+  // /events, its h2 elsewhere (or under the page's own when it has none).
+  const under = !own && (heading || editing) ? 3 : 2;
+  const cardHeading = `h${under}` as "h2" | "h3";
+  const PastHeading = cardHeading;
+  const pastCard = `h${under + 1}` as "h3" | "h4";
   return (
     <Section className="bg-white">
       <div className={cx(WRAP, PAD_Y)}>
@@ -306,13 +317,13 @@ function EventListView({
         )}
         {past.length > 0 && (
           <section className="ev-past" aria-labelledby="ev-past-heading">
-            <h2 id="ev-past-heading" className="t-h4">
+            <PastHeading id="ev-past-heading" className="t-h4">
               Past events
-            </h2>
+            </PastHeading>
             <ul className="ev-grid">
               {past.map((event) => (
                 <li key={event.id} className="flex min-w-0">
-                  <EventTile event={event} heading="h3" past />
+                  <EventTile event={event} heading={pastCard} past />
                 </li>
               ))}
             </ul>

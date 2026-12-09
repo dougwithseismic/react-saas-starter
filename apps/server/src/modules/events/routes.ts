@@ -59,7 +59,13 @@ async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
 }
 async function viewerOf(c: Context<AppEnv>, auth: Auth) {
   const session = c.req.header("cookie") ? await requestSession(c, auth) : null;
-  return session ? { id: session.user.id, email: session.user.email } : null;
+  return session
+    ? {
+        id: session.user.id,
+        email: session.user.email,
+        emailVerified: session.user.emailVerified,
+      }
+    : null;
 }
 
 /**
@@ -78,17 +84,15 @@ export function eventPages(events: Pick<Events, "list" | "page">, auth: Auth) {
   } | null> => {
     const at = eventsAddress(path);
     if (!at) return null;
-    if (at.kind === "list") {
-      const url = new URL(c.req.url);
-      const raw = Object.fromEntries(new URL(path, url.origin).searchParams);
-      const query = eventsQuerySchema.safeParse(raw).data ?? {};
+    // /events comes with its unfiltered list: the page is cached by its
+    // path, and a filtered list is the block's own query.
+    if (at.kind === "list")
       return {
         slug: eventPageSlugs.list,
         path: "/events",
         private: false,
-        events: { kind: "list", list: await events.list(query) },
+        events: { kind: "list", list: await events.list() },
       };
-    }
     const shown = await events.page(at.slug, {
       admin: await seesDrafts(c, auth),
     });

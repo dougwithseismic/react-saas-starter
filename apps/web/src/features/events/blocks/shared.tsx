@@ -112,7 +112,7 @@ export function EventTile({
   past = false,
 }: {
   event: EventCard;
-  heading?: "h2" | "h3";
+  heading?: "h2" | "h3" | "h4";
   past?: boolean;
 }) {
   const online = event.place !== "in_person";

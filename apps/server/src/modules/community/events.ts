@@ -239,7 +239,7 @@ const columnsOf = (input: ParsedEvent) => {
     address: venue ? input.address : "",
     mapUrl: venue ? input.mapUrl : "",
     directions: venue ? input.directions : "",
-    accessibility: input.accessibility,
+    accessibility: venue ? input.accessibility : "",
     hostId: input.hostId,
     hosts: input.hosts,
     agenda: input.agenda,
@@ -1760,13 +1760,19 @@ export function createCommunityEvents(
           createdAt: at,
           updatedAt: at,
         });
-        // Each date's address is the series' and its day.
-        await tx.insert(events).values({
+        // Each date's address is the series' and its day (another
+        // series' date may have it already).
+        const first = {
           id,
-          ...values,
           slug:
             values.slug &&
             seriesDateSlug(values.slug, columns.startsAt, input.timeZone),
+        };
+        await freeDateSlugs(tx, [first]);
+        await tx.insert(events).values({
+          id,
+          ...values,
+          slug: first.slug,
           seriesId,
           seriesIndex: 0,
         });

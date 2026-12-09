@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { eventMonth } from "@repo/contracts";
 import { and, createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -266,6 +267,28 @@ test("events for anyone: listing, free registration, waitlist and emails", {
       ).upcoming.length,
       0,
     );
+    assert.equal(
+      (
+        await ok(
+          await call(
+            "GET",
+            `/api/events?category=Meetups%20${suffix}&month=${eventMonth(meetup.startsAt, "Europe/London")}`,
+          ),
+        )
+      ).upcoming.length,
+      1,
+    );
+    // Two series with one address: the second's first date takes its own.
+    const weekly = {
+      audience: "anyone",
+      slug: `weekly-${suffix}`,
+      category: `Weekly ${suffix}`,
+    };
+    const repeat = { every: "weekly", until: null };
+    const one = await make({ ...weekly, repeat });
+    const two = await make({ ...weekly, repeat });
+    assert.notEqual(one.slug, two.slug);
+    assert.ok(two.slug.startsWith(one.slug));
     const page = await ok(await call("GET", `/api/events/meetup-${suffix}`));
     assert.equal(page.title, `Meetup ${suffix}`);
     assert.equal(page.placesLeft, 2);
@@ -402,11 +425,38 @@ test("events for anyone: listing, free registration, waitlist and emails", {
     assert.equal(full.placesLeft, 0);
     assert.equal(full.full, true);
 
-    // A signed-in member registering with their account's email is linked.
+    // A signed-in member registering with their account's email is linked,
+    // once they've verified it: until then the email proves nothing.
     await db
       .update(schema.communityEvents)
       .set({ capacity: 5 })
       .where(eq(schema.communityEvents.id, meetup.id));
+    const unverified = await signup("unverified");
+    await ok(
+      await register(
+        slug,
+        { name: "Someone", email: unverified.email },
+        unverified.cookie,
+      ),
+    );
+    const [unlinked] = await db
+      .select()
+      .from(schema.eventRegistrations)
+      .where(eq(schema.eventRegistrations.email, unverified.email));
+    assert.equal(unlinked?.userId, null);
+    assert.deepEqual(
+      await ok(
+        await call("GET", `/api/events/${slug}/mine`, unverified.cookie),
+      ),
+      { registration: null },
+    );
+    await db
+      .delete(schema.eventRegistrations)
+      .where(eq(schema.eventRegistrations.email, unverified.email));
+    await db
+      .update(schema.user)
+      .set({ emailVerified: true })
+      .where(eq(schema.user.id, member.id));
     const mine = await ok(
       await register(
         slug,
@@ -585,6 +635,22 @@ test("events for anyone: listing, free registration, waitlist and emails", {
     });
     assert.deepEqual(await none?.entries(), []);
   } finally {
+    // A series' dates, made ahead, and the series.
+    const series = eventIds.length
+      ? await db
+          .select({ id: schema.communityEvents.seriesId })
+          .from(schema.communityEvents)
+          .where(inArray(schema.communityEvents.id, eventIds))
+      : [];
+    const seriesIds = series.flatMap((row) => (row.id ? [row.id] : []));
+    if (seriesIds.length) {
+      await db
+        .delete(schema.communityEvents)
+        .where(inArray(schema.communityEvents.seriesId, seriesIds));
+      await db
+        .delete(schema.communityEventSeries)
+        .where(inArray(schema.communityEventSeries.id, seriesIds));
+    }
     if (eventIds.length)
       await db
         .delete(schema.communityEvents)
