@@ -5,16 +5,21 @@ import {
   type CampaignReach,
   defaultEmailDesign,
   type EmailDesignState,
+  type EmailList,
+  type EmailSavedTemplate,
   type EmailTemplateLibrary,
   emailStarters,
+  emailTreeBuilder,
+  emailTreeRoot,
   type PeopleSegment,
   type PresendCheck,
   type SendingOverview,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
-// Admin → Emails → Campaigns (PRD 145, part C), against a stubbed API. An
-// admin sees a sent campaign's results in the list, starts a new one to a
+// Admin → Emails → Campaigns (PRD 145, part C; a view of the list since PRD
+// 146), against a stubbed API. An admin sees a sent campaign's results in
+// the list, starts a new one to a
 // segment from a template, sees who it reaches and who in the segment it
 // leaves out and why, changes the segment and sends it. The demo login
 // reads only. Who's counted, the send and its results are tested against a
@@ -162,6 +167,30 @@ const sending: SendingOverview = {
   suppressions: { hard_bounce: 0, soft_bounce: 0, complaint: 0, manual: 0 },
 };
 
+/** Admin → Emails' list: the sent campaign, with its results. */
+const emailList: EmailList = {
+  emails: [
+    {
+      id: "campaign:camp_launch",
+      stream: "campaigns",
+      ref: { kind: "campaign", campaignId: "camp_launch" },
+      name: "Launch week",
+      subject: "Ten percent off, this week",
+      context: "",
+      to: "Trial users",
+      state: "sent",
+      note: null,
+      scheduledAt: null,
+      lastSentAt: "2026-12-06T10:00:00.000Z",
+      logged: true,
+      updatedAt: now,
+      edited: false,
+      results: { recipients: 1240, opens: 413, clicks: 6 },
+    },
+  ],
+  morePosts: 0,
+};
+
 /** Signed in, with the campaigns' API stubbed; what's created and saved. */
 async function signedIn(page: Page, role: "admin" | "viewer") {
   const created: unknown[] = [];
@@ -223,6 +252,14 @@ async function signedIn(page: Page, role: "admin" | "viewer") {
   );
   await page.route("**/api/admin/email/library", (route) =>
     route.fulfill({ json: library }),
+  );
+  await page.route("**/api/admin/email/list", (route) =>
+    route.fulfill({ json: emailList }),
+  );
+  await page.route("**/api/admin/email/list/*/preview", (route) =>
+    route.fulfill({
+      json: { subject: "Launch week", html: "<p>Drawn</p>", bytes: 13 },
+    }),
   );
   await page.route("**/api/admin/email/library/*/preview", (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-2);
@@ -302,17 +339,19 @@ test("an admin sees a campaign's results and starts one to a segment from a temp
 }) => {
   expect(offer).toBeDefined();
   const { created } = await signedIn(page, "admin");
+  // The old address is Admin → Emails' Campaigns view.
   await page.goto("/admin/email/campaigns");
+  await expect(page).toHaveURL(/\/admin\/email\?view=campaigns$/);
 
-  // Beside Emails, Templates and Design; a sent one's results.
-  await expect(page.getByRole("link", { name: "Campaigns" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  const row = page.getByRole("row", { name: /Launch week/ });
+  // A sent one's results.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Streams" })
+      .getByRole("link", { name: /^Campaigns/ }),
+  ).toHaveAttribute("aria-current", "page");
+  const row = page.locator("tr[data-email]").filter({ hasText: "Launch week" });
   await expect(row).toContainText("Trial users");
-  await expect(row).toContainText("1,240");
-  await expect(row).toContainText("6");
+  await expect(row).toContainText("1,240 people · 413 opened · 6 clicked");
 
   await page.getByRole("button", { name: "New campaign" }).click();
   const dialog = page.getByRole("dialog", { name: "New campaign" });
@@ -336,6 +375,51 @@ test("an admin sees a campaign's results and starts one to a segment from a temp
         body: offer?.body,
         design: null,
       },
+    },
+  ]);
+});
+
+test("a campaign started from a template built with blocks starts with them", async ({
+  page,
+}) => {
+  const { created } = await signedIn(page, "admin");
+  const { tree, add, footer } = emailTreeBuilder();
+  const section = add("EmailSection", emailTreeRoot, {
+    ground: "card",
+    padding: "medium",
+  });
+  add("EmailHeading", section, {
+    text: "Spring is here",
+    level: "h1",
+    align: "left",
+  });
+  footer({ text: "", align: "center" });
+  const designed: EmailSavedTemplate = {
+    id: "tpl_spring",
+    name: "Spring",
+    subject: "Spring is here",
+    preheader: "",
+    body: "# Spring is here",
+    design: tree,
+    updatedBy: "Grace",
+    updatedAt: now,
+  };
+  await page.route("**/api/admin/email/library", (route) =>
+    route.fulfill({ json: { ...library, saved: [designed] } }),
+  );
+  await page.goto("/admin/email?view=campaigns");
+  await page.getByRole("button", { name: "New campaign" }).click();
+  const dialog = page.getByRole("dialog", { name: "New campaign" });
+  await dialog.getByLabel("Name").fill("Spring");
+  await dialog.getByRole("radio", { name: "Spring" }).click();
+  await dialog.getByRole("button", { name: "Create campaign" }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/admin/email/campaigns/${campaign.id}$`),
+  );
+  expect(created).toMatchObject([
+    {
+      title: "Spring",
+      start: { subject: "Spring is here", design: tree },
     },
   ]);
 });
@@ -411,7 +495,9 @@ test("the demo login reads campaigns but can't start or send one", async ({
 }) => {
   await signedIn(page, "viewer");
   await page.goto("/admin/email/campaigns");
-  await expect(page.getByRole("row", { name: /Launch week/ })).toBeVisible();
+  await expect(
+    page.locator("tr[data-email]").filter({ hasText: "Launch week" }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "New campaign" })).toHaveCount(
     0,
   );

@@ -36,9 +36,9 @@
       "commit": "39f3c2beac"
     },
     "docs/public/12-email.md": {
-      "hash": "2c4276f513f3c8053afa68da340d319a588ee4b0",
-      "date": "2026-12-09T07:07:32.000Z",
-      "commit": "cd8ec2fdf8"
+      "hash": "d94189fb020bdf0a144ea24b6f21c5189b58950e",
+      "date": "2026-12-09T14:04:55.590Z",
+      "commit": null
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -207,7 +207,7 @@
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "f525b74be9a6f56222de2c9332e650ed1067c0d8",
-      "date": "2026-12-09T14:03:48.551Z",
+      "date": "2026-12-09T14:04:26.000Z",
       "commit": null
     },
     "docs/public/57-hooks.md": {
@@ -283,10 +283,17 @@
   },
   "changes": [
     {
-      "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-09T14:03:48.551Z",
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-09T14:04:55.590Z",
       "commit": null,
       "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-09T14:04:26.000Z",
+      "commit": null,
+      "line": "Credit referrals from paywall and free-tool signups, and prune newsletter visits",
       "added": false
     },
     {
@@ -2929,28 +2936,6 @@
           "apps/server/src/modules/data-export/zip.ts"
         ],
         "more": 0
-      }
-    ],
-    "docs/public/12-email.md": [
-      {
-        "commit": "bde953eb25",
-        "date": "2026-12-09T12:47:26.000Z",
-        "line": "Build emails in the page editor, in the site's look",
-        "files": [
-          "apps/server/src/modules/email/cards.ts",
-          "apps/server/src/modules/email/catalog-routes.ts",
-          "apps/server/src/modules/email/fonts.ts",
-          "apps/server/src/modules/email/library.ts",
-          "apps/web/src/features/email/admin/design.tsx",
-          "apps/web/src/features/email/campaigns/list.tsx",
-          "apps/web/src/features/email/templates.tsx",
-          "packages/emails/package.json",
-          "packages/emails/src/canvas.ts",
-          "packages/emails/src/designed.tsx",
-          "packages/emails/src/index.ts",
-          "packages/emails/src/layout.tsx"
-        ],
-        "more": 1
       }
     ],
     "docs/public/20-plans-and-billing.md": [

@@ -143,6 +143,35 @@ Done means:
   Campaigns and Templates SHALL be views of that list, not separate screens.
 - Opening an email from the list SHALL open it in the editor.
 
+### The user's call on Admin → Emails (2026-12-09, after A1 shipped)
+
+> "What you've shipped now with 'edit the words' is kind of crap … it should just not be like
+> settings … They should be able to edit not just the words, but it should just be in the editor
+> … go into the reset password, for example. You press edit, and then it's going to open it up …
+> The sample email: why do we even have a sample email? Why can't it just be the actual thing?"
+
+Locked, and they lead parts B1 and C:
+
+- **Every email is edited in the editor, as itself.** Opening any email, account emails included
+  (Reset password, Verify email, Order and the rest), opens that email on the canvas. The "Edit
+  the words" form goes. `/admin/email/templates/<kind>` opens the canvas, with the email's required
+  parts (the action link, codes) as locked layers.
+- **No sample email anywhere.** The Styles tab is part of every email's editor and shows the email
+  being edited. The separate Email styles screen and its sample go, and so does the "Change the
+  design" / "Design" button on the list. `/admin/email/design` redirects to the list. Admin search's
+  "Email styles" opens an email's editor on its Styles tab.
+- **The list says what each group is.** Groups stay collapsible, with plain names and a line
+  saying what each one is and when it sends:
+  - Account emails: "Sent by the product when someone does something: resets a password, signs up,
+    is invited, buys. One person, never marketing."
+  - Newsletter, Campaigns, Automations and Templates, each with its own line.
+
+  Each email is one card or row that opens it, not a block of settings.
+- **The reference is our own Admin → Pages list and page editor.** The emails area should feel like
+  it: open a thing, edit it on the canvas, done.
+- **After B1 and C land, a craft pass** (the `craft` skill) on Admin → Emails: the list, an account
+  email in the editor, and the Styles tab.
+
 ### Part C: everything else in the editor
 
 - Account mail (with its required slots locked) and newsletter posts open in the editor. A
@@ -186,4 +215,13 @@ Done means:
   141 failures were load timeouts (the machine at load average 54); the 15 files rerun with three
   workers passed 167/167. The merged commit was gated again after merge.
 - Open: part B1 (#312, Admin → Emails on the Pages list) and part C.
+
+**B1, live 2026-12-09** (8118718e2, #312, no migration). One list at `/admin/email` on the Pages
+list and grid, grouped by stream with the user's lines, views in the URL (`?view=campaigns`,
+`?view=templates`; the old addresses redirect), whole cards opening each email where it is edited,
+the "isn't set up" notice said once, and no Design button. Server: `GET /api/admin/email/list` and
+`/list/{id}/preview` (`apps/server/src/modules/email/list.ts`, contract
+`packages/contracts/src/email-list.ts`). Gates: web unit 1615, integration 18/18, e2e 88/88 at
+three workers. For the craft pass: the group heading and its line truncate at 800px wide, and the
+test-list alert plus two "all off" lines stack above the list.
 
