@@ -45,7 +45,7 @@ import {
   Plus,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
-import { QueryError } from "../../../components/query-state";
+import { Loading, QueryError } from "../../../components/query-state";
 import { relativeTime } from "../../account/shared";
 import { useReadOnly } from "../../admin/export-link";
 import { ClickableRow, EmptyRow, ListToolbar, withIds } from "../../admin/list";
@@ -174,13 +174,19 @@ export default function AdminEmailsPage() {
   const streams = (search.view ? [search.view] : emailListStreams)
     .map((stream) => {
       const emails = shown.filter((email) => email.stream === stream);
-      return { stream, emails, off: streamOff(emails) };
+      // Off as a whole only if all of the stream is, not just what matches.
+      const off = streamOff(all.filter((email) => email.stream === stream));
+      return { stream, emails, off };
     })
     .filter(({ emails }) => emails.length > 0);
-  // Searching opens every group with a match.
-  const isOpen = (stream: string) => !!term || !closed.has(stream);
-  const toggle = (stream: string) =>
-    setClosed((current) => withIds(current, [stream], !current.has(stream)));
+  // Searching opens every group with a match, and a stream shown alone is
+  // open; neither folds.
+  const folds = !term && !search.view;
+  const isOpen = (stream: string) => !folds || !closed.has(stream);
+  const toggle = (stream: string) => {
+    if (folds)
+      setClosed((current) => withIds(current, [stream], !current.has(stream)));
+  };
   const open = (email: EmailListItem) =>
     void router.navigate({ href: emailHref(email.ref) });
   const actions = (email: EmailListItem) =>
@@ -304,7 +310,9 @@ export default function AdminEmailsPage() {
             <QueryError error={list.error} retry={() => list.refetch()} />
           </div>
         ) : grid ? (
-          !list.data ? null : shown.length === 0 ? (
+          !list.data ? (
+            <Loading />
+          ) : shown.length === 0 ? (
             <div className="p-5 text-center text-muted-foreground">
               {empty(search.view ?? "account")}
             </div>

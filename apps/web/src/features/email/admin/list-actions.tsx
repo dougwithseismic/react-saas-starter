@@ -144,6 +144,14 @@ export function NewTemplateDialog({
             }
             onSaved={(saved) => {
               refreshList();
+              // The builder finds it in the library it has, without a refetch.
+              queryClient.setQueryData(
+                emailLibraryOptions.queryKey,
+                (current) =>
+                  current
+                    ? { ...current, saved: [...current.saved, saved] }
+                    : current,
+              );
               void navigate({
                 href: `/admin/email/library/${encodeURIComponent(saved.id)}`,
               });
