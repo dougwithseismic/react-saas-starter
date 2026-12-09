@@ -380,10 +380,21 @@ test("site export: everything as one zip, for admins only", {
     }
 
     /* The email, through the account stream (a fake transport) ---------- */
-    // Its clock is two days back, so the row it queues is already past its
-    // day for any other suite's worker: only this one builds it.
+    // The services below run two days ahead: every other suite's exports
+    // have expired by their clock, so they never build one, and each check
+    // deletes its own rows before the next, so the site's own clock never
+    // sees them.
+    const statusOf = async (exportId: string) => {
+      const [row] = await db
+        .select()
+        .from(schema.dataExports)
+        .where(eq(schema.dataExports.id, exportId));
+      return row;
+    };
+    const forget = (gone: string[]) =>
+      db.delete(schema.dataExports).where(inArray(schema.dataExports.id, gone));
     const transport = fakeTransport();
-    const twoDaysAgo = () => new Date(Date.now() - 2 * 86_400_000);
+    const inTwoDays = () => new Date(Date.now() + 2 * 86_400_000);
     const mailing = createDataExports(db, {
       appOrigin: env.APP_ORIGIN,
       appName: env.APP_NAME,
@@ -395,7 +406,7 @@ test("site export: everything as one zip, for admins only", {
         },
         transport,
       ),
-      now: twoDaysAgo,
+      now: inTwoDays,
     });
     const subject = {
       userId: admin.id,
@@ -415,17 +426,18 @@ test("site export: everything as one zip, for admins only", {
     assert.ok(email?.text.includes("Admin → Site settings → Export"));
     assert.ok(email?.html.includes(`${env.APP_ORIGIN}/admin/site/export`));
     assert.equal(transport.sent().length, 1);
+    await forget([queued.export.id]);
 
     /* A build that stopped part-way isn't built again ------------------ */
-    // On the same clock as above, out of any other suite's way. A site
-    // build found with its lease run out (the server restarted, or ran out
-    // of memory) is failed, so it can't take the server down again; an
-    // account's is still taken over and built (PRD 71).
-    const ago = (ms: number) => new Date(twoDaysAgo().getTime() - ms);
+    // A site build found with its lease run out (the server restarted, or
+    // ran out of memory) is failed, so it can't take the server down again;
+    // an account's is still taken over and built (PRD 71). Their leases run
+    // out only by the clock two days ahead.
+    const ago = (ms: number) => new Date(inTwoDays().getTime() - ms);
     const stopped = createDataExports(db, {
       appOrigin: env.APP_ORIGIN,
       appName: env.APP_NAME,
-      now: twoDaysAgo,
+      now: inTwoDays,
     });
     const [staleSite, staleAccount] = [
       crypto.randomUUID(),
@@ -446,13 +458,6 @@ test("site export: everything as one zip, for admins only", {
       })),
     );
     await stopped.kick();
-    const statusOf = async (exportId: string) => {
-      const [row] = await db
-        .select()
-        .from(schema.dataExports)
-        .where(eq(schema.dataExports.id, exportId));
-      return row;
-    };
     const failedSite = await statusOf(staleSite);
     assert.equal(failedSite?.status, "failed");
     assert.equal(
@@ -463,12 +468,13 @@ test("site export: everything as one zip, for admins only", {
     assert.equal(failedSite?.leaseUntil, null);
     assert.equal(failedSite?.file, null);
     assert.equal((await statusOf(staleAccount))?.status, "ready");
+    await forget([staleSite, staleAccount]);
 
     /* A build that runs too long is stopped ----------------------------- */
     const slow = createDataExports(db, {
       appOrigin: env.APP_ORIGIN,
       appName: env.APP_NAME,
-      now: twoDaysAgo,
+      now: inTwoDays,
       siteBuildMs: 1,
     });
     const timed = await slow.request(subject);
@@ -480,6 +486,7 @@ test("site export: everything as one zip, for admins only", {
     assert.match(stoppedRow?.error ?? "", /^It took longer than 15 minutes/);
     assert.equal(stoppedRow?.claimToken, null);
     assert.equal(stoppedRow?.file, null);
+    await forget([timed.export.id]);
 
     /* Asking, and what's in it ------------------------------------------ */
     await ok(await call(siteZipPath, admin.cookie, "POST"), 202);
