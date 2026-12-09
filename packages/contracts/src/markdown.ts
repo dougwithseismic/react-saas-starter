@@ -12,6 +12,7 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import type { z } from "zod";
 import { parseDocVideo } from "./doc-video.js";
+import { type EmailPart, emailBlockOf, emailPartsOf } from "./email-blocks.js";
 
 /** Heading levels a field offers: ## and ###, and #### in an Article. */
 export type HeadingLevel = 2 | 3 | 4;
@@ -83,6 +84,11 @@ export type DialectOptions = {
   compact?: boolean;
   /** With `compact`: code and code blocks too (comments, PRD 101 part B). */
   code?: boolean;
+  /**
+   * Email blocks on lines of their own (PRD 145 part B): buttons, cards and
+   * two columns, in newsletter posts and automation emails.
+   */
+  emailBlocks?: boolean;
 };
 
 const compactRefusals: Partial<Record<Nodes["type"], string>> = {
@@ -108,6 +114,13 @@ function isLibraryVideo(markdown: string, node: Nodes) {
   if (/[\r\n]/.test(line)) return false;
   const parsed = parseDocVideo(line);
   return !!parsed && "video" in parsed && !!parsed.video.id;
+}
+
+/** A node's first line as written, escapes and all. */
+function sourceLine(markdown: string, node: Nodes) {
+  const start = node.position?.start.offset;
+  if (start === undefined) return "";
+  return markdown.slice(start).split(/\r?\n/)[0] ?? "";
 }
 
 /**
@@ -164,6 +177,16 @@ export function dialectIssue(
       case "paragraph": {
         const first = node.children[0];
         if (first?.type === "text" && /^:{2,3}[a-z]/i.test(first.value)) {
+          if (options.emailBlocks && parent?.type === "root") {
+            const line = first.value.split("\n")[0] ?? "";
+            if (/^:::columns[ \t]*$/.test(line)) return undefined;
+            const block = emailBlockOf(sourceLine(markdown, node));
+            if (block && "block" in block) return undefined;
+            if (block) {
+              issue = `a block that isn't written right: ${block.problem}`;
+              return false;
+            }
+          }
           const video = options.video && isLibraryVideo(markdown, node);
           // The page plays a video at the top level only, as the docs do.
           if (video && parent?.type === "root") return false;
@@ -283,6 +306,53 @@ export function markdownDifference(
     return text.trim() ? `line ${line}, “${clip(text, 48)}”` : `line ${line}`;
   }
   return null;
+}
+
+/**
+ * `markdownDifference` for a post with email blocks (PRD 145 part B): the
+ * same blocks in the same order, and the same Markdown between them, as
+ * each would render. Where the blocks sit on their lines (a blank line
+ * before one or not) doesn't count.
+ */
+export function emailMarkdownDifference(a: string, b: string): string | null {
+  const lines = a.split("\n");
+  const at = (line: number) => {
+    const text = lines[line - 1] ?? "";
+    return text.trim() ? `line ${line}, “${clip(text, 48)}”` : `line ${line}`;
+  };
+  const compare = (
+    left: readonly EmailPart[],
+    right: readonly EmailPart[],
+    end: number,
+  ): string | null => {
+    const length = Math.max(left.length, right.length);
+    for (let index = 0; index < length; index += 1) {
+      const one = left[index];
+      const two = right[index];
+      if (!one) return at(end);
+      if (!two || one.type !== two.type) return at(one.line);
+      if (one.type === "markdown" && two.type === "markdown") {
+        // Blank lines first, so the difference names a's own line.
+        const found = markdownDifference(
+          `${"\n".repeat(one.line - 1)}${one.markdown}`,
+          two.markdown,
+        );
+        if (found) return found;
+      } else if (one.type === "columns" && two.type === "columns") {
+        const next = left[index + 1]?.line ?? end;
+        const found =
+          compare(one.columns[0], two.columns[0], next) ??
+          compare(one.columns[1], two.columns[1], next);
+        if (found) return found;
+      } else if (
+        JSON.stringify({ ...one, line: 0 }) !==
+        JSON.stringify({ ...two, line: 0 })
+      )
+        return at(one.line);
+    }
+    return null;
+  };
+  return compare(emailPartsOf(a).parts, emailPartsOf(b).parts, lines.length);
 }
 
 /* Links ---------------------------------------------------------------- */

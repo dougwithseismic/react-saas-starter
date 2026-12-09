@@ -326,7 +326,13 @@ courses.
   sender, gated by `newsletter.sending.block()`, rendered by `renderNewsletterEmail`
   (`packages/emails/src/newsletter.tsx`, in the email design) with the `lifecycle` frame (no headline; a footer saying why and an unsubscribe link; the automation's
   own open pixel, not the newsletter's),
-  with `List-Unsubscribe` one-click headers and the `newsletter` stream. While sending can't
+  with `List-Unsubscribe` one-click headers and the `newsletter` stream. An email step's words
+  are written in the formatted text editor with the newsletter's email blocks (a button, a post
+  or product card, two columns: type `/`), and its cards are looked up each time it's drawn
+  (`emailCardsFor`). **Start from a template** puts a starting or saved template's subject,
+  preview line and words in the step (`templateForFlowEmail` trims them to the step's limits,
+  and a template whose words are too long for a step can't be chosen); **Save as a template**
+  keeps the step's for posts and other automations (PRD 145, part B; [Email](email) has how). While sending can't
   happen, the step is recorded `skipped` with the reason and the person moves on: emails aren't
   held. Suppressed addresses, automation unsubscribes (`automation_unsubscribes`) and newsletter
   unsubscribes are skipped. At most 5 automation emails per address per 24 hours

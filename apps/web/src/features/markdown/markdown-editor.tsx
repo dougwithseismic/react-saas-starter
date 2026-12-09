@@ -15,6 +15,7 @@ import {
   type VideoPickerProps,
 } from "../../components/rich-text";
 import { DocVideo } from "../docs/doc-video";
+import { CardPicker } from "../email/card-picker";
 import { EditorMedia } from "../media/editor-media";
 import { MediaPicker } from "../media/picker";
 import { refreshMedia } from "../media/queries";
@@ -95,6 +96,8 @@ export function useMarkdownProviders(self?: string) {
       },
       VideoPicker,
       VideoPreview,
+      // Only fields with `emailBlocks` offer it.
+      CardPicker,
     }),
     [self, queryClient],
   );

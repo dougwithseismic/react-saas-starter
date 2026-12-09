@@ -16,6 +16,7 @@ import {
   type DnsCheck,
   dnsBlock,
   dnsCheckSchema,
+  type EmailCardData,
   type Episode,
   episodeAudioPath,
   episodeSchema,
@@ -40,6 +41,7 @@ import {
   type PostUpdate,
   type PublicPost,
   paidEpisode,
+  plainEmailMarkdown,
   podcastAudio,
   postAccessSchema,
   postCoverSchema,
@@ -82,6 +84,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import { segmentsFound } from "../automations/segment-match.js";
+import { emailCardsFor } from "../email/cards.js";
 import { createPolls, type Polls } from "../polls/service.js";
 import { recipientsOf } from "./recipients.js";
 
@@ -145,6 +148,11 @@ export type SendContent = {
   episode?: { duration: number; paid: boolean } | null;
   /** Its poll as it went out (PRD 120): each answer's link votes for it. */
   poll?: Poll | null;
+  /**
+   * Its cards as they were when it was queued (PRD 145, part B), so every
+   * copy of one send shows the same; looked up when drawn if missing.
+   */
+  cards?: Record<string, EmailCardData>;
 };
 
 /**
@@ -233,7 +241,7 @@ const accessOf = (row: PostRow): PostAccess | null => {
   const parsed = postAccessSchema.safeParse(row.access);
   return parsed.success ? parsed.data : null;
 };
-const coverOf = (row: PostRow): PostCover | null => {
+const coverOf = (row: Pick<PostRow, "cover">): PostCover | null => {
   const parsed = postCoverSchema.safeParse(row.cover);
   return parsed.success ? parsed.data : null;
 };
@@ -507,6 +515,10 @@ export function createNewsletterPosts(
         ? { subjectB: found.subjectB.trim() }
         : {}),
       poll: readPoll(found.poll),
+      cards: await emailCardsFor([
+        found.body,
+        hasPaidPart(found) ? found.paidBody : "",
+      ]),
     };
   }
 
@@ -682,6 +694,7 @@ export function createNewsletterPosts(
               id: crypto.randomUUID(),
               slug,
               title: input.title,
+              ...input.start,
               createdBy: actorId,
               updatedBy: actorId,
               createdAt: at,
@@ -974,6 +987,42 @@ export function createNewsletterPosts(
 
     /* What readers see ------------------------------------------------- */
 
+    /**
+     * Published posts on the web by slug, as cards: what an email's post
+     * cards show (PRD 145, part B). Email-only posts have no page to link to.
+     */
+    async cardsBySlug(
+      slugs: readonly string[],
+    ): Promise<Pick<PostCard, "slug" | "title" | "subtitle" | "cover">[]> {
+      if (!slugs.length) return [];
+      const rows = await db
+        .select({
+          slug: posts.slug,
+          title: posts.title,
+          subtitle: posts.subtitle,
+          cover: posts.cover,
+        })
+        .from(posts)
+        .where(
+          and(
+            inArray(posts.slug, [...slugs]),
+            eq(posts.status, "published"),
+            ne(posts.delivery, "email"),
+          ),
+        );
+      return rows.map((row) => ({ ...row, cover: coverOf(row) }));
+    },
+
+    /** The newest published posts on the web, for a digest's starter. */
+    async latest(limit: number) {
+      return db
+        .select({ slug: posts.slug, title: posts.title })
+        .from(posts)
+        .where(and(eq(posts.status, "published"), ne(posts.delivery, "email")))
+        .orderBy(desc(posts.publishedAt))
+        .limit(limit);
+    },
+
     /** Published posts on the web, newest first, for the archive. */
     async archiveOf(query: ArchiveQuery): Promise<Archive> {
       const live = and(
@@ -1080,8 +1129,13 @@ export function createNewsletterPosts(
       const post: PublicPost = {
         ...(card as PostCard),
         id: found.id,
-        body: found.body,
-        paidBody: access ? (open ? found.paidBody : null) : null,
+        // An email's buttons, cards and columns read as links on the web.
+        body: plainEmailMarkdown(found.body),
+        paidBody: access
+          ? open
+            ? plainEmailMarkdown(found.paidBody)
+            : null
+          : null,
         // The player's audio for this reader (PRD 122): an admin's preview
         // of a post that isn't out plays the library's original.
         episode: episode

@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "3af918c654",
-    "date": "2026-12-09T01:18:46.000Z"
+    "commit": "5ed26b9f24",
+    "date": "2026-12-09T01:58:56.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -36,9 +36,9 @@
       "commit": "39f3c2beac"
     },
     "docs/public/12-email.md": {
-      "hash": "3771851ed69055e6dbde9d4e8e8742c6f7d85b03",
-      "date": "2026-12-09T00:32:06.000Z",
-      "commit": "456eb2cedd"
+      "hash": "9e0c1a4ae50c0ec5f6716eec8410fcfd394de3c2",
+      "date": "2026-12-09T02:04:53.123Z",
+      "commit": null
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -206,9 +206,9 @@
       "commit": "79f17bee42"
     },
     "docs/public/56-the-newsletter.md": {
-      "hash": "5a1e19bcee4615b8456c26fdd5b2edb2e2e8f0dd",
-      "date": "2026-12-07T03:47:19.000Z",
-      "commit": "c602694333"
+      "hash": "130aabc22b28f2b2a87f270ac819313c462de2dc",
+      "date": "2026-12-09T02:04:53.123Z",
+      "commit": null
     },
     "docs/public/57-hooks.md": {
       "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
@@ -277,16 +277,30 @@
     },
     "docs/public/70-support-chat.md": {
       "hash": "5d4ccf0f2cfa5cb70e8083719a0bcf2f3d83e1e2",
-      "date": "2026-12-09T01:35:57.175Z",
-      "commit": null
+      "date": "2026-12-09T01:37:00.000Z",
+      "commit": "81c9c96588"
     }
   },
   "changes": [
     {
-      "file": "docs/public/70-support-chat.md",
-      "date": "2026-12-09T01:35:57.175Z",
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-09T02:04:53.123Z",
       "commit": null,
       "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-09T02:04:53.123Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/70-support-chat.md",
+      "date": "2026-12-09T01:37:00.000Z",
+      "commit": "81c9c96588",
+      "line": "Support reports, the emailed transcript, and the reply link opening its own chat",
       "added": false
     },
     {
@@ -2849,6 +2863,17 @@
     ],
     "docs/public/21-the-affiliate-program.md": [
       {
+        "commit": "81c9c96588",
+        "date": "2026-12-09T01:37:00.000Z",
+        "line": "Support reports, the emailed transcript, and the reply link opening its own chat",
+        "files": [
+          "apps/server/src/modules/affiliates/commission-table.ts",
+          "apps/server/src/modules/affiliates/csv.ts",
+          "apps/server/src/modules/affiliates/service.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "140f3846ac",
         "date": "2026-12-07T20:53:25.000Z",
         "line": "Simplify the code from today's five PRs, and open a content editor's grid card once",
@@ -3315,6 +3340,16 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "81c9c96588",
+        "date": "2026-12-09T01:37:00.000Z",
+        "line": "Support reports, the emailed transcript, and the reply link opening its own chat",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "packages/contracts/src/admin.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "fa8b6be117",
         "date": "2026-12-09T01:16:16.000Z",
         "line": "Course revenue you can trust",
@@ -3434,39 +3469,6 @@
           "apps/web/src/features/glossary/glossary.css",
           "apps/web/src/features/glossary/links.css"
         ],
-        "more": 0
-      }
-    ],
-    "docs/public/56-the-newsletter.md": [
-      {
-        "commit": "456eb2cedd",
-        "date": "2026-12-09T00:32:06.000Z",
-        "line": "On-brand email: one design for every email",
-        "files": [
-          "apps/server/src/modules/newsletter/routes.ts",
-          "apps/server/src/modules/newsletter/sending.ts",
-          "apps/server/src/modules/newsletter/service.ts",
-          "apps/web/src/features/newsletter/admin/preview.tsx",
-          "packages/contracts/src/newsletter-email.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": [
-          "apps/web/src/features/newsletter/admin/grow.tsx",
-          "apps/web/src/features/newsletter/admin/posts.tsx",
-          "apps/web/src/features/newsletter/admin/sending.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "c9af740e61",
-        "date": "2026-12-07T10:22:09.000Z",
-        "line": "Sign-in pages carry the site's brand, a welcome automation and trigger warnings, short episodes in seconds, Your account in the header",
-        "files": ["packages/contracts/src/podcast.ts"],
         "more": 0
       }
     ],

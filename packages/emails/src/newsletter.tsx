@@ -9,28 +9,36 @@
  * links, a poll's answers (PRD 120) and the open pixel; `fillEmail` puts
  * them in. The admin's preview, the pre-send check, the queue and
  * automations' emails all render through here, so what's checked is what's
- * sent.
+ * sent. Email blocks (PRD 145, part B) sit between the Markdown on lines of
+ * their own: a button in the brand, a card for a post or a product (looked
+ * up before drawing, in `post.cards`), and two columns.
  */
 import {
   breakCallToAction,
+  type EmailCardData,
   type EmailCopy,
   type EmailFrame,
+  type EmailPart,
   type EmailPost,
+  emailCardKey,
+  emailPartsOf,
   emailSlots,
   episodeLength,
   hasPaidPart,
   markdownText,
   markdownTree,
   paywallBreakLine,
+  plainEmailMarkdown,
   pollClosed,
   pollClosingText,
   type RenderedEmail,
 } from "@repo/contracts";
-import type { Nodes, Root } from "mdast";
+import type { Nodes } from "mdast";
 import { Fragment, type ReactNode } from "react";
 import { Heading, Img, Link, render, Text } from "react-email";
 import {
   BrandButton,
+  columnClass,
   Divider,
   dark,
   Layout,
@@ -52,7 +60,23 @@ type Ctx = {
   origin: string;
   links: string[];
   images: { src: string; alt: string }[];
+  cards: Record<string, EmailCardData>;
+  /** Each part's Markdown parsed once, for the HTML and the text alike. */
+  trees: Map<string, ReturnType<typeof markdownTree>>;
+  /** Inside a column: images are drawn half as wide. */
+  narrow?: boolean;
 };
+
+function treeOf(ctx: Ctx, markdown: string) {
+  const found = ctx.trees.get(markdown);
+  if (found) return found;
+  const tree = markdownTree(markdown);
+  ctx.trees.set(markdown, tree);
+  return tree;
+}
+
+/** An image's width in the card, or in a column. */
+const imageWidth = (ctx: Ctx) => (ctx.narrow ? "256" : "536");
 
 /** The slot for a link, registering it the first time it's seen. */
 function linkSlot(ctx: Ctx, raw: string) {
@@ -265,7 +289,7 @@ function element(node: Nodes, ctx: Ctx, key: number | string): ReactNode {
           key={key}
           src={src}
           alt={alt}
-          width="536"
+          width={imageWidth(ctx)}
           style={{
             border: 0,
             display: "block",
@@ -309,7 +333,189 @@ function element(node: Nodes, ctx: Ctx, key: number | string): ReactNode {
   }
 }
 
+/** A post or a product, as a card that links to it. */
+function Card({
+  data,
+  href,
+  image,
+  narrow,
+}: {
+  data: EmailCardData;
+  href: string;
+  image: { src: string; alt: string } | null;
+  narrow: boolean;
+}) {
+  const look = useLook();
+  return (
+    <table
+      role="presentation"
+      width="100%"
+      className={dark.border}
+      style={{
+        border: `1px solid ${look.palette.border}`,
+        borderCollapse: "separate",
+        borderRadius: "8px",
+        margin: "0 0 16px",
+      }}
+    >
+      <tbody>
+        <tr>
+          <td style={{ padding: "16px" }}>
+            {image ? (
+              <a href={href}>
+                <Img
+                  src={image.src}
+                  alt={image.alt}
+                  width={narrow ? "222" : "502"}
+                  style={{
+                    border: 0,
+                    borderRadius: "4px",
+                    display: "block",
+                    height: "auto",
+                    margin: "0 0 12px",
+                    maxWidth: "100%",
+                  }}
+                />
+              </a>
+            ) : null}
+            <a
+              href={href}
+              className={dark.text}
+              style={{
+                color: look.palette.text,
+                fontFamily: look.heading,
+                fontSize: "18px",
+                fontWeight: 700,
+                lineHeight: "24px",
+                textDecoration: "none",
+              }}
+            >
+              {data.title}
+            </a>
+            {data.detail ? (
+              <p
+                className={dark.muted}
+                style={{
+                  color: look.palette.muted,
+                  fontSize: "15px",
+                  lineHeight: "22px",
+                  margin: "4px 0 0",
+                }}
+              >
+                {data.detail}
+              </p>
+            ) : null}
+            <p style={{ margin: "10px 0 0" }}>
+              <TextLink href={href}>{data.action}</TextLink>
+            </p>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** A post's parts: its Markdown, and the email blocks between it. */
+function blocks(
+  parts: readonly EmailPart[],
+  ctx: Ctx,
+  key: string,
+): ReactNode[] {
+  return parts.map((part, index) => {
+    const at = `${key}-${index}`;
+    switch (part.type) {
+      case "markdown":
+        return element(treeOf(ctx, part.markdown), ctx, at);
+      case "button":
+        return (
+          <div key={at} style={{ margin: "8px 0 24px" }}>
+            <BrandButton href={linkSlot(ctx, part.href)}>
+              {part.label}
+            </BrandButton>
+          </div>
+        );
+      case "card": {
+        const data = ctx.cards[emailCardKey(part)];
+        if (!data) return null;
+        // Registered here, in reading order, as the text part meets them.
+        const href = linkSlot(ctx, data.path);
+        const image = data.image
+          ? { ...data.image, src: absolute(ctx.origin, data.image.src) }
+          : null;
+        if (image) ctx.images.push(image);
+        return (
+          <Card
+            key={at}
+            data={data}
+            href={href}
+            image={image}
+            narrow={!!ctx.narrow}
+          />
+        );
+      }
+      case "columns": {
+        const narrow = { ...ctx, narrow: true };
+        const cell = (side: 0 | 1) => (
+          <td
+            className={columnClass}
+            width="50%"
+            valign="top"
+            style={{
+              [side ? "paddingLeft" : "paddingRight"]: "12px",
+              verticalAlign: "top",
+              width: "50%",
+            }}
+          >
+            {blocks(part.columns[side], narrow, `${at}-${side}`)}
+          </td>
+        );
+        return (
+          <table
+            key={at}
+            role="presentation"
+            width="100%"
+            style={{ borderCollapse: "collapse", margin: "0 0 8px" }}
+          >
+            <tbody>
+              <tr>
+                {cell(0)}
+                {cell(1)}
+              </tr>
+            </tbody>
+          </table>
+        );
+      }
+      default:
+        return null;
+    }
+  });
+}
+
 /* Text ---------------------------------------------------------------- */
+
+/** The parts as plain text, links registered in the same order. */
+function blocksText(parts: readonly EmailPart[], ctx: Ctx): string {
+  return parts
+    .map((part) => {
+      switch (part.type) {
+        case "markdown":
+          return text(treeOf(ctx, part.markdown), ctx, "");
+        case "button":
+          return `${part.label}: ${linkSlot(ctx, part.href)}\n\n`;
+        case "card": {
+          const data = ctx.cards[emailCardKey(part)];
+          if (!data) return "";
+          const detail = data.detail ? `\n${data.detail}` : "";
+          return `${data.title}${detail}\n${data.action}: ${linkSlot(ctx, data.path)}\n\n`;
+        }
+        case "columns":
+          return part.columns.map((side) => blocksText(side, ctx)).join("");
+        default:
+          return "";
+      }
+    })
+    .join("");
+}
 
 function inlineText(nodes: readonly Nodes[], ctx: Ctx): string {
   return nodes.map((node) => text(node, ctx, "")).join("");
@@ -536,10 +742,17 @@ export async function renderNewsletterEmail(
   copy: EmailCopy,
   frame: EmailFrame,
 ): Promise<RenderedEmail> {
-  const ctx: Ctx = { origin: frame.origin, links: [], images: [] };
+  const ctx: Ctx = {
+    origin: frame.origin,
+    links: [],
+    images: [],
+    cards: post.cards ?? {},
+    trees: new Map(),
+  };
   const sealed = copy === "free" && hasPaidPart(post);
-  const parts: Root[] = [markdownTree(post.body)];
-  if (hasPaidPart(post) && !sealed) parts.push(markdownTree(post.paidBody));
+  const parts: EmailPart[][] = [emailPartsOf(post.body).parts];
+  if (hasPaidPart(post) && !sealed)
+    parts.push(emailPartsOf(post.paidBody).parts);
 
   // Links are numbered as met: the web link, the words, then the upgrade.
   const webLink = frame.webUrl ? linkSlot(ctx, frame.webUrl) : null;
@@ -550,7 +763,7 @@ export async function renderNewsletterEmail(
   const coverSrc = post.cover ? absolute(frame.origin, post.cover.src) : null;
   if (post.cover && coverSrc)
     ctx.images.push({ src: coverSrc, alt: post.cover.alt });
-  const words = parts.map((tree, index) => element(tree, ctx, `part-${index}`));
+  const words = parts.map((each, index) => blocks(each, ctx, `part-${index}`));
   const upgrade = sealed ? linkSlot(ctx, frame.upgradeUrl) : null;
   const action =
     sealed && post.access ? breakCallToAction(post.access.rule) : "";
@@ -635,7 +848,7 @@ export async function renderNewsletterEmail(
     listen ? `${listen}: ${webLink}` : "",
     "",
     parts
-      .map((tree) => text(tree, ctx, ""))
+      .map((each) => blocksText(each, ctx))
       .join("")
       .trim(),
     poll
@@ -661,7 +874,7 @@ export async function renderNewsletterEmail(
     .trim();
 
   const count = markdownText(
-    [post.body, sealed ? "" : post.paidBody].join("\n\n"),
+    plainEmailMarkdown([post.body, sealed ? "" : post.paidBody].join("\n\n")),
   )
     .split(/\s+/)
     .filter(Boolean).length;

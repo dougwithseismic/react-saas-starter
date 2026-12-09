@@ -170,6 +170,10 @@ const AdminEmailsPage = lazy(() => import("../features/email/admin/emails"));
 const AdminEmailDesignPage = lazy(
   () => import("../features/email/admin/design"),
 );
+// What posts and automation emails start from (PRD 145, part B)
+const AdminEmailLibraryPage = lazy(
+  () => import("../features/email/admin/library"),
+);
 // Account emails edited in the admin (PRD 116, part B)
 const AdminEmailTemplatePage = lazy(
   () => import("../features/email/admin/template"),
@@ -1784,6 +1788,11 @@ const adminEmailDesign = createRoute({
   path: "email/design",
   component: AdminEmailDesignPage,
 });
+const adminEmailLibrary = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "email/library",
+  component: AdminEmailLibraryPage,
+});
 // The list's address before PRD 145, in bookmarks.
 const adminEmailTemplates = createRoute({
   getParentRoute: () => adminRoute,
@@ -2335,6 +2344,7 @@ const routeTree = root.addChildren([
     adminNewsletterPost,
     adminEmails,
     adminEmailDesign,
+    adminEmailLibrary,
     adminEmailTemplates,
     adminEmailTemplate,
     adminCommunity,

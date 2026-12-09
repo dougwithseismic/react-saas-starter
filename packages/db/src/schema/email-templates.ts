@@ -49,3 +49,28 @@ export const emailBrand = pgTable("email_brand", {
     .defaultNow()
     .notNull(),
 });
+
+/**
+ * Templates an admin saved from a newsletter post or an automation email
+ * (PRD 145, part B): its subject, preview line and words, for either to
+ * start from. The starting templates are in code (`emailStarters`).
+ */
+export const emailSavedTemplates = pgTable("email_saved_templates", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  subject: text("subject").notNull().default(""),
+  preheader: text("preheader").notNull().default(""),
+  body: text("body").notNull(),
+  createdBy: text("created_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});

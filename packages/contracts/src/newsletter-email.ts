@@ -7,6 +7,8 @@
  */
 import { z } from "zod";
 import { markdownText } from "./answers.js";
+import { emailCardsIn, emailPartsOf } from "./email-blocks.js";
+import { type EmailCardData, emailCardKey } from "./email-cards.js";
 import type { EmailDesign } from "./email-design.js";
 import {
   newsletterLimits,
@@ -36,6 +38,12 @@ export type EmailPost = {
    * the post's page, whose player (or paywall) the reader gets.
    */
   episode?: { duration: number; paid: boolean } | null;
+  /**
+   * What the words' cards show (PRD 145, part B), by `emailCardKey`, looked
+   * up before drawing. A card that isn't here (a post since unpublished, a
+   * product gone) is left out.
+   */
+  cards?: Record<string, EmailCardData>;
   /** A poll (PRD 120), at the end of what each copy reads. */
   poll?: Pick<
     PollSettings,
@@ -205,8 +213,9 @@ export const spamPhrases = [
 /**
  * What to fix before a post goes out: errors block the send, warnings
  * don't. Missing alt text, the size against Gmail's clip, mostly images,
- * spammy phrasing, a missing postal address, and links the server found
- * broken (`brokenLinks`).
+ * spammy phrasing, a missing postal address, links the server found
+ * broken (`brokenLinks`), email blocks that aren't written right and cards
+ * whose post or product isn't there (PRD 145, part B).
  */
 export function presendIssues({
   post,
@@ -215,7 +224,7 @@ export function presendIssues({
   postalAddress,
   brokenLinks = [],
 }: {
-  post: Pick<EmailPost, "body" | "paidBody" | "cover">;
+  post: Pick<EmailPost, "body" | "paidBody" | "cover" | "cards">;
   subject: string;
   /** The largest copy: the whole post. */
   rendered: Pick<RenderedEmail, "html" | "images" | "words">;
@@ -294,6 +303,29 @@ export function presendIssues({
       level: "warning",
       message: `The subject is ${subject.length} characters; inboxes cut it at about 60 to 70.`,
     });
+
+  const parts = [post.body, post.paidBody];
+  for (const [index, markdown] of parts.entries())
+    for (const { line, problem } of emailPartsOf(markdown).problems.slice(0, 3))
+      issues.push({
+        kind: "content",
+        level: "warning",
+        message: `${index ? "The paid part's line" : "Line"} ${line} shows as text: ${problem}`,
+      });
+  if (post.cards) {
+    const missing = parts
+      .flatMap(emailCardsIn)
+      .filter((card) => !post.cards?.[emailCardKey(card)]);
+    for (const card of missing.slice(0, 5))
+      issues.push({
+        kind: "links",
+        level: "warning",
+        message:
+          card.kind === "post"
+            ? `The card for the post "${card.label || card.ref}" is left out: no published post on the web has the address ${card.ref}.`
+            : `The card for "${card.label || card.ref}" is left out: no product in the shop has the address ${card.ref}.`,
+      });
+  }
 
   for (const link of brokenLinks.slice(0, 5))
     issues.push({

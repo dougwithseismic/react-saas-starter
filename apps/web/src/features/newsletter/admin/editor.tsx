@@ -81,6 +81,7 @@ import {
   adminAuthorsOptions,
   adminTopicsOptions,
 } from "../../answers/admin/queries";
+import { SaveTemplateDialog } from "../../email/templates";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { pollProblem } from "../../polls/draft";
 import {
@@ -161,7 +162,14 @@ function toInput(draft: PostInput): PostInput {
   };
 }
 
-type Dialog = "send" | "publish" | "schedule" | "delete" | "unbreak" | null;
+type Dialog =
+  | "send"
+  | "publish"
+  | "schedule"
+  | "delete"
+  | "unbreak"
+  | "template"
+  | null;
 
 function PostEditor({ initial }: { initial: AdminPost }) {
   const navigate = useNavigate({ from: "/admin/newsletter/$postId" });
@@ -576,6 +584,9 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setDialog("template")}>
+                  Save as a template…
+                </DropdownMenuItem>
                 {saved.status !== "archived" && (
                   <DropdownMenuItem
                     disabled={saved.status === "scheduled"}
@@ -746,6 +757,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                 <MarkdownEditor
                   id={ids.body}
                   kind="newsletter-body"
+                  emailBlocks
                   label="Post"
                   self={postPath(finalSlug(draft.slug) || saved.slug)}
                   value={draft.body}
@@ -795,6 +807,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                     <MarkdownEditor
                       id={ids.paid}
                       kind="newsletter-paid-body"
+                      emailBlocks
                       label="Below the break"
                       self={postPath(finalSlug(draft.slug) || saved.slug)}
                       value={draft.paidBody}
@@ -1235,6 +1248,16 @@ function PostEditor({ initial }: { initial: AdminPost }) {
         </AlertDialogContent>
       </AlertDialog>
 
+      <SaveTemplateDialog
+        open={dialog === "template"}
+        onOpenChange={(open) => setDialog(open ? "template" : null)}
+        suggestedName={draft.title}
+        content={{
+          subject: draft.subject || draft.title,
+          preheader: draft.preheader,
+          body: draft.body,
+        }}
+      />
       <AlertDialog
         open={dialog === "delete"}
         onOpenChange={(open) => {

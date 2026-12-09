@@ -59,6 +59,7 @@ import { byMachine } from "../../lib/tracking-pixel.js";
 import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
 import { currentEmailDesign } from "../email/brand.js";
+import { emailCardsFor } from "../email/cards.js";
 import type { OutgoingEmail, Transport } from "../email/transport.js";
 import { TransportError } from "../email/transport.js";
 import { createPolls, type Polls } from "../polls/service.js";
@@ -286,7 +287,12 @@ export function createSending(db: Database, deps: SendingDeps) {
     design?: EmailDesign,
   ) =>
     renderNewsletterEmail(
-      content,
+      content.cards
+        ? content
+        : {
+            ...content,
+            cards: await emailCardsFor([content.body, content.paidBody]),
+          },
       copy,
       await frameOf(content, settings, referrals, design),
     );

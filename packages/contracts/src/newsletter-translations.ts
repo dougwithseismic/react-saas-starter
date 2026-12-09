@@ -11,6 +11,7 @@
 
 import { z } from "zod";
 import { inLanguage } from "./answer-translations.js";
+import { plainEmailMarkdown } from "./email-cards.js";
 import { siteLanguageCodeSchema } from "./languages.js";
 import { unsafeMarkdownLink } from "./markdown.js";
 import { newsletterLimits } from "./newsletter.js";
@@ -121,8 +122,12 @@ export function translatePost(
     ...post,
     title: pick("title", post.title),
     subtitle: pick("subtitle", post.subtitle),
-    body: pick("body", post.body),
-    paidBody: post.paidBody === null ? null : pick("paidBody", post.paidBody),
+    // A translation keeps the email's blocks; the site reads them as links.
+    body: plainEmailMarkdown(pick("body", post.body)),
+    paidBody:
+      post.paidBody === null
+        ? null
+        : plainEmailMarkdown(pick("paidBody", post.paidBody)),
     seoTitle: pick("seoTitle", post.seoTitle),
     seoDescription: pick("seoDescription", post.seoDescription),
     path: localisedPostPath(language, post.slug),

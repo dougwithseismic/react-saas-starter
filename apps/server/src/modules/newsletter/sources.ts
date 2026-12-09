@@ -13,6 +13,7 @@ import {
   newsletterAlternates,
   newsletterPageSlugs,
   newsletterPath,
+  plainEmailMarkdown,
   plainText,
   postPath,
 } from "@repo/contracts";
@@ -29,7 +30,7 @@ const describe = (post: {
 }) =>
   post.seoDescription ||
   post.subtitle ||
-  plainText(post.body ?? "").slice(0, 160) ||
+  plainText(plainEmailMarkdown(post.body ?? "")).slice(0, 160) ||
   post.title ||
   "";
 
@@ -74,7 +75,11 @@ export function newsletterSources(
             title: row.seoTitle || row.title,
             description: describe(row),
             lastmod: row.updatedAt.toISOString(),
-            text: [row.subtitle, plainText(row.body), topicWords]
+            text: [
+              row.subtitle,
+              plainText(plainEmailMarkdown(row.body)),
+              topicWords,
+            ]
               .filter(Boolean)
               .join("\n"),
             alternates,
@@ -94,7 +99,7 @@ export function newsletterSources(
                 title,
               }),
               lastmod: copy.updatedAt.toISOString(),
-              text: [subtitle, plainText(body), topicWords]
+              text: [subtitle, plainText(plainEmailMarkdown(body)), topicWords]
                 .filter(Boolean)
                 .join("\n"),
               alternates,

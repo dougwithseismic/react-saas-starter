@@ -40,6 +40,11 @@ import { WritingChecks } from "./checks-view";
 import { blockActions, editorDom, keepCanvasKey } from "./commands";
 import { dialectFor, openMarkdown } from "./dialect";
 import {
+  insertEmailCard,
+  replaceEmailCard,
+  setCardChanger,
+} from "./email-blocks";
+import {
   ImageMenu,
   placeImage,
   uploadImages,
@@ -188,6 +193,7 @@ export default function RichTextEditorChunk({
   className,
   variant = "field",
   video = false,
+  emailBlocks = false,
   checks = false,
   focusAt,
   onDone,
@@ -197,7 +203,7 @@ export default function RichTextEditorChunk({
   const compact = variant === "compact" || code;
   const canvas = variant === "canvas";
   const levels = compact ? noLevels : markdownOutlines[outline];
-  const dialect = dialectFor(levels, { video, compact, code });
+  const dialect = dialectFor(levels, { video, compact, code, emailBlocks });
   // What the limit counts, and how long the Markdown itself can be: a
   // short field counts its words, a comment its Markdown.
   const measure = compact && !code ? wordsLength : markdownLength;
@@ -223,6 +229,10 @@ export default function RichTextEditorChunk({
   const [link, setLink] = useState<LinkState>(null);
   const [picking, setPicking] = useState<"insert" | "replace" | null>(null);
   const [pickingVideo, setPickingVideo] = useState(false);
+  /** A card being chosen: a new one, or in place of the one at `at`. */
+  const [pickingCard, setPickingCard] = useState<{ at: number | null } | null>(
+    null,
+  );
 
   const modeRef = useRef(mode);
   const sourceRef = useRef(source);
@@ -273,16 +283,27 @@ export default function RichTextEditorChunk({
 
   const actions = useMemo(
     () =>
-      blockActions(levels, { video, compact, code }).filter(
-        (action) => action.id !== "image" || providers?.ImagePicker,
+      blockActions(levels, { video, compact, code, emailBlocks }).filter(
+        (action) =>
+          (action.id !== "image" || providers?.ImagePicker) &&
+          (action.id !== "email-card" || providers?.CardPicker),
       ),
-    [levels, video, compact, code, providers?.ImagePicker],
+    [
+      levels,
+      video,
+      compact,
+      code,
+      emailBlocks,
+      providers?.ImagePicker,
+      providers?.CardPicker,
+    ],
   );
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   const openLinkRef = useRef<(mode: "view" | "edit") => void>(() => undefined);
   const pickImageRef = useRef<() => void>(() => undefined);
   const pickVideoRef = useRef<() => void>(() => undefined);
+  const pickCardRef = useRef<() => void>(() => undefined);
   const flushRef = useRef<() => void>(() => undefined);
 
   // The editor is made once; what changes is read through refs.
@@ -310,6 +331,7 @@ export default function RichTextEditorChunk({
         () => ({
           pickImage: () => pickImageRef.current(),
           pickVideo: () => pickVideoRef.current(),
+          pickCard: () => pickCardRef.current(),
         }),
       ),
       Extension.create({
@@ -496,6 +518,12 @@ export default function RichTextEditorChunk({
   useEffect(() => {
     if (editor) setVideoPreview(editor, providers?.VideoPreview);
   }, [editor, providers?.VideoPreview]);
+  const canPickCard = emailBlocks && !!providers?.CardPicker;
+  useEffect(() => {
+    if (!editor || !canPickCard) return;
+    setCardChanger(editor, (at) => setPickingCard({ at }));
+    return () => setCardChanger(editor, null);
+  }, [editor, canPickCard]);
   // On the canvas it opens where it was double-clicked, the cursor there,
   // found a frame on: until its videos have drawn, the text is shorter than
   // the page was, and the canvas scrolls up to fit for that moment.
@@ -684,6 +712,9 @@ export default function RichTextEditorChunk({
   pickVideoRef.current = () => {
     if (live.current.providers?.VideoPicker) setPickingVideo(true);
   };
+  pickCardRef.current = () => {
+    if (live.current.providers?.CardPicker) setPickingCard({ at: null });
+  };
 
   const textarea = useRef<HTMLTextAreaElement>(null);
 
@@ -717,6 +748,7 @@ export default function RichTextEditorChunk({
 
   const Picker = providers?.ImagePicker;
   const VideoPicker = video ? providers?.VideoPicker : undefined;
+  const CardPicker = emailBlocks ? providers?.CardPicker : undefined;
   const sourceLength = useMemo(
     () => (mode === "markdown" ? measure(source) : 0),
     [mode, measure, source],
@@ -781,6 +813,20 @@ export default function RichTextEditorChunk({
           onPick={(picked) => {
             insertVideo(editor, picked);
             setPickingVideo(false);
+          }}
+        />
+      )}
+      {CardPicker && editor && (
+        <CardPicker
+          open={pickingCard !== null}
+          onOpenChange={(open) => {
+            if (!open) setPickingCard(null);
+          }}
+          onPick={(card) => {
+            if (pickingCard?.at != null)
+              replaceEmailCard(editor, pickingCard.at, card);
+            else insertEmailCard(editor, card);
+            setPickingCard(null);
           }}
         />
       )}

@@ -42,12 +42,12 @@ A new domain starts with a **warm-up**: a daily cap that starts at 50 emails and
 
 ## Write and send a post
 
-1. Go to **Admin → Newsletter** and choose **New post**.
-2. Write the title, an optional subtitle and the post itself. Add a cover, authors and topics if you like.
+1. Go to **Admin → Newsletter** and choose **New post**. Give it a title, and start blank or from a [template](/docs/email#templates-buttons-and-cards).
+2. Write an optional subtitle and the post itself. Type `/` for a button, a card for one of your posts or products, or two columns. Add a cover, authors and topics if you like.
 3. To make part of the post paid, insert the **paywall break** where the free part should end, and choose who reads past it: anyone signed in, any paid plan, some plans, or a feature.
 4. Choose where it goes (web and email, web only or email only) and who it's emailed to: everyone, free subscribers, paid subscribers, and the topics they chose. **Only people in a segment** narrows it further to a [segment](/docs/automations#segments) of people by plan, tags or purchases, read when the post sends. The exact number of recipients shows before you send.
 5. Set the email's subject and preview line.
-6. Choose **Publish and send**. The dialog shows exactly who gets it and runs the **pre-send check**: an empty post, images without alt text, an email too long for Gmail to show in full, a subject inboxes will cut, phrasing spam filters dislike, and links that look broken.
+6. Choose **Publish and send**. The dialog shows exactly who gets it and runs the **pre-send check**: an empty post, images without alt text, an email too long for Gmail to show in full, a subject inboxes will cut, phrasing spam filters dislike, links that look broken, and cards whose post or product is gone.
 7. Choose **Send a test** to get both copies yourself: the whole post, and the free copy that stops at the break.
 8. Publish now, or choose **Schedule** to pick a time. While it sends, the post's **Results** tab shows how far it's got, with **Cancel** and, for a paused send, **Resume send**.
 

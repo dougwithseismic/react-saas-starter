@@ -222,7 +222,19 @@ export const hasPaidPart = (post: {
 export const postCreateSchema = z.strictObject({
   title: postInputSchema.shape.title,
   slug: postSlugSchema.optional(),
+  /**
+   * What it starts from (PRD 145, part B): a template's subject line,
+   * preview line and words. Without it, a post starts empty.
+   */
+  start: z
+    .strictObject({
+      subject: postInputSchema.shape.subject,
+      preheader: postInputSchema.shape.preheader,
+      body: postInputSchema.shape.body,
+    })
+    .optional(),
 });
+export type PostCreate = z.input<typeof postCreateSchema>;
 /**
  * The input's fields with their defaults taken off: `.partial()` alone
  * still fills a missing field with its default, so saving only the body
