@@ -185,3 +185,25 @@ named competitor, so it needs no source.
 - Production: no links or running tests in the demo organisation, so the check is read-only (the
   destinations' tests, the sample test's Link view and endpoint). No links were made in
   production by the lead.
+
+### Part B (LIVE 2026-12-09, 5049e4674, #327)
+
+- "Links for each variant" under Variants on a running or paused page test: "Make links" (or "Make
+  the missing link") gives each variant a link pinned to it, keyed `<page-slug>-<variant>` when
+  free, titled "<page> · <variant>", tagged with the page's campaign and `content: variant-<key>`.
+  A link already pinned to a variant (main destination only, not rotating or device-split) is
+  reused. Each card has the QR code, Copy link, SVG, PNG, Print sheet, Stats, 30-day scans and
+  clicks, and the visitors and conversions it sent. A product's test explains why it has none.
+- `GET`/`POST /api/admin/links/variant-links` (admin only, audited); POST is 201 when it made any,
+  200 when none were missing, 422 for a product's or a completed test. Share's "preferred key, else
+  random" step is now one helper, `createPreferring`.
+- Learn per: Link. A contextual bandit can learn per link; a visitor no link brought learns from
+  everyone, and pinned visitors still never teach it. `segments?segment=link` groups by link with
+  labels; Best per audience names each link's leader. No migration (the context column is text),
+  so 0165 was released.
+- Gates: the session's full server suite 1706/1707 before the audit rule for the new POST was added,
+  then those files green; on the merge, web unit 1650, e2e 104 (links, experiments, page-edits,
+  admin), links, experiments and audit server tests 53/53.
+- Checked on a local stack: the B link from part A was reused, Control's was made, 6 visitors on
+  B's card, no sideways overflow at 390. Production has no running tests in the demo organisation,
+  so the live check is read-only.
