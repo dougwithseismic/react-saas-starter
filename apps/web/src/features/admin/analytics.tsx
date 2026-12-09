@@ -1,7 +1,8 @@
 /*
  * Admin → Analytics (PRD 31): first-party traffic, bounces, pages, referrers
  * and every registered event with its count. All numbers come from the
- * server; the browser only lays them out.
+ * server; the browser only lays them out. The demo login (a read-only
+ * account) reads a labelled sample report instead.
  */
 import {
   type AnalyticsCategory,
@@ -14,6 +15,7 @@ import {
   type RevenueWindow,
   revenueWindows,
   type SpeedWindow,
+  sampleDataCopy,
   speedWindows,
 } from "@repo/contracts";
 import {
@@ -33,6 +35,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../components/query-state";
+import { SampleDataBadge } from "../../components/sample-data";
 import { type ContentSort, overviewOptions } from "../analytics/queries";
 import { count, percent, shortDay } from "../experiments/queries";
 import { AdsView } from "./ads-report";
@@ -546,6 +549,12 @@ export default function AdminAnalyticsPage() {
         ) : (
           <>
             <div className="grid gap-6 p-5">
+              {data.sample && (
+                <p className="text-(--fr-text-muted)">
+                  <SampleDataBadge className="mr-2" />
+                  {sampleDataCopy.analytics}
+                </p>
+              )}
               <Metrics data={data} />
               <Traffic data={data} />
               <p className="text-(--fr-text-muted)">

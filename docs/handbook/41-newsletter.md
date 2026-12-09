@@ -192,19 +192,24 @@ Admin → Newsletter adds them from the template when they're missing, and they 
 The archive's page has "Built with Newsletter" under it, and the template's header (its
 Resources menu) and footer link `/newsletter` (PRD 106, part B).
 
-**The first issue** (PRD 106, part B). A new site's `/newsletter` isn't empty: the site patch
-and `site:reset` add the template's first issue, "Everything on
-this site is the starter" (`templateNewsletterIssue` in `site-template/newsletter-issue.ts`), a short
-tour of the features running on the site with a link to each. `installNewsletterSamples`
-(`modules/newsletter/samples.ts`) adds it to a newsletter with no posts, once, in one
-transaction under an advisory lock, published with `delivery: "web"`, so it's never emailed and
-nobody's inbox gets it unasked. It has the fixed id `template_newsletter_everything_on_this_site`
-and the answers library's Sam Rivera as its byline when the site has that author, else no byline.
-A `newsletter.samples_added` audit entry records the add. It never comes back once added, and
-never comes to a newsletter that has posts or where an admin has written or deleted one
-(`newsletter.post_created`, `newsletter.post_deleted`). The patch says "Newsletter: added the
-first issue, …" or why not; `--skip newsletter-samples` leaves it out. Admin → Newsletter edits
-or deletes it like any post.
+**The sample issues** (PRD 106, part B). A new site's `/newsletter` isn't empty: the site patch
+and `site:reset` add the template's three issues (`templateNewsletterIssues` in
+`site-template/newsletter-issue.ts`). The first issue, "Everything on this site is the starter"
+(`templateNewsletterIssue`), is a short tour of the features running on the site with a link to
+each, and heads the archive. Two sample issues, "Price from what it's worth, then test it" and
+"The first month decides who stays", sit a week and two weeks before it; each says in its
+subtitle and at its foot that it's a sample, and its worked example says it's one.
+`installNewsletterSamples` (`modules/newsletter/samples.ts`) adds each in one transaction under
+an advisory lock, published with `delivery: "web"`, so they're never emailed and nobody's inbox
+gets them unasked. They have fixed `template_newsletter_` ids and the answers library's Sam
+Rivera as their byline when the site has that author, else no byline. A
+`newsletter.samples_added` audit entry records each add (`details.posts`; entries from before
+had `details.post`, the first issue). Each comes only once, and none comes to a newsletter with
+an issue of its own published, scheduled or archived, or where an admin has deleted a post (`newsletter.post_deleted`).
+An owner's draft doesn't keep them out: visitors see nothing until something is published. A
+site that had the first issue before gets the two samples. The patch says "Newsletter: added 3
+issues, …" or why not; `--skip newsletter-samples` leaves them out. Admin → Newsletter edits or
+deletes them like any post.
 
 **The first issue's poll** (PRD 120, part B). The site patch and `site:reset` then put a poll at
 the end of the first issue, "Which part of the starter should the next issue take apart?"
@@ -551,7 +556,7 @@ of members with a private feed (a count, never who).
 | `packages/emails/src/newsletter.tsx` | `renderNewsletterEmail`: a post's HTML and text in the email design, the free copy at the break, with slots. |
 | `packages/contracts/src/newsletter-site.ts` | Addresses (`/newsletter`, `/l/`), the archive and public post shapes, head tags and structured data. |
 | `packages/contracts/src/site-template/pages/newsletter.ts` | The post and archive system pages. |
-| `packages/contracts/src/site-template/newsletter-issue.ts`, `apps/server/src/modules/newsletter/samples.ts` | The template's first issue (PRD 106, part B), and adding it once to a newsletter with no posts. |
+| `packages/contracts/src/site-template/newsletter-issue.ts`, `apps/server/src/modules/newsletter/samples.ts` | The template's sample issues (PRD 106, part B), and adding each once to a newsletter with no posts. |
 | `packages/contracts/src/newsletter-translations.ts`, `newsletter-recommendations.ts` | Part C2: a post's text fields, limits, `translatePost` and `translatePostCard`, outdated fields and the translation shapes; recommendation limits, input, host and link. |
 | `packages/db/src/schema/newsletter-reach.ts` | `newsletter_post_translations` and `newsletter_recommendations`. |
 | `apps/server/src/modules/newsletter/translations.ts`, `recommendations.ts`, `reach-routes.ts` | Translated posts, recommendations and their routes, and the page hook for `/<language>/newsletter`. |

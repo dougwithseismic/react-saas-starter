@@ -49,6 +49,7 @@ import { ensureVisitor, isBot, visitorId } from "../experiments/visitor.js";
 import type { Attribution } from "./attribution.js";
 import { createPresence, type LiveChat, type LivePresence } from "./live.js";
 import type { Metrics } from "./metrics.js";
+import { sampleOverview } from "./sample-overview.js";
 import type { Speed } from "./speed.js";
 import { cleanPath, clientEvents, type EventStore } from "./store.js";
 
@@ -406,6 +407,9 @@ export function analyticsRoutes(
       }),
       async (c) => {
         const days = analyticsWindowSchema.parse(c.req.valid("query").days);
+        // The demo login reads a busy site's sample report, not this one's.
+        if (privacyOf(c).masks)
+          return c.json(sampleOverview(days, new Date()), 200);
         return c.json(await metrics.overview(days), 200);
       },
     )

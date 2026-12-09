@@ -2,6 +2,15 @@
 
 ## 2026-12-09
 
+### A newsletter with issues to read, and a demo with traffic to look at · Improved
+- A new site's newsletter now has three issues: a tour of what's on the site and two sample
+  issues, on pricing and on a member's first month. Each sample says it's one, and none is ever
+  emailed. They're added once, even if you've started a draft, and never come back after you
+  publish your own issue or delete one of them.
+- The demo login's **Analytics** shows a busy site's sample traffic, labelled Sample data, so you
+  can see how the report reads. Your own site always shows its real visitors.
+- Try it: open **/newsletter**, or sign in to the demo and open **Admin → Analytics**.
+
 ### Tidier footer, Store tabs and Pages list on a phone · Fixed
 - The footer no longer links to X's or LinkedIn's home page while your social links are still
   the template's placeholders. Each one shows once you set your own profile.
