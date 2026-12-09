@@ -185,9 +185,13 @@ test("the short domain's adapters: by hand, and Railway's API", async () => {
       serviceId: "s",
     },
   });
-  // Added again (a save that didn't finish): the one there is used.
+  // Already there (by hand, or a host the site uses): its records, but no
+  // id kept, so removing the short domain can never delete it.
   const again = await railway.add("go.shop.example");
-  assert.equal(again.ref, "dom_1");
+  assert.equal(again.ref, null);
+  const before = sent.length;
+  await railway.remove("go.shop.example", null);
+  assert.equal(sent.length, before);
   assert.equal(sent.filter((each) => each.query.includes("Create")).length, 1);
   await railway.remove("go.shop.example", "dom_1");
   assert.deepEqual(sent.at(-1)?.variables, { id: "dom_1" });
@@ -215,13 +219,13 @@ test("on the short domain, /<key> goes on to the link on the site", async () => 
     menu: "link",
     jane10: "affiliate",
   };
-  let configured: string | null = "go.shop.example";
+  let live: string | null = "go.shop.example";
   const app = new Hono();
   app.use(
     "*",
     shortDomainRouter(
       {
-        configured: async () => configured,
+        live: async () => live,
         token: (host) => probeToken("secret", host),
         keyKind: async (key) => kinds[key] ?? null,
       },
@@ -270,7 +274,7 @@ test("on the short domain, /<key> goes on to the link on the site", async () => 
     probeToken("secret", "go.shop.example"),
     probeToken("other", "go.shop.example"),
   );
-  configured = null;
+  live = null;
   assert.equal(
     await (
       await get(`https://links.shop.example${shortDomainProbePath}`)

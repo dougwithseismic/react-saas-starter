@@ -224,7 +224,14 @@ test("short links, part C: the short domain and moving from another tool", {
       (await call("GET", "/api/admin/links/domain", member.cookie)).status,
       403,
     );
-    for (const own of ["shop.example.test", "www.shop.example.test"])
+    // The site's own addresses, its API and MCP hosts: the router would take
+    // them over, and removing the short domain could remove them at the host.
+    for (const own of [
+      "shop.example.test",
+      "www.shop.example.test",
+      "api.shop.example.test",
+      "mcp.shop.example.test",
+    ])
       assert.equal(
         (
           await call("PUT", "/api/admin/links/domain", admin.cookie, {

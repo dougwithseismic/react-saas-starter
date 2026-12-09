@@ -99,9 +99,10 @@ Part C1:
   once; **Check again** reads the records and probes the domain. It's `live` once
   `https://<host>/.well-known/short-link-domain` answers this site's token. Only then do links
   (`url`, `qrUrl`), QR codes, print sheets and share cards use `https://<host>/<key>`;
-  `/go/` on the site keeps working forever. Removing it takes it off the host and goes back to
-  `/go/`. The site's own host (or its `www.`) is refused (422).
-- **Its addresses.** On the short domain (live or waiting), `/<key>` and `/go/<key>` answer 302
+  `/go/` on the site keeps working forever. Removing it takes it off the host (only if this
+  added it there) and goes back to `/go/`. The site's own addresses are refused (422): its host,
+  its apex or `www.` twin, `api.` and `mcp.` on its apex, and `MCP_URL`'s host.
+- **Its addresses.** On the short domain, once it's live, `/<key>` and `/go/<key>` answer 302
   to `<site>/go/<key>`, an affiliate's link key or code to `<site>/r/<key>`, `/` to the site's
   home, with the query kept (`?qr`). The visit is recorded, attributed and given its cookies
   by the site's own `/go/` and `/r/`, on the site's domain, so nothing about counting,
@@ -196,10 +197,13 @@ it.
 
 `domain.ts` holds it. `createShortDomain` keeps the row and reads it at most every ten seconds
 for the router and the links (`configured()`, `live()`; a failed read counts as none).
-`set` refuses the site's own host, calls `host.add` (which reuses a domain the host already
-has), replaces the row and runs `check`; `check` calls `host.records` (a host's refusal becomes
+`set` refuses the site's own addresses, calls `host.add` (which reuses a domain the host
+already has, keeping no id for it, so `remove` never deletes a domain this didn't add), replaces
+the row and runs `check`; `check` calls `host.records` (a host's refusal becomes
 the reason) and `probe`, and sets `live` (keeping `live_at`) or `waiting` with the reason.
-`remove` calls `host.remove` first, so a refusal (502) keeps the row. The adapters:
+`remove` asks `host.remove` and deletes the row even when the host refuses (a revoked token,
+a domain already gone there), so Admin → Links is never stuck; the domain may then need
+removing at the host by hand. The adapters:
 
 - `railwayDomainHost`: Railway's public GraphQL API (`domains`, `customDomainCreate`,
   `customDomainDelete`) for the web service, its `dnsRecords` mapped by `railwayRecords`.

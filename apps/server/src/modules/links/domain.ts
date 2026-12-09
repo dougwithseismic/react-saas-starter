@@ -207,10 +207,13 @@ export function railwayDomainHost({
   return {
     kind: "railway",
     async add(host) {
-      // Added before (by hand, or a save that didn't finish): use that one.
+      // Already on the web service (added by hand, a save that didn't
+      // finish, or a host the site already uses): use its records, but keep
+      // no id, so removing the short domain never deletes a domain this
+      // didn't create.
       const existing = await find(host);
       if (existing)
-        return { records: railwayRecords(host, existing), ref: existing.id };
+        return { records: railwayRecords(host, existing), ref: null };
       const data = await call<{ customDomainCreate: RailwayDomain }>(
         `mutation add($input: CustomDomainCreateInput!) { customDomainCreate(input: $input) { ${domainFields} } }`,
         { input: { domain: host, projectId, environmentId, serviceId } },
@@ -228,8 +231,9 @@ export function railwayDomainHost({
         );
       return railwayRecords(host, found);
     },
-    async remove(host, ref) {
-      const id = ref ?? (await find(host))?.id;
+    async remove(_host, ref) {
+      // Only a domain this added (it kept the id); never one found there.
+      const id = ref;
       if (!id) return;
       await call(
         `mutation remove($id: String!) { customDomainDelete(id: $id) }`,
@@ -374,9 +378,28 @@ export function createShortDomain(
     origin,
     secret,
     adapters,
-  }: { origin: string; secret: string; adapters: ShortDomainAdapters },
+    reserved = [],
+  }: {
+    origin: string;
+    secret: string;
+    adapters: ShortDomainAdapters;
+    /** Other hosts this app answers on (the MCP host): never a short domain. */
+    reserved?: string[];
+  },
 ) {
   const siteHost = new URL(origin).hostname.toLowerCase();
+  const apex = siteHost.replace(/^www\./, "");
+  // The site's own addresses, its apex or www twin, the usual API and MCP
+  // hosts and any given: the router would take them over, and removing
+  // the short domain could remove them at the host.
+  const ownHosts = [
+    siteHost,
+    apex,
+    `www.${apex}`,
+    `api.${apex}`,
+    `mcp.${apex}`,
+    ...reserved,
+  ];
   let cache: { at: number; row: Promise<Row | null> } | null = null;
 
   const read = async () => (await db.select().from(table).limit(1))[0] ?? null;
@@ -442,10 +465,6 @@ export function createShortDomain(
     kind: adapters.host.kind,
     /** What the probe path answers on a host. */
     token: (host: string) => probeToken(secret, host),
-    /** The short domain's host, live or waiting, for the request router. */
-    async configured(): Promise<string | null> {
-      return (await cached())?.host ?? null;
-    },
     /** The live short domain links use; null for /go/ on the site. */
     async live(): Promise<string | null> {
       const row = await cached();
@@ -458,9 +477,9 @@ export function createShortDomain(
      * as waiting, then checked once straight away.
      */
     async set(host: string, by: string | null): Promise<ShortDomainStatus> {
-      if (sameHost(host, siteHost) || sameHost(host, `www.${siteHost}`))
+      if (ownHosts.some((own) => sameHost(host, own)))
         throw new HTTPException(422, {
-          message: `That's this site's own address. Use a host of its own, like go.${siteHost.replace(/^www\./, "")}.`,
+          message: `That's one of this site's own addresses. Use a host of its own, like go.${apex}.`,
         });
       const current = await read();
       if (current && sameHost(current.host, host)) return check();
@@ -494,11 +513,12 @@ export function createShortDomain(
     async remove(): Promise<ShortDomainStatus> {
       const row = await read();
       if (row) {
-        try {
-          await adapters.host.remove(row.host, row.providerRef);
-        } catch (error) {
-          throw hostError(error);
-        }
+        // Stopped here even when the host refuses (a revoked token, a domain
+        // already deleted there): the domain may then need removing at the
+        // host by hand, but Admin → Links is never stuck with it.
+        await adapters.host
+          .remove(row.host, row.providerRef)
+          .catch(() => undefined);
         await db.delete(table);
       }
       forget();
@@ -536,7 +556,7 @@ const keyPath = /^\/(?:(go|r)\/)?([^/]{1,200})\/?$/;
  * the visitor's referrer for the next hop.
  */
 export function shortDomainRouter(
-  domain: Pick<ShortDomainService, "configured" | "token" | "keyKind">,
+  domain: Pick<ShortDomainService, "live" | "token" | "keyKind">,
   origin: string,
 ): MiddlewareHandler<AppEnv> {
   const site = new URL(origin);
@@ -554,7 +574,9 @@ export function shortDomainRouter(
     // it reaches this site, and gives nothing away.
     if (url.pathname === shortDomainProbePath)
       return c.text(domain.token(host), 200, headers);
-    const short = await domain.configured();
+    // Only once it's live: a domain still waiting (or a mistyped one) takes
+    // nothing over, and the probe above needs no setting.
+    const short = await domain.live();
     if (!short || !sameHost(short, host)) return next();
     const method = c.req.method;
     if (method !== "GET" && method !== "HEAD")

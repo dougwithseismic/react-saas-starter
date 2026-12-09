@@ -434,6 +434,7 @@ export function createApp(
     origin: env.APP_ORIGIN,
     secret: env.BETTER_AUTH_SECRET,
     adapters: linkAdapters.domain ?? shortDomainAdaptersFromEnv(env),
+    reserved: env.MCP_URL ? [new URL(env.MCP_URL).hostname] : [],
   });
   app.use("*", shortDomainRouter(shortDomain, env.APP_ORIGIN));
   // The admin's response headers (PRD 80, part E) on the site's pages and
