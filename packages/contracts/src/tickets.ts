@@ -5,6 +5,11 @@
  * comes with. A ticketed event sells through the store: its product
  * (kind `ticket`) has a variant per tier, and a paid order goes through
  * the store's Stripe checkout, whose webhook makes its tickets valid.
+ *
+ * Part B2a: discount codes limited to an event (or some of its tiers) and
+ * a group discount, a booking fee, the event's questions per order or per
+ * ticket, tickets named later and fixed by their holder, passing a ticket
+ * on, and cancelling one yourself before the event's cut-off.
  */
 import { z } from "zod";
 import { communityEventLimits } from "./community-events.js";
@@ -21,6 +26,15 @@ export const ticketLimits = {
   holdMinutes: 15,
   attendeeName: 100,
   email: 254,
+  questions: 10,
+  question: 200,
+  options: 20,
+  option: 100,
+  answer: 1000,
+  /** A booking fee's percentage, at most. */
+  feePercent: 50,
+  /** Self-serve cancellation's cut-off, hours before the start, at most. */
+  cancelHours: 24 * 90,
 } as const;
 
 /** A tier's state on the event's page. */
@@ -46,6 +60,313 @@ export const accessCode = (code: string) =>
   code.trim().toUpperCase().replace(/\s+/g, "");
 
 const when = z.iso.datetime({ offset: true }).nullable();
+
+/* Options beside the tiers (part B2a) ----------------------------------- */
+
+export const ticketQuestionKinds = ["text", "choice", "yes_no"] as const;
+export type TicketQuestionKind = (typeof ticketQuestionKinds)[number];
+export const ticketQuestionKindLabels: Record<TicketQuestionKind, string> = {
+  text: "Short answer",
+  choice: "One of a few",
+  yes_no: "Yes or no",
+};
+/** Asked of each attendee, or once of the buyer. */
+export const ticketQuestionPers = ["ticket", "order"] as const;
+export type TicketQuestionPer = (typeof ticketQuestionPers)[number];
+export const ticketQuestionPerLabels: Record<TicketQuestionPer, string> = {
+  ticket: "Each attendee",
+  order: "Once per order",
+};
+export const yesNoAnswers = ["Yes", "No"] as const;
+
+export const ticketQuestionInputSchema = z
+  .strictObject({
+    /** Made by the editor; answers are kept by it. */
+    id: z.string().trim().min(1).max(40),
+    label: z
+      .string()
+      .trim()
+      .min(1, "Write the question")
+      .max(
+        ticketLimits.question,
+        `A question is ${ticketLimits.question} characters at most`,
+      ),
+    kind: z.enum(ticketQuestionKinds).default("text"),
+    required: z.boolean().default(false),
+    options: z
+      .array(z.string().trim().min(1).max(ticketLimits.option))
+      .max(ticketLimits.options)
+      .default([]),
+    per: z.enum(ticketQuestionPers).default("ticket"),
+  })
+  .transform((question) => ({
+    ...question,
+    options: question.kind === "choice" ? [...new Set(question.options)] : [],
+  }))
+  .refine(
+    (question) => question.kind !== "choice" || question.options.length >= 2,
+    { message: "Give it two answers to choose from", path: ["options"] },
+  );
+
+export const ticketQuestionSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  kind: z.enum(ticketQuestionKinds),
+  required: z.boolean(),
+  options: z.array(z.string()),
+  per: z.enum(ticketQuestionPers),
+});
+export type TicketQuestion = z.infer<typeof ticketQuestionSchema>;
+
+/** A percentage with two decimal places at most, like 2.5. */
+const percentSchema = z
+  .number()
+  .min(0, "A percentage can't be negative")
+  .max(
+    ticketLimits.feePercent,
+    `A booking fee is ${ticketLimits.feePercent}% at most`,
+  )
+  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, {
+    message: "Use two decimal places at most",
+  });
+
+export const ticketSettingsInputSchema = z
+  .strictObject({
+    /** A percentage off every ticket from this many in one order. */
+    groupDiscount: z
+      .strictObject({
+        minTickets: z
+          .number()
+          .int()
+          .min(2, "A group is 2 tickets at least")
+          .max(ticketLimits.perOrder),
+        percentOff: z
+          .number()
+          .int()
+          .min(1, "Take 1% off at least")
+          .max(100, "A percentage is 100 at most"),
+      })
+      .nullable()
+      .default(null),
+    /**
+     * What the buyer pays on each paid ticket, worked out on its price
+     * before any discount; null: the site absorbs Stripe's fee.
+     */
+    bookingFee: z
+      .strictObject({
+        fixed: moneySchema.default(0),
+        percent: percentSchema.default(0),
+      })
+      .refine((fee) => fee.fixed > 0 || fee.percent > 0, {
+        message: "Set an amount, a percentage or both",
+        path: ["fixed"],
+      })
+      .nullable()
+      .default(null),
+    /** Whether a ticket can be passed on to someone else. */
+    transfers: z.boolean().default(true),
+    /** Buyers cancel their own until this many hours before; null: never. */
+    cancellation: z
+      .strictObject({
+        hoursBefore: z.number().int().min(0).max(ticketLimits.cancelHours),
+      })
+      .nullable()
+      .default(null),
+    questions: z
+      .array(ticketQuestionInputSchema)
+      .max(
+        ticketLimits.questions,
+        `Ask ${ticketLimits.questions} questions at most`,
+      )
+      .default([]),
+  })
+  .refine(
+    (settings) =>
+      new Set(settings.questions.map((question) => question.id)).size ===
+      settings.questions.length,
+    { message: "Each question needs its own id", path: ["questions"] },
+  );
+export type TicketSettingsInput = z.input<typeof ticketSettingsInputSchema>;
+
+export const ticketFeeSchema = z.object({
+  fixed: z.number().int(),
+  percent: z.number(),
+});
+export type TicketFee = z.infer<typeof ticketFeeSchema>;
+export const ticketGroupDiscountSchema = z.object({
+  minTickets: z.number().int(),
+  percentOff: z.number().int(),
+});
+export type TicketGroupDiscount = z.infer<typeof ticketGroupDiscountSchema>;
+
+export const ticketSettingsSchema = z.object({
+  groupDiscount: ticketGroupDiscountSchema.nullable(),
+  bookingFee: ticketFeeSchema.nullable(),
+  transfers: z.boolean(),
+  cancellation: z.object({ hoursBefore: z.number().int() }).nullable(),
+  questions: z.array(ticketQuestionSchema),
+});
+export type TicketSettings = z.infer<typeof ticketSettingsSchema>;
+
+export const defaultTicketSettings: TicketSettings = {
+  groupDiscount: null,
+  bookingFee: null,
+  transfers: true,
+  cancellation: null,
+  questions: [],
+};
+
+/** A discount code as a ticket checkout applies it. */
+export type TicketCodeDiscount = {
+  code: string;
+  kind: "percent" | "amount";
+  value: number;
+  /** The tiers it's for; empty: every tier. */
+  tierIds: string[];
+  minimum: number | null;
+};
+
+/** A paid ticket's booking fee, on its price before any discount. */
+export function ticketFeeOf(price: number, fee: TicketFee | null) {
+  if (!fee || price <= 0) return 0;
+  const basisPoints = Math.round(fee.percent * 100);
+  return fee.fixed + Math.round((price * basisPoints) / 10_000);
+}
+
+/** Why a code takes nothing off these tickets. */
+export type TicketCodeIssue = "not_these_tickets" | "minimum";
+
+/**
+ * What an order of tickets costs: the server's checkout and the event's
+ * page both work it out with this. A code and the group discount don't
+ * add up: the order gets whichever takes more off (the code on a tie).
+ * Each ticket's share of the discount is kept, so cancelling one refunds
+ * what it cost.
+ */
+export function priceTickets(input: {
+  lines: { tierId: string; amount: number; quantity: number }[];
+  fee: TicketFee | null;
+  group: TicketGroupDiscount | null;
+  code: TicketCodeDiscount | null;
+}) {
+  const units = input.lines.flatMap((line) =>
+    Array.from({ length: line.quantity }, () => ({
+      tierId: line.tierId,
+      amount: line.amount,
+    })),
+  );
+  const subtotal = units.reduce((sum, unit) => sum + unit.amount, 0);
+  const feeOf = (amount: number) => ticketFeeOf(amount, input.fee);
+  const { group, code } = input;
+  const groupOff =
+    group && units.length >= group.minTickets
+      ? units.map((unit) => Math.round((unit.amount * group.percentOff) / 100))
+      : null;
+  let codeOff: number[] | null = null;
+  let codeIssue: TicketCodeIssue | null = null;
+  if (code) {
+    const eligible = units.map(
+      (unit) =>
+        unit.amount > 0 &&
+        (!code.tierIds.length || code.tierIds.includes(unit.tierId)),
+    );
+    const base = units.reduce(
+      (sum, unit, index) => sum + (eligible[index] ? unit.amount : 0),
+      0,
+    );
+    if (!base) codeIssue = "not_these_tickets";
+    else if (code.minimum !== null && base < code.minimum)
+      codeIssue = "minimum";
+    else if (code.kind === "percent")
+      codeOff = units.map((unit, index) =>
+        eligible[index] ? Math.round((unit.amount * code.value) / 100) : 0,
+      );
+    else {
+      // An amount off, shared over the tickets it's for by their price;
+      // the pennies left go one each to the first.
+      const off = Math.min(code.value, base);
+      const shares = units.map((unit, index) =>
+        eligible[index] ? Math.floor((off * unit.amount) / base) : 0,
+      );
+      let left = off - shares.reduce((sum, share) => sum + share, 0);
+      for (let index = 0; left > 0 && index < units.length; index++)
+        if (
+          eligible[index] &&
+          (shares[index] ?? 0) < (units[index]?.amount ?? 0)
+        ) {
+          shares[index] = (shares[index] ?? 0) + 1;
+          left -= 1;
+        }
+      codeOff = shares;
+    }
+  }
+  const sum = (list: number[] | null) =>
+    list ? list.reduce((total, each) => total + each, 0) : 0;
+  const applied: "code" | "group" | null =
+    codeOff && sum(codeOff) > 0 && sum(codeOff) >= sum(groupOff)
+      ? "code"
+      : groupOff && sum(groupOff) > 0
+        ? "group"
+        : null;
+  const off =
+    applied === "code" ? codeOff : applied === "group" ? groupOff : null;
+  const discount = sum(off);
+  // Tickets a discount makes free altogether carry no booking fee: there's
+  // nothing to pay for.
+  const feesDue = subtotal - discount > 0;
+  const fees = feesDue
+    ? units.reduce((total, unit) => total + feeOf(unit.amount), 0)
+    : 0;
+  return {
+    subtotal,
+    fees,
+    discount,
+    applied,
+    codeIssue,
+    total: subtotal - discount + fees,
+    units: units.map((unit, index) => ({
+      tierId: unit.tierId,
+      amount: unit.amount,
+      off: off?.[index] ?? 0,
+      fee: feesDue ? feeOf(unit.amount) : 0,
+    })),
+  };
+}
+export type TicketPricing = ReturnType<typeof priceTickets>;
+
+/**
+ * Answers kept for these questions (the order's or each ticket's), and the
+ * first one that's missing or not one of its choices.
+ */
+export function ticketAnswers(
+  questions: TicketQuestion[],
+  given: Record<string, string>,
+  per: TicketQuestionPer,
+  { requireAnswers = true }: { requireAnswers?: boolean } = {},
+) {
+  const answers: Record<string, string> = {};
+  for (const question of questions) {
+    if (question.per !== per) continue;
+    const value = (given[question.id] ?? "")
+      .trim()
+      .slice(0, ticketLimits.answer);
+    if (!value) {
+      if (question.required && requireAnswers)
+        return { answers, issue: `Answer “${question.label}”` };
+      continue;
+    }
+    const choices =
+      question.kind === "choice"
+        ? question.options
+        : question.kind === "yes_no"
+          ? [...yesNoAnswers]
+          : null;
+    if (choices && !choices.includes(value))
+      return { answers, issue: `Choose an answer for “${question.label}”` };
+    answers[question.id] = value;
+  }
+  return { answers, issue: null as string | null };
+}
 
 /* Admin → Events → Tickets ---------------------------------------------- */
 
@@ -107,6 +428,8 @@ export const eventTicketsInputSchema = z.strictObject({
       ticketLimits.tiers,
       `An event has ${ticketLimits.tiers} tickets at most`,
     ),
+  /** The options beside the tiers (part B2a); left out, they stay. */
+  settings: ticketSettingsInputSchema.optional(),
   /** What the editor last read, so two admins can't overwrite each other. */
   baseUpdatedAt: z.string().nullable(),
 });
@@ -153,6 +476,22 @@ export const adminEventTicketsSchema = z.object({
   checkout: z.enum(ticketCheckoutModes),
   /** Its store product, once it has tiers (for Admin → Store → Orders). */
   productId: z.string().nullable(),
+  settings: ticketSettingsSchema,
+  /** The discount codes limited to this event, made in Store → Discounts. */
+  codes: z.array(
+    z.object({
+      id: z.string(),
+      code: z.string(),
+      kind: z.enum(["percent", "amount"]),
+      value: z.number().int(),
+      /** The tiers it's for, by name; empty: every tier. */
+      tiers: z.array(z.string()),
+      used: z.number().int(),
+      maxRedemptions: z.number().int().nullable(),
+      expiresAt: z.string().nullable(),
+      active: z.boolean(),
+    }),
+  ),
   updatedAt: z.string().nullable(),
 });
 export type AdminEventTickets = z.infer<typeof adminEventTicketsSchema>;
@@ -185,18 +524,46 @@ export const eventTicketsSchema = z.object({
   checkout: z.enum(ticketCheckoutModes),
   /** Some tiers are hidden behind an access code. */
   hiddenTiers: z.boolean(),
+  /** A code can be typed: hidden tiers, or discount codes for the event. */
+  takesCodes: z.boolean(),
   /** Nothing left to buy in any tier. */
   soldOut: z.boolean(),
   /** The smallest and largest price on show, for "From £10". */
   from: z.number().int().nullable(),
   to: z.number().int().nullable(),
+  /** What the buyer pays on each paid ticket, shown before checkout. */
+  fee: ticketFeeSchema.nullable(),
+  groupDiscount: ticketGroupDiscountSchema.nullable(),
+  /** Asked at checkout, of the buyer once or of each attendee. */
+  questions: z.array(ticketQuestionSchema),
+  /** The code typed, when it's a discount on this event's tickets. */
+  discount: z
+    .object({
+      code: z.string(),
+      kind: z.enum(["percent", "amount"]),
+      value: z.number().int(),
+      tierIds: z.array(z.string()),
+      minimum: z.number().int().nullable(),
+    })
+    .nullable(),
+  /** Why the code typed does nothing, in words; null when it does. */
+  codeIssue: z.string().nullable(),
+  transfers: z.boolean(),
+  cancellation: z.object({ hoursBefore: z.number().int() }).nullable(),
 });
 export type EventTickets = z.infer<typeof eventTicketsSchema>;
 
 /* Checkout -------------------------------------------------------------- */
 
+const answersSchema = z
+  .record(z.string().max(40), z.string().max(ticketLimits.answer))
+  .refine((answers) => Object.keys(answers).length <= ticketLimits.questions)
+  .default({});
+
 const attendeeSchema = z.strictObject({
   name: z.string().trim().max(ticketLimits.attendeeName).default(""),
+  /** Their answers to the questions asked of each attendee. */
+  answers: answersSchema,
   email: z
     .union([
       z.literal(""),
@@ -238,7 +605,9 @@ export const ticketCheckoutInputSchema = z.strictObject({
    * a blank name or email is the buyer's.
    */
   attendees: z.array(attendeeSchema).max(ticketLimits.perOrder).default([]),
-  /** The access code that revealed a hidden tier. */
+  /** The buyer's answers to the questions asked once per order. */
+  answers: answersSchema,
+  /** The code typed: one that reveals a hidden tier, a discount, or both. */
   code: z.string().trim().max(ticketLimits.code).optional(),
   /** A field people never see (bots fill it in), and how long it took. */
   nickname: z.string().max(200).optional(),
@@ -321,8 +690,91 @@ export const publicTicketSchema = z.object({
   qr: z.string(),
   /** The ticket's own address, to keep. */
   href: z.string(),
+  /** The booking fee it carried (part B2a). */
+  fee: z.number().int(),
+  /** Its answers to the event's questions, as asked. */
+  answers: z.array(
+    z.object({ id: z.string(), label: z.string(), value: z.string() }),
+  ),
+  /** The questions its holder can answer again: those of each attendee. */
+  questions: z.array(ticketQuestionSchema),
+  /** Until the event starts, a good ticket's name and answers can change. */
+  editable: z.boolean(),
+  /** It can be passed on to someone else now. */
+  transferable: z.boolean(),
+  /**
+   * Its holder can cancel it until `until`, getting `refund` back (the
+   * booking fee isn't); null when the event's policy doesn't allow it now.
+   */
+  cancellation: z
+    .object({ until: z.string(), refund: z.number().int() })
+    .nullable(),
+  /** The event's cut-off, for its words when it can't be cancelled. */
+  cancelHours: z.number().int().nullable(),
 });
 export type PublicTicket = z.infer<typeof publicTicketSchema>;
+
+/** The cancellation cut-off in words: "2 days before it starts". */
+export function ticketCutoffWords(hoursBefore: number) {
+  if (hoursBefore <= 0) return "until it starts";
+  if (hoursBefore % 24 === 0) {
+    const days = hoursBefore / 24;
+    return `until ${days === 1 ? "a day" : `${days} days`} before it starts`;
+  }
+  return `until ${hoursBefore === 1 ? "an hour" : `${hoursBefore} hours`} before it starts`;
+}
+
+/** A booking fee in words: "£1.50 + 2.5%". */
+export function ticketFeeWords(
+  fee: TicketFee,
+  money: (amount: number) => string,
+) {
+  return [
+    fee.fixed > 0 ? money(fee.fixed) : "",
+    fee.percent > 0 ? `${fee.percent}%` : "",
+  ]
+    .filter(Boolean)
+    .join(" + ");
+}
+
+/** A ticket's holder fixes its name and answers (part B2a). */
+export const ticketEditInputSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter the attendee's name")
+    .max(ticketLimits.attendeeName),
+  answers: answersSchema,
+});
+export type TicketEditInput = z.input<typeof ticketEditInputSchema>;
+
+/** Passing a ticket on: who it's for now. */
+export const ticketTransferInputSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter their name")
+    .max(ticketLimits.attendeeName),
+  email: z
+    .email("Enter an email address like you@example.com")
+    .trim()
+    .toLowerCase()
+    .max(ticketLimits.email),
+});
+export type TicketTransferInput = z.input<typeof ticketTransferInputSchema>;
+export const ticketTransferSchema = z.object({ sentTo: z.string() });
+export type TicketTransfer = z.infer<typeof ticketTransferSchema>;
+
+/** A cancelled ticket: what's coming back, in the store's currency. */
+export const ticketCancelSchema = z.object({
+  refund: z.number().int(),
+  currency: z.string(),
+});
+export type TicketCancel = z.infer<typeof ticketCancelSchema>;
+
+/** What an old link says once its ticket was passed on. */
+export const ticketPassedOnMessage =
+  "This ticket was passed on to someone else, so this link doesn't open it any more.";
 
 /** A ticket on its order, in Account → Orders and the completion page. */
 export const orderTicketSchema = z.object({

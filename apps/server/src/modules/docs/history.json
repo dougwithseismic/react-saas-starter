@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "17d4eb10ae",
-    "date": "2026-12-09T19:37:51.000Z"
+    "commit": "8659b4b13f",
+    "date": "2026-12-09T20:33:19.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -127,8 +127,8 @@
     },
     "docs/public/40-ab-and-bandit-tests.md": {
       "hash": "4b2c8335e3f7eae570c90dd3c192d9ad22cc3d44",
-      "date": "2026-12-09T20:10:40.000Z",
-      "commit": null
+      "date": "2026-12-09T20:22:20.000Z",
+      "commit": "c25f733854"
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "c0311982ffb6ce273fcd4cede0f9a4b36b8d8937",
@@ -182,8 +182,8 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "a5e4fc437e75275ed1a74c4fdf8a7c3b1e6bbe2b",
-      "date": "2026-12-09T20:10:40.000Z",
-      "commit": null
+      "date": "2026-12-09T20:22:20.000Z",
+      "commit": "c25f733854"
     },
     "docs/public/52-automations.md": {
       "hash": "a4422fef7f18fa8299f0e31f3d50fc0cca62a9dd",
@@ -241,9 +241,9 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "d86ff78d2c500c3352e0f08a4cfd9f1f79286611",
-      "date": "2026-12-09T19:27:52.000Z",
-      "commit": "a74b1b0655"
+      "hash": "85686345dd65ba520eb3e66a87ae4ef16b1cfde6",
+      "date": "2026-12-09T20:36:27.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -282,29 +282,36 @@
     },
     "docs/public/71-short-links-and-qr-codes.md": {
       "hash": "eb8884141fd7e0020aeed3fddca839437d51fd04",
-      "date": "2026-12-09T20:10:40.000Z",
-      "commit": null
+      "date": "2026-12-09T20:22:20.000Z",
+      "commit": "c25f733854"
     }
   },
   "changes": [
     {
-      "file": "docs/public/40-ab-and-bandit-tests.md",
-      "date": "2026-12-09T20:10:40.000Z",
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-09T20:36:27.000Z",
       "commit": null,
+      "line": "Ticket options for events: codes for an event or its tiers, a group discount, a booking fee, questions, names later, transfers and cancelling",
+      "added": false
+    },
+    {
+      "file": "docs/public/40-ab-and-bandit-tests.md",
+      "date": "2026-12-09T20:22:20.000Z",
+      "commit": "c25f733854",
       "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
       "added": false
     },
     {
       "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-09T20:10:40.000Z",
-      "commit": null,
+      "date": "2026-12-09T20:22:20.000Z",
+      "commit": "c25f733854",
       "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
       "added": false
     },
     {
       "file": "docs/public/71-short-links-and-qr-codes.md",
-      "date": "2026-12-09T20:10:40.000Z",
-      "commit": null,
+      "date": "2026-12-09T20:22:20.000Z",
+      "commit": "c25f733854",
       "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
       "added": false
     },
@@ -3446,6 +3453,15 @@
         "more": 0
       }
     ],
+    "docs/public/40-ab-and-bandit-tests.md": [
+      {
+        "commit": "8659b4b13f",
+        "date": "2026-12-09T20:33:19.000Z",
+        "line": "A store order's revenue goes to the assignment a test counts before a link's pinned one, as a subscription's does",
+        "files": ["apps/server/src/modules/experiments/service.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/41-analytics-and-the-audience.md": [
       {
         "commit": "316b2ec136",
@@ -3525,6 +3541,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "c25f733854",
+        "date": "2026-12-09T20:22:20.000Z",
+        "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "d914430812",
         "date": "2026-12-09T19:27:53.000Z",
@@ -3885,6 +3908,13 @@
       }
     ],
     "docs/public/53-webhooks-and-alerts.md": [
+      {
+        "commit": "c25f733854",
+        "date": "2026-12-09T20:22:20.000Z",
+        "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
+        "files": ["packages/contracts/src/alerts.ts"],
+        "more": 0
+      },
       {
         "commit": "f7365d4860",
         "date": "2026-12-09T15:33:36.000Z",

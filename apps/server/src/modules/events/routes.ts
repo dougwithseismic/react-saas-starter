@@ -27,8 +27,12 @@ import {
   publicEventSchema,
   publicTicketSchema,
   type SiteEvents,
+  ticketCancelSchema,
   ticketCheckoutInputSchema,
   ticketCheckoutSchema,
+  ticketEditInputSchema,
+  ticketTransferInputSchema,
+  ticketTransferSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -419,6 +423,7 @@ export function eventRoutes(
             content: json(publicTicketSchema),
           },
           404: errorResponse("That link isn't a ticket"),
+          410: errorResponse("The ticket was passed on: this link is old"),
         },
       }),
       async (c) => {
@@ -429,6 +434,92 @@ export function eventRoutes(
         c.header("X-Robots-Tag", "noindex");
         return c.json(found, 200);
       },
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/tickets/{token}",
+        tags,
+        request: {
+          params: tokenParams,
+          body: { required: true, content: json(ticketEditInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Its holder fixes the attendee's name and their answers to the questions asked of each attendee, until the event starts (part B2a). No account needed: the signed link is the key.",
+            content: json(publicTicketSchema),
+          },
+          400: errorResponse("A required answer is missing"),
+          404: errorResponse("That link isn't a ticket"),
+          409: errorResponse("The ticket can't change now"),
+          410: errorResponse("The ticket was passed on: this link is old"),
+        },
+      }),
+      async (c) => {
+        const saved = await events.tickets.editTicket(
+          c.req.valid("param").token,
+          c.req.valid("json"),
+        );
+        if (!saved)
+          throw new HTTPException(404, { message: "That link isn't a ticket" });
+        c.header("Cache-Control", "private, no-store");
+        return c.json(saved, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/tickets/{token}/transfer",
+        tags,
+        request: {
+          params: tokenParams,
+          body: { required: true, content: json(ticketTransferInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Passes a ticket on to someone else, when the event allows it and until it starts: it's theirs, they're emailed it, and this link stops working.",
+            content: json(ticketTransferSchema),
+          },
+          400: errorResponse("It's already theirs"),
+          404: errorResponse("That link isn't a ticket"),
+          409: errorResponse("The ticket can't be passed on now"),
+          410: errorResponse("The ticket was passed on: this link is old"),
+          503: errorResponse("The site can't send email"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await events.tickets.transferTicket(
+            c.req.valid("param").token,
+            c.req.valid("json"),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/tickets/{token}/cancel",
+        tags,
+        request: { params: tokenParams },
+        responses: {
+          200: {
+            description:
+              "Its holder cancels a ticket, when the event's policy allows it and before its cut-off: its place goes back, and a paid one is refunded its price through Stripe (the booking fee isn't).",
+            content: json(ticketCancelSchema),
+          },
+          404: errorResponse("That link isn't a ticket"),
+          409: errorResponse("The ticket can't be cancelled now"),
+          410: errorResponse("The ticket was passed on: this link is old"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await events.tickets.cancelTicket(c.req.valid("param").token),
+          200,
+        ),
     )
     .openapi(
       createRoute({

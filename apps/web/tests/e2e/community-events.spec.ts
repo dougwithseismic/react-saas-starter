@@ -13,6 +13,7 @@ import {
   communityAddress,
   communityHref,
   communityPageSlug,
+  defaultTicketSettings,
   type RsvpChoice,
   type RsvpState,
   type SitePage,
@@ -1128,6 +1129,8 @@ test("an admin sets the tickets an event for anyone sells, and sees each on Peop
     tiers: [],
     checkout: "on",
     productId: null,
+    settings: defaultTicketSettings,
+    codes: [],
     updatedAt: null,
   };
   const saves: unknown[] = [];
@@ -1219,8 +1222,21 @@ test("an admin sets the tickets an event for anyone sells, and sees each on Peop
   expect(saves).toEqual([]);
   await page.getByLabel("Name", { exact: true }).nth(1).fill("Standard");
   await page.getByLabel("Price", { exact: true }).nth(1).fill("25");
+
+  // The options (part B2a): a group discount, a booking fee shown on the
+  // first paid ticket, and a question for each ticket.
+  await page.getByRole("switch", { name: /^Group discount/ }).click();
+  await page.getByLabel("From this many tickets").fill("4");
+  await page.getByRole("switch", { name: /^Booking fee/ }).click();
+  await page.getByLabel(/^Amount/).fill("1.50");
+  await expect(page.getByTestId("fee-example")).toHaveText(
+    "A £25.00 ticket costs £26.50 (£1.50 booking fee).",
+  );
+  await page.getByRole("button", { name: "Add a question" }).click();
+  await page.getByLabel("Question 1", { exact: true }).fill("Dietary needs");
   // Two tickets' fields fit a phone (before the toast, which slides in).
   expect(await overflowsSideways(page)).toBe(false);
+  await shots(page, "admin-ticket-options");
   await page.getByRole("button", { name: "Save tickets" }).click();
   await expect.poll(() => saves.length).toBe(1);
   expect(saves[0]).toEqual({
@@ -1229,6 +1245,20 @@ test("an admin sets the tickets an event for anyone sells, and sees each on Peop
       expect.objectContaining({ name: "Early bird", price: 0 }),
       expect.objectContaining({ name: "Standard", price: 2500 }),
     ],
+    settings: {
+      groupDiscount: { minTickets: 4, percentOff: 10 },
+      bookingFee: { fixed: 150, percent: 0 },
+      questions: [
+        expect.objectContaining({
+          label: "Dietary needs",
+          kind: "text",
+          per: "ticket",
+          required: false,
+        }),
+      ],
+      transfers: true,
+      cancellation: null,
+    },
   });
   await expect(page.getByText("Tickets saved")).toBeVisible();
   await expect(page.getByText("0 sold").first()).toBeVisible();

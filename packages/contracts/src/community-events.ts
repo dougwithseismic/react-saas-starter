@@ -866,7 +866,15 @@ export const communityEventAttendeesSchema = z.object({
        * door code; absent for a registration or a member's answer.
        */
       ticket: z
-        .object({ id: z.string(), tier: z.string(), code: z.string() })
+        .object({
+          id: z.string(),
+          tier: z.string(),
+          code: z.string(),
+          /** Their answers to the event's questions (part B2a). */
+          answers: z
+            .array(z.object({ label: z.string(), value: z.string() }))
+            .default([]),
+        })
         .nullable()
         .optional(),
       name: z.string(),

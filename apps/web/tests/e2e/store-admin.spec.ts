@@ -1006,6 +1006,8 @@ test("discount codes: made in a dialog, a taken code says so, and each switches 
     expiresAt: null,
     active: true,
     used: 3,
+    event: null,
+    tiers: [],
     createdAt: now,
   };
   let discounts = [launch];
@@ -1033,7 +1035,7 @@ test("discount codes: made in a dialog, a taken code says so, and each switches 
       return route.fulfill({ status: 201, json: discount });
     }
     return route.fulfill({
-      json: { discounts, promotionCodes: false, enabled: true },
+      json: { discounts, promotionCodes: false, enabled: true, events: [] },
     });
   });
   await page.route("**/api/admin/store/discounts/*", (route) => {

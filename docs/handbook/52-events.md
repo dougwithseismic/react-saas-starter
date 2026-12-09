@@ -1,6 +1,6 @@
 ---
 title: Events
-summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. The rest of part B (discounts, questions, transfers, waitlist offers, refunds for everyone) and check-in (part C) are still to come.
+summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Members' tiers, approval tickets, waitlist offers and Refund everyone (part B2b) and check-in (part C) are still to come.
 area: Product
 order: 52
 ---
@@ -170,6 +170,60 @@ name, tier, when and where, the QR code (the page's own address, for the door to
 code, the online link from 15 minutes before, Add to calendar and the refund policy; a void
 or held ticket says so. An event with tickets sold can't be deleted: cancel it instead.
 
+## Ticket options (part B2a)
+
+Below the tiers, the Tickets tab's **Ticket options** card holds the rest, saved with the tiers
+by the same **Save tickets** (`settings` on the same `PUT`, kept in `event_ticket_settings`):
+
+- **Group discount**: a percentage off every ticket in an order of at least so many.
+- **Booking fee**: a fixed amount, a percentage of the price or both, added to each paid
+  ticket and worked out on its price before any discount. Free tickets, and tickets a code
+  makes free, carry none. The card shows what it comes to on the first paid tier.
+- **Questions** (10 at most): a short answer, a choice from a list or yes or no, each asked
+  **once per order** or **for each ticket**, and required or not. A per-ticket question is
+  required only of the first ticket and of tickets named at checkout: a ticket named later
+  answers on its page.
+- **Passing tickets on** (on by default) and **cancelling from the ticket's page** (off by
+  default, until so many hours before it starts).
+- **Discount codes** made for this event, with a link to Admin → Store → Discounts.
+
+**Codes** are the store's discounts (see the [store](39-store.md#event-tickets)): **Works on**
+"Tickets to <event>", optionally only some tiers (`store_discounts.event_id`, `tier_ids`).
+Such a code works only on that event's page: the cart refuses it and it never shows in the
+shop's promo blocks. The page's **Have a code?** box takes a discount code or an access code;
+`GET /api/events/<slug>/tickets?code=` answers with the tiers it reveals and the discount, or
+why it takes nothing off. Pricing is one function shared by the page and the server
+(`priceTickets` in `packages/contracts/src/tickets.ts`): the code and the group discount never
+add up, the better of the two applies (the code on a tie), an amount off is shared between
+the tickets by price, and the page shows the tickets, the discount, the booking fees and the
+total before paying.
+
+At checkout the server prices the order again. A paid order with a discount gets a one-use
+Stripe coupon for exactly what came off (`ticket-order-<order id>`, named after the code or
+"Group discount"), and each Stripe line carries the ticket's price with its fee. The order
+keeps the code the buyer typed (the webhook no longer replaces it with the coupon's id), each
+ticket keeps its `price`, `fee`, `answers` and the code that took something off it, and the
+order's own answers sit on every ticket of the order. A code that makes an order free issues
+the tickets without Stripe; those count towards the code's uses too.
+
+**The ticket's page** shows the answers and, while the event hasn't started and isn't
+cancelled:
+
+- **Change the name or answers** (`PATCH /api/tickets/<token>`): the per-ticket questions only.
+- **Send to someone else** (`POST /api/tickets/<token>/transfer`, needs email set up): the
+  ticket gets the new name and email, its own answers are cleared, and its **version** goes
+  up, so its link changes: the new holder is emailed the ticket, the old one is told, and the
+  old link answers 410 with "This ticket was passed on…". A link without a version (part
+  B1's) is version 0, so old emails still open their tickets.
+- **Cancel it** (`POST /api/tickets/<token>/cancel`, when the event allows it and until its
+  cut-off): the ticket is void (`cancelled`), its place goes back, a paid one is refunded its
+  price at Stripe (the booking fee isn't; idempotency key `ticket-cancel-<id>`) with the
+  refund on the order's timeline, and the holder is emailed. A refund Stripe refuses leaves a
+  note on the order to refund it by hand.
+
+The People tab shows each ticket's answers. The demo login sees them masked like the rest of
+a real person's row.
+
 ## Sample events
 
 A new site gets two events for anyone beside the community's samples: an in-person meetup
@@ -181,11 +235,10 @@ in Admin → Events, venue and map link included, while their words are still th
 
 ## Seams for the rest of part B and part C
 
-Part B2 builds on `event_ticket_tiers` and `event_tickets`: discount codes limited to an event
-or tiers and a group discount go through the store's discounts on the ticket order; questions
-and named-later attendees add to a ticket's row; transfers and self-serve cancellation act on
-its signed page; waitlist offers hand a freed place to the first in line as a held ticket;
-**Refund everyone** refunds each order through the store's refund. Part C adds check-in
+Part B2b builds on `event_ticket_tiers`, `event_ticket_settings` and `event_tickets`: members'
+tiers and approval tickets add to a tier's rules; waitlist offers hand a freed place
+(including a cancelled ticket's) to the first in line as a held ticket; **Refund everyone**
+refunds each order through the store's refund, as cancelling a ticket does. Part C adds check-in
 (scanning the QR code lands on the ticket's page) and reports on top of tickets' and
 registrations' statuses and the People tab.
 
@@ -219,6 +272,10 @@ registrations' statuses and the People tab.
   `apps/web/src/features/events/blocks/tickets.tsx`, `ticket-page.tsx`, `ticket-route.ts`,
   `apps/web/src/features/store/cart/stripe-form.tsx` (the embedded checkout, shared with the
   store's).
+- Ticket options: `packages/db/drizzle/0164_ticket-options.sql` (`event_ticket_settings`,
+  `event_tickets.fee`, `answers`, `discount_code`, `version`, `store_discounts.event_id`,
+  `tier_ids`), `apps/web/src/features/events/admin/ticket-options.tsx`.
 - Tests: `apps/server/tests/integration/events.test.ts`, `event-tickets.test.ts`,
+  `event-tickets-options.test.ts`, `tests/unit/ticket-options.test.ts`,
   `community-event*.test.ts`,
   `apps/web/tests/e2e/events.spec.ts`, `community-events.spec.ts`.

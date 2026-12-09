@@ -2,6 +2,21 @@
 
 ## 2026-12-09
 
+### Discount codes, a booking fee and questions for your event's tickets, and tickets their holders can pass on or cancel (PRD 147, part B2a) · New
+- Make a discount code for one event's tickets, or only some of them, in **Admin → Store →
+  Discounts**: set **Works on** to the event. Buyers type it on the event's page.
+- **Ticket options**, under the tickets in Admin → Events, add a group discount (a percentage
+  off when someone buys at least so many), a booking fee on each paid ticket, and questions
+  asked once per order or for each ticket.
+- Buyers see each price with its fee, then the discount, the fees and the total before they
+  pay. A code and the group discount don't add up: they get whichever takes more off.
+- A buyer can leave the names out and put one on each ticket later, from its page.
+- From a ticket's page its holder can change the name or answers, send it to someone else (the
+  old link stops opening it), and cancel it if you allow it, with the price refunded to their
+  card.
+- **People** shows each ticket's answers.
+- Try it: open an event with a paid ticket, turn on a booking fee in **Ticket options**, save,
+  and see the fee on the event's page.
 ### Point a short link or QR code at one variant of a page's A/B test (PRD 149, part A) · New
 - When a link goes to a page with an A/B test on it, a **Variant** field lets it open one
   variant for everyone it sends, or leave the choice to the test. Device destinations,
@@ -18,6 +33,7 @@
 - Try it: start a test on a page, open a link to that page in **Admin → Links**, set its
   **Variant** to B and scan its code.
 
+||||||| parent of b150a5b60 (Ticket options for events: codes for an event or its tiers, a group discount, a booking fee, questions, names later, transfers and cancelling (PRD 147, part B2a))
 ### Admin → Emails is easier to read and safer to edit · Improved
 - Each group of emails says under its heading what it is, and why it's off when it is. Click
   anywhere on a row or card to open the email; folded groups stay folded while you work.
@@ -27,6 +43,7 @@
 - Keyboard fixes: closing a panel or sheet puts you back where you were, and pressing Enter twice
   on a phone no longer deletes the selected block.
 - Try it: **Admin → Emails**, then open **Reset password**.
+||||||| parent of be6922cd0 (wip: PRD 147 part B2a)
 
 ### Tickets for your events, free or paid by card (PRD 147, part B1) · New
 - An event for anyone can sell tickets instead of free registration. Open it in

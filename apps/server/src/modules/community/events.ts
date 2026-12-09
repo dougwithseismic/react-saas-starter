@@ -2128,11 +2128,24 @@ export function createCommunityEvents(
           email: tickets.email,
           tier: tickets.tierName,
           code: tickets.code,
+          answers: tickets.answers,
           at: tickets.createdAt,
         })
         .from(tickets)
         .where(and(eq(tickets.eventId, id), eq(tickets.status, "valid")))
         .orderBy(asc(tickets.createdAt), asc(tickets.id));
+      // Their answers to the event's questions (part B2a), as asked.
+      const [options] = ticketed.length
+        ? await db
+            .select({ questions: schema.eventTicketSettings.questions })
+            .from(schema.eventTicketSettings)
+            .where(eq(schema.eventTicketSettings.eventId, id))
+        : [];
+      const answersOf = (given: Record<string, string>) =>
+        (options?.questions ?? []).flatMap((question) => {
+          const value = given[question.id];
+          return value ? [{ label: question.label, value }] : [];
+        });
       const cameAt = new Map(came.map((row) => [row.userId, row.at] as const));
       const answered = new Set(rows.map((row) => row.userId));
       return {
@@ -2163,7 +2176,12 @@ export function createCommunityEvents(
           ...ticketed.map((row) => ({
             userId: null,
             registrationId: null,
-            ticket: { id: row.id, tier: row.tier, code: row.code },
+            ticket: {
+              id: row.id,
+              tier: row.tier,
+              code: row.code,
+              answers: answersOf(row.answers),
+            },
             name: row.name,
             email: row.email,
             rsvp: "going" as const,

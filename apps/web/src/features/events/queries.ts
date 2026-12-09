@@ -20,7 +20,11 @@ import {
   publicEventSchema,
   publicTicketSchema,
   type TicketCheckoutInput,
+  type TicketEditInput,
+  type TicketTransferInput,
+  ticketCancelSchema,
   ticketCheckoutSchema,
+  ticketTransferSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
@@ -138,6 +142,21 @@ export const ticketOptions = (token: string) =>
       ),
     retry: false,
   });
+
+const ticketApi = (token: string) =>
+  `/api/tickets/${encodeURIComponent(token)}`;
+
+/** Its holder fixes the name on a ticket and their answers (part B2a). */
+export const editTicket = (token: string, input: TicketEditInput) =>
+  post(ticketApi(token), publicTicketSchema, input, "PATCH");
+
+/** Passes a ticket on: theirs by email, and this link stops working. */
+export const transferTicket = (token: string, input: TicketTransferInput) =>
+  post(`${ticketApi(token)}/transfer`, ticketTransferSchema, input);
+
+/** Its holder cancels a ticket, refunded its price when it was paid for. */
+export const cancelTicket = (token: string) =>
+  post(`${ticketApi(token)}/cancel`, ticketCancelSchema);
 
 export const adminTicketsOptions = (eventId: string) =>
   queryOptions({

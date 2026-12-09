@@ -1430,6 +1430,9 @@ export const settingsHomes: Record<
   form: { elsewhere: "Each form's own, in its editor's Settings tab" },
   group: { elsewhere: "Each affiliate group's own, under Affiliates → Groups" },
   overlay: { elsewhere: "Each overlay's own, in the page editor" },
+  ticket: {
+    elsewhere: "Each event's own, under Ticket options on its Tickets tab",
+  },
   payout: { elsewhere: "An affiliate's own, on their Refer and earn page" },
   notification: {
     elsewhere: "An affiliate's own, on their Refer and earn page",

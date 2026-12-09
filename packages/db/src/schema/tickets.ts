@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -51,6 +52,35 @@ export const eventTicketTiers = pgTable(
   (t) => [index("event_ticket_tiers_event_idx").on(t.eventId, t.position)],
 );
 
+// PRD 147, part B2: an event's ticket options beside its tiers. A group
+// discount (a percentage off from a number of tickets in one order), a
+// booking fee the buyer pays on each ticket (fixed, a percentage in basis
+// points, or both; none: the site absorbs Stripe's fee), whether a ticket
+// can be passed to someone else, the self-serve cancellation cut-off (hours
+// before it starts; null: buyers can't cancel), and the questions asked
+// at checkout, per order or per ticket.
+export type TicketQuestion = {
+  id: string;
+  label: string;
+  kind: "text" | "choice" | "yes_no";
+  required: boolean;
+  options: string[];
+  per: "order" | "ticket";
+};
+export const eventTicketSettings = pgTable("event_ticket_settings", {
+  eventId: text("event_id")
+    .primaryKey()
+    .references(() => communityEvents.id, { onDelete: "cascade" }),
+  groupMin: integer("group_min"),
+  groupPercent: integer("group_percent"),
+  feeFixed: integer("fee_fixed").notNull().default(0),
+  feeBps: integer("fee_bps").notNull().default(0),
+  transfers: boolean("transfers").notNull().default(true),
+  cancelHours: integer("cancel_hours"),
+  questions: jsonb("questions").$type<TicketQuestion[]>().notNull().default([]),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
 // One ticket per attendee. A paid ticket is made `held` when checkout opens,
 // with its order; it counts against the places while the order is pending
 // and its hold (store_orders.reserved_until, 15 minutes) hasn't lapsed.
@@ -58,7 +88,8 @@ export const eventTicketTiers = pgTable(
 // the event filled first (the order is refunded). A free order's tickets
 // are valid at once and have no order. A refund that takes the line back
 // voids its tickets. Each ticket's page is reached by a link signed over
-// its id, so no token is stored; `code` is what's printed and read out.
+// its id and version, so no token is stored; `code` is what's printed and
+// read out.
 export const eventTickets = pgTable(
   "event_tickets",
   {
@@ -82,12 +113,27 @@ export const eventTickets = pgTable(
     // Who it's for: the buyer unless they named someone else.
     name: text("name").notNull(),
     email: text("email").notNull(),
-    // What it cost, minor units.
+    // What it cost, minor units: its price less its share of the order's
+    // discount. The booking fee it carried is apart (part B2).
     price: integer("price").notNull().default(0),
+    fee: integer("fee").notNull().default(0),
+    // The answers to the event's questions, by question id: the order's
+    // copied onto each of its tickets (part B2).
+    answers: jsonb("answers")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    // The discount code its order used (part B2): a free checkout's uses
+    // of a code are counted from here, a paid one's from its order.
+    discountCode: text("discount_code"),
+    // Its link's version: passing it on (part B2) moves it on, so the old
+    // link stops working. 0 is the link signed over the id alone.
+    version: integer("version").notNull().default(0),
     status: text("status").notNull(),
     // Its short code, printed on it: unique, never reused.
     code: text("code").notNull().unique(),
-    // Why it's void: `refunded`, `sold_out` or `expired`.
+    // Why it's void: `refunded`, `sold_out`, `expired` or `cancelled` (its
+    // holder cancelled it, part B2).
     voidReason: text("void_reason"),
     voidedAt: at("voided_at"),
     // Its email went (claimed first, so it goes once).

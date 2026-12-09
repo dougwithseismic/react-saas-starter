@@ -608,6 +608,14 @@ export const storeDiscounts = pgTable("store_discounts", {
   // Only a discount made while they were promotion codes has one; the next
   // save switches it off at Stripe and clears it.
   stripePromotionCodeId: text("stripe_promotion_code_id").unique(),
+  // PRD 147, part B2: a code limited to one event's tickets, and to some of
+  // its tiers (their variant ids; empty: every tier). Such a code is taken
+  // by that event's ticket checkout only, never the cart. It goes with its
+  // event.
+  eventId: text("event_id").references(() => communityEvents.id, {
+    onDelete: "cascade",
+  }),
+  tierIds: jsonb("tier_ids").$type<string[]>().notNull().default([]),
   createdBy: text("created_by").references(() => user.id, {
     onDelete: "set null",
   }),
