@@ -57,14 +57,18 @@ test("the plans start right under the pricing hero", async ({ page }) => {
   });
   const monthly = page.getByRole("radio", { name: "Monthly" });
   await expect(monthly).toBeVisible();
-  const hero = await demo.boundingBox();
-  const prices = await page.locator("fieldset", { has: monthly }).boundingBox();
-  if (!hero || !prices) throw new Error("No hero buttons or price switch");
+  const switcher = page.locator("fieldset", { has: monthly });
+  const gap = async () => {
+    const hero = await demo.boundingBox();
+    const prices = await switcher.boundingBox();
+    if (!hero || !prices) throw new Error("No hero buttons or price switch");
+    return prices.y - (hero.y + hero.height);
+  };
   // The hero's own bottom padding parts them, and nothing else: before,
-  // the plans' top padding doubled it into an empty band.
-  const gap = prices.y - (hero.y + hero.height);
-  expect(gap).toBeGreaterThan(0);
-  expect(gap).toBeLessThanOrEqual(100);
+  // the plans' top padding doubled it into an empty band. Polled, as the
+  // hero's buttons slide up into place as it appears.
+  await expect.poll(gap).toBeLessThanOrEqual(100);
+  expect(await gap()).toBeGreaterThan(0);
 });
 
 test("a phone's first screen shows the first plan's price", async ({
