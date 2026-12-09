@@ -143,11 +143,13 @@ export type CourseSalesAmount = z.infer<typeof courseSalesAmountSchema>;
 export const courseRevenueSchema = z.object({
   // Subscriptions started from the course's own offer (its page or a
   // lesson's, in any language), as the paywall's checkout records them:
-  // trials too. The team's own are left out (PRD 135).
+  // trials too. The team's own are left out (PRD 135). `trials`: those
+  // still a trial, not paid since.
   subscriptions: z.number().int().nonnegative(),
   trials: z.number().int().nonnegative(),
   // The new monthly revenue those subscriptions brought, by currency, in
-  // the currency's smallest unit. A trial adds none until it's paid.
+  // the currency's smallest unit. A trial adds none until it's paid, then
+  // its price now, as a month.
   mrr: z.array(z.object({ currency: z.string(), amount: z.number().int() })),
   // Of those subscriptions (PRD 135), from what billing keeps of each:
   // how many were cancelled (or set to end), and how many renewed at

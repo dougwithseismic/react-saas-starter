@@ -70,19 +70,27 @@ store sales".
   `paywall_converted` carries `course` and `subscription`. It now also keeps `trial`, which the
   event store's registry had been dropping.
 - **Funnel** (`modules/courses/funnel.ts`). Conversions match `course` = id, or, without one,
-  `courseAddressPattern` over the course's current slug and its former ones (from its lessons'
-  `page_redirects`, unless another course has the slug now). Team conversions and orders are
-  left out by role. Cancelled, renewed and `unlinked` come from billing's `subscriptions` row
-  (joined on the event's `subscription`). Store sales use `orderSplit` from
-  `modules/analytics/mrr.ts`, so the course's share and its refunds match Admin → Analytics →
-  Revenue. Each step has `stopped` and `left`.
+  `courseAddressPattern` for each address the course had, while it had it: its current slug
+  since it last moved, each former one (from its lessons' `page_redirects`, dated when it
+  moved) from the move before, or the course's making, until it moved on. So a course made
+  later with an old address, or two that had the same one at different times, don't share
+  conversions. Team conversions and orders are left out by role. Cancelled, renewed and
+  `unlinked` come from billing's `subscriptions` row (joined on the event's `subscription`),
+  with `subscription_changes` read once in a CTE (first heard of, latest switch of billing
+  period, and the latest status for a row deleted with its workspace). Store sales start from
+  the course's own order lines (`store_order_items_course_idx`); `courseSplit` gives each course
+  in an order its share and its part of a refund (off the rest first, then courses taken back,
+  then the others by share), adding up to `orderSplit`'s figure for Admin → Analytics →
+  Revenue. With a window, only what started in it is read, plus the purchases of the people
+  followed (for who left). Each step has `stopped` and `left`.
 - **CSV** at `GET /api/admin/courses/{courseId}/funnel/export?days=`, `requireAdmin` (viewer
   reads), listed in `csvExports.content`. Columns: `date,kind,plan_or_product,amount,currency,
   lesson_reached`. Kinds: subscription, trial, cancellation, sale, refund.
 - **Web.** Analytics tab: stopped and left under each step, Cancelled, Store sales less refunds,
   Refunded, and Download CSV (an `ExportLink`).
 - **Agent tool.** `course_funnel` returns the same figures and `course.csv`.
-- **Tests.** `tests/integration/course-revenue.test.ts`, `tests/unit/paywalls.test.ts`,
+- **Tests.** `tests/integration/course-revenue.test.ts`, `tests/unit/course-revenue.test.ts`
+  (`courseSplit` against `orderSplit`, `renewedOf`), `tests/unit/paywalls.test.ts`,
   `apps/web/tests/course-analytics.test.tsx`, and the e2e fixture in `courses.spec.ts` (not run
   here).
 - No migration.
@@ -97,8 +105,20 @@ store sales".
   subscription invoice doesn't.
 - Conversions recorded before this PRD have no subscription id, so their cancellation and renewal
   are unknown; the tab shows them as "from before these were tracked" (`unlinked`).
-- A renamed course with no lessons leaves no redirects, so its old slug isn't known for older
-  conversions.
+- A renamed course with no published lessons leaves no redirects, so its old slug isn't known
+  for older conversions. A course that came back to an address it had before keeps only its
+  latest stay there (its earlier redirects were replaced when it came back).
+- **Review fixes (PR #300).** A refund on an order with several courses is shared as above (it
+  had come off the other courses first, so most of it was lost). The store query no longer reads
+  every paid order, and the first-change lookup runs once. Addresses are matched by time. Id
+  lists are one array parameter. A switch of billing period isn't a renewal (billing records it
+  as a change of interval). A deleted workspace's cancelled subscription counts as cancelled from
+  `subscription_changes`; it's never counted as renewed (its periods went with the row). A trial
+  paid since counts its price now (PRD 94's gap), and isn't counted as a trial; one whose first
+  payment is failing stays a trial.
+- A payment plan's order (PRD 126) is one sale on its first payment's day, for what its order
+  says was paid so far; Admin → Analytics → Revenue counts each payment in its own month. The
+  two differ for payment plans, by design (the course's figures are a cohort).
 - `analytics_events` are kept 400 days, so "all time" means that.
 - A paywall's store sale on a course page carries `course` even when the products it sold aren't
   the course; only the course's own line counts as its store revenue.

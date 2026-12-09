@@ -15,6 +15,7 @@ import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createLogger } from "../../src/lib/logger.js";
 import { createAnalytics } from "../../src/modules/analytics/analytics.js";
+import { orderSplit } from "../../src/modules/analytics/mrr.js";
 import { createEventStore } from "../../src/modules/analytics/store.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { combineHooks } from "../../src/modules/billing/hooks.js";
@@ -34,13 +35,17 @@ import { testIp } from "./client-ip.js";
  * webhook's paywall_converted carries it and the subscription, stored; a
  * paywall's store sale on the course's page keeps it too. The course is
  * renamed, and its funnel still counts what it earned: by its id, by its
- * address with or without a language, current or former; never the team's,
- * another course's or a store sale's conversion. Its store sales count the
- * course's share of each paid order less what came back of it, by
- * currency, never the team's or a bundle's. Of its subscriptions, which
- * were cancelled and which renewed (a failed renewal doesn't count); of its
- * sales, which were refunded; and at each step, how many stopped there and
- * left. The CSV (admins and viewers; signed out 401, anyone else 403) has a
+ * address with or without a language, current or former, while it had that
+ * address; never the team's, another course's or a store sale's
+ * conversion. Its store sales count the course's share of each paid order
+ * less what came back of it, by currency, never the team's or a bundle's.
+ * Of its subscriptions, which were cancelled (one whose workspace was
+ * deleted too) and which renewed (a failed renewal and a switch to yearly
+ * don't count), and a trial paid since at its price; of its sales, which
+ * were refunded; and at each step, how many stopped there and left. Two
+ * courses that had the same address at different times each keep what was
+ * recorded there in their time, and two courses in one order share its
+ * refund so they add up to Admin's Revenue. The CSV (admins and viewers; signed out 401, anyone else 403) has a
  * row for each, with how far the buyer got and nobody's name or email.
  * course_funnel returns the same figures.
  */
@@ -281,8 +286,15 @@ test("course revenue: by the course's id or any of its addresses, the team left 
       total: number;
       refunded?: number;
       daysAgo?: number;
-      // The course's line, and any other.
-      course: { price: number; revoked?: boolean; bundleLine?: boolean };
+      // The course's line (this course unless another's id is given), any
+      // other courses' and a mug.
+      course: {
+        price: number;
+        revoked?: boolean;
+        bundleLine?: boolean;
+        id?: string;
+      };
+      also?: { id: string; price: number; revoked?: boolean }[];
       other?: number;
     },
   ) {
@@ -316,10 +328,21 @@ test("course revenue: by the course's id or any of its addresses, the team left 
         kind: "course",
         unitPrice: input.course.price,
         quantity: 1,
-        courseId,
+        courseId: input.course.id ?? courseId,
         bundleLineId: input.course.bundleLine ? `${id}_bundle` : null,
         revokedAt: input.course.revoked ? new Date() : null,
       },
+      ...(input.also ?? []).map((line, index) => ({
+        id: `${id}_course_${index}`,
+        orderId: id,
+        position: 2 + index,
+        title: `Another course ${suffix}`,
+        kind: "course",
+        unitPrice: line.price,
+        quantity: 1,
+        courseId: line.id,
+        revokedAt: line.revoked ? new Date() : null,
+      })),
       ...(input.other
         ? [
             {
@@ -334,6 +357,19 @@ test("course revenue: by the course's id or any of its addresses, the team left 
           ]
         : []),
     ]);
+  }
+
+  /** When a course was made, and when it last moved (its redirects). */
+  async function backdate(id: string, made: number, moved: number) {
+    await db
+      .update(schema.courses)
+      .set({ createdAt: new Date(made) })
+      .where(eq(schema.courses.id, id));
+    await db.execute(sql`
+      update page_redirects set created_at = ${new Date(moved)}
+      where page_id in (
+        select page_id from course_lessons where course_id = ${id}
+      )`);
   }
 
   try {
@@ -371,6 +407,12 @@ test("course revenue: by the course's id or any of its addresses, the team left 
     const bundler = await signup("revenue-bundler");
     // Enrolled, never started.
     const reader = await signup("revenue-reader");
+    // Switched to yearly without ever renewing. Never enrolled.
+    const switcher = await signup("revenue-switcher");
+    // Started a trial, paid since. Never enrolled.
+    const trialer = await signup("revenue-trialer");
+    // Subscribed, cancelled, and deleted their workspace. Never enrolled.
+    const goner = await signup("revenue-goner");
 
     // --- The course: two lessons, on sale -------------------------------
     const oldSlug = `earns-${suffix}`;
@@ -640,6 +682,10 @@ test("course revenue: by the course's id or any of its addresses, the team left 
         baseUpdatedAt: before.updatedAt,
       }),
     );
+    // The course was made three months ago and moved 20 days ago: an
+    // address counts what was recorded there while the course had it.
+    const now = Date.now();
+    await backdate(id, now - 90 * day, now - 20 * day);
 
     // Conversions recorded before the course's id was kept, and ones that
     // aren't the course's.
@@ -648,7 +694,6 @@ test("course revenue: by the course's id or any of its addresses, the team left 
     await db
       .insert(schema.organization)
       .values({ id: org, name: org, slug: org });
-    const now = Date.now();
     await db.insert(schema.subscriptions).values([
       {
         id: `sub_renewed_${suffix}`,
@@ -675,8 +720,97 @@ test("course revenue: by the course's id or any of its addresses, the team left 
         stripeEventAt: new Date(now),
         createdAt: new Date(now - 33 * day),
       },
+      // Monthly for 17 days, then yearly: a new period, not a renewal.
+      {
+        id: `sub_switched_${suffix}`,
+        organizationId: org,
+        stripeCustomerId: `cus_switched_${suffix}`,
+        plan: "pro",
+        status: "active",
+        priceInterval: "year",
+        priceIntervalCount: 1,
+        priceAmount: 19000,
+        priceCurrency: "usd",
+        currentPeriodStart: new Date(now - 3 * day),
+        stripeEventAt: new Date(now),
+        createdAt: new Date(now - 20 * day),
+      },
+      // A trial for two weeks, paid since at $29 a month.
+      {
+        id: `sub_trialed_${suffix}`,
+        organizationId: org,
+        stripeCustomerId: `cus_trialed_${suffix}`,
+        plan: "pro",
+        status: "active",
+        priceInterval: "month",
+        priceIntervalCount: 1,
+        priceAmount: 2900,
+        priceCurrency: "usd",
+        quantity: 1,
+        trialStart: new Date(now - 20 * day),
+        trialEnd: new Date(now - 6 * day),
+        currentPeriodStart: new Date(now - 6 * day),
+        stripeEventAt: new Date(now),
+        createdAt: new Date(now - 20 * day),
+      },
     ]);
-    subscriptionIds.push(`sub_renewed_${suffix}`, `sub_failed_${suffix}`);
+    subscriptionIds.push(
+      `sub_renewed_${suffix}`,
+      `sub_failed_${suffix}`,
+      `sub_switched_${suffix}`,
+      `sub_trialed_${suffix}`,
+      `sub_gone_${suffix}`,
+    );
+    // Billing's record of changes: the switch, and a subscription whose
+    // workspace was deleted after it was cancelled (its row went with it).
+    const change = (
+      name: string,
+      subscription: string,
+      daysAgo: number,
+      fields: Partial<typeof schema.subscriptionChanges.$inferInsert>,
+    ) => ({
+      eventId: `evt_${name}_${suffix}`,
+      subscriptionId: `sub_${subscription}_${suffix}`,
+      organizationId: `org-gone-${suffix}`,
+      at: new Date(now - daysAgo * day),
+      startedAt: new Date(now - daysAgo * day),
+      status: "active",
+      plan: "pro",
+      currency: "usd",
+      ...fields,
+    });
+    await db.insert(schema.subscriptionChanges).values([
+      change("switch_start", "switched", 20, {
+        amount: 1900,
+        interval: "month",
+        intervalCount: 1,
+      }),
+      change("switch_yearly", "switched", 3, {
+        previousStatus: "active",
+        previousPlan: "pro",
+        previousAmount: 1900,
+        previousInterval: "month",
+        previousIntervalCount: 1,
+        // The monthly period it left, which began when it did (a month
+        // back from this is never after its start, whatever the month).
+        previousPeriodEnd: new Date(now + 7 * day),
+        amount: 19000,
+        interval: "year",
+        intervalCount: 1,
+      }),
+      change("gone_start", "gone", 15, {
+        amount: 1000,
+        interval: "month",
+        intervalCount: 1,
+      }),
+      change("gone_cancelled", "gone", 2, {
+        previousStatus: "active",
+        status: "canceled",
+        amount: 1000,
+        interval: "month",
+        intervalCount: 1,
+      }),
+    ]);
     await db.insert(schema.analyticsEvents).values([
       // On its page as it is now, with no language: by its address.
       conversion(plain.id, {
@@ -684,12 +818,16 @@ test("course revenue: by the course's id or any of its addresses, the team left 
         amount: 1500,
       }),
       // On a lesson under its old address, in Spanish: by its address.
-      conversion(renewer.id, {
-        path: `/es-419/courses/${oldSlug}`,
-        currency: "eur",
-        amount: 900,
-        subscription: `sub_renewed_${suffix}`,
-      }),
+      conversion(
+        renewer.id,
+        {
+          path: `/es-419/courses/${oldSlug}`,
+          currency: "eur",
+          amount: 900,
+          subscription: `sub_renewed_${suffix}`,
+        },
+        25,
+      ),
       // By its id, wherever it was.
       conversion(failer.id, {
         path: "/pricing",
@@ -699,6 +837,36 @@ test("course revenue: by the course's id or any of its addresses, the team left 
       }),
       // A trial two months ago, by a workspace with no one named.
       conversion(null, { course: id, amount: 0, trial: true }, 60),
+      // Switched to yearly; a trial paid since; cancelled, then their
+      // workspace deleted.
+      conversion(
+        switcher.id,
+        { course: id, amount: 1900, subscription: `sub_switched_${suffix}` },
+        20,
+      ),
+      conversion(
+        trialer.id,
+        {
+          course: id,
+          amount: 0,
+          trial: true,
+          subscription: `sub_trialed_${suffix}`,
+        },
+        20,
+      ),
+      conversion(
+        goner.id,
+        { course: id, amount: 1000, subscription: `sub_gone_${suffix}` },
+        15,
+      ),
+      // Its old address after it moved, and its new one before: whichever
+      // course was there then, not this one.
+      conversion(outsider.id, { path: `/courses/${oldSlug}`, amount: 7000 }),
+      conversion(
+        outsider.id,
+        { path: `/courses/${newSlug}`, amount: 7000 },
+        25,
+      ),
       // The team's own: never counted.
       conversion(admin.id, { course: id, amount: 7000 }),
       conversion(viewer.id, { path: `/fr/courses/${newSlug}`, amount: 7000 }),
@@ -788,13 +956,15 @@ test("course revenue: by the course's id or any of its addresses, the team left 
     );
     const { students, ...revenue } = all.revenue;
     assert.deepEqual(revenue, {
-      subscriptions: 5,
+      subscriptions: 8,
       trials: 1,
+      // 19 + 15 + 20, the switcher's 19, the trial paid since at 29 and
+      // the cancelled 10.
       mrr: [
-        { currency: "usd", amount: 5400 },
+        { currency: "usd", amount: 11200 },
         { currency: "eur", amount: 900 },
       ],
-      cancelled: 1,
+      cancelled: 2,
       renewed: 2,
       unlinked: 2,
       store: {
@@ -814,13 +984,13 @@ test("course revenue: by the course's id or any of its addresses, the team left 
     assert.deepEqual(
       { ...recent.revenue, students: undefined },
       {
-        subscriptions: 4,
+        subscriptions: 7,
         trials: 0,
         mrr: [
-          { currency: "usd", amount: 5400 },
+          { currency: "usd", amount: 11200 },
           { currency: "eur", amount: 900 },
         ],
-        cancelled: 1,
+        cancelled: 2,
         renewed: 2,
         unlinked: 1,
         store: {
@@ -884,6 +1054,10 @@ test("course revenue: by the course's id or any of its addresses, the team left 
         `subscription,${pro},9.00,EUR,Not enrolled`,
         `subscription,${pro},20.00,USD,Not enrolled`,
         `trial,${pro},0.00,USD,`,
+        `subscription,${pro},19.00,USD,Not enrolled`,
+        `subscription,${pro},29.00,USD,Not enrolled`,
+        `subscription,${pro},10.00,USD,Not enrolled`,
+        `cancellation,${pro},10.00,USD,Not enrolled`,
         `sale,${title},49.00,GBP,Lesson one`,
         `refund,${title},20.00,GBP,Lesson one`,
         `sale,${title},40.00,EUR,Not enrolled`,
@@ -907,6 +1081,9 @@ test("course revenue: by the course's id or any of its addresses, the team left 
       early,
       bundler,
       reader,
+      switcher,
+      trialer,
+      goner,
     ];
     for (const person of people)
       for (const secret of [person.email, person.name, person.id])
@@ -918,7 +1095,7 @@ test("course revenue: by the course's id or any of its addresses, the team left 
       lately.headers.get("content-disposition"),
       `attachment; filename="course-revenue-${newSlug}-30d.csv"`,
     );
-    assert.equal((await lately.text()).split("\r\n").length - 1, 10);
+    assert.equal((await lately.text()).split("\r\n").length - 1, 14);
 
     // --- The agent tool -------------------------------------------------------
     const tool = await ok<{
@@ -931,6 +1108,145 @@ test("course revenue: by the course's id or any of its addresses, the team left 
     assert.deepEqual(tool.result.revenue, all.revenue);
     assert.deepEqual(tool.result.steps, all.steps);
     assert.equal(tool.result.course.csv, `${funnelPath}/export`);
+
+    // --- An address two courses had, one after the other --------------------
+    const intro = `intro-${suffix}`;
+    const made = async (slug: string, lesson: string) => {
+      const course = await ok<{ id: string; modules: { id: string }[] }>(
+        await call("POST", "/api/admin/courses", admin.cookie, {
+          title: `Intro ${slug}`,
+          slug,
+        }),
+        201,
+      );
+      const added = (
+        await ok<{ lesson: { pageId: string } }>(
+          await call(
+            "POST",
+            `/api/admin/courses/${course.id}/lessons`,
+            admin.cookie,
+            {
+              moduleId: course.modules[0]?.id ?? "",
+              title: lesson,
+              minutes: 5,
+            },
+          ),
+          201,
+        )
+      ).lesson;
+      await ok(
+        await call(
+          "POST",
+          `/api/admin/pages/${added.pageId}/publish`,
+          admin.cookie,
+        ),
+      );
+      return course.id;
+    };
+    const move = async (courseId: string, slug: string) => {
+      const current = await ok<{ updatedAt: string }>(
+        await call("GET", `/api/admin/courses/${courseId}`, admin.cookie),
+      );
+      await ok(
+        await call("PUT", `/api/admin/courses/${courseId}`, admin.cookie, {
+          slug,
+          baseUpdatedAt: current.updatedAt,
+        }),
+      );
+    };
+    // The first had it until 20 days ago. The second was made with it 10
+    // days ago, once it was free, and moved on 2 days ago: both had it.
+    const first = await made(intro, "Lesson A");
+    await move(first, `intro-2-${suffix}`);
+    await backdate(first, now - 90 * day, now - 20 * day);
+    const second = await made(intro, "Lesson B");
+    await move(second, `intro-b-${suffix}`);
+    await backdate(second, now - 10 * day, now - 2 * day);
+    await db.insert(schema.analyticsEvents).values([
+      conversion(outsider.id, { path: `/courses/${intro}`, amount: 1100 }, 30),
+      conversion(
+        outsider.id,
+        { path: `/fr/courses/${intro}`, amount: 2200 },
+        5,
+      ),
+      // Between the two: neither's.
+      conversion(outsider.id, { path: `/courses/${intro}`, amount: 3300 }, 15),
+    ]);
+    // Both courses in one order, 60 of 100 back with neither taken back;
+    // and both with a mug and shipping, 90 back.
+    const both = { price: 5000, id: first };
+    await order(outsider, {
+      currency: "GBP",
+      subtotal: 10000,
+      total: 10000,
+      refunded: 6000,
+      course: both,
+      also: [{ id: second, price: 5000 }],
+    });
+    await order(outsider, {
+      currency: "EUR",
+      subtotal: 16000,
+      shipping: 500,
+      total: 16500,
+      refunded: 9000,
+      course: both,
+      also: [{ id: second, price: 5000 }],
+      other: 6000,
+    });
+    const revenueOf = async (courseId: string) =>
+      (
+        await ok<CourseFunnel>(
+          await call(
+            "GET",
+            `/api/admin/courses/${courseId}/funnel`,
+            admin.cookie,
+          ),
+        )
+      ).revenue;
+    const a = await revenueOf(first);
+    const b = await revenueOf(second);
+    assert.deepEqual(
+      [a.subscriptions, a.mrr],
+      [1, [{ currency: "usd", amount: 1100 }]],
+    );
+    assert.deepEqual(
+      [b.subscriptions, b.mrr],
+      [1, [{ currency: "usd", amount: 2200 }]],
+    );
+    // The refund shared: 30 off each, and 12.50 off each once the mug and
+    // shipping are back.
+    const shared = {
+      orders: 2,
+      refunded: 2,
+      amounts: [
+        { currency: "eur", paid: 5000, refunded: 1250, net: 3750 },
+        { currency: "gbp", paid: 5000, refunded: 3000, net: 2000 },
+      ],
+    };
+    assert.deepEqual(a.store, shared);
+    assert.deepEqual(b.store, shared);
+    // Together, what Admin → Analytics → Revenue keeps for the courses.
+    const orders = {
+      gbp: { total: 10000, subtotal: 10000, shipping: 0, amountRefunded: 6000 },
+      eur: {
+        total: 16500,
+        subtotal: 16000,
+        shipping: 500,
+        amountRefunded: 9000,
+      },
+    };
+    for (const [currency, totals] of Object.entries(orders))
+      assert.equal(
+        [a, b].reduce(
+          (sum, each) =>
+            sum +
+            (each.store.amounts.find((one) => one.currency === currency)?.net ??
+              0),
+          0,
+        ),
+        orderSplit(totals, { sold: 10000, revoked: false }).courses,
+        currency,
+      );
   } finally {
     await events.flush();
     if (eventIds.length)
@@ -976,6 +1292,9 @@ test("course revenue: by the course's id or any of its addresses, the team left 
         inArray(schema.courses.slug, [
           `earns-${suffix}`,
           `earns-more-${suffix}`,
+          `intro-${suffix}`,
+          `intro-2-${suffix}`,
+          `intro-b-${suffix}`,
         ]),
       );
     const courseIds = course.map((row) => row.id);
