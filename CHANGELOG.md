@@ -2,6 +2,18 @@
 
 ## 2026-12-09
 
+### Make short links in bulk, export them with their numbers, and let agents run them (PRD 148, part B2) · New
+- **Import** in Admin → Links makes up to 1,000 links from a CSV: where each goes, its short
+  link, name, tags and UTM tags. It counts them as you paste and says which rows can't be used
+  and why.
+- **Export** downloads every link with its clicks, scans and revenue over the last 30 days,
+  in the same columns, so the file doubles as a template.
+- Connected agents can list your links, read a link's stats and get its QR code. Switch on
+  the writing tools and they can make links and send one somewhere new, now or at a set time.
+  Every change is in the audit log.
+- On the read-only demo you can export the list, but not import.
+- Try it: in **Admin → Links**, press **Export**, add a row to the file and import it again.
+
 ### Share anything with a short link, send phones to their app store, and let links pick a winner (PRD 148, part B) · New
 - Pages and posts have a **Share** button in the editor, and products, courses and events have
   one in their header. One press makes a short link and QR code for it, named after it; every

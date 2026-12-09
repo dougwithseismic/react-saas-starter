@@ -2817,6 +2817,13 @@ export const auditRules: AuditRule[] = [
     action: "link.winner_picked",
     target: { type: "short_link", param: "linkId" },
   },
+  // Part B2: an import records its counts, never the file.
+  {
+    method: "POST",
+    path: "/api/admin/links/import",
+    action: "link.imported",
+    routeDetails: true,
+  },
 ];
 
 // Writes that change nothing worth recording, even while impersonating:

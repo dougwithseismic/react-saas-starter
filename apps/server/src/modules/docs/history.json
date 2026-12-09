@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "f61216b456",
-    "date": "2026-12-09T16:51:41.000Z"
+    "commit": "928171228d",
+    "date": "2026-12-09T17:58:53.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -181,9 +181,9 @@
       "commit": "617f17e78d"
     },
     "docs/public/51-agents-and-the-api.md": {
-      "hash": "7c3eb6022ffe86497431b6cd869001a8eb495860",
-      "date": "2026-12-09T15:58:26.000Z",
-      "commit": "24ab450a1c"
+      "hash": "b4c5006b92d217660c8682580a1248c8b8061ee0",
+      "date": "2026-12-09T17:59:43.459Z",
+      "commit": null
     },
     "docs/public/52-automations.md": {
       "hash": "a4422fef7f18fa8299f0e31f3d50fc0cca62a9dd",
@@ -281,17 +281,31 @@
       "commit": "9d05153858"
     },
     "docs/public/71-short-links-and-qr-codes.md": {
-      "hash": "5f3aefd5a7ba9171c1a0dccd0b8f687e12670b8d",
-      "date": "2026-12-09T17:00:49.000Z",
+      "hash": "008ba9ae74d1060dcfa4f91f6db032d7ebeedf5a",
+      "date": "2026-12-09T17:59:43.459Z",
       "commit": null
     }
   },
   "changes": [
     {
-      "file": "docs/public/71-short-links-and-qr-codes.md",
-      "date": "2026-12-09T17:00:49.000Z",
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-09T17:59:43.459Z",
       "commit": null,
-      "line": "Share button, share cards, device targets and rotation for short links",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/71-short-links-and-qr-codes.md",
+      "date": "2026-12-09T17:59:43.459Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/71-short-links-and-qr-codes.md",
+      "date": "2026-12-09T17:35:23.000Z",
+      "commit": "5d5a380a4a",
+      "line": "Share everywhere: the Share button, share cards, device targets and rotation",
       "added": false
     },
     {
@@ -3142,12 +3156,30 @@
         "more": 0
       }
     ],
+    "docs/public/24-courses.md": [
+      {
+        "commit": "5d5a380a4a",
+        "date": "2026-12-09T17:35:23.000Z",
+        "line": "Share everywhere: the Share button, share cards, device targets and rotation",
+        "files": ["apps/web/src/features/courses/admin/course.tsx"],
+        "more": 0
+      }
+    ],
     "docs/public/25-the-community.md": [
       {
         "commit": "0994e73428",
         "date": "2026-12-09T16:47:53.000Z",
         "line": "Demo privacy and email editor fixes: sample events read whole, event words and email authors masked, no words over a canvas design",
         "files": ["apps/server/src/modules/community/privacy.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/30-edit-pages-in-place.md": [
+      {
+        "commit": "5d5a380a4a",
+        "date": "2026-12-09T17:35:23.000Z",
+        "line": "Share everywhere: the Share button, share cards, device targets and rotation",
+        "files": ["apps/web/src/features/editor/editor.tsx"],
         "more": 0
       }
     ],
@@ -3424,6 +3456,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "5d5a380a4a",
+        "date": "2026-12-09T17:35:23.000Z",
+        "line": "Share everywhere: the Share button, share cards, device targets and rotation",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "0622d98182",
         "date": "2026-12-09T15:59:44.000Z",
@@ -3714,18 +3753,6 @@
         "more": 0
       }
     ],
-    "docs/public/51-agents-and-the-api.md": [
-      {
-        "commit": "316b2ec136",
-        "date": "2026-12-09T15:58:32.000Z",
-        "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
-        "files": [
-          "apps/server/src/modules/agent-tools/community-tools.ts",
-          "apps/server/src/modules/agent-tools/tools.ts"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/52-automations.md": [
       {
         "commit": "24ab450a1c",
@@ -3814,6 +3841,15 @@
         "more": 0
       }
     ],
+    "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "5d5a380a4a",
+        "date": "2026-12-09T17:35:23.000Z",
+        "line": "Share everywhere: the Share button, share cards, device targets and rotation",
+        "files": ["apps/web/src/features/newsletter/admin/editor.tsx"],
+        "more": 0
+      }
+    ],
     "docs/public/58-product-feeds-and-meta.md": [
       {
         "commit": "04b9b8e24c",
@@ -3824,6 +3860,13 @@
       }
     ],
     "docs/public/59-the-store.md": [
+      {
+        "commit": "5d5a380a4a",
+        "date": "2026-12-09T17:35:23.000Z",
+        "line": "Share everywhere: the Share button, share cards, device targets and rotation",
+        "files": ["apps/web/src/features/store/admin/product.tsx"],
+        "more": 0
+      },
       {
         "commit": "f7365d4860",
         "date": "2026-12-09T15:33:36.000Z",
@@ -3896,6 +3939,15 @@
         "more": 0
       }
     ],
+    "docs/public/63-events.md": [
+      {
+        "commit": "5d5a380a4a",
+        "date": "2026-12-09T17:35:23.000Z",
+        "line": "Share everywhere: the Share button, share cards, device targets and rotation",
+        "files": ["apps/web/src/features/events/admin/editor.tsx"],
+        "more": 0
+      }
+    ],
     "docs/public/64-comments.md": [
       {
         "commit": "f04ae22f8e",
@@ -3913,6 +3965,13 @@
       }
     ],
     "docs/public/65-the-design-workspace.md": [
+      {
+        "commit": "5d5a380a4a",
+        "date": "2026-12-09T17:35:23.000Z",
+        "line": "Share everywhere: the Share button, share cards, device targets and rotation",
+        "files": ["apps/web/src/features/design/feature-workshops.ts"],
+        "more": 0
+      },
       {
         "commit": "316b2ec136",
         "date": "2026-12-09T15:58:32.000Z",

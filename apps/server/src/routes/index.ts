@@ -198,6 +198,7 @@ import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { hookRoutes } from "../modules/hooks/routes.js";
 import { type AppEvents, createAppEvents } from "../modules/hooks/service.js";
+import { createLinkBulk } from "../modules/links/bulk.js";
 import {
   createQrCodes,
   type QrCodes,
@@ -1079,6 +1080,8 @@ export function apiRoutes(
       appEvents,
       feeds,
       meta,
+      links,
+      qrCodes,
       ads,
       revenue: metrics.revenue,
       store,
@@ -1146,7 +1149,10 @@ export function apiRoutes(
     )
     .route(
       "/api",
-      linkAdminRoutes(auth, links, qrCodes, { origin: env.APP_ORIGIN }),
+      linkAdminRoutes(auth, links, qrCodes, {
+        origin: env.APP_ORIGIN,
+        bulk: createLinkBulk(db, links),
+      }),
     )
     .route("/api", adminRoutes(auth, admin))
     .route(

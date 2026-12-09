@@ -82,6 +82,8 @@ export const csvExports = {
     "/api/admin/courses/{courseId}/funnel/export",
     // Team members' names, masked for the demo like any read.
     "/api/admin/support/reports.csv",
+    // Short links and their numbers (PRD 148, part B2): no one's details.
+    "/api/admin/links/export.csv",
   ],
 } as const;
 
