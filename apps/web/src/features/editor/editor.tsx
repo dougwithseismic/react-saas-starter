@@ -1827,11 +1827,40 @@ function EditorChrome({
   // A phone has no room for the panels beside the canvas: one at a time
   // comes up over it as a sheet.
   const [panelSheet, setPanelSheet] = useState<PanelSheet>(null);
+  // What opened a sheet has the focus back when it goes.
+  const sheetOpener = useRef<HTMLElement | null>(null);
   const showSheet = useCallback((side: PanelSheet) => {
-    setPanelSheet(side && narrow(side) ? side : null);
+    const next = side && narrow(side) ? side : null;
+    if (next && document.activeElement instanceof HTMLElement)
+      sheetOpener.current = document.activeElement;
+    setPanelSheet(next);
   }, []);
   useEffect(() => {
+    if (panelSheet) return;
+    const opener = sheetOpener.current;
+    sheetOpener.current = null;
+    const now = document.activeElement as HTMLElement | null;
+    // Only from nowhere: a block added from Insert keeps the canvas's focus.
+    if (
+      opener?.isConnected &&
+      (!now || now === document.body || !now.checkVisibility())
+    )
+      opener.focus();
+  }, [panelSheet]);
+  useEffect(() => {
     if (!panelSheet) return;
+    // What opened it goes inert behind it: the focus moves into the sheet,
+    // onto its tab or first button (a text field would raise the keyboard).
+    const sheet = [
+      ...document.querySelectorAll<HTMLElement>("[data-slot=side-panel]"),
+    ].find((panel) => !panel.closest("[inert]") && panel.checkVisibility());
+    if (sheet && !sheet.contains(document.activeElement))
+      (
+        sheet.querySelector<HTMLElement>("[role=tab][data-state=active]") ??
+        [...sheet.querySelectorAll<HTMLElement>("button:not([disabled])")].find(
+          (control) => control.checkVisibility(),
+        )
+      )?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // One Escape, one layer: an open dropdown, menu or dialog shuts first.

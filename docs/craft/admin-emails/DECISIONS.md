@@ -188,3 +188,30 @@ A fix means choosing which controls a phone drops (the email's four views, zoom)
 cue for the shared floating toolbar in both editors. A static fade like the list's tab strip
 would also fade the last button when scrolled to the end and clip the toolbar's shadow.
 Revisit if: the owner picks the controls a phone keeps.
+
+## D29 (r5) Closing History or a phone sheet hands the focus back; a sheet takes it on opening (F50)
+Was: History opened from state with no trigger, so closing it left the focus on the page; a
+phone sheet left it on the page both ways, since its opener goes inert behind it.
+Now: the History button is the dialog's trigger. A sheet focuses its current tab, else its first
+button (never a text field, which would raise a phone's keyboard), and on closing gives the
+focus back to what opened it, unless something else already has it. Shared editor: Pages'
+sheets too.
+Evidence: Escape from History left the focus on History. At 375, Insert's sheet focused its
+Insert tab and Style's its first button, in the email editor and the page editor, and Escape
+returned the focus to Insert or Style.
+
+## D30 (r5) Folds last the visit, and a search's headings are only headings (F52)
+Was: folds lived in the page's state, so Back opened them all while the old scroll came back
+onto other rows; while searching, each heading was a tab stop announced "expanded" that did
+nothing.
+Now: the folded set is kept in memory for the visit, not stored. While searching (or in a view)
+a heading is a plain row, or in the grid a plain heading, with its chevron's space kept. The
+grid's `GridSection` takes `onToggle` as optional; Pages always passes one.
+Evidence: Account emails folded, a row opened from Campaigns, Back: still folded, and that row
+at 465px before and after. With `?q=e`, five headings, none focusable or "expanded".
+
+## D31 (r5) Back to emails returns to the list as it was left (F53)
+Was: Back went to plain `/admin/email`, dropping the list's search, view and layout.
+Now: the list keeps its last address for the visit, and an account email's Back (and its
+not-found link) returns to it. Campaigns' and Templates' Backs already went to their views.
+Evidence: from `?q=reset&layout=grid`, open Reset password, Back: `?q=reset&layout=grid`.

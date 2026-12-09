@@ -18,7 +18,10 @@ export function groupTitle(folder: string) {
   return `${pagePath(folder)}/`;
 }
 
-/** A section of the grid: a heading that opens and closes it, and its cards. */
+/**
+ * A section of the grid: a heading that opens and closes it, and its cards.
+ * Without `onToggle` the heading is only a heading, held open.
+ */
 export function GridSection({
   id,
   title,
@@ -34,7 +37,7 @@ export function GridSection({
   title: string;
   total: number;
   open: boolean;
-  onToggle: () => void;
+  onToggle?: () => void;
   icon?: ReactNode;
   action?: ReactNode;
   /** A line under the heading, at the title's edge. */
@@ -44,22 +47,29 @@ export function GridSection({
   return (
     <section aria-label={title} data-grid-section={id} className="grid gap-3">
       <div className="flex min-w-0 items-center gap-1">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={onToggle}
-          className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 font-[550] text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-tint"
-        >
-          <ChevronRight
-            aria-hidden="true"
-            className={cn(
-              "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
-              open && "rotate-90",
-            )}
-          />
-          {icon}
-          <span className="truncate">{title}</span>
-        </button>
+        {onToggle ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={onToggle}
+            className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 font-[550] text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-tint"
+          >
+            <ChevronRight
+              aria-hidden="true"
+              className={cn(
+                "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
+                open && "rotate-90",
+              )}
+            />
+            {icon}
+            <span className="truncate">{title}</span>
+          </button>
+        ) : (
+          <span className="flex min-w-0 items-center gap-1.5 py-1 pr-1.5 pl-6.5 font-[550] text-foreground">
+            {icon}
+            <span className="truncate">{title}</span>
+          </span>
+        )}
         <Badge variant="count">{count(total)}</Badge>
         {action}
       </div>

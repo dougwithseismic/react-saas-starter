@@ -46,6 +46,7 @@ import { relativeTime } from "../account/shared";
 import { useReadOnly } from "../admin/export-link";
 import { useVariantChrome } from "../editor/editor";
 import { emailListOptions } from "../email/admin/list-queries";
+import { shownListSearch } from "../email/admin/list-search";
 import { emailTemplatesKey, templateApi } from "../email/queries";
 import { sendingOptions } from "../newsletter/queries";
 import { clash, useSerial } from "./autosave";
@@ -88,7 +89,11 @@ export function AccountEmailPage() {
   // `?tab=styles` opens it on Styles: where admin search's "Email styles"
   // lands, since there's no sample email to show them on.
   const { tab } = useSearch({ strict: false }) as { tab?: unknown };
-  const back = <Link to="/admin/email">Back to emails</Link>;
+  const back = (
+    <Link to="/admin/email" search={shownListSearch()}>
+      Back to emails
+    </Link>
+  );
   if (!kind || !isEmailKind(kind))
     return (
       <main
@@ -197,7 +202,7 @@ function AccountEmailEditor({
       initial: initial.draft,
       readOnly: null,
       backLabel: "Back to emails",
-      back: () => navigate({ to: "/admin/email" }),
+      back: () => navigate({ to: "/admin/email", search: shownListSearch() }),
       save: (patch) =>
         serial(async () => {
           try {

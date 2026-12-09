@@ -70,6 +70,7 @@ import {
 } from "./list-actions";
 import { EmailListPreview } from "./list-preview";
 import { emailHref, emailListOptions } from "./list-queries";
+import { keepListSearch } from "./list-search";
 
 type BadgeVariant = ComponentProps<typeof Badge>["variant"];
 
@@ -214,6 +215,10 @@ const emptyStreams: Record<
   },
 };
 
+// Folded groups outlast a visit to an email, so Back finds the list as it
+// was left and its scroll lands on the same rows.
+let keptClosed: ReadonlySet<string> = new Set();
+
 export default function AdminEmailsPage() {
   const search = useSearch({ from: "/admin/email" });
   const navigate = useNavigate({ from: "/admin/email" });
@@ -222,7 +227,11 @@ export default function AdminEmailsPage() {
   const router = useRouter();
   const readOnly = useReadOnly();
   const list = useQuery(emailListOptions);
-  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => keptClosed);
+  useEffect(() => {
+    keptClosed = closed;
+  }, [closed]);
+  useEffect(() => keepListSearch(search), [search]);
   const [creating, setCreating] = useState<NewEmail | null>(null);
   const all = list.data?.emails ?? [];
   const grid = search.layout === "grid";
@@ -389,7 +398,7 @@ export default function AdminEmailsPage() {
                   title={emailListStreamLabels[stream].label}
                   total={emails.length}
                   open={isOpen(stream)}
-                  onToggle={() => toggle(stream)}
+                  onToggle={folds ? () => toggle(stream) : undefined}
                   description={
                     search.view ? undefined : (
                       <StreamLine stream={stream} off={off} />
@@ -453,7 +462,7 @@ export default function AdminEmailsPage() {
                       off={off}
                       grouped={!search.view}
                       open={isOpen(stream)}
-                      onToggle={() => toggle(stream)}
+                      onToggle={folds ? () => toggle(stream) : undefined}
                       onOpen={open}
                       actions={actions}
                       after={
@@ -568,39 +577,45 @@ function StreamRows({
   /** Under a heading row; not when the stream is shown alone. */
   grouped: boolean;
   open: boolean;
-  onToggle: () => void;
+  /** None while searching: the heading is only a heading, held open. */
+  onToggle?: () => void;
   onOpen: (email: EmailListItem) => void;
   actions: (email: EmailListItem) => ReactNode;
   after?: ReactNode;
 }) {
   const { label } = emailListStreamLabels[stream];
+  const heading = (
+    <TableCell colSpan={5} className="max-w-0">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
+            open && "rotate-90",
+            !onToggle && "invisible",
+          )}
+        />
+        <span className="shrink-0 font-[550] text-foreground">{label}</span>
+        <Badge variant="count">{count(emails.length)}</Badge>
+      </span>
+      {/* What it is goes under its name, whole at every width. */}
+      <StreamLine stream={stream} off={off} className="mt-0.5 pl-5" />
+    </TableCell>
+  );
   return (
     <>
-      {grouped && (
-        <ClickableRow
-          aria-expanded={open}
-          data-stream={stream}
-          onActivate={onToggle}
-        >
-          <TableCell colSpan={5} className="max-w-0">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <ChevronRight
-                aria-hidden="true"
-                className={cn(
-                  "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
-                  open && "rotate-90",
-                )}
-              />
-              <span className="shrink-0 font-[550] text-foreground">
-                {label}
-              </span>
-              <Badge variant="count">{count(emails.length)}</Badge>
-            </span>
-            {/* What it is goes under its name, whole at every width. */}
-            <StreamLine stream={stream} off={off} className="mt-0.5 pl-5" />
-          </TableCell>
-        </ClickableRow>
-      )}
+      {grouped &&
+        (onToggle ? (
+          <ClickableRow
+            aria-expanded={open}
+            data-stream={stream}
+            onActivate={onToggle}
+          >
+            {heading}
+          </ClickableRow>
+        ) : (
+          <TableRow data-stream={stream}>{heading}</TableRow>
+        ))}
       {(!grouped || open) &&
         emails.map((email) => (
           <EmailRow

@@ -128,7 +128,8 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   saves as it goes (Save says so); publishing and sending stay in the post editor. A post with a
   paywall break isn't offered the canvas (the server refuses one too), and a scheduled or sent
   one opens shut. See [Newsletter](newsletter).
-- **History** (part C, every email but a starting template): a version is kept for each stretch
+- **History** (part C, every email but a starting template; the History button is the dialog's
+  trigger, so closing it puts the focus back on it): a version is kept for each stretch
   of one person's saves (10 minutes apart at most), and each publish, send and restore, up to
   100 per email. Each shows who, when and what changed ("Changed 2 blocks, subject"), drawn as
   it arrived, alone or **Beside now**. **Restore** puts it on the canvas (an account email's
@@ -144,7 +145,9 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
 same table, toolbar and grid as Admin → Pages, grouped by stream: **Account emails** (resets,
 sign-in links, receipts and the other kinds), the **Newsletter** (posts and welcome emails),
 **Campaigns**, **Automations** (each journey's emails and the reports recipes send admins) and
-**Templates**. Each group folds away, and its heading says in one plain line what it is and when
+**Templates**. Each group folds away (the folds last the visit, so coming back from an email
+finds the list and its scroll as they were; while searching, every group with a match is open
+and its heading is only a heading), and its heading says in one plain line what it is and when
 it sends (`emailListStreamLabels` in `packages/contracts/src/email-list.ts`). Each row says who it
 goes to, whether it's on (or why it's off: email isn't set up, a recipe is off), and when it last
 went, with a sent post's or campaign's people, opens and clicks. Account emails say "Not
@@ -161,7 +164,8 @@ whole of it opens the email (there is no "Edit the words" and no Design button: 
 every email's editor): an account email at `/admin/email/templates/<kind>`, a post in the
 newsletter's editor, a recipe or the welcome emails, and a campaign, an automation's email or a
 template in the email builder (`emailHref` in `list-queries.ts`). The builder's Back returns to
-the list's Campaigns or Templates view. Its **⋯** menu has **Send me a test** (account emails
+the list's Campaigns or Templates view; an account email's **Back to emails** returns to the
+list as it was last shown, its search, view and layout (`shownListSearch` in `list-search.ts`). Its **⋯** menu has **Send me a test** (account emails
 and reports), which sends it to you with sample values or says email isn't set up, and a saved
 template's **Rename** and **Delete**. The grid
 draws each email live in the design as it scrolls near, four at a time. The tabs above the list

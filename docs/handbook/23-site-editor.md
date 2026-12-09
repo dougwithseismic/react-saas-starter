@@ -2313,6 +2313,8 @@ pick them up.
   away, and a block added from Insert puts it away so the block shows. Escape shuts one layer at
   a time: a dropdown, menu or dialog open in the sheet goes first. While one is up, the top
   bar, canvas, canvas toolbar and the other panel are `inert`, so Tab stays in the sheet; the
+  focus moves into it as it comes up (its current tab, else its first button, never a text field
+  that would raise a phone's keyboard) and goes back to what opened it when it goes. The
   dimmed backdrop's close button is pointer-only. A variant's own controls
   open one with `sheet("left" | "right" | null)` on `useVariantChrome()`; it does nothing on a
   screen wide enough for the panel.
