@@ -299,4 +299,6 @@ export const siteSettingsPages = [
   { to: "/admin/site/members", label: "Members' home", hash: "members-home" },
   // The community's address (PRD 102)
   { to: "/admin/site/community", label: "Community", hash: null },
+  // Everything the site owns as a zip, and the four lists (PRD 134)
+  { to: "/admin/site/export", label: "Export", hash: null },
 ] as const;

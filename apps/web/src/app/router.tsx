@@ -1406,6 +1406,12 @@ const adminSiteCommunity = createRoute({
   path: "site/community",
   component: AdminSiteSettingsPage,
 });
+// Everything the site owns as a zip, and the four lists (PRD 134).
+const adminSiteExport = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "site/export",
+  component: AdminSiteSettingsPage,
+});
 const adminAnalytics = createRoute({
   getParentRoute: () => adminRoute,
   path: "analytics",
@@ -2335,6 +2341,7 @@ const routeTree = root.addChildren([
     adminSiteStatus,
     adminSiteMembers,
     adminSiteCommunity,
+    adminSiteExport,
     adminAnswers,
     adminGlossary,
     adminGlossaryImport,

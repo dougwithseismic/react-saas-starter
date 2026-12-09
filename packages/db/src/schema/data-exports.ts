@@ -18,7 +18,8 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 
 // Export your data (PRD 71): one zip a person asked for, of their own data
 // or (with `organization_id`) of an organisation they own, or (PRD 143) an
-// admin's support export of every conversation. The server builds
+// admin's support export of every conversation, or (PRD 134, part B) an
+// admin's zip of everything the site owns. The server builds
 // it off the request path and deletes the row once `expires_at` passes, so a
 // file lasts a day. Deleting the person or the organisation deletes it too.
 export const dataExports = pgTable(
@@ -33,7 +34,7 @@ export const dataExports = pgTable(
     organizationId: text("organization_id").references(() => organization.id, {
       onDelete: "cascade",
     }),
-    // account, organization or support (`dataExportKinds`).
+    // account, organization, support or site (`dataExportKinds`).
     kind: text("kind").default("account").notNull(),
     // pending, building, ready or failed (`dataExportStatuses`).
     status: text("status").default("pending").notNull(),
@@ -51,7 +52,8 @@ export const dataExports = pgTable(
   },
   (t) => [
     // One export at a time, by kind: one being built per person, per
-    // organisation, and one support export for the whole site.
+    // organisation, and one support export and one site export for the
+    // whole site.
     uniqueIndex("data_exports_account_building")
       .on(t.userId)
       .where(
@@ -66,6 +68,11 @@ export const dataExports = pgTable(
       .on(t.kind)
       .where(
         sql`${t.kind} = 'support' and ${t.status} in ('pending', 'building')`,
+      ),
+    uniqueIndex("data_exports_site_building")
+      .on(t.kind)
+      .where(
+        sql`${t.kind} = 'site' and ${t.status} in ('pending', 'building')`,
       ),
     index("data_exports_user_idx").on(t.userId, t.createdAt),
     index("data_exports_organization_idx").on(t.organizationId, t.createdAt),

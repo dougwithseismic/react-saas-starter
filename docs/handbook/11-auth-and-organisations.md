@@ -133,15 +133,18 @@ address, words or files; see [Support](support)).
 **Export your data** (PRD 71, `modules/data-export/`). Anyone asks for a copy of what's held
 about them from Account → Privacy, and an organisation's owners export it from General. A
 `POST` queues a `data_exports` row and answers 202; the build runs off the request, claimed
-with `FOR UPDATE SKIP LOCKED` and a ten-minute lease, so a crashed build is picked up again.
+with `FOR UPDATE SKIP LOCKED` and a ten-minute lease, so a crashed build is picked up again
+(except the site's zip, which is failed instead: see [Admin panel](admin-panel)).
 The zip (fflate) holds `README.txt`, `manifest.json` (every table read and its row count) and
 `json/<table>.json` plus `csv/<table>.csv` for each table with rows. It's stored in the row's
 `file` column, so no bucket is needed, and `GET /api/data-exports/{id}/download` serves it to
 the person who asked, or to any current owner for an organisation's export, with
-`Cache-Control: no-store`; anyone else, and anything past `expires_at`, gets 404. A third kind
-(`data_exports.kind`: `account`, `organization`, `support`) is an admin's zip of every support
-conversation (PRD 143), downloaded only by the admin who asked while they're still an admin;
-see [Support](support).
+`Cache-Control: no-store`; anyone else, and anything past `expires_at`, gets 404. Beside
+`account` and `organization` there are two more kinds (`data_exports.kind`): `support`, an
+admin's zip of every support conversation (PRD 143), downloaded only by the admin who asked
+while they're still an admin (see [Support](support)), and `site`, everything the site owns as
+one zip (PRD 134, part B), asked for by any admin from Site settings → Export and downloaded by
+any current admin (see [Admin panel](admin-panel)).
 
 - **A person's export** (`collect.ts`, `collectAccount`) reads every table in the schema,
   found by its foreign keys to `user` (or a column named `email`, matched without case, once
@@ -169,17 +172,18 @@ see [Support](support).
   `oidc_config`), binary columns, the `data_exports` table itself and other
   people's rows.
 - **Limits.** One export building at a time per person, per organisation and, for the
-  support export, site-wide (partial unique indexes by kind; a second ask gets 409), three a
-  day each (429), each kept 24 hours. Asking is
+  support and site exports, site-wide (partial unique indexes by kind; a second ask gets 409),
+  three a day each (429; the site's three are the whole site's), each kept 24 hours. Asking is
   audited as `user.data_exported` or `organization.data_exported` (the organisation's on its
-  audit log), both by rules in `audit/actions.ts`. Viewers can't ask (the read-only middleware
+  audit log), `support.exported` or `site.exported`, all by rules in `audit/actions.ts`. Viewers can't ask (the read-only middleware
   refuses the `POST`), and neither can an admin impersonating someone; the impersonation guard
   (`admin-security.ts`) also refuses them the download, the one read it blocks. Owner checks use
   `isOwnerRole` from `@repo/contracts`, which single sign-on shares. The API and the server's
   sweep share one exports service (`createApp`'s last argument).
 - **When it's ready** the `notice` email (see [Email](email)) links back to the page, if
   email is set up. The server's minute sweep (`index.ts`) restarts stalled builds and deletes
-  rows past `expires_at`.
+  rows past `expires_at`; the deleting doesn't wait for a build to finish, so an expired export
+  is always gone on time.
 
 **Organisations** use Better Auth's `organization` plugin, configured in
 `modules/organizations/plugin.ts`:

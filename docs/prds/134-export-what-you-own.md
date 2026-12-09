@@ -97,5 +97,17 @@ comes in through imports can also go out.
 - Gate: server 1,620+, web unit 1,592, full e2e 1,924 passed. Three unrelated specs failed under
   load and passed on rerun.
 
-**Open: part B**, the owner zip of the whole business (a `data_exports` kind `site`, with its
-migration numbered when it's built).
+**Part B, the owner zip: built on `autopilot/134b-owner-zip` (#311), migration
+`0155_site-export`** (a partial unique index: one `site` export building at a time).
+
+- A `data_exports` row of kind `site`, built by PRD 71's worker; `collectSite`
+  (`modules/data-export/collect-site.ts`) writes it a page at a time through `zipWriter`.
+- Left out: sample rows, secret columns, affiliates' payout method and details, products'
+  private download address and commissions' Stripe event ids.
+- A site build is failed, not rebuilt, when its lease runs out; it's stopped after 15 minutes,
+  and a zip past 200 MB is failed rather than stored.
+
+**Open:**
+
+- Move the site's zip to object storage and stream downloads. It's held in the row's `bytea`
+  column and read whole to download, which is why it's capped at 200 MB.

@@ -173,6 +173,8 @@ export const auditActions = {
   "site.styles_published": "Published the site's styles",
   "site.styles_discarded": "Discarded the site's draft styles",
   "site.font_added": "Added a Google font to the media library",
+  // Everything the site owns as one zip (PRD 134, part B).
+  "site.exported": "Asked for everything the site owns as a zip",
   "site.preview_link_created": "Made a whole-site preview link",
   "site.preview_link_revoked": "Revoked a whole-site preview link",
   "page.keep_open_changed": "Kept a page open, or stopped",

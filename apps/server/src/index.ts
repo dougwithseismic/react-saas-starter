@@ -1256,9 +1256,11 @@ const statusChecks = setInterval(checkStatus, 15 * 1000);
 statusChecks.unref();
 // Data exports (PRD 71), every minute: builds any still queued (a request
 // starts its own build; this takes over one a stopped server left) and
-// deletes those past their 24 hours.
+// deletes those past their 24 hours. The deleting doesn't wait for the
+// building, which can take minutes (the site's zip, PRD 134), so an
+// expired export is always gone on time.
 async function sweepDataExports() {
-  await dataExports.kick();
+  void dataExports.kick();
   try {
     const pruned = await dataExports.prune();
     if (pruned) logger.info({ pruned }, "Deleted expired data exports");

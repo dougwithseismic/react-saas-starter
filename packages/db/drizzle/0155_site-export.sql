@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "data_exports_site_building" ON "data_exports" USING btree ("kind") WHERE "data_exports"."kind" = 'site' and "data_exports"."status" in ('pending', 'building');
