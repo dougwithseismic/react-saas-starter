@@ -512,7 +512,7 @@ sample agent calls; the demo account stays.
 Better Auth session. No session is 401 ("Sign in to continue"). A content editor is 403
 `CONTENT_EDITOR` (`contentEditorMessage`) unless `contentEditorMay` lists the method and path. Any other role
 than `admin` or `viewer` is 403 ("Only admins can open the admin panel"), and so is a viewer's
-write. A viewer may `GET` and `HEAD`, and `POST` only to routes that read (`readPosts`: the conversion query,
+write. A viewer may `GET` and `HEAD`, and `POST` only to routes that read (`adminReadPosts`, which the read-only guard allows too: the conversion query,
 `POST /api/admin/analytics/conversion`, which the demo's tour runs). Otherwise it
 stores the session on the context
 (`c.get("session")`). Each module registers it per path with `app.use(...)`:
@@ -798,9 +798,10 @@ what visitors see and Change status (hidden on the Site status page itself). It 
 **Emails (PRD 116, part B; PRD 145, part A).** Emails (`/admin/email`, `emails.tsx`) lists
 every email the product sends, grouped by stream (account, newsletter, automations, reports): a
 live render of each, who it goes to, what sends it, whether it's on and why not, Send me a test,
-and a link to its editor or the page that owns it. Its Design tab (`/admin/email/design`)
-opens the email editor on its Styles tab (PRD 146), which sets the one design every email is
-drawn in, on a sample email in the Desktop, Phone, Dark and Images off views. A campaign
+and a link to its editor or the page that owns it. There's no separate styles screen or sample
+email (PRD 146): every email's editor has a Styles tab, which sets the one design every email
+is drawn in, on the email being edited. `/admin/email/design` redirects to `/admin/email`, and
+admin search's "Email styles" opens the password reset email on Styles. A campaign
 (`/admin/email/campaigns/<id>`), a saved template (`/admin/email/library/<id>`) and an
 automation's email open in that editor, the site's page editor in email mode
 (`features/email-editor/`); [Email](email) has how. The old `/admin/email/templates` leads to `/admin/email`. An account email opens its

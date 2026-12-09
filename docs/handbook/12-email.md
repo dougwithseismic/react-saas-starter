@@ -523,7 +523,7 @@ automation email.
 | `POST /api/admin/email/cards` | what each card in `cards` (`kind` and `ref`) shows, as a send would draw it, for the email editor's canvas (PRD 146); one that isn't there is left out |
 
 All are behind `requireAdmin`. The two previews and the cards only read, so the demo login can
-use them (`readPosts` in `middleware/admin.ts` and the allowed list in `middleware/read-only.ts`)
+use them (`adminReadPosts` in `middleware/admin.ts`, which `middleware/read-only.ts` allows too)
 and none is audited (`notChanges`); the cards skip the passkey step-up too (`notAdminChanges`),
 as the canvas asks for them when it opens. A draft
 drawn on the server costs a render, so `POST /api/admin/email/design/preview` and the post
@@ -696,8 +696,8 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 - `apps/web/src/features/email-editor/` (PRD 146), loaded only when an email opens:
   `kinds.tsx` (each kind's page and how it saves: `CampaignEmailPage` at
   `/admin/email/campaigns/$campaignId`, `TemplateEmailPage` at `/admin/email/library/$id`,
-  `AutomationEmailPage` at `/admin/automations/people/$flowId/emails/$stepId` and
-  `EmailStylesPage` at `/admin/email/design`), `email-editor.tsx` (`EmailEditor`: the email's
+  `AutomationEmailPage` at `/admin/automations/people/$flowId/emails/$stepId`; account emails
+  are `account-kind.tsx`, posts `post-kind.tsx`), `email-editor.tsx` (`EmailEditor`: the email's
   `VariantMode` for the page editor, its state, the subject line's autosave and the top bar's
   actions), `blocks.tsx` (a Craft component per `Email*` block, drawn with
   `@repo/emails/canvas`, and their Style panels: `emailResolver`), `canvas.tsx` (the views,

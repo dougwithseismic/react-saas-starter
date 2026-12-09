@@ -1,9 +1,9 @@
 ---
 title: Email
-summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to give every email your design and reword any email in Admin → Emails, start newsletter posts and automation emails from templates with buttons, cards and columns, send a campaign to a segment of people, or change a template in the repo, and what happens when email isn't set up.
+summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to give every email your design and redesign any email in Admin → Emails, start newsletter posts and automation emails from templates with buttons, cards and columns, send a campaign to a segment of people, or change a template in the repo, and what happens when email isn't set up.
 section: Accounts and teams
 covers-features: email
-covers-screens: /admin/email, /admin/email/design, /admin/email/templates/$kind, /admin/email/campaigns/$campaignId
+covers-screens: /admin/email, /admin/email/templates/$kind, /admin/email/campaigns/$campaignId
 covers-api: Email
 covers-env: EMAIL_FROM, EMAIL_PROVIDER, NEWSLETTER_PROVIDER, RESEND_API_KEY, RESEND_WEBHOOK_SECRET, AWS_SES_REGION, AWS_SES_ACCESS_KEY_ID, AWS_SES_SECRET_ACCESS_KEY, AWS_SES_CONFIGURATION_SET, AWS_SES_SNS_TOPIC_ARN
 sources: apps/server/src/modules/email/**, packages/emails/**, packages/contracts/src/emails.ts, packages/contracts/src/campaigns.ts, apps/server/src/modules/newsletter/campaigns.ts, apps/web/src/features/email/**

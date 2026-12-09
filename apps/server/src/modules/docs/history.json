@@ -36,8 +36,8 @@
       "commit": "39f3c2beac"
     },
     "docs/public/12-email.md": {
-      "hash": "32422b7af5ba5130727ad01d84ce367585b461b1",
-      "date": "2026-12-09T14:58:44.000Z",
+      "hash": "a3a49df6f7a57d9cb68071d69570b4b5a40fefb7",
+      "date": "2026-12-09T15:25:19.834Z",
       "commit": null
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
@@ -181,8 +181,8 @@
       "commit": "617f17e78d"
     },
     "docs/public/51-agents-and-the-api.md": {
-      "hash": "49cfb8da98cee2d08aeff89590b53b5a397d38fa",
-      "date": "2026-12-09T14:28:43.000Z",
+      "hash": "7c3eb6022ffe86497431b6cd869001a8eb495860",
+      "date": "2026-12-09T15:25:19.834Z",
       "commit": null
     },
     "docs/public/52-automations.md": {
@@ -284,16 +284,16 @@
   "changes": [
     {
       "file": "docs/public/12-email.md",
-      "date": "2026-12-09T14:58:44.000Z",
+      "date": "2026-12-09T15:25:19.834Z",
       "commit": null,
-      "line": "No sample email: the styles page goes to Emails, and Email styles opens the password reset email on its Styles tab",
+      "line": "Updated",
       "added": false
     },
     {
       "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-09T14:28:43.000Z",
+      "date": "2026-12-09T15:25:19.834Z",
       "commit": null,
-      "line": "Account emails, designed posts, email history, comments, share links and the email design tools",
+      "line": "Updated",
       "added": false
     },
     {

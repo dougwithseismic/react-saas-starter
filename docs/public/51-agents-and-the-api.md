@@ -4,7 +4,7 @@ summary: How AI agents use the app through MCP and WebMCP tools scoped to who's 
 section: Operate
 covers-features: agents
 covers-screens: /admin/agents
-covers-tools: get_proposal, create_experiment, set_experiment_status, get_experiment_results, show_variant_to_audience, get_page_text, save_page_translation, propose_section_test, propose_page_edit, get_site_audit, list_forms, get_form, list_form_submissions, draft_form, list_answers, get_answer, draft_answer, draft_article, get_growth_opportunities
+covers-tools: get_proposal, create_experiment, set_experiment_status, get_experiment_results, show_variant_to_audience, get_page_text, save_page_translation, propose_section_test, propose_page_edit, get_site_audit, list_forms, get_form, list_form_submissions, draft_form, list_answers, get_answer, draft_answer, draft_article, get_growth_opportunities, list_emails, get_email_design, insert_email_block, update_email_block, remove_email_block, check_email, send_email_test
 covers-api: Agent tools, Api-key, Site
 covers-env: MCP_URL
 sources: apps/server/src/modules/agent-tools/**, packages/contracts/src/agent-tools.ts, apps/web/src/features/agent-tools/**, apps/web/src/features/admin/agents.tsx, apps/web/src/features/admin/agents-shared.tsx, apps/web/src/features/account/tokens.tsx
