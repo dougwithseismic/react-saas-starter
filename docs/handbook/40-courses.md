@@ -255,7 +255,8 @@ Part C2 (migration `0090_course-import.sql`) adds:
 - `course_words`: the player's and course pages' fixed words in a language, one row per
   language for the whole site.
 
-Part C2's shapes are in `packages/contracts/src/course-import.ts` (`parseCsv`,
+Part C2's shapes are in `packages/contracts/src/course-import.ts` (the CSV reader, `parseCsv`
+with `headerKey`, `columns` and `cellOf`, is in `csv.ts`, shared by every import;
 `parseCourseFile`, `parseStudentFile`, `htmlToMarkdown`, `completedLessonIndexes`, the readers
 of lengths, percentages, dates and addresses (a date with no zone is UTC; the newsletter import
 shares these readers), and `courseImportInputSchema`,

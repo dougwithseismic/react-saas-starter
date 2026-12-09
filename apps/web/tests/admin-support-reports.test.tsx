@@ -1,4 +1,5 @@
 import type {
+  DataExportState,
   SupportReport,
   SupportReportDays,
   SupportReportPerson,
@@ -21,8 +22,9 @@ import { adminSupportReportsSearch } from "../src/features/admin/support/search"
 
 // Admin → Support → Reports (PRD 143, part B1): the tiles, the chart and
 // the per-person table for the range in the address, the agent's row, an
-// empty range, Download CSV for the same range, and the range control
-// moving the address. Against a stubbed API; the figures are the server's.
+// empty range, Download CSV for the same range, the range control moving
+// the address, and (part B2) the zip of every conversation. Against a
+// stubbed API; the figures are the server's.
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -42,6 +44,9 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ),
 }));
 
+// Who's signed in: an admin, or the read-only demo.
+const signedIn = vi.hoisted(() => ({ role: "admin" }));
+
 vi.mock("../src/features/auth/queries", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../src/features/auth/queries")>();
@@ -51,7 +56,7 @@ vi.mock("../src/features/auth/queries", async (importOriginal) => {
     sessionOptions: queryOptions({
       queryKey: ["auth", "session"],
       queryFn: async () => ({
-        user: { id: "user_ana", name: "Ana", role: "admin" },
+        user: { id: "user_ana", name: "Ana", role: signedIn.role },
       }),
       staleTime: Number.POSITIVE_INFINITY,
     }),
@@ -123,6 +128,9 @@ function report(
 let reports: Partial<Record<SupportReportDays, SupportReport>>;
 let asked: string[] = [];
 let loadFails = false;
+// The support export's state, and the methods it was called with.
+let exportState: DataExportState;
+let exportCalls: string[] = [];
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -130,8 +138,29 @@ const json = (body: unknown, status = 200) =>
     headers: { "Content-Type": "application/json" },
   });
 
-async function answer(input: RequestInfo | URL) {
+async function answer(input: RequestInfo | URL, init?: RequestInit) {
   const url = new URL(String(input), "http://localhost");
+  if (url.pathname === "/api/admin/support/export") {
+    const method = init?.method ?? "GET";
+    exportCalls.push(method);
+    if (method === "POST")
+      exportState = {
+        ...exportState,
+        export: {
+          id: "export_1",
+          status: "pending",
+          createdAt: "2031-06-09T10:00:00.000Z",
+          expiresAt: "2031-06-10T10:00:00.000Z",
+          readyAt: null,
+          bytes: null,
+          fileName: null,
+          error: null,
+          downloadUrl: null,
+        },
+        remaining: exportState.remaining - 1,
+      };
+    return json(exportState, method === "POST" ? 202 : 200);
+  }
   if (url.pathname !== "/api/admin/support/reports")
     return json({ error: { message: "Not found" } }, 404);
   asked.push(url.search);
@@ -145,6 +174,9 @@ beforeEach(() => {
   reports = {};
   asked = [];
   loadFails = false;
+  signedIn.role = "admin";
+  exportState = { export: null, remaining: 3, emails: true };
+  exportCalls = [];
   vi.stubGlobal("fetch", vi.fn(answer));
   // The chart measures its box, which jsdom doesn't draw: say it's 600px.
   vi.stubGlobal(
@@ -399,5 +431,34 @@ describe("Admin → Support → Reports", () => {
       within(alert).getByRole("button", { name: "Try again" }),
     );
     expect(await tile("Conversations")).toHaveTextContent("42");
+  });
+
+  it("asks for a zip of every conversation (PRD 143, part B2)", async () => {
+    await renderPage();
+    const card = await screen.findByRole("region", {
+      name: "Download all conversations",
+    });
+    await userEvent.click(
+      await within(card).findByRole("button", {
+        name: "Download all conversations",
+      }),
+    );
+    expect(await within(card).findByText(/Building your zip/)).toBeVisible();
+    expect(exportCalls).toContain("POST");
+  });
+
+  it("doesn't ask or read the export for the read-only demo", async () => {
+    signedIn.role = "viewer";
+    await renderPage();
+    const card = await screen.findByRole("region", {
+      name: "Download all conversations",
+    });
+    expect(
+      within(card).getByText("Only admins can download every conversation."),
+    ).toBeVisible();
+    expect(
+      within(card).getByRole("button", { name: "Download all conversations" }),
+    ).toBeDisabled();
+    expect(exportCalls).toEqual([]);
   });
 });

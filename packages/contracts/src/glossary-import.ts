@@ -8,14 +8,8 @@
 import { z } from "zod";
 import { answerSlugSchema, markdownText, slugFrom } from "./answers.js";
 import { toCsv } from "./audience.js";
-import {
-  type CsvRow,
-  headerKey,
-  htmlToMarkdown,
-  parseCsv,
-  readList,
-  readYes,
-} from "./course-import.js";
+import { htmlToMarkdown, readList, readYes } from "./course-import.js";
+import { type CsvRow, headerKey, parseCsv } from "./csv.js";
 import { glossaryLimits, termKey } from "./glossary.js";
 import { unsafeMarkdownLink } from "./markdown.js";
 

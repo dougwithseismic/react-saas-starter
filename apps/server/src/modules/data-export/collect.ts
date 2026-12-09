@@ -1,4 +1,9 @@
 import {
+  isSampleConversation,
+  supportCustomerStatus,
+  templateSupport,
+} from "@repo/contracts";
+import {
   type AnyPgColumn,
   and,
   type Database,
@@ -36,8 +41,11 @@ type TableInfo = {
 // is in `oidc_config`).
 const secretColumn =
   /password|secret|token|hash|backup_codes|credential|(^|_)key$|(^|_)config$/;
-// Who made, changed or decided something, rather than whose it is.
-const actorColumn = /(_by|^actor_id|^by_id|^inviter_id)$/;
+// Who made, changed or decided something, rather than whose it is. A
+// support conversation's assignee (PRD 143) is the teammate who had it: it
+// and its rating are the customer's, so the teammate's own export notes
+// only that they had it, without the customer's words.
+const actorColumn = /(_by|^actor_id|^by_id|^inviter_id|^assignee_id)$/;
 // The exports themselves, and the audit log (read by its own rules below).
 const skippedTables = new Set(["data_exports", "audit_log"]);
 
@@ -141,8 +149,18 @@ async function inChunks(
 }
 
 // Rows that belong to a person through one of their own rows: an
-// affiliate's commissions and links, an order's lines.
-const throughParents: { parent: string; child: string }[] = [
+// affiliate's commissions and links, an order's lines. A child is a parent
+// in turn for the links after it, by the ids reached this way only, so a
+// support conversation an admin is assigned doesn't bring its customer's
+// messages into the admin's export. `where` keeps some of a child's rows,
+// and `as` shows a row as the person sees it.
+type Link = {
+  parent: string;
+  child: string;
+  where?: (row: Row) => boolean;
+  as?: (row: Row) => Row;
+};
+const throughParents: Link[] = [
   { parent: "affiliates", child: "affiliate_commissions" },
   { parent: "affiliates", child: "affiliate_coupons" },
   { parent: "affiliates", child: "affiliate_group_memberships" },
@@ -157,6 +175,25 @@ const throughParents: { parent: string; child: string }[] = [
   { parent: "store_carts", child: "store_cart_items" },
   { parent: "store_orders", child: "store_order_events" },
   { parent: "store_orders", child: "store_order_items" },
+  // Support (PRD 143): their conversations, as they see them (a snooze is
+  // open to them); the messages they could see, their own and the team's
+  // replies, never notes or events; their ratings; and those messages'
+  // files, listed without their bytes or where they're kept.
+  {
+    parent: "support_contacts",
+    child: "support_conversations",
+    as: (row) => ({
+      ...row,
+      status: supportCustomerStatus(String(row.status)),
+    }),
+  },
+  {
+    parent: "support_conversations",
+    child: "support_messages",
+    where: (row) => row.kind === "customer" || row.kind === "team",
+  },
+  { parent: "support_conversations", child: "support_ratings" },
+  { parent: "support_messages", child: "support_attachments" },
 ];
 
 // Columns in a person's rows that are about someone else, emptied: the
@@ -171,6 +208,16 @@ const hiddenColumns: Record<string, string[]> = {
     "stripe_event_id",
   ],
   affiliate_referrals: ["organization_id", "coupon_id"],
+  // The team's side of a conversation, and who on it blocked them.
+  support_contacts: ["blocked_by"],
+  support_conversations: [
+    "assignee_id",
+    "snoozed_until",
+    "awaiting_since",
+    "alerted_at",
+    "handed_over_at",
+  ],
+  support_attachments: ["owner"],
 };
 
 /**
@@ -259,8 +306,10 @@ export async function collectAccount(
     exported.set(table.name, shaped);
   }
 
+  // The ids reached through a link, for the links after it.
+  const reached = new Map<string, unknown[]>();
   for (const link of throughParents) {
-    const ids = owned.get(link.parent) ?? [];
+    const ids = reached.get(link.parent) ?? owned.get(link.parent) ?? [];
     const child = info(link.child);
     const parent = info(link.parent);
     const key = getTableConfig(child.table).foreignKeys.find(
@@ -274,17 +323,25 @@ export async function collectAccount(
       : undefined;
     if (!column)
       throw new Error(`${link.child} doesn't point at ${link.parent}`);
-    const rows = ids.length
+    const read = ids.length
       ? await inChunks(db, child.table, column.column, ids)
       : [];
+    const rows = link.where ? read.filter(link.where) : read;
+    const childId = child.columns.find((each) => each.name === "id");
+    if (childId)
+      reached.set(link.child, [
+        ...(reached.get(link.child) ?? []),
+        ...rows.map((row) => row[childId.key]),
+      ]);
     // Some children also point at people themselves (a referral's referred
     // person, a coupon's maker): each row once, as theirs.
     const shaped = exported.get(link.child) ?? new Map<string, Row>();
     const offset = shaped.size;
     rows.forEach((row, index) => {
+      const shown = link.as ? link.as(row) : row;
       shaped.set(
         keyOf(child, row, offset + index),
-        shape(child, row, undefined, someoneElse(child, row)),
+        shape(child, shown, undefined, someoneElse(child, row)),
       );
     });
     exported.set(link.child, shaped);
@@ -396,4 +453,69 @@ export async function collectOrganization(
   if (auditLog) out.push({ name: "audit_log", rows: auditLog.map(snakeCase) });
   if (invoices) out.push({ name: "invoices", rows: invoices });
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// A file in the support export: what it was, never where it's kept.
+const supportFileColumns = new Set([
+  "id",
+  "message_id",
+  "kind",
+  "name",
+  "mime",
+  "size",
+  "created_at",
+]);
+
+/**
+ * Every support conversation (PRD 143), for an admin's support export and,
+ * when it ships, PRD 134's owner zip: contacts, conversations, every message
+ * (notes and events too) and ratings, with each sent file listed by name,
+ * kind and size and no bytes. Support is the site's, not an organisation's,
+ * so only an admin asks for it. The site template's sample conversation is
+ * left out, as it is from Reports.
+ */
+export async function collectSupport(db: Database) {
+  const all = async (name: string) => {
+    const table = info(name);
+    return { table, rows: await db.select().from(table.table) };
+  };
+  const [contacts, conversations, messages, ratings, files] = await Promise.all(
+    [
+      all("support_contacts"),
+      all("support_conversations"),
+      all("support_messages"),
+      all("support_ratings"),
+      all("support_attachments"),
+    ],
+  );
+  const kept = new Set(
+    conversations.rows
+      .map((row) => String(row.id))
+      .filter((id) => !isSampleConversation(id)),
+  );
+  const keptMessages = messages.rows.filter((row) =>
+    kept.has(String(row.conversationId)),
+  );
+  const messageIds = new Set(keptMessages.map((row) => String(row.id)));
+  /** A table's rows that `keep` keeps, each shaped for the zip. */
+  const tableOf = (
+    { table, rows }: { table: TableInfo; rows: Row[] },
+    keep: (row: Row) => boolean,
+    columns?: (column: Column) => boolean,
+  ): ExportTable => ({
+    name: table.name,
+    rows: rows.filter(keep).map((row) => shape(table, row, columns)),
+  });
+  const ofKept = (row: Row) => kept.has(String(row.conversationId));
+  return [
+    tableOf(contacts, (row) => row.id !== templateSupport.contact.id),
+    tableOf(conversations, (row) => kept.has(String(row.id))),
+    tableOf(messages, ofKept),
+    tableOf(ratings, ofKept),
+    tableOf(
+      files,
+      (row) => messageIds.has(String(row.messageId)),
+      (column) => supportFileColumns.has(column.name),
+    ),
+  ];
 }

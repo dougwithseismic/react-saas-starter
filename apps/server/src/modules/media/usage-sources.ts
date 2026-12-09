@@ -908,7 +908,8 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       [schema.supportMessages, ["body", "event", "kind", "agent_name"]],
       [
         schema.supportConversations,
-        ["status", "surface", "started_path", "subject"],
+        // `import_key` (PRD 143) is a hash an import matches on.
+        ["status", "surface", "started_path", "subject", "import_key"],
       ],
       [
         schema.supportContacts,
@@ -1366,7 +1367,10 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       ],
       [schema.webhookEvents, ["type", "key", "payload"]],
       [schema.formDeliveries, ["status", "last_error", "claim_token"]],
-      [schema.dataExports, ["status", "claim_token", "file_name", "error"]],
+      [
+        schema.dataExports,
+        ["kind", "status", "claim_token", "file_name", "error"],
+      ],
       [schema.realtimeEvents, ["topics", "type", "data"]],
       [
         schema.automationRuns,

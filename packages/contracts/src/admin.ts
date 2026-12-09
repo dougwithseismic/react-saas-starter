@@ -67,6 +67,8 @@ export const csvExports = {
     "/api/admin/affiliates/commissions/export",
     "/api/admin/affiliates/statements/{month}/export",
     "/api/organizations/{organizationId}/audit.csv",
+    // Every support conversation (PRD 143), a zip built off the request.
+    "/api/admin/support/export",
   ],
   content: [
     "/api/admin/glossary/export.csv",

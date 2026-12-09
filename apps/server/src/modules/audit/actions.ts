@@ -2352,6 +2352,23 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/support/team",
     action: "support.team_updated",
   },
+  // The support export (PRD 143): who asked, and which export; never what's
+  // in it.
+  {
+    method: "POST",
+    path: "/api/admin/support/export",
+    action: "support.exported",
+    routeDetails: true,
+  },
+  // The import of past conversations (PRD 143, part B2): its counts, never
+  // the file (words, names and emails). Its check writes nothing and isn't
+  // recorded (`auditSkip`).
+  {
+    method: "POST",
+    path: "/api/admin/support/import",
+    action: "support.imported",
+    routeDetails: true,
+  },
   // The community (PRD 102, part A1): Admin → Community.
   {
     method: "POST",

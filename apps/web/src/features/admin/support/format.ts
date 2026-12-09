@@ -13,9 +13,12 @@ export function customerName(customer: SupportCustomer) {
   return customer.name?.trim() || customer.email?.trim() || "Visitor";
 }
 
-/** Signed in (their account) or a visitor (the bubble's cookie). */
+/**
+ * Signed in (their account) or a visitor (the bubble's cookie), or gone:
+ * their account was deleted (PRD 143).
+ */
 export const customerKind = (customer: SupportCustomer) =>
-  customer.userId ? "Signed in" : "Visitor";
+  customer.deleted ? "Deleted" : customer.userId ? "Signed in" : "Visitor";
 
 export const surfaceLabels: Record<SupportSurface, string> = {
   site: "Site",

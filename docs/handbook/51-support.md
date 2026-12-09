@@ -255,23 +255,92 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
   did we do?" when it's resolved and unrated. A past chat has no composer, so opening one never
   reopens it. A rating link's answer is for its conversation only (`takePickedRating` in
   `rating-pick.ts`): the bubble's latest chat, asking first, leaves it for the older one.
-- **Download all conversations** (the support export) moves to part B2: it needs a kind on
-  `data_exports`, a migration this part doesn't make.
+
+### Leaving with it: the export, import, your own data and deletion (PRD 143, part B2)
+
+- **Download all conversations** (the card under Reports; `GET|POST
+  /api/admin/support/export`, in `apps/server/src/modules/data-export/routes.ts`) is the data
+  export job's third kind, `support`, beside `account` and `organization`
+  (`data_exports.kind`; the one-at-a-time index is per person for `account`, per organisation
+  for `organization` and site-wide for `support`). It's claimed, built, emailed and expired as
+  the others are (handbook page 11), from `collectSupport(db)` in `data-export/collect.ts`:
+  contacts, conversations, every message (notes and events too) and ratings, with each file
+  listed by id, message, kind, name, type, size and date, never its bytes or storage keys. The
+  sample conversation and its contact are left out.
+  - Only an admin asks or reads its state (`requireAdmin`; content editors, organisation
+    owners and members get 403). It's in `csvExports.people`, so the read-only demo is refused
+    both, and its card shows why without asking. It's downloaded by the
+    admin who asked, while they're still an admin (`exports.admin`), and audited as
+    `support.exported` with the export's id and how many conversations, never what's in them.
+    One builds at a time for the whole site (`data_exports_support_building`) while each admin
+    sees only their own, so an admin who asks while another's builds is told it's another
+    admin's (the 409's words).
+- **A person's own export** (Account → Privacy) holds their chats as they saw them:
+  `throughParents` follows their contact to its conversations, their messages (only `customer`
+  and `team`, never notes or events: a link's `where`), ratings and those messages' files. A
+  link's parent ids are those its earlier links reached, so a conversation a teammate had
+  never brings its customer's messages into the teammate's export. A snooze shows as open
+  (`supportCustomerStatus`), and the team's columns are emptied (`hiddenColumns`: assignee,
+  snooze, waits, alerts, hand-over, who blocked them, a file's owner). `assignee_id` counts as
+  an actor column, so a teammate's own export lists the conversations and ratings they had
+  without the customer's words.
+- **Deleting an account** (the user delete hook in `auth.ts`, so both the person's own
+  deletion and an admin's removal) runs `eraseSupportPerson` (`support/erase.ts`) before the
+  user row goes, in one transaction. Their contact and any merged into it lose name, email and
+  account and get `deleted_at`; every message in their conversations keeps its kind, time and
+  event and its words become `supportErasedText` ("Deleted with the account"), an event's its
+  wording without a name; their own messages lose their author, the team's keep it. A
+  conversation keeps its times, status and assignee, its subject is replaced and the page it
+  started on (`started_path`) goes; a rating keeps
+  its score and assignee and loses its comment; the agent's waiting draft and the reply email
+  links go. Their files' bytes and rows go after the transaction; if the bytes can't be
+  removed, the rows are left unsent for the hourly sweep. Reports read the same before and
+  after.
+  - A visitor cookie naming an erased contact starts a fresh one (`visitorContact`, `claim`
+    and the files' block check skip `deleted_at`). The inbox shows the contact as "Deleted
+    account" (`supportErasedName`, `customer.deleted`) and the words in italics.
+- **Import** (Settings → Import; `POST /api/admin/support/import` with `{ csv, dryRun }`, in
+  `team-routes.ts` and `support/import.ts`; the shape in
+  `packages/contracts/src/support-import.ts`, the CSV reader and column helpers shared with the other imports in
+  `packages/contracts/src/csv.ts`) brings in past conversations from a CSV with a row per
+  message. The browser checks first (`dryRun`, which writes nothing and isn't audited), then
+  imports; both read and plan the same way, and the import plans again inside one transaction
+  under `pg_advisory_xact_lock(143, 3)`.
+  - Rows group by their `conversation` value and sort by time; a group with any bad row is
+    left out whole, and the result lists the first 200 bad rows by line with a reason. A time
+    more than five minutes in the future is bad, as one that can't be read is. Each
+    conversation keeps `import_key`, a sha256 of its value and customer email (a partial
+    unique index), so the same file again adds nothing.
+  - Its contact is an account's when the email is the account's and confirmed
+    (`emailVerified`), else one an earlier import made, else a new one. Never a visitor's:
+    the address a visitor types into the bubble isn't checked, so matching it would show
+    someone's past conversations to whoever typed it. An import's contact is in nobody's
+    cookie. If the bubble makes an account's contact while the import runs, the import uses
+    that one (`onConflictDoNothing` on `user_id`).
+  - One open per contact: an open or waiting conversation whose contact already has one comes
+    in resolved, and within the file the latest stays open. A team or note row with no
+    `teammate_email` is the importing admin's; one naming someone who isn't an admin is bad.
+  - Imported conversations are read on both sides, have `emailed_at` and `pushed_at` set and
+    no wait or assignee, so nothing emails, pushes or alerts. Their surface is `site`.
+  - Its body is spared the app's 1 MB limit (`isSupportImportUpload` in `app.ts`) and takes its
+    own, twice the 5 MB file limit; over 20,000 rows is 413. Audited as `support.imported`
+    with counts only.
 
 ## Who can do what
 
 | Who | What |
 | --- | --- |
 | Anyone, signed in or not | Write from the bubble, send and open their own files, read their own conversation, give an email, have their own conversation emailed to them |
-| Admins | Everything in Admin → Support: reply, note, assign, resolve, snooze, block, settings, saved replies, who gets new conversations, Reports and their CSV |
-| The read-only demo (viewer) | Reads Admin → Support with customers masked and every message's words hidden (`supportHiddenText`), but opens customers' files as the team does (open by design); its own bubble writes as a visitor, never as the shared account, under a visitor's upload limits. Saved replies, the team and ratings' scores are read as they are (open by design); a rating's comment is hidden like a message's words. Reports and their CSV read with names masked; its bubble can't email a chat |
+| Admins | Everything in Admin → Support: reply, note, assign, resolve, snooze, block, settings, saved replies, who gets new conversations, Reports and their CSV, the zip of every conversation, importing past conversations |
+| The read-only demo (viewer) | Reads Admin → Support with customers masked and every message's words hidden (`supportHiddenText`), but opens customers' files as the team does (open by design); its own bubble writes as a visitor, never as the shared account, under a visitor's upload limits. Saved replies, the team and ratings' scores are read as they are (open by design); a rating's comment is hidden like a message's words. Reports and their CSV read with names masked; its bubble can't email a chat. It's refused the zip of every conversation (even its state) and the import |
 | Content editors | No Support: `requireAdmin` refuses `/api/admin/support/*` |
 
 Admin writes need the passkey step-up and are audited as `support.message_sent` (its kind,
 never its words), `support.conversation_updated`, `support.contact_blocked`,
 `support.contact_unblocked`, `support.settings_updated`, `support.saved_reply_created`,
-`support.saved_reply_updated`, `support.saved_reply_deleted` (never the words) and
-`support.team_updated`. A read mark, a typing signal or a file waiting to go isn't a change and
+`support.saved_reply_updated`, `support.saved_reply_deleted` (never the words),
+`support.team_updated`, `support.exported` and `support.imported` (counts only; an import's
+check isn't audited). A read mark, a typing signal or a file waiting to go isn't a change and
 is exempt from both; the reply that sends files is audited with how many.
 
 ## How it works
@@ -287,7 +356,11 @@ marks the last reply pushed, and an index on `last_team_at` keeps the push and e
 look for recent replies cheap.
 PRD 143 adds `snoozed_until`, `awaiting_since` and `alerted_at` to conversations, `assignment`
 to the settings, and `support_saved_replies`, `support_availability` and `support_ratings`
-(`packages/db/src/schema/support-team.ts`, migration `support-team`).
+(`packages/db/src/schema/support-team.ts`, migration `support-team`). Part B1's
+`0151_support-reports` adds `support_messages.hello` and `created_at` indexes for Reports. Part
+B2's `0153_support-data` adds `data_exports.kind` and its three one-at-a-time indexes,
+`support_contacts.deleted_at` (and `user_id` becomes `on delete set null`), and
+`support_conversations.import_key`.
 
 **Routes** (`apps/server/src/modules/support/routes.ts`; shapes in
 `packages/contracts/src/support.ts`):
@@ -309,7 +382,8 @@ to the settings, and `support_saved_replies`, `support_availability` and `suppor
   .../conversations/:id` with `status: "snoozed"` and `snoozeUntil`. Part B1 adds `GET
   /api/admin/support/reports` and `GET /api/admin/support/reports.csv` (admins and the demo
   read, 20 a minute between them), and `POST /api/support/transcript` (3 an hour per account
-  and per address, 10 per IP address).
+  and per address, 10 per IP address). Part B2 adds `GET|POST /api/admin/support/export` (in
+  the data export module) and `POST /api/admin/support/import`.
 
 **The minute tick** (`support.tick()`, scheduled in `apps/server/src/index.ts`) wakes snoozed
 conversations whose time has come (`wakeSnoozed`), sends reply emails (`emailUnread`) and the

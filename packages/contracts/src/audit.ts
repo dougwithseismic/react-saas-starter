@@ -546,6 +546,9 @@ export const auditActions = {
   "support.saved_reply_updated": "Changed a saved support reply",
   "support.saved_reply_deleted": "Deleted a saved support reply",
   "support.team_updated": "Changed who gets new support conversations",
+  // Leaving with it (PRD 143, part B2).
+  "support.exported": "Asked for every support conversation as a zip",
+  "support.imported": "Imported past support conversations from a CSV",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",

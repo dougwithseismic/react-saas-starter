@@ -11,6 +11,14 @@ export const dataExportLimits = {
   perDay: 3,
 } as const;
 
+/**
+ * Whose data: a person's own, an organisation's, or (PRD 143) every support
+ * conversation, for an admin. One of each is built at a time: per person,
+ * per organisation, and one support export for the whole site.
+ */
+export const dataExportKinds = ["account", "organization", "support"] as const;
+export type DataExportKind = (typeof dataExportKinds)[number];
+
 export const dataExportStatuses = [
   "pending",
   "building",
