@@ -346,7 +346,12 @@ export function LibraryVideo({
           </svg>
         </button>
       )}
-      {failed && (
+      {failed && !navigator.onLine && (
+        <p className="lp-libvideo-error" role="status">
+          This video needs a connection.
+        </p>
+      )}
+      {failed && navigator.onLine && (
         <p className="lp-libvideo-error" role="status">
           This video can't play in this browser.
           {fallback && (

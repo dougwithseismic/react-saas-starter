@@ -70,6 +70,7 @@ import {
   useState,
 } from "react";
 import { useConsent } from "../../../lib/consent";
+import { useOnline } from "../../offline/state";
 import { PlayerChrome } from "../../video/chrome";
 import { useMeasuredVideo } from "../../video/measured";
 import { cookieSettingsHref } from "../consent/banner";
@@ -221,6 +222,9 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   const [played, setPlayed] = useState<string | null>(null);
   const playing = played !== null && played === source;
   const { allowed } = useConsent();
+  // Offline (a lesson saved for it, PRD 137): YouTube, Vimeo and Loom
+  // can't play, and are never saved.
+  const online = useOnline();
   // A lesson's video (PRD 128): the player's controls go under it.
   const lesson = useLessonVideo(
     !enabled &&
@@ -399,6 +403,12 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
               ? "This link isn't a YouTube, Vimeo or Loom video."
               : "Paste a YouTube, Vimeo or Loom link in the panel."}
           </span>
+        </div>
+      ) : !online && !enabled ? (
+        <div className="lp-embed-placeholder" role="note">
+          <SquarePlay aria-hidden="true" />
+          <strong>{shown}</strong>
+          <span>This video needs a connection.</span>
         </div>
       ) : playing && !enabled ? (
         <iframe

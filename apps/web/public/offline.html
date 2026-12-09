@@ -61,6 +61,13 @@
       <p class="note">This page needs a connection. What this device kept is below.</p>
       <button type="button" data-offline="retry">Try again</button>
 
+      <section data-offline="saved" hidden aria-labelledby="offline-saved-title">
+        <h2 id="offline-saved-title">Saved on this phone</h2>
+        <p class="note">These open with no connection.</p>
+        <ul data-offline="saved-list"></ul>
+        <p><a href="/account/offline">Everything saved on this phone</a></p>
+      </section>
+
       <section data-offline="lesson" hidden aria-labelledby="offline-lesson-title">
         <p class="eyebrow">Your last lesson<span data-offline="course"></span></p>
         <h2 id="offline-lesson-title" data-offline="lesson-title">Lesson</h2>
@@ -108,6 +115,36 @@
               $("lesson-link").setAttribute("href", lesson.path);
             $("lesson").hidden = false;
           }
+        } catch {}
+
+        // Courses saved for offline (features/offline/store.ts), never
+        // creating the database when there's none.
+        try {
+          const request = indexedDB.open("offline-courses");
+          request.onupgradeneeded = () => request.transaction && request.transaction.abort();
+          request.onsuccess = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains("saves")) return db.close();
+            const all = db.transaction("saves").objectStore("saves").getAll();
+            all.onsuccess = () => {
+              db.close();
+              const list = $("saved-list");
+              const saves = (all.result || []).sort((a, b) => b.savedAt - a.savedAt);
+              for (const save of saves) {
+                const first = save.lessons && save.lessons[0];
+                if (!first || typeof first.path !== "string" || !first.path.startsWith("/") || first.path.startsWith("//")) continue;
+                const item = document.createElement("li");
+                const link = document.createElement("a");
+                link.href = first.path;
+                link.textContent = save.module
+                  ? `${save.module.title} · ${save.course.title}`
+                  : save.course.title;
+                item.append(link);
+                list.append(item);
+              }
+              if (list.children.length) $("saved").hidden = false;
+            };
+          };
         } catch {}
 
         // Pages the service worker kept, newest first.

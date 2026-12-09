@@ -48,22 +48,38 @@ import { useCallback, useMemo } from "react";
 import { z } from "zod";
 import { api, post, remove } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
+import { isNetworkFailure, withWaiting } from "../offline/queue";
+import {
+  enqueue,
+  load,
+  rememberProgress,
+  snapshot,
+  waiting,
+} from "../offline/store";
 
 // --- The learner's own --------------------------------------------------
 
 export const courseProgressKey = (slug: string) =>
   ["course-progress", slug] as const;
 
-/** Where the visitor is in a course, and whether its lessons open for them. */
+/**
+ * Where the visitor is in a course, and whether its lessons open for them.
+ * A course saved for offline (PRD 137) keeps a copy for the service worker
+ * to answer with, and shows progress made offline that's still waiting.
+ */
 export const courseProgressOptions = (slug: string) =>
   queryOptions({
     queryKey: courseProgressKey(slug),
-    queryFn: ({ signal }) =>
-      api(
+    queryFn: async ({ signal }) => {
+      const progress = await api(
         `/api/courses/${encodeURIComponent(slug)}/progress`,
         courseProgressSchema,
         signal,
-      ),
+      );
+      await load();
+      void rememberProgress(slug, progress);
+      return withWaiting(progress, waiting(), slug);
+    },
     staleTime: 30_000,
   });
 
@@ -82,6 +98,8 @@ async function retried<T>(write: () => Promise<T>): Promise<T> {
     } catch (error) {
       last = error;
       if (error instanceof ApiError && error.status < 500) throw error;
+      // Offline: no use waiting to try again.
+      if (isNetworkFailure(error) && !navigator.onLine) throw error;
     }
   }
   throw last;
@@ -139,13 +157,28 @@ export function useLessonWrites(slug: string) {
         settle(progress);
         return progress;
       } catch (error) {
+        // Offline in a course saved on this device (PRD 137): kept, and
+        // sent when the connection is back; the tick stays.
+        const saved = snapshot().saves.find((one) => one.course.slug === slug);
+        const shown = client.getQueryData<CourseProgress>(key);
+        if (saved && shown && isNetworkFailure(error)) {
+          await enqueue({
+            kind: "progress",
+            userId: saved.userId,
+            slug,
+            lessonId,
+            at: Date.now(),
+            input,
+          });
+          return shown;
+        }
         // A tick that didn't save comes off again.
         if (before && input.complete !== undefined)
           client.setQueryData(key, before);
         throw error;
       }
     },
-    [client, key, settle],
+    [client, key, settle, slug],
   );
   return useMemo(() => ({ open, save }), [open, save]);
 }

@@ -498,6 +498,7 @@ import {
   newsletterPreferencesSearch,
   newsletterSendingSearch,
 } from "../features/newsletter/search";
+import { OfflineHost } from "../features/offline/host";
 import { adminReviewsSearch } from "../features/reviews/search";
 import { leaveSiteCode } from "../features/site/code";
 import { siteHead } from "../features/site/head";
@@ -718,6 +719,7 @@ function Root() {
           <TourHost />
           <CartHost />
           <InstallHost />
+          <OfflineHost />
           <LiveUpdatesHost />
           <SupportLauncher />
         </>
@@ -2051,6 +2053,15 @@ const accountReviews = createRoute({
   head: emailHead("Your reviews", "Review what you bought or finished."),
   component: lazyRouteComponent(() => import("../features/reviews/write-page")),
 });
+// What's saved on this phone for offline (PRD 137). The device's alone, so
+// it needs no session: offline, the service worker opens it when a page
+// isn't saved.
+const accountOffline = createRoute({
+  getParentRoute: () => root,
+  path: "/account/offline",
+  head: emailHead("Saved on this phone", "Lessons saved for offline."),
+  component: lazyRouteComponent(() => import("../features/offline/saved-page")),
+});
 // The "stop these emails" link in an automation's email (PRD 123, part A).
 const emailAutomations = createRoute({
   getParentRoute: () => root,
@@ -2349,6 +2360,7 @@ const routeTree = root.addChildren([
   emailCourseReminders,
   emailReviewRequests,
   accountReviews,
+  accountOffline,
   emailCommunity,
   emailAutomations,
   emailReferrals,
