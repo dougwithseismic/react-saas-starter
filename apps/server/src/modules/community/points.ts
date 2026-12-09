@@ -456,7 +456,10 @@ export async function standingsOf(
       coalesce(t.reaction, 0) as reaction, coalesce(t.answer, 0) as answer,
       coalesce(c.n, 0) as course, coalesce(ev.n, 0) as event,
       coalesce(ad.n, 0) as adjustment,
-      (t.user_id is null or ${dueOf(cap, now)}) as due
+      -- An id that isn't an account is never counted (recount skips it),
+      -- so it isn't due either: it would be recounted on every read.
+      ((t.user_id is null or ${dueOf(cap, now)})
+        and exists (select 1 from "user" u where u.id = w.user_id)) as due
     from wanted w
     left join community_point_totals t on t.user_id = w.user_id
     left join courses c on c.user_id = w.user_id

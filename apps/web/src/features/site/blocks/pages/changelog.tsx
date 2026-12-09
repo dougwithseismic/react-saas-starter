@@ -66,7 +66,7 @@ function Inline({ text }: { text: string }) {
 /**
  * The feed is paged (PRD 133, part B, on a phone; on every screen since the
  * follow-ups of 2026-12-09): the whole changelog was one page about
- * 225,000px long on a phone and 60,000px on a desktop. The page is in the
+ * 225,000px long on a phone and over 150,000px on a desktop. The page is in the
  * address (?page=2), the same on every screen, so a link shared from a
  * phone opens the same entries on a desktop; and every entry is still in
  * the page, the others hidden, for search engines and link previews.

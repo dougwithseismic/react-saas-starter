@@ -64,12 +64,13 @@ export const stylesConflictMessage =
 /**
  * What every editor of the draft in a tab shares (the Styles tab, the
  * design workspace's tokens): the version its saves build on (undefined
- * until the styles load), the save in flight, and whether someone else's
- * save came first.
+ * until the styles load), the save in flight, each editor's change waiting
+ * to be saved, and whether someone else's save came first.
  */
 type Saves = {
   base: string | null | undefined;
   flying: Promise<void> | null;
+  waiting: Set<{ current: SiteStyles | null }>;
   conflict: boolean;
   listeners: Set<() => void>;
 };
@@ -80,6 +81,7 @@ function savesOf(client: QueryClient) {
     saves = {
       base: undefined,
       flying: null,
+      waiting: new Set(),
       conflict: false,
       listeners: new Set(),
     };
@@ -110,6 +112,14 @@ export function useSiteStylesDraft() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<SiteStyles | null>(null);
+  // Known to the tab's other editors of the draft, so none of them takes up
+  // a version from the server while this one has a change waiting.
+  useEffect(() => {
+    saves.waiting.add(pending);
+    return () => {
+      saves.waiting.delete(pending);
+    };
+  }, [saves]);
   // Why the last save failed, until one succeeds: publish and discard stop.
   const failed = useRef<string | null>(null);
   const conflict = useSyncExternalStore(
@@ -142,7 +152,8 @@ export function useSiteStylesDraft() {
       saves.base = version;
       return;
     }
-    if (version === saves.base || pending.current) return;
+    if (version === saves.base) return;
+    if ([...saves.waiting].some((waiting) => waiting.current)) return;
     if (saves.flying || saves.conflict) return;
     if (version !== null && saves.base !== null && version < saves.base) return;
     saves.base = version;
