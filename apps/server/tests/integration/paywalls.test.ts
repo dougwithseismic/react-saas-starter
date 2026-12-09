@@ -1186,6 +1186,8 @@ test("locked content is cut out on the server for everyone without access, and o
       currency: "usd",
       amount: 1900,
       trial: false,
+      // The subscription it started (PRD 135); an article, so no course.
+      subscription: `sub_${suffix}`,
     });
     // The page opens on return: the paid block shows, and the team one
     // stays hidden. It's still closed, so the answer says so, and the

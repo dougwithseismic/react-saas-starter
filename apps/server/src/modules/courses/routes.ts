@@ -926,7 +926,7 @@ export function courseRoutes(
           responses: {
             200: {
               description:
-                "The course's completion funnel for the people who enrolled in the last `days` (7, 30 or 90; all time when left out), the team (admins and viewers) left out: enrolled, started, each published lesson completed and finished, with the lesson most people stop at. And what it brought in: the subscriptions its offer started with their new monthly revenue, and how the people enrolled got in.",
+                "The course's completion funnel for the people who enrolled in the last `days` (7, 30 or 90; all time when left out), the team (admins and viewers) left out: enrolled, started, each published lesson completed and finished, with the lesson most people stop at, and for each step how many stopped there and how many of those left (cancelled a subscription the course started, or had a course order refunded). And what it brought in, the team's own left out: the subscriptions its offer started (matched by the course's id, or for older ones by its address in any language, current or former) with their new monthly revenue, how many were cancelled and how many renewed; the course's store sales (its share of each paid order, less refunds, by currency); and how the people enrolled got in.",
               content: json(courseFunnelSchema),
             },
             404: errorResponse("No course has that id"),
@@ -941,6 +941,34 @@ export function courseRoutes(
             ),
             200,
           ),
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/courses/{courseId}/funnel/export",
+          tags,
+          security: signedIn,
+          request: { params: courseParams, query: funnelQuery },
+          responses: {
+            200: {
+              description:
+                "The course's revenue in the last `days` (7, 30 or 90; all time when left out) as CSV, oldest first: a row for each subscription its offer started, each store sale of the course, and their cancellations and refunds, the team's left out. Columns: date (UTC), kind (subscription, trial, cancellation, sale or refund), plan_or_product, amount (in the currency's units, never negative: a subscription's and a cancellation's is its monthly revenue, a sale's the course's share of the order, a refund's what of it came back), currency, and lesson_reached (how far the buyer got in the course). No names or email addresses, so the read-only viewer can download it too.",
+              content: { "text/csv": { schema: z.string() } },
+            },
+            404: errorResponse("No course has that id"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { filename, csv } = await courses.revenueCsv(
+            c.req.valid("param").courseId,
+            courseFunnelQuerySchema.parse(c.req.valid("query")),
+          );
+          c.header("content-type", "text/csv; charset=utf-8");
+          c.header("content-disposition", `attachment; filename="${filename}"`);
+          c.header("cache-control", "no-store");
+          return c.body(csv, 200);
+        },
       )
       .openapi(
         createRoute({

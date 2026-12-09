@@ -485,7 +485,9 @@ export function monthly(movements: Movement[], months: string[]) {
  * sold alone in it and the rest, as affiliates' commissions split it
  * (`courseSaleOf`): the courses' share of the lines, of what was paid less
  * shipping. What's come back comes off the rest first, then the courses;
- * once every course line was taken back, off the courses first.
+ * once every course line was taken back, off the courses first. Also what
+ * the courses were paid and what of that came back (`coursesPaid`,
+ * `coursesRefunded`), which a course's own Analytics tab shares out.
  */
 export function orderSplit(
   order: {
@@ -499,14 +501,19 @@ export function orderSplit(
   const back = Math.min(order.total, Math.max(0, order.amountRefunded));
   const net = Math.max(0, order.total - back);
   if (!courses || courses.sold <= 0 || order.subtotal <= 0 || order.total <= 0)
-    return { store: net, courses: 0 };
+    return { store: net, courses: 0, coursesPaid: 0, coursesRefunded: 0 };
   const share = Math.min(1, courses.sold / order.subtotal);
   const paid = Math.round(Math.max(0, order.total - order.shipping) * share);
   const coursesBack = courses.revoked
     ? Math.min(paid, back)
     : Math.min(paid, Math.max(0, back - (order.total - paid)));
   const kept = paid - coursesBack;
-  return { store: net - kept, courses: kept };
+  return {
+    store: net - kept,
+    courses: kept,
+    coursesPaid: paid,
+    coursesRefunded: coursesBack,
+  };
 }
 
 /** One payment less what's come back of it, never below nothing. */

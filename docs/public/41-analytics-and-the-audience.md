@@ -50,15 +50,19 @@ The user and organisation panels in Admin show where each one first came from. E
 
 ## A course's funnel and revenue
 
-Each course in Admin → Courses has an **Analytics** tab. It follows the people who enrolled, over all time or the last 7, 30 or 90 days: how many enrolled, opened a lesson, completed each lesson in turn and finished (completed every lesson the course has now, so a lesson you add counts against everyone until they've done it). The lesson where most people stop is highlighted, so you know which one to look at first. Your own team, admins and viewers, isn't counted. It also shows how many certificates of completion were given.
+Each course in Admin → Courses has an **Analytics** tab. It follows the people who enrolled, over all time or the last 7, 30 or 90 days: how many enrolled, opened a lesson, completed each lesson in turn and finished (completed every lesson the course has now, so a lesson you add counts against everyone until they've done it). The lesson where most people stop is highlighted, so you know which one to look at first. Under each step it says how many people stopped there, and how many of them left: cancelled a subscription the course started, or had a course purchase refunded. Your own team, admins and viewers, isn't counted. It also shows how many certificates of completion were given.
 
-Below that is what the course brought in, counted only from what your site records:
+Below that is what the course brought in, counted only from what your site records. Your team's own checkouts and orders, test ones included, are left out.
 
-- **Subscriptions from the course**: the ones started at the course's own offer, on its page or a lesson's, with how many are trials.
+- **Subscriptions from the course**: the ones started at the course's own offer, on its page or a lesson's, in any language, with how many are trials. A subscription stays the course's when you change the course's address, and ones from before the change still count.
 - **New monthly revenue** from those subscriptions, by currency. A trial adds none until it's paid.
-- **How students got in**: with a plan that includes the course, free, from your email list, or added by you.
+- **Cancelled**: how many of those subscriptions were cancelled, and how many renewed at least once.
+- **Store sales, less refunds**: the course sold on its own in the store, its share of each paid order (an order with other things in it counts the course's part), with refunds taken off, by currency. **Refunded** says how many of those sales were refunded, in full or in part.
+- **How students got in**: with a plan that includes the course, free, from your email list, added by you, or bought.
 
-A plan that includes several courses isn't split between them. Store orders aren't counted until a course can be sold on its own. Refunds and cancellations aren't taken off here; they're in Admin → Subscriptions, and courses sold in the store are in Admin → Analytics → Revenue, less refunds. Agents read the same numbers with the `course_funnel` tool.
+**Download CSV** gives the same revenue row by row for the window: the date, whether it was a subscription, a trial, a cancellation, a sale or a refund, the plan or product, the amount and currency, and the lesson the buyer reached. It has no names or email addresses, so the read-only demo login can download it too.
+
+A plan that includes several courses isn't split between them, and neither is a bundle. Refunds of a subscription's payments aren't tied to a course; they're taken off in Admin → Analytics → Revenue. Agents read the same numbers with the `course_funnel` tool.
 
 ## Revenue
 

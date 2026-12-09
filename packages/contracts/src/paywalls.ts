@@ -799,12 +799,18 @@ export type PaywallClickTarget = (typeof paywallClickTargets)[number];
 export const paywallLockKinds = ["page", "folder", "block", "code"] as const;
 export type PaywallLockKind = (typeof paywallLockKinds)[number];
 
-/** What a paywall's checkout carries in Stripe's metadata. */
+/**
+ * What a paywall's checkout carries in Stripe's metadata. `course` is the
+ * id of the course whose page or lesson it started on (PRD 135), found by
+ * the server from the path, so its revenue follows the course through a
+ * new address or another language.
+ */
 export const paywallMetadataKeys = {
   paywall: "paywall",
   path: "paywallPath",
   device: "paywallDevice",
   source: "paywallSource",
+  course: "paywallCourse",
 } as const;
 
 /** The address param a paywall's checkout comes back with. */

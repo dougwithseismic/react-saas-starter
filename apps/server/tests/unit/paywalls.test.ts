@@ -29,6 +29,8 @@ import {
 import type Stripe from "stripe";
 import { fixedWindow } from "../../src/middleware/rate-limit.js";
 import {
+  courseAddressPattern,
+  courseSlugAt,
   monthlyAmount,
   paywallConversion,
   paywallSaleConversion,
@@ -457,6 +459,25 @@ test("a paywall's conversion: its plan's item, a trial at no MRR, discounts off"
   assert.equal(paid?.properties.amount, 2000);
   assert.equal(paid?.properties.trial, false);
   assert.equal(paid?.properties.path, "/guide");
+  // Not on a course: none named (PRD 135).
+  assert.equal("course" in (paid?.properties ?? {}), false);
+  // On a course: its id, and the subscription it started.
+  const fromCourse = paywallConversion(
+    subscription("active", {
+      id: "sub_course",
+      metadata: {
+        organizationId: "org-1",
+        userId: "user-1",
+        plan: "pro",
+        paywall: "pw-1",
+        paywallPath: "/fr/courses/intro/lesson-two",
+        paywallCourse: "course-1",
+      },
+    }),
+    prices,
+  );
+  assert.equal(fromCourse?.properties.course, "course-1");
+  assert.equal(fromCourse?.properties.subscription, "sub_course");
   // A trial counts, with no revenue until it's paid for.
   const trial = paywallConversion(subscription("trialing"), prices);
   assert.equal(trial?.properties.trial, true);
@@ -500,6 +521,40 @@ test("a paywall's conversion: its plan's item, a trial at no MRR, discounts off"
     )?.properties.amount,
     2000,
   );
+});
+
+test("a checkout's course is found from its page or a lesson's, in any language", () => {
+  assert.equal(courseSlugAt("/courses/intro"), "intro");
+  assert.equal(courseSlugAt("/courses/intro/"), "intro");
+  assert.equal(courseSlugAt("/courses/intro/lesson-two"), "intro");
+  assert.equal(courseSlugAt("/fr/courses/intro"), "intro");
+  assert.equal(courseSlugAt("/pt-br/courses/Intro/lesson-two?x=1#y"), "intro");
+  // Not a course's page: the list, a reserved address, a deeper page,
+  // another folder, or a prefix that isn't one of the site's languages.
+  assert.equal(courseSlugAt("/courses"), null);
+  assert.equal(courseSlugAt("/courses/list"), null);
+  assert.equal(courseSlugAt("/courses/intro/lesson-two/more"), null);
+  assert.equal(courseSlugAt("/guides/intro"), null);
+  assert.equal(courseSlugAt("/zz/courses/intro"), null);
+  // How an older conversion is matched, by its address: under the
+  // course's slugs, its current one and its former, in any language.
+  const pattern = new RegExp(courseAddressPattern(["intro", "old.intro"]), "i");
+  for (const path of [
+    "/courses/intro",
+    "/courses/intro/",
+    "/courses/intro/lesson-two",
+    "/fr/courses/intro",
+    "/es-419/courses/old.intro/lesson-two",
+  ])
+    assert.ok(pattern.test(path), path);
+  for (const path of [
+    "/courses/intro-two",
+    "/courses/oldxintro",
+    "/courses/intro/lesson-two/more",
+    "/blog/courses/intro",
+    "/zz/courses/intro",
+  ])
+    assert.ok(!pattern.test(path), path);
 });
 
 test("a fixed window counts each key and starts afresh when it ends", () => {

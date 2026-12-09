@@ -71,6 +71,8 @@ export const csvExports = {
   content: [
     "/api/admin/glossary/export.csv",
     "/api/admin/overlays/{pageId}/results/export",
+    // A course's revenue (PRD 135): dates, plans, amounts and lessons only.
+    "/api/admin/courses/{courseId}/funnel/export",
   ],
 } as const;
 

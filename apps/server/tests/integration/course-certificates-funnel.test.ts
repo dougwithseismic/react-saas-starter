@@ -477,6 +477,12 @@ test("courses prove themselves: certificates, the funnel, revenue, tests and the
         occurredAt: new Date(Date.now() - daysAgo * day),
       };
     };
+    // A course's address counts only what was recorded there while it was
+    // the course's (PRD 135), so the course was made before all of these.
+    await db
+      .update(schema.courses)
+      .set({ createdAt: new Date(Date.now() - 90 * day) })
+      .where(eq(schema.courses.id, created.id));
     await db
       .insert(schema.analyticsEvents)
       .values([

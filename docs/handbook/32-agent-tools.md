@@ -243,8 +243,12 @@ lesson completed, finished: every lesson published now completed) follow the peo
 with each step's share and how many fewer got there; `dropOff` is the lesson most people stop
 at; `revenue` is the subscriptions the course's own offer started (`subscriptions`, `trials`,
 `mrr` by currency in the smallest unit) and how the people enrolled got in (`students`); and
-`certificates` is how many were issued. It also returns the course's `analytics` link
-(`/admin/courses/<id>?tab=analytics`). Other `days` are refused (400), and an unknown course
+`certificates` is how many were issued. Since PRD 135 each step also has `stopped` (those whose
+furthest step it is) and `left` (of them, those who cancelled a subscription the course started
+or had a course order refunded), and `revenue` has `cancelled`, `renewed` and `unlinked` and the
+course's store sales (`store`: orders, refunded, and by currency paid, refunded and net), the
+team's conversions and orders left out. It also returns the course's `analytics` link
+(`/admin/courses/<id>?tab=analytics`) and its revenue CSV's address (`csv`). Other `days` are refused (400), and an unknown course
 is 404.
 Part C2 adds three. `get_course_text` (`{ course, language }`, the course by id or address; read
 only) returns the course page's words for translating, field by field (key, label, the original,

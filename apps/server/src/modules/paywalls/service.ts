@@ -72,6 +72,7 @@ import {
   stopSellingPage,
 } from "../store/page-sales.js";
 import type { Viewers } from "./access.js";
+import { courseIdAt } from "./attribution.js";
 import { assertRuleProducts } from "./product-locks.js";
 import type { Readers } from "./readers.js";
 import { paywallCounts, paywallEarnings, paywallWeeks } from "./results.js";
@@ -955,8 +956,8 @@ export function createPaywalls(
      * workspace `payer` picks; a 409 with NO_WORKSPACE or
      * ALREADY_SUBSCRIBED when there's none. It comes back to the page with
      * ?paywall=done, and carries the paywall (or "default" for the plain
-     * message shown while none is published), page, device and source for
-     * the webhook's paywall_converted.
+     * message shown while none is published), page, device and source, and
+     * the course it's on (PRD 135), for the webhook's paywall_converted.
      */
     async checkout(session: Session, input: PaywallCheckoutInput) {
       if (!billing)
@@ -965,7 +966,13 @@ export function createPaywalls(
       const path = withoutPaywallParams(input.path);
       if (!path)
         throw new HTTPException(400, { message: "Choose a page of the site" });
-      const paying = await payer(session);
+      // Who pays, and the course whose page or lesson it's on (PRD 135),
+      // by its id, so the subscription stays the course's whatever its
+      // address becomes.
+      const [paying, course] = await Promise.all([
+        payer(session),
+        courseIdAt(db, path),
+      ]);
       if (paying.reason || !paying.workspace)
         throw new HTTPException(409, {
           message:
@@ -986,6 +993,7 @@ export function createPaywalls(
             metadata: {
               [paywallMetadataKeys.paywall]: input.paywall ?? "default",
               [paywallMetadataKeys.path]: path.split("?")[0] ?? "/",
+              ...(course ? { [paywallMetadataKeys.course]: course } : {}),
               ...(input.device
                 ? { [paywallMetadataKeys.device]: input.device }
                 : {}),

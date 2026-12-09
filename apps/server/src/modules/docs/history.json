@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "76056dcf5e",
-    "date": "2026-12-08T23:58:58.000Z"
+    "commit": "c8c48e479d",
+    "date": "2026-12-09T00:35:22.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -37,8 +37,8 @@
     },
     "docs/public/12-email.md": {
       "hash": "3771851ed69055e6dbde9d4e8e8742c6f7d85b03",
-      "date": "2026-12-08T23:59:45.000Z",
-      "commit": null
+      "date": "2026-12-09T00:32:06.000Z",
+      "commit": "456eb2cedd"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -131,9 +131,9 @@
       "commit": "7d54b94f29"
     },
     "docs/public/41-analytics-and-the-audience.md": {
-      "hash": "ef8d92af6a7aeeb1206778126400f57027fe7097",
-      "date": "2026-12-08T17:08:39.000Z",
-      "commit": "617f17e78d"
+      "hash": "c0311982ffb6ce273fcd4cede0f9a4b36b8d8937",
+      "date": "2026-12-09T00:44:00.000Z",
+      "commit": null
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -283,9 +283,16 @@
   },
   "changes": [
     {
-      "file": "docs/public/12-email.md",
-      "date": "2026-12-08T23:59:45.000Z",
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-12-09T00:44:00.000Z",
       "commit": null,
+      "line": "Course revenue counts the course's id, its old and language addresses, store sales and who left",
+      "added": false
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-09T00:32:06.000Z",
+      "commit": "456eb2cedd",
       "line": "On-brand email: one design for every email",
       "added": false
     },
@@ -2803,6 +2810,13 @@
     ],
     "docs/public/10-sign-in-and-accounts.md": [
       {
+        "commit": "456eb2cedd",
+        "date": "2026-12-09T00:32:06.000Z",
+        "line": "On-brand email: one design for every email",
+        "files": ["apps/server/src/modules/auth/email.ts"],
+        "more": 0
+      },
+      {
         "commit": "676a0bc741",
         "date": "2026-12-08T18:31:23.000Z",
         "line": "Support settings, office hours, typing and Seen, and the app's Support page",
@@ -3136,20 +3150,6 @@
         "more": 0
       }
     ],
-    "docs/public/41-analytics-and-the-audience.md": [
-      {
-        "commit": "80c744e694",
-        "date": "2026-12-08T21:59:19.000Z",
-        "line": "Say hi from Admin → Live, open chats in Right now, and the team's presence in the bubble",
-        "files": [
-          "apps/server/src/modules/analytics/live.ts",
-          "apps/server/src/modules/analytics/routes.ts",
-          "apps/web/src/features/admin/live.tsx",
-          "packages/contracts/src/live.ts"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/46-comments-and-presence.md": [
       {
         "commit": "349c9612e4",
@@ -3167,6 +3167,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "456eb2cedd",
+        "date": "2026-12-09T00:32:06.000Z",
+        "line": "On-brand email: one design for every email",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "4280f4150c",
         "date": "2026-12-08T22:35:07.000Z",
@@ -3277,6 +3284,17 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "456eb2cedd",
+        "date": "2026-12-09T00:32:06.000Z",
+        "line": "On-brand email: one design for every email",
+        "files": [
+          "apps/web/src/features/admin-search/places.ts",
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/admin/nav.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "4280f4150c",
         "date": "2026-12-08T22:35:07.000Z",
         "line": "Support: saved replies, round robin, snooze, the waiting email and \"How did we do?\"",
@@ -3332,6 +3350,20 @@
     ],
     "docs/public/52-automations.md": [
       {
+        "commit": "456eb2cedd",
+        "date": "2026-12-09T00:32:06.000Z",
+        "line": "On-brand email: one design for every email",
+        "files": [
+          "apps/server/src/modules/automations/audit-message.ts",
+          "apps/server/src/modules/automations/flow-engine.ts",
+          "apps/server/src/modules/automations/flow-mail.ts",
+          "apps/server/src/modules/automations/flows.ts",
+          "apps/server/src/modules/automations/report.ts",
+          "apps/server/src/modules/automations/service.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "769e6a1796",
         "date": "2026-12-07T21:33:16.000Z",
         "line": "The whole site in the Operator Stack design, and Operator Stack is free with the code on GitHub",
@@ -3361,6 +3393,19 @@
       }
     ],
     "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "456eb2cedd",
+        "date": "2026-12-09T00:32:06.000Z",
+        "line": "On-brand email: one design for every email",
+        "files": [
+          "apps/server/src/modules/newsletter/routes.ts",
+          "apps/server/src/modules/newsletter/sending.ts",
+          "apps/server/src/modules/newsletter/service.ts",
+          "apps/web/src/features/newsletter/admin/preview.tsx",
+          "packages/contracts/src/newsletter-email.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
