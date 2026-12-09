@@ -1,6 +1,6 @@
 ---
 title: Email
-summary: Every email through one provider, Resend by default or Amazon SES, and every email drawn in one design set in Admin → Emails → Design. Account mail (resets, verification, sign-in links, invitations, orders, forms, courses and the rest) goes from EMAIL_FROM on a mail. subdomain, each kind a React Email template in packages/emails that admins can reword, and the newsletter from news.; bounces for both come back on one webhook. Admin → Emails lists every email the product sends, and its Templates tab the templates newsletter posts and automation emails start from, written with buttons, cards and two columns. Also how to change a template or add a kind.
+summary: Every email through one provider, Resend by default or Amazon SES, and every email drawn in one design set in the email editor's Styles. Campaigns, templates and automation emails are built in the page editor, with blocks made for email. Account mail (resets, verification, sign-in links, invitations, orders, forms, courses and the rest) goes from EMAIL_FROM on a mail. subdomain, each kind a React Email template in packages/emails that admins can reword, and the newsletter from news.; bounces for both come back on one webhook. Admin → Emails lists every email the product sends, and its Templates tab the templates newsletter posts and automation emails start from, written with buttons, cards and two columns. Also how to change a template or add a kind.
 area: Platform
 order: 12
 ---
@@ -31,15 +31,52 @@ rest are all on together. Account mail never adds anyone to a marketing list.
 
 **One design for every email (PRD 145, part A).** Every email the product sends is drawn in one
 frame: the 17 account kinds, newsletter posts and welcome emails, automations' emails, and the
-reports and audits that go to admins. **Admin → Emails → Design** sets it for the site: a logo,
+reports and audits that go to admins. The email editor's **Styles** tab sets it for the site
+(**Admin → Emails → Design** opens the editor on it, with a sample email): a logo,
 an accent colour for buttons and links, background and card colours, text colour, heading and
 body fonts (each with an email-safe fallback stack), the buttons' shape (square, rounded or
 pill), and a footer with the postal address and up to eight social links. Until an admin saves
 one, it's made from the site's own published styles and app icon, so a new site's emails already
 look like it; **Use the site's styles** goes back to that. A colour that wouldn't read is
-refused with the reason ("Text on the card is 1.58:1; it needs 4.5:1 to read…"). The preview
-beside the form redraws as it changes, on whichever email is picked, in light mode, dark mode,
-or with images off.
+refused with the reason ("Text on the card is 1.58:1; it needs 4.5:1 to read…"). The canvas
+redraws as it changes, on the email open (any campaign, template or automation email, or the
+sample), in the editor's Desktop, Phone, Dark and Images off views. **Save styles** changes
+every email, not only the one open.
+
+**Emails built like pages (PRD 146).** A campaign, a saved template and an automation's email
+open in the site's page editor in email mode: the same canvas, Insert, Layers, Style panel,
+undo, drag and keyboard, with blocks made for email. The canvas is the 600px email on the
+inbox's grey, drawn by the same renderers the server sends with, in four views: **Desktop**,
+**Phone** (columns stack, as on a phone), **Dark** (as a mail app's dark mode draws it) and
+**Images off** (each picture's alt text in its place).
+
+- **Insert** has **Layout** (a section, two or three columns, a divider, space), **Content** (a
+  heading, text, an image, a button, the social links), **From your site** (a card for a
+  published post or a product on sale) and, in an automation's email, **Personalise**: a
+  `{{first_name}}` chip, drawn as "Sam" on the canvas, put where you're typing or added as
+  "Hi {{first_name}},". Text and headings are typed in place (double-click); a block's other
+  settings are in the Style panel.
+- Every email ends with **the footer**: why they're getting it, Unsubscribe and the postal
+  address. It's never deleted, cut or moved; double-click it to add a note of your own.
+- The top bar has the **subject line** and **preview text**, typed in place with how many
+  characters are left, **From** (read-only, set in Newsletter → Sending, in the Style panel
+  with nothing chosen), **Inbox preview** (the email as Gmail and Apple Mail list it) and
+  **Send me a test** (with "Test" in the subject). A campaign has **Schedule** and **Send**
+  (and **Unschedule** once scheduled); a template and an automation's email **Save**.
+  Everything else saves as you go.
+- **Checks** lists what stops it sending (no subject line, a button without words or a link, a
+  link or picture that isn't a page on the site or an `https://` address, an empty email) and
+  what's worth a look (no preview text, an image without a picture, colours that don't read,
+  and an email over 90KB, near where Gmail cuts it off at 102KB). Each row goes to the block or
+  field. Schedule and Send refuse while a check stands, say which and go to it.
+- An email that was words only (Markdown) opens as blocks made from its words
+  (`emailTreeFromMarkdown`), and is sent as blocks once saved. Using a template that was built
+  with blocks starts the campaign, post or automation email with a copy of them.
+- A scheduled campaign opens shut ("Unschedule it to change it"), a sent one shut with its
+  **Results** tab, a starting template shut with **Save a copy**, and an automation's email
+  shut while the automation is on. The demo login reads everything and changes nothing.
+- On a phone the panels come up as sheets over the canvas (Insert from the top bar, Style from
+  the canvas toolbar), and the subject line is behind the envelope button.
 
 **Admin → Emails** lists every email by stream (account, newsletter, automations, reports). Each
 shows a live render, who it goes to, what sends it and whether it's on (or why it's off: email
@@ -476,8 +513,20 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
   `catalog.ts` and `catalog-routes.ts`: Admin → Emails' list, previews, tests and the design's
   API; `cards.ts`: `setEmailCards` and `emailCardsFor`; `library.ts` and `library-routes.ts`:
   the templates' API.
-- `apps/web/src/features/email/admin/`: the list (`emails.tsx`, at `/admin/email`), the design
-  (`design.tsx`, at `/admin/email/design`), the editor (`template.tsx`) and React Email's editor
+- `apps/web/src/features/email-editor/` (PRD 146), loaded only when an email opens:
+  `kinds.tsx` (each kind's page and how it saves: `CampaignEmailPage` at
+  `/admin/email/campaigns/$campaignId`, `TemplateEmailPage` at `/admin/email/library/$id`,
+  `AutomationEmailPage` at `/admin/automations/people/$flowId/emails/$stepId` and
+  `EmailStylesPage` at `/admin/email/design`), `email-editor.tsx` (`EmailEditor`: the email's
+  `VariantMode` for the page editor, its state, the subject line's autosave and the top bar's
+  actions), `blocks.tsx` (a Craft component per `Email*` block, drawn with
+  `@repo/emails/canvas`, and their Style panels: `emailResolver`), `canvas.tsx` (the views,
+  the frame's context, `canvasKit` and the cards lookup), `insert.tsx`, `checks.tsx`
+  (`emailChecks`), `top-bar.tsx` (the subject line, preview text and Inbox preview) and
+  `styles.tsx` (the Styles tab). `packages/emails/src/canvas.ts` exports the block renderers
+  and frame the canvas shares with the server.
+- `apps/web/src/features/email/admin/`: the list (`emails.tsx`, at `/admin/email`), the editor
+  for an account email's words (`template.tsx`) and React Email's editor
   with variable chips (`body-editor.tsx`), and the Templates tab (`library.tsx`, at
   `/admin/email/library`). `/admin/email/templates`, the list's old address, leads to
   `/admin/email`. `features/email/templates.tsx` has the template chooser, Use a template and
@@ -515,12 +564,24 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 
 ### Change the design every email is drawn in
 
-1. Open Admin → Emails → Design. It starts from the site's styles.
-2. Set the logo, colours, fonts, button shape and footer. A colour that doesn't read says why,
-   and Save waits until it does.
-3. Read the preview: pick an email, then Light, Dark or Images off.
-4. Save. Every email from then on, in every stream, is drawn in it. **Use the site's styles**
-   goes back to following the site.
+1. Open Admin → Emails → Design, or the **Styles** tab of any email in the editor. It starts
+   from the site's styles.
+2. Set the colours, fonts, logo, button shape and footer. A colour that doesn't read says why,
+   and **Save styles** waits until it does.
+3. Read the canvas in Desktop, Phone, Dark and Images off.
+4. **Save styles**. Every email from then on, in every stream, is drawn in it. **Site's** goes
+   back to following the site.
+
+### Build an email with blocks
+
+1. Open a campaign (Admin → Emails → Campaigns), a saved template (Templates), or an
+   automation's email (its **Edit email** or **Build it with blocks**, once the automation is
+   saved).
+2. Add blocks from **Insert**, drag them into place, double-click to type, and set the rest in
+   the Style panel. Type the subject line and preview text in the top bar.
+3. Fix what **Checks** lists under "To fix", then **Send me a test**.
+4. A campaign: **Schedule** or **Send**. A template or automation email: it saves as you go;
+   **Save** saves now.
 
 ### Add a starting template
 
@@ -541,6 +602,13 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 3. Write it as a link or plain Markdown in `plainEmailMarkdown`, for the site.
 4. Add a node to `email-blocks.tsx` with its tokenizer, `parseMarkdown` and `renderMarkdown`,
    and an action in `commands.ts`'s `emailActions` for the slash menu.
+5. For the email editor (PRD 146): give it a node in `EmailTree`
+   (`packages/contracts/src/email-builder.ts`) and a renderer in `packages/emails/src/
+   designed.tsx`, exported from `@repo/emails/canvas`; add a Craft component drawn with that
+   renderer in `apps/web/src/features/email-editor/blocks.tsx`, with `fields` for its Style
+   panel, to `emailResolver` and to Insert's groups (`insert.tsx`); then add it to the tree in
+   `apps/web/tests/email-editor-parity.test.tsx` so the canvas and the server are checked to
+   draw it alike.
 
 ### Change how an email looks or reads in code
 
@@ -685,7 +753,14 @@ Easy DKIM, and add the three DKIM records SES shows for it.
   the previews' limit, test sends (and "Email isn't set up"), the newsletter preview, Reset, the
   demo login's access and the audit log.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/email-design.spec.ts`: the list, the
-  Design page and the Templates tab against a stubbed API.
+  email styles in the editor and the Templates tab against a stubbed API.
+- `pnpm --filter @repo/web exec playwright test tests/e2e/email-editor.spec.ts
+  tests/e2e/campaigns.spec.ts`: a campaign built on the canvas on desktop and phone (a button
+  from Insert, Checks holding the send and going to the button, its link set, then sent), the
+  views and Inbox preview, a template, an automation's email and the styles opened in the
+  editor, and the demo login reading only.
+- `pnpm --filter @repo/web exec vitest run tests/email-editor-parity.test.tsx`: a tree with
+  every block drawn by the canvas and by the server's renderers has the same markup.
 - `tests/unit/email-blocks.test.ts`: the blocks parsed (problems by line, code left alone),
   buttons' addresses, the site's plain links, the dialect, blocks drawn with links in reading
   order, a missing card left out and warned about, card lookups, an

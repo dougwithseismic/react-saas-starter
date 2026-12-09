@@ -2,6 +2,32 @@
 
 ## 2026-12-09
 
+### Build emails like pages (PRD 146) · New
+- Campaigns, your saved templates and automations' emails now open in the same editor as your
+  pages: the canvas, Insert, Layers, the Style panel, drag and drop, undo and the keyboard
+  shortcuts you already know, with blocks made for email.
+- The canvas is the email itself, 600px wide on an inbox's grey, drawn the way it will arrive.
+  Switch between **Desktop**, **Phone**, **Dark** (as a mail app's dark mode shows it) and
+  **Images off**.
+- **Insert** has sections, two or three columns, dividers and space; headings, text, images,
+  buttons and your social links; cards for your published posts and products; and, in an
+  automation's email, the reader's first name.
+- Type the subject line and preview text at the top, with how many characters are left. See
+  how it sits in a Gmail and an Apple Mail inbox, and send yourself a test.
+- **Checks** lists anything that stops it sending, such as a button with no link, and things
+  worth a look: no preview text, colours that are hard to read, or an email big enough for
+  Gmail to cut off. Tap a row to go to it. **Send** waits until the problems are fixed.
+- Every email ends with a footer saying why they're getting it, with Unsubscribe and your
+  address. It can't be deleted.
+- Your email styles (colours, fonts, logo, button shape and footer) are the editor's **Styles**
+  tab, shown on the email you have open.
+- An email you wrote as words opens as blocks, ready to change. A template built with blocks
+  gives every email started from it a copy of them.
+- On a phone, Insert and the Style panel come up as sheets over the email, and over your page
+  in the page editor too.
+- Try it: open **Admin → Emails → Campaigns**, choose **New campaign**, then add a button from
+  **Insert** and look at **Checks** before you send.
+
 ### Export everything your site owns as one zip (PRD 134) · New
 - **Export everything** builds one zip of your whole business: the orders, customers, students
   and members spreadsheets, your products, your courses with every lesson's words, your pages,

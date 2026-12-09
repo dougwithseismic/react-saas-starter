@@ -346,7 +346,13 @@ everyone who signs up, so they work on any site, with no billing or courses.
   (`emailCardsFor`). **Start from a template** puts a starting or saved template's subject,
   preview line and words in the step (`templateForFlowEmail` trims them to the step's limits,
   and a template whose words are too long for a step can't be chosen); **Save as a template**
-  keeps the step's for posts and other automations (PRD 145, part B; [Email](email) has how). While sending can't
+  keeps the step's for posts and other automations (PRD 145, part B; [Email](email) has how).
+  **Build it with blocks** (or **Edit email** once it has them, PRD 146) opens the step's email
+  in the email editor at `/admin/automations/people/<flowId>/emails/<stepId>`, with a
+  `{{first_name}}` chip under Insert → Personalise; it saves the step's `design`, subject and
+  preview line back into the automation (an agent's `update_automation` keeps a `design` only if it sends it back). It needs the
+  automation saved, and opens read-only while the automation is on. A step with a `design`
+  sends its blocks; one without sends its words as before. While sending can't
   happen, the step is recorded `skipped` with the reason and the person moves on: emails aren't
   held. Suppressed addresses, automation unsubscribes (`automation_unsubscribes`) and newsletter
   unsubscribes are skipped. An email step marked `marketing` ("It markets something", PRD 145,
