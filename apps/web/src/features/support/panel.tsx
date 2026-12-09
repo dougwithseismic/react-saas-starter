@@ -1049,7 +1049,7 @@ function Composer({
           value={text}
           maxLength={supportLimits.body}
           placeholder="Write a message…"
-          enterKeyHint="send"
+          enterKeyHint={message.enterKeyHint}
           aria-describedby={left <= leftFrom ? `${id}-left` : undefined}
           onChange={(event) => {
             message.change(event.target.value);

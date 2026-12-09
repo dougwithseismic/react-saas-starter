@@ -4,8 +4,9 @@ import {
   defaultConsentText,
   type SiteConsentInput,
 } from "@repo/contracts";
-import { type Ref, useEffect, useLayoutEffect, useRef } from "react";
+import { type Ref, useEffect, useRef } from "react";
 import { choose, dismiss, reopen, useConsent } from "../../../lib/consent";
+import { useFootRoom } from "../../../lib/foot-room";
 import "../kit/site.css";
 import "./banner.css";
 
@@ -33,29 +34,8 @@ export function ConsentBanner({ consent }: { consent?: SiteConsentInput }) {
   const first = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const shown = state.showing && !!state.mode && state.mode !== "off";
-  // While it shows, the room it takes at the foot of the window, for what
-  // else sits there to rise above it (Feature spotting's bar). Measured as
-  // laid out, never through its entrance's transform, and only when its
-  // size changes.
-  useLayoutEffect(() => {
-    const element = root.current;
-    if (!shown || !element) return;
-    const { style } = document.documentElement;
-    const measure = () => {
-      const below = Number.parseFloat(getComputedStyle(element).bottom) || 0;
-      style.setProperty(
-        "--site-consent-room",
-        `${Math.ceil(element.offsetHeight + below)}px`,
-      );
-    };
-    measure();
-    const sizes = new ResizeObserver(measure);
-    sizes.observe(element);
-    return () => {
-      sizes.disconnect();
-      style.removeProperty("--site-consent-room");
-    };
-  }, [shown]);
+  // While it shows, the room it takes at the foot of the window.
+  useFootRoom(root, shown, "--site-consent-room");
   useEffect(() => {
     const open = (event: MouseEvent) => {
       const link = (event.target as Element | null)?.closest?.("a[href]");

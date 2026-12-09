@@ -7,6 +7,7 @@ import {
   starterPageContent,
   supportOneOpenMessage,
 } from "@repo/contracts";
+import { apart } from "./boxes";
 
 // The support bubble on a site page (PRD 140, part A): a visitor opens it,
 // writes, leaves an email, and sees the team's reply arrive, with the
@@ -269,17 +270,16 @@ async function site(
  *  the name "Close chat"). */
 const launcher = (page: Page) => page.locator("button.support-launcher");
 
-async function apart(a: Locator, b: Locator) {
-  const one = await a.boundingBox();
-  const two = await b.boundingBox();
-  expect(one && two).toBeTruthy();
-  if (!one || !two) return;
-  const overlap =
-    one.x < two.x + two.width &&
-    two.x < one.x + one.width &&
-    one.y < two.y + two.height &&
-    two.y < one.y + one.height;
-  expect(overlap, "the two overlap").toBe(false);
+/**
+ * Sends what's written, as someone would: Enter on a computer, the Send
+ * button on a phone, where Enter starts a new line.
+ */
+async function send(box: Locator) {
+  if (test.info().project.name !== "mobile") return box.press("Enter");
+  await box
+    .locator("xpath=ancestor::form[1]")
+    .getByRole("button", { name: "Send" })
+    .click();
 }
 
 test("a visitor writes, leaves an email, and sees the team's reply", async ({
@@ -311,10 +311,15 @@ test("a visitor writes, leaves an email, and sees the team's reply", async ({
   if (!isMobile) await apart(panel, cookies);
   await expect.poll(() => meAsked.length).toBeGreaterThan(0);
 
-  // Enter sends; the box empties and the message shows as theirs.
+  // Enter sends on a computer; on a phone it starts a new line, and the
+  // button sends. The box empties and the message shows as theirs.
   const box = panel.getByRole("textbox", { name: "Message" });
   await box.fill("Do you ship to Spain?");
-  await box.press("Enter");
+  if (isMobile) {
+    await box.press("Enter");
+    await expect(box).toHaveValue("Do you ship to Spain?\n");
+  }
+  await send(box);
   await expect(box).toHaveValue("");
   await expect(
     panel.locator(".support-group[data-side='customer']"),
@@ -570,7 +575,7 @@ test("a resolved chat keeps its history, and a new one starts from it", async ({
   // On a phone the panel takes the focus, so the keyboard waits.
   if (!isMobile) await expect(box).toBeFocused();
   await box.fill("Can I change my address?");
-  await box.press("Enter");
+  await send(box);
   await expect(
     panel.locator(".support-group[data-side='customer']"),
   ).toContainText("Can I change my address?");
@@ -722,7 +727,7 @@ test("the open chat is where they write, whichever the bubble showed", async ({
   await panel.getByRole("button", { name: "Start a new chat" }).click();
   const box = panel.getByRole("textbox", { name: "Message" });
   await box.fill("Hello again");
-  await box.press("Enter");
+  await send(box);
   await expect(panel.getByRole("alert")).toContainText(supportOneOpenMessage);
   await expect(panel).toContainText("The export is empty.");
   await expect(panel).not.toContainText("This chat is resolved.");
@@ -754,7 +759,7 @@ test("the open chat is where they write, whichever the bubble showed", async ({
   await chats.getByRole("button", { name: /The export is empty/ }).click();
   await expect(panel.getByRole("heading", { name: "Your chat" })).toBeVisible();
   await box.fill("Here's the file");
-  await box.press("Enter");
+  await send(box);
   await expect(panel).toContainText("Here's the file");
   expect(sent.at(-1)).toMatchObject({
     body: "Here's the file",
@@ -786,7 +791,7 @@ test("a failed send keeps what was written", async ({ page }) => {
   await expect(page).toHaveURL(/\/pricing$/);
   const box = panel.getByRole("textbox", { name: "Message" });
   await box.fill("Hello?");
-  await box.press("Enter");
+  await send(box);
   await expect(panel.getByRole("alert")).toContainText("That's a lot at once");
   await expect(box).toHaveValue("Hello?");
 });

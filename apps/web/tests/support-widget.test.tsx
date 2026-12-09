@@ -689,6 +689,28 @@ describe("the panel", () => {
     await settle();
     expect(asked("/api/support/messages")).toEqual([]);
   });
+
+  it("starts a new line on Enter on a touch screen, and the button sends", async () => {
+    // A phone: a coarse pointer and nothing to hover with.
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("pointer: coarse"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    renderAt("/pricing", sitePage(true));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Chat with us" }),
+    );
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    expect(box).toHaveAttribute("enterkeyhint", "enter");
+    fireEvent.change(box, { target: { value: "Line one" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await settle();
+    expect(asked("/api/support/messages")).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(asked("/api/support/messages")).toHaveLength(1));
+  });
 });
 
 /** A thread of theirs: one message of theirs, at `at`. */

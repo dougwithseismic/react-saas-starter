@@ -1,4 +1,10 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from "@playwright/test";
 import type {
   SupportMe,
   SupportMessage,
@@ -481,6 +487,18 @@ const messages = (page: Page) =>
 /** What a screen reader is told as it happens. */
 const news = (page: Page) => page.locator('p[aria-live="polite"]');
 
+/**
+ * Sends what's written, as someone would: Enter on a computer, the Send
+ * button on a phone, where Enter starts a new line.
+ */
+async function send(box: Locator) {
+  if (test.info().project.name !== "mobile") return box.press("Enter");
+  await box
+    .locator("xpath=ancestor::form[1]")
+    .getByRole("button", { name: "Send" })
+    .click();
+}
+
 test("a customer reads a conversation, replies, and reopens a resolved one", async ({
   page,
 }, testInfo) => {
@@ -545,7 +563,7 @@ test("a customer reads a conversation, replies, and reopens a resolved one", asy
   const box = page.getByRole("textbox", { name: "Reply" });
   await box.pressSequentially("Great, thanks");
   await expect.poll(() => state.typed).toEqual(["c_plan"]);
-  await box.press("Enter");
+  await send(box);
   await expect(box).toHaveValue("");
   await expect(thread).toContainText("Great, thanks");
   expect(state.sent).toEqual([
@@ -648,7 +666,7 @@ test("a customer searches the help, then asks the team", async ({
     "Can I get a refund?",
   );
   expect(state.typed).toEqual([]);
-  await box.press("Enter");
+  await send(box);
   await expect(page).toHaveURL(/\/account\/support\/c_new1\?q=crypto/);
   expect(state.sent).toEqual([
     {

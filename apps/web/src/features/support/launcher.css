@@ -6,8 +6,10 @@
  * It never fights the page:
  * - It sits above whatever holds the foot of the window: the cookie card
  *   while that asks (`--site-consent-room`, consent/banner.tsx), the
- *   installed app's tab bar (`--tab-bar-space`, install.css), a lesson's
- *   phone bar (`.co-bar`), and the phone's home indicator.
+ *   "Add to home screen" card (`--site-install-room`, install-prompt.tsx),
+ *   the installed app's tab bar (`--tab-bar-space`, install.css), a
+ *   lesson's phone bar (`.co-bar`), and the phone's home indicator.
+ * - Toasts stack above it, not over it.
  * - It steps aside while a slide-in or popup overlay is open (a top
  *   banner is no bother), while a teaser waits in its corner, and while
  *   an admin edits the page in place.
@@ -19,6 +21,7 @@
     --support-size: 56px;
     --support-floor: max(
       var(--site-consent-room, 0px),
+      var(--site-install-room, 0px),
       var(--tab-bar-space, 0px),
       var(--support-lift, 0px),
       env(safe-area-inset-bottom, 0px)
@@ -61,6 +64,24 @@
     :root[data-tab-bar]:has(.co-bar) .support-ui {
       --support-lift: calc(var(--tab-bar-space, 0px) + 65px);
     }
+  }
+
+  /* Toasts share the bottom-right corner: while the bubble is there they
+     stack above it rather than over it (across the foot of a phone, in
+     the corner on a computer). */
+  :root:has(.support-launcher-root:not([data-open]))
+  [data-sonner-toaster][data-y-position="bottom"] {
+    --support-toasts-floor: calc(
+      max(
+        var(--site-consent-room, 0px),
+        var(--site-install-room, 0px),
+        var(--tab-bar-space, 0px),
+        env(safe-area-inset-bottom, 0px)
+      ) +
+      96px
+    );
+    /* biome-ignore lint/complexity/noImportantStyles: Sonner's own styles are unlayered and set the offset inline */
+    bottom: var(--support-toasts-floor) !important;
   }
 
   .support-launcher-root {
