@@ -61,8 +61,8 @@ const formerHome: TemplatePageRow = {
 };
 /**
  * The features page before the Operator Stack look (PRD 133): the tour's
- * clip and a section per group. The tests of new group sections use it;
- * today's page has its groups in blocks no release adds to an edited page.
+ * clip and a section per group (FeatureSections). Today's page has its
+ * groups as FeatureGroup, which an edited page gains the same way.
  */
 const formerFeatures: TemplatePageRow = {
   slug: formerFeaturesPage.slug,
@@ -543,6 +543,66 @@ test("a moved feature's card a person edited stays, and the report says so", () 
     report,
     /leaves the edited cards for Newsletter in Grow features/,
   );
+});
+
+test("an edited features page gets a new group's section in its draft, in the template's place", () => {
+  const page = row("features");
+  const content = structuredClone(page.content) as Record<string, Node>;
+  const root = content.ROOT as Node;
+  // As the release before Teach left it, with an owner's words in the hero.
+  const teach = root.nodes.find(
+    (id) =>
+      content[id]?.type.resolvedName === "FeatureGroup" &&
+      content[id]?.props.anchor === "teach",
+  ) as string;
+  root.nodes = root.nodes.filter((id) => id !== teach);
+  delete content[teach];
+  const old = retitle(content as PageContent, "PhotoHero", "All of it");
+  const stored = storedFrom(page, { content: old });
+  stored.published = {
+    title: stored.title,
+    description: stored.description,
+    content: structuredClone(old),
+  };
+  const action = plan([stored], {}, [page]).get("features");
+  assert.equal(action?.kind, "draft");
+  const draft = action as Extract<PatchAction, { kind: "draft" }>;
+  assert.deepEqual(draft.added, ["Teach and community features"]);
+  assert.deepEqual(draft.keys, ["FeatureGroup::teach"]);
+  assert.deepEqual(sections(draft.content), sections(page.content));
+  // Offered once: a group the owner removed again stays gone.
+  assert.equal(
+    withNewSections(old, page.content, ["FeatureGroup::teach"]),
+    null,
+  );
+});
+
+test("a feature that moved group leaves its old group's card on today's features page too", () => {
+  const page = row("features");
+  const next = withNewSections(
+    beforeSellAndTeach(page, "FeatureGroup"),
+    page.content,
+  );
+  assert.ok(next);
+  assert.deepEqual(next.added, [
+    "Sell features",
+    "Teach and community features",
+  ]);
+  assert.deepEqual(
+    [...cardCounts(next.content, "FeatureGroup")].sort(),
+    [...cardCounts(page.content, "FeatureGroup")].sort(),
+  );
+  assert.ok(next.moved.includes("Store from Run features to Sell features"));
+  assert.equal(next.moved.length, 4);
+  assert.deepEqual(next.kept, []);
+});
+
+test("a features page with its groups in the former look isn't given them again in today's", () => {
+  // An edited copy of the page before the Operator Stack look, under
+  // today's template: its groups are FeatureSections, the template's are
+  // FeatureGroup, the same groups at the same anchors.
+  const old = retitle(formerFeatures.content, "Section", "Everything we do");
+  assert.equal(withNewSections(old, row("features").content), null);
 });
 
 test("new sections find their place when the page's ids aren't the template's", () => {

@@ -149,9 +149,12 @@ edited their card there. The report lists each move, and each edited card left b
 **The Operator Stack look (PRD 133, part A, template point 76).** `/features`, every feature
 page and `/demos` were rebuilt from the stack blocks above. The site patch replaces each one a
 site never edited, draft and published, keeping the old copy in the page's history. An edited
-one is left alone and the report says it has no new sections for it: the new blocks aren't
-among the sections a release drafts into an edited page (`newSectionBlocks`), since a
-`FeatureGroup` drafted beside an older page's `FeatureSections` would list every feature twice.
+one is left alone and the report says it has no new sections for it: a group the page already
+has in the older look's `FeatureSections` isn't drafted again as a `FeatureGroup`
+(`featureGroupBlocks`), which would list every feature twice. An edited page in today's look
+does get a new group's `FeatureGroup` in its draft, beside where the template has it, and a
+feature that moved group leaves its old `FeatureGroup`'s cards the same way (`newSectionBlocks`
+and `featureCardBlocks` in `template-patch.ts`).
 `--replace features`, `--replace demos` or `--replace features/<slug>` brings the new one in over
 the edits. The same point makes the header's button Get the code (the public repository,
 `starterCode` in `sitemap.ts`), with Open the demo as its last link, and gives the footer Get the

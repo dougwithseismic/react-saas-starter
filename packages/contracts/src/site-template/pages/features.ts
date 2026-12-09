@@ -89,7 +89,7 @@ export const featuresPage: TemplatePage = {
  * The features page before the Operator Stack look: the tour's clip and a
  * section per group, as installed sites may still have it (one a person
  * edited keeps it, and the site patch drafts a new group's section into
- * it). The site patch's tests of new sections use it; today's page has none.
+ * it). The site patch's tests of FeatureSections use it; today's groups are FeatureGroup.
  */
 export const formerFeatures: TemplatePage = {
   slug: featuresPage.slug,

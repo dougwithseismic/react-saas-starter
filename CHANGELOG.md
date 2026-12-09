@@ -224,6 +224,11 @@
   buyer reached and no names or email addresses, so the read-only demo can download it too.
 - Try it: open a course in **Admin → Courses**, then **Analytics**, and choose **Download CSV**.
 
+### Smaller fixes across styles, levels, referrals and the site · Fixed
+- When an update to the site template adds a group of features, a /features page you edited
+  gets the new group in its draft, ready to look over and publish, as it already did in the
+  site's earlier look.
+
 ## 2026-12-08
 
 ### Every email you send looks like your site (PRD 145) · New

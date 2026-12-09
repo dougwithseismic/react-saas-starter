@@ -2578,14 +2578,16 @@ template page against the stored one and, per page:
   `published_by` set): someone chose that copy, say by restoring it, so it's left alone. Only the
   latest version counts, so a page the patch has replaced since (with `--replace`, say) follows
   the template again, whoever published it before.
-- **Edited**: the template's new sections (`FeatureClip`, `FeatureBand`, `FeatureSections`) go
+- **Edited**: the template's new sections (`FeatureClip`, `FeatureBand`, `FeatureSections`,
+  `FeatureGroup`) go
   into its draft for the owner to publish, each after the section that precedes it in the
   template. Which page section is which template section is matched strongest first (the same
   clip or anchor, the same props, the same layer name, then the same id, as the template's ids
   count blocks of a kind and drift between releases), and a section just added counts, so the
   home bands land build, grow, run. A section the patch put on or offered a page before isn't
   offered again, so one the owner removed stays gone. A feature that moved group (the store,
-  from Run to Sell) arrives in its new group's `FeatureBand` or `FeatureSections`, and its card
+  from Run to Sell) arrives in its new group's `FeatureBand`, `FeatureSections` or `FeatureGroup`
+  (a group the page has in the other of those two looks isn't offered again), and its card
   leaves the old group's section in the same draft, so it's listed, and its anchor used, once.
   A card a person edited (its name or words aren't the template's) stays, and the report says
   the feature is listed twice until someone removes one (`moveCards` in `template-patch.ts`).
