@@ -12,7 +12,7 @@ import {
   parseChapterLines,
   parseVideoUrl,
   sampleCourse,
-  sampleVideoLesson,
+  sampleLessonClip,
   sitePageStructuredData,
   videoEmbedSrc,
 } from "@repo/contracts";
@@ -300,12 +300,28 @@ test("a lesson's library video carries its chapters, and only that video", () =>
   assert.equal(aside?.hasPart, undefined);
 });
 
-test("the sample course's video lesson plays the courses clip, its chapters as the clip's parts", () => {
+test("the sample course's free lesson plays its own clip once it's published, the chapters an admin gives it as the clip's parts", () => {
   const lesson = sampleCourse.modules[0]?.lessons[0];
-  assert.equal(lesson?.id, sampleVideoLesson.id);
+  assert.ok(lesson?.preview);
   if (!lesson) return;
-  const video = demoClipId(sampleVideoLesson.demo);
-  const poster = demoClipId(sampleVideoLesson.demo, "poster");
+  // As the template has it: no chapters, and no clip until it's recorded.
+  assert.deepEqual(lesson.chapters, []);
+  const path = pagePath(lesson.slug);
+  const data = (media: MediaManifest, chapters = lesson.chapters) =>
+    sitePageStructuredData({
+      origin,
+      slug: lesson.slug,
+      path,
+      title: lesson.title,
+      description: lesson.description,
+      content: lesson.content,
+      media,
+      lesson: { chapters },
+    });
+  assert.deepEqual(videosOf(data({})), []);
+  const clip = sampleLessonClip(lesson.name);
+  const video = demoClipId(clip);
+  const poster = demoClipId(clip, "poster");
   const media: MediaManifest = {
     [video]: {
       width: null,
@@ -334,24 +350,22 @@ test("the sample course's video lesson plays the courses clip, its chapters as t
       srcset: "",
     },
   };
-  const path = pagePath(lesson.slug);
-  const [found] = videosOf(
-    sitePageStructuredData({
-      origin,
-      slug: lesson.slug,
-      path,
-      title: lesson.title,
-      description: lesson.description,
-      content: lesson.content,
-      media,
-      lesson: { chapters: lesson.chapters },
-    }),
-  );
-  assert.equal(found?.name, sampleVideoLesson.title);
+  // Recorded and published: the lesson's video, with no parts yet.
+  const [recorded] = videosOf(data(media));
+  assert.equal(recorded?.name, lesson.title);
+  assert.equal(recorded?.hasPart, undefined);
+  // Chapters an admin gives it, at the lesson's parts.
+  const chapters = [
+    { at: 0, title: "Why narrow wins" },
+    { at: 40, title: "Score the segments you could serve" },
+    { at: 95, title: "Two worked examples" },
+  ];
+  const [found] = videosOf(data(media, chapters));
+  assert.equal(found?.name, lesson.title);
   assert.deepEqual(
     found?.hasPart,
-    sampleVideoLesson.chapters.map((chapter, index) => {
-      const next = sampleVideoLesson.chapters[index + 1];
+    chapters.map((chapter, index) => {
+      const next = chapters[index + 1];
       return {
         "@type": "Clip",
         name: chapter.title,

@@ -110,10 +110,10 @@ It also adds samples, so each feature has something to show. It adds each one on
 | --- | --- | --- |
 | The template's glossary terms | Terms whose address and names aren't taken, unless you deleted or renamed them | `--skip glossary` |
 | Sample products | A store with nothing in it yet. On one that had them before, the sample bundle and the course sold on its own, if they're missing, and the payment plan and the order bump two samples show, each on a sample you haven't changed | `--skip store-samples` |
-| The sample course | A site with no courses, unless you deleted the sample course before. On a site that already has it, its first lesson's video and chapters, if that lesson is still as it was added | |
+| The sample course | A site with no courses, unless you deleted the sample course before. On a site that already has it, the free lesson's worked examples and a place for its own video, in place of the course tour, if that lesson is still as it was added | `--skip free-lesson` (the free lesson only) |
 | Sample spaces and posts | A community with no spaces | `--skip community-samples` |
 | Sample events: weekly office hours and a past live lesson, with no meeting link until you add one | A calendar with no events | `--skip event-samples` |
-| The newsletter's first issue, on the web only | A newsletter with no posts | `--skip newsletter-samples` |
+| The newsletter's first issue and two sample issues, on the web only | A newsletter with no issues of its own beyond drafts | `--skip newsletter-samples` |
 | Sample polls with no votes: a post asking what the next live lesson should cover, and a poll at the end of the newsletter's first issue | A community with no polls, and a first issue you haven't edited | `--skip poll-samples` |
 | The sample components the about page's cards are made of | Unless you deleted them | `--skip sample-components` |
 | Sample agent activity in MCP analytics | Once | `--skip agent-samples` |

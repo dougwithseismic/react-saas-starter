@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "d976bd7470",
-    "date": "2026-12-09T03:41:55.000Z"
+    "commit": "f64475311b",
+    "date": "2026-12-09T05:17:46.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -16,9 +16,9 @@
       "commit": "64319c035e"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "0473854a2dd0944c6a5eacca74c7491441ed90f7",
-      "date": "2026-12-08T20:45:04.000Z",
-      "commit": "c0fd11ab46"
+      "hash": "1e92c242bf733ad64eed1a79bf0d37d50118a492",
+      "date": "2026-12-09T05:55:43.908Z",
+      "commit": null
     },
     "docs/public/04-take-new-features.md": {
       "hash": "b8e1b6fa99ef00953bcae5953809f88dbfb5895e",
@@ -66,9 +66,9 @@
       "commit": "64319c035e"
     },
     "docs/public/24-courses.md": {
-      "hash": "87175aa09e7871745442dccfe9b675f5bb650231",
-      "date": "2026-12-07T10:56:34.000Z",
-      "commit": "f1e94882bc"
+      "hash": "435b44f5f43d729ea7391a88b56f594c575565a6",
+      "date": "2026-12-09T05:55:43.908Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
       "hash": "dd1f4742ff9860f4478127f085c0380a3c1b18d4",
@@ -187,8 +187,8 @@
     },
     "docs/public/52-automations.md": {
       "hash": "bc5b6ea09f154bd0fb6ccfd42d5c8c4a52aaf0d9",
-      "date": "2026-12-09T04:07:18.309Z",
-      "commit": null
+      "date": "2026-12-09T04:14:53.000Z",
+      "commit": "29208398a7"
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
@@ -283,10 +283,24 @@
   },
   "changes": [
     {
-      "file": "docs/public/52-automations.md",
-      "date": "2026-12-09T04:07:18.309Z",
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-09T05:55:43.908Z",
       "commit": null,
       "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-09T05:55:43.908Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-09T04:14:53.000Z",
+      "commit": "29208398a7",
+      "line": "Onboarding starter, a They've done something condition and marketing-only automation emails",
       "added": false
     },
     {
@@ -2836,18 +2850,6 @@
         "more": 0
       }
     ],
-    "docs/public/03-deploy-to-railway.md": [
-      {
-        "commit": "e05c7bb971",
-        "date": "2026-12-09T03:36:22.000Z",
-        "line": "Newsletter sample issues and the demo's sample traffic report",
-        "files": [
-          "apps/server/src/modules/pages/template-patch.ts",
-          "apps/server/src/site-patch.ts"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/04-take-new-features.md": [
       {
         "commit": "140f3846ac",
@@ -2936,46 +2938,25 @@
         "more": 0
       }
     ],
-    "docs/public/24-courses.md": [
-      {
-        "commit": "9d05153858",
-        "date": "2026-12-09T03:37:34.000Z",
-        "line": "Support data: import, export and reports",
-        "files": ["packages/contracts/src/course-import.ts"],
-        "more": 0
-      },
-      {
-        "commit": "fa8b6be117",
-        "date": "2026-12-09T01:16:16.000Z",
-        "line": "Course revenue you can trust",
-        "files": [
-          "apps/server/src/modules/agent-tools/course-tools.ts",
-          "apps/server/src/modules/courses/funnel.ts",
-          "apps/server/src/modules/courses/routes.ts",
-          "apps/server/src/modules/courses/service.ts",
-          "apps/web/src/features/courses/admin/analytics.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": ["apps/web/src/features/courses/admin/list.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "f719113f33",
-        "date": "2026-12-07T18:52:26.000Z",
-        "line": "Yearly on the pricing page now carries through sign-up to checkout",
-        "files": [
-          "apps/web/src/features/courses/courses.css",
-          "apps/web/src/features/courses/deck.tsx"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/25-the-community.md": [
+      {
+        "commit": "047c47ab55",
+        "date": "2026-12-09T05:10:00.000Z",
+        "line": "A sample chat space and the demo's community in use",
+        "files": [
+          "apps/server/src/modules/community/chat-sample.ts",
+          "apps/server/src/modules/community/mail.ts",
+          "apps/server/src/modules/community/privacy.ts",
+          "apps/server/src/modules/community/service.ts",
+          "apps/web/src/features/community/body.tsx",
+          "apps/web/src/features/community/body.workshop.tsx",
+          "apps/web/src/features/community/feed.tsx",
+          "apps/web/src/features/community/moderation.tsx",
+          "apps/web/src/features/community/thread.tsx",
+          "packages/contracts/src/community.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "c0fd11ab46",
         "date": "2026-12-08T20:45:04.000Z",
@@ -3456,6 +3437,13 @@
       }
     ],
     "docs/public/51-agents-and-the-api.md": [
+      {
+        "commit": "29208398a7",
+        "date": "2026-12-09T04:14:53.000Z",
+        "line": "Onboarding starter, a They've done something condition and marketing-only automation emails",
+        "files": ["apps/server/src/modules/agent-tools/automation-tools.ts"],
+        "more": 0
+      },
       {
         "commit": "fa8b6be117",
         "date": "2026-12-09T01:16:16.000Z",

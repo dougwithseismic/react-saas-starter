@@ -17,7 +17,7 @@ Your server decides who sees each lesson. If a visitor can't open one, its conte
 
 ## Start from the sample course
 
-Your site starts with a sample course, "Zero to One Growth for Challenger Brands", in three modules. The first is a free preview and the rest are included with Pro. Its first lesson plays a short tour of courses with five chapters, so you and your visitors can try the lesson player: speed, 15-second skips, Listen, and chapters you can link to. Open it in **Admin → Courses** to see how a course is put together, then change it or delete it. Once deleted, it doesn't come back.
+Your site starts with a sample course, "Zero to One Growth for Challenger Brands", in three modules. The first is a free preview and the rest are included with Pro. Its first lesson is the free lesson your home page links to: it shows how to score the kinds of customer you could serve and pick one, worked through for two made-up businesses. Each lesson has a place at the top for its own video, with its picture until one is added. Add a video to a lesson to try the lesson player: speed, 15-second skips, Listen, and chapters you can link to. Open the course in **Admin → Courses** to see how a course is put together, then change it or delete it. Once deleted, it doesn't come back.
 
 ## Make a course
 

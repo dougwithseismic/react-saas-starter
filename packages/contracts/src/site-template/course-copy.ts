@@ -1,4 +1,7 @@
 // The sample course's copy (PRD 99, part A): hypothetical examples only; two lessons link to the Fit for Business guide.
+// The first lesson, the free one the home page sends visitors to, works its exercise through for two made-up businesses
+// (each total the sum of its row); its oat milk table is also a picture, /site/course-scoring-sheet.webp, drawn from
+// this file by apps/web/tests/demos/scoring-sheet.ts: draw it again after changing a score.
 export type SampleLessonCopy = {
   /** Its address inside the course: lowercase words joined by single hyphens, 2–5 words. */
   slug: string;
@@ -79,13 +82,14 @@ Every lesson ends with an exercise you can finish in under an hour. The worked e
           slug: "pick-the-customer-first",
           title: "Pick the customer you can win first",
           description:
-            "Why a challenger should start with one narrow group of customers, and a simple way to score segments and choose the one you can win.",
-          minutes: 8,
+            "Why a challenger should start with one narrow group of customers, and how to score segments and choose one, with two worked examples.",
+          minutes: 12,
           lead: "The leader serves everyone adequately. You can serve one group better than anyone. This lesson helps you choose which group, on evidence rather than hope.",
           narration: [
             "The market leader serves everyone adequately. You can serve one group better than anyone.",
             "It's built for the middle of the market, so the customers at its edges are under-served. That's your opening.",
             "Score each segment you could sell to on pain, fit, reach, value and word of mouth.",
+            "The oat milk brand's coffee shops come top, but it checks it can name ten of them before it chooses.",
             "Then look at the customers you have: your best segment is often already there, waiting for a name.",
           ],
           markdown: `## Why narrow wins
@@ -108,9 +112,7 @@ Score each segment on five questions, from 1 (poorly) to 5 (well):
 - **Value:** will they pay enough, and keep buying?
 - **Word of mouth:** do they know each other and compare notes?
 
-For the oat milk brand, chains might score high on value but low on reach and fit: they buy centrally, on price, through a procurement process. Independent coffee shops might score high on pain (say the leader's barista milk splits in their flat whites), high on word of mouth (baristas move between shops and talk) and reasonably on reach. That's a segment you can win.
-
-Copy this table into a doc or sheet:
+Add the five scores for a total out of 25. Copy this table into a doc or sheet:
 
 | Segment | Pain | Fit | Reach | Value | Word of mouth | Total |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -121,6 +123,40 @@ Copy this table into a doc or sheet:
 
 Don't treat the total as the answer. Treat it as a way to have an honest argument with yourself or your co-founder. If a segment wins on the total but you can't name ten real people in it, it isn't ready.
 
+## Two worked examples
+
+Both businesses are made up, and so are their scores. What's worth copying is the reason behind each number.
+
+### The oat milk brand
+
+Chains score high on value but low on reach and fit: they buy centrally, on price, through a procurement process. Independent coffee shops score high on pain (say the leader's barista milk splits in their flat whites), high on word of mouth (baristas move between shops and talk) and reasonably on reach. Offices order steadily, but nobody there minds much which oat milk is in the fridge, and the person who orders it is hard to find. Bakeries and delis are easy to walk into, but coffee is a sideline for them.
+
+| Segment | Pain | Fit | Reach | Value | Word of mouth | Total |
+| --- | --- | --- | --- | --- | --- | --- |
+| Chains | 2 | 2 | 1 | 5 | 1 | 11 |
+| Independent coffee shops | 5 | 5 | 3 | 3 | 5 | 21 |
+| Offices | 2 | 3 | 2 | 4 | 1 | 12 |
+| Bakeries | 2 | 3 | 4 | 2 | 3 | 14 |
+| Delis | 2 | 2 | 4 | 2 | 2 | 12 |
+
+In a spreadsheet, a SUM in the Total column adds up each row, so the totals change as you argue over a score:
+
+![The oat milk brand's scores in a spreadsheet: independent coffee shops total 21, bakeries 14, offices and delis 12 each, and chains 11. The selected total holds =SUM(B3:F3).](/site/course-scoring-sheet.webp)
+
+Coffee shops come top by a long way, but the total still isn't the reason to choose them. The scores are the brand's own guesses, so it checks them against the rule above: it can name ten coffee shops within a short drive, and their baristas have already told it about split flat whites. Without those names, 21 would just be a guess with a number on it.
+
+### The booking software team
+
+Say a small team makes booking software. It could sell to physiotherapy clinics, hair salons or personal trainers.
+
+| Segment | Pain | Fit | Reach | Value | Word of mouth | Total |
+| --- | --- | --- | --- | --- | --- | --- |
+| Physiotherapy clinics | 4 | 5 | 3 | 4 | 3 | 19 |
+| Hair salons | 2 | 2 | 4 | 3 | 3 | 14 |
+| Personal trainers | 3 | 3 | 4 | 1 | 4 | 15 |
+
+In this example, clinics book each patient in for a course of sessions, which general booking tools handle badly, and they pay every month for years. Trainers are easier to reach and talk to each other more, but many pay little and stop within months. A 1 for value is hard to build on, whatever the total says.
+
 ## Check it against the customers you have
 
 If you already have customers, sort them by segment and look for the group that bought fastest, complains least and refers most. Your best segment often already exists inside your customer list. You just haven't named it yet.
@@ -128,7 +164,7 @@ If you already have customers, sort them by segment and look for the group that 
 ## Try this
 
 1. List four to six segments you could sell to. Be specific: "independent coffee shops in cities", not "hospitality".
-2. Score each one in the table, on your own first, then with a colleague.
+2. Score each one in the table, on your own first, then with a colleague. Write a few words beside each score saying why, as the examples above do.
 3. For the top two, write down ten named businesses or people in each.
 4. Pick one segment to focus on for the next three months, and write one sentence on why.`,
         },

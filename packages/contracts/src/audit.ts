@@ -360,6 +360,10 @@ export const auditActions = {
   "course.translation_unpublished": "Unpublished a course's translation",
   "course.translation_deleted": "Deleted a course's translation",
   "course.words_saved": "Saved the course pages' words in a language",
+  // The site patch giving the sample course's free lesson its worked
+  // examples, in place of a tour of the course page.
+  "course.sample_free_lesson_updated":
+    "Gave the sample course's free lesson its worked examples",
   "store.discount_created": "Added a discount code",
   "store.discount_updated": "Switched a discount code on or off",
   // Running the orders (PRD 93, part C).

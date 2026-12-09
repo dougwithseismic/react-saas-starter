@@ -728,7 +728,7 @@ band (PRD 106) with "Start the free lesson", the first lesson's address (`freeLe
 same lesson as its Try it here.
 
 Each sample lesson opens with a Video block for its own clip (part B2), `course-<lesson>`
-(`sampleLessonClip`), with the lesson's poster, apart from the first, the video lesson below;
+(`sampleLessonClip`), with the lesson's poster, the free lesson below included;
 every lesson has `narration`, three to five short lines in `course-copy.ts`. Until the clip is recorded and published, the site shows the
 poster in the clip's place (the editor shows where the clip goes and how to record it). The
 recipes are `lessonRecipes` in `apps/web/tests/demos/recipes/lessons.ts`, apart from the feature
@@ -737,26 +737,44 @@ the captions. The recorder's staging (`scripts/demos-stage.ts`) installs the sam
 records one and `pnpm demos:publish` publishes it. There's no voice yet: the recorder makes no
 sound, so the narration is the captions until a voice is added. Sites installed before part B2
 keep their lessons as they were (the template only adds the course where there's none), so
-they get neither the clip blocks nor certificates turned on, apart from the video lesson.
+they get neither the clip blocks nor certificates turned on, apart from the free lesson.
 
-**The video lesson** (PRD 128, `sampleVideoLesson` in `course.ts`). The first lesson, "Pick the
-customer you can win first", is the free lesson visitors land on, so it shows the lesson player:
-its Video block plays the courses feature's clip (`demo: "courses"`, the file the docs' feature
-video plays) as "A quick tour of the course", and it has five chapters at the clip's scenes (0,
-4, 8, 10 and 13 seconds, from its captions in `demos/published.json`). A visitor gets the
-controls, Listen, the chapter list and `?t=` links, and the page's `VideoObject` lists the
-chapters as `hasPart`. The clip's own poster shows rather than the lesson's picture (`VideoEmbed`
-passes a published demo clip no block poster); until the clip is in a site's library the
-lesson's picture stands in, as for the other lessons. It has no recipe of its own
-(`lessonRecipes` skips it). A site that had the sample course before PRD 128 gets it from the
-site patch (`installSampleLessonVideo` in `modules/courses/samples.ts`), once (an audit entry
-`course.sample_lesson_video_added` by the site patch), and only where the lesson is as it was
-added: in the sample course at its address, a free preview with no chapters, published, never
-saved since (its updated time is still its created time, with no agent draft) and with nothing
-waiting on it (a test, audience rules, translations or a scheduled change). It sets the page's
-content and published content to the template's, keeping the old copy as a version, and sets
-the chapters. The patch prints one line: what it gives the lesson, or why it left it alone. A
-run that adds the whole course has given it the video already and prints no line for it.
+**The free lesson**. The first lesson, "Pick the customer you can win first", is the free lesson
+visitors land on from "Start the free lesson", so it teaches like the others: its own clip's
+place (`course-pick-the-customer-first`, the poster until it's recorded), no chapters, and a
+recipe in `lessonRecipes` like every lesson's, so the clip can be recorded with a voice later.
+Its text works the scoring exercise through for two made-up businesses: the oat milk brand's
+five segments scored and totalled, with why the top total still isn't the answer on its own,
+and a shorter table for the booking software team the course meets again in module two. The
+oat milk table is also a picture of it in a spreadsheet, `/site/course-scoring-sheet.webp` in
+`apps/web/public/site/`, drawn from the copy with Playwright by
+`apps/web/tests/demos/scoring-sheet.ts` (`pnpm --filter @repo/web exec tsx
+tests/demos/scoring-sheet.ts`): draw it again after changing a score. Each total must be the
+sum of its row, which `lesson-clips.test.ts` checks.
+
+From PRD 128 the lesson played the courses feature's clip (`demo: "courses"`) as "A quick tour
+of the course", with five chapters about the course page, so a visitor who'd just left the
+course page got a 16-second recording of it. The tour now plays only on the courses feature
+page, which already showed it. The course page couldn't cheaply take it as a trailer: it's one
+layout for every course, with no video of a course's own to put there, and the chapters, `?t=`
+links and `VideoObject` parts belong to the lesson player. Any lesson whose Video block plays a
+library video gets them, the free lesson's own clip included once it's recorded and given
+chapters.
+
+A site that had the sample course before gets the free lesson from the site patch
+(`updateSampleFreeLesson` in `modules/courses/samples.ts`), once (an audit entry
+`course.sample_free_lesson_updated` by the site patch, "Gave the sample course's free lesson its
+worked examples"), and only where the lesson is as the template or PRD 128's step left it: in
+the sample course at its address, a free preview with no chapters or the tour's five,
+published, never saved since (its updated time is still its created time, or the time of PRD
+128's `course.sample_lesson_video_added` entry with nobody as the editor, and no agent draft)
+and with nothing waiting on it (a test, audience rules, translations or a scheduled change). It
+sets the page's content and published content to the template's, keeping the old copy as a
+version, clears the chapters and sets the minutes from 8 to the template's, unless an admin
+changed them. A lesson that's the template's already is left alone. The patch prints one line:
+what it gives the lesson, or why it left it alone; `--skip free-lesson` leaves it be. A run that
+adds the whole course has given it the new lesson already and prints no line for it. PRD 128's
+own step (`installSampleLessonVideo`) is gone: this one covers the sites it never reached too.
 
 **Agent tools** (`modules/agent-tools/course-tools.ts`): `get_course` (outline and settings,
 with each module's and lesson's timer in words, how each lesson is completed and the course's
@@ -819,7 +837,8 @@ billing period),
 language, and the address pattern for older conversions),
 `apps/web/tests/course-analytics.test.tsx` (the Analytics tab's stopped and left beside each
 step, cancellations, renewals, store sales and refunds, and Download CSV for the viewer),
-`apps/web/tests/demos/lesson-clips.test.ts` (each sample lesson's clip, narration and recipe)
+`apps/web/tests/demos/lesson-clips.test.ts` (each sample lesson's clip, narration and recipe,
+and the free lesson's worked examples)
 and `apps/web/tests/e2e/courses.spec.ts` (a sealed lesson's offer, marking a lesson complete,
 the admin's outline and an access-only save, a timed lesson's "Opens on", a quiz lesson's
 refused try, fail and pass, and timing a lesson, moving everyone in no cohort and the Students
@@ -855,12 +874,14 @@ written and refused, sorting, the chapter playing, `?t=` starts, the players' ad
 their message API, and a lesson's YouTube and library videos in JSON-LD with their clips),
 `apps/server/tests/integration/courses.test.ts` (chapters saved by an admin and shown on the
 public lesson, refused when two share a second, untitled or negative, and by
-`set_lesson_chapters`, off until turned on, with its audit; the site patch giving the sample
-video lesson to an old site's untouched lesson once, with its version and audit, and leaving an
-edited one or one that's no longer a free preview alone) and
+`set_lesson_chapters`, off until turned on, with its audit; the site patch giving an old site's
+untouched free lesson its worked examples once, as the template or PRD 128's step left it, with
+its version, cleared chapters, minutes and audit, and leaving one that's edited, no longer a
+free preview or has chapters of its own alone) and
 `apps/web/tests/e2e/lesson-player.spec.ts` (a library lesson's speed, skips, chapters, keys,
 Listen and lock-screen buttons; a place moved on another device; a YouTube lesson at `?t=` and
-its commands; the sample course's video lesson with the clip's poster, its controls and
-chapters; on a computer and a phone, with 44px targets). The sample video lesson's clip and
-chapters are checked in `apps/web/tests/demos/lesson-clips.test.ts`, and its JSON-LD in the
-unit test.
+its commands; the sample course's free lesson playing its own clip once recorded, with the
+clip's poster, its controls and the chapters an admin gives it; on a computer and a phone, with
+44px targets). The free lesson's own clip, no chapters and no feature clip, its worked examples'
+totals and its picture are checked in `apps/web/tests/demos/lesson-clips.test.ts`, and its
+JSON-LD before and after its clip is recorded in the unit test.

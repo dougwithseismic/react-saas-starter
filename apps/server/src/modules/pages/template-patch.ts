@@ -45,9 +45,10 @@
  *
  * A site without courses also gets the sample course (PRD 99), its lessons
  * published, unless an admin deleted it before; a site that has had it
- * since before gets its first lesson's video and chapters (PRD 128), once,
- * where that lesson is still as it was added. A store that has had the
- * sample products since before gets the payment plan and the order bump
+ * since before gets its free lesson's worked examples, in place of PRD
+ * 128's tour of the course page, once, where that lesson is still as it
+ * was added. A store that has had the sample products since before gets
+ * the payment plan and the order bump
  * two of them show (PRD 126), once, on each that is still as it was
  * added. A community with no spaces
  * gets the sample spaces and posts (PRD 102, part A1 follow-up), once, a
@@ -1340,7 +1341,7 @@ export type SitePatch = {
   store?: string;
   /** The sample course it adds (PRD 99), by address: only to a site without courses. */
   courses?: string[];
-  /** Its line about the sample course's video lesson (PRD 128), if it looked. */
+  /** Its line about the sample course's free lesson, if it looked. */
   lessons?: string;
   /** Its line about the community's sample spaces (PRD 102, part A1 follow-up), if it looked. */
   community?: string;
@@ -1437,10 +1438,10 @@ export async function runSitePatch(
       options: { apply: boolean; at: Date },
     ) => Promise<string[]>;
     /**
-     * Gives a site that has had the sample course a while its video lesson
-     * (PRD 128), once, where the lesson is still as it was added; with
-     * `apply` false, says whether it would. Returns the report's line. Not
-     * run when `courses` adds the course, which comes with it.
+     * Gives a site that has had the sample course a while its free lesson's
+     * worked examples, once, where the lesson is still as it was added;
+     * with `apply` false, says whether it would. Returns the report's line.
+     * Not run when `courses` adds the course, which comes with them.
      */
     lessons?: (
       tx: Transaction,
@@ -1736,7 +1737,7 @@ export async function runSitePatch(
     };
     const fixOptions = { apply, at, actor: sitePatchActor, details: run };
     const formOptions = { ...fixOptions, adding };
-    // The sample course, or (on a site that has it) its video lesson.
+    // The sample course, or (on a site that has it) its free lesson.
     const withCourse = async () => {
       const added = (await courses?.(tx, { apply, at })) ?? [];
       const line =
@@ -2003,7 +2004,7 @@ export function describeSitePatch(
         ? `The site had no courses, so the sample course was added at ${path}, published, with its lessons.`
         : `The site has no courses, so the sample course would be added at ${path}, with its lessons.`,
     );
-  // The sample course's video lesson (PRD 128), in one line.
+  // The sample course's free lesson, in one line.
   if (lessons) lines.push(lessons);
   const order: PatchAction["kind"][] = ["add", "replace", "draft", "leave"];
   for (const kind of order)

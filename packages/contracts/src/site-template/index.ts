@@ -34,7 +34,6 @@ export {
   type SampleCourseModule,
   sampleCourse,
   sampleLessonClip,
-  sampleVideoLesson,
 } from "./course.js";
 export {
   allFeatureGroups,
