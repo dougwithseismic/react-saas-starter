@@ -818,7 +818,7 @@ Checked read-only in production as the demo viewer:
 - `/courses/zero-to-one-growth` answers 200. `/de/courses/zero-to-one-growth` answers 404,
   because the site has no German and the course has no published translation.
 
-Open: event replays as lessons wait for PRD 102 part B. The import fixtures are made from the
+Event replays as lessons shipped with PRD 102 (Admin → Events, **Replay as a lesson**; confirmed 2026-12-09), so nothing in this PRD is open. The import fixtures are made from the
 platforms' help-centre descriptions and haven't been checked against a real export. 114A masks
 imported student addresses at `studentLabel` in `courses/imports.ts`. `user.signed_up` fires for
 each account an import makes. Some offer and access wording is English only.
