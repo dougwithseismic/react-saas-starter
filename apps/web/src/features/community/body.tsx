@@ -91,14 +91,20 @@ export function AuthorName({
   return (
     <>
       {name}
-      <span
-        className="cm-badge"
-        data-role="sample"
-        title={sampleDataCopy.person}
-      >
-        {sampleDataCopy.badge}
-      </span>
+      <SampleBadge />
     </>
+  );
+}
+
+/**
+ * The Sample data badge beside someone the demo seed made up, for places
+ * that name an author without `AuthorName` (a search result, a quote).
+ */
+export function SampleBadge() {
+  return (
+    <span className="cm-badge" data-role="sample" title={sampleDataCopy.person}>
+      {sampleDataCopy.badge}
+    </span>
   );
 }
 

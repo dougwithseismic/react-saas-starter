@@ -391,15 +391,17 @@ community posts, so their threads don't all say "No replies yet": three introduc
 referred customers) and, under "How to ask a question that gets answered", Marcus asking whether
 search reads replies, Priya's answer and his thanks quoting it. Only on those posts while they're
 up: one that isn't there (the site patch adds them with the sample spaces), or is hidden,
-deleted, held or closed, gets none, and the dry run says which it left out. Each reply moves its
-thread up, as a real reply does; nobody is notified or emailed, nothing is reported or held. The
-replies have fixed UUIDs (a reply's address needs one), so a second run inserts nothing, and
-their authors' `sample_` ids are what label them: wherever the community names an author
-(posts, replies, chat messages and the thread beside the chat), a `sample_` person has a
-**Sample data** badge (`sampleDataCopy.person` as its title). The read-only demo
-reads them in full. `--remove` deletes them before the sample people and puts each thread's
-activity back to its newest reply left. The site template itself never gets made-up people. The
-code is `apps/server/src/modules/demo/sample-community.ts`.
+deleted, held or closed, gets none, and the dry run says which it left out. Unlike a real reply,
+they don't move their thread up, so no member's digest picks it up (and a digest never counts
+sample people's replies); nobody is notified or emailed, nothing is reported or held, and a
+member who later quotes or mentions a sample person tells nobody. The replies have fixed UUIDs
+(a reply's address needs one), so a second run inserts nothing, and their authors' `sample_` ids
+are what label them: wherever the community names an author (posts, replies, chat messages, the
+thread beside the chat, search results, quotes and the moderation queue), a `sample_` person
+has a **Sample data** badge (`sampleDataCopy.person` as its title). The read-only demo reads
+them, and quotes of them, in full. `--remove` deletes them before the sample people. The site
+template itself never gets made-up people. The code is
+`apps/server/src/modules/demo/sample-community.ts`.
 
 Every id it writes starts `sample_`, and that is how the app keeps it inert: billing returns no
 invoices for a `sample_` Stripe customer and refuses checkout and the portal (409); a visit

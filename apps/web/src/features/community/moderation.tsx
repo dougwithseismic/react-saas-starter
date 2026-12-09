@@ -26,6 +26,7 @@ import {
   communityReportReasonLabels,
   communityReportReasons,
   type DirectMessageReportItem,
+  isSampleData,
   type JoinDecision,
   type JoinRequest,
   pointRingDays,
@@ -34,7 +35,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { SiteLink } from "../site/kit/editable";
-import { AuthorName, ConfirmButton, Popover, When } from "./body";
+import { AuthorName, ConfirmButton, Popover, SampleBadge, When } from "./body";
 import {
   messageReportsOptions,
   messagesKey,
@@ -392,7 +393,8 @@ function QueueCard({
       </div>
       <p className="cm-muted cm-small">
         {post.reply ? "A reply" : "A post"} by{" "}
-        <span className="cm-strong">{post.author.name}</span> in{" "}
+        <span className="cm-strong">{post.author.name}</span>
+        {isSampleData(authorId) && <SampleBadge />} in{" "}
         {post.space.emoji ? `${post.space.emoji} ` : ""}
         {post.space.name} · <When at={post.createdAt} />
       </p>

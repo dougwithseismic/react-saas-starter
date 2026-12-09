@@ -263,6 +263,56 @@ test("the sample chat: a Lounge with a welcome message and its thread, added onc
       ).length,
       1 + thread.length,
     );
+
+    // The owner edits the welcome message: it's theirs now, so the demo
+    // reads it hidden (in the chat, its thread, a search and the history,
+    // where only the template's version reads whole), while the replies
+    // still the template's read whole.
+    const ownerScope = await community.scopeFor(first);
+    const edited = "Our launch date moves to March; keep it to yourselves.";
+    await community.edit(ownerScope, message.id, { body: edited });
+    const chatNow = view.chat(
+      await community.chat(viewerScope, space.slug, {}),
+    );
+    assert.equal(chatNow.messages[0]?.body, "Hidden in the demo");
+    assert.equal(chatNow.pinned[0]?.body, "Hidden in the demo");
+    const threadNow = view.thread(
+      await community.thread(viewerScope, message.id),
+    );
+    assert.equal(
+      "body" in threadNow.post ? threadNow.post.body : "",
+      "Hidden in the demo",
+    );
+    assert.notEqual(threadNow.post.excerpt, edited);
+    assert.deepEqual(
+      threadNow.replies.map((reply) => reply.body),
+      thread.map((reply) => reply.body),
+    );
+    const history = view.history(
+      await community.history(ownerScope, message.id),
+      message.id,
+    );
+    assert.deepEqual(
+      [
+        ...history.versions.map((version) => version.body),
+        history.current.body,
+      ],
+      [message.body, "Hidden in the demo"],
+    );
+    assert.deepEqual(
+      view.search(await community.search(viewerScope, "launch March")).hits,
+      [],
+    );
+    // A reply still matches, under its thread's title hidden.
+    const hits = view.search(
+      await community.search(viewerScope, "thread beside chat"),
+    ).hits;
+    assert.ok(hits.length > 0);
+    for (const hit of hits) {
+      assert.equal(hit.postId, message.id);
+      assert.ok(hit.replyId);
+      assert.equal(hit.title, "Hidden in the demo");
+    }
   } finally {
     await pool.end();
     await made.drop();

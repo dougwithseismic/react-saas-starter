@@ -8,19 +8,20 @@
  *
  * Only on those posts, as the site patch added them, and only while
  * they're up: one that isn't there, or is hidden, deleted, held or closed,
- * gets none. Each reply moves its thread up, as a real reply does. Nobody
- * is notified or emailed, nothing is reported or held, and the sample
- * people can't sign in; the community shows each of them with a Sample
- * data badge. The template itself never gets made-up people: only this
- * seed writes them.
+ * gets none. Unlike a real reply, they leave their thread's activity as it
+ * was, so no thread moves up and no digest picks them up (it leaves sample
+ * people's replies out of its counts too). Nobody is notified or emailed,
+ * nothing is reported or held, and the sample people can't sign in; the
+ * community shows each of them with a Sample data badge. The template
+ * itself never gets made-up people: only this seed writes them.
  *
  * A reply's address needs a UUID, so the replies have the fixed UUIDs
  * below (as demos-stage-community.ts does); their authors' `sample_` ids
  * are what label them. A second run inserts nothing, and --remove deletes
- * them and puts each thread's activity back to its last reply left.
+ * them.
  */
 import { templateCommunity } from "@repo/contracts";
-import { type Database, eq, inArray, schema, sql } from "@repo/db";
+import { type Database, inArray, schema } from "@repo/db";
 
 const minuteMs = 60 * 1000;
 
@@ -116,6 +117,12 @@ const replyIds = threads.flatMap((thread) =>
   thread.replies.map((reply) => reply.id),
 );
 
+/**
+ * The seed's replies' ids: the demo login reads a quote of one in full
+ * (community/privacy.ts), as it reads the reply.
+ */
+export const sampleCommunityReplyIds: ReadonlySet<string> = new Set(replyIds);
+
 export type SampleCommunityThread = {
   postId: string;
   title: string;
@@ -135,8 +142,9 @@ export type SampleCommunityPlan = {
 
 /**
  * Reads the template's sample posts and builds the replies it would write
- * on the ones that are up. A reply goes at its time before `now`, or,
- * under a post newer than that, spread evenly between the post and `now`.
+ * on the ones that are up. Each reply goes at its time before `now`; when
+ * any of a thread's would come before its post, the whole thread is spread
+ * evenly between the post and `now` instead, in the same order.
  */
 export async function planSampleCommunity(
   db: Database,
@@ -180,13 +188,16 @@ export async function planSampleCommunity(
       continue;
     }
     const since = now.getTime() - post.createdAt.getTime();
+    const planned = thread.replies.map(
+      (reply) => now.getTime() - reply.minutesAgo * minuteMs,
+    );
+    const spread = planned.some((time) => time <= post.createdAt.getTime());
     const replies = thread.replies.map((reply, index): ReplyRow => {
-      const planned = now.getTime() - reply.minutesAgo * minuteMs;
       const at = new Date(
-        planned > post.createdAt.getTime()
-          ? planned
-          : post.createdAt.getTime() +
-              Math.floor((since * (index + 1)) / (thread.replies.length + 1)),
+        spread
+          ? post.createdAt.getTime() +
+              Math.floor((since * (index + 1)) / (thread.replies.length + 1))
+          : (planned[index] as number),
       );
       return {
         id: reply.id,
@@ -216,61 +227,33 @@ export async function planSampleCommunity(
 export type SampleCommunityResult = { replies: number };
 
 /**
- * Writes the replies, skipping any already stored, and moves each thread
- * that got one up to its newest, as a reply does. The sample people must
- * be there first: applySampleData writes them before this.
+ * Writes the replies, skipping any already stored. Their threads' activity
+ * stays as it was: a thread moved up would be in the next digest, sent to
+ * real members. The sample people must be there first: applySampleData
+ * writes them before this.
  */
 export async function applySampleCommunity(
   db: Database,
   plan: SampleCommunityPlan,
 ): Promise<SampleCommunityResult> {
-  let replies = 0;
-  if (!plan.threads.length) return { replies };
-  await db.transaction(async (tx) => {
-    for (const thread of plan.threads) {
-      const inserted = await tx
-        .insert(schema.communityPosts)
-        .values(thread.replies)
-        .onConflictDoNothing({ target: schema.communityPosts.id })
-        .returning({ createdAt: schema.communityPosts.createdAt });
-      if (!inserted.length) continue;
-      replies += inserted.length;
-      const newest = new Date(
-        Math.max(...inserted.map((row) => row.createdAt.getTime())),
-      );
-      await tx
-        .update(schema.communityPosts)
-        .set({
-          activityAt: sql`greatest(${schema.communityPosts.activityAt}, ${newest.toISOString()}::timestamptz)`,
-        })
-        .where(eq(schema.communityPosts.id, thread.postId));
-    }
-  });
-  return { replies };
+  const rows = plan.threads.flatMap((thread) => thread.replies);
+  if (!rows.length) return { replies: 0 };
+  const inserted = await db
+    .insert(schema.communityPosts)
+    .values(rows)
+    .onConflictDoNothing({ target: schema.communityPosts.id })
+    .returning({ id: schema.communityPosts.id });
+  return { replies: inserted.length };
 }
 
-/**
- * Deletes the sample replies (their reactions go with them), then puts
- * each thread's activity back to its newest reply left, or the post's own
- * time.
- */
+/** Deletes the sample replies (their reactions go with them). */
 export async function removeSampleCommunity(
-  db: Pick<Database, "delete" | "update">,
+  db: Pick<Database, "delete">,
 ): Promise<SampleCommunityResult> {
   const removed = await db
     .delete(schema.communityPosts)
     .where(inArray(schema.communityPosts.id, replyIds))
-    .returning({ parentId: schema.communityPosts.parentId });
-  const parents = [
-    ...new Set(removed.flatMap((row) => (row.parentId ? [row.parentId] : []))),
-  ];
-  if (parents.length)
-    await db
-      .update(schema.communityPosts)
-      .set({
-        activityAt: sql`coalesce((select max(reply.created_at) from ${schema.communityPosts} reply where reply.parent_id = ${schema.communityPosts.id}), ${schema.communityPosts.createdAt})`,
-      })
-      .where(inArray(schema.communityPosts.id, parents));
+    .returning({ id: schema.communityPosts.id });
   return { replies: removed.length };
 }
 
@@ -286,7 +269,7 @@ export function describeSampleCommunity(plan: SampleCommunityPlan) {
       : (list[0] ?? "");
   const lines = [
     count
-      ? `Community: ${count} sample replies by the sample people on the template's sample posts, labelled Sample data; nobody is notified`
+      ? `Community: ${count} sample replies by the sample people on the template's sample posts, labelled Sample data; nobody is notified and no thread moves up`
       : "Community: no sample replies, because none of the template's sample posts is there to reply to. Add the sample spaces with the site patch first.",
     ...plan.threads.map(
       (thread) =>

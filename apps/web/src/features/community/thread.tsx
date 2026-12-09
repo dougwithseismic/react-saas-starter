@@ -10,6 +10,7 @@ import {
   type CommunityReply,
   type CommunityThread,
   communityHref,
+  isSampleData,
 } from "@repo/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -27,6 +28,7 @@ import {
   ConfirmButton,
   Popover,
   Reactions,
+  SampleBadge,
   When,
 } from "./body";
 import { EditComposer, ReplyComposer } from "./composer";
@@ -266,7 +268,15 @@ function ReplyItem({
       {reply.quote && (
         <blockquote className="cm-quote">
           {reply.quote.author && (
-            <span className="cm-strong">{reply.quote.author} wrote:</span>
+            <span className="cm-strong">
+              {reply.quote.author}
+              {/* The quoted reply is in this thread, with its author. */}
+              {isSampleData(
+                thread.replies.find((each) => each.id === reply.quote?.id)
+                  ?.author.id,
+              ) && <SampleBadge />}{" "}
+              wrote:
+            </span>
           )}
           <span>{reply.quote.excerpt}</span>
         </blockquote>

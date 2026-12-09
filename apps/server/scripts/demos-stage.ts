@@ -5,9 +5,10 @@
  * Ellis, a viewer who owns Northwind Studio), and adds the demo
  * organisation's sample data (PRD 56 and 85), the store's sample
  * products (PRD 93), the community's sample spaces and posts (PRD 102)
- * and the sample chat space, with the community clip's thread, report and
- * held post, the sample support conversation (PRD 140, part B2), and the
- * admin part way through the sample course for members' home.
+ * with the sample data's replies on them, and the sample chat space, with
+ * the community clip's thread, report and held post, the sample support
+ * conversation (PRD 140, part B2), and the admin part way through the
+ * sample course for members' home.
  * Then it writes both accounts' session cookies to --out, for the
  * recorder (apps/web/tests/demos/record.ts), which runs this with the same
  * variables as the server it starts.
@@ -38,6 +39,10 @@ import { installCommunityChatSample } from "../src/modules/community/chat-sample
 import { installEventSamples } from "../src/modules/community/event-samples.js";
 import { installCommunitySamples } from "../src/modules/community/samples.js";
 import { installSampleCourse } from "../src/modules/courses/service.js";
+import {
+  applySampleCommunity,
+  planSampleCommunity,
+} from "../src/modules/demo/sample-community.js";
 import {
   applySampleData,
   planSampleData,
@@ -204,6 +209,12 @@ try {
       actorEmail: demoAccounts.admin.email,
     },
   });
+  // The sample data's replies on those posts: its run above came before
+  // them, so it left them out.
+  await applySampleCommunity(
+    db,
+    await planSampleCommunity(db, { now: new Date() }),
+  );
   // The template's newsletter issue, published on the web as site:reset
   // adds it, so /newsletter isn't empty in the montage.
   await installNewsletterSamples(db);

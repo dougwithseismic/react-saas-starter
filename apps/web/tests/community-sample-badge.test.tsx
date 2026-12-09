@@ -1,7 +1,7 @@
 import { sampleDataCopy } from "@repo/contracts";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { AuthorName } from "../src/features/community/body";
+import { AuthorName, SampleBadge } from "../src/features/community/body";
 
 // Someone the demo seed made up never passes for a real member: wherever
 // the community names an author, a `sample_` id gets the Sample data badge.
@@ -16,6 +16,13 @@ describe("an author's name in the community", () => {
     const badge = screen.getByText(sampleDataCopy.badge);
     expect(badge).toHaveAttribute("title", sampleDataCopy.person);
     expect(badge).toHaveAttribute("data-role", "sample");
+  });
+
+  it("is the same badge where a name has no AuthorName (a search hit, a quote)", () => {
+    render(<SampleBadge />);
+    const badge = screen.getByText(sampleDataCopy.badge);
+    expect(badge).toHaveAttribute("title", sampleDataCopy.person);
+    expect(badge).toHaveClass("cm-badge");
   });
 
   it("leaves a real member, and a former one, unmarked", () => {

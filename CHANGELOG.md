@@ -9,9 +9,11 @@
 - It comes once, from your first admin, and only to a community with no chat space yet. Edit
   it, move it or delete it in **Admin → Community** like any space; once removed it stays gone.
 - On the demo site, the introductions and questions threads now have replies: three people
-  introducing themselves, and a question asked, answered and thanked.
+  introducing themselves, and a question asked, answered and thanked. They don't move those
+  threads up or show in anyone's digest, and nobody is notified about them.
 - The people the demo made up are marked **Sample data** beside their name wherever the
-  community shows who wrote something, so nobody mistakes them for real members.
+  community shows who wrote something, search results and quotes included, so nobody mistakes
+  them for real members. They're never notified or emailed.
 - Try it: open **Community**, then **Lounge**, and choose **2 replies** under the welcome message.
 
 ### Tidier footer, Store tabs and Pages list on a phone · Fixed

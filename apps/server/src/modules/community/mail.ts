@@ -30,6 +30,7 @@ import {
   isReadOnly,
   joinDate,
   joinRetryAt,
+  sampleDataPrefix,
 } from "@repo/contracts";
 import {
   alias,
@@ -194,7 +195,6 @@ type Message = {
   footer: string;
 };
 
-/** The address isn't suppressed from sending (a bounce or a complaint). */
 /** Who an email goes to. */
 const recipient = {
   id: users.id,
@@ -202,7 +202,12 @@ const recipient = {
   email: users.email,
   role: users.role,
 };
-const mailable = sql`not exists (select 1 from ${newsletterSuppressions} where ${newsletterSuppressions.email} = lower(${users.email}))`;
+/**
+ * The address isn't suppressed from sending (a bounce or a complaint), and
+ * isn't someone the demo seed made up (a `sample_` id, whose address isn't
+ * real).
+ */
+const mailable = sql`(not exists (select 1 from ${newsletterSuppressions} where ${newsletterSuppressions.email} = lower(${users.email})) and not starts_with(${users.id}, ${sampleDataPrefix}))`;
 
 export function createCommunityMail(
   db: Database,

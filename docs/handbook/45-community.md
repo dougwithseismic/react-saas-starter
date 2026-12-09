@@ -296,9 +296,11 @@ it back. With no admin yet it waits until there is one.
 
 **Made-up people are labelled.** The template never adds members, but the demo site's seed adds
 a few replies to the sample threads by people it made up (introductions, and a question
-answered; see [Admin panel](admin-panel)). Wherever the community names an author (a post, a
-reply, a chat message, the thread beside the chat), one of them has a **Sample data** badge
-beside the name, whose hover says the demo made them up and they can't sign in.
+answered; see [Admin panel](admin-panel)). Their replies don't move a thread up or count in a
+digest, and quoting or mentioning one of them tells nobody. Wherever the community names an
+author (a post, a reply, a chat message, the thread beside the chat, a search result, a quote
+and the moderation queue), one of them has a **Sample data** badge beside the name, whose hover
+says the demo made them up and they can't sign in.
 
 **On the home page** (PRD 106, part B). Under the sample course in the home page's Teach band,
 "Ask, share and hear from the team" says what the community is, with **Join with a free
@@ -718,6 +720,9 @@ new post notifies everyone whose level for its space is "all" in the app or by e
 shows only what their app level for the space lets through (`bellRows`: nothing but outcomes
 from a space set to "none", new posts only from one set to "all"), so a member who wants new
 posts by email only gets the email and no bell row. An outcome never names the moderator.
+Someone the demo seed made up (a `sample_` id) never gets a row: a member who quotes or mentions
+one tells nobody (`notify` and `announce` leave them out), and `mail.ts`'s `mailable` leaves them
+out of every community email, direct messages' included.
 
 **Emails** (part A2, `mail.ts`). The server's ticker runs `createCommunityMail(...).run()` every
 minute. Everything goes through the newsletter's sending (PRD 100): its transport, its block (no
@@ -734,7 +739,7 @@ up no backlog. Each run:
 2. **digests** after 08:00 UTC, daily each day and weekly on Mondays, within a day of when they
    were due: up to 200 a run. The digest is the five most active posts since the period began
    in spaces the member can read, not their own (`topPosts`: replies and reactions since then,
-   then newness). It goes to members who have opened the community at least once (they have a
+   then newness; replies by `sample_` people don't count). It goes to members who have opened the community at least once (they have a
    `community_visits` row). It's skipped, and the period settled, when they've visited since it
    began or when there's nothing to show;
 3. **report alerts**: open reports past the limit get `escalated_at`, and each such post emails
@@ -789,17 +794,27 @@ admin. The site patch, `site:reset`, the template's install and demo staging run
 sample poll, and the patch prints "Chat: added a sample chat space, Lounge, with a welcome
 message and a thread of 2 replies under it, posted by …" (a dry run says "adds"), or "Chat: no
 sample chat space added, because …". `--skip chat-samples` leaves it out. The demo account
-reads its words in full (its ids are in `templatePosts` in `privacy.ts`), with the author masked.
+reads its words in full while they're still the template's (`chatLines` in `privacy.ts`, as
+`sampleWords` does for the sample events), with the author masked: once the owner edits the
+message or a reply, it's theirs, and reads "Hidden in the demo" in the chat, the thread, a
+search (which compares the hit's excerpts) and the history, where only versions still the
+template's read whole. The template's other sample posts read whole whatever they say now, as
+before.
 
 **Sample people's replies** (the demo seed only). `scripts/demo-sample-data.ts` also writes six
 replies on the template's Introductions and Questions posts by Northwind Studio's sample people
 and a sample customer (`modules/demo/sample-community.ts`), fixed UUIDs, inserted with no
-notification, report or hold, moving each thread's `activity_at` up; only on posts that are there
-and open, and `--remove` deletes them before the sample people and puts `activity_at` back. The
-demo account reads them whole, names too (`isSamplePost` in `privacy.ts`). `AuthorName` in
-`features/community/body.tsx` draws the `cm-badge` with `data-role="sample"` beside any author
-whose id `isSampleData` (`sampleDataCopy.badge`, with `.person` as its title), so every place
-that names an author labels them.
+notification, report or hold, and leaving each thread's `activity_at` as it was, so no digest
+picks the thread up; only on posts that are there and open, and `--remove` deletes them before
+the sample people. Their times are their own before the run, or, when any would come before
+its post, the whole thread spread evenly between the post and the run, in order. The demo
+account reads them whole, names too (their authors are `sample_`), and a quote of one
+(`sampleCommunityReplyIds`). `AuthorName` in `features/community/body.tsx` draws `SampleBadge`
+(the `cm-badge` with `data-role="sample"`, `sampleDataCopy.badge` with `.person` as its title)
+beside any author whose id `isSampleData`, so every place that names an author with it labels
+them; a search hit carries `sample: true` for one (`communityView`'s search keeps author ids on
+the server), and a quote's header finds its reply's author in the thread. Demo staging runs this
+step again after it adds the sample spaces, since its sample data comes first.
 
 **Limits.** Each member's writes are rate limited per server: 20 posts, 60 replies, 300
 reactions, 30 images and 200 moderation actions per 10 minutes. The Mention box's lookups
@@ -1508,10 +1523,13 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   kept out by no sample spaces, no admin, a chat space, the slug taken or a space deleted before
   (an owner's added space doesn't); the site patch's dry run and line, the add (after the
   sample spaces, pinned, its thread), a member's chat and thread, the demo's view (words kept,
-  author masked) and a second run. `tests/integration/demo-sample-community.test.ts`: the demo
-  seed's replies: none without the sample posts, a closed post left out, the dry run's lines,
-  the add moving threads up with nobody notified, a member's view with `sample_` authors, the
-  demo's view in full, a second run, and `--remove`. In the web app,
+  author masked), a second run, and the owner's edit hidden from the demo (chat, thread, search
+  and history). `tests/integration/demo-sample-community.test.ts`: the demo seed's replies: none
+  without the sample posts, a closed post left out, threads spread whole under a post an hour,
+  a day or two days old, the dry run's lines, the add leaving threads where they were with
+  nobody notified, a member's view and search with `sample_` authors, a real reply quoting and
+  mentioning them telling only the post's author and counting alone in the digest, the demo's
+  view in full with the seed's quotes, a second run, and `--remove`. In the web app,
   `tests/community-sample-badge.test.tsx` checks the Sample data badge.
 - `pnpm --filter @repo/web exec playwright test community`: a member posts, another replies and
   mentions them and the bell shows it; a moderator hides a post; a body that can't be drawn and

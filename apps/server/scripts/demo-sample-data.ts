@@ -17,7 +17,7 @@
  * Analytics, which the server's hourly upkeep keeps up to date. And replies
  * by the teammates and a customer on the site template's sample community
  * posts (add the sample spaces with the site patch first), each labelled
- * Sample data in the community; nobody is notified.
+ * Sample data in the community; nobody is notified and no thread moves up.
  *
  * A dry run by default: it prints what it would insert and writes nothing.
  *
@@ -74,7 +74,7 @@ try {
     );
     console.log(`Removed ${removed.storeOrders} sample store order(s).`);
     console.log(
-      `Removed ${removed.communityReplies} sample community reply(ies); their threads' activity is back to their last reply left.`,
+      `Removed ${removed.communityReplies} sample community reply(ies).`,
     );
     console.log(
       `Removed ${removed.agentCalls} sample agent call(s); the hourly upkeep adds no more.`,
@@ -111,7 +111,7 @@ try {
         `Inserted ${orders.orders} sample order(s); billing paid ${orders.paid} and applied ${orders.refunds} refund(s); ${orders.fulfilled} fulfilled and ${orders.cancelled} cancelled.`,
       );
       console.log(
-        `Inserted ${result.community.replies} sample community reply(ies) on the template's sample posts; nobody was notified.`,
+        `Inserted ${result.community.replies} sample community reply(ies) on the template's sample posts; nobody was notified and no thread moved up.`,
       );
       console.log(
         result.agentCalls

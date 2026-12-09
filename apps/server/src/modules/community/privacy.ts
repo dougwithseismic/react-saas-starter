@@ -3,9 +3,10 @@
  * is staff, so it reads every space, private and paid ones too: real
  * members appear by their initials, and what they wrote reads "Hidden in
  * the demo". The template's sample posts read in full (their ids are fixed
- * UUIDs, since a post's address needs one), as do the sample chat's
- * message and the replies in its thread, and so do posts by the demo's own
- * people. A search matches only those.
+ * UUIDs, since a post's address needs one), the sample chat's message and
+ * the replies in its thread while their words are still the template's,
+ * and posts by the demo's own people, with a quote of one of the demo
+ * seed's replies. A search matches only those.
  */
 import {
   type AdminCommunityEvent,
@@ -26,6 +27,7 @@ import {
   type CommunityReply,
   type CommunitySearch,
   type CommunityThread,
+  communityExcerpt,
   type EventRoom,
   type EventRoomMessage,
   isSampleData,
@@ -35,16 +37,39 @@ import {
   templatePolls,
 } from "@repo/contracts";
 import type { Privacy } from "../../lib/demo-privacy.js";
+import { sampleCommunityReplyIds } from "../demo/sample-community.js";
 import type { CommunitySearchFound } from "./service.js";
 
-// The sample poll's post (PRD 120, part B) is one of them, and so are the
-// sample chat's message and its thread's replies, the template's words too.
+// The sample poll's post (PRD 120, part B) is one of them.
 const templatePosts = new Set([
   ...templateCommunity.posts.map((post) => post.id),
   templatePolls.community.id,
-  templateChat.message.id,
-  ...templateChat.thread.map((reply) => reply.id),
 ]);
+
+/**
+ * The sample chat's message and its thread's replies, by id. The owner
+ * chats there as themselves and can edit them, so, like the sample events'
+ * words, they read whole only while they're still the template's: an
+ * edit, and its version in the history, is the owner's.
+ */
+const chatLines: ReadonlyMap<string, string> = new Map(
+  [templateChat.message, ...templateChat.thread].map((line) => [
+    line.id,
+    line.body,
+  ]),
+);
+
+/**
+ * Whether `text` is still the sample chat line's own words, or, with
+ * `length`, the excerpt of that length the community makes of them.
+ */
+const chatKept = (id: string, text: string | undefined, length?: number) => {
+  const line = chatLines.get(id);
+  return (
+    line !== undefined &&
+    text === (length ? communityExcerpt(line, length) : line)
+  );
+};
 
 const { series: sampleSeries, past: samplePast } = templateCommunity.events;
 /**
@@ -65,9 +90,16 @@ const sampleWords = new Set([
 export const isSampleEvent = (id: string, seriesId?: string | null) =>
   seriesId === sampleSeries.id || id === samplePast.id;
 
-/** A post or reply the demo seed or the template wrote. */
+/** A post the demo seed or the template wrote. */
 export const isSamplePost = (id: string) =>
   isSampleData(id) || templatePosts.has(id);
+
+/**
+ * Whether a post's or reply's words read whole as the demo seed's or the
+ * template's: a sample chat line's only while `text` is still its own.
+ */
+const sampleText = (id: string, text?: string, length?: number) =>
+  chatLines.has(id) ? chatKept(id, text, length) : isSamplePost(id);
 
 type Person = { id: string; name: string };
 type PollWords = { question: string; answers: { label: string }[] };
@@ -78,8 +110,8 @@ export function communityView(privacy: Privacy) {
     name: privacy.name(row.name, row.id),
   });
   // Its words show when the post is the seed's or its author's shown.
-  const shows = (postId: string, authorId: string | null) =>
-    isSamplePost(postId) || privacy.shows(authorId);
+  const shows = (postId: string, authorId: string | null, text?: string) =>
+    sampleText(postId, text) || privacy.shows(authorId);
   // A real member's name and face: initials, no avatar, and no link to
   // their profile's page (its address is their handle).
   const author = <
@@ -97,7 +129,11 @@ export function communityView(privacy: Privacy) {
     ...(row.path && !privacy.shows(row.id) ? { path: null } : {}),
   });
   const post = <P extends CommunityPost>(row: P): P => {
-    const words = shows(row.id, row.author.id);
+    const words = shows(
+      row.id,
+      row.author.id,
+      "body" in row && typeof row.body === "string" ? row.body : undefined,
+    );
     return {
       ...row,
       author: author(row.author),
@@ -128,23 +164,30 @@ export function communityView(privacy: Privacy) {
           })),
         };
   const reply = (row: CommunityReply): CommunityReply => {
-    const words = isSamplePost(row.id) || privacy.shows(row.author.id);
+    const words = shows(row.id, row.author.id, row.body);
     return {
       ...row,
       author: author(row.author),
       body: words ? row.body : privacy.text(row.body),
-      quote: row.quote && {
-        ...row.quote,
-        author: privacy.name(row.quote.author),
-        excerpt: privacy.text(row.quote.excerpt),
-      },
+      // A quote of one of the demo seed's replies reads as that reply does.
+      quote:
+        row.quote &&
+        (sampleCommunityReplyIds.has(row.quote.id)
+          ? row.quote
+          : {
+              ...row.quote,
+              author: privacy.name(row.quote.author),
+              excerpt: privacy.text(row.quote.excerpt),
+            }),
     };
   };
   // A chat message reads as a reply does: its words go with its author.
   const message = (row: CommunityChatMessage): CommunityChatMessage => ({
     ...row,
     author: author(row.author),
-    body: shows(row.id, row.author.id) ? row.body : privacy.text(row.body),
+    body: shows(row.id, row.author.id, row.body)
+      ? row.body
+      : privacy.text(row.body),
   });
   const names = (found: Record<string, string>) =>
     Object.fromEntries(
@@ -202,23 +245,29 @@ export function communityView(privacy: Privacy) {
       };
     },
     search: (found: CommunitySearchFound): CommunitySearch => {
-      const strip = ({ authorId: _, ...hit }: (typeof found.hits)[number]) =>
-        hit;
+      // The author's id stays on the server; one the demo seed made up is
+      // marked, for the Sample data badge.
+      const strip = ({ authorId, ...hit }: (typeof found.hits)[number]) =>
+        isSampleData(authorId) ? { ...hit, sample: true } : hit;
       if (!privacy.masks) return { ...found, hits: found.hits.map(strip) };
       // A search is over what people wrote: it matches only the seed's
       // posts and replies, by the row it matched (a real reply on a sample
-      // post is a real person's words).
-      const hits = found.hits.filter((hit) =>
-        hit.replyId
-          ? isSamplePost(hit.replyId) || privacy.shows(hit.authorId)
-          : isSamplePost(hit.postId) || privacy.shows(hit.authorId),
+      // post is a real person's words). A sample chat line's hit holds
+      // excerpts of it (service.ts's search), its thread's title of 80
+      // characters and its own of 200.
+      const hits = found.hits.filter(
+        (hit) =>
+          sampleText(hit.replyId ?? hit.postId, hit.excerpt, 200) ||
+          privacy.shows(hit.authorId),
       );
       return {
         hits: hits.map((hit) => ({
           ...strip(hit),
           author: privacy.name(hit.author, hit.authorId),
           // A sample reply's thread title is the thread's own words.
-          title: isSamplePost(hit.postId) ? hit.title : privacy.text(hit.title),
+          title: sampleText(hit.postId, hit.title, 80)
+            ? hit.title
+            : privacy.text(hit.title),
         })),
         more: found.more && hits.length === found.hits.length,
       };
@@ -229,20 +278,25 @@ export function communityView(privacy: Privacy) {
         people: reaction.people.map(person),
       })),
     }),
-    history: (found: CommunityHistory, postId: string): CommunityHistory =>
-      isSamplePost(postId) || !privacy.masks
-        ? found
-        : {
-            versions: found.versions.map((version) => ({
+    // Every version reads whole, or none, but a sample chat line's: only
+    // the versions still the template's.
+    history: (found: CommunityHistory, postId: string): CommunityHistory => {
+      if (!privacy.masks || isSamplePost(postId)) return found;
+      const words = <V extends { title: string; body: string }>(
+        version: V,
+      ): V =>
+        chatKept(postId, version.body)
+          ? version
+          : {
               ...version,
               title: privacy.text(version.title),
               body: privacy.text(version.body),
-            })),
-            current: {
-              title: privacy.text(found.current.title),
-              body: privacy.text(found.current.body),
-            },
-          },
+            };
+      return {
+        versions: found.versions.map(words),
+        current: words(found.current),
+      };
+    },
     people: (found: { people: Person[] }) => ({
       people: found.people.map(person),
     }),
@@ -254,10 +308,11 @@ export function communityView(privacy: Privacy) {
         : {
             ...found,
             items: found.items.map((item) => {
-              const words = item.post.reply
-                ? isSamplePost(item.post.id) ||
-                  privacy.shows(item.post.author.id)
-                : shows(item.post.id, item.post.author.id);
+              const words = shows(
+                item.post.id,
+                item.post.author.id,
+                item.post.body,
+              );
               return {
                 ...item,
                 post: {
