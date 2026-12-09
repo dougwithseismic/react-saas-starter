@@ -652,6 +652,46 @@ export const siteStylesStateSchema = z.object({
 });
 export type SiteStylesState = z.infer<typeof siteStylesStateSchema>;
 
+/**
+ * Admin → saves the draft: the styles and, from the Styles tab, the
+ * `updatedAt` of the draft the change was made on (null: no styles were
+ * saved yet). A save made on an older draft than the stored one is refused
+ * (409), so two admins never write over each other unseen. Left out,
+ * nothing is checked (an agent's or a script's save).
+ */
+export const siteStylesSaveSchema = siteStylesSchema.safeExtend({
+  baseUpdatedAt: z.string().datetime({ offset: true }).nullable().optional(),
+});
+export type SiteStylesSave = z.infer<typeof siteStylesSaveSchema>;
+
+/** The kinds of place a layer using a colour style can be in. */
+export const siteStyleUsageKinds = [
+  "page",
+  "component",
+  "form",
+  "template",
+] as const;
+/** One place that uses a style: what it is, its address and its editor. */
+export const siteStyleUsageSchema = z.object({
+  kind: z.enum(siteStyleUsageKinds),
+  id: z.string(),
+  title: z.string(),
+  /** Its public address, or "" when it has none of its own. */
+  path: z.string(),
+  /** Where an admin edits it. */
+  edit: z.string(),
+});
+export type SiteStyleUsage = z.infer<typeof siteStyleUsageSchema>;
+/**
+ * Admin → where the site's own colour styles are used, by id: every place
+ * whose draft or published copy has a layer naming it. A colour nothing
+ * uses isn't listed. The Styles tab asks before removing one that is.
+ */
+export const siteStylesUsageSchema = z.object({
+  colors: z.record(z.string(), z.array(siteStyleUsageSchema)),
+});
+export type SiteStylesUsage = z.infer<typeof siteStylesUsageSchema>;
+
 export const googleFontInputSchema = z.object({
   family: z.string().trim().regex(fontFamilyPattern, "Use the font's name"),
   weights: z

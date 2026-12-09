@@ -2,7 +2,9 @@
  * The page editor's Styles tab (PRD 77, part B): the site's colour, text and
  * link styles, its fonts and dark mode. Every change shows on the canvas at
  * once and saves to the draft; Publish puts it on the live site. The
- * template's own styles can be changed and renamed, not removed.
+ * template's own styles can be changed and renamed, not removed. Removing
+ * one of the site's own colours that a layer still uses says where first;
+ * a save refused because someone else changed the styles offers Reload.
  */
 import {
   builtInColors,
@@ -18,6 +20,8 @@ import {
   type SiteFont,
   type SiteLinkStyle,
   type SiteStyles,
+  type SiteStylesState,
+  type SiteStyleUsage,
   type SiteTextStyle,
   siteStyleLimits,
   type TemplateType,
@@ -26,6 +30,12 @@ import {
   templateType,
 } from "@repo/contracts";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
   Button,
   Checkbox,
   cn,
@@ -48,13 +58,20 @@ import {
   Switch,
   toast,
 } from "@repo/ui";
-import { ChevronRight, Moon, Sun, Trash2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, CloudOff, Moon, Sun, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { problemOf } from "../../lib/api";
 import { useUiStore } from "../../stores/ui-store";
 import { NumberInput } from "../editor/effects-panel";
 import { Pick, Toggle } from "../editor/overlay-fields";
 import { MediaPicker } from "../media/picker";
-import { addGoogleFont, useSiteStylesDraft } from "./queries";
+import {
+  addGoogleFont,
+  siteStylesKey,
+  siteStylesUsageOptions,
+  useSiteStylesDraft,
+} from "./queries";
 
 const builtInColor = new Map<string, string>(
   builtInColors.map(([id, , value]) => [id, value]),
@@ -82,8 +99,18 @@ const weights = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 const unset = "__default";
 
 export function StylesTab() {
-  const { state, loadError, update, saving, saveError, publish, discard } =
-    useSiteStylesDraft();
+  const {
+    state,
+    loadError,
+    update,
+    saving,
+    saveError,
+    conflict,
+    reload,
+    publish,
+    discard,
+  } = useSiteStylesDraft();
+  const client = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
   if (loadError)
     return (
@@ -98,21 +125,54 @@ export function StylesTab() {
       </div>
     );
   const styles = state.draft;
+  // On the draft as it is now, so a change made after a wait (a colour's
+  // removal, once its uses are checked) keeps the ones made meanwhile.
   const set = (change: (draft: SiteStyles) => SiteStyles) =>
-    update(change(styles));
+    update(
+      change(
+        client.getQueryData<SiteStylesState>(siteStylesKey)?.draft ?? styles,
+      ),
+    );
   const toggle = (key: string) => setOpen(open === key ? null : key);
   return (
     <div className="pb-5">
       <div className="flex flex-col gap-2 px-2.5 pt-1 pb-3">
-        <p className="text-(--fr-text-muted) text-[11px] leading-snug">
-          {saving
-            ? "Saving…"
-            : state.changed
-              ? "Changes show on every page here. Publish to put them on the live site."
-              : "The live site uses these styles. Changing one changes every layer that uses it."}
-        </p>
-        {saveError && <Feedback error={saveError} />}
-        {state.changed && (
+        {conflict ? (
+          <div
+            role="alert"
+            className="flex flex-col items-start gap-2 text-[11px] text-destructive leading-snug"
+          >
+            <p className="flex gap-1.5">
+              <CloudOff className="mt-px size-3.5 shrink-0" aria-hidden />
+              Someone else changed the site's styles, so your latest changes
+              weren't saved. Reload to carry on from their version.
+            </p>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={reload.isPending}
+              onClick={() =>
+                reload.mutate(undefined, {
+                  onError: (error) => toast.error(problemOf(error)),
+                })
+              }
+            >
+              {reload.isPending ? "Reloading…" : "Reload styles"}
+            </Button>
+          </div>
+        ) : (
+          <>
+            <p className="text-(--fr-text-muted) text-[11px] leading-snug">
+              {saving
+                ? "Saving…"
+                : state.changed
+                  ? "Changes show on every page here. Publish to put them on the live site."
+                  : "The live site uses these styles. Changing one changes every layer that uses it."}
+            </p>
+            {saveError && <Feedback error={saveError} />}
+          </>
+        )}
+        {state.changed && !conflict && (
           <div className="flex gap-2">
             <Button
               size="sm"
@@ -350,6 +410,30 @@ function RemoveRow({
 /* Colours --------------------------------------------------------------- */
 
 function ColorsSection({ styles, set, open, toggle }: ListProps) {
+  const client = useQueryClient();
+  // The colour whose uses are being checked, and one used somewhere,
+  // waiting for the admin's answer.
+  const [checking, setChecking] = useState<string | null>(null);
+  const [asking, setAsking] = useState<{
+    color: SiteColorStyle;
+    places: SiteStyleUsage[];
+  } | null>(null);
+  const removeNow = (id: string) =>
+    set((draft) => ({ ...draft, colors: without(draft.colors, id) }));
+  // Layers that name a colour that's gone lose it, so one in use asks first.
+  const remove = async (color: SiteColorStyle) => {
+    setChecking(color.id);
+    try {
+      const usage = await client.fetchQuery(siteStylesUsageOptions);
+      const places = usage.colors[color.id] ?? [];
+      if (places.length) setAsking({ color, places });
+      else removeNow(color.id);
+    } catch (error) {
+      toast.error(`${color.name} wasn't removed: ${problemOf(error)}`);
+    } finally {
+      setChecking(null);
+    }
+  };
   const add = () => {
     const color: SiteColorStyle = {
       id: newStyleId("c"),
@@ -395,14 +479,9 @@ function ColorsSection({ styles, set, open, toggle }: ListProps) {
           }))
         }
         onRemove={
-          isBuiltInStyle(color.id)
-            ? undefined
-            : () =>
-                set((draft) => ({
-                  ...draft,
-                  colors: without(draft.colors, color.id),
-                }))
+          isBuiltInStyle(color.id) ? undefined : () => void remove(color)
         }
+        checking={checking === color.id}
         usedBy={styles.links
           .filter(
             (link) =>
@@ -430,7 +509,67 @@ function ColorsSection({ styles, set, open, toggle }: ListProps) {
           <div className="pl-2.5">{tints.map(row)}</div>
         </StyleListRow>
       )}
+      <RemoveUsedColor
+        asking={asking}
+        onClose={() => setAsking(null)}
+        onRemove={(id) => {
+          setAsking(null);
+          removeNow(id);
+        }}
+      />
     </PanelSection>
+  );
+}
+
+/** Where a colour about to be removed is used, and whether to go on. */
+function RemoveUsedColor({
+  asking,
+  onClose,
+  onRemove,
+}: {
+  asking: { color: SiteColorStyle; places: SiteStyleUsage[] } | null;
+  onClose: () => void;
+  onRemove: (id: string) => void;
+}) {
+  const places = asking?.places ?? [];
+  const name = asking?.color.name ?? "";
+  return (
+    <AlertDialog open={!!asking} onOpenChange={(next) => !next && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
+        <AlertDialogDescription>
+          {places.length === 1 ? "1 place uses" : `${places.length} places use`}{" "}
+          it, in a draft or on the live site. Layers that use it lose the
+          colour.
+        </AlertDialogDescription>
+        <ul
+          aria-label={`Where ${name} is used`}
+          className="-mx-1 flex max-h-56 flex-col gap-0.5 overflow-y-auto text-[12px]"
+        >
+          {places.map((place) => (
+            <li
+              key={`${place.kind}:${place.id}`}
+              className="flex min-w-0 items-baseline justify-between gap-3 rounded px-1 py-0.5"
+            >
+              <span className="truncate text-foreground">{place.title}</span>
+              {place.path && (
+                <span className="shrink-0 font-mono text-(--fr-text-muted) text-[11px]">
+                  {place.path}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div className="flex justify-end gap-2.5">
+          <AlertDialogCancel>Keep it</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => asking && onRemove(asking.color.id)}
+          >
+            Remove anyway
+          </AlertDialogAction>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -439,12 +578,15 @@ function ColorEditor({
   dark,
   onChange,
   onRemove,
+  checking = false,
   usedBy,
 }: {
   color: SiteColorStyle;
   dark: boolean;
   onChange: (next: SiteColorStyle) => void;
   onRemove?: () => void;
+  /** Its uses are being looked up, before it's removed. */
+  checking?: boolean;
   usedBy: string[];
 }) {
   const original = builtInColor.get(color.id);
@@ -486,7 +628,9 @@ function ColorEditor({
           disabled={
             usedBy.length
               ? `${usedBy.join(", ")} ${usedBy.length === 1 ? "uses" : "use"} it.`
-              : undefined
+              : checking
+                ? "Checking where it's used…"
+                : undefined
           }
         />
       )}

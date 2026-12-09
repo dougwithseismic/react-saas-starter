@@ -330,6 +330,7 @@ import {
   createSiteStyles,
   type SiteStylesStore,
 } from "../modules/site-styles/service.js";
+import { createStyleUsage } from "../modules/site-styles/usage.js";
 import { ssoRoutes } from "../modules/sso/routes.js";
 import { createSso } from "../modules/sso/service.js";
 import { statusRoutes } from "../modules/status/routes.js";
@@ -1317,7 +1318,10 @@ export function apiRoutes(
         rendering: Boolean(env.WEB_TEMPLATE_URL),
       }),
     )
-    .route("/api", siteStylesRoutes(auth, siteStyles, googleFonts))
+    .route(
+      "/api",
+      siteStylesRoutes(auth, siteStyles, googleFonts, createStyleUsage(db)),
+    )
     .route(
       "/api",
       componentRoutes(auth, components, createComponentPresence(db), {
@@ -1360,6 +1364,8 @@ export function apiRoutes(
         seal: async (c, preview) =>
           expandDrafts(await paywalls.sealPreview(c, preview), components),
         terms: (content) => glossary.termsFor({ pages: [content] }),
+        // And the draft styles, as the editor's canvas does (PRD 77).
+        styles: () => siteStyles.draft(),
       }),
     )
     .route("/api", scheduleRoutes(auth, pageSchedules))

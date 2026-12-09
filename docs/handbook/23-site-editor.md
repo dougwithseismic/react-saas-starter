@@ -3240,10 +3240,39 @@ is used as a variable font (`100 900`).
 The editor wraps the canvas in `DraftSiteStyles`, which renders `SiteStylesSheet` with the
 draft; the live site (`SiteView`) renders it with `site.styles` from `GET /api/pages`, which
 `siteInfo` fills from `siteStyles.published()` (cached 10 s in-process, reset on every write)
-and leaves out when nothing differs. A server render puts the sheet in the head as
+and leaves out when nothing differs. Editing a page in place swaps that for the draft
+(`siteStylesOptions`, fetched only while editing), and a page's preview link
+(`GET /api/preview/:token`) carries `styles`, the draft from `siteStyles.draft()` (left out while
+it's the template's), which `PreviewView` renders: what an admin sends round is what the
+editor shows. A server render puts the sheet in the head as
 `<style data-site-styles="server">` before the layer styles; the browser's own copy replaces
 it, so the full editor shows the draft over a published render. Publishing is an admin write,
-so the rendered cache clears and the next request gets the new styles. The editor's colour
+so the rendered cache clears and the next request gets the new styles.
+
+The draft's `updated_at` is its version, in `SiteStylesState.updatedAt`. A save
+(`PUT /api/admin/site/styles`) sends the version it was made on as `baseUpdatedAt`
+(`siteStylesSaveSchema`; null before the first save) and is written only when the row, locked
+in the transaction, is still that version; otherwise it's a 409 `CONFLICT` and the stored
+draft stays. A save without `baseUpdatedAt` is written as before. Each write sets a time after
+the stored one, so the version only moves forward. A discard is a new version; a publish isn't
+(the draft doesn't change), so an admin still editing carries on. `useSiteStylesDraft` sends
+one save at a time per tab and builds each on the last one's answer, so its own debounced saves
+never refuse each other; a version fetched from the server is taken up only while nothing is
+waiting. After a 409 it stops saving and the Styles tab says someone else changed the styles,
+hides Publish and Discard, and offers Reload styles, which fetches the stored draft (their
+version) to carry on from; the canvas keeps showing the refused change until then.
+
+Removing one of the site's own colours asks `GET /api/admin/site/styles/usage` first
+(`createStyleUsage` in `modules/site-styles/usage.ts`, admins only like the other styles
+routes, content editors refused): every place whose stored JSON names a `var(--c-…)`, by colour
+id. It looks through pages (header, footer and overlays by those names; the draft, the
+published copy and head code), their translations, split test variants and audiences' content
+(named as their page), components (draft and published; deleted ones left out), forms (draft,
+published, screens and layout) and saved page templates. Old page versions aren't included,
+so restoring one can bring a removed colour's reference back, as it does for a removed block.
+A colour something uses opens "Remove <name>?" with the count and each place's title and
+address, and Keep it or Remove anyway; a colour nothing uses goes at once. Link styles that use
+it still block the removal outright. The editor's colour
 pickers list the site's colour styles (`useSitePalette`), Text and Heading layers list its text
 styles by name in Preset, and a section's Style panel gains "Layout on <breakpoint>": Show or
 Hide, padding and margin top and bottom for the breakpoint in view (stored in the block's
@@ -3761,7 +3790,7 @@ then the new one, which looks the same.
 - Members-only content (PRD 94, part A): `packages/contracts/src/paywalls.ts` (`accessRuleSchema`, `accessRuleKinds`, `passes`, `plansFor`, `ruleSentence`, `whyLockedText`, `viewingAsValues`, `viewerFor`, `pageAccessSchema`, `effectiveAccess`, `lockContent`, `lockedPageNode`, `paywallWords`, the checkout, check, results and list DTOs) and the paywall starters in `overlay-starters.ts`; `sitePaywallSchema`, `paywalled` and `paywalls` in `pages.ts`; `pages.access`, `page_folder_access` and `site_settings.default_paywall` in `packages/db/src/schema/pages.ts`; `apps/server/src/modules/paywalls/` (`access.ts`: `createFolderAccess`, `plansOf`, `createViewers`; `site.ts`: `lockOf`, `sealTrees`, `paywallsFor`; `service.ts`: `createPaywalls` with `seal`, `sealVariant`, `sealPreview`, `accessCheck`, `lockCheck`, `checkout`, `locked`, `setPageAccess`, `setFolderAccess`, `setDefault`; `results.ts`; `attribution.ts`; `routes.ts`); `apps/web/src/features/site/paywall/` (`locked.tsx`, `view.tsx`, `blocks.tsx`, `context.ts`, `actions.ts`, `return.tsx`, `code.tsx`, `paywall.css`); `apps/web/src/features/editor/locked-block.tsx`, `viewing-as.tsx` and `paywall-panel.tsx`; `apps/web/src/features/paywalls/` (`access.tsx`, `queries.ts`, `results.tsx`).
 - Coming soon and maintenance mode (PRD 92): `packages/contracts/src/site-status.ts` (`siteModes`, `siteStatusFolder`, `comingSoonSlug`, `maintenanceSlug`, `modePageSlugs`, `isModePageSlug`, `roleSeesRealSite`, `isLegalSlug`, `siteStatusLimits`, `retryAfterSeconds`, `zonedPickerValue`, `zonedPickerMoment`, `siteTimeLabel`, `siteModeCopy`, `siteStatusInputSchema`, `shownSiteStatusSchema` and the DTOs) and `site-template/pages/site-status.ts`; `packages/db/src/schema/site-status.ts` and `pages.keepOpen`; `apps/server/src/modules/site-status/` (`service.ts`: `createSiteStatus`, `launchDue`, the preview links; `gate.ts`: `siteGate` with its `feed` middleware, `modePageAnswer`, `sitePreviewCookie`; `routes.ts`); `shareCardPath` in `contracts/seo.ts`; the closed branch of the catch-all, `/og/*` and the list headers in `modules/seo/routes.ts`, `card`'s `siteOnly` in `og.ts`, and the renderer's `key` and `mode` (with `siteMode` from `entry-server.tsx`); the health check in `deploy/Caddyfile`; `apps/web/src/features/site-status/` (`queries.ts`, `closed.tsx`, `admin-bar.tsx`, `site-pill.tsx`); `features/admin/site-status.tsx`; `features/site/blocks/site-status.tsx` and `.css`; `PageKeepOpen` in `features/editor/page-settings.tsx`.
 - The store's pages (PRD 93): `storePageSlugs`, `isStorePageSlug`, `storePageAddress` and `SiteStore` in `packages/contracts/src/store.ts`; `site-template/pages/store.ts`; the `store` hook in `modules/pages/routes.ts` and the delete guard in `pages/service.ts`; `apps/web/src/features/store/blocks/` and `pick-field.tsx`; `store` in `features/site/kit/editable.tsx`, `page.tsx` and `live-editor.tsx`; the `store` field and `when` in `kit/fields.tsx`; the Store group in `features/editor/blocks.tsx`; the badge in `features/admin/pages.tsx`.
-- Site styles (PRD 77, part B): `packages/contracts/src/site-styles.ts` (`siteStylesSchema`, `defaultSiteStyles`, `builtInColors`, `templateType`, `textStyleNames`, `resolveSiteStyles`, `stylesEdited`, `siteStylesCss`, `colorRef`, `colorStyleOf`, `textStyleClass`, `linkStyleClass`, `fontStack`, `siteStyleLimits`, `googleFontFamilies`, the state and Google font DTOs); `sectionStyleKeys`, `sectionLayoutIssue` and the `x-`/`l-` id patterns in `layout.ts`; `styles` in `publicSiteSchema` (`seo.ts`); the `site_styles` table in `packages/db/src/schema/pages.ts`; `apps/server/src/modules/site-styles/` (`service.ts`: `createSiteStyles`; `google-fonts.ts`: `createGoogleFonts`, `googleCssUrl`, `parseGoogleCss`; `routes.ts`); `siteInfo` in `modules/seo/sources.ts` and `siteCss` in `modules/seo/renderer.ts` and `apps/web/src/entry-server.tsx`; `apps/web/src/features/site-styles/` (`sheet.tsx`: `SiteStylesSheet`, `SiteStylesContext`, `useSiteStyles`; `draft.tsx`: `DraftSiteStyles`; `queries.ts`: `useSiteStylesDraft`, `addGoogleFont`; `styles-tab.tsx`: `StylesTab`); `useSitePalette`, `useTextStyleOptions` and `SectionLayoutPanel` in `features/editor/layout-panel.tsx`; `editorScheme` in `stores/ui-store.ts`; `Block` in `features/site/kit/ui.tsx`.
+- Site styles (PRD 77, part B): `packages/contracts/src/site-styles.ts` (`siteStylesSchema`, `defaultSiteStyles`, `builtInColors`, `templateType`, `textStyleNames`, `resolveSiteStyles`, `stylesEdited`, `siteStylesCss`, `colorRef`, `colorStyleOf`, `textStyleClass`, `linkStyleClass`, `fontStack`, `siteStyleLimits`, `googleFontFamilies`, the state, save (`siteStylesSaveSchema`), usage (`siteStylesUsageSchema`) and Google font DTOs); `styles` in `pagePreviewSchema` (`page-preview.ts`); `sectionStyleKeys`, `sectionLayoutIssue` and the `x-`/`l-` id patterns in `layout.ts`; `styles` in `publicSiteSchema` (`seo.ts`); the `site_styles` table in `packages/db/src/schema/pages.ts`; `apps/server/src/modules/site-styles/` (`service.ts`: `createSiteStyles`, `sameDraftVersion`, `staleStyles`; `usage.ts`: `createStyleUsage`, `colorRefsIn`; `google-fonts.ts`: `createGoogleFonts`, `googleCssUrl`, `parseGoogleCss`; `routes.ts`); the `styles` option of `previewRoutes` in `modules/pages/preview-routes.ts`; `siteInfo` in `modules/seo/sources.ts` and `siteCss` in `modules/seo/renderer.ts` and `apps/web/src/entry-server.tsx`; `apps/web/src/features/site-styles/` (`sheet.tsx`: `SiteStylesSheet`, `SiteStylesContext`, `useSiteStyles`; `draft.tsx`: `DraftSiteStyles`; `queries.ts`: `useSiteStylesDraft` (with `conflict` and `reload`), `siteStylesUsageOptions`, `addGoogleFont`; `styles-tab.tsx`: `StylesTab`, `RemoveUsedColor`); the draft styles in `PreviewView` (`features/site/preview.tsx`) and in `SiteView` while editing in place; `useSitePalette`, `useTextStyleOptions` and `SectionLayoutPanel` in `features/editor/layout-panel.tsx`; `editorScheme` in `stores/ui-store.ts`; `Block` in `features/site/kit/ui.tsx`.
 - Reusable components (PRD 78, part A): `packages/contracts/src/components.ts` (the DTOs,
   `componentTreeIssue`, `variantNameIssue`, `mainLayerOf`, `componentWidth`, `applyOverrides`,
   `variantFor`, `variantTree`, `resolveInstance`, `instanceIssue`, `instanceLayers`,
@@ -3928,7 +3957,8 @@ Use this when a section is plain layout, so editors can select and restyle its p
 2. Colours: open one to change its value; the template's pastel tints fold under Tints. Add a
    colour with +; it shows in every colour picker by name. With dark mode on, give each colour
    a dark value (start with Page and Text) and use the Light and Dark buttons to check the
-   canvas.
+   canvas. Removing a colour a page, component, form or saved template uses lists where first;
+   layers that use it lose the colour if you remove it anyway.
 3. Fonts: Add Google font copies a family into Media → Fonts and can set it for Headings or
    Body at once. Use uploaded takes a font file already in the library.
 4. Text: open a style to change its font, sizes per breakpoint, weight, line height, letter
@@ -3936,7 +3966,10 @@ Use this when a section is plain layout, so editors can select and restyle its p
    every Text and Heading layer's Preset list.
 5. A section's look on one screen size: select it, switch the canvas to Tablet or Phone, and use
    "Layout on Phone" in its Style panel.
-6. To add a property a style can set: add it to the schema in `site-styles.ts`, emit it in
+6. If the tab says someone else changed the styles, your last change wasn't saved: press
+   Reload styles to see their version, then make it again. A preview link shows the draft
+   styles, so you can send one round before publishing.
+7. To add a property a style can set: add it to the schema in `site-styles.ts`, emit it in
    `siteStylesCss`, give it a field in `styles-tab.tsx`, and a case to
    `apps/server/tests/unit/site-styles.test.ts`.
 
@@ -4206,7 +4239,10 @@ a case to `tests/unit/components.test.ts`.
   winning and untouched sites change. A font's file comes from the media library only (the
   schema refuses anything else), and only `fonts.googleapis.com` and `fonts.gstatic.com` are
   ever fetched to copy one. Visitors get `published` styles only; the draft reaches the canvas
-  through `DraftSiteStyles`, never the pages API.
+  through `DraftSiteStyles` (and the in-place editor and preview links), never the pages API.
+  A styles save from the editor always sends `baseUpdatedAt`, so it can't write over another
+  admin's draft; anything that moves the draft (a save, a discard, media's Replace everywhere)
+  must move `updated_at` forward too.
 - A page holds a component's instances by reference, never a copy. Visitors only ever get them
   expanded with the published component (a draft variant shows Default); anything public that
   hands out a page tree goes through `withLiveComponents` or `expandLive`, and only a preview
@@ -4558,12 +4594,19 @@ pnpm --filter @repo/server site:reset
   template's own styles, Primary's variable, dark mode and the forced schemes, text sizes per
   breakpoint, link styles, fonts from the library only, stored styles over the template's, the
   section props, font sniffing, reading Google's stylesheet and copying a family with Google
-  stubbed) and `tests/integration/site-styles.test.ts` (needs `TEST_DATABASE_URL`: admins only,
-  the draft kept off `/api/pages` until published, publish, discard, the audit rows, an
-  off-site font refused, and a Google family's file landing in the library's Fonts folder).
+  stubbed, colour references read from stored JSON, the version check and save body, and a
+  preview link's answer carrying the draft styles) and `tests/integration/site-styles.test.ts`
+  (needs `TEST_DATABASE_URL`: admins only, the draft kept off `/api/pages` until published,
+  publish, discard, the audit rows, an off-site font refused, a Google family's file landing in
+  the library's Fonts folder; a save on an older version refused with 409 and the draft kept, a
+  first save racing another, publish keeping the version and discard moving it; a colour's uses
+  in page drafts, live pages and components, a deleted component and an unused colour left out;
+  and a preview link carrying the draft styles while visitors get none).
   `apps/web/tests/e2e/site-styles.spec.ts`: Primary changed in the Styles tab repaints the
-  canvas and publishes, dark mode on the canvas, a section hidden on Phone and shown on
-  Desktop, and the live site loading a picked font from `/media/` with no request to Google.
+  canvas and publishes, dark mode on the canvas, removing a used colour listing where and
+  asking first (an unused one going at once), a save after someone else's refused with Reload
+  carrying on from theirs, a section hidden on Phone and shown on Desktop, and the live site
+  loading a picked font from `/media/` with no request to Google.
 - Formatting on the canvas (PRD 97 part B): `apps/server/tests/unit/rich-text-formats.test.ts`
   (inline Markdown and nothing that makes a block, `sameLinks` with a format, text fields saying
   which are formatted, unsafe links refused however they're written, a page refused for an

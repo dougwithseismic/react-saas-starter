@@ -17,7 +17,7 @@ Two ways to get a page out without standing over it. A **preview link** shows so
 
 Choose how long the link lasts (1 day, 7 days or 30 days) and click **Create link**. The editor saves your changes first. The link is copied for you and shown once, so paste it somewhere before you close the window. Only you see it then: the link itself is never stored, and nobody can look it up later, not even you. Make a new one if you lose it.
 
-Whoever opens the link sees the page's draft as it is when they open it, with the site's header and footer, without signing in. Keep editing and they see your changes the next time they load the page. A small **Preview — not live** note sits in the corner with when the link expires; they can fold it away.
+Whoever opens the link sees the page's draft as it is when they open it, with the site's header and footer and the draft of the site's styles, without signing in. Keep editing and they see your changes the next time they load the page. A small **Preview — not live** note sits in the corner with when the link expires; they can fold it away.
 
 A preview is only a look:
 

@@ -3,14 +3,17 @@
  * saves the draft, publishes or discards it, and adds Google fonts. Owners
  * and admins change them; the read-only demo sees them (requireAdmin
  * refuses its writes). A publish is an admin write, so the rendered pages
- * are cleared and the next visitor gets the new styles.
+ * are cleared and the next visitor gets the new styles. A save names the
+ * draft it was made on and is refused when the draft has moved on, and the
+ * tab asks where a colour is used before removing it.
  */
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   googleFontInputSchema,
   siteFontSchema,
-  siteStylesSchema,
+  siteStylesSaveSchema,
   siteStylesStateSchema,
+  siteStylesUsageSchema,
 } from "@repo/contracts";
 import type { AppEnv } from "../../lib/context.js";
 import {
@@ -24,6 +27,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { GoogleFonts } from "./google-fonts.js";
 import type { SiteStylesStore } from "./service.js";
+import type { StyleUsage } from "./usage.js";
 
 const adminErrors = {
   401: errorResponse("Sign in to continue"),
@@ -35,6 +39,7 @@ export function siteStylesRoutes(
   auth: Auth,
   styles: SiteStylesStore,
   fonts: GoogleFonts,
+  usage: StyleUsage,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -72,31 +77,54 @@ export function siteStylesRoutes(
     )
     .openapi(
       createRoute({
+        method: "get",
+        path: "/admin/site/styles/usage",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Where each of the site's own colour styles is used: the pages (header, footer and overlays included, draft or published), components, forms and saved page templates with a layer that names it. A colour nothing uses isn't listed",
+            content: json(siteStylesUsageSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await usage.colors(), 200),
+    )
+    .openapi(
+      createRoute({
         method: "put",
         path: "/admin/site/styles",
         tags,
         security: signedIn,
         request: {
-          body: { required: true, content: json(siteStylesSchema) },
+          body: { required: true, content: json(siteStylesSaveSchema) },
         },
         responses: {
           200: {
             description:
-              "Saves the draft styles; the canvas shows them, visitors don't until they're published",
+              "Saves the draft styles; the canvas shows them, visitors don't until they're published. With `baseUpdatedAt`, the draft's `updatedAt` the change was made on, a draft that has moved on since is kept and the save refused",
             ...state,
           },
           400: errorResponse("A style isn't valid"),
+          409: errorResponse(
+            "Someone else changed the draft styles since `baseUpdatedAt` (CONFLICT)",
+          ),
           ...adminErrors,
         },
       }),
       async (c) => {
-        const input = c.req.valid("json");
+        const { baseUpdatedAt, ...input } = c.req.valid("json");
         c.set("auditDetails", {
           colors: input.colors.length,
           text: input.text.length,
           fonts: input.fonts.length,
         });
-        return c.json(await styles.saveDraft(actor(c), input), 200);
+        return c.json(
+          await styles.saveDraft(actor(c), input, baseUpdatedAt),
+          200,
+        );
       },
     )
     .openapi(

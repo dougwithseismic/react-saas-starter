@@ -241,6 +241,12 @@
   Starter: the "Why build on" section on /pricing, the /features introduction, the launch
   checklist (its popup on the guides, the download and the checklist itself) and the
   description of the tour clip. A page or popup you edited keeps your words.
+- Removing a colour that's still used on a page, component, form or saved template now shows
+  where it's used and asks before it goes.
+- If another admin changes the site's styles while you're editing them, your change no longer
+  overwrites theirs: the Styles tab tells you and lets you reload their version.
+- Preview links, and editing a page on the live site, now show your draft styles, so you can
+  share a new look before publishing it.
 
 ## 2026-12-08
 

@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "2e5e0636b5",
-    "date": "2026-12-09T06:34:48.000Z"
+    "commit": "2ed5662b73",
+    "date": "2026-12-09T13:17:21.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -37,8 +37,8 @@
     },
     "docs/public/12-email.md": {
       "hash": "2c4276f513f3c8053afa68da340d319a588ee4b0",
-      "date": "2026-12-09T07:05:25.000Z",
-      "commit": null
+      "date": "2026-12-09T07:07:32.000Z",
+      "commit": "cd8ec2fdf8"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -76,9 +76,9 @@
       "commit": "eb66ff66bb"
     },
     "docs/public/30-edit-pages-in-place.md": {
-      "hash": "1f52e4d49397ddc85cba5ae298501056066a9f3b",
-      "date": "2026-12-06T23:37:12.000Z",
-      "commit": "c06c269880"
+      "hash": "ba31f90141694603aeabeccf073afc71beea80f7",
+      "date": "2026-12-09T13:53:35.315Z",
+      "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "d3a02cef288ad78d922ff22fb96158062e9e862e",
@@ -151,9 +151,9 @@
       "commit": "c06c269880"
     },
     "docs/public/45-preview-links-and-scheduling.md": {
-      "hash": "d94eab77bc6a833987a819274c40af963990eec2",
-      "date": "2026-11-30T22:14:32.000Z",
-      "commit": "fe7b11332a"
+      "hash": "bd91d9699ce18b5e9808c1f9282f17a66990108b",
+      "date": "2026-12-09T13:53:35.315Z",
+      "commit": null
     },
     "docs/public/46-comments-and-presence.md": {
       "hash": "ec62458fd678aa994d5891a34a550fa5177b2566",
