@@ -32,7 +32,8 @@ rest are all on together. Account mail never adds anyone to a marketing list.
 **One design for every email (PRD 145, part A).** Every email the product sends is drawn in one
 frame: the 17 account kinds, newsletter posts and welcome emails, automations' emails, and the
 reports and audits that go to admins. The email editor's **Styles** tab sets it for the site
-(**Admin → Emails → Design** opens the editor on it, with a sample email): a logo,
+(open any campaign, template or automation email; `/admin/email/design`, which the list no
+longer links to, opens the editor on a sample email until PRD 146 part C redirects it): a logo,
 an accent colour for buttons and links, background and card colours, text colour, heading and
 body fonts (each with an email-safe fallback stack), the buttons' shape (square, rounded or
 pill), and a footer with the postal address and up to eight social links. Until an admin saves
@@ -91,19 +92,22 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   the canvas toolbar), and the subject line is behind the envelope button.
 
 **Admin → Emails** (PRD 146, part B) lists every email the product sends in one list, with the
-same table, toolbar and grid as Admin → Pages, grouped by stream: **account mail** (resets,
-sign-in links, receipts and the other kinds), the **newsletter** (posts and welcome emails),
-**campaigns**, **automations** (each journey's emails and the reports recipes send admins) and
-**templates**. Each row says who it goes to, whether it's on (or why it's off: email isn't set
-up, sending isn't set up yet so only the test list gets it, a recipe is off), and when it last
-went, with a sent post's or campaign's people, opens and clicks. Account mail says "Not tracked"
-there: it goes the moment someone needs it and its sends aren't kept one by one. When every
-email in a stream is off for the same reason, the stream's heading says it once. A row opens
-where its email is edited: an account email's words, a post in the newsletter's editor, a
-recipe or the welcome emails, and a campaign, an automation's email or a template in the email
-builder (`emailHref` in `list-queries.ts`). The builder's Back returns to the list's Campaigns
-or Templates view. Its
-**⋯** menu has **Send me a test** (account mail and reports), which sends it to you with sample
+same table, toolbar and grid as Admin → Pages, grouped by stream: **Account emails** (resets,
+sign-in links, receipts and the other kinds), the **Newsletter** (posts and welcome emails),
+**Campaigns**, **Automations** (each journey's emails and the reports recipes send admins) and
+**Templates**. Each group folds away, and its heading says in one plain line what it is and when
+it sends (`emailListStreamLabels` in `packages/contracts/src/email-list.ts`). Each row says who it
+goes to, whether it's on (or why it's off: email isn't set up, a recipe is off), and when it last
+went, with a sent post's or campaign's people, opens and clicks. Account emails say "Not
+tracked" there: they go the moment someone needs them and their sends aren't kept one by one.
+When every email in a group is off for the same reason, one quiet line above the list says so
+(`OffNotice`), not the heading or each row; the newsletter's emails held to the test list
+(`emailListBlockedNote`) are left to the sending alert. Each email is one row or card, and the
+whole of it opens the email (there is no "Edit the words" and no Design button: the styles are in
+every email's editor): an account email at `/admin/email/templates/<kind>`, a post in the
+newsletter's editor, a recipe or the welcome emails, and a campaign, an automation's email or a
+template in the email builder (`emailHref` in `list-queries.ts`). The builder's Back returns to
+the list's Campaigns or Templates view. Its **⋯** menu has **Send me a test** (account mail and reports), which sends it to you with sample
 values or says email isn't set up, and a saved template's **Rename** and **Delete**. The grid
 draws each email live in the design as it scrolls near, four at a time. The tabs above the list
 show one stream alone; **Campaigns** and **Templates** are two of them, and the view, the search
@@ -672,8 +676,8 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 
 ### Change the design every email is drawn in
 
-1. Open Admin → Emails → Design, or the **Styles** tab of any email in the editor. It starts
-   from the site's styles.
+1. Open any campaign, template or automation email in Admin → Emails, then the editor's
+   **Styles** tab. It starts from the site's styles.
 2. Set the colours, fonts, logo, button shape and footer. A colour that doesn't read says why,
    and **Save styles** waits until it does.
 3. Read the canvas in Desktop, Phone, Dark and Images off.
@@ -726,12 +730,12 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
    http://localhost:3070 with every template, drawn from its `PreviewProps`.
 3. For a change to every email's frame (where the logo sits, the footer's parts, dark mode),
    edit `packages/emails/src/layout.tsx`. Colours, fonts and the button shape come from the
-   design, so change those in Admin → Emails → Design instead.
+   design, so change those in an email editor's **Styles** tab instead.
 4. Run `pnpm --filter @repo/server exec tsx --test tests/unit/email.test.ts`.
 
 ### Reword an email without a deploy
 
-1. Open Admin → Emails and choose **Edit the words** on the email.
+1. Open Admin → Emails and click the email (Account emails).
 2. Change the subject, preview line or words. Press `/` in the words for blocks (headings,
    buttons, lists, columns) and select text for formatting and links. A variable chip adds
    `{{name}}` where the cursor was; a struck-through variable is one this email isn't given.

@@ -11,7 +11,7 @@ sources: apps/server/src/modules/email/**, packages/emails/**, packages/contract
 
 The starter sends every email through one provider: Resend by default, or Amazon SES. Account emails (password resets, sign-in links, invitations, orders and the rest) go from `EMAIL_FROM`, an address on a `mail.` subdomain of yours. The newsletter goes from its own sender on `news.`, so a newsletter's complaints never hurt the mail people need to sign in.
 
-Every email is a React Email template in the repo, in `packages/emails/src/templates/`, drawn in one design you set in **Admin → Emails → Design**, and you can reword any of them in **Admin → Emails** without a deploy. There's nothing to publish at the provider: set a key and a from address, and every email sends. Email is optional. Without it the app runs, nothing breaks, and each feature says email isn't set up. Account emails never add anyone to a marketing list.
+Every email is a React Email template in the repo, in `packages/emails/src/templates/`, drawn in one design you set in the **Styles** tab of the email editor, and you can reword any of them in **Admin → Emails** without a deploy. There's nothing to publish at the provider: set a key and a from address, and every email sends. Email is optional. Without it the app runs, nothing breaks, and each feature says email isn't set up. Account emails never add anyone to a marketing list.
 
 ::video{demo="email" title="Email"}
 
@@ -67,7 +67,7 @@ Set `EMAIL_PROVIDER=ses`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SE
 
 ## Give every email your design
 
-**Admin → Emails → Design** sets how every email the site sends looks: sign-in links, receipts and the rest, newsletter posts and welcome emails, automation emails, and the weekly report and site audit.
+The **Styles** tab of the email editor (open any campaign, template or automation email in **Admin → Emails**) sets how every email the site sends looks: sign-in links, receipts and the rest, newsletter posts and welcome emails, automation emails, and the weekly report and site audit.
 
 - **Logo.** Pick an image from your media library or give an address, and its width. Without one, or when a reader's client blocks images, your site's name shows instead.
 - **Colours.** An accent for buttons and links, the background around the email, the card behind the words, and the text. A colour that would be hard to read (under 4.5:1 against what it sits on) is refused, and the form says which and why.
@@ -77,7 +77,7 @@ Set `EMAIL_PROVIDER=ses`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SE
 
 It starts from your site's own styles and icon, so your emails match the site before you change anything, and **Use the site's styles** goes back to that. The preview beside the form redraws as you type: pick any email, and see it in light mode, dark mode or with images off. Readers whose email app uses dark mode get darker colours; buttons keep your accent.
 
-**Admin → Emails** lists every email the product sends in one list, grouped into account mail, newsletter posts and welcome emails, campaigns, automations (your journeys' emails and the reports recipes send) and templates. Each row says who gets it, whether it's on (or why not: email isn't set up, sending isn't set up yet so only your test list gets it, a report's recipe is off) and when it last went, with how many people a sent post or campaign reached, opened and clicked. Account mail says "Not tracked" there, since those emails go one at a time as people need them. Click a row to open the email where it's edited. Its **⋯** menu has **Send me a test**, which sends it to you with sample values, in your design, or tells you email isn't set up. The tabs above the list show one group alone, and the grid button beside the search draws each email live. The tab, the search and the grid stay in the page's address, so a link opens the same view. **New** starts a campaign or a template, or takes you to Newsletter or Automations to start a post or an automation.
+**Admin → Emails** lists every email the product sends in one list, grouped into account emails, the newsletter (posts and welcome emails), campaigns, automations (your journeys' emails and the reports recipes send) and templates. Each group says in a line what it is and when it sends, and folds away. Each row says who gets it, whether it's on (or why not: email isn't set up, a report's recipe is off) and when it last went, with how many people a sent post or campaign reached, opened and clicked. When a whole group is off for one reason, such as email not being set up, one quiet line above the list says so. Account emails say "Not tracked" there, since those emails go one at a time as people need them. Click anywhere on an email to open it. Its **⋯** menu has **Send me a test**, which sends it to you with sample values, in your design, or tells you email isn't set up. The tabs above the list show one group alone, and the grid button beside the search draws each email live. The tab, the search and the grid stay in the page's address, so a link opens the same view. **New** starts a campaign or a template, or takes you to Newsletter or Automations to start a post or an automation.
 
 ## Templates, buttons and cards
 
@@ -129,7 +129,7 @@ Viewers, such as the read-only demo login, can open every email and the design b
 
 ### In the code
 
-For an email's default words, open its template in `packages/emails/src/templates/` (the table above names each one) and edit them. The subject line is at the top of the file. The frame every email is drawn in (where the logo sits, the footer, dark mode) is in `packages/emails/src/layout.tsx`; its colours, fonts and button shape come from Admin → Emails → Design.
+For an email's default words, open its template in `packages/emails/src/templates/` (the table above names each one) and edit them. The subject line is at the top of the file. The frame every email is drawn in (where the logo sits, the footer, dark mode) is in `packages/emails/src/layout.tsx`; its colours, fonts and button shape come from the email editor's **Styles** tab.
 
 To see every email in the browser while you work, run:
 
