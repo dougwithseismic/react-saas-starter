@@ -38,6 +38,9 @@ export function isSampleData(id: string | null | undefined) {
 
 export const sampleDataCopy = {
   badge: "Sample data",
+  /** Beside a made-up person's name in the community. */
+  person:
+    "Sample data: the demo seed made this person up to show a community in use. They can't sign in.",
   experiment:
     "Sample data: the demo seed made these numbers up to show how a finished test reads. They are not real visitors.",
   proposal:

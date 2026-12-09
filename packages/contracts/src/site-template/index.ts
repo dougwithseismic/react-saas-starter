@@ -14,6 +14,7 @@ export type {
   TemplatePage,
 } from "./build.js";
 export { buildContent, expand, type Preset } from "./build.js";
+export { type SampleChatLine, templateChat } from "./chat.js";
 export {
   type SampleSpace,
   type SampleSpacePost,

@@ -2,6 +2,20 @@
 
 ## 2026-12-09
 
+### A sample chat space, and the demo's community in use · New
+- A new site's community now comes with **Lounge**, a chat space for everyone signed in,
+  beside the sample spaces. Its pinned welcome message says what the chat is for, and a short
+  thread under it shows how replying to a message opens a thread beside the chat.
+- It comes once, from your first admin, and only to a community with no chat space yet. Edit
+  it, move it or delete it in **Admin → Community** like any space; once removed it stays gone.
+- On the demo site, the introductions and questions threads now have replies: three people
+  introducing themselves, and a question asked, answered and thanked. They don't move those
+  threads up or show in anyone's digest, and nobody is notified about them.
+- The people the demo made up are marked **Sample data** beside their name wherever the
+  community shows who wrote something, search results and quotes included, so nobody mistakes
+  them for real members. They're never notified or emailed.
+- Try it: open **Community**, then **Lounge**, and choose **2 replies** under the welcome message.
+
 ### An onboarding sequence any site can turn on (PRD 145) · New
 - **Admin → Automations → For people** has a new **Onboarding** starter for everyone who signs
   up: a welcome, getting started the next day, a nudge on day 3 for anyone who hasn't done your

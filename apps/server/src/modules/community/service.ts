@@ -67,6 +67,7 @@ import {
   eventWhen,
   everyoneViewer,
   isReadOnly,
+  isSampleData,
   type JoinDecision,
   type JoinOutcome,
   type JoinRequestInput,
@@ -90,6 +91,7 @@ import {
   type SpaceAccess,
   type SpaceCourse,
   type SpaceInput,
+  sampleDataPrefix,
   settlePoll,
   slowModeLabel,
   spaceAccessSentence,
@@ -1305,7 +1307,8 @@ export function createCommunity(
    * same rows (mail.ts). Someone a member told about a reply or mention in
    * the last minute isn't told again by them: the post is there, unread.
    * Nobody who hears nothing from the space, in the app or by email, gets
-   * a row at all.
+   * a row at all, and nor does anyone the demo seed made up (a `sample_`
+   * id: they can't sign in, and their addresses aren't real).
    */
   async function notify(
     spaceId: string,
@@ -1317,6 +1320,7 @@ export function createCommunity(
       actorId: string;
     }[],
   ) {
+    entries = entries.filter((entry) => !isSampleData(entry.userId));
     if (!entries.length) return;
     const level = await spaceLevels(spaceId, [
       ...new Set(entries.map((entry) => entry.userId)),
@@ -1672,6 +1676,7 @@ export function createCommunity(
       from ${ss}
       where ${ss.spaceId} = ${space.row.id}
         and ${ss.userId} <> ${actorId}
+        and not starts_with(${ss.userId}, ${sampleDataPrefix})
         and (${ss.app} = 'all' or ${ss.email} = 'all')
         and ${ss.userId} not in (select ${mentionsTable.userId} from ${mentionsTable} where ${mentionsTable.postId} = ${post.id})`);
   }
@@ -1998,7 +2003,8 @@ export function createCommunity(
 
   /**
    * The posts with the most real activity since `since`: replies count
-   * twice, reactions once, and a post made in the window once more.
+   * twice, reactions once, and a post made in the window once more. Replies
+   * by someone the demo seed made up (a `sample_` id) don't count.
    */
   async function topPosts(
     spaceIds: string[],
@@ -2009,7 +2015,7 @@ export function createCommunity(
     // Spelled out with table names: drizzle leaves columns unqualified in a
     // single-table select list, which would point these at the inner table.
     const at = since.toISOString();
-    const replies = sql<number>`(select count(*)::int from community_posts reply where reply.parent_id = community_posts.id and reply.created_at > ${at} and reply.hidden_at is null and reply.deleted_at is null and reply.held_at is null)`;
+    const replies = sql<number>`(select count(*)::int from community_posts reply where reply.parent_id = community_posts.id and reply.created_at > ${at} and reply.hidden_at is null and reply.deleted_at is null and reply.held_at is null and not starts_with(coalesce(reply.author_id, ''), ${sampleDataPrefix}))`;
     const reactions = sql<number>`(select count(*)::int from community_reactions reaction where reaction.post_id = community_posts.id and reaction.created_at > ${at})`;
     const rows = await db
       .select({ post: communityPosts, replies, reactions })

@@ -18,7 +18,14 @@ import {
   Pin,
 } from "lucide-react";
 import { SiteLink } from "../site/kit/editable";
-import { AuthorBadge, AuthorName, Avatar, Reactions, When } from "./body";
+import {
+  AuthorBadge,
+  AuthorName,
+  Avatar,
+  Reactions,
+  SampleBadge,
+  When,
+} from "./body";
 import {
   feedHeadOptions,
   feedOptions,
@@ -270,6 +277,7 @@ function SearchHit({ hit, base }: { hit: CommunitySearchHit; base: string }) {
     <article className="cm-card">
       <p className="cm-meta-text">
         <span className="cm-author">{hit.author}</span>
+        {hit.sample && <SampleBadge />}
         <span aria-hidden="true"> · </span>
         <span className="cm-sr">, in </span>
         {hit.space.emoji ? `${hit.space.emoji} ` : ""}

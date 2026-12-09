@@ -51,6 +51,10 @@ export default {
       long: {
         author: { name: "Maximiliana Montgomery-Okonkwo", path: null },
       },
+      // Someone the demo seed made up.
+      sample: {
+        author: { id: "sample_user_priya", name: "Priya Shah", path: null },
+      },
     },
   }),
   // A member with no level draws nothing, so each state has a badge.

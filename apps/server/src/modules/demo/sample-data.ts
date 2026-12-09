@@ -5,7 +5,8 @@
  * an approved affiliate account with its history (see sample-affiliate.ts).
  * Since PRD 88, part B, three draft overlays with their rules, two with a
  * draft form (see sample-overlays.ts). Since PRD 93, part C, eight orders
- * of the sample products (see sample-orders.ts).
+ * of the sample products (see sample-orders.ts). And replies by the sample
+ * people on the template's sample community posts (see sample-community.ts).
  * Every row has a fixed id from `sampleTour` or starting `sample_`, which
  * makes a second run insert nothing and lets the screens label it.
  *
@@ -36,6 +37,14 @@ import {
   type SampleAffiliatePlan,
   type SampleAffiliateResult,
 } from "./sample-affiliate.js";
+import {
+  applySampleCommunity,
+  describeSampleCommunity,
+  planSampleCommunity,
+  removeSampleCommunity,
+  type SampleCommunityPlan,
+  type SampleCommunityResult,
+} from "./sample-community.js";
 import {
   applySampleOrders,
   describeSampleOrders,
@@ -96,6 +105,8 @@ export type SampleDataPlan = {
   overlays: SampleOverlaysPlan;
   /** Orders of the sample products (PRD 93, part C). */
   orders: SampleOrdersPlan;
+  /** Replies on the template's sample community posts. */
+  community: SampleCommunityPlan;
   /** For billing's webhook code, which pays the sample orders. */
   env: Environment;
   /** What is already stored under the sample ids. */
@@ -358,6 +369,7 @@ export async function planSampleData(
   );
   const overlays = await planSampleOverlays(db, { now });
   const orders = await planSampleOrders(db, { now });
+  const community = await planSampleCommunity(db, { now });
 
   return {
     demoUser: { id: demoUser.id, email: demoUser.email },
@@ -369,6 +381,7 @@ export async function planSampleData(
     affiliate,
     overlays,
     orders,
+    community,
     env: options.env,
     existing: {
       experiment: Boolean(storedExperiment),
@@ -394,6 +407,8 @@ export type SampleDataResult = {
   overlays: SampleOverlaysResult;
   /** Sample orders written, paid, refunded, fulfilled and cancelled. */
   orders: SampleOrdersResult;
+  /** Sample replies written on the template's community posts. */
+  community: SampleCommunityResult;
   /** Sample agent calls written for MCP analytics (PRD 113, part A2). */
   agentCalls: number;
 };
@@ -455,8 +470,10 @@ export async function applySampleData(
     sampleDataError,
   );
   const orders = await applySampleOrders(db, plan.orders, plan.env);
+  // After the affiliate's, which writes the sample people who reply.
+  const community = await applySampleCommunity(db, plan.community);
   const agentCalls = await installSampleActivity(db);
-  return { ...tour, affiliate, orders, agentCalls };
+  return { ...tour, affiliate, orders, community, agentCalls };
 }
 
 /**
@@ -543,6 +560,8 @@ export async function removeSampleData(db: Database) {
       .where(inArray(schema.agentToolProposals.id, [sampleTour.proposalId]))
       .returning({ id: schema.agentToolProposals.id });
     const overlays = await removeSampleOverlays(tx);
+    // Before the sample people, whose replies would stay as "Former member".
+    const community = await removeSampleCommunity(tx);
     const affiliate = await removeSampleAffiliate(tx);
     const orders = await removeSampleOrders(tx);
     const agentCalls = await removeSampleActivity(tx);
@@ -553,6 +572,7 @@ export async function removeSampleData(db: Database) {
       overlayForms: overlays.forms,
       ...affiliate,
       storeOrders: orders.orders,
+      communityReplies: community.replies,
       agentCalls,
     };
   });
@@ -605,6 +625,8 @@ export function describeSampleData(plan: SampleDataPlan) {
     describeSampleOverlays(plan.overlays),
     "",
     describeSampleOrders(plan.orders),
+    "",
+    describeSampleCommunity(plan.community),
   ];
   return lines.join("\n");
 }

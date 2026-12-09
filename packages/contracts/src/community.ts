@@ -977,6 +977,8 @@ export const communitySearchHitSchema = z.object({
   title: z.string(),
   excerpt: z.string(),
   author: z.string(),
+  /** Its author is someone the demo seed made up: labelled Sample data. */
+  sample: z.boolean().optional(),
   createdAt: z.string(),
 });
 export type CommunitySearchHit = z.infer<typeof communitySearchHitSchema>;

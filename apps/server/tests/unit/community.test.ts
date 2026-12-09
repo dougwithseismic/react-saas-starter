@@ -26,8 +26,10 @@ import {
   spaceLockText,
   spaceOpens,
   spaceSlugSchema,
+  templateChat,
   templateCommunity,
 } from "@repo/contracts";
+import { describeCommunityChatSample } from "../../src/modules/community/chat-sample.js";
 import {
   createLinkPreviewer,
   plainPreview,
@@ -397,6 +399,57 @@ test("the sample community: spaces and posts an admin could have made, and the p
       true,
     ),
     "Community: no sample spaces added, because they were added before.",
+  );
+});
+
+test("the sample chat: a chat space an admin could have made, short messages in a thread, and the patch's line", () => {
+  const { space, message, thread } = templateChat;
+  const { id, ...input } = space;
+  assert.ok(id.startsWith("sample_space_"), id);
+  assert.equal(input.type, "chat");
+  const check = spaceInputSchema.safeParse(input);
+  assert.ok(check.success, `${input.slug}: ${check.error?.message}`);
+  // Its address is free beside the sample spaces.
+  assert.ok(
+    !templateCommunity.spaces.some(
+      (each) => each.id === id || each.slug === space.slug,
+    ),
+  );
+  const lines = [message, ...thread];
+  for (const line of lines) {
+    // A chat message: no title, within the chat's limit, and a safe body.
+    assert.equal(communityBodyProblem(line.body), null, line.id);
+    assert.ok(line.body.length <= communityLimits.chatMessage, line.id);
+    // Its id makes a thread's address.
+    assert.deepEqual(
+      communityAddress("/community", `/community/${space.slug}/${line.id}`),
+      { view: "post", space: space.slug, post: line.id },
+    );
+  }
+  assert.equal(new Set(lines.map((line) => line.id)).size, lines.length);
+  // The message first, then its replies, oldest first.
+  assert.deepEqual(
+    lines.map((line) => line.minutesAgo),
+    [...lines.map((line) => line.minutesAgo)].sort((a, b) => b - a),
+  );
+
+  assert.equal(
+    describeCommunityChatSample(
+      {
+        added: { space: "Lounge", replies: 2 },
+        author: "Avery Chen",
+        reason: null,
+      },
+      false,
+    ),
+    "Chat: adds a sample chat space, Lounge, with a welcome message and a thread of 2 replies under it, posted by Avery Chen. Admin → Community can change it.",
+  );
+  assert.equal(
+    describeCommunityChatSample(
+      { added: null, author: null, reason: "it was added before" },
+      true,
+    ),
+    "Chat: no sample chat space added, because it was added before.",
   );
 });
 
