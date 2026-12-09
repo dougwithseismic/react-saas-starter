@@ -612,6 +612,32 @@
     color: var(--grey);
     font-weight: 400;
   }
+  /* A waitlist link's place, and joining the line (part B2b). */
+  .ev-offer {
+    display: grid;
+    gap: 6px;
+    margin: 0 0 12px;
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    background: color-mix(in srgb, var(--primary) 8%, var(--field));
+    color: var(--ink);
+    font-size: 14px;
+  }
+  .ev-offer[data-state="over"] {
+    background: var(--field);
+    color: var(--muted);
+  }
+  .ev-offer-words {
+    margin: 0;
+  }
+  .ev-offer .ev-cancel {
+    justify-self: start;
+  }
+  .ev-waitlist {
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+  }
   /* A code that's on the order, and what's priced in (part B2a). */
   .ev-applied {
     display: flex;

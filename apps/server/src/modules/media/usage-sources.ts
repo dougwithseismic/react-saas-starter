@@ -908,9 +908,14 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       // An event's ticket kinds and the tickets issued (PRD 147, part B):
       // names, codes and who holds them, with no pictures; the event's
       // questions, a holder's answers and the code they used (part B2a)
-      // are typed words too.
-      [schema.eventTicketTiers, ["name", "description", "access_code"]],
+      // are typed words too, as are who a tier is for, the request a
+      // ticket waits in and the waitlist's names (part B2b).
+      [
+        schema.eventTicketTiers,
+        ["name", "description", "access_code", "members"],
+      ],
       [schema.eventTicketSettings, ["questions"]],
+      [schema.eventTicketWaitlist, ["name", "email", "status"]],
       [
         schema.eventTickets,
         [
@@ -923,6 +928,7 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "void_reason",
           "answers",
           "discount_code",
+          "request_id",
         ],
       ],
       [

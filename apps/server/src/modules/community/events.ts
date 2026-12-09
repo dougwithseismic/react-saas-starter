@@ -55,6 +55,7 @@ import {
   type EventRepeat,
   type EventSeriesTemplate,
   eventAgendaItemSchema,
+  eventCancelInputSchema,
   eventFaqSchema,
   eventHostSchema,
   eventPath,
@@ -511,6 +512,15 @@ export async function promoteGuests(
     )
     .onConflictDoNothing();
 }
+
+/**
+ * After dates with tickets are cancelled (PRD 147, part B2b): their
+ * holders are told, and with `refund` every paid order is refunded.
+ */
+export type TicketsCancelled = (
+  eventIds: string[],
+  options: { refund: boolean },
+) => Promise<void>;
 
 export function createCommunityEvents(
   db: Database,
@@ -999,13 +1009,14 @@ export function createCommunityEvents(
    * answered a published one is told.
    */
   async function cancelIn(tx: Tx & Writer, date: EventRow, at: Date) {
-    if (date.cancelledAt) return;
+    if (date.cancelledAt) return false;
     await tx
       .update(events)
       .set({ cancelledAt: at, updatedAt: at })
       .where(eq(events.id, date.id));
     if (date.publishedAt)
       await tellEveryone(tx, date.id, "cancelled", "cancelled", at);
+    return true;
   }
 
   /** Why a date can't be answered now, if it can't. */
@@ -1984,25 +1995,35 @@ export function createCommunityEvents(
     /**
      * Cancels it (or, `following`, it and every date of its series after
      * it, and the series makes no more): it stays listed as cancelled,
-     * and who answered is told.
+     * and who answered is told. Then `ticketsCancelled` (PRD 147, part
+     * B2b) tells the dates' ticket holders, refunding every paid order
+     * with `refundTickets`.
      */
     async cancel(
       scope: CommunityScope,
       id: string,
       raw: unknown = {},
+      { ticketsCancelled }: { ticketsCancelled?: TicketsCancelled } = {},
     ): Promise<AdminCommunityEvent> {
-      const { applyTo } = eventScopeInputSchema.parse(raw);
+      const { applyTo, refundTickets } = eventCancelInputSchema.parse(raw);
       const row = await rowOf(id);
       const seriesId = seriesFor(row, applyTo);
       if (!seriesId && row.cancelledAt)
         throw fail(409, "This event is already cancelled");
       const at = now();
-      await db.transaction(async (tx) => {
+      const cancelled = await db.transaction(async (tx) => {
         if (seriesId) await heldSeries(tx, seriesId);
         const dates = seriesId ? await datesFrom(tx, row, at) : [row];
-        for (const date of dates) await cancelIn(tx, date, at);
+        const ids: string[] = [];
+        for (const date of dates)
+          if (await cancelIn(tx, date, at)) ids.push(date.id);
         if (seriesId) await endBefore(tx, row, at);
+        return ids;
       });
+      if (cancelled.length && ticketsCancelled)
+        await ticketsCancelled(cancelled, {
+          refund: refundTickets === "true",
+        }).catch(() => undefined);
       return adminOne(scope, id);
     },
 

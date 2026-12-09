@@ -109,6 +109,7 @@ When you go live, add a webhook endpoint in Stripe at `https://<your domain>/api
 - `invoice.paid`, `invoice.payment_failed`
 - `charge.refunded`, `charge.dispute.closed`
 - `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, for the store and gift memberships
+- `payment_intent.succeeded`, `payment_intent.canceled`, for event tickets that need your yes (their card is authorised first and charged when you approve)
 
 ## Go live
 

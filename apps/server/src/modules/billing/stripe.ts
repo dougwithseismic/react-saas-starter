@@ -61,6 +61,12 @@ export interface BillingGateway {
   // and its refunds are matched by that payment. Optional so a fake
   // without it leaves such an order without one.
   findPaymentForInvoice?(invoiceId: string): Promise<string | null>;
+  // The Checkout Session a store payment was made in (PRD 147, part B2b):
+  // a payment that was only authorised is charged or released later, and
+  // that event names only the payment. Optional so a fake can leave it out.
+  sessionForPayment?(
+    paymentIntentId: string,
+  ): Promise<Stripe.Checkout.Session | null>;
   // Ends a store payment plan's subscription after this many monthly
   // payments (PRD 126): a schedule made from it, with one phase lasting
   // that many months from its start, then cancelled. Running it again
@@ -419,6 +425,13 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         ? paymentIntent
         : paymentIntent.id;
     },
+    async sessionForPayment(paymentIntentId) {
+      const sessions = await stripe.checkout.sessions.list({
+        payment_intent: paymentIntentId,
+        limit: 1,
+      });
+      return sessions.data[0] ?? null;
+    },
     async endSubscriptionAfter({ subscriptionId, payments }) {
       const subscription = await stripe.subscriptions.retrieve(subscriptionId);
       if (
@@ -729,6 +742,12 @@ export type StoreSessionInput = {
    * `payments` (a schedule). It posts nothing and takes no coupon.
    */
   instalments?: { payments: number };
+  /**
+   * Tickets that need the host's yes (PRD 147, part B2b): the card is only
+   * authorised (manual capture), and charged by `capturePayment` once they
+   * say yes. Payment mode only.
+   */
+  captureLater?: boolean;
   /** The site's name and look, so the form matches the page around it. */
   branding: {
     displayName: string;
@@ -807,6 +826,25 @@ export interface StoreCheckoutGateway {
   }): Promise<void>;
   /** A plan price's currency (part D2), to check it's the store's. */
   priceCurrency?(priceId: string): Promise<string>;
+  /**
+   * Charges a payment that was only authorised (PRD 147, part B2b: the
+   * host said yes). It changes nothing here: Stripe's
+   * `payment_intent.succeeded` webhook pays the order. The same key
+   * captures once. Optional so a fake can leave it out.
+   */
+  capturePayment?(input: {
+    paymentIntentId: string;
+    idempotencyKey: string;
+  }): Promise<void>;
+  /**
+   * Releases a payment that was only authorised (the host said no, or
+   * didn't answer in time). Stripe's `payment_intent.canceled` webhook
+   * closes the order. One already released counts as done.
+   */
+  cancelPayment?(input: {
+    paymentIntentId: string;
+    idempotencyKey: string;
+  }): Promise<void>;
 }
 
 export function createStripeStoreCheckout(
@@ -890,6 +928,9 @@ export function createStripeStoreCheckout(
                   payment_intent_data: {
                     metadata: { storeOrderId: input.orderId },
                     description: `Order #${input.orderNumber}`,
+                    ...(input.captureLater
+                      ? { capture_method: "manual" as const }
+                      : {}),
                   },
                   line_items: lines,
                   ...(input.email ? { customer_email: input.email } : {}),
@@ -1016,6 +1057,28 @@ export function createStripeStoreCheckout(
           throw error;
         const invoice = await stripe.invoices.retrieve(invoiceId);
         if (invoice.status === "open") throw error;
+      }
+    },
+    async capturePayment({ paymentIntentId, idempotencyKey }) {
+      await stripe.paymentIntents.capture(
+        paymentIntentId,
+        {},
+        { idempotencyKey },
+      );
+    },
+    async cancelPayment({ paymentIntentId, idempotencyKey }) {
+      try {
+        await stripe.paymentIntents.cancel(
+          paymentIntentId,
+          {},
+          { idempotencyKey },
+        );
+      } catch (error) {
+        // Only an uncaptured payment can be released: see what it is now.
+        if (!(error instanceof Stripe.errors.StripeInvalidRequestError))
+          throw error;
+        const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+        if (intent.status !== "canceled") throw error;
       }
     },
     priceCurrency(priceId) {

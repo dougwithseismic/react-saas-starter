@@ -84,7 +84,7 @@ import {
   venueOf,
 } from "../community/events.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
-import { createTickets, sellsTickets } from "./tickets.js";
+import { createTickets, looksAutomated, sellsTickets } from "./tickets.js";
 
 const {
   communityEvents: events,
@@ -156,6 +156,7 @@ export function createEvents(
     gateway,
     publishableKey,
     siteTitle,
+    opensSpace,
   }: {
     /** The site's address, for links in emails and calendars. */
     origin: string;
@@ -178,6 +179,8 @@ export function createEvents(
     publishableKey?: string;
     /** The site's name as saved, at the top of Stripe's form. */
     siteTitle?: () => Promise<string>;
+    /** Whether someone can read a space, for a members' tier (part B2b). */
+    opensSpace?: (userId: string, spaceId: string) => Promise<boolean>;
   },
 ) {
   const origin = givenOrigin.replace(/\/+$/, "");
@@ -192,6 +195,7 @@ export function createEvents(
     gateway,
     publishableKey,
     siteName: siteTitle ?? (async () => siteName),
+    opensSpace,
   });
 
   /* Tokens ---------------------------------------------------------------- */
@@ -572,10 +576,20 @@ export function createEvents(
     tokenOf,
     tickets,
 
-    /** An event's tickets with an access code typed, for its page (part B). */
-    async ticketsFor(slug: string, code?: string) {
+    /**
+     * An event's tickets for its page (part B): with an access code typed,
+     * a waitlist link's place, and whether the viewer is a member.
+     */
+    async ticketsFor(
+      slug: string,
+      options: {
+        code?: string;
+        offer?: string;
+        viewer?: { id: string } | null;
+      } = {},
+    ) {
       const row = await publicRow(slug);
-      return tickets.forEvent(row, { code });
+      return tickets.forEvent(row, options);
     },
 
     /** /events: what's coming up and what's past, filtered by the address. */
@@ -663,7 +677,7 @@ export function createEvents(
     ): Promise<EventRegisterResult> {
       const input = eventRegistrationInputSchema.parse(raw);
       // A form bots fill in: answered like any, and nothing kept.
-      if (input.nickname || (input.elapsedMs ?? 10_000) < 1_500)
+      if (looksAutomated(input))
         return { result: "already", registration: null };
       const at = now();
       const done = await db.transaction(async (tx) => {

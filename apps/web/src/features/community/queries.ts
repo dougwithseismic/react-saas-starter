@@ -624,9 +624,10 @@ export const adminEvents = {
   update: (id: string, edit: CommunityEventEdit) =>
     post(adminEventApi(id), adminCommunityEventSchema, edit, "PATCH"),
   /** `following`: this date of a series and the ones after it. */
-  cancel: (id: string, applyTo: EventChangeScope) =>
+  /** `refundTickets` refunds every paid ticket order (PRD 147, part B2b). */
+  cancel: (id: string, applyTo: EventChangeScope, refundTickets = false) =>
     post(
-      `${adminEventApi(id)}/cancel?applyTo=${applyTo}`,
+      `${adminEventApi(id)}/cancel?applyTo=${applyTo}${refundTickets ? "&refundTickets=true" : ""}`,
       adminCommunityEventSchema,
     ),
   remove: (id: string, applyTo: EventChangeScope) =>

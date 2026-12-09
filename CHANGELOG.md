@@ -2,6 +2,26 @@
 
 ## 2026-12-09
 
+### Tickets for members only, tickets that need your yes, a waitlist for sold-out events, and refunding everyone when you cancel (PRD 147, part B2b) · New
+- A ticket can be for members only: the members of a space, people on one of your paid plans,
+  or people on a course. Everyone sees it and whose it is; only a signed-in member can buy it.
+- A ticket can need your yes. People ask for it, and you approve or decline each request on
+  the event's **Tickets** tab within 7 days. For a paid ticket the card is only authorised when
+  they ask, and charged when you approve; declining, or not answering, releases it.
+- When every ticket is sold, people can join the waitlist. Each place that frees up is offered
+  to the first in line by email and kept for them for 24 hours, then passed on.
+- Cancelling an event emails everyone holding a ticket. Tick **Refund every ticket in full**
+  to refund every paid order too, or use **Refund everyone** on the Tickets tab afterwards. An
+  order is never refunded twice. Someone still paying as you cancel gets no ticket: their card's
+  hold is released, or their payment refunded in full.
+- Fixed: a discount code's usage limit now counts a payment that's still settling; a cancelled
+  ticket's order note says the refund is being asked for, not done; cancelling a ticket while
+  Stripe's refund arrives can no longer fail one of the two.
+- Stripe: add `payment_intent.succeeded` and `payment_intent.canceled` to your webhook endpoint
+  for tickets that need your yes.
+- Try it: on an event's Tickets tab, turn on **Needs your yes** for a free ticket, save, ask for
+  one on the event's page, and approve it under **Waiting for your yes**.
+
 ### Your own short domain for links, and your links brought over from Bitly, Rebrandly, Short.io or Dub (PRD 148, part C1) · New
 - **Short domain**, above the list in **Admin → Links**, gives your links a domain of your own,
   like `go.yoursite.com/spring-menu`. Type it and save: it shows the DNS record to add and

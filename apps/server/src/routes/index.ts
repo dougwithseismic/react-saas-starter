@@ -100,6 +100,7 @@ import {
 import {
   type Community,
   createCommunity,
+  readsSpaceNow,
 } from "../modules/community/service.js";
 import { compareRoutes } from "../modules/compare/routes.js";
 import { createCompare } from "../modules/compare/service.js";
@@ -793,6 +794,7 @@ export function apiRoutes(
       publishableKey: env.STRIPE_PUBLISHABLE_KEY,
       siteTitle: () =>
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+      opensSpace: readsSpaceNow(community),
     });
 
   // Automations for people (PRD 123, part A) send through it too.
@@ -1389,7 +1391,12 @@ export function apiRoutes(
         secret: env.BETTER_AUTH_SECRET,
       }),
     )
-    .route("/api", communityEventRoutes(auth, community, communityEvents))
+    .route(
+      "/api",
+      communityEventRoutes(auth, community, communityEvents, (ids, options) =>
+        publicEvents.tickets.eventCancelled(ids, options),
+      ),
+    )
     .route("/api", eventRoutes(auth, publicEvents, pages))
     .route("/api", eventRoomRoutes(auth, community, eventRoom))
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))

@@ -10,8 +10,15 @@
  * a group discount, a booking fee, the event's questions per order or per
  * ticket, tickets named later and fixed by their holder, passing a ticket
  * on, and cancelling one yourself before the event's cut-off.
+ *
+ * Part B2b: tiers for members only (of a space, a plan or a course),
+ * tiers that need the host's yes (a paid one's card is only authorised
+ * until then), a waitlist once it's sold out whose first in line is
+ * offered a freed place for 24 hours, and refunding everyone when an
+ * event is cancelled.
  */
 import { z } from "zod";
+import { paidPlanIdSchema, paidPlanIds } from "./billing.js";
 import { communityEventLimits } from "./community-events.js";
 import { moneySchema, storeLimits } from "./store.js";
 
@@ -35,6 +42,13 @@ export const ticketLimits = {
   feePercent: 50,
   /** Self-serve cancellation's cut-off, hours before the start, at most. */
   cancelHours: 24 * 90,
+  /**
+   * How long the host has to say yes to an approval ticket (part B2b):
+   * Stripe releases a card's hold after 7 days.
+   */
+  approvalDays: 7,
+  /** How long a freed place is kept for the first on the waitlist. */
+  offerHours: 24,
 } as const;
 
 /** A tier's state on the event's page. */
@@ -52,8 +66,47 @@ export const ticketTierStateLabels: Record<TicketTierState, string> = {
   ended: "Sales ended",
 };
 
-export const ticketStatuses = ["held", "valid", "void"] as const;
+/**
+ * `held` while its checkout is open, `pending` while it waits for the
+ * host's yes (part B2b), then `valid`, or `void`.
+ */
+export const ticketStatuses = ["held", "pending", "valid", "void"] as const;
 export type TicketStatus = (typeof ticketStatuses)[number];
+
+/**
+ * Who a members' tier is for (part B2b): the members of a space, people
+ * on one of these plans, or those enrolled on a course. Null: anyone.
+ */
+export const ticketMembersSchema = z.union([
+  z.strictObject({ space: z.string().min(1).max(200) }),
+  z.strictObject({
+    plans: z
+      .array(paidPlanIdSchema)
+      .min(1, "Choose at least one plan")
+      .max(paidPlanIds.length)
+      .refine(
+        (ids) => new Set(ids).size === ids.length,
+        "Choose each plan once",
+      ),
+  }),
+  z.strictObject({ course: z.string().min(1).max(200) }),
+]);
+export type TicketMembers = z.infer<typeof ticketMembersSchema>;
+export const ticketMemberKinds = ["space", "plans", "course"] as const;
+export type TicketMemberKind = (typeof ticketMemberKinds)[number];
+export const ticketMemberKindLabels: Record<TicketMemberKind, string> = {
+  space: "Members of a space",
+  plans: "People on a plan",
+  course: "People on a course",
+};
+export const ticketMemberKind = (members: TicketMembers): TicketMemberKind =>
+  "space" in members ? "space" : "plans" in members ? "plans" : "course";
+/** A stored rule, or null when it's missing; a broken one is nobody's. */
+export function readTicketMembers(value: unknown): TicketMembers | null {
+  if (value === null || value === undefined) return null;
+  const parsed = ticketMembersSchema.safeParse(value);
+  return parsed.success ? parsed.data : { space: "" };
+}
 
 /** An access code as it's typed and kept: trimmed and upper-cased. */
 export const accessCode = (code: string) =>
@@ -443,6 +496,10 @@ export const ticketTierInputSchema = z
       .nullable()
       .default(null),
     payWhatYouWant: z.boolean().default(false),
+    /** For members only (part B2b); null: anyone. */
+    members: ticketMembersSchema.nullable().default(null),
+    /** Needs the host's yes (part B2b): a card is only authorised. */
+    approval: z.boolean().default(false),
   })
   .refine((tier) => tier.minPerOrder <= tier.maxPerOrder, {
     message: "The most per order can't be fewer than the least",
@@ -485,6 +542,8 @@ export const adminTicketTierSchema = z.object({
   maxPerOrder: z.number().int(),
   accessCode: z.string().nullable(),
   payWhatYouWant: z.boolean(),
+  members: ticketMembersSchema.nullable(),
+  approval: z.boolean(),
   /** Valid tickets of this tier, and those in an open checkout. */
   sold: z.number().int(),
   held: z.number().int(),
@@ -529,6 +588,38 @@ export const adminEventTicketsSchema = z.object({
       active: z.boolean(),
     }),
   ),
+  /** What a members' tier can be for: the spaces and courses, by name. */
+  memberChoices: z.object({
+    spaces: z.array(z.object({ id: z.string(), name: z.string() })),
+    courses: z.array(z.object({ id: z.string(), name: z.string() })),
+  }),
+  /** Requests waiting for the host's yes (part B2b), oldest first. */
+  requests: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      email: z.string(),
+      tickets: z.array(z.object({ name: z.string(), tier: z.string() })),
+      /** What's authorised on the card; 0 for free tickets. */
+      total: z.number().int(),
+      /** Released, and the buyer told, if there's no answer by then. */
+      until: z.string(),
+      at: z.string(),
+    }),
+  ),
+  /** Who's waiting for a place, and who's been offered one. */
+  waitlist: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      email: z.string(),
+      status: z.enum(["waiting", "offered"]),
+      offerUntil: z.string().nullable(),
+      at: z.string(),
+    }),
+  ),
+  /** A cancelled event with tickets still paid for: Refund everyone. */
+  refundable: z.number().int(),
   updatedAt: z.string().nullable(),
 });
 export type AdminEventTickets = z.infer<typeof adminEventTicketsSchema>;
@@ -550,6 +641,13 @@ export const publicTicketTierSchema = z.object({
   closesAt: z.string().nullable(),
   /** Revealed by an access code. */
   hidden: z.boolean(),
+  /**
+   * For members only (part B2b): who, in words, and whether the visitor
+   * is one (false when signed out).
+   */
+  members: z.object({ label: z.string(), you: z.boolean() }).nullable(),
+  /** Needs the host's yes: a card is only authorised until then. */
+  approval: z.boolean(),
 });
 export type PublicTicketTier = z.infer<typeof publicTicketTierSchema>;
 
@@ -587,6 +685,24 @@ export const eventTicketsSchema = z.object({
   codeIssue: z.string().nullable(),
   transfers: z.boolean(),
   cancellation: z.object({ hoursBefore: z.number().int() }).nullable(),
+  /** Sold out with a waitlist to join (part B2b). */
+  waitlist: z.boolean(),
+  /**
+   * A waitlist link's place in line (its `offer`): `offered`, a place on
+   * this tier kept for them until `until` (one ticket); `waiting` for one
+   * to free; `over` (bought, lapsed, left, or the event's over). What it
+   * means in `words`. Null without a link.
+   */
+  offer: z
+    .object({
+      state: z.enum(["offered", "waiting", "over"]),
+      tierId: z.string().nullable(),
+      name: z.string(),
+      email: z.string(),
+      until: z.string().nullable(),
+      words: z.string(),
+    })
+    .nullable(),
 });
 export type EventTickets = z.infer<typeof eventTicketsSchema>;
 
@@ -613,6 +729,26 @@ const attendeeSchema = z.strictObject({
     .default(""),
 });
 
+/** Who's buying, or joining a waitlist: a name and an email. */
+const buyerSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter your name")
+    .max(ticketLimits.attendeeName),
+  email: z
+    .email("Enter an email address like you@example.com")
+    .trim()
+    .toLowerCase()
+    .max(ticketLimits.email),
+});
+
+/** A field people never see (bots fill it in), and how long it took. */
+const botTrap = {
+  nickname: z.string().max(200).optional(),
+  elapsedMs: z.number().int().min(0).max(86_400_000).optional(),
+};
+
 export const ticketCheckoutInputSchema = z.strictObject({
   lines: z
     .array(
@@ -625,18 +761,7 @@ export const ticketCheckoutInputSchema = z.strictObject({
     )
     .min(1, "Choose a ticket")
     .max(ticketLimits.tiers),
-  buyer: z.strictObject({
-    name: z
-      .string()
-      .trim()
-      .min(1, "Enter your name")
-      .max(ticketLimits.attendeeName),
-    email: z
-      .email("Enter an email address like you@example.com")
-      .trim()
-      .toLowerCase()
-      .max(ticketLimits.email),
-  }),
+  buyer: buyerSchema,
   /**
    * Who each ticket is for, in the lines' order (a line of 2 takes two);
    * a blank name or email is the buyer's.
@@ -646,16 +771,18 @@ export const ticketCheckoutInputSchema = z.strictObject({
   answers: answersSchema,
   /** The code typed: one that reveals a hidden tier, a discount, or both. */
   code: z.string().trim().max(ticketLimits.code).optional(),
-  /** A field people never see (bots fill it in), and how long it took. */
-  nickname: z.string().max(200).optional(),
-  elapsedMs: z.number().int().min(0).max(86_400_000).optional(),
+  /** A waitlist offer's link (part B2b): the place it keeps. */
+  offer: z.string().max(400).optional(),
+  ...botTrap,
 });
 export type TicketCheckoutInput = z.input<typeof ticketCheckoutInputSchema>;
 
 /**
  * Checkout's answer. `pay`: Stripe's embedded checkout to mount, with the
- * tickets held until `reservedUntil`. `free`: nothing to pay, so the
- * tickets are made and emailed now.
+ * tickets held until `reservedUntil` (`approval`: the card is only
+ * authorised, and charged once the host says yes). `free`: nothing to
+ * pay, so the tickets are made and emailed now. `requested`: free tickets
+ * that wait for the host's yes.
  */
 export const ticketCheckoutSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -666,6 +793,12 @@ export const ticketCheckoutSchema = z.discriminatedUnion("kind", [
     reservedUntil: z.string(),
     total: z.number().int(),
     currency: z.string(),
+    approval: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("requested"),
+    count: z.number().int(),
+    until: z.string(),
   }),
   z.object({
     kind: z.literal("free"),
@@ -748,6 +881,8 @@ export const publicTicketSchema = z.object({
     .nullable(),
   /** The event's cut-off, for its words when it can't be cancelled. */
   cancelHours: z.number().int().nullable(),
+  /** Waiting for the host's yes (part B2b): released if none by then. */
+  approvalUntil: z.string().nullable(),
 });
 export type PublicTicket = z.infer<typeof publicTicketSchema>;
 
@@ -833,4 +968,38 @@ export const ticketVoidWords: Record<string, string> = {
     "The event sold out before this payment went through, so it was refunded in full.",
   expired: "Checkout closed before this ticket was paid for.",
   cancelled: "This ticket was cancelled.",
+  declined:
+    "The host couldn't offer a place this time. Nothing was taken from the card.",
+  unanswered:
+    "The host didn't reply in time, so the request lapsed. Nothing was taken from the card.",
+  event_cancelled: "The event was cancelled.",
 };
+
+/* The waitlist (part B2b) ------------------------------------------------ */
+
+/** Joining a sold-out event's waitlist. */
+export const ticketWaitlistInputSchema = buyerSchema.extend(botTrap);
+export type TicketWaitlistInput = z.input<typeof ticketWaitlistInputSchema>;
+export const ticketWaitlistSchema = z.object({
+  result: z.enum(["joined", "already"]),
+});
+export type TicketWaitlist = z.infer<typeof ticketWaitlistSchema>;
+
+/** An approval request's answer, in Admin → Events. */
+export const ticketDecisionSchema = z.object({
+  result: z.enum(["approved", "declined"]),
+  /** Approved and paid: Stripe takes the payment, then the tickets go. */
+  capturing: z.boolean(),
+});
+export type TicketDecision = z.infer<typeof ticketDecisionSchema>;
+
+/** Refund everyone, on a cancelled event: what was asked of Stripe. */
+export const ticketRefundAllSchema = z.object({
+  /** Orders Stripe was asked to refund, and those it couldn't be. */
+  refunded: z.number().int(),
+  failed: z.number().int(),
+  currency: z.string(),
+  /** What Stripe was asked for, every order together. */
+  amount: z.number().int(),
+});
+export type TicketRefundAll = z.infer<typeof ticketRefundAllSchema>;

@@ -50,6 +50,22 @@ export function ticketIdOf(secret: string, token: string) {
   return ticketLinkOf(secret, token)?.id ?? null;
 }
 
+/**
+ * A place on an event's waitlist (part B2b), signed like a ticket: its
+ * offer's link, and leaving the line.
+ */
+export const waitlistToken = (secret: string, id: string) =>
+  `${id}.${signatureOf(secret, "event-waitlist", id)}`;
+
+/** The waitlist place a token is for, checked against its signature. */
+export function waitlistIdOf(secret: string, token: string) {
+  const [id, given, extra] = token.split(".");
+  if (!id || !given || extra !== undefined) return null;
+  return signatureMatches(given, signatureOf(secret, "event-waitlist", id))
+    ? id
+    : null;
+}
+
 /** A ticket's page, relative to the site. */
 export const ticketHref = (secret: string, id: string, version = 0) =>
   ticketPath(ticketToken(secret, id, version));

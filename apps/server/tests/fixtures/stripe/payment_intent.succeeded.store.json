@@ -1,0 +1,34 @@
+{
+  "id": "evt_store_payment_succeeded",
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1793520000,
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "payment_intent.succeeded",
+  "data": {
+    "object": {
+      "id": "pi_store_authorised",
+      "object": "payment_intent",
+      "amount": 3000,
+      "amount_capturable": 0,
+      "amount_received": 3000,
+      "capture_method": "manual",
+      "cancellation_reason": null,
+      "currency": "gbp",
+      "customer": null,
+      "description": "Order #1001",
+      "latest_charge": "ch_store_authorised",
+      "livemode": false,
+      "metadata": {
+        "storeOrderId": "order_store_authorised"
+      },
+      "payment_method_types": ["card"],
+      "status": "succeeded"
+    }
+  }
+}

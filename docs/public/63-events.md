@@ -75,13 +75,26 @@ Under the tickets, **Ticket options** sets the rest, saved with them:
 - **Questions**: up to 10, answered in words, from a list or yes or no, asked once per order or for each ticket, and required or not. Answers show on **People** and on each ticket's page.
 - **Passing tickets on**, on unless you turn it off, and **cancelling from the ticket's page**, off unless you turn it on, until so many hours before the event.
 
-**Discount codes** for an event are made in **Admin → Store → Discounts**: set **Works on** to the event's tickets, and pick some of its tickets if the code is only for them, such as 20% off VIP. Such a code works only on that event's page, in the **Have a code?** box, which takes access codes too. A code and the group discount don't add up: the buyer gets whichever takes more off. A code with a usage limit counts a checkout still being paid for, so two buyers can't both take its last use.
+**Discount codes** for an event are made in **Admin → Store → Discounts**: set **Works on** to the event's tickets, and pick some of its tickets if the code is only for them, such as 20% off VIP. Such a code works only on that event's page, in the **Have a code?** box, which takes access codes too. A code and the group discount don't add up: the buyer gets whichever takes more off. A code with a usage limit counts a checkout still being paid for, or a payment still settling, so two buyers can't both take its last use.
 
 A buyer who doesn't know yet who's coming can leave the names out and put a name on each ticket later, from its page. There, while the event hasn't started, the holder can:
 
 - **change the name or answers**;
 - **send it to someone else**: they're emailed the ticket with a new door code, and the old link and code stop working. The buyer's order page then shows it as passed to someone else, without a link;
 - **cancel it**, if the event allows it: its place goes back, and a paid ticket's price is refunded to the card. If most of the order was already refunded, so refunding this ticket would refund the whole order while its other tickets still stand, it isn't refunded automatically: the order says so, for you to decide.
+
+### Members' tickets, tickets that need your yes, and the waitlist
+
+Each ticket has two more settings:
+
+- **Who can buy it**: anyone, the members of a space, people on one of your paid plans, or people on a course. Everyone sees the ticket and whose it is, such as "For members of Builders", but only a member who's signed in can buy it. Anyone else is asked to sign in.
+- **Needs your yes**: someone asks for the ticket instead of buying it outright, and you approve or decline each request on the Tickets tab, under **Waiting for your yes**, within 7 days. For a paid ticket, their card is only authorised when they ask, and charged only when you approve. Declining, or not answering in 7 days, releases the card and tells them. Tickets that need your yes are bought on their own, not with other tickets.
+
+When every ticket is sold, the event's page offers **Join the waitlist**, by name and email. As soon as a place frees up (a ticket cancelled or refunded, a request declined, or more places), the first in line is emailed a link that keeps one ticket for them for 24 hours. If they don't buy it in time, or press **No thanks, pass it on**, it goes to the next. The Tickets tab shows who's waiting and who's been offered a place. The waitlist needs your site to [send email](/docs/email).
+
+### Cancelling an event with tickets
+
+When you cancel an event that sells tickets, everyone holding one is emailed, requests waiting for your yes are released, and the waitlist closes. Tick **Refund every ticket in full** in the cancel dialog to refund every paid order too, booking fees included. If you didn't, the Tickets tab offers **Refund everyone** afterwards. An order is never refunded twice, and each buyer is emailed once Stripe has refunded them.
 
 ## Events for members of a space
 

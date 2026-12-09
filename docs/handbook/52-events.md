@@ -1,6 +1,6 @@
 ---
 title: Events
-summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Members' tiers, approval tickets, waitlist offers and Refund everyone (part B2b) and check-in (part C) are still to come.
+summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Part B2b adds tiers for members only (of a space, a plan or a course), tiers that need the host's yes (a paid one's card only authorised until then), a waitlist once it's sold out whose first in line is offered a freed place for 24 hours, and refunding everyone when an event is cancelled. Check-in (part C) is still to come.
 area: Product
 order: 52
 ---
@@ -209,7 +209,7 @@ order's own answers sit on every ticket of the order. A code that makes an order
 the tickets without Stripe; those count towards the code's uses too.
 
 Because each order has its own coupon, Stripe can't hold a code to its **usage limit**, so the
-server does: a checkout still being paid for counts as a use until its hold lapses
+server does: a checkout still being paid for (or a payment still settling) counts as a use until its hold lapses
 (`ticketCodeUses(..., { holds: true })`), and checkouts for an event take turns on its row, so
 two buyers can't both take a code's last use. One whose hold lapsed and who pays anyway after
 someone else took the use keeps the sale; the webhook notes on the order that the code went
@@ -248,6 +248,75 @@ held the old one can't use up the new holder's changes from it.
 The People tab shows each ticket's answers. The demo login sees them masked like the rest of
 a real person's row.
 
+## Members, approval, the waitlist and Refund everyone (part B2b)
+
+Each tier on the Tickets tab gains two settings, saved with it (`event_ticket_tiers.members`,
+`approval`):
+
+- **Who can buy it**: anyone, the **members of a space** (whoever the space lets read it now,
+  by the community's own rule), **people on a plan** (one or more paid plans, as a paywall
+  reads them) or **people on a course** (enrolled). The tier shows on the event's page to
+  everyone, with whose it is ("For members of Builders", "For Pro or Team members", "For
+  people on <course>"), but only a signed-in member can choose it. Anyone else sees
+  **Members** in place of the quantity and, signed out, a **Sign in** link that comes back to
+  the page; checkout refuses them with a 403. A space or course that isn't there can't be
+  saved, and one deleted later leaves a tier nobody can buy. A waitlist offer never hands out
+  a members' tier.
+- **Needs your yes**: an order of these is a request, bought on its own (not with other
+  tiers). A free one makes `pending` tickets at once (`request_id`, and `approval_until`
+  seven days on), and the buyer is emailed that it's with the host. A paid one goes through
+  Stripe with the card **only authorised** (`capture_method: manual`): when the session
+  completes, the order is `processing` and its tickets turn `pending`. Pending tickets keep
+  their places.
+
+The Tickets tab's **Waiting for your yes** card lists the requests, oldest first, with what's
+authorised and the date to answer by. **Approve** (`POST
+/api/admin/events/<id>/tickets/requests/<request id>/approve`) makes a free request's tickets
+valid and emails them. On a paid one it asks Stripe to take the payment (key
+`ticket-approve-<order id>`), and Stripe's `payment_intent.succeeded` pays the order through
+the store's usual path, which issues the tickets. **Decline** voids them (`declined`), asks
+Stripe to release the card's hold (`payment_intent.canceled` then fails the order) and emails
+the buyer. A request nobody answers in seven days lapses the same way (`unanswered`) on the
+tick: Stripe releases an uncaptured card by itself after seven days, so a request can't
+outlast it. A checkout's tickets are a request by the `request_id` checkout gave them, so
+turning **Needs your yes** off meanwhile doesn't strand a card that's only authorised. A
+payment Stripe takes after its request ended (approved as the event was cancelled, or a
+capture that seemed to fail and then lapsed) issues nothing and is refunded in full (key
+`ticket-unissued-<order id>`). The ticket's page says it's waiting, and until when. The webhook handles the two
+`payment_intent` events only for a store order's manual-capture payment, finding its Checkout
+Session through `sessionForPayment`, so subscriptions and the shop are unchanged.
+
+**The waitlist.** Once a sold-out event has no public tier left (and email is set up), its
+page offers **Join the waitlist** under the tickets (`POST /api/events/<slug>/tickets/waitlist`,
+5 an hour per address; one place per email while it's waiting or offered, in
+`event_ticket_waitlist`). Whenever a place frees up (a cancelled, refunded or declined ticket,
+a lapsed checkout, more places), the first in line is offered it: a public tier with no
+access code, members' rule or minimum above one ticket, on sale now, kept for them for 24 hours (counted as held, so
+nobody else can take it) and emailed with the event's page and `?offer=<signed link>`. That
+link shows their kept ticket (one, of its tier only) with their name and email filled in, and
+**No thanks, pass it on** (`POST /api/tickets/waitlist/<token>/leave`). Someone still waiting
+gets **Leave the waitlist** from the same link. An offer whose 24 hours run out, with no
+checkout of theirs still open, lapses and goes to the next. The tick offers places, lapses
+offers and closes the lines of events that are over or cancelled. The Tickets tab lists the
+line, and who's been offered a place until when.
+
+**A cancelled event.** Cancelling an event that sells tickets (one date or the rest of a
+series) releases its waiting requests (`event_cancelled`, card holds released), closes its
+waitlist and emails each ticket holder once (`event_tickets.cancel_told_at` is claimed first;
+the tick tells anyone a crash missed, after 15 minutes and for two days; a date that fails is
+logged and the rest go on). A checkout still open as it's cancelled issues nothing: a card
+only authorised is released, and one that's paid is refunded in full. The cancel dialog's **Refund every
+ticket in full** box (`refundTickets=true` on the cancel) also asks Stripe to refund every paid
+order in full, booking fees included. Afterwards the Tickets tab's **Refund everyone** card
+(`POST /api/admin/events/<id>/tickets/refund`) does the same for orders still owed money. A
+refund already on its way (asked for on the order's timeline, not yet confirmed by Stripe)
+counts as given, and each refund's key is `event-cancelled-<order id>-<amount refunded or on
+its way>`, so asking twice never refunds twice; Stripe's `charge.refunded` voids the tickets and the store emails the buyer. An
+order that can't be refunded is noted on it in Admin → Store → Orders.
+
+The demo login reads the requests and the waitlist with a real person's name and email masked,
+as on the People tab.
+
 ## Sample events
 
 A new site gets two events for anyone beside the community's samples: an in-person meetup
@@ -257,12 +326,9 @@ anyone or unlisted (`events.samples_added` in the audit log). The demo login rea
 in Admin → Events, venue and map link included, while their words are still the samples'
 (`isSampleEvent` in `community/privacy.ts`); an owner's own events are masked as before.
 
-## Seams for the rest of part B and part C
+## Seams for part C
 
-Part B2b builds on `event_ticket_tiers`, `event_ticket_settings` and `event_tickets`: members'
-tiers and approval tickets add to a tier's rules; waitlist offers hand a freed place
-(including a cancelled ticket's) to the first in line as a held ticket; **Refund everyone**
-refunds each order through the store's refund, as cancelling a ticket does. Part C adds check-in
+Part C adds check-in
 (scanning the QR code lands on the ticket's page) and reports on top of tickets' and
 registrations' statuses and the People tab.
 
@@ -299,7 +365,12 @@ registrations' statuses and the People tab.
 - Ticket options: `packages/db/drizzle/0164_ticket-options.sql` (`event_ticket_settings`,
   `event_tickets.fee`, `answers`, `discount_code`, `version`, `store_discounts.event_id`,
   `tier_ids`), `apps/web/src/features/events/admin/ticket-options.tsx`.
+- Members, approval and the waitlist: `packages/db/drizzle/0166_ticket-approvals.sql`
+  (`event_ticket_tiers.members`, `approval`, `event_tickets.request_id`, `approval_until`,
+  `cancel_told_at`, the `pending` status, `event_ticket_waitlist`); the capture and release
+  are `capturePayment` and `cancelPayment` in `apps/server/src/modules/billing/stripe.ts`.
 - Tests: `apps/server/tests/integration/events.test.ts`, `event-tickets.test.ts`,
-  `event-tickets-options.test.ts`, `tests/unit/ticket-options.test.ts`,
+  `event-tickets-options.test.ts`, `event-tickets-b2b.test.ts`,
+  `tests/unit/ticket-options.test.ts`, `ticket-b2b.test.ts`,
   `community-event*.test.ts`,
   `apps/web/tests/e2e/events.spec.ts`, `community-events.spec.ts`.

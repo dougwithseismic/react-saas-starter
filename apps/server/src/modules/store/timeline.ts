@@ -4,7 +4,7 @@
  * payments and refunds, in the admin's for the rest).
  */
 import type { OrderEventKind } from "@repo/contracts";
-import { type Database, schema } from "@repo/db";
+import { and, type Database, eq, schema, sql } from "@repo/db";
 import type { BillingTransaction } from "../billing/hooks.js";
 
 export function recordOrderEvent(
@@ -41,7 +41,8 @@ export async function recordRefundRequest(
     /** What Stripe's refunds on the payment add up to once this lands. */
     refundedAfter: number;
     message: string;
-    actorId: string;
+    /** Who asked; none for the site itself (a cancelled event's refunds). */
+    actorId?: string | null;
     at?: Date;
   },
 ) {
@@ -52,7 +53,7 @@ export async function recordRefundRequest(
       orderId: refund.orderId,
       kind: "refund_requested",
       message: refund.message,
-      actorId: refund.actorId,
+      actorId: refund.actorId ?? null,
       stripeRefundId: refund.refundId,
       amount: refund.amount,
       refundedAfter: refund.refundedAfter,
@@ -66,4 +67,41 @@ export async function recordRefundRequest(
     })
     .returning({ id: schema.storeOrderEvents.id });
   return added.length > 0;
+}
+
+/** What Stripe's refunds on the payment add up to, chargebacks left out. */
+export const confirmedRefunds = (row: {
+  amountRefunded: number;
+  amountDisputed: number;
+}) => Math.max(row.amountRefunded - row.amountDisputed, 0);
+
+/**
+ * What's been asked of Stripe and not yet confirmed: refunds on their way
+ * back, which nothing should ask for again.
+ */
+export async function refundPending(
+  runner: Database | BillingTransaction,
+  order: {
+    id: string;
+    total: number;
+    amountRefunded: number;
+    amountDisputed: number;
+  },
+) {
+  const [asked] = await runner
+    .select({
+      after: sql<number | null>`max(${schema.storeOrderEvents.refundedAfter})`,
+    })
+    .from(schema.storeOrderEvents)
+    .where(
+      and(
+        eq(schema.storeOrderEvents.orderId, order.id),
+        eq(schema.storeOrderEvents.kind, "refund_requested"),
+      ),
+    );
+  const owed = Number(asked?.after ?? 0) - confirmedRefunds(order);
+  return Math.min(
+    Math.max(owed, 0),
+    Math.max(order.total - order.amountRefunded, 0),
+  );
 }
