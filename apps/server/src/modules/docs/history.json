@@ -36,8 +36,8 @@
       "commit": "39f3c2beac"
     },
     "docs/public/12-email.md": {
-      "hash": "9c982923330fe614228980e293a5b341deab97a1",
-      "date": "2026-12-09T14:25:01.939Z",
+      "hash": "32422b7af5ba5130727ad01d84ce367585b461b1",
+      "date": "2026-12-09T14:58:44.000Z",
       "commit": null
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
@@ -182,7 +182,7 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "49cfb8da98cee2d08aeff89590b53b5a397d38fa",
-      "date": "2026-12-09T14:25:01.939Z",
+      "date": "2026-12-09T14:28:43.000Z",
       "commit": null
     },
     "docs/public/52-automations.md": {
@@ -207,7 +207,7 @@
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "70ba9a7423cb6e51ba262de5b88842ac791d5fab",
-      "date": "2026-12-09T14:25:01.939Z",
+      "date": "2026-12-09T14:28:43.000Z",
       "commit": null
     },
     "docs/public/57-hooks.md": {
@@ -284,23 +284,23 @@
   "changes": [
     {
       "file": "docs/public/12-email.md",
-      "date": "2026-12-09T14:25:01.939Z",
+      "date": "2026-12-09T14:58:44.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "No sample email: the styles page goes to Emails, and Email styles opens the password reset email on its Styles tab",
       "added": false
     },
     {
       "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-09T14:25:01.939Z",
+      "date": "2026-12-09T14:28:43.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Account emails, designed posts, email history, comments, share links and the email design tools",
       "added": false
     },
     {
       "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-09T14:25:01.939Z",
+      "date": "2026-12-09T14:28:43.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Account emails, designed posts, email history, comments, share links and the email design tools",
       "added": false
     },
     {
