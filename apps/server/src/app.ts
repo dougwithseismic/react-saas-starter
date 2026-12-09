@@ -100,6 +100,8 @@ import { emailCatalogRoutes } from "./modules/email/catalog-routes.js";
 import { setTemplateEdits } from "./modules/email/edits.js";
 import { createEmailLibrary } from "./modules/email/library.js";
 import { emailLibraryRoutes } from "./modules/email/library-routes.js";
+import { createEmailList } from "./modules/email/list.js";
+import { emailListRoutes } from "./modules/email/list-routes.js";
 import { emailTemplateRoutes } from "./modules/email/routes.js";
 import { createEmailTemplates } from "./modules/email/templates.js";
 import {
@@ -905,27 +907,34 @@ export function createApp(
   // Admin → Emails lists them all.
   const emailBrand = createEmailBrand(db);
   setEmailDesign(emailBrand.current, (message) => logger.warn(message));
+  const emailCatalog = createEmailCatalog({
+    db,
+    env,
+    templates: emailTemplates,
+    send: createEmailSender(env),
+    newsletter,
+    automations,
+  });
+  app.route("/api", emailCatalogRoutes(auth, emailCatalog, emailBrand));
+  // Templates for posts and automation emails (PRD 145, part B).
+  const emailLibrary = createEmailLibrary({
+    db,
+    siteName: env.APP_NAME,
+    newsletter,
+  });
+  app.route("/api", emailLibraryRoutes(auth, emailLibrary));
+  // Every email in one list, each drawn as it sends (PRD 146, part B).
   app.route(
     "/api",
-    emailCatalogRoutes(
+    emailListRoutes(
       auth,
-      createEmailCatalog({
+      createEmailList({
         db,
         env,
-        templates: emailTemplates,
-        send: createEmailSender(env),
+        catalog: emailCatalog,
+        library: emailLibrary,
         newsletter,
-        automations,
       }),
-      emailBrand,
-    ),
-  );
-  // Templates for posts and automation emails (PRD 145, part B).
-  app.route(
-    "/api",
-    emailLibraryRoutes(
-      auth,
-      createEmailLibrary({ db, siteName: env.APP_NAME, newsletter }),
     ),
   );
   app.route(

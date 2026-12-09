@@ -1,0 +1,520 @@
+/*
+ * Admin → Emails as one list (PRD 146, part B): every email the product
+ * sends, read from where each lives, with who it goes to, whether it's on
+ * and when it last went. Account mail and the reports come from the
+ * catalog, templates from the library; posts, campaigns, welcome emails
+ * and automation emails are read here, a few queries for the lot. Each is
+ * drawn by the renderer that sends it, as its own editor previews it.
+ */
+import {
+  accountEmailId,
+  type EmailCatalogEntry,
+  type EmailKind,
+  type EmailList,
+  type EmailListItem,
+  type EmailListState,
+  type EmailRendered,
+  emailListId,
+  emailListLimits,
+  emailListRefOf,
+  emailListReports,
+  type FlowTriggerType,
+  flowAllSteps,
+  segmentAudienceLabels,
+  welcomeEmailIdSchema,
+  welcomeEmailRef,
+} from "@repo/contracts";
+import {
+  and,
+  count,
+  type Database,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  max,
+  ne,
+  schema,
+  sql,
+} from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import { readFlow } from "../automations/flow-engine.js";
+import { renderFlowEmail } from "../automations/flow-mail.js";
+import type { Newsletter } from "../newsletter/index.js";
+import {
+  broadcastsOf,
+  readSettings,
+  type SendRow,
+  segmentOf,
+} from "../newsletter/service.js";
+import { contentOf as welcomeContent } from "../newsletter/welcome.js";
+import type { EmailCatalog } from "./catalog.js";
+import type { EmailLibrary } from "./library.js";
+
+const {
+  automationFlows: flows,
+  automationFlowSteps: flowSteps,
+  automationRuns: runs,
+  newsletterDeliveries: deliveries,
+  newsletterPosts: posts,
+  newsletterSends: sends,
+  newsletterWelcomeEmails: welcomeEmails,
+  peopleSegments: segments,
+} = schema;
+
+type Person = { id: string; email: string; name: string };
+
+export type EmailListDeps = {
+  db: Database;
+  env: { APP_ORIGIN: string; APP_NAME: string };
+  catalog: Pick<EmailCatalog, "list" | "preview">;
+  library: Pick<EmailLibrary, "list" | "preview">;
+  newsletter: {
+    posts: Pick<Newsletter["posts"], "row" | "contentOf">;
+    sending: Pick<Newsletter["sending"], "block" | "previewHtml">;
+  };
+};
+
+/** Who an automation's emails reach, by what starts it. */
+const flowAudience: Record<FlowTriggerType, string> = {
+  signed_up: "People who sign up",
+  subscribed: "New subscribers",
+  bought: "People who buy from the store",
+  plan_started: "People who start a paid plan",
+  plan_cancelled: "People who cancel a paid plan",
+  course_enrolled: "Students who enrol in a course",
+  course_finished: "Students who finish a course",
+  event_attended: "People who attend an event",
+  tag_added: "People given a tag",
+  inactive: "People who go quiet",
+  plan_changed: "People who change plan",
+  payment_failed: "People whose payment fails",
+};
+
+const notFound = () =>
+  new HTTPException(404, { message: "That email isn't there any more" });
+
+const rendered = (subject: string, html: string): EmailRendered => ({
+  subject,
+  html,
+  bytes: Buffer.byteLength(html),
+});
+
+const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** The catalog's "Off: why" as the why alone. */
+const why = (entry: EmailCatalogEntry) =>
+  entry.on ? null : entry.status.replace(/^Off: /, "");
+
+type Draft = Omit<EmailListItem, "id">;
+const item = (draft: Draft): EmailListItem => ({
+  id: emailListId(draft.ref),
+  ...draft,
+});
+
+/** A post's or campaign's state, from its own and its broadcast's. */
+function sendState(
+  status: string,
+  send: SendRow | undefined,
+): { state: EmailListState; note: string | null } {
+  if (status === "draft") return { state: "draft", note: null };
+  if (status === "scheduled") return { state: "scheduled", note: null };
+  if (!send) return { state: "off", note: "Published, but not emailed" };
+  switch (send.status) {
+    case "queued":
+    case "sending":
+      return { state: "sending", note: null };
+    case "paused":
+      return { state: "paused", note: send.pausedReason };
+    case "cancelled":
+      return { state: "off", note: "Its send was cancelled" };
+    default:
+      return { state: "sent", note: null };
+  }
+}
+
+export function createEmailList(deps: EmailListDeps) {
+  const { db, env, catalog, library, newsletter } = deps;
+  const origin = env.APP_ORIGIN.replace(/\/+$/, "");
+
+  /** Posts and campaigns that go by email, newest edits first. */
+  const emailPosts = (kind: "post" | "campaign") =>
+    db
+      .select({
+        id: posts.id,
+        title: posts.title,
+        subject: posts.subject,
+        status: posts.status,
+        segment: posts.segment,
+        scheduledAt: posts.scheduledAt,
+        updatedAt: posts.updatedAt,
+      })
+      .from(posts)
+      .where(
+        and(
+          eq(posts.kind, kind),
+          ne(posts.delivery, "web"),
+          ne(posts.status, "archived"),
+        ),
+      )
+      .orderBy(desc(posts.updatedAt))
+      .limit(emailListLimits.posts);
+
+  async function list(): Promise<EmailList> {
+    const [
+      known,
+      templates,
+      postRows,
+      [postTotal],
+      campaignRows,
+      welcomeRows,
+      welcomeSent,
+      flowRows,
+      flowSent,
+      reportSent,
+      block,
+    ] = await Promise.all([
+      catalog.list(),
+      library.list(),
+      emailPosts("post"),
+      db
+        .select({ n: count() })
+        .from(posts)
+        .where(
+          and(
+            eq(posts.kind, "post"),
+            ne(posts.delivery, "web"),
+            ne(posts.status, "archived"),
+          ),
+        ),
+      emailPosts("campaign"),
+      db.select().from(welcomeEmails),
+      db
+        .select({ id: sends.welcomeEmailId, at: max(deliveries.sentAt) })
+        .from(sends)
+        .innerJoin(deliveries, eq(deliveries.sendId, sends.id))
+        .where(and(eq(sends.kind, "welcome"), isNotNull(sends.welcomeEmailId)))
+        .groupBy(sends.welcomeEmailId),
+      db.select().from(flows).orderBy(desc(flows.updatedAt)),
+      db
+        .select({
+          flowId: flowSteps.flowId,
+          stepId: flowSteps.stepId,
+          at: max(flowSteps.sentAt),
+        })
+        .from(flowSteps)
+        .where(eq(flowSteps.outcome, "sent"))
+        .groupBy(flowSteps.flowId, flowSteps.stepId),
+      db
+        .select({ recipe: runs.recipe, at: max(runs.createdAt) })
+        .from(runs)
+        .where(
+          and(
+            inArray(runs.status, ["sent", "partial"]),
+            ne(runs.trigger, "test"),
+            sql`${runs.channels} @> '[{"channel":"email","status":"sent"}]'::jsonb`,
+          ),
+        )
+        .groupBy(runs.recipe),
+      newsletter.sending.block(),
+    ]);
+    const broadcasts = await broadcastsOf(db, [
+      ...postRows.map((row) => row.id),
+      ...campaignRows.map((row) => row.id),
+    ]);
+    const segmentIds = campaignRows
+      .map((row) => segmentOf(row.segment).segmentId)
+      .filter((id): id is string => !!id);
+    const segmentNames = new Map(
+      segmentIds.length
+        ? (
+            await db
+              .select({ id: segments.id, name: segments.name })
+              .from(segments)
+              .where(inArray(segments.id, segmentIds))
+          ).map((row) => [row.id, row.name])
+        : [],
+    );
+    const byId = new Map(known.emails.map((entry) => [entry.id, entry]));
+
+    const account = known.emails
+      .filter((entry) => entry.stream === "account")
+      .map((entry) =>
+        item({
+          stream: "account",
+          ref: {
+            kind: "account",
+            emailKind: entry.id.slice("account.".length) as EmailKind,
+          },
+          name: entry.label,
+          subject: "",
+          context: entry.sentBy,
+          to: entry.to,
+          state: entry.on ? "on" : "off",
+          note: why(entry),
+          scheduledAt: null,
+          lastSentAt: null,
+          logged: false,
+          updatedAt: null,
+          edited: entry.edited,
+        }),
+      );
+
+    const sentPost = (row: (typeof postRows)[number]) => {
+      const send = broadcasts.get(row.id);
+      return {
+        ...sendState(row.status, send),
+        scheduledAt: row.status === "scheduled" ? iso(row.scheduledAt) : null,
+        lastSentAt: iso(send?.startedAt),
+        logged: true,
+        updatedAt: iso(row.updatedAt),
+        edited: false,
+      };
+    };
+    const newsletterPosts = postRows.map((row) => {
+      const segment = segmentOf(row.segment);
+      const topics = segment.topics.length
+        ? `, ${plural(segment.topics.length, "topic")}`
+        : "";
+      return item({
+        stream: "newsletter",
+        ref: { kind: "post", postId: row.id },
+        name: row.title || "Untitled post",
+        subject: row.subject || row.title,
+        context: "Newsletter post",
+        to: `${segmentAudienceLabels[segment.audience]}${topics}`,
+        ...sentPost(row),
+      });
+    });
+    const welcomeAt = new Map(welcomeSent.map((row) => [row.id, row.at]));
+    const welcomes = welcomeRows
+      .flatMap((row) => {
+        const id = welcomeEmailIdSchema.safeParse(row.id);
+        return id.success && (row.enabled || row.subject.trim())
+          ? [{ ...row, id: id.data }]
+          : [];
+      })
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((row) => {
+        const { sequence, step } = welcomeEmailRef(row.id);
+        const paid = sequence === "paid";
+        const when =
+          row.delayDays === 0
+            ? "straight away"
+            : `after ${plural(row.delayDays, "day")}`;
+        return item({
+          stream: "newsletter",
+          ref: { kind: "welcome", welcomeId: row.id },
+          name:
+            row.subject || `${paid ? "Paid welcome" : "Welcome"} email ${step}`,
+          subject: row.subject,
+          context: `${paid ? "Paid welcome" : "Welcome"} email ${step}, ${when}`,
+          to: paid ? "New paid subscribers" : "New subscribers",
+          state: row.enabled && !block ? "on" : "off",
+          note: !row.enabled ? "Turned off" : block,
+          scheduledAt: null,
+          lastSentAt: iso(welcomeAt.get(row.id)),
+          logged: true,
+          updatedAt: iso(row.updatedAt),
+          edited: false,
+        });
+      });
+
+    const campaigns = campaignRows.map((row) => {
+      const segmentId = segmentOf(row.segment).segmentId;
+      const name = segmentId ? segmentNames.get(segmentId) : undefined;
+      return item({
+        stream: "campaigns",
+        ref: { kind: "campaign", campaignId: row.id },
+        name: row.title || "Untitled campaign",
+        subject: row.subject,
+        context: "Campaign",
+        to: name ?? "No segment picked yet",
+        ...sentPost(row),
+      });
+    });
+
+    const stepSent = new Map(
+      flowSent.map((row) => [`${row.flowId}:${row.stepId}`, row.at]),
+    );
+    const journeys = flowRows.flatMap((row) => {
+      const flow = readFlow(row);
+      if (!flow) return [];
+      const emails = flowAllSteps(flow.steps).filter(
+        (step) => step.type === "email",
+      );
+      return emails.map((step, index) => {
+        const { state, note } =
+          flow.status === "on"
+            ? block
+              ? { state: "off" as const, note: block }
+              : { state: "on" as const, note: null }
+            : flow.status === "draft"
+              ? { state: "draft" as const, note: null }
+              : { state: "off" as const, note: "The automation is off" };
+        return item({
+          stream: "automations",
+          ref: { kind: "flow", flowId: flow.id, stepId: step.id },
+          name: step.subject || "Untitled email",
+          subject: step.subject,
+          context:
+            emails.length > 1
+              ? `${flow.name}, email ${index + 1} of ${emails.length}`
+              : flow.name,
+          to: flowAudience[flow.trigger.type],
+          state,
+          note,
+          scheduledAt: null,
+          lastSentAt: iso(stepSent.get(`${flow.id}:${step.id}`)),
+          logged: true,
+          updatedAt: iso(row.updatedAt),
+          edited: false,
+        });
+      });
+    });
+    const reportAt = new Map(reportSent.map((row) => [row.recipe, row.at]));
+    const reports = emailListReports.flatMap((id) => {
+      const entry = byId.get(id);
+      if (!entry) return [];
+      return [
+        item({
+          stream: "automations",
+          ref: { kind: "report", id },
+          name: entry.label,
+          subject: "",
+          context: entry.sentBy,
+          to: entry.to,
+          state: entry.on ? "on" : "off",
+          note: why(entry),
+          scheduledAt: null,
+          lastSentAt: iso(reportAt.get(id.slice("reports.".length))),
+          logged: true,
+          updatedAt: null,
+          edited: false,
+        }),
+      ];
+    });
+
+    const starters = templates.starters.map((starter) =>
+      item({
+        stream: "templates",
+        ref: { kind: "starter", key: starter.key },
+        name: starter.name,
+        subject: starter.subject,
+        context: starter.description,
+        to: "Emails started from it",
+        state: "starter",
+        note: null,
+        scheduledAt: null,
+        lastSentAt: null,
+        logged: false,
+        updatedAt: null,
+        edited: false,
+      }),
+    );
+    const saved = templates.saved.map((template) =>
+      item({
+        stream: "templates",
+        ref: { kind: "saved", templateId: template.id },
+        name: template.name,
+        subject: template.subject,
+        context: "Saved by your team",
+        to: "Emails started from it",
+        state: "saved",
+        note: null,
+        scheduledAt: null,
+        lastSentAt: null,
+        logged: false,
+        updatedAt: template.updatedAt,
+        edited: false,
+      }),
+    );
+
+    return {
+      emails: [
+        ...account,
+        ...newsletterPosts,
+        ...welcomes,
+        ...campaigns,
+        ...journeys,
+        ...reports,
+        ...starters,
+        ...saved,
+      ],
+      morePosts: Math.max(0, (postTotal?.n ?? 0) - postRows.length),
+    };
+  }
+
+  /** A post or campaign as its subscribers get it, the whole of it. */
+  async function postPreview(id: string, kind: "post" | "campaign") {
+    const found = await newsletter.posts.row(id);
+    if (found.kind !== kind) throw notFound();
+    const content = await newsletter.posts.contentOf(found);
+    const { subject, html } = await newsletter.sending.previewHtml(
+      content,
+      "full",
+    );
+    return rendered(subject, html);
+  }
+
+  /**
+   * One email of the list drawn as it sends, filled as a test fills it,
+   * with the admin asking as its reader.
+   */
+  async function preview(id: string, by: Person): Promise<EmailRendered> {
+    const ref = emailListRefOf(id);
+    if (!ref) throw notFound();
+    switch (ref.kind) {
+      case "account":
+        return catalog.preview(accountEmailId(ref.emailKind), by);
+      case "report":
+        return catalog.preview(ref.id, by);
+      case "starter":
+        return library.preview(ref.key);
+      case "saved":
+        return library.preview(ref.templateId);
+      case "post":
+        return postPreview(ref.postId, "post");
+      case "campaign":
+        return postPreview(ref.campaignId, "campaign");
+      case "welcome": {
+        const [row] = await db
+          .select()
+          .from(welcomeEmails)
+          .where(eq(welcomeEmails.id, ref.welcomeId));
+        if (!row) throw notFound();
+        const { subject, html } = await newsletter.sending.previewHtml(
+          welcomeContent(row),
+          "full",
+        );
+        return rendered(subject, html);
+      }
+      case "flow": {
+        const [row] = await db
+          .select()
+          .from(flows)
+          .where(eq(flows.id, ref.flowId));
+        const step = flowAllSteps(row ? (readFlow(row)?.steps ?? []) : []).find(
+          (each) => each.id === ref.stepId,
+        );
+        if (step?.type !== "email") throw notFound();
+        const { settings } = await readSettings(db);
+        const message = await renderFlowEmail({
+          step,
+          name: by.name,
+          to: by.email,
+          from: "",
+          siteName: env.APP_NAME,
+          origin,
+          postalAddress: settings.postalAddress,
+          links: null,
+        });
+        return rendered(message.subject, message.html);
+      }
+    }
+  }
+
+  return { list, preview };
+}
+
+export type EmailListService = ReturnType<typeof createEmailList>;

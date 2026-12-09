@@ -43,7 +43,7 @@ export type WelcomeDeps = {
 };
 
 /** A welcome email as it's sent: no post on the web, its own campaign. */
-const contentOf = (
+export const contentOf = (
   row: Pick<Row, "id" | "subject" | "preheader" | "body">,
 ): SendContent => ({
   slug: welcomeCampaign(row.id),
