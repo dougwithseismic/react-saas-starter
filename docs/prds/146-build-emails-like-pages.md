@@ -216,3 +216,12 @@ Locked, and they lead parts B1 and C:
   workers passed 167/167. The merged commit was gated again after merge.
 - Open: part B1 (#312, Admin → Emails on the Pages list) and part C.
 
+**B1, live 2026-12-09** (8118718e2, #312, no migration). One list at `/admin/email` on the Pages
+list and grid, grouped by stream with the user's lines, views in the URL (`?view=campaigns`,
+`?view=templates`; the old addresses redirect), whole cards opening each email where it is edited,
+the "isn't set up" notice said once, and no Design button. Server: `GET /api/admin/email/list` and
+`/list/{id}/preview` (`apps/server/src/modules/email/list.ts`, contract
+`packages/contracts/src/email-list.ts`). Gates: web unit 1615, integration 18/18, e2e 88/88 at
+three workers. For the craft pass: the group heading and its line truncate at 800px wide, and the
+test-list alert plus two "all off" lines stack above the list.
+
