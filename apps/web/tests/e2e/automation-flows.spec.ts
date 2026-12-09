@@ -16,6 +16,7 @@ import {
   type PeopleSegment,
   type PeopleSegmentCount,
   type PeopleSegmentInput,
+  starterEmailTree,
   starterInput,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
@@ -658,9 +659,22 @@ test("an automation's email starts from a template, and is saved as one", async 
   page,
 }) => {
   await stub(page);
+  // One saved template built with blocks: its words are its blocks.
+  const blocks = starterEmailTree();
   const library: EmailTemplateLibrary = {
     starters: emailStarters({ siteName: "Acme", posts: [], products: [] }),
-    saved: [],
+    saved: [
+      {
+        id: "tpl_blocks",
+        name: "Built with blocks",
+        subject: "Blocks inside",
+        preheader: "",
+        body: "",
+        design: blocks,
+        updatedBy: "Grace",
+        updatedAt: now,
+      },
+    ],
   };
   const letter = library.starters.find((starter) => starter.key === "letter");
   const saved: unknown[] = [];
@@ -719,6 +733,19 @@ test("an automation's email starts from a template, and is saved as one", async 
       design: null,
     },
   ]);
+
+  // An email built with blocks saves as a template with its blocks, though
+  // it has no Markdown.
+  await email.getByRole("button", { name: "Start from a template" }).click();
+  await dialog.getByRole("radio", { name: "Built with blocks" }).click();
+  await use.click();
+  await expect(dialog).toBeHidden();
+  await expect(email.getByRole("button", { name: "Edit email" })).toBeVisible();
+  await email.getByRole("button", { name: "Save as a template" }).click();
+  await save.getByLabel("Template name").fill("Blocks again");
+  await save.getByRole("button", { name: "Save template" }).click();
+  await expect(save).toBeHidden();
+  expect(saved[1]).toMatchObject({ name: "Blocks again", design: blocks });
 });
 
 test("Turn on waits for a complete, saved automation; Turn off asks about the people in it", async ({

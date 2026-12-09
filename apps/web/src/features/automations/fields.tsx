@@ -676,7 +676,7 @@ function EmailFields({
             type="button"
             size="sm"
             variant="ghost"
-            disabled={!step.body.trim()}
+            disabled={!step.body.trim() && !step.design}
             onClick={() => setTemplates("save")}
           >
             <BookmarkPlus /> Save as a template
@@ -788,6 +788,8 @@ function EmailFields({
           subject: step.subject,
           preheader: step.preheader,
           body: step.body,
+          // Built with blocks, the blocks are the template.
+          design: step.design ?? null,
         }}
       />
     </div>
