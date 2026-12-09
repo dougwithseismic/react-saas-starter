@@ -56,6 +56,7 @@ export function DataExportCard({
   askLabel,
   disabled = false,
   refused = false,
+  statusOf = dataExportStatus,
 }: {
   path: string;
   title: string;
@@ -64,6 +65,8 @@ export function DataExportCard({
   disabled?: boolean;
   /** The server refuses this account even the state: nothing is read. */
   refused?: boolean;
+  /** What the latest export is doing, when it isn't the asker's own. */
+  statusOf?: (state: DataExportState) => string | null;
 }) {
   const state = useQuery({ ...dataExportOptions(path), enabled: !refused });
   const request = useRequestDataExport(path);
@@ -83,7 +86,7 @@ export function DataExportCard({
       icon={building ? <LoaderCircle className="animate-spin" /> : undefined}
       aria-live="polite"
     >
-      {dataExportStatus(state.data)}
+      {statusOf(state.data)}
     </Alert>
   ) : null;
   return (

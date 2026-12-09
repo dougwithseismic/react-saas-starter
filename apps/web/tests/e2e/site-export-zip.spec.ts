@@ -40,6 +40,7 @@ const exportOf = (status: string) => ({
   error: null,
   downloadUrl:
     status === "ready" ? "/api/data-exports/exp_site/download" : null,
+  requestedBy: "Ada Admin",
 });
 
 async function stub(page: Page, role: "admin" | "viewer") {
@@ -102,7 +103,9 @@ test("an admin exports everything from Site settings and downloads it", async ({
 
   const card = page.getByRole("region", { name: "Everything" });
   await card.getByRole("button", { name: "Export everything" }).click();
-  await expect(card.getByText(/^Queued\. We'll email you/)).toBeVisible();
+  await expect(
+    card.getByText(/^Queued by Ada Admin\. They'll get an email/),
+  ).toBeVisible();
   await expect(
     card.getByRole("button", { name: "Ask for a new one" }),
   ).toBeDisabled();

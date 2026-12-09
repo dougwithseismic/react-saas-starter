@@ -9,7 +9,10 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readOnlyExportHint } from "../src/features/admin/export-link";
-import { SiteExportCards } from "../src/features/admin/site-export";
+import {
+  SiteExportCards,
+  siteExportStatus,
+} from "../src/features/admin/site-export";
 
 // Admin → Site settings → Export (PRD 134, part B): the Everything card
 // asks for the site's zip and shows it queued, building, ready to download
@@ -66,7 +69,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit) {
   if (method === "POST")
     state = {
       ...state,
-      export: exportOf({ status: "pending" }),
+      export: exportOf({ status: "pending", requestedBy: "Ana" }),
       remaining: state.remaining - 1,
     };
   return json(state, method === "POST" ? 202 : 200);
@@ -100,9 +103,10 @@ describe("Site settings → Export", () => {
     await userEvent.click(
       await within(card).findByRole("button", { name: "Export everything" }),
     );
+    // Only whoever asked gets the email, and every admin sees the card.
     expect(
       await within(card).findByText(
-        "Queued. We'll email you when your zip is ready, or it shows here in a minute.",
+        "Queued by Ana. They'll get an email when it's ready, or it shows here in a minute.",
       ),
     ).toBeVisible();
     expect(
@@ -112,12 +116,49 @@ describe("Site settings → Export", () => {
   });
 
   it("shows one being built, whichever admin asked", async () => {
-    state.export = exportOf({ status: "building" });
+    state.export = exportOf({ status: "building", requestedBy: "Bea" });
     const card = await renderCards();
-    expect(await within(card).findByText(/^Building your zip\./)).toBeVisible();
+    expect(
+      await within(card).findByText(
+        "Building the zip Bea asked for. They'll get an email when it's ready, or it shows here in a minute.",
+      ),
+    ).toBeVisible();
     expect(
       within(card).getByRole("button", { name: "Ask for a new one" }),
     ).toBeDisabled();
+  });
+
+  it("promises no email it can't say who gets", async () => {
+    expect(
+      siteExportStatus({
+        export: exportOf({ status: "pending", requestedBy: null }),
+        remaining: 2,
+        emails: true,
+      }),
+    ).toBe("Queued. It shows here in a minute.");
+    expect(
+      siteExportStatus({
+        export: exportOf({ status: "building" }),
+        remaining: 2,
+        emails: true,
+      }),
+    ).toBe("Building the zip. It shows here in a minute.");
+    // Without email set up, nobody gets one.
+    expect(
+      siteExportStatus({
+        export: exportOf({ status: "building", requestedBy: "Bea" }),
+        remaining: 2,
+        emails: false,
+      }),
+    ).toBe("Building the zip Bea asked for. It shows here in a minute.");
+    // Ready and failed read as every export's do.
+    expect(
+      siteExportStatus({
+        export: exportOf({ status: "failed", error: "No." }),
+        remaining: 2,
+        emails: true,
+      }),
+    ).toBe("No.");
   });
 
   it("offers a ready zip until it expires", async () => {

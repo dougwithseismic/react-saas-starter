@@ -7,6 +7,8 @@
  * read for it.
  */
 import {
+  type DataExportState,
+  dataExportBuilding,
   type SiteExportKind,
   siteExportPaths,
   siteZipPath,
@@ -15,7 +17,7 @@ import { SettingsCard } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { sessionOptions } from "../auth/queries";
-import { DataExportCard } from "../data-export/card";
+import { DataExportCard, dataExportStatus } from "../data-export/card";
 import { ExportLink, readOnlyExportHint, useReadOnly } from "./export-link";
 
 const lists: { kind: SiteExportKind; label: string }[] = [
@@ -24,6 +26,28 @@ const lists: { kind: SiteExportKind; label: string }[] = [
   { kind: "students", label: "Students" },
   { kind: "members", label: "Community members" },
 ];
+
+/**
+ * The site's zip is every admin's, but only whoever asked gets the email:
+ * the card says who that is, or nothing about email when it can't.
+ */
+export function siteExportStatus(state: DataExportState) {
+  const current = state.export;
+  if (!current || !dataExportBuilding(current)) return dataExportStatus(state);
+  const who = current.requestedBy;
+  const later = "it shows here in a minute.";
+  if (current.status === "pending")
+    return who
+      ? state.emails
+        ? `Queued by ${who}. They'll get an email when it's ready, or ${later}`
+        : `Queued by ${who}. It shows here in a minute.`
+      : "Queued. It shows here in a minute.";
+  return who
+    ? state.emails
+      ? `Building the zip ${who} asked for. They'll get an email when it's ready, or ${later}`
+      : `Building the zip ${who} asked for. It shows here in a minute.`
+    : "Building the zip. It shows here in a minute.";
+}
 
 export function SiteExportCards() {
   const session = useQuery(sessionOptions);
@@ -37,10 +61,11 @@ export function SiteExportCards() {
           description={
             readOnly
               ? readOnlyExportHint
-              : "One zip of the whole business: orders, customers, students and members, your products, courses with every lesson's words, pages, newsletter posts and subscribers, affiliates and commissions, community posts and support conversations. Sample content is left out. We email you when it's ready."
+              : "One zip of the whole business: orders, customers, students and members, your products, courses with every lesson's words, pages, newsletter posts and subscribers, affiliates and commissions, community posts and support conversations. Sample content and private details are left out. Whoever asks gets an email when it's ready."
           }
           askLabel="Export everything"
           refused={!session.data || readOnly}
+          statusOf={siteExportStatus}
         />
       </div>
       <SettingsCard
