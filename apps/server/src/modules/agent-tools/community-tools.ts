@@ -225,7 +225,7 @@ export function communityTools({
           title: made.title,
           startsAt: made.startsAt,
           endsAt: made.endsAt,
-          space: made.space.slug,
+          space: made.space?.slug ?? "",
           status: "draft",
           review: "/admin/community#events",
         };

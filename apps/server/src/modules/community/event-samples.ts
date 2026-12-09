@@ -16,6 +16,7 @@
 import { randomUUID } from "node:crypto";
 import {
   type EventSeriesTemplate,
+  eventSeriesTemplateSchema,
   templateCommunity,
   zonedPickerMoment,
   zonedPickerValue,
@@ -179,7 +180,7 @@ export async function installEventSamples(
         lastIndex: -1,
         until: null,
         hostId: host.id,
-        template: {
+        template: eventSeriesTemplateSchema.parse({
           title: series.title,
           description: series.description,
           cover: null,
@@ -189,7 +190,7 @@ export async function installEventSamples(
           address: "",
           capacity: null,
           published: true,
-        } satisfies EventSeriesTemplate,
+        } satisfies Partial<EventSeriesTemplate>),
         createdBy: host.id,
         createdAt: at,
         updatedAt: at,

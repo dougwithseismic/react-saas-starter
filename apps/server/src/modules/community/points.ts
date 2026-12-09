@@ -147,10 +147,17 @@ export function countedSql(levels: CommunityLevels, window: Window): SQL {
       group by 1
     ),
     events as (
+      -- A member's answer, or (PRD 147) a registration with their email.
       select v.user_id, count(*)::int as n
-      from community_event_rsvps v
+      from (
+        select r.user_id, r.event_id from community_event_rsvps r
+          where r.status = 'going'
+        union
+        select g.user_id, g.event_id from event_registrations g
+          where g.status = 'going' and g.user_id is not null
+      ) v
       join community_events ev on ev.id = v.event_id
-      where v.status = 'going' and ev.published_at is not null
+      where ev.published_at is not null
         and ev.cancelled_at is null
         and ev.ends_at <= ${now.toISOString()}::timestamptz
         ${among(sql`v.user_id`)} ${after(sql`ev.ends_at`)}

@@ -98,6 +98,7 @@ const {
   automationUnsubscribes: unsubscribes,
   communityEventRsvps,
   communityEvents,
+  eventRegistrations,
   courseEnrolments,
   jobRuns,
   member,
@@ -860,16 +861,36 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       key: `event-attended:${event.id}`,
       context: { trigger: "event_attended", eventId: event.id },
       people: once(async () => {
-        const going = await db
-          .select({ userId: communityEventRsvps.userId })
-          .from(communityEventRsvps)
-          .where(
-            and(
-              eq(communityEventRsvps.eventId, event.id),
-              eq(communityEventRsvps.status, "going"),
+        // Members who answered going and (PRD 147) members who registered
+        // with their account's email.
+        const [going, registered] = await Promise.all([
+          db
+            .select({ userId: communityEventRsvps.userId })
+            .from(communityEventRsvps)
+            .where(
+              and(
+                eq(communityEventRsvps.eventId, event.id),
+                eq(communityEventRsvps.status, "going"),
+              ),
             ),
-          );
-        return peopleByIds(going.map((row) => row.userId));
+          db
+            .select({ userId: eventRegistrations.userId })
+            .from(eventRegistrations)
+            .where(
+              and(
+                eq(eventRegistrations.eventId, event.id),
+                eq(eventRegistrations.status, "going"),
+                isNotNull(eventRegistrations.userId),
+              ),
+            ),
+        ]);
+        return peopleByIds([
+          ...new Set(
+            [...going, ...registered].flatMap((row) =>
+              row.userId ? [row.userId] : [],
+            ),
+          ),
+        ]);
       }),
     }));
     return { end, started: await start(signals, listening) };
