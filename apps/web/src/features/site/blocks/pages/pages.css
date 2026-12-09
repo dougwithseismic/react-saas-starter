@@ -242,6 +242,26 @@
     flex: 1;
     justify-content: flex-start;
   }
+  /* Under a page hero (the inner hero block, or its primitives: the
+     section holding the page's h1, unless it's a photo band), the hero's
+     bottom padding parts them; the plans' own top padding would leave an
+     empty band. */
+  .pages-price {
+    --pages-price-top: var(--section-gap);
+  }
+  :is(.pages-hero, .lp-section:has(h1):not(.lp-layered)) + .pages-price {
+    --pages-price-top: 0px;
+  }
+  /* That hero keeps its two buttons on one row on a phone, so the first
+     plan's price makes the first screen. */
+  :is(.pages-hero, .lp-section:has(h1):not(.lp-layered)):has(+ .pages-price) {
+    --pages-hero-actions-dir: row;
+    --pages-hero-actions-width: auto;
+  }
+  .pages-price-intro {
+    display: flex;
+    flex-direction: column;
+  }
   .pages-price-rule {
     height: 2px;
     border: 1px dashed;
@@ -261,6 +281,23 @@
   }
   .site-period.pages-price-period {
     margin: 0 auto 32px;
+  }
+  /* One column: the price comes up under the plan's name, before its
+     line, so the first card's price is on a phone's first screen. */
+  @container page (max-width: 991.98px) {
+    .pages-price-head {
+      gap: 0;
+    }
+    .pages-price-intro {
+      display: contents;
+    }
+    .pages-price-line {
+      order: 1;
+      margin: 12px 0 16px;
+    }
+    .pages-price-intro > p {
+      order: 2;
+    }
   }
   .pages-price-cta {
     display: flex;

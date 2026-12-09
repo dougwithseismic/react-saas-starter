@@ -234,6 +234,9 @@
 - The changelog comes ten changes at a time on a computer too, not as one very long page, with
   **Newer** and **Older** under them. Above them the days are listed by month: pick one to go
   straight to it.
+- On /pricing the plans start right under the opening section, without the empty band there
+  was between them, and on a phone the first plan's price is on the first screen: each card
+  now shows its price right under the plan's name.
 
 ## 2026-12-08
 

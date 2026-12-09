@@ -5,7 +5,10 @@
  * unit, a dashed rule, a full-width button (orange on the dark card, dark on
  * the pastel ones) and a list of square-dotted lines. Under them a sky card
  * with a centred heading and one wide dark button. Cards slide in 0.2s
- * apart. One column below 992. One plan can be highlighted with a label
+ * apart. One column below 992, where a card's price moves up under its
+ * name, so a phone's first screen shows one. Under a page hero the section
+ * drops its top padding, which would leave an empty band under the hero's
+ * own (pages.css). One plan can be highlighted with a label
  * ("Most popular"): its card turns near-black and carries the label. The
  * pricing-layout experiment template turns it on.
  *
@@ -64,7 +67,7 @@ import type { Field } from "../../kit/fields";
 import { PeriodSwitch } from "../../kit/period";
 import { defineBlock } from "../../kit/ui";
 import { signUpHref } from "../../paywall/actions";
-import { cx, PAD_Y, Section, WRAP } from "./shared";
+import { cx, Section, WRAP } from "./shared";
 
 type Link = { label?: string; href?: string };
 export type PricingPlansProps = {
@@ -209,7 +212,7 @@ function PricingPlansView({
   );
   const showCta = enabled || Boolean(ctaTitle) || Boolean(primary?.label);
   return (
-    <Section className={cx("bg-white", PAD_Y)}>
+    <Section className="pages-price bg-white pt-(--pages-price-top) pb-(--section-gap)">
       <div className={WRAP}>
         {yearlyPlans.length > 0 && (
           <PeriodSwitch
@@ -240,8 +243,8 @@ function PricingPlansView({
                   data-featured={featured === i + 1 || undefined}
                   className="pages-price-card"
                 >
-                  <div className="pages-price-top">
-                    <div className="flex flex-col">
+                  <div className="pages-price-top pages-price-head">
+                    <div className="pages-price-intro">
                       <div className="flex items-start justify-between gap-3">
                         <EText
                           path={`plans.${i}.name`}
@@ -270,7 +273,7 @@ function PricingPlansView({
                         }}
                       />
                     </div>
-                    <p className="flex flex-wrap items-end gap-1">
+                    <p className="pages-price-line flex flex-wrap items-end gap-1">
                       <EText
                         path={`plans.${i}.price`}
                         bound={bound[`plans.${i}.price`]}

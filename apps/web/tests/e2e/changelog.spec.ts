@@ -68,42 +68,36 @@ async function site(page: Page) {
 const shown = (page: Page) =>
   page.getByRole("list", { name: "Releases" }).locator("article:visible");
 
-for (const [name, width, height] of [
-  ["a desktop", 1440, 900],
-  ["a phone", 390, 844],
-] as const)
-  test(`on ${name} the changelog shows ten entries a page`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height });
-    await site(page);
-    await page.goto("/changelog");
-    await expect(shown(page)).toHaveCount(10);
-    await expect(shown(page).first()).toContainText("Change 2026-12-02 1");
+// Run in both projects: Desktop Chrome and an iPhone 13.
+test("the changelog shows ten entries a page", async ({ page }) => {
+  await site(page);
+  await page.goto("/changelog");
+  await expect(shown(page)).toHaveCount(10);
+  await expect(shown(page).first()).toContainText("Change 2026-12-02 1");
 
-    const pager = page.getByRole("navigation", {
-      name: "Changelog pages, page 1 of 3",
-    });
-    await pager.getByRole("link", { name: /Older/ }).click();
-    await expect(page).toHaveURL(/\?page=2#releases$/);
-    await expect(shown(page)).toHaveCount(10);
-    await expect(shown(page).first()).toContainText("Change 2026-12-02 11");
-
-    // The days, by month: November's one day is on the last page.
-    const index = page.getByRole("navigation", { name: "Releases by day" });
-    await expect(index).toContainText("December 2026");
-    await expect(index).toContainText("November 2026");
-    await index.getByRole("link", { name: "30 November 2026" }).click();
-    await expect(page).toHaveURL(/\?page=3#2026-11-30$/);
-    await expect(shown(page)).toHaveCount(5);
-    await expect(page.locator('time[datetime="2026-11-30"]')).toBeInViewport();
-    await expect(
-      index.getByRole("link", { name: "30 November 2026" }),
-    ).toHaveAttribute("aria-current", "true");
-
-    // Nothing wider than the screen.
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
+  const pager = page.getByRole("navigation", {
+    name: "Changelog pages, page 1 of 3",
   });
+  await pager.getByRole("link", { name: /Older/ }).click();
+  await expect(page).toHaveURL(/\?page=2#releases$/);
+  await expect(shown(page)).toHaveCount(10);
+  await expect(shown(page).first()).toContainText("Change 2026-12-02 11");
+
+  // The days, by month: November's one day is on the last page.
+  const index = page.getByRole("navigation", { name: "Releases by day" });
+  await expect(index).toContainText("December 2026");
+  await expect(index).toContainText("November 2026");
+  await index.getByRole("link", { name: "30 November 2026" }).click();
+  await expect(page).toHaveURL(/\?page=3#2026-11-30$/);
+  await expect(shown(page)).toHaveCount(5);
+  await expect(page.locator('time[datetime="2026-11-30"]')).toBeInViewport();
+  await expect(
+    index.getByRole("link", { name: "30 November 2026" }),
+  ).toHaveAttribute("aria-current", "true");
+
+  // Nothing wider than the screen.
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});

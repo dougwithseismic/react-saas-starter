@@ -2751,6 +2751,13 @@ canvas, structured data and the llms text. Change a plan's price, seats or trial
   "£80" and "/seat/year") with "Save N%" beside it; a plan not sold yearly, or a card not
   linked, keeps what it shows. The choice is the visitor's and isn't stored; the editor and the
   server render show monthly.
+- **Pricing layout.** Right under a page hero (the `PageHero` block, or its primitives: the
+  section holding the page's `h1`, unless it's a photo band) the block drops its top padding,
+  since the hero's own bottom padding already parts them (`--pages-price-top` in `pages.css`);
+  and on a phone that hero keeps its two buttons on one row. Below 992, where the cards stack,
+  a card's price comes up under its name, before its line, so a 390×664 phone shows the first
+  plan's price on its first screen (`tests/e2e/pricing-page.spec.ts`). Both are styles, so a
+  stored /pricing page gets them without a site patch.
 - **Stored copy.** Migration `0037_live-plan-prices.sql` swapped the home FAQ's old answer
   ("Team at $49 a month") for the token version, only where a stored string was exactly a
   template wording, so an admin's own answer was left alone. Don't write a plan's price, limit
