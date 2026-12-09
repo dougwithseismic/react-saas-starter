@@ -240,4 +240,38 @@ passes, the waitlist, transfers and VAT invoices are what make a ticketing tool 
   server suite on the same base 1699/1700 (one timing race in `support-data.test.ts`, passing alone).
 - Production: the sample workshop's Tickets tab reads "No tickets: the event takes free
   registrations", with no sideways scroll; no tickets are made in production by the lead.
-- Next: part B2 (the "Left for B2" list in #321, seams in `docs/handbook/52-events.md`), then C.
+- Next (as planned then): part B2 (the "Left for B2" list in #321, seams in `docs/handbook/52-events.md`), then C.
+
+### Part B2a (LIVE 2026-12-09, c2a533b6d, #326)
+
+- Discount codes scoped to an event or some of its tiers (`store_discounts.event_id`, `tier_ids`;
+  Works on in Admin → Store → Discounts), a group discount, a booking fee (fixed and/or percent),
+  questions per order or per ticket, names given later, all in Ticket options under an event's
+  tickets (`event_ticket_settings`; `event_tickets.fee`, `answers`, `discount_code`, `version`).
+- `priceTickets` in contracts prices on the event page and the server: the better of a code and
+  the group discount (only paid tickets count towards its minimum); an amount off shared by price;
+  no fee on a ticket that comes to nothing (the waived fee goes into the coupon, so Stripe's lines
+  minus the coupon equal the server's total). A paid order gets a one-use coupon
+  `ticket-order-<order id>`.
+- The ticket page (token-addressed): `PATCH /api/tickets/<token>`, `POST …/transfer` (the version
+  moves on, so the old link 410s, and the ticket gets a new door code), `POST …/cancel` (the price
+  paid for that ticket, not the fee, refunded at Stripe with key `ticket-cancel-<id>`), all until
+  the event starts or the cut-off.
+- Review on the merge (money, refunds, token endpoints) found three to fix, all fixed in 687249ca8:
+  a code's usage limit didn't count checkouts being paid for (two buyers could take a 1-use code);
+  the buyer's completion page signed the current version, so after passing a ticket on they could
+  still open, cancel or pass on the new holder's ticket; the door code didn't change on transfer.
+  Also fixed: free tickets counted towards the group discount, the fee/handbook mismatch, a
+  holder's cancel that would void the order's other tickets is held back with a note.
+- Re-review found the new rate limits keyed on the ticket id before the link was checked, so an
+  old holder's dead link could spend the new holder's budget; fixed by the lead in c2a533b6d's
+  merge: per-link budgets keyed on the whole token, and an address gets 60 changes per ten
+  minutes and 10 transfers an hour, enough for a group booking.
+- Left as is: an order still settling (`processing`) isn't counted against a code's limit; the
+  cancel note reads "refunding" before Stripe answers, so a crash in between leaves it to a person;
+  cancel and the refund webhook lock ticket and order in opposite orders, so Postgres can abort one
+  (the cancel 500s or Stripe retries).
+- Gates on the merge: web unit 1650, e2e 127 (events, community-events, store-checkout,
+  store-orders, store-admin, store-bundles, event-room), 36 ticket/store/event/docs/audit server
+  files; the tickets session's full server suite 1717/1717.
+
