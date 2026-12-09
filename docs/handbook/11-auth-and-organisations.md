@@ -133,7 +133,8 @@ address, words or files; see [Support](support)).
 **Export your data** (PRD 71, `modules/data-export/`). Anyone asks for a copy of what's held
 about them from Account → Privacy, and an organisation's owners export it from General. A
 `POST` queues a `data_exports` row and answers 202; the build runs off the request, claimed
-with `FOR UPDATE SKIP LOCKED` and a ten-minute lease, so a crashed build is picked up again.
+with `FOR UPDATE SKIP LOCKED` and a ten-minute lease, so a crashed build is picked up again
+(except the site's zip, which is failed instead: see [Admin panel](admin-panel)).
 The zip (fflate) holds `README.txt`, `manifest.json` (every table read and its row count) and
 `json/<table>.json` plus `csv/<table>.csv` for each table with rows. It's stored in the row's
 `file` column, so no bucket is needed, and `GET /api/data-exports/{id}/download` serves it to
@@ -181,7 +182,8 @@ any current admin (see [Admin panel](admin-panel)).
   sweep share one exports service (`createApp`'s last argument).
 - **When it's ready** the `notice` email (see [Email](email)) links back to the page, if
   email is set up. The server's minute sweep (`index.ts`) restarts stalled builds and deletes
-  rows past `expires_at`.
+  rows past `expires_at`; the deleting doesn't wait for a build to finish, so an expired export
+  is always gone on time.
 
 **Organisations** use Better Auth's `organization` plugin, configured in
 `modules/organizations/plugin.ts`:

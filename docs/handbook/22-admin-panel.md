@@ -322,7 +322,9 @@ for the queue, its lease, the email and the sweep):
   404. Asking is audited as `site.exported` with the export's id; downloading is a read and
   isn't.
 - **When it's ready** the `notice` email ("Your export of everything is ready", the account
-  stream) goes to the admin who asked and links to `/admin/site/export`.
+  stream) goes to the admin who asked and links to `/admin/site/export`. Every admin sees the
+  same card, so the state carries `requestedBy` (the asker's name) and the card says "Queued by
+  <name>. They'll get an email…" (`siteExportStatus`), or nothing about email without a name.
 - **What's in it** (`collectSite` in `data-export/collect-site.ts`, named
   `site-export-YYYY-MM-DD.zip`): `README.txt` (what each file is), `manifest.json` (every file
   and its row count), the four lists as `orders.csv`, `customers.csv`, `students.csv` and
@@ -338,11 +340,23 @@ for the queue, its lease, the email and the sweep):
 - **Left out:** rows whose id starts `sample_`, and rows that belong to one (a sample product's
   variants, a sample course's lesson pages, a sample affiliate's commissions, a sample person's
   posts); columns matching `isSecretColumn` (a page's visitors' password, a subscriber's
-  tokens) and binary columns. Every CSV cell goes through `lib/csv.ts`.
-- **Big tables** are read 1,000 rows at a time by id (`sitePageSize`), and each page is written
-  into the zip and compressed as it's read (`zipWriter` in `data-export/zip.ts`), so only the
-  compressed bytes are held. The build renews its lease after each part. The finished zip is
-  stored in the row's `file` column, like the other exports.
+  tokens) and binary columns; and each table's `drop` list in `siteTables`: affiliates'
+  `payout_method` and `payout_details` (where each is paid), a product's `download` (a paid
+  file's private address) and a commission's `stripe_event_id`. The README lists them. Every CSV
+  cell goes through `lib/csv.ts`. Two slugs that fold into one file or folder name get a counter
+  (`uniqueNames`), so no lesson file overwrites another.
+- **Big tables** are read 1,000 rows at a time by id (`sitePageSize`; `pages`, which carries
+  its blocks twice, 100), and each page is written into the zip and compressed as it's read
+  (`zipWriter` in `data-export/zip.ts`), so only the compressed bytes are held. The build renews
+  its lease after every page, course and list, and stops if the renewal finds the row no longer
+  its own. The finished zip is stored in the row's `file` column, like the other exports.
+- **Limits** (`service.ts`): a build that runs past 15 minutes (`siteBuildMs`) is stopped and
+  failed ("It took longer than 15 minutes…"); a zip past 200 MB (`siteZipLimit`) is given up as
+  it grows (`ZipTooBig`) and failed with a message pointing at the four lists, since it's read
+  whole to download. A site build found `building` with its lease run out (the server restarted
+  or ran out of memory) isn't built again, unlike the other kinds: `claim` fails it ("The last
+  build stopped part-way. Ask again."), so one that can't finish can't take the server down
+  every ten minutes.
 
 **One click into the demo (PRD 106).** A feature page's Try it for an admin screen links to
 `/sign-in?demo=1&redirect=<screen>` (`featureTryHref` in `packages/contracts/src/feature-catalogue.ts`).

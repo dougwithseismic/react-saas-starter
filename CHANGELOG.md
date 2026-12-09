@@ -9,8 +9,11 @@
   support conversations, each as a spreadsheet and as JSON.
 - It's built in the background. We email you a link when it's ready, and it's kept for 24 hours,
   then deleted. One is built at a time, and your site can have three a day.
-- Every admin sees the latest one and can download it. Nobody else can. The demo's sample
-  content is left out, and so are passwords and other secrets.
+- Every admin sees the latest one, with who asked for it, and can download it. Nobody else can.
+  The demo's sample content is left out, and so are passwords and other secrets, where each
+  affiliate is paid, your paid files' private addresses and Stripe's event ids.
+- A build that stops part-way, runs past 15 minutes or comes to more than 200 MB fails with a
+  message saying so, rather than retrying.
 - On the read-only demo the button is off and says why.
 - Try it: open **Admin → Site settings → Export** and press **Export everything**. The four
   spreadsheets are on the same page, one at a time.
