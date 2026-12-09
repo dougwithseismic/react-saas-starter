@@ -716,6 +716,7 @@ test("an automation's email starts from a template, and is saved as one", async 
       subject: letter?.subject,
       preheader: letter?.preheader,
       body: letter?.body,
+      design: null,
     },
   ]);
 });

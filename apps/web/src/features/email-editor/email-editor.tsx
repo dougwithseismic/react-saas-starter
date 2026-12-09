@@ -179,7 +179,10 @@ const footerReason =
 export function EmailEditor({ spec }: { spec: EmailEditorSpec }) {
   const brand = useQuery(emailDesignOptions);
   const sending = useQuery(sendingOptions);
-  if (brand.isPending || sending.isPending) return <Loading page />;
+  // The From line waits for the sending settings; the email styles' sample
+  // has none, and draws without them.
+  if (brand.isPending || (spec.envelope && sending.isPending))
+    return <Loading page />;
   if (brand.error || !brand.data)
     return (
       <main
