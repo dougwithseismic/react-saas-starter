@@ -836,10 +836,11 @@ A result can carry images (`withImages` in `tool-images.ts`, as `get_component_c
 does). They ride on the result under a symbol, so the JSON never holds them, and `callResult`
 adds each as an `image` content block after the text.
 
-**WebMCP in the browser.** `<AgentTools />` is mounted once in `apps/web/src/app/router.tsx`.
-`findModelContext` (`model-context.ts`) looks for `document.modelContext` (the current draft),
-then `navigator.modelContext` (earlier builds). If neither exists, nothing is fetched or
-registered. Otherwise the provider:
+**WebMCP in the browser.** `<AgentToolsHost />` (`host.tsx`) is mounted once in
+`apps/web/src/app/router.tsx`. After hydration, `findModelContext` (`model-context.ts`) looks for
+`document.modelContext` (the current draft), then `navigator.modelContext` (earlier builds). If
+neither exists, nothing is fetched or registered, and the provider's code never downloads.
+Otherwise the host loads `<AgentTools />` (`provider.tsx`), which:
 
 1. Fetches `GET /api/agent/tools` with TanStack Query, keyed by the signed-in user id, refetched
    every 60 seconds and on focus, so a sign-in, sign-out or admin change re-registers the set.
@@ -1298,6 +1299,8 @@ add their props and where they're used. See [Design workspace](design-workspace)
   reference page.
 - `apps/web/src/features/agent-tools/model-context.ts`: WebMCP detection and `registerTool`.
 - `apps/web/src/features/agent-tools/registrar.ts`: keeps registrations in step with the list.
+- `apps/web/src/features/agent-tools/host.tsx`: `<AgentToolsHost />`, loading the provider only
+  where WebMCP exists.
 - `apps/web/src/features/agent-tools/provider.tsx`: `<AgentTools />`, `serverTool`,
   `clientTools`, `useWebMcp`.
 - `apps/web/src/features/agent-tools/queries.ts`: list and admin queries, `callAgentTool`.

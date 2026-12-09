@@ -15,7 +15,9 @@ function minutesLeft(expiresAt: Date | string, now: number) {
  * other person's data stays in memory.
  */
 export function ImpersonationBanner() {
-  const session = useQuery(sessionOptions);
+  // The router's root reads the session and mounts this once it shows an
+  // impersonation: no second read as it mounts.
+  const session = useQuery({ ...sessionOptions, refetchOnMount: false });
   const [now, setNow] = useState(() => Date.now());
   const impersonating = Boolean(session.data?.session.impersonatedBy);
   useEffect(() => {

@@ -59,9 +59,11 @@ import {
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { adminKey } from "./key";
 import type { AuditSearch } from "./search";
 
-export const adminKey = ["admin"] as const;
+export { adminKey };
+
 const pageSize = 50;
 
 function listPath(path: string, search: { q?: string; page?: number }) {

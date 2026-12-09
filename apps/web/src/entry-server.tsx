@@ -22,6 +22,8 @@ import {
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { renderToString } from "react-dom/server";
 import { createAppRouter } from "./app/router";
+import { LessonPlayer } from "./features/courses/lesson-player";
+import { loadAllBlocks } from "./features/site/block-files";
 import type { SiteResult } from "./features/site/queries";
 import { siteSheetKey } from "./features/site-styles/sheet";
 import { type SsrContext, setSsrContextGetter } from "./lib/ssr";
@@ -91,7 +93,24 @@ function headOf(router: ReturnType<typeof createAppRouter>): Head {
   return { meta, links };
 }
 
+// Every block's file and the lesson player, loaded once for all renders: a
+// page's loader preloads only what its own content holds, and a part whose
+// file isn't in suspends, which renderToString can't wait for: the section
+// draws nothing in the HTML (a tool page's Book a call, say) and the browser
+// drops the server's HTML there. A file that fails is asked for again by the
+// next render.
+let parts: Promise<void> | undefined;
+function allParts() {
+  parts ??= Promise.all([loadAllBlocks(), LessonPlayer.preload?.()])
+    .then(() => {})
+    .catch(() => {
+      parts = undefined;
+    });
+  return parts;
+}
+
 export async function render(input: RenderInput): Promise<RenderResult> {
+  await allParts();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: 60_000, retry: false } },
   });

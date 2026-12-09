@@ -1,5 +1,4 @@
 import { FileText, Settings, Users } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
 import { workshop } from "../workshop";
 import { Button } from "./button";
 import { Field, Input } from "./form";
@@ -17,8 +16,6 @@ import {
   PopoverClose,
   PopoverContent,
   PopoverTrigger,
-  Toaster,
-  toast,
 } from "./overlay";
 
 const keep = () => {};
@@ -48,27 +45,6 @@ const commands = (
     </CommandList>
   </>
 );
-
-/** Shows a few toasts that stay, with fixed ids so drawing twice adds none. */
-function Toasts({ state, children }: { state: string; children: ReactNode }) {
-  useEffect(() => {
-    if (state === "empty") return;
-    const stay = { duration: Number.POSITIVE_INFINITY };
-    toast.success("Page published", {
-      ...stay,
-      id: "workshop-success",
-      description: "It's live at /pricing.",
-    });
-    if (state === "default")
-      toast.error("Couldn't save", {
-        ...stay,
-        id: "workshop-error",
-        description: "Check your connection, then try again.",
-        action: { label: "Retry", onClick: keep },
-      });
-  }, [state]);
-  return children;
-}
 
 export default {
   PopoverContent: workshop(PopoverContent, {
@@ -102,15 +78,6 @@ export default {
         ),
       },
       closed: { children: "Rename" },
-    },
-  }),
-  Toaster: workshop(Toaster, {
-    minHeight: 240,
-    frame: (children, state) => <Toasts state={state}>{children}</Toasts>,
-    states: {
-      default: {},
-      success: {},
-      empty: {},
     },
   }),
   Command: workshop(Command, {

@@ -28,6 +28,7 @@ export * from "./components/separator";
 export * from "./components/steps";
 export * from "./components/table";
 export * from "./components/tabs";
+export * from "./components/toast";
 export { cn } from "./lib/utils";
 
 export function Panel({

@@ -10,7 +10,7 @@ import { api } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { preloadUncounted, uncountedAddress } from "../paywalls/preload";
 import { ensureInPlaceAt } from "../site/overlays/in-place-queries";
-import { ensureSiteChrome } from "../site/queries";
+import { ensureSiteChrome, preloadParts } from "../site/queries";
 
 export const answersKey = ["answers"] as const;
 /** Where an answers page's header and footer come from (PRD 60). */
@@ -102,7 +102,9 @@ export async function loadAnswers<T>(
   /** Its address, for the in-place overlays set for it (PRD 106). */
   inPlace?: string,
 ): Promise<T> {
-  const chrome = ensureSiteChrome(chromePath(language)).catch(() => null);
+  const chrome = ensureSiteChrome(chromePath(language))
+    .then(preloadParts)
+    .catch(() => null);
   const placed = inPlace ? ensureInPlaceAt(inPlace, language) : null;
   try {
     const data = await page;

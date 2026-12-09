@@ -5,13 +5,14 @@
  * new message lands in its conversation and the inbox, and the bell and
  * the tab bar count it; a removed one goes; reading a conversation in
  * another tab clears its count. After too long away, what's shown is read
- * again. No stylesheet here: this is in the app's entry.
+ * again. No stylesheet here. live-host.tsx mounts it, in the browser and
+ * only while someone is signed in, so it reads no session of its own: a
+ * fresh read as it mounts would draw every page that shows the session
+ * again.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRealtime, useRealtimeEvent } from "../../lib/realtime";
 import { refreshLive } from "../../lib/refresh-live";
-import { useHydrated } from "../../lib/ssr";
-import { sessionOptions } from "../auth/queries";
 import {
   type ConversationPages,
   conversationKey,
@@ -27,12 +28,8 @@ const resetSpreadMs = 5_000;
 
 export function LiveUpdates() {
   const client = useQueryClient();
-  // Only in the browser: the server render doesn't know who's reading.
-  const hydrated = useHydrated();
-  const session = useQuery({ ...sessionOptions, enabled: hydrated });
-  const user = hydrated ? session.data?.user : undefined;
-  const count = useQuery({ ...notificationCountOptions, enabled: !!user });
-  useRealtime(!!user && !!count.data?.active);
+  const count = useQuery(notificationCountOptions);
+  useRealtime(!!count.data?.active);
   useRealtimeEvent("message.created", ({ data }) => {
     client.setQueryData<ConversationPages>(
       conversationKey(data.conversationId),

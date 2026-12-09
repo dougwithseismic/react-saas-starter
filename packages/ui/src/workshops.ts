@@ -22,6 +22,7 @@ import separator from "./components/separator.workshop";
 import steps from "./components/steps.workshop";
 import table from "./components/table.workshop";
 import tabs from "./components/tabs.workshop";
+import toast from "./components/toast.workshop";
 import kit from "./index.workshop";
 import type { Workshop } from "./workshop";
 
@@ -45,6 +46,7 @@ export const uiWorkshopFiles: Record<string, Record<string, Workshop>> = {
   steps,
   table,
   tabs,
+  toast,
   index: kit,
 };
 

@@ -19,6 +19,7 @@ import { queryClient } from "../../lib/query-client";
 import { ssrContext } from "../../lib/ssr";
 import { billingPlansOptions } from "../billing/queries";
 import { changelogOptions } from "../changelog/queries";
+import { LessonPlayer } from "../courses/lesson-player";
 import {
   assignOptions,
   experimentIdsFor,
@@ -43,6 +44,7 @@ import { visitorQuery } from "../site-status/queries";
 import { socialProofOptions } from "../social-proof/queries";
 import { statusOptions, statusSummaryOptions } from "../status/queries";
 import { prefetchStore } from "../store/queries";
+import { preloadBlocks } from "./block-files";
 
 /** Whether a page's content has a block of this kind. */
 function hasBlock(content: unknown, block: string) {
@@ -156,6 +158,13 @@ export const ensureSiteChrome = (
     ...(retry === false ? { retry } : {}),
   });
 
+/**
+ * For a page drawn inside another's header and footer (tools, answers, the
+ * cart): their blocks' files, so they draw at once.
+ */
+export const preloadParts = (data: SiteResult | undefined) =>
+  preloadBlocks([data?.header?.content, data?.footer?.content]);
+
 /** A copy of a page sealed for a lock a free read could open, unasked. */
 const uncountedPage = (data: SiteResult) =>
   !!data && !data.meter && hasMeteredSeal(data.page.content);
@@ -219,12 +228,14 @@ export async function loadSite(
   if (ids.length > 0 && !preload && !ssrContext())
     await queryClient
       .ensureQueryData(assignOptions(ids, previewFromSearch(search)))
+      .then(preloadBlocks)
       .catch(() => undefined);
   // Likewise an audience's content: the server render holds the page until
   // it's drawn, and a failure shows the page as published.
   if (data?.personalised && !preload && !ssrContext())
     await queryClient
       .ensureQueryData(personaliseOptions(data.page.slug))
+      .then(preloadBlocks)
       .catch(() => undefined);
   // An overlay's form is ready before it opens (PRD 79, part C), without
   // holding the page for it, as are the counts and the news its growth
@@ -232,7 +243,10 @@ export async function loadSite(
   if (!preload && !ssrContext())
     for (const overlay of data?.overlays ?? []) {
       for (const id of formIdsIn(overlay.content))
-        void queryClient.prefetchQuery(publicFormOptions(id));
+        void queryClient
+          .ensureQueryData(publicFormOptions(id))
+          .then(preloadBlocks)
+          .catch(() => undefined);
       if (hasBlock(overlay.content, "SocialProof"))
         void queryClient.prefetchQuery(socialProofOptions);
       if (hasBlock(overlay.content, "LatestChange"))
@@ -252,7 +266,17 @@ export async function loadSite(
   ];
   // The growth blocks (PRD 95, part B) can sit in the header or footer too.
   const drawn = [...shown, data?.header?.content, data?.footer?.content];
+  // The code of the blocks it draws, in its header, footer, overlays and
+  // paywalls too (see visitor-resolver.ts), but not for a link's hover: a
+  // tab opened before a deploy reloads when a file it asks for is gone
+  // (main.tsx), which mustn't happen under someone filling in a form. The
+  // visit itself runs this loader again and waits for them.
+  const blocks = preload ? () => undefined : preloadBlocks;
   await Promise.all([
+    blocks(data),
+    data?.course?.kind === "lesson" && !preload
+      ? LessonPlayer.preload?.()
+      : undefined,
     ...prefetchStore(content, data?.store, search),
     ...prefetchNewsletter(
       content,
@@ -269,6 +293,7 @@ export async function loadSite(
       .map((id) =>
         queryClient
           .ensureQueryData(publicFormOptions(id))
+          .then(blocks)
           .catch(() => undefined),
       ),
     // What's new and Social proof (PRD 95, part B) render with the page

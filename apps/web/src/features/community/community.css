@@ -967,6 +967,11 @@
   .cm-composer .rich-text {
     border-color: var(--stroke);
   }
+  /* The editor's focus colour, whichever of the two stylesheets the page
+     links first. */
+  .cm-composer .rich-text:focus-within {
+    border-color: var(--fr-input-border-active);
+  }
 
   /* --- Phones and narrow pages ----------------------------------------- */
   /* --- Part A2: settings, reports, moderation, live updates ------------ */

@@ -12,7 +12,7 @@ import { CircleCheck } from "lucide-react";
 import { useState } from "react";
 import { publicFormOptions, quizStandingOptions } from "../forms/api";
 import { FormRenderer } from "../forms/renderer";
-import { resolver } from "../site/resolver";
+import { visitorResolver } from "../site/visitor-resolver";
 
 export function LessonQuiz({
   formId,
@@ -114,7 +114,7 @@ function QuizBox({
             closed={data.status === "closed" || data.full}
             screens={data.screens}
             layout={data.layout}
-            resolver={resolver}
+            resolver={visitorResolver}
             quiz={data.quiz}
             onQuizScored={(result) => {
               setTried(true);

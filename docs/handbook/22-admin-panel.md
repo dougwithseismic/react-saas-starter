@@ -544,8 +544,11 @@ session Better Auth asks for (signed in within the last day).
 
 In the browser, `stepUpFetch` in `apps/web/src/lib/step-up.ts` is the fetch for `api()` and the
 Better Auth client. On a step-up code it asks `StepUpDialog`
-(`apps/web/src/features/auth/step-up-dialog.tsx`, rendered at the root) to add a passkey if
-needed and sign in with it, then sends the request once more; cancelling returns the refusal.
+(`apps/web/src/features/auth/step-up-dialog.tsx`, rendered at the root, which loads
+`step-up-prompt.tsx` as soon as the session shows someone who opens the admin, so a prompt in a
+tab opened before a deploy doesn't need a file the deploy removed) to add a passkey if
+needed and sign in with it, then sends the request once more; cancelling returns the refusal,
+as does a prompt whose file still fails to load (the next prompt asks for it again).
 Refusals that arrive together share one prompt. The passkey sign-in opens a new session, so the
 dialog puts the active organisation back. Passkey ceremonies themselves aren't retried (their
 challenge is spent): the account page starts the whole ceremony again instead. Set
@@ -721,7 +724,7 @@ Organisation settings → Audit log (`/organisation/audit`, the active organisat
 action, target, IP), the person and action filters in the URL (`workspaceAuditSearch`) and
 Export CSV. Without the feature it lists what the log records and links to billing.
 
-**The web check.** `AdminGate` in `apps/web/src/features/admin/shell.tsx` shows `AdminRefusal`
+**The web check.** `AdminGate` in `apps/web/src/features/admin/gate.tsx` shows `AdminRefusal`
 unless `opensAdmin(session.user.role)`. For a viewer the top bar's badge reads "Read-only" and a
 line under it says changes won't save; the page editor opens, but saving is refused. The admin routes in `apps/web/src/app/router.tsx` also
 run `requireSession`, which redirects a signed-out visitor to `/sign-in`. This only decides what
@@ -1083,7 +1086,7 @@ text field's ⌘K opens its link box. It also waits a moment before opening, and
 later listener takes the key, because the design canvas's find listens on the window as well.
 The full-screen editors outside the shell (the page and variant editors, the form editor,
 answers and glossary with their translations, design compare) mount the bar and the landing
-hook through `<AdminGate search>`. The page editor keeps ⌘K for its quick actions, even while
+hook through `<AdminGate search>`, which loads them lazily (`features/admin/search-menu.tsx`). The page editor keeps ⌘K for its quick actions, even while
 someone types; **Search the admin** there opens the bar. On a phone the bar fills the screen,
 with **Cancel** at the top.
 
@@ -1198,7 +1201,11 @@ with **Cancel** at the top.
 - `packages/db/drizzle/0003_admin-role.sql`: the migration that adds `role`.
 - `apps/web/src/app/router.tsx`: `adminRoute` and its children, lazy imports, `validateSearch`.
 - `apps/web/src/features/admin/nav.ts`: `adminGroups`, `adminFoot`, `adminSections`, `currentSection`, `siteSettingsPages`.
-- `apps/web/src/features/admin/shell.tsx`: `AdminShell` (sidebar, mode menu), `AdminGate`, `AdminRefusal`.
+- `apps/web/src/features/admin/shell.tsx`: `AdminShell` (sidebar, mode menu). The router loads it
+  lazily with the admin's routes, so the site's pages never download it.
+- `apps/web/src/features/admin/gate.tsx`: `AdminGate`, `AdminRefusal`. Kept apart from the shell
+  because the router imports it for every admin route; `<AdminGate search>` loads
+  `search-menu.tsx` (the bar and the landing hook) lazily.
 - The command bar (PRD 139): `apps/web/src/features/shell/command-menu.tsx` (the bar),
   `apps/web/src/features/admin-search/` (`registry.ts` what's findable, `places.ts` rows and
   roles, `fuzzy.ts` matching, `land.ts` landing on a setting, `recent.ts` recent places,
@@ -1207,7 +1214,8 @@ with **Cancel** at the top.
   `SettingsCard` in `packages/ui`.
 - `apps/web/src/features/admin/list.tsx`: toolbar, pager, rows, inspector.
 - `apps/web/src/features/admin/search.ts`: URL search schemas.
-- `apps/web/src/features/admin/queries.ts`: TanStack Query options and `adminKey`.
+- `apps/web/src/features/admin/queries.ts`: TanStack Query options; `adminKey` lives in `key.ts`
+  (re-exported here) so the site's reviews and comments can use it without the admin's queries.
 - `apps/web/src/features/tour/`: the demo tour (`steps.ts` pure step and URL logic, `host.tsx`,
   `tour.tsx`); `packages/ui/src/components/coachmark.tsx` for the card.
 - `apps/server/src/modules/demo/sample-data.ts` and `apps/server/scripts/demo-sample-data.ts`:

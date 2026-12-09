@@ -245,7 +245,14 @@ as in the browser. During a render:
   Without JavaScript the control shows.
 - A site page's own data loads before it draws: `loadSite` (`features/site/queries.ts`) fetches
   the page, then the forms its Form blocks name and, when it has a `ChangelogFeed`, the changelog
-  (`changelogOptions`), each through `ensureQueryData`. A fetch that fails leaves that block in
+  (`changelogOptions`), each through `ensureQueryData`. It also loads the code of the blocks the
+  page holds (`preloadBlocks`, see [Site editor](site-editor)) and, on a lesson, the lesson
+  player; `render` itself loads every block's file and the lesson player once before its first
+  page, so a section no loader asked for (a tool page's Book a call) is in the HTML too.
+  `renderToString` can't wait for a file: a part still loading draws nothing there, and the
+  browser throws that stretch of the server's HTML away. The other parts that load on their own
+  (live updates, the impersonation banner, agent tools, the passkey prompt, the admin's search)
+  draw only after hydration or for a signed-in admin, never in a server render. A fetch that fails leaves that block in
   its loading state, and the browser fetches it after hydrating. So `/changelog`'s entries are
   in the first response (PRD 91). The nav's "New" marker on Changelog depends on what this
   browser has already seen, so it waits for `useHydrated()`. `tests/ssr-changelog.test.tsx`
@@ -410,6 +417,25 @@ hydration error. It also covers a returning visitor's stored preferences, a held
 navigating after hydration. A new block that draws differently in the browser (a date in the
 visitor's time zone, `window`, stored preferences) fails it: move that output behind
 `useHydrated()` or into an effect.
+
+**What the browser downloads.** The modulepreload links in `index.html`, which every rendered
+page copies, are the app entry's static imports, so whatever `router.tsx` imports at its top
+reaches every visitor. Keep them light: the app's and the admin's shells
+(`features/shell/app-shell.tsx`, `features/admin/shell.tsx`), the agent tools, the community's
+live updates, the passkey prompt and the impersonation banner are lazy, and their routes start
+loading them with the session check; `AdminGate` (`features/admin/gate.tsx`) is apart from the
+shell, and the cart's and checkout's queries load with those routes' loaders. Each of those
+lazy parts at the root sits in `Optional` (`components/optional.tsx`), so a file that fails to
+load (a deploy removed it, and the reload onto the new build declined) draws nothing rather
+than the error screen. A `search.ts`
+holds only its schema, so the router can read it without the screen's queries or UI. On a site
+page the blocks load per file (above) and the lesson player only on a lesson. Every rendered
+page still links every stylesheet (`stylesFor`), in the manifest's order, so splitting code
+moves rules between files and can change which of two equal rules wins: compare the order
+before and after a change that splits a chunk, and give a rule that must win the specificity
+to say so. Measured on a throttled phone (1.6 Mbps, 150 ms, 4x CPU, HTTP/2) on 2026-12-09, the
+home page went from 181 preloaded files to 111, and from 276 script files (1,043 KB sent) to
+255 (808 KB); it painted at 4.0 s rather than 4.8 s.
 
 Development is unchanged: Vite serves the SPA and the browser renders everything.
 

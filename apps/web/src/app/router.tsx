@@ -4,6 +4,7 @@ import {
   isPreviewLinkPath,
   isReadOnly,
   isSitePath,
+  opensAdmin,
   siteLanguage,
 } from "@repo/contracts";
 import { Button, EmptyState, Toaster } from "@repo/ui";
@@ -22,7 +23,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { Compass, TriangleAlert } from "lucide-react";
-import { lazy, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 const AccountPage = lazy(() => import("../features/account/page"));
@@ -208,6 +209,21 @@ const VariantEditor = lazy(
 );
 const CompareVariants = lazy(() => import("../features/experiments/compare"));
 const PageEditor = lazy(() => import("../features/editor/editor"));
+// The app's and the admin's chrome load with their screens, never on the
+// site's pages; their routes start loading them with the session check.
+const ImpersonationBanner = lazy(() =>
+  import("../features/admin/impersonation-banner").then((module) => ({
+    default: module.ImpersonationBanner,
+  })),
+);
+const AppShell = lazyRouteComponent(
+  () => import("../features/shell/app-shell"),
+  "AppShell",
+);
+const AdminShell = lazyRouteComponent(
+  () => import("../features/admin/shell"),
+  "AdminShell",
+);
 // Preloaded by the router, so a server-rendered page swaps in already drawn.
 const SiteView = lazyRouteComponent(() => import("../features/site/page"));
 const PreviewView = lazy(() => import("../features/site/preview"));
@@ -336,8 +352,9 @@ const AnswerTranslationEditor = lazy(
   () => import("../features/answers/admin/translation-editor"),
 );
 
+import { Optional } from "../components/optional";
 import { PageLoading } from "../components/query-state";
-import { ImpersonationBanner } from "../features/admin/impersonation-banner";
+import { AdminGate } from "../features/admin/gate";
 import {
   adminListSearch,
   affiliateAdminSearch,
@@ -358,7 +375,6 @@ import {
   overlayResultsSearch,
   pagesSearch,
 } from "../features/admin/search";
-import { AdminGate, AdminShell } from "../features/admin/shell";
 import {
   adminSupportReportsSearch,
   adminSupportSearch,
@@ -368,7 +384,7 @@ import {
   sendReferralVisit,
 } from "../features/affiliates/referral";
 import { affiliateJoinSearch } from "../features/affiliates/search";
-import { AgentTools } from "../features/agent-tools/provider";
+import { AgentToolsHost } from "../features/agent-tools/host";
 // Answers library (PRD 34)
 import { adminAnswersSearch } from "../features/answers/admin/search";
 import {
@@ -398,7 +414,7 @@ import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { flowSearch } from "../features/automations/search";
 import { billingSearch } from "../features/billing/search";
 import { adminCommentsSearch } from "../features/comments/search";
-import { LiveUpdates } from "../features/community/live";
+import { LiveUpdatesHost } from "../features/community/live-host";
 import {
   certificateHead,
   loadCertificate,
@@ -527,7 +543,7 @@ const OrganisationAuditPage = lazy(
   () => import("../features/organisations/audit"),
 );
 
-import { analyticsSearch } from "../features/analytics/queries";
+import { analyticsSearch } from "../features/analytics/search";
 import {
   pageEditorSearch,
   variantEditorSearch,
@@ -539,7 +555,6 @@ import {
 } from "../features/organisations/search";
 import { settleActiveOrganisation } from "../features/organisations/switch";
 import { legacyOrganisationHref } from "../features/organisations/tabs";
-import { AppShell } from "../features/shell/app-shell";
 import { TourHost } from "../features/tour/host";
 import { tourSearch } from "../features/tour/steps";
 import {
@@ -676,17 +691,23 @@ function Root() {
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <ImpersonationBanner />
+      {hydrated && impersonating && (
+        <Optional>
+          <Suspense fallback={null}>
+            <ImpersonationBanner />
+          </Suspense>
+        </Optional>
+      )}
       <Outlet />
       {!screen && (
         <>
           <Toaster theme={theme} />
-          <StepUpDialog />
-          <AgentTools />
+          <StepUpDialog admin={opensAdmin(session.data?.user.role)} />
+          <AgentToolsHost />
           <TourHost />
           <CartHost />
           <InstallHost />
-          <LiveUpdates />
+          <LiveUpdatesHost />
           <SupportLauncher />
         </>
       )}
@@ -1130,7 +1151,10 @@ const protectedRoute = createRoute({
   id: "protected",
   component: Protected,
   beforeLoad: async ({ location }) => {
-    const session = await requireSession(location);
+    const [session] = await Promise.all([
+      requireSession(location),
+      AppShell.preload?.(),
+    ]);
     // New accounts set up their workspace first. Invitations skip it: joining
     // a team is the onboarding. The read-only demo can't save, so it skips too.
     if (
@@ -1289,7 +1313,7 @@ const adminRoute = createRoute({
     </AdminGate>
   ),
   beforeLoad: async ({ location }) => {
-    await requireSession(location);
+    await Promise.all([requireSession(location), AdminShell.preload?.()]);
   },
 });
 const adminOverview = createRoute({

@@ -40,7 +40,7 @@ import {
 } from "react";
 import { post } from "../../../lib/api";
 import { queryClient } from "../../../lib/query-client";
-import { resolver } from "../resolver";
+import { visitorResolver } from "../visitor-resolver";
 import { createClaims, useHeld } from "./claims";
 import { PaywallReturn } from "./return";
 import { FallbackPaywall, PaywallView } from "./view";
@@ -198,7 +198,7 @@ export function Locked({
         <PaywallView
           paywall={shown}
           lock={lock}
-          resolver={resolver}
+          resolver={visitorResolver}
           overPage={overPage}
           home={path === "/" ? null : { name: "the home page", path: "/" }}
         />

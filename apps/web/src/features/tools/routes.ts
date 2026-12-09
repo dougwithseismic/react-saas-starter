@@ -8,13 +8,26 @@
 import { breadcrumbs, headFor, toolsIndex } from "@repo/contracts";
 import { routeHead } from "../../lib/head";
 import { siteOrigin } from "../../lib/ssr";
-import { ensureSiteChrome, type SiteResult } from "../site/queries";
+import { preloadBlock } from "../site/block-files";
+import {
+  ensureSiteChrome,
+  preloadParts,
+  type SiteResult,
+} from "../site/queries";
 import { loadView, type Tool, toolPath } from "./registry";
 
 /** The page tool pages take the header, footer and booking section from. */
 export const toolSitePath = "/contact";
 
-export const loadToolSite = () => ensureSiteChrome(toolSitePath);
+/** The site's settings, and the code of the header, footer and Book a call. */
+export async function loadToolSite() {
+  const [site] = await Promise.all([
+    ensureSiteChrome(toolSitePath),
+    preloadBlock("BookCall"),
+  ]);
+  await preloadParts(site);
+  return site;
+}
 
 /** A tool's site settings and its UI, both ready before the first render. */
 export async function loadTool(tool: Tool) {
