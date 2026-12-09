@@ -217,4 +217,11 @@ passes, the waitlist, transfers and VAT invoices are what make a ticketing tool 
 
 ## Implementation notes
 
-(Filled in as parts ship.)
+### Part A (LIVE 2026-12-09, 59a93564c, #314)
+
+- Migration `0157_events`: `community_events` gains an audience (anyone, unlisted, a space's members), a slug and the page parts (agenda, hosts, FAQ, getting there, accessibility, refund policy). Community events carry on as the space view.
+- Admin → Events lists every event (upcoming, past, drafts, by audience); each is edited on its own page. `/events` and `/events/<slug>` are server-rendered from the site editor's Event list, Event details and Event card blocks.
+- Free registration without an account: places, a waitlist that promotes on cancel, a confirmation with the calendar file, a signed link to see or cancel the place, reminders, and the newsletter's double opt-in. A member's registration links to their account only with a verified email.
+- Production: the site patch added the two pages and the sample workshop and meetup, and replaced five untouched template pages. `/events` lists both samples; Admin → Events lists 11 (nine weekly office hours and the two samples).
+- Fixed at merge: the community events view hid an event's `address` from the read-only demo but not the new `venue` block (its name, address, map link, directions and accessibility); the demo-privacy sweep caught it on the merged tree and the venue is now masked like the address.
+- Open: the two sample events read "Hidden in the demo" to the demo viewer in Admin → Events (they aren't in the sample allowlist), and handbook page 52 is shared with short links.

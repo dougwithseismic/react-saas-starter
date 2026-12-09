@@ -587,7 +587,7 @@ for anyone, unlisted or a space's members, tickets sold as store products throug
 checkout with no platform fee. Spec in `docs/prds/147-events-and-tickets.md`; market notes in
 `docs/MARKET.md`, "Events and ticketing".
 
-- [~] (part A building since 2026-12-09, a side session for the lead, branch from `claude/147a-events`, migration 0157 reserved, db prefix `_b147`, ports 4400/4401) PRD 147 — Events and tickets: part A, events of their own (the event model with its
+- [~] (part A LIVE 2026-12-09 59a93564c (#314, migration 0157_events, site patch applied: /events and /events/<slug> added, the sample workshop and meetup, and /, /features, /features/events, /customers/this-site and /integrations/slack replaced), verified in production as the demo viewer: /events lists both samples with its filters, an event page answers, Admin → Events lists 11; the lead's fix in the same push hides a community event's venue from the read-only demo; open: the two sample events read "Hidden in the demo" to the demo viewer in Admin → Events, and handbook 52 is taken by events and short links both; parts B and C next) PRD 147 — Events and tickets: part A, events of their own (the event model with its
   audience, venue/online/hybrid, Admin → Events on the Pages list, `/events` and
   `/events/<slug>` in the site's design with editor blocks and Event structured data, free
   registration without an account, community events moved over unchanged); part B, tickets
@@ -609,7 +609,7 @@ be swapped at any time without reprinting, and every click and scan traced to th
 and revenue it brought. Spec in `docs/prds/148-short-links-and-qr-codes.md`; market notes in
 `docs/MARKET.md`, "Short links and QR codes".
 
-- [~] (part A building since 2026-12-09, a side session for the lead, migration 0158 reserved, db prefix `_b148`, ports 4404/4405) PRD 148 — Short links and QR codes: part A, links and QR codes (Admin → Links, `/go/<key>`
+- [~] (part A LIVE 2026-12-09 59a93564c (#315, migration 0158_short-links), verified in production as the demo viewer: Admin → Links opens empty with its explainer, an unknown /go/<key> answers 404 "Link not found"; parts B and C next) PRD 148 — Short links and QR codes: part A, links and QR codes (Admin → Links, `/go/<key>`
   with hot-swap, history, scheduled swaps and expiry with a fallback, the UTM builder, the brand
   QR designer with downloads and a print sheet, click and scan tracking without bots, link
   health, attribution of signups, orders and revenue, the link's page and Analytics → Links);

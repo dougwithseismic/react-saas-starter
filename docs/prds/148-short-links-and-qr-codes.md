@@ -164,4 +164,9 @@ working, no meters, and revenue attribution with no pixel.
 
 ## Implementation notes
 
-(Filled in as parts ship.)
+### Part A (LIVE 2026-12-09, 59a93564c, #315)
+
+- Migration `0158_short-links`: five tables (links, changes, swaps, clicks, daily roll-ups).
+- Admin → Links makes `/go/<key>` links to any page, post, product, course or address, with history, restore, scheduled swaps, UTM tags, expiry with a fallback, tags and archiving. `GET /go/{key}` answers 302 with `no-store` and records the visit in the background (bots and admins not counted; `?qr` counts as a scan).
+- Stats per link (clicks, scans, unique people, sources, and the sign-ups, orders and subscriptions it led to), Analytics → Links, the QR designer (refuses a design that would scan badly; SVG, PNG and print PDF), and a daily destination health check that alerts on a broken link.
+- Production: Admin → Links opens empty for the demo viewer with its explainer; an unknown key answers 404 "Link not found".
