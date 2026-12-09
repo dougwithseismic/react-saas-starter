@@ -52,12 +52,9 @@ function Line({
         aria-label={label}
         spellCheck
         onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          // Enter is done; the canvas's shortcuts never see these keys.
-          if (event.key === "Enter" || event.key === "Escape")
-            (event.target as HTMLInputElement).blur();
-          event.stopPropagation();
-        }}
+        // The canvas's shortcuts never see these keys. Enter and Escape keep
+        // the focus here: on the page, Backspace would delete the block.
+        onKeyDown={(event) => event.stopPropagation()}
         // The row is the field: its own box, border and padding would make
         // it taller than the row and cut it off at the window's top.
         className={cn(
@@ -110,7 +107,7 @@ export function EmailEnvelope() {
   return (
     <div
       data-email-envelope
-      className="grid w-[min(460px,calc(100vw-720px))] gap-0.5 max-lg:hidden xl:w-[min(460px,calc(100vw-910px))]"
+      className="grid w-[min(460px,calc(100vw-730px))] gap-0.5 max-lg:hidden xl:w-[min(460px,calc(100vw-920px))]"
     >
       <EnvelopeFields />
     </div>

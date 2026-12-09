@@ -374,17 +374,17 @@ function AccountPrimary({
   return (
     <>
       {undoable && (
+        // Just the icon: with its words the bar has no room left for the
+        // saved state ("Subject line not saved"), which a draft is when it shows.
         <Button
           variant="ghost"
+          size="icon"
           disabled={undo.isPending}
+          aria-label={changed ? "Discard changes" : "Start over"}
           title={changed ? "Discard changes" : "Start over"}
           onClick={() => setConfirm(changed ? "discard" : "reset")}
         >
           <RotateCcw />
-          {/* Just the icon on a phone, where the bar is narrow. */}
-          <span className="max-md:sr-only">
-            {changed ? "Discard changes" : "Start over"}
-          </span>
         </Button>
       )}
       <Button

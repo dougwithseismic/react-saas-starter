@@ -1850,16 +1850,15 @@ function EditorChrome({
   useEffect(() => {
     if (!panelSheet) return;
     // What opened it goes inert behind it: the focus moves into the sheet,
-    // onto its tab or first button (a text field would raise the keyboard).
+    // onto its tab, else its Done (not its first button, which may delete
+    // the block; not a text field, which would raise the keyboard).
     const sheet = [
       ...document.querySelectorAll<HTMLElement>("[data-slot=side-panel]"),
     ].find((panel) => !panel.closest("[inert]") && panel.checkVisibility());
     if (sheet && !sheet.contains(document.activeElement))
       (
         sheet.querySelector<HTMLElement>("[role=tab][data-state=active]") ??
-        [...sheet.querySelectorAll<HTMLElement>("button:not([disabled])")].find(
-          (control) => control.checkVisibility(),
-        )
+        document.querySelector<HTMLElement>("[data-sheet-done]")
       )?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -2044,6 +2043,11 @@ function EditorChrome({
         case "selectChild":
         case "selectParent": {
           if (onControl && id !== "selectParent") return;
+          // Enter on a layer's row that isn't selected selects it, as a click.
+          const row = target
+            ?.closest("[data-layer]")
+            ?.getAttribute("data-layer");
+          if (id === "selectChild" && row && !selected.includes(row)) return;
           event.preventDefault();
           const moved = tools.select(
             id === "selectPrevious"
@@ -2699,10 +2703,11 @@ function SheetBackdrop({
         className="absolute inset-0 size-full cursor-default"
         onClick={onClose}
       />
+      {/* Opaque: it sits over the dimmed canvas, light or dark. */}
       <Button
         variant="secondary"
-        size="sm"
-        className="absolute right-3 bottom-[calc(min(70dvh,560px)+10px)] shadow-toolbar"
+        data-sheet-done=""
+        className="absolute right-3 bottom-[calc(min(70dvh,560px)+10px)] bg-panel shadow-toolbar hover:bg-panel"
         onClick={onClose}
       >
         Done

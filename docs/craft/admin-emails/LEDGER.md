@@ -69,3 +69,25 @@ Evidence is in `out/craft/admin-emails/` in the main checkout (outside git), by 
 | F62 | r3 critic-a | 4 | list, row ⋯ | Hidden until hover on desktop: a blank 40px column with a rule; the grid, a phone and Pages show ⋯ at rest | r3/critic-a/list-1440.png | 2 | local | fixed r6 (D36) |
 | F63 | r3 critic-a | 2 | top bar, icon order | Email: Preview, History, Share, Inbox preview; Pages: History, Compare, Preview | r3/critic-a/probe/eeditor.json | 2 | component | declined (D38) |
 | F64 | r3 critic-a | 5 | list, sending notice | 16px above and 8px below, so it reads as part of the table | r3/critic-a/list-1440.png | 1 | local | fixed r6 (D37) |
+| F65 | r7 critic-a | 3 | Layers, keyboard | Enter on a layer that isn't selected does nothing: the editor's shortcut takes Enter as "select child" before the row's own click | r7/critic-a (report) | 3 | component | fixed r7 (D39) |
+| F66 | r7 critic-a | 3 | Open Styles | The button goes as Styles opens beside the canvas, and the focus falls to the page | r7/critic-a (report) | 2 | local | fixed r7 (D40) |
+| F67 | r7 critic-a | 3 | phone Style sheet | With a block selected the sheet focuses its first button, Delete; a second Enter deletes the block (a regression from D29) | r7/critic-a (report) | 4 | component | fixed r7 (D41) |
+| F68 | r7 critic-a | 3 | Styles footer and links | Save, Discard and Remove link drop the focus to the page | r7/critic-a (report) | 2 | local | fixed r7 (D42) |
+| F69 | r7 critic-a | 3 | fields | The focus on the list search and the subject rows is near invisible (the shared Input's border token is out of scope) | r7/critic-a/list-search-sheet.png | 2 | local | open |
+| F70 | r7 critic-a | 3 | list rows | A focused row is a 1.15:1 tint; the grid's cards have an inset ring | r7/critic-a/list-row-sheet.png | 2 | local | open |
+| F71 | r7 critic-a | 3 | Layers | Hide and Lock are tab stops on every layer | r7/critic-a (report) | 1 | component | declined (D45) |
+| F72 | r7 critic-a | 3 | logo picker | Escape shuts it and the focus falls to the page | r7/critic-a (report) | 2 | component | fixed r7 (D42) |
+| F73 | r7 critic-a | 3 | Styles, Add a link | At 1440 the button scrolls in under the 116px sticky footer (clearance 96px), and the new row isn't focused | r7/critic-a/styles-addlink-under-footer-1440-pane.png | 2 | local | fixed r7 (D42) |
+| F74 | r7 critic-a | 3 | subject and preview text | Enter or Escape blurs to the page, where Backspace then deletes the selected block | r7/critic-a (report) | 3 | local | fixed r7 (D43) |
+| F75 | r7 critic-a | 3 | Back to emails | The list comes back with the focus on the page, not the email just left | r7/critic-a (report) | 2 | local | fixed r7 (D44) |
+| F76 | r7 critic-a | 3 | canvas, tab panels | Dead tab stops: the email's {{url}} link in the canvas, inactive tab panels | r7/critic-a (report) | 1 | component | declined (D45) |
+| F77 | r7 critic-b | 4 | top bar, Discard | "Discard changes" with its words is 136px and squeezes the saved state to "S" at 1440, 1280 and 1024 | r7/critic-b/ed1280-topbar.png | 3 | local | fixed r7 (D46) |
+| F78 | r7 critic-b | 4 | grid card ⋯ | The chip's radius is an undefined token (0) and its fill near transparent | r7/critic-b/grid-menu-z.png | 2 | component | open |
+| F79 | r7 critic-b | 4 | toolbar tabs | The selected tab's count has the same fill as the tab | r7/critic-b/heading-1440.png | 2 | local | open |
+| F80 | r7 critic-b | 5 | Styles, Address | The label centres on the textarea instead of sitting over it as Shape now does | r7/critic-b/st-bottom.png | 2 | local | open |
+| F81 | r7 critic-b | 5 | top bar labels | Subject and Preview labels sit 2.5px above their values' baseline | r7/critic-b/ed-topbar-mid.png | 1 | local | open |
+| F82 | r7 critic-b | 5 | list, 375 | Rows start at x10, the group heading's words at x30 | r7/critic-b/list-375-probe.json | 1 | local | declined (D45) |
+| F83 | r7 critic-b | 5 | grid render crop | A render's crop slices a line of text | r7/critic-b/grid-slice-z.png | 1 | component | declined (D45) |
+| F84 | r7 critic-b | 4 | phone sheet Done | Translucent over the email (2.15:1) and 24px | r7/critic-b (report) | 2 | component | fixed r7 (D41) |
+| F85 | r7 critic-b | 4 | Styles footer | Save styles is a 24px small button | r7/critic-b/st-bottom.png | 1 | local | open |
+| F86 | r7 critic-b | 5 | grid card | A long name's ellipsis is set in the monospace detail face | r7/critic-b/grid-ellipsis-z.png | 1 | component | open |

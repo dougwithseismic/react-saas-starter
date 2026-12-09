@@ -792,6 +792,16 @@ function EmailPagePanel() {
             onClick={() => {
               setTab("styles");
               sheet("left");
+              // Beside the canvas this button goes as Styles opens: the
+              // focus moves to the Styles tab (a phone's sheet takes it).
+              setTimeout(() => {
+                if (document.activeElement?.checkVisibility()) return;
+                document
+                  .querySelector<HTMLElement>(
+                    '[role=tab][id$="-trigger-styles"]',
+                  )
+                  ?.focus();
+              });
             }}
           >
             Open Styles

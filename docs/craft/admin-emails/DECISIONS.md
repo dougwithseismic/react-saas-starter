@@ -252,3 +252,46 @@ Declined: Preview comes from the shared top bar and History and Share from the e
 actions slot; share-148b is adding a Share button to that slot now, and the brief says not to
 restyle around it beyond spacing. Revisit if: share-148b lands and the order still differs from
 Pages'.
+
+## D39 (r7) Enter on a layer selects it, as a click does (F65)
+Was: the editor's Enter shortcut ("select child") ran first and stopped the row's own click, so
+a keyboard user couldn't select a layer they'd moved to. Now: on a row that isn't selected,
+Enter is left to the row. Shared editor: Pages' Layers gain the same. Evidence: headless walk,
+Enter on the third layer selects it.
+
+## D40 (r7) Open Styles hands the focus to the Styles tab (F66)
+Was: beside the canvas the button goes as Styles opens and the focus fell to the page. Now: when
+the focus is lost it moves to the Styles tab (a phone's sheet takes it itself).
+
+## D41 (r7) A sheet with no tab focuses Done, and Done is opaque (F67, F84)
+Was (D29): a sheet took the focus onto its tab or its first button; with a block selected the
+first button is Delete, so Enter, Enter deleted the block. Done was a small translucent chip.
+Now: its tab, else Done; Done is the default size on the panel fill. Evidence: at 375 the Style
+sheet opens with Done focused; Done is 30px on white.
+
+## D42 (r7) Styles and the logo picker keep the focus in place (F68, F72, F73)
+Was: Save, Discard and Remove link took away the control with the focus; Escape from the logo
+picker left it on the page; Add a link scrolled in under the footer. Now: Save and Discard move
+it to the footer's line ("Following your site's styles."), Remove to the next link (else Add a
+link), Add to the new link's network, Escape back to Choose a logo; what takes the focus clears
+the footer by 128px (it is 116px at its tallest). The picker change is in the shared
+MediaPicker: wherever it opens from state, the focus goes back to where it was.
+
+## D43 (r7) Enter and Escape in the subject keep the focus there (F74)
+Was: both blurred to the page, where Backspace deletes the selected block. Now: the keys stay
+in the field; Tab or a click leaves it.
+
+## D44 (r7) Back to emails lands on the email just left (F75)
+Was: the focus started on the page. Now: on its row (or card in the grid), without scrolling.
+Evidence: headless walk, Enter on Reset password, Back: the row has the focus.
+
+## D45 (r7) Declined: Hide and Lock stops, dead stops, the phone row inset, the render crop
+F71 and F76 belong to the shared editor and every page, not this scope; F82: on a phone the
+rows line up with the chevron, the heading's words start after it, as Pages' do; F83: the crop
+is Pages' grid's and its renders'. Revisit if: Pages' editor takes the keyboard pass.
+
+## D46 (r7) Discard is an icon at every width, and the subject gives up 10px (F77)
+Was: "Discard changes" in words (136px) squeezed the saved state to one letter at 1024–1440,
+and even as an icon the end column was 2–5px short. Now: an icon with its name and a tooltip,
+and the subject block is `100vw−730px` (`−920px` at xl), 10px narrower. Evidence: with a draft,
+"Saved" is whole (45px) at 1024, 1280 and 1440.

@@ -46,7 +46,14 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { ImageIcon, Plus, RotateCcw, X } from "lucide-react";
-import { createContext, useContext, useEffect, useId, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { post } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
 import {
@@ -122,6 +129,21 @@ const colours = [
 
 const fallbackIds = Object.keys(emailFontFallbacks) as EmailFontFallback[];
 const networks = Object.keys(emailSocialNetworks) as EmailSocialNetwork[];
+
+/**
+ * After a change that takes away or shuts the control with the focus (Save,
+ * Discard, Remove): the next place to stand, so the focus isn't lost.
+ */
+function refocus(next: () => HTMLElement | null | undefined) {
+  setTimeout(() => {
+    const now = document.activeElement as HTMLButtonElement | null;
+    if (now && now !== document.body && !now.disabled && now.checkVisibility())
+      return;
+    next()?.focus();
+  });
+}
+const byLabel = (label: string) =>
+  document.querySelector<HTMLElement>(`[aria-label="${label}"]`);
 
 const familyRule = "Use letters, digits and spaces";
 const familyBad = (family: string) =>
@@ -229,6 +251,9 @@ export function EmailStylesTab() {
     onError: (error) => toast.error(error.message),
   });
   const busy = save.isPending || reset.isPending;
+  // The footer's words: where the focus goes when Save or Discard shuts.
+  const status = useRef<HTMLParagraphElement>(null);
+  const addLink = useRef<HTMLButtonElement>(null);
   const set = (next: (design: EmailDesign) => EmailDesign) => {
     if (!readOnly) setDraft(next);
   };
@@ -236,8 +261,9 @@ export function EmailStylesTab() {
   return (
     <fieldset
       disabled={readOnly}
-      // What takes focus scrolls clear of the sticky Save footer.
-      className="min-w-0 [&_:is(button,input,textarea):not([data-styles-footer]_*)]:scroll-mb-24"
+      // What takes focus scrolls clear of the sticky Save footer (116px at
+      // its tallest, with a problem named under the buttons).
+      className="min-w-0 [&_:is(button,input,textarea):not([data-styles-footer]_*)]:scroll-mb-32"
     >
       <legend className="sr-only">Email styles</legend>
       <p className="px-2.5 pt-1 pb-3 text-(--fr-text-muted) text-[11px] leading-snug">
@@ -543,7 +569,7 @@ export function EmailStylesTab() {
                   <button
                     type="button"
                     aria-label={`Remove link ${index + 1}`}
-                    onClick={() =>
+                    onClick={() => {
                       set((design) => ({
                         ...design,
                         footer: {
@@ -552,8 +578,15 @@ export function EmailStylesTab() {
                             (_, at) => at !== index,
                           ),
                         },
-                      }))
-                    }
+                      }));
+                      // The next link's row, else Add a link.
+                      refocus(
+                        () =>
+                          byLabel(`Link ${index + 1}: network`) ??
+                          byLabel(`Link ${index}: network`) ??
+                          addLink.current,
+                      );
+                    }}
                     className="flex size-7.5 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
                   >
                     <X className="size-3.5" />
@@ -571,11 +604,12 @@ export function EmailStylesTab() {
         {!readOnly &&
           draft.footer.socials.length < emailDesignLimits.socials && (
             <Button
+              ref={addLink}
               type="button"
               size="sm"
               variant="ghost"
               className="ml-1"
-              onClick={() =>
+              onClick={() => {
                 set((design) => ({
                   ...design,
                   footer: {
@@ -594,8 +628,11 @@ export function EmailStylesTab() {
                       },
                     ],
                   },
-                }))
-              }
+                }));
+                // The new link's network, to fill it in.
+                const at = draft.footer.socials.length + 1;
+                setTimeout(() => byLabel(`Link ${at}: network`)?.focus());
+              }}
             >
               <Plus />
               Add a link
@@ -622,6 +659,7 @@ export function EmailStylesTab() {
                   return;
                 }
                 save.mutate(parsed.data);
+                refocus(() => status.current);
               }}
             >
               Save styles
@@ -631,7 +669,10 @@ export function EmailStylesTab() {
                 size="sm"
                 variant="ghost"
                 disabled={busy}
-                onClick={() => setDraft(() => state.design)}
+                onClick={() => {
+                  setDraft(() => state.design);
+                  refocus(() => status.current);
+                }}
               >
                 Discard
               </Button>
@@ -654,7 +695,11 @@ export function EmailStylesTab() {
               </Button>
             )}
           </div>
-          <p className="text-(--fr-text-muted) text-[11px] leading-[1.5]">
+          <p
+            ref={status}
+            tabIndex={-1}
+            className="text-(--fr-text-muted) text-[11px] leading-[1.5] outline-none"
+          >
             {problems.length
               ? "Fix the colours above to save."
               : !parsed.success

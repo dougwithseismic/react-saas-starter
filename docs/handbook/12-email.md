@@ -49,7 +49,9 @@ as it's a whole `#rrggbb`, and a typed logo width as soon as it's a whole number
 (leaving the field or Enter brings it into range). A font name that isn't letters, digits and
 spaces says so under the field, and the footer names what to fix ("Fix social link 1 above to
 save."). **Save styles** changes every email, not only the one open; until it's pressed the top
-bar says "Styles not saved".
+bar says "Styles not saved". By keyboard nothing drops the focus: Save and Discard leave it on
+the footer's line, removing a social link on the next link (else **Add a link**), adding one on
+the new link's network, and shutting the logo picker on **Choose a logo**.
 
 **Emails built like pages (PRD 146).** A campaign, a saved template, an automation's email, an
 account email and a newsletter post designed on the canvas (part C) open in the site's page
@@ -117,7 +119,10 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   one is missing, when a `{{value}}` isn't one this kind has ("it would arrive as braces"), and
   when the subject is empty. The top bar has **Publish** (shut until the draft differs from what
   sends), **Discard changes** (back to what sends; the draft stays in History) or **Start over**
-  (back to the original, the template in code, at once), each asked first. The Style panel with
+  (back to the original, the template in code, at once), each asked first and each an icon
+  with its name, so the saved state beside them is never cut short. Enter and Escape in the
+  subject line or preview text keep the focus there (on the page, Backspace would delete the
+  chosen block). The Style panel with
   nothing chosen says what's in use now (its design, its written words or the original), whether
   there's a draft, and who published it when. While email isn't set up it also says "Off" with
   the list's reason, and **Send me a test** is shut with that reason. Its **Sending** section
@@ -165,7 +170,8 @@ every email's editor): an account email at `/admin/email/templates/<kind>`, a po
 newsletter's editor, a recipe or the welcome emails, and a campaign, an automation's email or a
 template in the email builder (`emailHref` in `list-queries.ts`). The builder's Back returns to
 the list's Campaigns or Templates view; an account email's **Back to emails** returns to the
-list as it was last shown, its search, view and layout (`shownListSearch` in `list-search.ts`).
+list as it was last shown, its search, view and layout (`shownListSearch` in `list-search.ts`),
+with the focus on the email just left.
 Each row's **⋯** (shown at rest, as Pages' rows show theirs) has **Send me a test** (account emails
 and reports), which sends it to you with sample values or says email isn't set up, and a saved
 template's **Rename** and **Delete**. The grid

@@ -1,7 +1,7 @@
 # Craft: Admin → Emails
 
 Status: Running
-Rounds: 6 of 8     Rung: 5 (r6 closed rungs 4 and 5 as found)
+Rounds: 7 of 8     Rung: 3 (r7 took the keyboard and focus findings; 4 and 5 have 2s open)
 
 ## What's in
 

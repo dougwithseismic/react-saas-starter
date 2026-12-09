@@ -2192,7 +2192,8 @@ the catalogue's page copy in it) loads with the editors, not with every public p
   ⌘C / ⌘X / ⌘V copy, cut and paste layers, ⌥⌘C / ⌥⌘V copy and paste a layer's style, ⇧⌘H
   hides or shows, ⌘D duplicates, ⌫ deletes, ⌥⌘G groups the
   selection in a Stack and ⌥⇧⌘G ungroups one, ⇧⌘L locks or unlocks, F2 renames, ↑ / ↓ select
-  the previous or next sibling, Enter the first layer inside and Escape the parent, ⌥↑ / ⌥↓
+  the previous or next sibling, Enter the first layer inside (on a layer's row that isn't
+  selected, Enter selects it, as a click does) and Escape the parent, ⌥↑ / ⌥↓
   move the selection among its siblings, ⌘K opens quick actions. Windows and Linux use Ctrl
   for ⌘ and Alt for ⌥, and every label says so;
 - History (PRD 81) opens the page's versions over the editor;
@@ -2313,9 +2314,10 @@ pick them up.
   away, and a block added from Insert puts it away so the block shows. Escape shuts one layer at
   a time: a dropdown, menu or dialog open in the sheet goes first. While one is up, the top
   bar, canvas, canvas toolbar and the other panel are `inert`, so Tab stays in the sheet; the
-  focus moves into it as it comes up (its current tab, else its first button, never a text field
-  that would raise a phone's keyboard) and goes back to what opened it when it goes. The
-  dimmed backdrop's close button is pointer-only. A variant's own controls
+  focus moves into it as it comes up (its current tab, else **Done**: not its first button,
+  which may be Delete, and never a text field that would raise a phone's keyboard) and goes
+  back to what opened it when it goes. The dimmed backdrop's close button is pointer-only;
+  **Done** sits above the sheet on the panel's fill. A variant's own controls
   open one with `sheet("left" | "right" | null)` on `useVariantChrome()`; it does nothing on a
   screen wide enough for the panel.
 - Keys go by the letter typed (`shortcutFor`), so a German keyboard's Ctrl+Y isn't undo; where

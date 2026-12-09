@@ -218,6 +218,8 @@ const emptyStreams: Record<
 // Folded groups outlast a visit to an email, so Back finds the list as it
 // was left and its scroll lands on the same rows.
 let keptClosed: ReadonlySet<string> = new Set();
+// The email opened from here, to stand on again on the way back.
+let left: { id: string; label: string } | null = null;
 
 export default function AdminEmailsPage() {
   const search = useSearch({ from: "/admin/email" });
@@ -262,9 +264,22 @@ export default function AdminEmailsPage() {
     if (folds)
       setClosed((current) => withIds(current, [stream], !current.has(stream)));
   };
-  const open = (email: EmailListItem) =>
-    void router.navigate({ href: emailHref(email.ref) });
   const openLabel = (email: EmailListItem) => `Open ${email.name}`;
+  const open = (email: EmailListItem) => {
+    left = { id: email.id, label: openLabel(email) };
+    void router.navigate({ href: emailHref(email.ref) });
+  };
+  // Back from an email: the focus is on its row or card again, not the page.
+  useEffect(() => {
+    if (!left || !list.data) return;
+    const { id, label } = left;
+    left = null;
+    const mark = document.querySelector<HTMLElement>(
+      `tr[data-email="${CSS.escape(id)}"], [data-grid-section] button[aria-label="${CSS.escape(label)}"]`,
+    );
+    if (mark && document.activeElement === document.body)
+      mark.focus({ preventScroll: true });
+  }, [list.data]);
   const actions = (email: EmailListItem) =>
     !readOnly && hasEmailActions(email) ? <EmailRowMenu email={email} /> : null;
   const morePosts = list.data?.morePosts ?? 0;
