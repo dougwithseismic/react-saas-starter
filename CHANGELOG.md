@@ -231,6 +231,9 @@
 - In Admin → Pages' grid, a card that opens the page (for a content editor, and in Admin →
   Design) no longer tells screen readers it's a toggle switched off. A card that selects the
   page still says whether it's selected.
+- The changelog comes ten changes at a time on a computer too, not as one very long page, with
+  **Newer** and **Older** under them. Above them the days are listed by month: pick one to go
+  straight to it.
 
 ## 2026-12-08
 

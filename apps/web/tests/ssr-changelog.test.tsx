@@ -10,8 +10,9 @@ import { parseChangelog, siteTemplate, templateContent } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import { render } from "../src/entry-server";
 import {
+  changelogMonths,
+  changelogPageSize,
   changelogPages,
-  changelogPhonePage,
 } from "../src/features/site/blocks/pages/changelog";
 
 const changelog = parseChangelog(
@@ -86,12 +87,12 @@ describe("the changelog page, server-rendered", () => {
     expect(cached?.state.data).toEqual(changelog);
   });
 
-  it("pages the feed on a phone, with every entry still in the HTML", async () => {
+  it("pages the feed on every screen, with every entry still in the HTML", async () => {
     const pages = changelogPages(changelog.days);
     const count = Math.max(...pages.flat());
     // Ten entries a page, in order, by day.
     expect(pages.flat()).toEqual(
-      pages.flat().map((_, i) => Math.floor(i / changelogPhonePage) + 1),
+      pages.flat().map((_, i) => Math.floor(i / changelogPageSize) + 1),
     );
     expect(count).toBeGreaterThan(2);
     const { html } = await renderChangelog(
@@ -101,13 +102,31 @@ describe("the changelog page, server-rendered", () => {
     expect(html).toContain(`aria-label="Changelog pages, page 2 of ${count}"`);
     expect(html).toContain('href="/changelog#releases"');
     expect(html).toContain('href="/changelog?page=3#releases"');
-    // The page's entries show; the others hide at a phone's width only.
+    // The page's entries show; the others are hidden on every screen.
     const oldest = changelog.days.at(-1)?.entries.at(-1);
     expect(html).toContain(escaped(oldest?.title ?? ""));
-    const hiddenOnPhone = html.match(/@max-\[768px\]\/page:hidden/g) ?? [];
-    expect(hiddenOnPhone.length).toBeGreaterThanOrEqual(
-      pages.flat().length - changelogPhonePage,
+    expect(html).not.toContain("@max-[768px]/page:hidden");
+    const articles = html.match(/<article[^>]*class="[^"]*"/g) ?? [];
+    expect(articles).toHaveLength(pages.flat().length);
+    expect(articles.filter((tag) => / hidden[ "]/.test(tag))).toHaveLength(
+      pages.flat().length - changelogPageSize,
     );
+  });
+
+  it("lists the days by month above the feed, each linking to its page", async () => {
+    const months = changelogMonths(changelog.days);
+    expect(months.map(({ month }) => month)).toEqual([
+      ...new Set(changelog.days.map((day) => day.date.slice(0, 7))),
+    ]);
+    const pages = changelogPages(changelog.days);
+    const { html } = await renderChangelog(() => Response.json(changelog));
+    expect(html).toContain('aria-label="Releases by day"');
+    const oldest = changelog.days.at(-1);
+    const oldestPage = pages.at(-1)?.[0] ?? 1;
+    expect(html).toContain(
+      `href="/changelog?page=${oldestPage}#${oldest?.date}"`,
+    );
+    expect(html).toContain(`href="/changelog#${changelog.days[0]?.date}"`);
   });
 
   it("draws no New marker the browser might not", async () => {
