@@ -20,6 +20,7 @@ import { createAudience } from "../../src/modules/audience/service.js";
 import { createAudit } from "../../src/modules/audit/service.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { fakeTransport } from "../../src/modules/email/transport.js";
+import { reachLimit } from "../../src/modules/newsletter/campaign-routes.js";
 import type { DnsResolver } from "../../src/modules/newsletter/dns.js";
 import { createNewsletter } from "../../src/modules/newsletter/index.js";
 import { testIp } from "./client-ip.js";
@@ -332,6 +333,22 @@ test("campaigns: one email to a segment, its reach and its results", {
       { email: maskEmail(buyerSub.email), name: "C." },
       { email: maskEmail(reader.email), name: null },
     ]);
+    // Counting is rate limited for each person.
+    let limited: Response | undefined;
+    for (let attempt = 1; attempt <= reachLimit.limit; attempt += 1) {
+      const response = await call(
+        "GET",
+        `/api/admin/newsletter/campaigns/${created.id}/reach`,
+        viewer.cookie,
+      );
+      if (response.status === 429) {
+        limited = response;
+        break;
+      }
+      assert.equal(response.status, 200);
+    }
+    assert.ok(limited, "the reach is rate limited");
+    assert.ok(Number(limited.headers.get("retry-after")) >= 1);
     // While a segment is being picked, its reach before it's saved.
     const picking = await ok(
       await call(
@@ -405,6 +422,17 @@ test("campaigns: one email to a segment, its reach and its results", {
     assert.equal(saved.delivery, "email");
     assert.equal(saved.comments, false);
     assert.equal(saved.segment.segmentId, segment.id);
+    // The database holds it to that too, whatever writes it.
+    await assert.rejects(
+      db
+        .update(schema.newsletterPosts)
+        .set({ delivery: "both" })
+        .where(eq(schema.newsletterPosts.id, created.id)),
+      (error: Error & { cause?: { constraint?: string } }) =>
+        `${error.message} ${error.cause?.constraint}`.includes(
+          "newsletter_posts_campaign_email_only",
+        ),
+    );
 
     // The segment names the campaign, and can't be deleted from under it.
     const segmentRead = await ok(
@@ -443,14 +471,54 @@ test("campaigns: one email to a segment, its reach and its results", {
     });
     assert.equal(widened.status, 400);
     assert.match((await widened.json()).error.message, /keeps a segment/);
-    await ok(await call("POST", `${postPath}/unschedule`, admin.cookie));
-
-    // Sent now: the two confirmed subscribers in the segment, once each,
-    // with one-click unsubscribe; nobody else.
-    const sent = await ok(
-      await call("POST", `${postPath}/publish`, admin.cookie),
+    const unscheduled = await ok(
+      await call("POST", `${postPath}/unschedule`, admin.cookie),
     );
-    assert.equal(sent.status, "published");
+    assert.equal(unscheduled.status, "draft");
+
+    // Emptied after it's scheduled, the schedule doesn't send it: its send
+    // waits, saying why, and nobody gets it.
+    const rescheduled = await ok(
+      await call("POST", `${postPath}/schedule`, admin.cookie, {
+        at: new Date(clock.getTime() + 60 * 60 * 1000).toISOString(),
+      }),
+    );
+    const emptied = await ok(
+      await call("PUT", postPath, admin.cookie, {
+        baseUpdatedAt: rescheduled.updatedAt,
+        body: "",
+      }),
+    );
+    assert.equal(emptied.status, "scheduled");
+    const started = clock.getTime();
+    clock.setTime(started + 2 * 60 * 60 * 1000);
+    try {
+      for (let run = 0; run < 3; run += 1) await newsletter.sending.tick();
+    } finally {
+      clock.setTime(started);
+    }
+    const waiting = await ok(
+      await call("GET", `${postPath}/results`, admin.cookie),
+    );
+    assert.equal(waiting.send?.status, "paused", JSON.stringify(waiting));
+    assert.match(waiting.send?.pausedReason ?? "", /isn't ready: Write/);
+    assert.equal(broadcastTo(reader.email).length, 0);
+    // Resumed before it's fixed, it's refused with what to fix.
+    const early = await call("POST", `${postPath}/send/resume`, admin.cookie);
+    assert.equal(early.status, 400);
+
+    // Fixed and resumed, it goes as it is now: the two confirmed
+    // subscribers in the segment, once each, with one-click unsubscribe;
+    // nobody else.
+    const published = await ok(await call("GET", postPath, admin.cookie));
+    assert.equal(published.status, "published");
+    await ok(
+      await call("PUT", postPath, admin.cookie, {
+        baseUpdatedAt: published.updatedAt,
+        body: `Everything is twenty percent off until Sunday ${suffix}.`,
+      }),
+    );
+    await ok(await call("POST", `${postPath}/send/resume`, admin.cookie));
     for (let run = 0; run < 3; run += 1) await newsletter.sending.tick();
     assert.equal(broadcastTo(buyerSub.email).length, 1);
     assert.equal(broadcastTo(reader.email).length, 1);
@@ -466,6 +534,12 @@ test("campaigns: one email to a segment, its reach and its results", {
     const email = broadcastTo(reader.email)[0];
     assert.ok(email);
     assert.equal(email.subject, `Twenty percent off ${suffix}`);
+    // Its name is only the admin's: no headline, the words open the email,
+    // and its title is the subject.
+    assert.ok(!email.html.includes(`Spring sale ${suffix}`), email.html);
+    assert.ok(!email.text.includes(`Spring sale ${suffix}`), email.text);
+    assert.match(email.html, /<title>Twenty percent off [^<]+<\/title>/);
+    assert.match(email.text, new RegExp(`until Sunday ${suffix}`));
     assert.equal(email.from, `"Fieldnotes" <hello@${domain}>`);
     assert.equal(
       email.headers["List-Unsubscribe-Post"],
@@ -515,6 +589,21 @@ test("campaigns: one email to a segment, its reach and its results", {
     });
     assert.equal(moved.status, 400);
     assert.match((await moved.json()).error.message, /has been sent/);
+    // Its segment deleted since, it still saves (a new name, say).
+    const gone = await call(
+      "DELETE",
+      `/api/admin/automations/segments/${segment.id}`,
+      admin.cookie,
+    );
+    assert.ok(gone.ok, await gone.clone().text());
+    const renamed = await ok(
+      await call("PUT", postPath, admin.cookie, {
+        baseUpdatedAt: afterSend.updatedAt,
+        title: `Spring sale, sent ${suffix}`,
+        segment: { audience: "all", topics: [], segmentId: segment.id },
+      }),
+    );
+    assert.equal(renamed.title, `Spring sale, sent ${suffix}`);
   } finally {
     await db
       .delete(schema.newsletterPosts)

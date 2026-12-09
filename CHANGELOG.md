@@ -13,7 +13,12 @@
   subscribe, someone who never confirmed, someone who unsubscribed, or an address that bounced.
 - Once it's sent, the list shows how many it went to, opens, clicks and unsubscribes, and the
   campaign's **Results** show what a newsletter post's do, revenue included.
+- The email opens with your words: a campaign's name is only for you, and never shows as a
+  headline.
 - A segment now says which unsent campaigns use it, and can't be deleted from under one.
+- A scheduled campaign or newsletter post that isn't ready when it's due (its words emptied
+  since, say) doesn't go out: its send waits and says why. Fix it, then choose **Resume**, and
+  it goes as it is then.
 - Try it: open **Admin → Emails → Campaigns** and choose **New campaign**.
 
 ### Export your orders, customers, students and members as CSV (PRD 134) · New

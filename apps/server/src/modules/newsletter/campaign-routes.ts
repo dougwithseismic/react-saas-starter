@@ -11,6 +11,7 @@ import {
   campaignListSchema,
   campaignReachSchema,
 } from "@repo/contracts";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import { privacyOf } from "../../lib/demo-privacy.js";
@@ -21,6 +22,7 @@ import {
   signedIn,
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
+import { fixedWindow } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Campaigns } from "./campaigns.js";
 
@@ -31,7 +33,14 @@ const adminErrors = {
 };
 const campaignParams = z.object({ campaignId: z.string().min(1).max(200) });
 
+/**
+ * Each reach reads the whole list twice, and the demo login can ask too:
+ * so many a minute for each person (the editor asks as a pick settles).
+ */
+export const reachLimit = { limit: 20, windowMs: 60_000 };
+
 export function campaignRoutes(auth: Auth, campaigns: Campaigns) {
+  const reaches = fixedWindow(reachLimit);
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
@@ -102,17 +111,26 @@ export function campaignRoutes(auth: Auth, campaigns: Campaigns) {
             content: json(campaignReachSchema),
           },
           404: errorResponse("No such campaign"),
+          429: errorResponse("Counted too often in a minute"),
           ...adminErrors,
         },
       }),
-      async (c) =>
-        c.json(
+      async (c) => {
+        const taken = reaches.take(c.get("session").user.id);
+        if (!taken.ok) {
+          c.header("Retry-After", String(taken.retryAfter));
+          throw new HTTPException(429, {
+            message: "That's counted a lot in a minute. Try again shortly.",
+          });
+        }
+        return c.json(
           await campaigns.reach(
             c.req.valid("param").campaignId,
             c.req.valid("query").segmentId,
             privacyOf(c),
           ),
           200,
-        ),
+        );
+      },
     );
 }

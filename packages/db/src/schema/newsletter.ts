@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -103,6 +104,13 @@ export const newsletterPosts = pgTable(
     index("newsletter_posts_status_idx").on(t.status, t.publishedAt),
     index("newsletter_posts_kind_idx").on(t.kind, t.updatedAt),
     index("newsletter_posts_scheduled_idx").on(t.scheduledAt),
+    // A campaign (PRD 145, part C) is only ever an email: never on the
+    // site, in the archive or in the feeds, whatever reads them.
+    check("newsletter_posts_kind", sql`${t.kind} in ('post', 'campaign')`),
+    check(
+      "newsletter_posts_campaign_email_only",
+      sql`${t.kind} = 'post' or ${t.delivery} = 'email'`,
+    ),
   ],
 );
 

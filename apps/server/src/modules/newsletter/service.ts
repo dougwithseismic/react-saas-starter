@@ -126,6 +126,8 @@ const slugTaken = (error: unknown) => {
     found.constraint === "newsletter_posts_slug_unique"
   );
 };
+/** A scheduled post's send that waits because the post failed its check. */
+export const scheduleCheckFailed = "It was due to send, but it isn't ready:";
 export const refused = (message: string, code = "INVALID") =>
   new HTTPException(400, { message, cause: { code } });
 
@@ -149,6 +151,8 @@ export type SendContent = {
   episode?: { duration: number; paid: boolean } | null;
   /** Its poll as it went out (PRD 120): each answer's link votes for it. */
   poll?: Poll | null;
+  /** A campaign (PRD 145, part C): drawn without the post's headline. */
+  campaign?: boolean;
   /**
    * Its cards as they were when it was queued (PRD 145, part B), so every
    * copy of one send shows the same; looked up when drawn if missing.
@@ -523,6 +527,27 @@ export function createNewsletterPosts(
     }
   }
 
+  /** What stops a post going out as it is (the pre-send check), or null. */
+  function issueOf(found: PostRow) {
+    return postIssues({
+      title: found.title,
+      body: found.body,
+      paidBody: found.paidBody,
+      access: accessOf(found),
+      subject: found.subject,
+      subjectB: found.subjectB,
+      subjectTest:
+        sendsEmail(found.delivery as PostDelivery) && !found.publishedAt
+          ? subjectTestOf(found.subjectTest)
+          : null,
+      episode: episodeOf(found),
+      campaign:
+        found.kind === "campaign"
+          ? { segmentId: segmentOf(found.segment).segmentId }
+          : undefined,
+    });
+  }
+
   /** The post's content as a send keeps it. */
   async function contentOf(found: PostRow, tx: Db = db): Promise<SendContent> {
     const names = (await authorsOf(tx, [found.id])).get(found.id) ?? [];
@@ -548,6 +573,7 @@ export function createNewsletterPosts(
         ? { subjectB: found.subjectB.trim() }
         : {}),
       poll: readPoll(found.poll),
+      ...(found.kind === "campaign" && { campaign: true }),
       cards: await emailCardsFor([
         found.body,
         hasPaidPart(found) ? found.paidBody : "",
@@ -610,6 +636,29 @@ export function createNewsletterPosts(
     adminPost,
     contentOf,
     publishNow,
+
+    /**
+     * A send that hasn't started, before it's resumed: the post checked
+     * again (refused with what to fix), and its words read again, so a fix
+     * made while it waited is what goes.
+     */
+    async refreshUnstarted(send: Pick<SendRow, "id" | "postId">) {
+      if (!send.postId) return;
+      const found = await row(send.postId);
+      const issue = issueOf(found);
+      if (issue) throw refused(issue);
+      const content = await contentOf(found);
+      await db
+        .update(sends)
+        .set({
+          content,
+          subjectTest:
+            content.subjectB && found.subjectTest
+              ? { ...found.subjectTest }
+              : null,
+        })
+        .where(eq(sends.id, send.id));
+    },
 
     /* Admin: posts ---------------------------------------------------- */
 
@@ -842,9 +891,15 @@ export function createNewsletterPosts(
             "That audio file isn't in the library any more. Choose another.",
           );
         // A saved segment of people it narrows to (PRD 123, part B), held
-        // until the save is in so it can't be deleted meanwhile.
+        // until the save is in so it can't be deleted meanwhile. The one it
+        // has already isn't checked: a sent one's may be gone since, and
+        // an unsent one's can't be deleted from under it.
         const segmentId = fields.segment?.segmentId;
-        if (segmentId && !(await segmentsFound(tx, [segmentId])).size)
+        if (
+          segmentId &&
+          segmentId !== savedSegment &&
+          !(await segmentsFound(tx, [segmentId])).size
+        )
           throw refused(
             "That segment doesn't exist any more. Choose another, or none.",
           );
@@ -915,23 +970,7 @@ export function createNewsletterPosts(
           .where(eq(posts.id, id))
           .for("update");
         if (!found) throw notFound();
-        const issue = postIssues({
-          title: found.title,
-          body: found.body,
-          paidBody: found.paidBody,
-          access: accessOf(found),
-          subject: found.subject,
-          subjectB: found.subjectB,
-          subjectTest:
-            sendsEmail(found.delivery as PostDelivery) && !found.publishedAt
-              ? subjectTestOf(found.subjectTest)
-              : null,
-          episode: episodeOf(found),
-          campaign:
-            found.kind === "campaign"
-              ? { segmentId: segmentOf(found.segment).segmentId }
-              : undefined,
-        });
+        const issue = issueOf(found);
         if (issue) throw refused(issue);
         const emails =
           !found.publishedAt && sendsEmail(found.delivery as PostDelivery);
@@ -1029,8 +1068,14 @@ export function createNewsletterPosts(
             .limit(1)
             .for("update", { skipLocked: true });
           if (!due) return null;
-          const blocked =
-            !due.publishedAt && sendsEmail(due.delivery as PostDelivery)
+          // Edited since it was scheduled, it may no longer pass the check
+          // Send runs (an emptied body): its send waits, saying why.
+          const emails =
+            !due.publishedAt && sendsEmail(due.delivery as PostDelivery);
+          const issue = emails ? issueOf(due) : null;
+          const blocked = issue
+            ? `${scheduleCheckFailed} ${issue}`
+            : emails
               ? await sendBlock()
               : null;
           const send = await publishNow(tx, due, null, { blocked });

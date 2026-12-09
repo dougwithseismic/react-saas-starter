@@ -72,8 +72,9 @@ export function CampaignSegmentField({
 }
 
 /**
- * Its reach now: the saved segment's, or `segmentId` while one is being
- * picked (counted once the pick settles).
+ * Its reach now: the saved segment's (`segmentId` left out), or
+ * `segmentId` while one is being picked (counted once the pick settles);
+ * null is no segment picked.
  */
 export function CampaignReach({
   campaignId,
@@ -83,8 +84,20 @@ export function CampaignReach({
   segmentId?: string | null;
 }) {
   const settled = useSettled(segmentId, 250);
-  const reach = useQuery(campaignReachOptions(campaignId, settled));
+  const cleared = segmentId === null || settled === null;
+  const reach = useQuery({
+    ...campaignReachOptions(campaignId, settled),
+    enabled: !cleared,
+  });
   const box = "grid gap-1.5 rounded-md bg-(--fr-input) px-3 py-2.5";
+  if (cleared || (reach.data && !reach.data.segment))
+    return (
+      <div className={box} aria-live="polite">
+        <span className="text-muted-foreground">
+          Pick a segment to see who it goes to.
+        </span>
+      </div>
+    );
   if (reach.isError)
     return (
       <div className={box} aria-live="polite">
@@ -98,14 +111,7 @@ export function CampaignReach({
       </div>
     );
   const { segment, total, sample, leftOut } = reach.data;
-  if (!segment)
-    return (
-      <div className={box} aria-live="polite">
-        <span className="text-muted-foreground">
-          Pick a segment to see who it goes to.
-        </span>
-      </div>
-    );
+  if (!segment) return null;
   const out = leftOut.reduce((sum, each) => sum + each.count, 0);
   return (
     <section

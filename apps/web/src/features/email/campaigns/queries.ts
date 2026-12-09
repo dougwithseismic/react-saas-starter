@@ -33,4 +33,7 @@ export const campaignReachOptions = (id: string, segmentId?: string | null) =>
         signal,
       ),
     placeholderData: keepPreviousData,
+    // Each count reads the whole list (and is rate limited): not again on
+    // every refocus. A newsletter refresh still counts again.
+    staleTime: 5 * 60_000,
   });

@@ -1414,6 +1414,7 @@ export function createSending(db: Database, deps: SendingDeps) {
           message: blocked,
           cause: { code: "SENDING_BLOCKED" },
         });
+      if (!send.startedAt) await posts.refreshUnstarted(send);
       await db
         .update(sends)
         .set({

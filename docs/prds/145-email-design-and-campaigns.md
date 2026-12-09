@@ -168,4 +168,7 @@ Queued 2026-12-08, after the support wave (PRD 140 C, 143, 141 B).
   newsletter subscribers. On production the starters list offers Onboarding first. The Digest
   preview now draws post cards (the newsletter has issues since #302). Open: a `(user_id, name)`
   index on `analytics_events`; recording `onboarding_completed` on the server; `did` as a segment
-  rule. C2 (Campaigns to a segment, migration 0154) is building.
+  rule. C2 (Campaigns to a segment, migration 0154) is building. Open for C2: a campaign's reach
+  reads the whole subscriber list and every account on each count (rate limited per person, and
+  kept 5 minutes in the editor); cache it per segment, or count who's left out in the send's own
+  pass, before lists get large.

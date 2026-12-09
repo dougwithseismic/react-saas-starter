@@ -22830,7 +22830,16 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "newsletter_posts_kind": {
+          "name": "newsletter_posts_kind",
+          "value": "\"newsletter_posts\".\"kind\" in ('post', 'campaign')"
+        },
+        "newsletter_posts_campaign_email_only": {
+          "name": "newsletter_posts_campaign_email_only",
+          "value": "\"newsletter_posts\".\"kind\" = 'post' or \"newsletter_posts\".\"delivery\" = 'email'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.newsletter_referral_codes": {

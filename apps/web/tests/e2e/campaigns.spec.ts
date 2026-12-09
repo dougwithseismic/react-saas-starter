@@ -354,6 +354,13 @@ test("the editor says who it reaches and who's left out, and sends it to the seg
   );
   await expect(reach).toContainText("1 unsubscribed");
 
+  // Cleared, it asks for a segment rather than showing the saved one's.
+  await page.getByLabel("Segment").selectOption({ value: "" });
+  await expect(
+    page.getByText("Pick a segment to see who it goes to."),
+  ).toBeVisible();
+  await expect(reach).toHaveCount(0);
+
   // Another segment: its reach, then saved with it.
   await page.getByLabel("Segment").selectOption({ label: "Bought once" });
   await expect(reach).toContainText("Goes to 4 people");

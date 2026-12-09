@@ -328,14 +328,20 @@ blocks as plain links (`plainEmailMarkdown`). [Email](email) has the syntax and 
 `campaign` (migration 0154; posts are `post`), so the posts service saves, schedules, sends and
 reports on it, and `/api/admin/newsletter/posts/<id>/…` serves both. `create` and `update`
 hold it to an email: `delivery` is `email` (so no public read, feed, sitemap or search finds
-it), with no lock, paid part, episode, poll or comments, and its segment is everyone in the
-newsletter narrowed to `segment.segmentId`. `postIssues` with `campaign` refuses a send with
-no name, words or segment, and a scheduled or sent campaign can't drop its segment (unschedule
-it first), so it never widens to the whole list. The posts list (`kind = 'post'`) leaves
+it; the check constraint `newsletter_posts_campaign_email_only` holds every writer to that),
+with no lock, paid part, episode, poll or comments, and its segment is everyone in the
+newsletter narrowed to `segment.segmentId`. Its name is only the admin's: its send's content
+carries `campaign`, so the email has no headline or byline and its HTML title is the subject.
+`postIssues` with `campaign` refuses a send with no name, words or segment, and a scheduled
+campaign can't drop its segment (unschedule it first), so it never widens to the whole list; a
+sent one's segment can't change at all. The scheduler runs the same check when a post or
+campaign comes due (`issueOf`): one emptied since it was scheduled is published with its send
+paused, saying why, and resuming a send that hasn't started checks the post again and sends it
+as it is now (`refreshUnstarted`). The posts list (`kind = 'post'`) leaves
 campaigns out; `campaigns.ts` lists them (`GET /api/admin/newsletter/campaigns`), creates one
 (`POST`, audited as `newsletter.campaign_created`) and works out the reach
-(`GET …/campaigns/<id>/reach?segmentId=`): the recipients are `recipientsOf`, exactly who the
-send would email; who's left out pages through the subscribers who aren't confirmed or are
+(`GET …/campaigns/<id>/reach?segmentId=`, 20 a minute for each person; its sample masked for a
+read-only account): the recipients are `recipientsOf`, exactly who the send would email; who's left out pages through the subscribers who aren't confirmed or are
 suppressed, and the verified accounts with no subscriber row, matched against the segment's
 rules with `matchByPlan`. A pending row with consent is "never confirmed"; one without (a
 download only) counts as not subscribed. The segment's **Used by** names an unsent campaign,
