@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   type AccountEmailDesign,
+  type EmailList,
   type EmailVersion,
   type EmailVersionList,
   emailTreeFromTemplateHtml,
@@ -119,6 +120,33 @@ async function stubAccountEmail(page: Page) {
     };
     return route.fulfill({ json: current });
   });
+  // Admin → Emails lists it among every email (PRD 146, part B1).
+  await page.route("**/api/admin/email/list", (route) =>
+    route.fulfill({
+      json: {
+        emails: [
+          {
+            id: "account.resetPassword",
+            stream: "account",
+            ref: { kind: "account", emailKind: "resetPassword" },
+            name: "Reset password",
+            subject: "Reset your Acme password",
+            context: "Forgot password, on the sign-in page",
+            to: "The member who asked",
+            state: "on",
+            note: null,
+            scheduledAt: null,
+            lastSentAt: null,
+            logged: false,
+            updatedAt: null,
+            edited: false,
+            results: null,
+          },
+        ],
+        morePosts: 0,
+      } satisfies EmailList,
+    }),
+  );
   const emailApi = "**/api/admin/emails/account%3AresetPassword";
   await page.route(`${emailApi}/comments`, (route) =>
     route.fulfill({ json: { threads: [] } }),
@@ -159,7 +187,15 @@ test("an admin designs an account email on the canvas, keeps its action button a
 }) => {
   await signedIn(page, "admin");
   const { saves, published } = await stubAccountEmail(page);
-  await page.goto("/admin/email/templates/resetPassword");
+  // The list's old address leads to Admin → Emails, whose row opens it.
+  await page.goto("/admin/email/templates");
+  await expect(page).toHaveURL(/\/admin\/email$/);
+  await page
+    .locator("tr[data-email], [data-email]")
+    .filter({ hasText: "Reset password" })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/admin\/email\/templates\/resetPassword$/);
 
   // Its template, as blocks on the canvas, with its footer.
   await expect(
