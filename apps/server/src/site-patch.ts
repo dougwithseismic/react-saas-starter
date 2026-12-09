@@ -12,7 +12,9 @@
 // and posts (PRD 102, part A1 follow-up), a calendar with no events weekly
 // office hours and a past live lesson (PRD 102, part E), a newsletter with no posts the
 // template's first issue, on the web only (PRD 106, part B), the sample
-// spaces and the first issue a poll each (PRD 120, part B), the site the
+// spaces and the first issue a poll each (PRD 120, part B), a community
+// with the sample spaces and no chat the sample chat space, Lounge, with a
+// welcome message and its thread, the site the
 // sample components the about page's cards are made of (PRD 78, part A2),
 // unless an admin deleted them, the showcases' pages come with the forms they use
 // (PRD 106), MCP analytics gets the sample agent activity once
@@ -31,6 +33,7 @@
 //   node apps/server/dist/site-patch.mjs --skip event-samples  # no sample events
 //   node apps/server/dist/site-patch.mjs --skip newsletter-samples  # no first issue
 //   node apps/server/dist/site-patch.mjs --skip poll-samples  # no sample polls
+//   node apps/server/dist/site-patch.mjs --skip chat-samples  # no sample chat space
 //   node apps/server/dist/site-patch.mjs --skip sample-components  # no sample components
 //   node apps/server/dist/site-patch.mjs --skip agent-samples  # no sample agent calls
 //   node apps/server/dist/site-patch.mjs --skip support-samples  # no sample conversation
@@ -46,6 +49,10 @@ import { siteTemplate, slugFromPath } from "@repo/contracts";
 import { createDatabase, type Database } from "@repo/db";
 import buyerApp from "./app/index.js";
 import { createAnswers } from "./modules/answers/service.js";
+import {
+  describeCommunityChatSample,
+  installCommunityChatSample,
+} from "./modules/community/chat-sample.js";
 import {
   describeEventSamples,
   installEventSamples,
@@ -126,6 +133,7 @@ for (let index = 0; index < args.length; index++) {
 // `--skip event-samples` its sample events (PRD 102, part E),
 // `--skip newsletter-samples` the newsletter's first issue (PRD 106, part B),
 // `--skip poll-samples` the sample polls (PRD 120, part B),
+// `--skip chat-samples` the sample chat space,
 // `--skip sample-components` the sample components (PRD 78, part A2),
 // `--skip agent-samples` the sample agent activity (PRD 113, part A2),
 // `--skip support-samples` the sample support conversation (PRD 140, part B2) and
@@ -137,6 +145,7 @@ const steps = [
   "event-samples",
   "newsletter-samples",
   "poll-samples",
+  "chat-samples",
   "sample-components",
   "agent-samples",
   "support-samples",
@@ -149,6 +158,7 @@ const skipCommunity = skipped("community-samples");
 const skipEvents = skipped("event-samples");
 const skipNewsletter = skipped("newsletter-samples");
 const skipPolls = skipped("poll-samples");
+const skipChat = skipped("chat-samples");
 const skipComponents = skipped("sample-components");
 const skipAgents = skipped("agent-samples");
 const skipSupport = skipped("support-samples");
@@ -242,10 +252,11 @@ try {
       ),
     // The sample spaces and posts (PRD 102, part A1 follow-up), on a
     // community with no spaces, by the first admin; then the sample events
-    // (part E) in those spaces, on a calendar with no events, and the
-    // sample poll (PRD 120, part B), on a community with no polls.
+    // (part E) in those spaces, on a calendar with no events, the sample
+    // poll (PRD 120, part B), on a community with no polls, and the sample
+    // chat space beside them, on a community with no chat.
     community:
-      skipCommunity && skipEvents && skipPolls
+      skipCommunity && skipEvents && skipPolls && skipChat
         ? undefined
         : async (tx, { apply, at }) => {
             const spaces = skipCommunity
@@ -271,6 +282,16 @@ try {
                 ? "Polls: the sample community poll left out, as --skip poll-samples asks."
                 : describeCommunityPollSample(
                     await installCommunityPollSample(tx, {
+                      apply,
+                      at,
+                      withSampleSpaces,
+                    }),
+                    apply,
+                  ),
+              skipChat
+                ? "Chat: the sample chat space left out, as --skip chat-samples asks."
+                : describeCommunityChatSample(
+                    await installCommunityChatSample(tx, {
                       apply,
                       at,
                       withSampleSpaces,
@@ -350,8 +371,8 @@ try {
       courses: patch.courses,
       lessons: patch.lessons,
       community:
-        skipCommunity && skipEvents && skipPolls
-          ? "Community: sample spaces, events and poll left out, as --skip community-samples, --skip event-samples and --skip poll-samples ask."
+        skipCommunity && skipEvents && skipPolls && skipChat
+          ? "Community: sample spaces, events, poll and chat space left out, as --skip community-samples, --skip event-samples, --skip poll-samples and --skip chat-samples ask."
           : patch.community,
       newsletter:
         skipNewsletter && skipPolls

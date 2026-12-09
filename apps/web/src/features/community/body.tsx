@@ -2,18 +2,21 @@
  * The community's small pieces: a post's or reply's Markdown (mentions shown
  * by the member's current name, links to other sites opened apart and
  * marked as members' own), an author's avatar and name (a link to their
- * profile, PRD 101), when something was written, and the reactions bar with
- * real counts and who reacted.
+ * profile, PRD 101, and a Sample data badge for someone the demo seed made
+ * up), when something was written, and the reactions bar with real counts
+ * and who reacted.
  */
 import {
   type CommunityAuthor,
   communityBodyUnsafe,
+  isSampleData,
   mentionedMemberId,
   type ReactionCount,
   type ReactionKey,
   reactionEmoji,
   reactionKeys,
   reactionLabels,
+  sampleDataCopy,
 } from "@repo/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -68,19 +71,34 @@ export function Avatar({
 
 /**
  * An author's name, a link to their profile when they have one this viewer
- * may open (PRD 101, part A2).
+ * may open (PRD 101, part A2). Someone the demo seed made up (their id
+ * starts `sample_`) is marked Sample data beside it, so they never pass for
+ * a real member.
  */
 export function AuthorName({
   author,
 }: {
-  author: Pick<CommunityAuthor, "name" | "path">;
+  author: Pick<CommunityAuthor, "name" | "path"> & { id?: string | null };
 }) {
-  return author.path ? (
+  const name = author.path ? (
     <SiteLink href={author.path} className="cm-author cm-author-link">
       {author.name}
     </SiteLink>
   ) : (
     <span className="cm-author">{author.name}</span>
+  );
+  if (!isSampleData(author.id)) return name;
+  return (
+    <>
+      {name}
+      <span
+        className="cm-badge"
+        data-role="sample"
+        title={sampleDataCopy.person}
+      >
+        {sampleDataCopy.badge}
+      </span>
+    </>
   );
 }
 

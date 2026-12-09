@@ -488,6 +488,7 @@ export const auditActions = {
   "community.draft_discarded": "Discarded an agent's community draft",
   // The template's sample spaces and posts (PRD 102, part A1 follow-up).
   "community.samples_added": "Added the sample community spaces",
+  "community.chat_sample_added": "Added the sample chat space",
   // Events (PRD 102, part B).
   "community.event_created": "Added a community event",
   "community.event_updated": "Changed a community event",

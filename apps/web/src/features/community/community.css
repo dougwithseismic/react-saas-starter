@@ -416,6 +416,13 @@
     background: var(--lilac);
     color: var(--neutral);
   }
+  /* Someone the demo seed made up: outlined, so it never reads as a role. */
+  .cm-badge[data-role="sample"] {
+    padding: 0 6px;
+    border: 1px solid var(--neutral);
+    background: transparent;
+    color: var(--neutral);
+  }
   /* A member's level (part C): a small numbered ring beside the name. */
   .cm-level {
     display: inline-grid;

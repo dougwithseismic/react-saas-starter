@@ -5,9 +5,9 @@
  * Ellis, a viewer who owns Northwind Studio), and adds the demo
  * organisation's sample data (PRD 56 and 85), the store's sample
  * products (PRD 93), the community's sample spaces and posts (PRD 102)
- * with the community clip's thread, report and held post, the sample
- * support conversation (PRD 140, part B2), and the admin part way through
- * the sample course for members' home.
+ * and the sample chat space, with the community clip's thread, report and
+ * held post, the sample support conversation (PRD 140, part B2), and the
+ * admin part way through the sample course for members' home.
  * Then it writes both accounts' session cookies to --out, for the
  * recorder (apps/web/tests/demos/record.ts), which runs this with the same
  * variables as the server it starts.
@@ -34,6 +34,7 @@ import { migrateDatabase } from "@repo/db/migrate";
 import { readEnvironment } from "../src/config/env.js";
 import { createAnswers } from "../src/modules/answers/service.js";
 import { createAuth } from "../src/modules/auth/auth.js";
+import { installCommunityChatSample } from "../src/modules/community/chat-sample.js";
 import { installEventSamples } from "../src/modules/community/event-samples.js";
 import { installCommunitySamples } from "../src/modules/community/samples.js";
 import { installSampleCourse } from "../src/modules/courses/service.js";
@@ -189,6 +190,14 @@ try {
   await createStoreSamples(db).installFor(ids.admin ?? "");
   // The community's sample spaces and posts, posted by the admin.
   await installCommunitySamples(db, {
+    authorId: ids.admin,
+    actor: {
+      actorId: ids.admin ?? "",
+      actorEmail: demoAccounts.admin.email,
+    },
+  });
+  // The sample chat space beside them, written by the admin.
+  await installCommunityChatSample(db, {
     authorId: ids.admin,
     actor: {
       actorId: ids.admin ?? "",

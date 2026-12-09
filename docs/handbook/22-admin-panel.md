@@ -385,6 +385,22 @@ patch, which adds them to every site once, never adds them again. See
 [Agent tools](agent-tools) ("Sample activity"). The code is
 `apps/server/src/modules/mcp-analytics/samples.ts`.
 
+**The demo's sample community replies.** The same script answers the site template's sample
+community posts, so their threads don't all say "No replies yet": three introductions under
+"Introduce yourself" (Priya and Lena from Northwind Studio, and Omar Haddad, one of the
+referred customers) and, under "How to ask a question that gets answered", Marcus asking whether
+search reads replies, Priya's answer and his thanks quoting it. Only on those posts while they're
+up: one that isn't there (the site patch adds them with the sample spaces), or is hidden,
+deleted, held or closed, gets none, and the dry run says which it left out. Each reply moves its
+thread up, as a real reply does; nobody is notified or emailed, nothing is reported or held. The
+replies have fixed UUIDs (a reply's address needs one), so a second run inserts nothing, and
+their authors' `sample_` ids are what label them: wherever the community names an author
+(posts, replies, chat messages and the thread beside the chat), a `sample_` person has a
+**Sample data** badge (`sampleDataCopy.person` as its title). The read-only demo
+reads them in full. `--remove` deletes them before the sample people and puts each thread's
+activity back to its newest reply left. The site template itself never gets made-up people. The
+code is `apps/server/src/modules/demo/sample-community.ts`.
+
 Every id it writes starts `sample_`, and that is how the app keeps it inert: billing returns no
 invoices for a `sample_` Stripe customer and refuses checkout and the portal (409); a visit
 through the sample affiliate's link counts nothing and sets no cookie, a referral cookie naming
@@ -393,8 +409,8 @@ and Admin → Users, Organisations and Affiliates label the rows "Sample data"
 (`sampleDataCopy.organization`, `.affiliate`, `.badge`). The hourly approval job approves its
 pending commissions as they come due, like any other. `--remove` deletes the sample affiliate's
 commissions and payouts, the account, every `sample_` organisation (with its members, billing
-rows and referrals) and person, the `sample_` billing events and the sample agent calls; the demo
-account stays.
+rows and referrals) and person, the `sample_` billing events, the sample community replies and the
+sample agent calls; the demo account stays.
 
 **The server check.** `requireAdmin(auth)` in `apps/server/src/middleware/admin.ts` reads the
 Better Auth session. No session is 401 ("Sign in to continue"). A content editor is 403

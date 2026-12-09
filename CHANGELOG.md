@@ -2,6 +2,18 @@
 
 ## 2026-12-09
 
+### A sample chat space, and the demo's community in use · New
+- A new site's community now comes with **Lounge**, a chat space for everyone signed in,
+  beside the sample spaces. Its pinned welcome message says what the chat is for, and a short
+  thread under it shows how replying to a message opens a thread beside the chat.
+- It comes once, from your first admin, and only to a community with no chat space yet. Edit
+  it, move it or delete it in **Admin → Community** like any space; once removed it stays gone.
+- On the demo site, the introductions and questions threads now have replies: three people
+  introducing themselves, and a question asked, answered and thanked.
+- The people the demo made up are marked **Sample data** beside their name wherever the
+  community shows who wrote something, so nobody mistakes them for real members.
+- Try it: open **Community**, then **Lounge**, and choose **2 replies** under the welcome message.
+
 ### Tidier footer, Store tabs and Pages list on a phone · Fixed
 - The footer no longer links to X's or LinkedIn's home page while your social links are still
   the template's placeholders. Each one shows once you set your own profile.

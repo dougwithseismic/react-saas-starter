@@ -3,8 +3,9 @@
  * is staff, so it reads every space, private and paid ones too: real
  * members appear by their initials, and what they wrote reads "Hidden in
  * the demo". The template's sample posts read in full (their ids are fixed
- * UUIDs, since a post's address needs one), and so do posts by the demo's
- * own people. A search matches only those.
+ * UUIDs, since a post's address needs one), as do the sample chat's
+ * message and the replies in its thread, and so do posts by the demo's own
+ * people. A search matches only those.
  */
 import {
   type AdminCommunityEvent,
@@ -29,16 +30,20 @@ import {
   type EventRoomMessage,
   isSampleData,
   type PollTally,
+  templateChat,
   templateCommunity,
   templatePolls,
 } from "@repo/contracts";
 import type { Privacy } from "../../lib/demo-privacy.js";
 import type { CommunitySearchFound } from "./service.js";
 
-// The sample poll's post (PRD 120, part B) is one of them.
+// The sample poll's post (PRD 120, part B) is one of them, and so are the
+// sample chat's message and its thread's replies, the template's words too.
 const templatePosts = new Set([
   ...templateCommunity.posts.map((post) => post.id),
   templatePolls.community.id,
+  templateChat.message.id,
+  ...templateChat.thread.map((reply) => reply.id),
 ]);
 
 const { series: sampleSeries, past: samplePast } = templateCommunity.events;
@@ -60,7 +65,7 @@ const sampleWords = new Set([
 export const isSampleEvent = (id: string, seriesId?: string | null) =>
   seriesId === sampleSeries.id || id === samplePast.id;
 
-/** A post the demo seed wrote. */
+/** A post or reply the demo seed or the template wrote. */
 export const isSamplePost = (id: string) =>
   isSampleData(id) || templatePosts.has(id);
 
@@ -123,7 +128,7 @@ export function communityView(privacy: Privacy) {
           })),
         };
   const reply = (row: CommunityReply): CommunityReply => {
-    const words = isSampleData(row.id) || privacy.shows(row.author.id);
+    const words = isSamplePost(row.id) || privacy.shows(row.author.id);
     return {
       ...row,
       author: author(row.author),
@@ -205,7 +210,7 @@ export function communityView(privacy: Privacy) {
       // post is a real person's words).
       const hits = found.hits.filter((hit) =>
         hit.replyId
-          ? isSampleData(hit.replyId) || privacy.shows(hit.authorId)
+          ? isSamplePost(hit.replyId) || privacy.shows(hit.authorId)
           : isSamplePost(hit.postId) || privacy.shows(hit.authorId),
       );
       return {
@@ -250,7 +255,7 @@ export function communityView(privacy: Privacy) {
             ...found,
             items: found.items.map((item) => {
               const words = item.post.reply
-                ? isSampleData(item.post.id) ||
+                ? isSamplePost(item.post.id) ||
                   privacy.shows(item.post.author.id)
                 : shows(item.post.id, item.post.author.id);
               return {

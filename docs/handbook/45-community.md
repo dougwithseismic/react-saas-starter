@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page. PRD 124 part A - questions before joining the community or a space, approved or declined from the moderation queue with the bell, an email and a push, and profile fields the owner chooses, on members' pages and in the directory, where a list's answers filter it. PRD 118 part A - direct messages between members: an inbox with unread counts and a new-message picker by name, live over the site's own real-time channel, who can message me, blocks nobody is told about, reports with the messages around them, and unread messages in the bell, the tab bar, push and one batched email. PRD 118 part B - chat spaces: a kind of space whose messages arrive live, newest at the bottom, each with its own thread, reactions and mentions, under the space's access rule, slow mode, held first messages and moderators. PRD 118 part C - an online event's live room: its YouTube or Vimeo stream on the page, a live chat and a Q&A with upvotes and answered questions, the host's pinned message and who's in the room, then the pinned message, top questions and chat in the event's summary and replay.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces, a welcome post and a sample chat space for a community with none. Part A2 - notification settings, mention and reply emails, the digest, reports with escalation, slow mode, first posts held, mutes, bans, agent drafts and tools, Analytics → Community and live updates. Part B - events in a space with a month calendar, going/maybe/can't go with a waitlist, the meeting's link 15 minutes before, reminders by bell and email, calendar files and a private calendar feed, and a recording made into a course lesson. Part C - points from reactions, answers, finished courses and events, nine levels the owner names, spaces and courses that open at a level, the member directory, a leaderboard by 7 days, 30 days or all time, admins' corrections and reaction-ring flags. Part D - the installable app: a manifest with the site's name, icons and colours, a service worker with an offline page and the member's last lesson, Add to home screen from the third visit, a phone tab bar when it's opened from the home screen, and the bell's notifications pushed to devices, off until the server has VAPID keys. Part E - events that repeat every week, every two weeks or every month, an answer for one date or every date, a change to one date or the ones after it, notes and the chat's summary on a past event's page, sample events on a new site, and the /features/events page. PRD 124 part A - questions before joining the community or a space, approved or declined from the moderation queue with the bell, an email and a push, and profile fields the owner chooses, on members' pages and in the directory, where a list's answers filter it. PRD 118 part A - direct messages between members: an inbox with unread counts and a new-message picker by name, live over the site's own real-time channel, who can message me, blocks nobody is told about, reports with the messages around them, and unread messages in the bell, the tab bar, push and one batched email. PRD 118 part B - chat spaces: a kind of space whose messages arrive live, newest at the bottom, each with its own thread, reactions and mentions, under the space's access rule, slow mode, held first messages and moderators. PRD 118 part C - an online event's live room: its YouTube or Vimeo stream on the page, a live chat and a Q&A with upvotes and answered questions, the host's pinned message and who's in the room, then the pinned message, top questions and chat in the event's summary and replay.
 area: Product
 order: 45
 ---
@@ -286,6 +286,19 @@ come once. A community with spaces, or where an admin has added or deleted one, 
 and spaces an owner removes don't come back. With no admin yet, the spaces come without the
 posts. Like any space, one holding a post can't be deleted: move the post first, or lock the
 space to admins.
+
+**A sample chat space.** With the sample spaces comes Lounge, a chat space for everyone signed
+in, after them in the list. The first admin's pinned welcome message says what the chat is for
+and that replying to a message opens a thread beside the chat, and two replies by them under it
+show one. It comes once, and not to a community that already has a chat space, has a space at
+`/community/lounge`, or where an admin has deleted a space; an owner who removes it doesn't get
+it back. With no admin yet it waits until there is one.
+
+**Made-up people are labelled.** The template never adds members, but the demo site's seed adds
+a few replies to the sample threads by people it made up (introductions, and a question
+answered; see [Admin panel](admin-panel)). Wherever the community names an author (a post, a
+reply, a chat message, the thread beside the chat), one of them has a **Sample data** badge
+beside the name, whose hover says the demo made them up and they can't sign in.
 
 **On the home page** (PRD 106, part B). Under the sample course in the home page's Teach band,
 "Ask, share and hear from the team" says what the community is, with **Join with a free
@@ -763,6 +776,30 @@ them, as their own posts are; with no admin, there are none. The site patch runs
 template is or is being added, like the sample products, and prints one line ("Community: added
 3 sample spaces, a welcome post and 2 starter threads, posted by …", or "Community: no sample
 spaces added, because …"). `--skip community-samples` leaves them out.
+
+**Sample chat.** `templateChat` in `site-template/chat.ts` holds the Lounge
+(`sample_space_lounge`), its welcome message and its two thread replies, with fixed UUIDs.
+`installCommunityChatSample` in `chat-sample.ts` adds them in one transaction under an advisory
+lock, with a `community.chat_sample_added` audit entry: the space after the others, the message
+pinned and moved on to its last reply, all by the oldest admin who isn't banned (demo staging
+names its admin), marked read for them. It adds nothing when that entry or a
+`community.space_deleted` entry is there, when any space is a chat, when another space has the
+slug `lounge`, without the sample spaces (a dry run that adds them counts them), or with no
+admin. The site patch, `site:reset`, the template's install and demo staging run it after the
+sample poll, and the patch prints "Chat: added a sample chat space, Lounge, with a welcome
+message and a thread of 2 replies under it, posted by …" (a dry run says "adds"), or "Chat: no
+sample chat space added, because …". `--skip chat-samples` leaves it out. The demo account
+reads its words in full (its ids are in `templatePosts` in `privacy.ts`), with the author masked.
+
+**Sample people's replies** (the demo seed only). `scripts/demo-sample-data.ts` also writes six
+replies on the template's Introductions and Questions posts by Northwind Studio's sample people
+and a sample customer (`modules/demo/sample-community.ts`), fixed UUIDs, inserted with no
+notification, report or hold, moving each thread's `activity_at` up; only on posts that are there
+and open, and `--remove` deletes them before the sample people and puts `activity_at` back. The
+demo account reads them whole, names too (`isSamplePost` in `privacy.ts`). `AuthorName` in
+`features/community/body.tsx` draws the `cm-badge` with `data-role="sample"` beside any author
+whose id `isSampleData` (`sampleDataCopy.badge`, with `.person` as its title), so every place
+that names an author labels them.
 
 **Limits.** Each member's writes are rate limited per server: 20 posts, 60 replies, 300
 reactions, 30 images and 200 moderation actions per 10 minutes. The Mention box's lookups
@@ -1333,7 +1370,8 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   `useLiveChat` and `ChatEditBox`), `features/community/chat-thread.tsx` (the thread beside
   the chat), `features/community/thread-link.tsx` (the thread's address, the chat's links to
   it and `ToChatThread`), `chatOptions` and `markChatRead` in `queries.ts`, the `cm-room` and `cm-tp`
-  styles in `community.css`.
+  styles in `community.css`. The sample chat: `site-template/chat.ts` and
+  `apps/server/src/modules/community/chat-sample.ts`.
 - An event's live room (PRD 118 part C): `packages/contracts/src/community-room.ts` (limits,
   timings, the room's schemas and `eventRoomSummary`), `room.changed` in `realtime.ts`; the three
   tables in `packages/db/src/schema/community.ts` and `packages/db/drizzle/0131_event_room.sql`;
@@ -1466,6 +1504,15 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   kept out by spaces already there or added or deleted before, the spaces without posts when
   there's no admin, the site patch's dry run and line, the add by the first admin, a member's
   view, a second run adding nothing, and the owner's spaces left alone.
+  `tests/integration/community-chat-sample.test.ts`: the sample chat, on a database of its own:
+  kept out by no sample spaces, no admin, a chat space, the slug taken or a space deleted before
+  (an owner's added space doesn't); the site patch's dry run and line, the add (after the
+  sample spaces, pinned, its thread), a member's chat and thread, the demo's view (words kept,
+  author masked) and a second run. `tests/integration/demo-sample-community.test.ts`: the demo
+  seed's replies: none without the sample posts, a closed post left out, the dry run's lines,
+  the add moving threads up with nobody notified, a member's view with `sample_` authors, the
+  demo's view in full, a second run, and `--remove`. In the web app,
+  `tests/community-sample-badge.test.tsx` checks the Sample data badge.
 - `pnpm --filter @repo/web exec playwright test community`: a member posts, another replies and
   mentions them and the bell shows it; a moderator hides a post; a body that can't be drawn and
   a made-up mention; a locked space; desktop and mobile, with no sideways scrolling at 390px.

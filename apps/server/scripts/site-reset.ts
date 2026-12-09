@@ -9,7 +9,8 @@
  * past live lesson, PRD 102 part E) to a calendar with none, the first
  * newsletter issue (on the web only) to a newsletter with no posts, the
  * sample polls (PRD 120 part B) to a community with none and the first
- * issue, the sample support conversation once (PRD 140 part B2), and the
+ * issue, the sample chat space beside the sample spaces to a community with
+ * no chat, the sample support conversation once (PRD 140 part B2), and the
  * forms the showcases use (PRD 106).
  * The sample components the about page's cards are made of (PRD 78, part
  * A2) come first, as the site patch adds them
@@ -22,6 +23,10 @@
  */
 import { createDatabase, type Database } from "@repo/db";
 import { createAnswers } from "../src/modules/answers/service.js";
+import {
+  describeCommunityChatSample,
+  installCommunityChatSample,
+} from "../src/modules/community/chat-sample.js";
 import {
   describeEventSamples,
   installEventSamples,
@@ -62,35 +67,44 @@ const at = new Date();
 const { db, pool } = createDatabase(url);
 // In one transaction: a failure, or a glossary name taken meanwhile,
 // leaves the site as it was.
-const { slugs, components, community, events, newsletter, polls, support } =
-  await db.transaction(async (tx) => {
-    // A showcase whose form can't be added is left out (PRD 106).
-    const held = await showcasePagesHeld(tx);
-    for (const page of held)
-      console.log(`Left out ${page.slug}: ${page.reason}.`);
-    const { slugs, components } = await resetTemplatePages(tx, {
-      at,
-      details: { siteReset: true },
-      leave: held.map((page) => page.slug),
-    });
-    const within = tx as unknown as Database;
-    await createAnswers(within).installTemplate(null);
-    await createGlossary(within).installTemplate(null);
-    await installSampleCourse(tx, { actorId: null });
-    await installShowcaseForms(tx, { actor: sitePatchActor, at });
-    return {
-      slugs,
-      components,
-      community: await installCommunitySamples(tx),
-      events: await installEventSamples(tx),
-      newsletter: await installNewsletterSamples(tx),
-      polls: {
-        community: await installCommunityPollSample(tx),
-        newsletter: await installNewsletterPollSample(tx),
-      },
-      support: await installSupportSample(tx),
-    };
+const {
+  slugs,
+  components,
+  community,
+  events,
+  newsletter,
+  polls,
+  chat,
+  support,
+} = await db.transaction(async (tx) => {
+  // A showcase whose form can't be added is left out (PRD 106).
+  const held = await showcasePagesHeld(tx);
+  for (const page of held)
+    console.log(`Left out ${page.slug}: ${page.reason}.`);
+  const { slugs, components } = await resetTemplatePages(tx, {
+    at,
+    details: { siteReset: true },
+    leave: held.map((page) => page.slug),
   });
+  const within = tx as unknown as Database;
+  await createAnswers(within).installTemplate(null);
+  await createGlossary(within).installTemplate(null);
+  await installSampleCourse(tx, { actorId: null });
+  await installShowcaseForms(tx, { actor: sitePatchActor, at });
+  return {
+    slugs,
+    components,
+    community: await installCommunitySamples(tx),
+    events: await installEventSamples(tx),
+    newsletter: await installNewsletterSamples(tx),
+    polls: {
+      community: await installCommunityPollSample(tx),
+      newsletter: await installNewsletterPollSample(tx),
+    },
+    chat: await installCommunityChatSample(tx),
+    support: await installSupportSample(tx),
+  };
+});
 const samples = createStoreSamples(db);
 console.log(`Installed ${slugs.length} template pages: ${slugs.join(", ")}`);
 console.log(describeSampleComponents(components, true));
@@ -100,5 +114,6 @@ console.log(describeEventSamples(events, true));
 console.log(describeNewsletterSamples(newsletter, true));
 console.log(describeCommunityPollSample(polls.community, true));
 console.log(describeNewsletterPollSample(polls.newsletter, true));
+console.log(describeCommunityChatSample(chat, true));
 console.log(describeSupportSample(support, true));
 await pool.end();
