@@ -265,6 +265,13 @@ Moderators and admins aren't slowed. The composer says when it's on.
 - publish or discard **Drafts from agents** (part A2): posts an agent drafted with
   `draft_community_post`, published as the admin's own post (`#drafts` on the page);
 - **Banned** (part A2): who's banned, Unban, and ban by email with a reason;
+- **Export members** (PRD 134, in the page's header): a CSV with a row per person who has
+  posted, replied, reacted or visited the community, by name: their name, email and handle,
+  level, level name and points as the community counts them, posts and replies still up (not
+  hidden, deleted or held, nor in a thread that's down), first and last visit, and whether
+  they're banned. It's `GET /api/admin/exports/members` (`modules/site-export/`, admins only,
+  not audited; the read-only demo's button is off, saying why). The demo's made-up people are
+  left out (see [Admin panel](admin-panel), export what you own);
 - add the community's page from the template if it's missing.
 
 **Analytics → Community** (`/admin/analytics?view=community`, part A2): active members

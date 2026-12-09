@@ -120,6 +120,16 @@ const idOf = (value: string | { id: string } | null | undefined) =>
   value == null ? null : typeof value === "string" ? value : value.id;
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 
+/**
+ * The discount codes an order used as the buyer typed them: Stripe's own
+ * ids (a promotion code or coupon that isn't one of the store's) are left
+ * out.
+ */
+export const typedCodes = (codes: readonly string[]) =>
+  codes.filter(
+    (code) => !code.startsWith("promo_") && !code.startsWith("coupon:"),
+  );
+
 // A payment's paid and refunded events can arrive together, and neither
 // sees the other's writes until it commits: the paid event reads the
 // refunds before the refund's are in, and the refund looks for the paid
@@ -339,9 +349,7 @@ export function publicOrder(
         }
       : null,
     shippingRate: order.shippingRate,
-    promotionCodes: order.promotionCodes.filter(
-      (code) => !code.startsWith("promo_") && !code.startsWith("coupon:"),
-    ),
+    promotionCodes: typedCodes(order.promotionCodes),
     paidAt: iso(order.paidAt),
     createdAt: order.createdAt.toISOString(),
   };

@@ -29,6 +29,12 @@ Admins can, in Admin → Courses (`/admin/courses`):
 - see every course with its lessons (published of all), how many people are enrolled, the
   share who finished, and how it opens, and search them by title or address (`?q=`, which
   ⌘K's **See all in Courses** fills in);
+- **Export students** (PRD 134): a CSV with a row per enrolment across every course, the
+  course, the student's name and email, how they got in, when they enrolled, lessons done of
+  the course's published lessons (as the Students tab counts them), the percent, when they were
+  last active, finished and were given a certificate. Admins only: the read-only demo's button
+  is off, saying why. The demo's sample students are left out (see
+  [Admin panel](admin-panel), export what you own);
 - add a course with a title and an address. It starts as a draft with one module;
 - on **Outline**, rename modules and lessons inline, drag lessons (or use Move up and Move
   down), set a lesson as a free preview, set its length in minutes, and add a module or a
@@ -636,7 +642,9 @@ Lesson section) and `POST /api/admin/course-pages`. Part B1 adds `GET …/studen
 …/cohorts/{cohortId}` and `POST …/cohorts/{cohortId}/cohortless` (everyone in no cohort into
 this one), audited as `course.student_enrolled`, `course.student_updated`,
 `course.student_removed`, `course.cohort_created`, `course.cohort_updated`,
-`course.cohort_deleted` and `course.students_moved`. Part B2 adds `GET …/funnel` (above);
+`course.cohort_deleted` and `course.students_moved`. Every course's students download from
+`GET /api/admin/exports/students` (PRD 134, `modules/site-export/`, admins only, not audited:
+see [Admin panel](admin-panel)). Part B2 adds `GET …/funnel` (above);
 turning certificates on or off is a course save, audited as `course.updated`. The outline save carries each module's `release`, and a lesson save
 its `release`, `completeWhen`, `quizFormId` and `chapters` (PRD 128). Saves send `baseUpdatedAt` and get 409 when someone else saved first. The Outline tab sends its own writes one after another, each with the
 copy the last one left, so quick moves in a row aren't taken for someone else's change. Part C2

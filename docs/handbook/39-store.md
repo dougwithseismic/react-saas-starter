@@ -692,6 +692,16 @@ audited):
 
 Each write answers `orderChangeSchema`: the whole order and a sentence for the admin.
 
+**Exports (PRD 134).** Above the list, **Export orders** downloads
+`GET /api/admin/exports/orders`, a CSV with a row per line of every order that was paid at least
+once (refunded since or not), whatever the filter, and **Export customers** downloads
+`GET /api/admin/exports/customers`, a row per buyer email and currency with their orders, spent,
+refunded, first and last order and whether the address has an account. Amounts are decimals in
+the order's own currency, never converted, and the discount codes are the ones the buyer typed
+(`typedCodes` in `orders.ts`, as the order's page shows them). The demo's sample orders are
+left out. Admins only (the read-only demo's buttons are off, saying why), and not audited, as
+reads: `modules/site-export/`, see [Admin panel](admin-panel), export what you own.
+
 **Emails** (`order-emails.ts`) go through the order template (`order.tsx`), as
 the confirmation does: shipped (with the tracking number; its link is the tracking page, or the
 order: Account → Orders for an account holder, the completion page for a guest), refunded
@@ -748,8 +758,8 @@ nothing and `--remove` deletes them. Without the sample products there are no or
 
 **The web app:**
 
-- `features/store/admin/orders.tsx` (the list; `q`, `status` and `page` in the address,
-  `storeOrdersSearch`) and `order.tsx` (an order's page, with the fulfil, cancel and refund
+- `features/store/admin/orders.tsx` (the list, with the two exports; `q`, `status` and `page`
+  in the address, `storeOrdersSearch`) and `order.tsx` (an order's page, with the fulfil, cancel and refund
   dialogs; the refund asks again with the amount and who gets it before anything is sent).
 - `features/store/order-queries.ts`: the admin, account and funnel query options.
 - `features/account/orders.tsx`: Account → Orders, with the open order in `?order=`.

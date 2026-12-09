@@ -93,6 +93,8 @@ place an admin can:
 - run the affiliate program (see [Affiliates](affiliates));
 - run the store's catalogue: products, their variants and stock, categories and the currency
   (Admin → Store, see [Store](store));
+- download the site's orders, customers, course students and community members as CSV from
+  the screens they live on (export what you own, PRD 134, below);
 - read this handbook (Admin → Docs).
 
 Only accounts whose `role` is `admin` or `viewer` can use it. A viewer sees everything an admin
@@ -248,7 +250,8 @@ A viewer's search matches sample rows only (`privacy.limitsSearch(q)` with `samp
 in the `where`), so typing a real address confirms nothing. A CSV is read whole, so masking
 can't reach it: every export is declared in `csvExports` (`packages/contracts/src/admin.ts`) as
 carrying people (subscribers, enquiries, form answers, affiliate commissions and statements, a
-workspace's audit log) or not (the glossary, an overlay's daily counts, a course's revenue
+workspace's audit log, every support conversation, and the site's orders, customers, students
+and members) or not (the glossary, an overlay's daily counts, a course's revenue
 row by row, PRD 135). An export of people
 and a form's files are refused with the read-only message (`refusedRead` in
 `middleware/read-only.ts`, through `exportsPeople`); an export of content or counts is a read
@@ -263,6 +266,42 @@ REST and `/api/mcp` alike: `privacy.people` by default, or `privacy.who` for a t
 wrote masks it itself (`list_form_submissions`, `list_affiliate_applications`,
 `list_commissions`, `get_proposal`). `scripts/demos-stage.ts` signs the demo's admin up under
 `sample_user_avery`, so their name reads in full in the staged demo.
+
+**Export what you own (PRD 134, part A).** An admin downloads the site's own people and money
+as CSV, built on the request from what's stored (`apps/server/src/modules/site-export/`; the
+paths and file names are `siteExportPaths` and `siteExportFileName` in
+`packages/contracts/src/site-export.ts`). Each is `text/csv` named `<kind>-YYYY-MM-DD.csv` (the
+UTC date), served `private, no-store`, with a header row in snake_case:
+
+- `GET /api/admin/exports/orders`: a row per line of every order that was paid at least once
+  (`paid_at` set, refunded since or not), newest paid first: the order's id, number, paid at,
+  status, buyer's name and email as on the order, product, variant, SKU, quantity, unit price,
+  line total, the order's total and refunded, currency, the discount codes as typed (Stripe's
+  own ids left out, as on the order's page), fulfilled, cancelled and tracking number.
+- `GET /api/admin/exports/customers`: a row per buyer (the order's email, lower-cased) and
+  currency across those orders, latest first: the name on their latest order, orders, spent,
+  refunded, first and last order, and `has_account` (an account with that address). A buyer who
+  paid in two currencies has two rows; an order without an email isn't a customer's.
+- `GET /api/admin/exports/students`: a row per enrolment across every course: the course, the
+  student's account name and email, `source` (free, email, plan, admin, purchase or bundle),
+  enrolled at, lessons completed of the course's published lessons (as its Students tab counts
+  them), percent, last active, completed and the certificate's issue date.
+- `GET /api/admin/exports/members`: a row per person who has posted, replied, reacted or visited
+  the community, by name: their account name and email, profile handle, level, level name and
+  points (`standingsOf`, counted as the community counts them, 500 people at a time), posts and
+  replies still up (not hidden, deleted or held, nor their thread), first and last visit, and
+  whether they're banned.
+
+Money is a decimal in the currency it was paid in (`decimalAmount`, so yen has no decimals),
+with the code in upper case, never converted; dates are ISO 8601 in UTC; every cell goes
+through `lib/csv.ts`. Rows whose id starts `sample_` (the demo's orders, made-up people and
+their enrolments) are left out, so an owner's file never passes them off as real. Only admins
+download them: `requireAdmin` answers 401 signed out and 403 for a member or a content editor,
+and the four are in `csvExports.people`, so the read-only demo is refused with the read-only
+message and its buttons are off. Reading changes nothing, so, like the other exports, it isn't
+audited. The buttons (`ExportLink`) are **Export orders** and **Export customers** on Store →
+Orders, **Export students** on Courses, and **Export members** on Community. Part B (a zip of
+everything) isn't built yet.
 
 **One click into the demo (PRD 106).** A feature page's Try it for an admin screen links to
 `/sign-in?demo=1&redirect=<screen>` (`featureTryHref` in `packages/contracts/src/feature-catalogue.ts`).
@@ -1073,6 +1112,8 @@ with **Cancel** at the top.
   `readOnlyAuthReads` (Better Auth's organisation and admin reads masked).
 - `apps/web/src/features/admin/export-link.tsx`: `ExportLink`, every CSV export's button, off
   for a read-only account when the export carries people, and `useReadOnly`.
+- `apps/server/src/modules/site-export/`: export what you own (PRD 134): `service.ts` builds the
+  four CSVs, `routes.ts` serves them; `packages/contracts/src/site-export.ts` for the paths.
 - `apps/server/src/middleware/admin-security.ts`: `requirePasskeyStepUp`, `needsStepUp`,
   `impersonationGuard`.
 - `apps/server/src/modules/auth/admin-access.ts`: what the admin plugin lets each role do.
@@ -1307,6 +1348,12 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
   `apps/web/tests/export-link.test.tsx` and the last test in `tests/e2e/audience.spec.ts` check
   the export button is off, with its reason, for the demo on an export of people, and downloads
   on one of counts.
+- `apps/server/tests/integration/site-export.test.ts` seeds orders (paid, refunded, in three
+  currencies, one never paid), a course with a draft lesson, community posts, a reaction, visits,
+  a profile and a ban, with sample rows beside them, and reads each of the four CSVs as an admin:
+  the header and every row, the sample rows left out, a name starting `=` prefixed with `'`,
+  and the headers. Signed out it's 401; a member, a content editor and the read-only demo get
+  403.
 - `apps/server/tests/integration/demo-sample-data.test.ts` runs the sample-data seed twice
   against the test database: the dry run writes nothing, the second apply inserts nothing, no
   organisation, user, page or real test changes, and the guards refuse the sample rows. It also

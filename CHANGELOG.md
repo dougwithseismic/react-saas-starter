@@ -2,6 +2,24 @@
 
 ## 2026-12-09
 
+### Export your orders, customers, students and members as CSV (PRD 134) · New
+- **Export orders** gives a spreadsheet with a row for every line of every paid order: the
+  buyer, what they bought, the price, discount codes, refunds, and when it was fulfilled,
+  cancelled or shipped.
+- **Export customers** gives a row for each buyer, with how many orders they've placed, what
+  they've spent and had refunded, their first and last order, and whether they have an account.
+  Someone who paid in two currencies gets a row for each.
+- **Export students** gives a row for each enrolment across all your courses, with how they
+  got in, lessons done, percent complete, when they were last active, finished and got their
+  certificate.
+- **Export members** gives a row for everyone who has taken part in your community, with their
+  handle, level, points, posts and replies, first and last visit, and whether they're banned.
+- Amounts are in the currency they were paid in, never converted. Dates are in UTC. The
+  demo's sample orders and made-up people are left out. Only admins can download them: on the
+  read-only demo the buttons are off and say why.
+- Try it: open **Admin → Store → Orders** for **Export orders** and **Export customers**,
+  **Admin → Courses** for **Export students**, and **Admin → Community** for **Export members**.
+
 ### A sample chat space, and the demo's community in use · New
 - A new site's community now comes with **Lounge**, a chat space for everyone signed in,
   beside the sample spaces. Its pinned welcome message says what the chat is for, and a short
