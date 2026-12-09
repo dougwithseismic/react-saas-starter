@@ -10,6 +10,7 @@ import {
   emailButtonLine,
   emailCardLine,
 } from "./email-blocks.js";
+import { type EmailTree, emailTreeSchema } from "./email-builder.js";
 import { newsletterLimits } from "./newsletter.js";
 import { shopPath } from "./store.js";
 
@@ -36,6 +37,8 @@ export type EmailStarterContent = {
   subject: string;
   preheader: string;
   body: string;
+  /** A template built in Design (PRD 146): what starting from it copies. */
+  design?: EmailTree | null;
 };
 
 export type EmailStarter = EmailStarterContent & {
@@ -217,6 +220,8 @@ export const emailSavedTemplateInputSchema = z.object({
   subject: z.string().trim().max(emailTemplateLimits.subject),
   preheader: z.string().trim().max(emailTemplateLimits.preheader),
   body: z.string().max(emailTemplateLimits.body),
+  /** Built in Design (PRD 146); left as it is when not sent. */
+  design: emailTreeSchema.nullable().optional(),
 });
 export type EmailSavedTemplateInput = z.infer<
   typeof emailSavedTemplateInputSchema
@@ -224,6 +229,7 @@ export type EmailSavedTemplateInput = z.infer<
 
 export const emailSavedTemplateSchema = emailSavedTemplateInputSchema.extend({
   id: emailSavedTemplateIdSchema,
+  design: emailTreeSchema.nullable(),
   /** Who saved it last, by name; null once they're gone. */
   updatedBy: z.string().nullable(),
   updatedAt: z.string(),
@@ -258,5 +264,8 @@ export function templateForFlowEmail(
     subject: content.subject.slice(0, flowLimits.subjectMax),
     preheader: content.preheader.slice(0, flowLimits.preheaderMax),
     body: content.body,
+    // Built in Design (PRD 146): the design comes too, and a template
+    // written in Markdown leaves the email written.
+    design: content.design ?? null,
   };
 }

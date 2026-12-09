@@ -16,7 +16,7 @@ import type { ComponentType, ReactElement } from "react";
 import { createElement } from "react";
 import { render, toPlainText } from "react-email";
 import { editedWords, fill, variableValues } from "./edited.js";
-import { LayoutContext, type LayoutMode } from "./layout.js";
+import { LayoutContext, type LayoutMode, withOutlook } from "./layout.js";
 import { previewBrand, type TemplateProps } from "./template.js";
 import Affiliate, { subject as affiliate } from "./templates/affiliate.js";
 import ConfirmSubscription, {
@@ -95,7 +95,7 @@ export async function renderEmail(
   const props = { data, brand };
   const element = createElement(template.component, props);
   if (!edit) {
-    const html = await render(element);
+    const html = withOutlook(await render(element));
     return {
       subject: oneLine(template.subject(props)),
       html,
@@ -103,14 +103,16 @@ export async function renderEmail(
     };
   }
   const values = variableValues(data, brand);
-  const html = await render(
-    inMode(
-      {
-        mode: "edited",
-        words: editedWords(edit.content, data, brand),
-        preview: oneLine(fill(edit.preview, values)),
-      },
-      element,
+  const html = withOutlook(
+    await render(
+      inMode(
+        {
+          mode: "edited",
+          words: editedWords(edit.content, data, brand),
+          preview: oneLine(fill(edit.preview, values)),
+        },
+        element,
+      ),
     ),
   );
   return {

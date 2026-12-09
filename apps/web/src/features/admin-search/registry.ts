@@ -342,30 +342,6 @@ export const screens: Record<string, Info> = {
       "every email",
     ],
   },
-  "/admin/email/library": {
-    label: "Email templates",
-    words: [
-      "newsletter templates",
-      "campaign templates",
-      "starting templates",
-      "saved templates",
-      "announcement",
-      "product update",
-      "digest",
-      "event invite",
-    ],
-  },
-  "/admin/email/campaigns": {
-    label: "Campaigns",
-    words: [
-      "email campaigns",
-      "send to a segment",
-      "one-off email",
-      "promotion email",
-      "marketing email",
-      "email blast",
-    ],
-  },
   "/admin/email/design": {
     label: "Email design",
     words: [
@@ -398,6 +374,8 @@ export const recordRoutes: Record<string, string> = {
   "/admin/experiments/$experimentId/compare": "From its experiment",
   "/admin/docs/$slug": "A docs page, from Docs",
   "/admin/automations/people/$flowId": "A flow, from Automations",
+  "/admin/automations/people/$flowId/emails/$stepId":
+    "An automation's email in the editor, from its flow",
   "/admin/automations/segments/$segmentId": "A segment, from Segments",
   "/admin/design/c/$id": "A component, from Design",
   "/admin/design/compare": "Two sides of a component or page, from Design",
@@ -410,8 +388,11 @@ export const recordRoutes: Record<string, string> = {
   "/admin/courses/$courseId": "Courses in the records search",
   "/admin/newsletter/$postId": "Newsletter posts in the records search",
   "/admin/email/campaigns/$campaignId": "Campaigns in the records search",
+  "/admin/email/library/$id": "A saved or starting template, from Templates",
   "/admin/email/templates/$kind": "Each email, in `emails` below",
   "/admin/email/templates": "The list's old address, sent on to Emails",
+  "/admin/email/library": "Templates' old address, sent on to Emails' view",
+  "/admin/email/campaigns": "Campaigns' old address, sent on to Emails' view",
   "/admin/forms/$formId": "Forms in the records search",
   "/admin/links/$linkId": "A link, from Links",
   "/admin/links/$linkId/stats": "A link's stats, from the link",
@@ -512,6 +493,48 @@ export const tabs: readonly TabInfo[] = [
     ] as const
   ).map(([view, label, words]) => ({
     screen: "/admin/design",
+    search: `view=${view}`,
+    label,
+    words,
+  })),
+  ...(
+    [
+      [
+        "account",
+        "Account emails",
+        ["account mail", "transactional emails", "receipts"],
+      ],
+      ["newsletter", "Newsletter emails", ["welcome emails", "posts"]],
+      [
+        "campaigns",
+        "Campaigns",
+        [
+          "email campaigns",
+          "send to a segment",
+          "one-off email",
+          "promotion email",
+          "marketing email",
+          "email blast",
+        ],
+      ],
+      ["automations", "Automation emails", ["journey emails", "reports"]],
+      [
+        "templates",
+        "Email templates",
+        [
+          "newsletter templates",
+          "campaign templates",
+          "starting templates",
+          "saved templates",
+          "announcement",
+          "product update",
+          "digest",
+          "event invite",
+        ],
+      ],
+    ] as const
+  ).map(([view, label, words]) => ({
+    screen: "/admin/email",
     search: `view=${view}`,
     label,
     words,

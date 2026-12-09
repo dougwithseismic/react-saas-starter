@@ -5,20 +5,24 @@ import {
   type EmailDesign,
   type EmailDesignSave,
   type EmailDesignState,
+  type EmailList,
+  type EmailListItem,
   type EmailSavedTemplate,
   type EmailTemplateLibrary,
+  emailListBlockedNote,
   emailStarters,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
-// Admin → Emails and its Design (PRD 145, part A), against a stubbed API.
-// The list groups every email by stream, draws each, says why one is off
-// and sends a test (or says email isn't set up). Design refuses a colour
-// that fails contrast, redraws the preview as it changes, light or dark,
-// and saves. Templates (part B) draws the six starting templates and the
-// saved ones; an admin renames and deletes a saved one. The demo login reads
-// only. What sends after a save is tested against a database in
-// apps/server.
+// Admin → Emails and its Design (PRD 145, part A; PRD 146, part B), against
+// a stubbed API. The list groups every email by stream, says who each goes
+// to, whether it's on and when it last went, sends a test (or says email
+// isn't set up) and opens each where it's edited. Campaigns and Templates
+// are views of it, kept in the address with the search and the grid, which
+// draws each email. Design refuses a colour that fails contrast, redraws the
+// preview as it changes, light or dark, and saves. An admin renames and
+// deletes a saved template. The demo login reads only. What the list holds
+// is tested against a database in apps/server (email-list.test.ts).
 const now = "2026-12-08T10:00:00.000Z";
 
 const catalog: EmailCatalog = {
@@ -35,7 +39,7 @@ const catalog: EmailCatalog = {
       edited: true,
       open: {
         to: "/admin/email/templates/magicLink",
-        label: "Edit the words",
+        label: "Open the email",
       },
     },
     {
@@ -80,6 +84,119 @@ const state: EmailDesignState = {
   updatedBy: null,
 };
 
+const row = (
+  email: Pick<EmailListItem, "stream" | "ref" | "name" | "to" | "state"> &
+    Partial<EmailListItem>,
+): EmailListItem => ({
+  id: "",
+  subject: email.name,
+  context: "",
+  note: null,
+  scheduledAt: null,
+  lastSentAt: null,
+  logged: true,
+  updatedAt: null,
+  edited: false,
+  results: null,
+  ...email,
+});
+const monthly: EmailSavedTemplate = {
+  id: "tpl_monthly",
+  name: "Monthly update",
+  subject: "What's new this month",
+  preheader: "Three changes",
+  body: "Hello.\n\n::button[See them](/changelog)",
+  design: null,
+  updatedBy: "Grace",
+  updatedAt: now,
+};
+const templateRow = (template: EmailSavedTemplate) =>
+  row({
+    id: `saved:${template.id}`,
+    stream: "templates",
+    ref: { kind: "saved", templateId: template.id },
+    name: template.name,
+    subject: template.subject,
+    to: "Emails started from it",
+    state: "saved",
+    logged: false,
+    updatedAt: template.updatedAt,
+  });
+const emails: EmailListItem[] = [
+  row({
+    id: "account.magicLink",
+    stream: "account",
+    ref: { kind: "account", emailKind: "magicLink" },
+    name: "Sign-in link",
+    subject: "Sign in to Acme",
+    context: "Email me a link, on the sign-in page",
+    to: "The member signing in",
+    state: "on",
+    logged: false,
+    edited: true,
+  }),
+  row({
+    id: "post:post_renewal",
+    stream: "newsletter",
+    ref: { kind: "post", postId: "post_renewal" },
+    name: "Notes from renewal season",
+    context: "A post",
+    to: "All subscribers",
+    state: "draft",
+  }),
+  row({
+    id: "campaign:camp_launch",
+    stream: "campaigns",
+    ref: { kind: "campaign", campaignId: "camp_launch" },
+    name: "Launch week",
+    subject: "Ten percent off, this week",
+    to: "Trial users",
+    state: "sent",
+    lastSentAt: "2026-12-06T10:00:00.000Z",
+    results: { recipients: 1240, opens: 413, clicks: 24 },
+  }),
+  row({
+    id: "reports.weekly-report",
+    stream: "automations",
+    ref: { kind: "report", id: "reports.weekly-report" },
+    name: "Weekly report",
+    context: "The weekly report recipe, on Mondays",
+    to: "The admins the recipe picks",
+    state: "off",
+    note: "The recipe is off",
+  }),
+  row({
+    id: "flow:flow_welcome:step_hello",
+    stream: "automations",
+    ref: { kind: "flow", flowId: "flow_welcome", stepId: "step_hello" },
+    name: "Welcome series, email 1 of 2",
+    subject: "Welcome to Acme",
+    context: "An automation",
+    to: "People who sign up",
+    state: "on",
+  }),
+  row({
+    id: "starter:announcement",
+    stream: "templates",
+    ref: { kind: "starter", key: "announcement" },
+    name: "Announcement",
+    subject: "Big news from Acme",
+    to: "Emails started from it",
+    state: "starter",
+    logged: false,
+  }),
+  templateRow(monthly),
+];
+
+/** The list as the server has it now, with the saved templates given. */
+const listOf = (saved: EmailSavedTemplate[]): EmailList => ({
+  emails: [
+    ...emails.filter((email) => email.ref.kind !== "saved"),
+    ...saved.map(templateRow),
+  ],
+  morePosts: 0,
+});
+
 async function signedIn(page: BrowserPage, role: "admin" | "viewer") {
   await stubShell(page);
   await page.route("**/api/auth/get-session*", (route) =>
@@ -119,9 +236,27 @@ async function signedIn(page: BrowserPage, role: "admin" | "viewer") {
   await page.route("**/api/admin/email/design", (route) =>
     route.fulfill({ json: state }),
   );
+  await page.route("**/api/admin/email/list", (route) =>
+    route.fulfill({ json: listOf([monthly]) }),
+  );
+  await page.route("**/api/admin/email/list/*/preview", (route) => {
+    const id = decodeURIComponent(
+      new URL(route.request().url()).pathname.split("/").at(-2) ?? "",
+    );
+    return route.fulfill({
+      json: { subject: id, html: `<p>Drawn: ${id}</p>`, bytes: 20 },
+    });
+  });
+  await page.route("**/api/admin/newsletter/sending", (route) =>
+    route.fulfill({ status: 404, json: { message: "Not stubbed" } }),
+  );
 }
 
-test("Admin → Emails lists every email by stream, draws each and tests it", async ({
+/** A row of the list, by the email's name. */
+const emailRow = (page: BrowserPage, name: string) =>
+  page.locator("tr[data-email]").filter({ hasText: name });
+
+test("Admin → Emails lists every email by stream, tests one and opens each where it's edited", async ({
   page,
 }) => {
   await signedIn(page, "admin");
@@ -129,14 +264,13 @@ test("Admin → Emails lists every email by stream, draws each and tests it", as
   await page.route("**/api/admin/email/catalog/*/test", (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-2) ?? "";
     tests.push(id);
-    if (id === "newsletter.post")
+    if (id === "reports.weekly-report")
       return route.fulfill({
         status: 409,
         json: {
           error: {
             code: "REQUEST_ERROR",
-            message:
-              "Email isn't set up: choose a sending provider in Newsletter → Sending",
+            message: "Email isn't set up: the recipe is off",
           },
         },
       });
@@ -144,63 +278,216 @@ test("Admin → Emails lists every email by stream, draws each and tests it", as
   });
   await page.goto("/admin/email");
 
-  for (const stream of ["Account", "Newsletter", "Reports"])
-    await expect(
-      page.getByRole("heading", { level: 2, name: new RegExp(`^${stream}`) }),
-    ).toBeVisible();
-  const signIn = page.getByRole("article", { name: "Sign-in link" });
-  await expect(signIn.getByText("On", { exact: true })).toBeVisible();
-  await expect(signIn.getByText("Your words")).toBeVisible();
-  await expect(signIn.getByText("The member signing in")).toBeVisible();
-  // Each email is drawn live, once it's near the screen.
+  // Grouped by stream, each heading row with its count.
+  for (const stream of [
+    "account",
+    "newsletter",
+    "campaigns",
+    "automations",
+    "templates",
+  ])
+    await expect(page.locator(`tr[data-stream=${stream}]`)).toBeVisible();
+  // Each group says plainly what it is and when it sends.
+  await expect(page.locator("tr[data-stream=account]")).toContainText(
+    "Sent by the product when someone does something: resets a password, signs up, is invited, buys. One person, never marketing.",
+  );
+  await expect(page.locator("tr[data-stream=campaigns]")).toContainText(
+    "sent when you press Send or at the time you set",
+  );
+  // No Design button: the styles are in each email's editor (PRD 146).
+  await expect(page.locator('a[href="/admin/email/design"]')).toHaveCount(0);
+  await expect(page.getByText("Edit the words")).toHaveCount(0);
   await expect(
-    signIn.frameLocator("iframe").getByText("Drawn: Sign-in link"),
-  ).toBeVisible();
+    page.getByRole("navigation", { name: "Streams" }).getByRole("link"),
+  ).toHaveText([
+    "All7",
+    "Account emails1",
+    "Newsletter1",
+    "Campaigns1",
+    "Automations2",
+    "Templates2",
+  ]);
 
-  // A test goes to you alone.
-  await signIn.getByRole("button", { name: "Send me a test" }).click();
+  // Who it goes to, whether it's on, and when it last went.
+  const signIn = emailRow(page, "Sign-in link");
+  await expect(signIn).toContainText("Your words");
+  await expect(signIn).toContainText("The member signing in");
+  await expect(signIn).toContainText("On");
+  await expect(signIn).toContainText("Not tracked");
+  const launch = emailRow(page, "Launch week");
+  await expect(launch).toContainText("Trial users");
+  await expect(launch).toContainText("1,240 people · 413 opened · 24 clicked");
+  await expect(emailRow(page, "Weekly report")).toContainText(
+    "The recipe is off",
+  );
+
+  // A test goes to you alone; one that can't go says why.
+  await page.getByRole("button", { name: "More for Sign-in link" }).click();
+  await page.getByRole("menuitem", { name: "Send me a test" }).click();
   await expect(
     page.getByText("A test went to admin@example.com"),
   ).toBeVisible();
-
-  // One that's off says why, and its test says email isn't set up.
-  const post = page.getByRole("article", { name: "Newsletter post" });
-  await expect(post.getByText("Off", { exact: true })).toBeVisible();
-  await expect(
-    post.getByText("choose a sending provider in Newsletter → Sending"),
-  ).toBeVisible();
-  await post.getByRole("button", { name: "Send me a test" }).click();
+  await page.getByRole("button", { name: "More for Weekly report" }).click();
+  await page.getByRole("menuitem", { name: "Send me a test" }).click();
   await expect(page.getByText(/^Email isn't set up/)).toBeVisible();
-  expect(tests).toEqual(["account.magicLink", "newsletter.post"]);
+  expect(tests).toEqual(["account.magicLink", "reports.weekly-report"]);
 
-  // Each opens the page that owns it.
-  await page
-    .getByRole("article", { name: "Weekly report" })
-    .getByRole("link", { name: "Open the recipe" })
-    .click();
+  // A stream folds away; a search finds across them.
+  await page.locator("tr[data-stream=account]").click();
+  await expect(signIn).toHaveCount(0);
+  await page.getByLabel("Search emails").fill("trial");
+  await expect(page).toHaveURL(/[?&]q=trial/);
+  await expect(page.locator("tr[data-email]")).toHaveCount(1);
+  await expect(launch).toBeVisible();
+  await page.getByLabel("Search emails").fill("");
+
+  // Each opens where it's edited.
+  await emailRow(page, "Weekly report").click();
   await expect(page).toHaveURL(/\/admin\/automations\?recipe=weekly-report$/);
+  await page.goBack();
+  await emailRow(page, "Notes from renewal season").click();
+  await expect(page).toHaveURL(/\/admin\/newsletter\/post_renewal$/);
+  await page.goBack();
+  // A campaign, an automation's email and a template open in the email
+  // builder (PRD 146, part A).
+  await emailRow(page, "Launch week").click();
+  await expect(page).toHaveURL(/\/admin\/email\/campaigns\/camp_launch$/);
+  await page.goBack();
+  await emailRow(page, "Welcome series").click();
+  await expect(page).toHaveURL(
+    /\/admin\/automations\/people\/flow_welcome\/emails\/step_hello$/,
+  );
+  await page.goBack();
+  await emailRow(page, monthly.name).click();
+  await expect(page).toHaveURL(/\/admin\/email\/library\/tpl_monthly$/);
 });
 
-test("an admin designs every email: contrast is checked, the preview follows, Save saves", async ({
+test("Campaigns and Templates are views of the list, in its address; the grid draws each email", async ({
   page,
 }) => {
   await signedIn(page, "admin");
-  const previews: { design: EmailDesign; sample?: string }[] = [];
-  const saves: EmailDesignSave[] = [];
-  await page.route("**/api/admin/email/design/preview", (route) => {
-    const body = route.request().postDataJSON() as {
-      design: EmailDesign;
-      sample?: string;
-    };
-    previews.push(body);
-    return route.fulfill({
-      json: {
-        subject: "Sign in",
-        html: `<html><head></head><body><p>Accent ${body.design.colors.accent} on ${body.sample}</p></body></html>`,
-        bytes: 90,
-      },
+  await page.goto("/admin/email");
+  const streams = page.getByRole("navigation", { name: "Streams" });
+
+  await streams.getByRole("link", { name: /^Campaigns/ }).click();
+  await expect(page).toHaveURL(/\/admin\/email\?view=campaigns$/);
+  await expect(
+    streams.getByRole("link", { name: /^Campaigns/ }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByText(
+      "One email to a segment of people, sent when you press Send or at the time you set.",
+    ),
+  ).toBeVisible();
+  await expect(page.locator("tr[data-email]")).toHaveCount(1);
+  await expect(emailRow(page, "Launch week")).toBeVisible();
+  // In Campaigns, New makes a campaign.
+  await page.getByRole("button", { name: "New campaign" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "New campaign" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await streams.getByRole("link", { name: /^Templates/ }).click();
+  await expect(page).toHaveURL(/\/admin\/email\?view=templates$/);
+  await expect(page.locator("tr[data-email]")).toHaveCount(2);
+  await expect(emailRow(page, "Announcement")).toContainText("Built in");
+  await expect(emailRow(page, monthly.name)).toContainText("Edited");
+
+  // The grid keeps the view, and draws each email once it's near.
+  await page.getByRole("radio", { name: "Grid" }).click();
+  await expect(page).toHaveURL(/view=templates&layout=grid$/);
+  const card = page.getByRole("listitem", { name: monthly.name });
+  await expect(
+    card.frameLocator("iframe").getByText(`Drawn: saved:${monthly.id}`),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("listitem", { name: "Sign-in link" }),
+  ).toHaveCount(0);
+  // Reloaded, it's the same view.
+  await page.reload();
+  await expect(
+    page.getByRole("listitem", { name: "Announcement" }),
+  ).toBeVisible();
+
+  // All, as a grid, draws every stream's emails.
+  await streams.getByRole("link", { name: /^All/ }).click();
+  await expect(page).toHaveURL(/\/admin\/email\?layout=grid$/);
+  const signIn = page.getByRole("listitem", { name: "Sign-in link" });
+  await expect(
+    signIn.frameLocator("iframe").getByText("Drawn: account.magicLink"),
+  ).toBeVisible();
+  // The whole card opens the email; there's no "Edit the words".
+  await expect(page.getByText("Edit the words")).toHaveCount(0);
+  await signIn.click();
+  await expect(page).toHaveURL(/\/admin\/email\/templates\/magicLink$/);
+
+  // The old pages' addresses lead to their views.
+  await page.goto("/admin/email/campaigns");
+  await expect(page).toHaveURL(/\/admin\/email\?view=campaigns$/);
+  await page.goto("/admin/email/library");
+  await expect(page).toHaveURL(/\/admin\/email\?view=templates$/);
+});
+
+test("a group that's all off says so once, quietly, above the list", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const unset = "Email isn't set up: add RESEND_API_KEY and EMAIL_FROM";
+  const account = (emailKind: "magicLink" | "resetPassword", name: string) =>
+    row({
+      id: `account.${emailKind}`,
+      stream: "account",
+      ref: { kind: "account", emailKind },
+      name,
+      to: "One person",
+      state: "off",
+      note: unset,
+      logged: false,
     });
-  });
+  const welcome = (welcomeId: "welcome-1" | "welcome-2", name: string) =>
+    row({
+      id: `welcome:${welcomeId}`,
+      stream: "newsletter",
+      ref: { kind: "welcome", welcomeId },
+      name,
+      to: "New subscribers",
+      state: "off",
+      note: emailListBlockedNote,
+    });
+  await page.route("**/api/admin/email/list", (route) =>
+    route.fulfill({
+      json: {
+        emails: [
+          account("magicLink", "Sign-in link"),
+          account("resetPassword", "Password reset"),
+          welcome("welcome-1", "Welcome email 1"),
+          welcome("welcome-2", "Welcome email 2"),
+        ],
+        morePosts: 0,
+      } satisfies EmailList,
+    }),
+  );
+  await page.goto("/admin/email");
+  await expect(emailRow(page, "Password reset")).toBeVisible();
+
+  // Said once, not in the group's heading or each row; the newsletter's
+  // test-list hold is the sending alert's to say.
+  const notice = page.locator("[data-email-off]");
+  await expect(notice).toHaveCount(1);
+  await expect(notice).toHaveText(`Account emails: all off for now. ${unset}`);
+  await expect(page.getByText(unset)).toHaveCount(1);
+  await expect(page.locator("tr[data-stream=account]")).not.toContainText(
+    "off",
+  );
+});
+
+test("an admin designs every email in the editor's Styles: contrast is checked, the canvas follows, Save saves", async ({
+  page,
+  isMobile,
+}) => {
+  await signedIn(page, "admin");
+  const saves: EmailDesignSave[] = [];
   let current = state;
   await page.route("**/api/admin/email/design", (route) => {
     if (route.request().method() !== "PUT")
@@ -223,26 +510,20 @@ test("an admin designs every email: contrast is checked, the preview follows, Sa
     };
     return route.fulfill({ json: current });
   });
-  await page.goto("/admin/email");
-  await page
-    .getByRole("navigation", { name: "Emails" })
-    .getByRole("link", { name: "Design" })
-    .click();
-  await expect(page).toHaveURL(/\/admin\/email\/design$/);
+  await page.goto("/admin/email/design");
 
-  // It starts from the site's styles, drawn by the server.
-  const preview = page.frameLocator(
-    "iframe[title='The email in this design, with sample values']",
+  // The editor, on a sample email, open on Styles (PRD 146).
+  const canvas = page.locator("[data-email-root]");
+  await expect(canvas).toContainText("This is how your emails look");
+  await expect(page.getByRole("tab", { name: "Styles" })).toHaveAttribute(
+    "data-state",
+    "active",
   );
-  await expect(
-    preview.getByText(
-      `Accent ${defaultEmailDesign.colors.accent} on account.magicLink`,
-    ),
-  ).toBeVisible();
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  const save = page.getByRole("button", { name: "Save styles" });
   await expect(save).toBeDisabled();
 
   // Text too close to the card is refused, with the reason.
+  await page.getByRole("button", { name: /^Text/ }).click();
   const text = page.getByLabel("Text", { exact: true });
   await text.fill("#dddddd");
   await text.press("Enter");
@@ -252,25 +533,14 @@ test("an admin designs every email: contrast is checked, the preview follows, Sa
   await text.press("Enter");
   await expect(page.getByText(/Text on the card is/)).toHaveCount(0);
 
-  // A new accent redraws the preview, on whichever email is picked.
+  // A new accent redraws the canvas as it's typed.
+  await page.getByRole("button", { name: /^Accent/ }).click();
   const accent = page.getByLabel("Accent", { exact: true });
   await accent.fill("#0b6e4f");
   await accent.press("Enter");
   await expect(
-    preview.getByText("Accent #0b6e4f on account.magicLink"),
-  ).toBeVisible();
-  await page.getByRole("combobox", { name: "Which email" }).click();
-  await page.getByRole("option", { name: "Newsletter post" }).click();
-  await expect(
-    preview.getByText("Accent #0b6e4f on newsletter.post"),
-  ).toBeVisible();
-  // Dark mode is the frame's colour scheme, which the email answers to.
-  await page.getByRole("radio", { name: "Dark" }).click();
-  await expect(
-    page.locator(
-      "iframe[title='The email in this design, with sample values']",
-    ),
-  ).toHaveCSS("color-scheme", "dark");
+    canvas.locator('[style*="rgb(11, 110, 79)"]').first(),
+  ).toBeAttached();
 
   // The button's shape and a social link, then Save.
   await page.getByRole("radio", { name: "Pill" }).click();
@@ -292,54 +562,58 @@ test("an admin designs every email: contrast is checked, the preview follows, Sa
   ]);
   // The address wasn't changed here, so it isn't sent: the newsletter's stays.
   expect(saves[0]?.footer).not.toHaveProperty("postalAddress");
-  await expect(page.getByText(/Changed .* by Grace/)).toBeVisible();
   await expect(save).toBeDisabled();
+
+  // Dark redraws the sample as a mail app's dark mode would.
+  if (isMobile) await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await expect(canvas).toHaveAttribute("data-email-view", "dark");
+
+  // A change not saved asks before leaving.
+  if (isMobile) await page.getByRole("button", { name: "Insert" }).click();
+  await page.getByRole("tab", { name: "Styles" }).click();
+  await page.getByRole("radio", { name: "Square" }).click();
+  if (isMobile) await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Back to Emails" }).click();
+  const leave = page.getByRole("alertdialog", {
+    name: "Leave without saving your styles?",
+  });
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "Stay" }).click();
+  await expect(page).toHaveURL(/\/admin\/email\/design$/);
+  expect(saves).toHaveLength(1);
 });
 
 test("the demo login reads every email and the design but changes nothing", async ({
   page,
 }) => {
   await signedIn(page, "viewer");
-  await page.route("**/api/admin/email/design/preview", (route) =>
-    route.fulfill({
-      json: {
-        subject: "Sign in",
-        html: "<p>Drawn for the demo</p>",
-        bytes: 20,
-      },
-    }),
-  );
   await page.goto("/admin/email");
-  await expect(
-    page.getByRole("article", { name: "Sign-in link" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Send me a test" }),
-  ).toHaveCount(0);
+  await expect(emailRow(page, "Sign-in link")).toBeVisible();
+  await expect(emailRow(page, monthly.name)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^More for/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New email" })).toHaveCount(0);
+  await page.goto("/admin/email?view=templates");
+  await expect(emailRow(page, monthly.name)).toBeVisible();
+  await expect(page.getByRole("button", { name: "New template" })).toHaveCount(
+    0,
+  );
 
   await page.goto("/admin/email/design");
-  await expect(
-    page
-      .frameLocator(
-        "iframe[title='The email in this design, with sample values']",
-      )
-      .getByText("Drawn for the demo"),
-  ).toBeVisible();
-  await expect(page.getByLabel("Accent", { exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(page.locator("[data-email-root]")).toContainText(
+    "This is how your emails look",
+  );
+  // The styles read, and nothing opens to change them.
+  const accent = page.getByRole("button", { name: /^Accent/ });
+  await expect(accent).toContainText(defaultEmailDesign.colors.accent);
+  await expect(accent).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save styles" })).toHaveCount(
+    0,
+  );
 });
 
-/* Templates (part B) ---------------------------------------------------- */
+/* Templates ------------------------------------------------------------- */
 
-const monthly: EmailSavedTemplate = {
-  id: "tpl_monthly",
-  name: "Monthly update",
-  subject: "What's new this month",
-  preheader: "Three changes",
-  body: "Hello.\n\n::button[See them](/changelog)",
-  updatedBy: "Grace",
-  updatedAt: now,
-};
 const library: EmailTemplateLibrary = {
   starters: emailStarters({
     siteName: "Acme",
@@ -349,19 +623,16 @@ const library: EmailTemplateLibrary = {
   saved: [monthly],
 };
 
-/** The template list, each template drawn, and what's written to it. */
+/** The saved templates, the list that shows them, and what's written. */
 async function withLibrary(page: BrowserPage) {
   const writes: { method: string; body: unknown }[] = [];
   let current = library;
   await page.route("**/api/admin/email/library", (route) =>
     route.fulfill({ json: current }),
   );
-  await page.route("**/api/admin/email/library/*/preview", (route) => {
-    const id = new URL(route.request().url()).pathname.split("/").at(-2);
-    return route.fulfill({
-      json: { subject: id, html: `<p>Drawn: ${id}</p>`, bytes: 20 },
-    });
-  });
+  await page.route("**/api/admin/email/list", (route) =>
+    route.fulfill({ json: listOf(current.saved) }),
+  );
   await page.route(`**/api/admin/email/library/${monthly.id}`, (route) => {
     const method = route.request().method();
     if (method === "DELETE") {
@@ -382,46 +653,21 @@ async function withLibrary(page: BrowserPage) {
   return writes;
 }
 
-test("Templates draws every template; an admin renames and deletes a saved one", async ({
+test("in Templates, an admin renames and deletes a saved template", async ({
   page,
 }) => {
   await signedIn(page, "admin");
   const writes = await withLibrary(page);
-  await page.goto("/admin/email");
-  await page
-    .getByRole("navigation", { name: "Emails" })
-    .getByRole("link", { name: "Templates" })
-    .click();
-  await expect(page).toHaveURL(/\/admin\/email\/library$/);
-
-  // The six starting templates, each drawn live in the brand once it
-  // scrolls near.
-  for (const starter of library.starters) {
-    const card = page.getByRole("article", { name: starter.name });
-    await card.scrollIntoViewIfNeeded();
-    await expect(
-      card.frameLocator("iframe").getByText(`Drawn: ${starter.key}`),
-    ).toBeVisible();
-  }
-  const saved = page.getByRole("article", { name: monthly.name });
-  await expect(
-    saved.getByText(/What's new this month · Saved .* by Grace/),
-  ).toBeVisible();
-  // Drawn once it scrolls near.
-  await saved.scrollIntoViewIfNeeded();
-  await expect(
-    saved.frameLocator("iframe").getByText(`Drawn: ${monthly.id}`),
-  ).toBeVisible();
+  await page.goto("/admin/email?view=templates");
 
   // Renamed: only its name changes.
-  await saved.getByRole("button", { name: "Rename" }).click();
+  await page.getByRole("button", { name: `More for ${monthly.name}` }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
   const rename = page.getByRole("dialog", { name: "Rename the template" });
   await rename.getByLabel("Template name").fill("Monthly news");
   await rename.getByRole("button", { name: "Rename" }).click();
   await expect(rename).toBeHidden();
-  await expect(
-    page.getByRole("article", { name: "Monthly news" }),
-  ).toBeVisible();
+  await expect(emailRow(page, "Monthly news")).toBeVisible();
   expect(writes[0]).toEqual({
     method: "PUT",
     body: {
@@ -433,30 +679,13 @@ test("Templates draws every template; an admin renames and deletes a saved one",
   });
 
   // Deleted, after asking.
-  await page
-    .getByRole("article", { name: "Monthly news" })
-    .getByRole("button", { name: "Delete" })
-    .click();
+  await page.getByRole("button", { name: "More for Monthly news" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   const confirm = page.getByRole("alertdialog", {
     name: /Delete .Monthly news.\?/,
   });
   await confirm.getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByText(/^None yet\./)).toBeVisible();
+  await expect(emailRow(page, "Monthly news")).toHaveCount(0);
+  await expect(page.locator("tr[data-email]")).toHaveCount(1);
   expect(writes.map((write) => write.method)).toEqual(["PUT", "DELETE"]);
-});
-
-test("the demo login sees the templates but can't change them", async ({
-  page,
-}) => {
-  await signedIn(page, "viewer");
-  const writes = await withLibrary(page);
-  await page.goto("/admin/email/library");
-  const saved = page.getByRole("article", { name: monthly.name });
-  await saved.scrollIntoViewIfNeeded();
-  await expect(
-    saved.frameLocator("iframe").getByText(`Drawn: ${monthly.id}`),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Rename" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
-  expect(writes).toEqual([]);
 });

@@ -23,6 +23,70 @@
 - Try it: open **Admin → Links**, press **New link**, pick your pricing page and scan the code
   with your phone. Then change where it goes and scan again.
 
+### Every email in one list (PRD 146) · Improved
+- **Admin → Emails** now shows every email your site sends in one list, laid out like Admin →
+  Pages: account emails, newsletter posts and welcome emails, campaigns, automation emails and
+  reports, and templates.
+- Each group says in one plain line what it is and when it sends, and folds away. If a whole
+  group is off, say because email isn't set up yet, one quiet line above the list says so.
+- Each row says who it goes to, whether it's on (or why it's off), and when it last went, with
+  how many people a sent post or campaign reached, opened and clicked.
+- Switch to the grid to see each email drawn as it arrives, in your design.
+- Campaigns and Templates are now tabs of the list, with the search and the grid kept in the
+  address, so a link opens the same view. Old links to their pages still work.
+- Click anywhere on an email's row or card to open it. **New** starts a campaign or a template,
+  or takes you to Newsletter or Automations for a post or an automation, and each row's **⋯**
+  menu sends you a test, or renames or deletes a saved template.
+- Your email styles are in every email's editor, so the list has no separate Design button.
+- On the read-only demo you see the list and the grid, without New or the row menus.
+- Try it: open **Admin → Emails**, pick the **Campaigns** tab, then the grid button beside the
+  search.
+
+### Build emails like pages (PRD 146) · New
+- Campaigns, your saved templates and automations' emails now open in the same editor as your
+  pages: the canvas, Insert, Layers, the Style panel, drag and drop, undo and the keyboard
+  shortcuts you already know, with blocks made for email.
+- The canvas is the email itself, 600px wide on an inbox's grey, drawn the way it will arrive.
+  Switch between **Desktop**, **Phone**, **Dark** (as a mail app's dark mode shows it) and
+  **Images off**.
+- **Insert** has sections, two or three columns, dividers and space; headings, text, images,
+  buttons and your social links; cards for your published posts and products; and, in an
+  automation's email, the reader's first name.
+- Type the subject line and preview text at the top, with how many characters are left. See
+  how it sits in a Gmail and an Apple Mail inbox, and send yourself a test.
+- **Checks** lists anything that stops it sending, such as a button with no link, and things
+  worth a look: no preview text, colours that are hard to read, or an email big enough for
+  Gmail to cut off. Tap a row to go to it. **Send** waits until the problems are fixed.
+- Every email ends with a footer saying why they're getting it, with Unsubscribe and your
+  address. It can't be deleted.
+- Your email styles (colours, fonts, logo, button shape and footer) are the editor's **Styles**
+  tab, shown on the email you have open.
+- An email you wrote as words opens as blocks, ready to change, and stays words until you
+  change it there. A template built with blocks gives every email started from it a copy of
+  them, and a newsletter post started from it their words.
+- On a phone, Insert and the Style panel come up as sheets over the email, and over your page
+  in the page editor too.
+- Try it: open **Admin → Emails → Campaigns**, choose **New campaign**, then add a button from
+  **Insert** and look at **Checks** before you send.
+
+### Emails look like your site · Improved
+- Every email the site sends, from a password reset to a newsletter issue or a campaign, is
+  now drawn the way the site is: a white card with soft corners on the site's grey, your logo
+  or mark beside your name across the top, headlines in the site's display type, and buttons as
+  the site's yellow pills with dark words.
+- Links are in the site's blue. Quotes and panels are soft grey cards, pictures have rounded
+  corners, and cards for a post or product, social links and poll answers look like the site's.
+- In dark mode the email turns to the site's night blue, and the yellow buttons stay yellow.
+- On a phone the words come in closer to the edges, the headline gets smaller, and columns,
+  the header and wide cards go one under the other.
+- Apple Mail, iPhones and Thunderbird show the site's own fonts. Gmail and Outlook show the
+  nearest fonts they have, with the headlines still in capitals. Outlook on Windows gets
+  rounded buttons too.
+- If you've saved your own design, its colours and fonts stay as they are in the new layout.
+  The plain-text version of every email reads exactly as before.
+- Try it: open **Admin → Emails**, pick **Sign-in link** or a newsletter post, and choose
+  **Send me a test**, or open a campaign and switch the canvas to **Phone** and **Dark**.
+
 ### Export everything your site owns as one zip (PRD 134) · New
 - **Export everything** builds one zip of your whole business: the orders, customers, students
   and members spreadsheets, your products, your courses with every lesson's words, your pages,

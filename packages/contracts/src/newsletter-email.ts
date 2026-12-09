@@ -8,6 +8,13 @@
 import { z } from "zod";
 import { markdownText } from "./answers.js";
 import { emailCardsIn, emailPartsOf } from "./email-blocks.js";
+import {
+  type EmailTree,
+  emailTreeCards,
+  emailTreePlain,
+  emailTreeProblems,
+  emailTreeSchema,
+} from "./email-builder.js";
 import { type EmailCardData, emailCardKey } from "./email-cards.js";
 import type { EmailDesign } from "./email-design.js";
 import {
@@ -51,6 +58,11 @@ export type EmailPost = {
   campaign?: boolean;
   /** The subject line, the HTML title of a campaign's email. */
   subject?: string;
+  /**
+   * A design (PRD 146): its blocks are the email's words, in place of the
+   * body; a designed email has no paywall break.
+   */
+  design?: EmailTree | null;
   /** A poll (PRD 120), at the end of what each copy reads. */
   poll?: Pick<
     PollSettings,
@@ -174,6 +186,11 @@ export const newsletterEmailPreviewSchema = z.object({
         results: pollResultsSchema,
       })
       .nullable(),
+    /** A campaign's design (PRD 146), drawn in place of the body. */
+    design: emailTreeSchema.nullable().optional(),
+    /** A campaign (PRD 145, part C): no headline, its subject the title. */
+    campaign: z.boolean().optional(),
+    subject: z.string().max(newsletterLimits.subject).optional(),
   }),
   /** The post's page; null for an email-only post. */
   webPath: z.string().max(300).nullable(),
@@ -231,7 +248,7 @@ export function presendIssues({
   postalAddress,
   brokenLinks = [],
 }: {
-  post: Pick<EmailPost, "body" | "paidBody" | "cover" | "cards">;
+  post: Pick<EmailPost, "body" | "paidBody" | "cover" | "cards" | "design">;
   subject: string;
   /** The largest copy: the whole post. */
   rendered: Pick<RenderedEmail, "html" | "images" | "words">;
@@ -246,7 +263,16 @@ export function presendIssues({
       message:
         "Add your postal address in Sending settings: the law (CAN-SPAM) and the sending provider require one in every newsletter.",
     });
-  if (!post.body.trim() && !post.paidBody.trim())
+  const design = post.design ?? null;
+  if (design)
+    // A design's own checks (PRD 146): empty, a button without a link…
+    for (const problem of emailTreeProblems(design))
+      issues.push({
+        kind: problem.kind,
+        level: problem.level,
+        message: problem.message,
+      });
+  else if (!post.body.trim() && !post.paidBody.trim())
     issues.push({
       kind: "content",
       level: "error",
@@ -280,8 +306,10 @@ export function presendIssues({
       message: `Mostly images: ${imageCount} ${imageCount === 1 ? "image" : "images"} to ${rendered.words} words. Spam filters and readers with images off see little; aim for at least 60 words an image.`,
     });
 
-  const words = markdownText(
-    `${subject}\n${post.body}\n${post.paidBody}`,
+  const words = (
+    design
+      ? `${subject}\n${emailTreePlain(design)}`
+      : markdownText(`${subject}\n${post.body}\n${post.paidBody}`)
   ).toLowerCase();
   const found = spamPhrases.filter((phrase) => words.includes(phrase));
   if (found.length)
@@ -311,7 +339,7 @@ export function presendIssues({
       message: `The subject is ${subject.length} characters; inboxes cut it at about 60 to 70.`,
     });
 
-  const parts = [post.body, post.paidBody];
+  const parts = design ? [] : [post.body, post.paidBody];
   for (const [index, markdown] of parts.entries())
     for (const { line, problem } of emailPartsOf(markdown).problems.slice(0, 3))
       issues.push({
@@ -320,9 +348,10 @@ export function presendIssues({
         message: `${index ? "The paid part's line" : "Line"} ${line} shows as text: ${problem}`,
       });
   if (post.cards) {
-    const missing = parts
-      .flatMap(emailCardsIn)
-      .filter((card) => !post.cards?.[emailCardKey(card)]);
+    const missing = [
+      ...parts.flatMap(emailCardsIn),
+      ...emailTreeCards(design),
+    ].filter((card) => !post.cards?.[emailCardKey(card)]);
     for (const card of missing.slice(0, 5))
       issues.push({
         kind: "links",

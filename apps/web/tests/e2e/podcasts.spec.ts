@@ -350,6 +350,7 @@ const adminPost: AdminPost = {
   cover: null,
   body: "Show notes.",
   paidBody: "",
+  design: null,
   access: null,
   authorIds: [],
   topicIds: [],

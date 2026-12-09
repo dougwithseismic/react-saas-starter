@@ -11,8 +11,10 @@ import {
   type EmailCardData,
   type EmailDesign,
   type EmailFrame,
+  type EmailTree,
   fillEmail,
   fillFirstName,
+  mapEmailTreeText,
 } from "@repo/contracts";
 import { renderNewsletterEmail } from "@repo/emails";
 import { signatureMatches, signatureOf } from "../community/signature.js";
@@ -85,7 +87,13 @@ export function flowEmailLinks(
 
 /** One email step for one person, ready for the newsletter's transport. */
 export async function renderFlowEmail(input: {
-  step: { subject: string; preheader: string; body: string };
+  step: {
+    subject: string;
+    preheader: string;
+    body: string;
+    /** Built in Design (PRD 146): drawn in place of the body. */
+    design?: EmailTree | null;
+  };
   name: string | null;
   to: string;
   from: string;
@@ -124,7 +132,15 @@ export async function renderFlowEmail(input: {
       access: null,
       preheader: fillFirstName(input.step.preheader, input.name),
       authors: [],
-      cards: input.cards ?? (await emailCardsFor([input.step.body])),
+      // The design's words carry the first name as the body's do.
+      design: input.step.design
+        ? mapEmailTreeText(input.step.design, (text) =>
+            fillFirstName(text, input.name),
+          )
+        : null,
+      cards:
+        input.cards ??
+        (await emailCardsFor([input.step.body], input.step.design)),
     },
     "full",
     frame,

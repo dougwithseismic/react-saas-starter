@@ -167,7 +167,7 @@ const without = <T extends { id: string }>(list: T[], id: string) =>
 
 /* Rows ---------------------------------------------------------------- */
 
-function StyleListRow({
+export function StyleListRow({
   label,
   leading,
   trailing,
@@ -243,7 +243,7 @@ function NameRow({
   );
 }
 
-function Swatch({ color, dark }: { color: string; dark?: string }) {
+export function Swatch({ color, dark }: { color: string; dark?: string }) {
   return (
     <span
       aria-hidden
@@ -261,7 +261,7 @@ function Swatch({ color, dark }: { color: string; dark?: string }) {
 }
 
 /** A hex colour: typed, or picked from the browser's colour picker. */
-function HexRow({
+export function HexRow({
   label,
   value,
   placeholder,

@@ -98,8 +98,11 @@ import { setEmailCards } from "./modules/email/cards.js";
 import { createEmailCatalog } from "./modules/email/catalog.js";
 import { emailCatalogRoutes } from "./modules/email/catalog-routes.js";
 import { setTemplateEdits } from "./modules/email/edits.js";
+import { emailFontRoutes, isEmailFont } from "./modules/email/fonts.js";
 import { createEmailLibrary } from "./modules/email/library.js";
 import { emailLibraryRoutes } from "./modules/email/library-routes.js";
+import { createEmailList } from "./modules/email/list.js";
+import { emailListRoutes } from "./modules/email/list-routes.js";
 import { emailTemplateRoutes } from "./modules/email/routes.js";
 import { createEmailTemplates } from "./modules/email/templates.js";
 import {
@@ -399,7 +402,8 @@ export function createApp(
   );
   // Library files (PRD 75) may be shown on other sites (a newsletter, a
   // partner's page), so they allow cross-origin embedding, as do podcast
-  // audio and artwork (PRD 122) for players on other sites.
+  // audio and artwork (PRD 122) for players on other sites, and the
+  // template's faces for emails (PRD 146), which mail clients fetch.
   const pageHeaders = secureHeaders();
   const mediaHeaders = secureHeaders({
     crossOriginResourcePolicy: "cross-origin",
@@ -415,7 +419,9 @@ export function createApp(
   app.use("*", (c, next) =>
     (isGlossaryEmbed(c.req.path)
       ? glossaryEmbedHeaders
-      : isMediaFile(c.req.path) || isPodcastFile(c.req.path)
+      : isMediaFile(c.req.path) ||
+          isPodcastFile(c.req.path) ||
+          isEmailFont(c.req.path)
         ? mediaHeaders
         : pageHeaders)(c, next),
   );
@@ -914,31 +920,41 @@ export function createApp(
     },
     (message) => logger.warn(message),
   );
+  // The template's faces for emails (PRD 146), on the site's origin.
+  app.route("/", emailFontRoutes());
   // The email brand (PRD 145, part A): every email is drawn in it, and
   // Admin → Emails lists them all.
   const emailBrand = createEmailBrand(db);
   setEmailDesign(emailBrand.current, (message) => logger.warn(message));
+  const emailCatalog = createEmailCatalog({
+    db,
+    env,
+    templates: emailTemplates,
+    send: createEmailSender(env),
+    newsletter,
+    automations,
+  });
+  app.route("/api", emailCatalogRoutes(auth, emailCatalog, emailBrand));
+  // Templates for posts and automation emails (PRD 145, part B).
+  const emailLibrary = createEmailLibrary({
+    db,
+    siteName: env.APP_NAME,
+    newsletter,
+  });
+  app.route("/api", emailLibraryRoutes(auth, emailLibrary));
+  // Every email in one list, each drawn as it sends (PRD 146, part B).
   app.route(
     "/api",
-    emailCatalogRoutes(
+    emailListRoutes(
       auth,
-      createEmailCatalog({
+      createEmailList({
         db,
         env,
+        catalog: emailCatalog,
+        library: emailLibrary,
         templates: emailTemplates,
-        send: createEmailSender(env),
         newsletter,
-        automations,
       }),
-      emailBrand,
-    ),
-  );
-  // Templates for posts and automation emails (PRD 145, part B).
-  app.route(
-    "/api",
-    emailLibraryRoutes(
-      auth,
-      createEmailLibrary({ db, siteName: env.APP_NAME, newsletter }),
     ),
   );
   app.route(

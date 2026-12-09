@@ -291,7 +291,10 @@ export function createSending(db: Database, deps: SendingDeps) {
         ? content
         : {
             ...content,
-            cards: await emailCardsFor([content.body, content.paidBody]),
+            cards: await emailCardsFor(
+              [content.body, content.paidBody],
+              content.design,
+            ),
           },
       copy,
       await frameOf(content, settings, referrals, design),

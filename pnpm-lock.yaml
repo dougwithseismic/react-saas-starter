@@ -189,6 +189,9 @@ importers:
       '@repo/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@repo/emails':
+        specifier: workspace:*
+        version: link:../../packages/emails
       '@repo/ui':
         specifier: workspace:*
         version: link:../../packages/ui
