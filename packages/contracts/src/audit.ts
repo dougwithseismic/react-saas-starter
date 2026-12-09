@@ -583,6 +583,8 @@ export const auditActions = {
   "link.restored": "Sent a short link back to an earlier destination",
   "link.swap_scheduled": "Scheduled a short link's swap",
   "link.swap_removed": "Removed a short link's scheduled swap",
+  "link.shared": "Made a short link with Share",
+  "link.winner_picked": "Sent everyone to a short link's winning destination",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",

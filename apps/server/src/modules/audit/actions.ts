@@ -2803,6 +2803,20 @@ export const auditRules: AuditRule[] = [
     action: "link.swap_removed",
     target: { type: "short_link", param: "linkId" },
   },
+  // Part B: Share makes a thing's link (or answers with the one it has), and
+  // a rotation's winner takes everyone.
+  {
+    method: "POST",
+    path: "/api/admin/links/share",
+    action: "link.shared",
+    target: { type: "short_link", response: "link.id" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/links/{linkId}/rotation/winner",
+    action: "link.winner_picked",
+    target: { type: "short_link", param: "linkId" },
+  },
 ];
 
 // Writes that change nothing worth recording, even while impersonating:

@@ -788,8 +788,9 @@ const elsewhere: MediaSource[] = [
       edit: "/admin/affiliates",
     }),
   }),
-  // A short link's QR code can carry a library image in its middle, and
-  // a link can go to a file (PRD 148).
+  // A short link's QR code can carry a library image in its middle, its
+  // share card an image of its own, and a link (or a device's or a
+  // rotation's destination) can go to a file (PRD 148).
   source(schema.shortLinks, {
     label: "A short link",
     edit: "/admin/links",
@@ -1306,6 +1307,7 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "browser",
           "visitor_id",
           "visitor_key",
+          "arm",
         ],
       ],
       // A link's past and waiting destinations; its live one is searched.
