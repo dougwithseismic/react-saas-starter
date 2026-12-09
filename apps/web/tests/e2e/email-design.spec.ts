@@ -9,6 +9,7 @@ import {
   type EmailListItem,
   type EmailSavedTemplate,
   type EmailTemplateLibrary,
+  emailListBlockedNote,
   emailStarters,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
@@ -38,7 +39,7 @@ const catalog: EmailCatalog = {
       edited: true,
       open: {
         to: "/admin/email/templates/magicLink",
-        label: "Edit the words",
+        label: "Open the email",
       },
     },
     {
@@ -286,11 +287,21 @@ test("Admin → Emails lists every email by stream, tests one and opens each whe
     "templates",
   ])
     await expect(page.locator(`tr[data-stream=${stream}]`)).toBeVisible();
+  // Each group says plainly what it is and when it sends.
+  await expect(page.locator("tr[data-stream=account]")).toContainText(
+    "Sent by the product when someone does something: resets a password, signs up, is invited, buys. One person, never marketing.",
+  );
+  await expect(page.locator("tr[data-stream=campaigns]")).toContainText(
+    "sent when you press Send or at the time you set",
+  );
+  // No Design button: the styles are in each email's editor (PRD 146).
+  await expect(page.locator('a[href="/admin/email/design"]')).toHaveCount(0);
+  await expect(page.getByText("Edit the words")).toHaveCount(0);
   await expect(
     page.getByRole("navigation", { name: "Streams" }).getByRole("link"),
   ).toHaveText([
     "All7",
-    "Account mail1",
+    "Account emails1",
     "Newsletter1",
     "Campaigns1",
     "Automations2",
@@ -364,7 +375,9 @@ test("Campaigns and Templates are views of the list, in its address; the grid dr
     streams.getByRole("link", { name: /^Campaigns/ }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
-    page.getByText("One email to a segment of people, now or at a set time."),
+    page.getByText(
+      "One email to a segment of people, sent when you press Send or at the time you set.",
+    ),
   ).toBeVisible();
   await expect(page.locator("tr[data-email]")).toHaveCount(1);
   await expect(emailRow(page, "Launch week")).toBeVisible();
@@ -404,9 +417,9 @@ test("Campaigns and Templates are views of the list, in its address; the grid dr
   await expect(
     signIn.frameLocator("iframe").getByText("Drawn: account.magicLink"),
   ).toBeVisible();
-  await signIn
-    .getByRole("button", { name: "Edit the words: Sign-in link" })
-    .click();
+  // The whole card opens the email; there's no "Edit the words".
+  await expect(page.getByText("Edit the words")).toHaveCount(0);
+  await signIn.click();
   await expect(page).toHaveURL(/\/admin\/email\/templates\/magicLink$/);
 
   // The old pages' addresses lead to their views.
@@ -414,6 +427,59 @@ test("Campaigns and Templates are views of the list, in its address; the grid dr
   await expect(page).toHaveURL(/\/admin\/email\?view=campaigns$/);
   await page.goto("/admin/email/library");
   await expect(page).toHaveURL(/\/admin\/email\?view=templates$/);
+});
+
+test("a group that's all off says so once, quietly, above the list", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const unset = "Email isn't set up: add RESEND_API_KEY and EMAIL_FROM";
+  const account = (emailKind: "magicLink" | "resetPassword", name: string) =>
+    row({
+      id: `account.${emailKind}`,
+      stream: "account",
+      ref: { kind: "account", emailKind },
+      name,
+      to: "One person",
+      state: "off",
+      note: unset,
+      logged: false,
+    });
+  const welcome = (welcomeId: "welcome-1" | "welcome-2", name: string) =>
+    row({
+      id: `welcome:${welcomeId}`,
+      stream: "newsletter",
+      ref: { kind: "welcome", welcomeId },
+      name,
+      to: "New subscribers",
+      state: "off",
+      note: emailListBlockedNote,
+    });
+  await page.route("**/api/admin/email/list", (route) =>
+    route.fulfill({
+      json: {
+        emails: [
+          account("magicLink", "Sign-in link"),
+          account("resetPassword", "Password reset"),
+          welcome("welcome-1", "Welcome email 1"),
+          welcome("welcome-2", "Welcome email 2"),
+        ],
+        morePosts: 0,
+      } satisfies EmailList,
+    }),
+  );
+  await page.goto("/admin/email");
+  await expect(emailRow(page, "Password reset")).toBeVisible();
+
+  // Said once, not in the group's heading or each row; the newsletter's
+  // test-list hold is the sending alert's to say.
+  const notice = page.locator("[data-email-off]");
+  await expect(notice).toHaveCount(1);
+  await expect(notice).toHaveText(`Account emails: all off for now. ${unset}`);
+  await expect(page.getByText(unset)).toHaveCount(1);
+  await expect(page.locator("tr[data-stream=account]")).not.toContainText(
+    "off",
+  );
 });
 
 test("an admin designs every email in the editor's Styles: contrast is checked, the canvas follows, Save saves", async ({
@@ -444,9 +510,7 @@ test("an admin designs every email in the editor's Styles: contrast is checked, 
     };
     return route.fulfill({ json: current });
   });
-  await page.goto("/admin/email");
-  await page.getByRole("link", { name: "Email design" }).click();
-  await expect(page).toHaveURL(/\/admin\/email\/design$/);
+  await page.goto("/admin/email/design");
 
   // The editor, on a sample email, open on Styles (PRD 146).
   const canvas = page.locator("[data-email-root]");

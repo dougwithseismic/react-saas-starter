@@ -91,15 +91,3 @@ export function emailHref(ref: EmailListRef) {
       return `/admin/email/library/${id(ref.templateId)}`;
   }
 }
-
-/** What opening it does, for screen readers and the row's menu. */
-export const openLabels: Record<EmailListRef["kind"], string> = {
-  account: "Edit the words",
-  report: "Open the recipe",
-  post: "Open the post",
-  welcome: "Open welcome emails",
-  campaign: "Open the campaign",
-  flow: "Open the email",
-  starter: "Open the template",
-  saved: "Open the template",
-};

@@ -1,15 +1,17 @@
 /*
  * Admin → Emails (PRD 146, part B): every email the product sends in one
  * list, as Admin → Pages lists pages: rows grouped by stream, or a grid
- * where each is drawn as it arrives. Each row says who it goes to, whether
- * it's on and when it last went, and opens where it's edited. Campaigns and
- * Templates are views of the list, kept in its address with the search and
- * the layout. The demo login reads it all and changes nothing.
+ * where each is drawn as it arrives. Each group says in a line what it is
+ * and when it sends; each row or card says who it goes to, whether it's on
+ * and when it last went, and opens the email. Campaigns and Templates are
+ * views of the list, kept in its address with the search and the layout.
+ * The demo login reads it all and changes nothing.
  */
 import {
   type EmailListItem,
   type EmailListState,
   type EmailListStream,
+  emailListBlockedNote,
   emailListStateLabels,
   emailListStreamLabels,
   emailListStreams,
@@ -38,10 +40,10 @@ import {
 } from "@tanstack/react-router";
 import {
   ChevronRight,
+  Info,
   LayoutGrid,
   List,
   Megaphone,
-  Paintbrush,
   Plus,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
@@ -61,7 +63,7 @@ import {
   NewTemplateDialog,
 } from "./list-actions";
 import { EmailListPreview } from "./list-preview";
-import { emailHref, emailListOptions, openLabels } from "./list-queries";
+import { emailHref, emailListOptions } from "./list-queries";
 
 type BadgeVariant = ComponentProps<typeof Badge>["variant"];
 
@@ -72,15 +74,50 @@ const marketing = new Set<EmailListStream>([
   "automations",
 ]);
 
-/** "All off. Why", said once over a stream whose emails are off for one reason. */
+/** Why a stream's emails are all off, when it's one reason for them all. */
 const streamOff = (emails: EmailListItem[]) => {
   const note = emails[0]?.note;
   return emails.length > 1 &&
     note &&
     emails.every((email) => email.note === note && email.state === "off")
-    ? `All off. ${note}`
+    ? note
     : null;
 };
+
+/**
+ * The streams that are all off, said once above the list and quietly,
+ * one line a reason. Sending held back for the newsletter's streams is
+ * the sending alert's to say.
+ */
+function OffNotice({
+  streams,
+}: {
+  streams: { stream: EmailListStream; off: string | null }[];
+}) {
+  const reasons = new Map<string, string[]>();
+  for (const { stream, off } of streams)
+    if (off && off !== emailListBlockedNote)
+      reasons.set(off, [
+        ...(reasons.get(off) ?? []),
+        emailListStreamLabels[stream].label,
+      ]);
+  if (reasons.size === 0) return null;
+  return (
+    <div
+      data-email-off=""
+      className="grid gap-1 px-5 pt-3 text-[13px] text-muted-foreground max-sm:px-3"
+    >
+      {[...reasons].map(([reason, labels]) => (
+        <p key={reason} className="flex min-w-0 items-start gap-1.5">
+          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            {labels.join(" and ")}: all off for now. {reason}
+          </span>
+        </p>
+      ))}
+    </div>
+  );
+}
 const stateBadges: Record<EmailListState, BadgeVariant> = {
   on: "success",
   off: "neutral",
@@ -189,6 +226,7 @@ export default function AdminEmailsPage() {
   };
   const open = (email: EmailListItem) =>
     void router.navigate({ href: emailHref(email.ref) });
+  const openLabel = (email: EmailListItem) => `Open ${email.name}`;
   const actions = (email: EmailListItem) =>
     !readOnly && hasEmailActions(email) ? <EmailRowMenu email={email} /> : null;
   const morePosts = list.data?.morePosts ?? 0;
@@ -275,16 +313,6 @@ export default function AdminEmailsPage() {
             <LayoutGrid />
           </SegmentedItem>
         </Segmented>
-        <Button variant="secondary" asChild>
-          <Link
-            to="/admin/email/design"
-            aria-label="Email design"
-            title="The design every email shares"
-          >
-            <Paintbrush />
-            <span className="max-sm:sr-only">Design</span>
-          </Link>
-        </Button>
         {!readOnly && <NewEmailMenu view={search.view} onNew={setCreating} />}
       </ListToolbar>
       <ViewTabs
@@ -300,11 +328,9 @@ export default function AdminEmailsPage() {
         {search.view && (
           <p className="px-5 pt-4 text-muted-foreground max-sm:px-3">
             {emailListStreamLabels[search.view].description}
-            {streams[0]?.off && (
-              <span className="text-(--fr-warning)"> {streams[0].off}</span>
-            )}
           </p>
         )}
+        <OffNotice streams={streams} />
         {list.isError ? (
           <div className="p-5">
             <QueryError error={list.error} retry={() => list.refetch()} />
@@ -321,7 +347,7 @@ export default function AdminEmailsPage() {
               data-emails-grid=""
               className="grid gap-8 px-5 pt-4 pb-10 max-sm:px-3"
             >
-              {streams.map(({ stream, emails, off }) => (
+              {streams.map(({ stream, emails }) => (
                 <GridSection
                   key={stream}
                   id={stream}
@@ -330,11 +356,14 @@ export default function AdminEmailsPage() {
                   open={isOpen(stream)}
                   onToggle={() => toggle(stream)}
                   action={
-                    !search.view && off ? (
-                      <span className="truncate pl-1 text-(--fr-warning) text-[12px]">
-                        {off}
+                    search.view ? undefined : (
+                      <span
+                        className="truncate pl-1 text-(--fr-text-muted) text-[12px]"
+                        title={emailListStreamLabels[stream].description}
+                      >
+                        {emailListStreamLabels[stream].description}
                       </span>
-                    ) : undefined
+                    )
                   }
                 >
                   {emails.map((email) => (
@@ -347,7 +376,7 @@ export default function AdminEmailsPage() {
                         </span>
                       }
                       status={<StateBadge email={email} />}
-                      label={`${openLabels[email.ref.kind]}: ${email.name}`}
+                      label={openLabel(email)}
                       onOpen={() => open(email)}
                       preview={<EmailListPreview email={email} />}
                       menu={actions(email)}
@@ -483,7 +512,7 @@ function StreamRows({
 }: {
   stream: EmailListStream;
   emails: EmailListItem[];
-  /** The reason they're all off, said once over them; or null. */
+  /** The reason they're all off, said once above the list; or null. */
   off: string | null;
   /** Under a heading row; not when the stream is shown alone. */
   grouped: boolean;
@@ -502,7 +531,7 @@ function StreamRows({
           data-stream={stream}
           onActivate={onToggle}
         >
-          <TableCell colSpan={5}>
+          <TableCell colSpan={5} className="max-w-0">
             <span className="flex min-w-0 items-center gap-1.5">
               <ChevronRight
                 aria-hidden="true"
@@ -511,17 +540,20 @@ function StreamRows({
                   open && "rotate-90",
                 )}
               />
-              <span className="font-[550] text-foreground">{label}</span>
+              <span className="shrink-0 font-[550] text-foreground">
+                {label}
+              </span>
               <Badge variant="count">{count(emails.length)}</Badge>
-              {off ? (
-                <span className="truncate text-(--fr-warning) text-[12px]">
-                  {off}
-                </span>
-              ) : (
-                <span className="truncate text-(--fr-text-muted) max-md:hidden">
-                  {description}
-                </span>
-              )}
+              <span
+                className="truncate text-(--fr-text-muted) max-md:hidden"
+                title={description}
+              >
+                {description}
+              </span>
+            </span>
+            {/* On a phone, what it is goes under its name, whole. */}
+            <span className="mt-0.5 block whitespace-normal pl-5 text-(--fr-text-muted) text-[12px] leading-snug md:hidden">
+              {description}
             </span>
           </TableCell>
         </ClickableRow>

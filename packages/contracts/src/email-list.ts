@@ -27,29 +27,39 @@ export const emailListStreamLabels: Record<
   { label: string; description: string }
 > = {
   account: {
-    label: "Account mail",
+    label: "Account emails",
     description:
-      "From your mail. address, to one person about something they did. Never marketing.",
+      "Sent by the product when someone does something: resets a password, signs up, is invited, buys. One person, never marketing.",
   },
   newsletter: {
     label: "Newsletter",
     description:
-      "Posts and welcome emails, from your news. address to confirmed subscribers.",
+      "Your posts, sent to subscribers when you publish them, and the welcome emails new subscribers get after they confirm.",
   },
   campaigns: {
     label: "Campaigns",
-    description: "One email to a segment of people, now or at a set time.",
+    description:
+      "One email to a segment of people, sent when you press Send or at the time you set.",
   },
   automations: {
     label: "Automations",
     description:
-      "The emails in your journeys, and the reports recipes send your admins.",
+      "Sent on their own when someone does what an automation waits for, and the reports your recipes send your admins.",
   },
   templates: {
     label: "Templates",
-    description: "What new posts, campaigns and automation emails start from.",
+    description:
+      "Never sent themselves: what new posts, campaigns and automation emails start from.",
   },
 };
+
+/**
+ * A marketing email's note while sending's block holds it back to the
+ * test list. Admin → Sending's alert says why and how to lift it, so the
+ * list doesn't say it again.
+ */
+export const emailListBlockedNote =
+  "Only your test list gets it until sending is set up";
 
 /** The reports an automation recipe emails admins (`reports.*` in the catalog). */
 export const emailListReports = [

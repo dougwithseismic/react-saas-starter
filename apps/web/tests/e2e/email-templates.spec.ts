@@ -123,7 +123,7 @@ async function signedIn(page: BrowserPage, role: "admin" | "viewer") {
             edited: false,
             open: {
               to: "/admin/email/templates/resetPassword",
-              label: "Edit the words",
+              label: "Open the email",
             },
           },
         ],

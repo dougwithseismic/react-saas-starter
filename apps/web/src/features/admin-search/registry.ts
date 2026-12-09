@@ -484,7 +484,11 @@ export const tabs: readonly TabInfo[] = [
   })),
   ...(
     [
-      ["account", "Account mail", ["transactional emails", "receipts"]],
+      [
+        "account",
+        "Account emails",
+        ["account mail", "transactional emails", "receipts"],
+      ],
       ["newsletter", "Newsletter emails", ["welcome emails", "posts"]],
       [
         "campaigns",

@@ -14,6 +14,7 @@ import {
   type EmailListItem,
   type EmailListState,
   type EmailRendered,
+  emailListBlockedNote,
   emailListId,
   emailListLimits,
   emailListRefOf,
@@ -110,11 +111,8 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** The catalog's "Off: why" as the why alone. */
 const why = (entry: EmailCatalogEntry) =>
   entry.on ? null : capital(entry.status.replace(/^Off: /, ""));
-/**
- * What sending's block means for marketing mail, in a row: Admin →
- * Sending's alert says why and how to lift it.
- */
-const blocked = "Only your test list gets it until sending is set up";
+/** What sending's block means for marketing mail, in a row. */
+const blocked = emailListBlockedNote;
 
 type Draft = Omit<EmailListItem, "id" | "results"> &
   Partial<Pick<EmailListItem, "results">>;
