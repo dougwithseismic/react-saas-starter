@@ -100,7 +100,9 @@ went, with a sent post's or campaign's people, opens and clicks. Account mail sa
 there: it goes the moment someone needs it and its sends aren't kept one by one. When every
 email in a stream is off for the same reason, the stream's heading says it once. A row opens
 where its email is edited: an account email's words, a post in the newsletter's editor, a
-campaign, an automation, a recipe, the welcome emails or a template in the email builder. Its
+recipe or the welcome emails, and a campaign, an automation's email or a template in the email
+builder (`emailHref` in `list-queries.ts`). The builder's Back returns to the list's Campaigns
+or Templates view. Its
 **⋯** menu has **Send me a test** (account mail and reports), which sends it to you with sample
 values or says email isn't set up, and a saved template's **Rename** and **Delete**. The grid
 draws each email live in the design as it scrolls near, four at a time. The tabs above the list
