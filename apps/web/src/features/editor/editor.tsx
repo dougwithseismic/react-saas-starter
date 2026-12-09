@@ -2,6 +2,7 @@ import {
   Editor,
   Frame,
   NodeProvider,
+  type Resolver,
   ROOT_NODE,
   useEditor,
 } from "@craftjs/core";
@@ -87,6 +88,7 @@ import {
   Undo2,
 } from "lucide-react";
 import {
+  type ComponentType,
   createContext,
   createElement,
   lazy,
@@ -291,6 +293,46 @@ export type VariantMode = {
    * part B), which the bar and the Style panel then share.
    */
   componentStates?: true;
+  /**
+   * The blocks this canvas is built from, in place of the site's: an
+   * email's (PRD 146). Their Style panels come with them.
+   */
+  resolver?: Resolver;
+  /**
+   * The canvas's own frame (an email's): its width and the toolbar's
+   * sizes and views, in place of the breakpoints and "viewing as".
+   */
+  canvas?: {
+    viewport: CanvasFrame;
+    toolbar: ReactNode;
+    /** The frame's label, for the page's title. */
+    title?: string;
+    note?: ReactNode;
+  };
+  /** The top bar's middle, in place of the title. */
+  center?: ReactNode;
+  /** Styles' panel, in place of the site's styles. */
+  styles?: ReactNode;
+  /** More tabs after Styles (an email's Checks). */
+  tabs?: { value: string; label: ReactNode; content: ReactNode }[];
+  /** The tab it opens on: Layers unless told. */
+  tab?: string;
+  /** No Done: its own actions finish it (an email's Send or Save). */
+  done?: false;
+  /** Blocks that sit on the root, for the site's sections. */
+  pageLevel?: ReadonlySet<string>;
+  /** Why layers can't be grouped here, said when it's tried. */
+  noGroup?: string;
+  /** Why a layer stays as it is (an email's footer), or null. */
+  kept?: (id: string) => string | null;
+  /** Nothing on the canvas changes (a sent email, or a viewer). */
+  readOnly?: boolean;
+};
+
+/** The frame the canvas draws: its width and the icon by its label. */
+export type CanvasFrame = {
+  width: number;
+  icon: ComponentType<{ className?: string }>;
 };
 
 /** What a variant's own controls reach of the editor around them. */
@@ -301,6 +343,9 @@ export type VariantChrome = {
   reload: () => Promise<void>;
   /** Nothing on the canvas is waiting to be saved. */
   saved: boolean;
+  /** The left panel's tab, and a way to show another. */
+  tab: string;
+  setTab: (tab: string) => void;
 };
 
 const VariantChromeContext = createContext<VariantChrome | null>(null);
@@ -656,9 +701,12 @@ function StylePanel({
   rootLabel,
   translation,
   saveDraft,
+  kept,
 }: {
   page: Page;
   variant?: boolean;
+  /** Why a layer stays as it is: its Visible switch isn't offered. */
+  kept?: (id: string) => string | null;
   panels?: VariantMode["panels"];
   rootLabel?: string;
   translation?: SiteLanguageCode;
@@ -769,7 +817,7 @@ function StylePanel({
           Select a block to style it.
         </p>
       )}
-      {!isPage && !selected.primitive && (
+      {!isPage && !selected.primitive && !kept?.(selected.id) && (
         <PanelSection title="Visibility">
           <PropertyRow label="Visible">
             <Switch
@@ -823,10 +871,11 @@ export function Canvas({
   menu,
   preview,
   aside,
+  drop = true,
   children,
 }: {
   page: Pick<Page, "title">;
-  viewport: (typeof viewports)[number];
+  viewport: CanvasFrame;
   /**
    * A screen's height (an overlay's stage, PRD 88): the frame is that tall
    * and fits whole, instead of growing with the page.
@@ -843,6 +892,8 @@ export function Canvas({
   preview: boolean;
   /** Floats over the canvas, with the overlay layer to draw on. */
   aside?: ReactNode;
+  /** Image files dropped on it become Image layers (not an email's). */
+  drop?: boolean;
   children: ReactNode;
 }) {
   const width = viewport.width;
@@ -883,7 +934,7 @@ export function Canvas({
   const overlay = useMemo(() => ({ layer, viewport: scroller }), []);
   // A content editor's canvas takes no new layers, dropped files included.
   const contentOnly = useContentOnly();
-  const dropping = useImageDrop(scroller, !preview && !contentOnly);
+  const dropping = useImageDrop(scroller, drop && !preview && !contentOnly);
   // Clicking the empty canvas clears the selection, as in Framer (⇧ keeps
   // it, to add an area to it).
   useEffect(() => {
@@ -1469,7 +1520,7 @@ function EditorChrome({
     [ownSettings, pageSettings],
   );
   const pages = useQuery({ ...pagesOptions, enabled: overlay });
-  const [tab, setTab] = useState("layers");
+  const [tab, setTab] = useState(variant?.tab ?? "layers");
   const [viewportId, setViewportId] = useState<ViewportId>("desktop");
   // Opens at the `?node=` block once it's drawn: selected, on the first
   // breakpoint that shows it and its parents, and scrolled into view.
@@ -1730,10 +1781,12 @@ function EditorChrome({
   const tools = useLayerToolsFor({
     pageId: page.id,
     overlay,
-    pageLevel,
+    pageLevel: variant?.pageLevel ?? pageLevel,
     instances: withInstances,
     canHold: canvasOf && ((id) => !holdIssue(canvasOf.within, [id])),
     fixed: variant?.fixedLayers,
+    noGroup: variant?.noGroup,
+    kept: variant?.kept,
     // Layers renames in its row; a phone, without Layers, in a dialog.
     onRename: (id, start) => {
       if (window.matchMedia?.("(max-width: 809px)").matches) setRenaming(id);
@@ -1948,51 +2001,55 @@ function EditorChrome({
           </>
         }
         center={
-          <span className="flex min-w-0 items-center gap-2 max-md:hidden">
-            {stage && !language ? (
-              <>
-                <OverlayTitle page={page} />
-                <OverlayLinkBadge name={overlayName(page.slug)} />
-                {overlaySettings?.paused && (
-                  <Tooltip content="Nothing opens it by itself on the site until it's resumed in Admin → Overlays">
-                    <Badge variant="warning">Paused</Badge>
-                  </Tooltip>
-                )}
-              </>
-            ) : (
-              <>
-                <span className="truncate">{variant?.title ?? page.title}</span>
-                {variant?.badge !== undefined ? (
-                  variant.badge
-                ) : stage ? (
+          variant?.center ?? (
+            <span className="flex min-w-0 items-center gap-2 max-md:hidden">
+              {stage && !language ? (
+                <>
+                  <OverlayTitle page={page} />
                   <OverlayLinkBadge name={overlayName(page.slug)} />
-                ) : (
-                  <Badge
-                    variant="label"
-                    className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
-                  >
-                    {/* The coming soon and maintenance pages (PRD 92) have no
+                  {overlaySettings?.paused && (
+                    <Tooltip content="Nothing opens it by itself on the site until it's resumed in Admin → Overlays">
+                      <Badge variant="warning">Paused</Badge>
+                    </Tooltip>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="truncate">
+                    {variant?.title ?? page.title}
+                  </span>
+                  {variant?.badge !== undefined ? (
+                    variant.badge
+                  ) : stage ? (
+                    <OverlayLinkBadge name={overlayName(page.slug)} />
+                  ) : (
+                    <Badge
+                      variant="label"
+                      className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
+                    >
+                      {/* The coming soon and maintenance pages (PRD 92) have no
                         address: they show at every one while the site isn't
                         live. */}
-                    {isModePageSlug(page.slug) ? "Every address" : livePath}
-                  </Badge>
-                )}
-              </>
-            )}
-            {!variant &&
-              (page.importedFrom ? (
-                <ImportedBadge from={page.importedFrom} />
-              ) : (
-                page.draftedByAgent && <DraftedByAgent short />
-              ))}
-            {!variant && !writer && (
-              <LanguageMenu
-                page={page}
-                current={language}
-                leave={() => autosave.save().catch(() => undefined)}
-              />
-            )}
-          </span>
+                      {isModePageSlug(page.slug) ? "Every address" : livePath}
+                    </Badge>
+                  )}
+                </>
+              )}
+              {!variant &&
+                (page.importedFrom ? (
+                  <ImportedBadge from={page.importedFrom} />
+                ) : (
+                  page.draftedByAgent && <DraftedByAgent short />
+                ))}
+              {!variant && !writer && (
+                <LanguageMenu
+                  page={page}
+                  current={language}
+                  leave={() => autosave.save().catch(() => undefined)}
+                />
+              )}
+            </span>
+          )
         }
         end={
           <>
@@ -2032,7 +2089,7 @@ function EditorChrome({
               </Button>
             </Tooltip>
             {variant?.actions}
-            {variant && (
+            {variant && variant.done !== false && (
               <Button
                 variant={variant.actions ? "secondary" : undefined}
                 onClick={async () => {
@@ -2161,6 +2218,11 @@ function EditorChrome({
                         <TabsTrigger value="styles">Styles</TabsTrigger>
                       </>
                     )}
+                    {variant?.tabs?.map((each) => (
+                      <TabsTrigger key={each.value} value={each.value}>
+                        {each.label}
+                      </TabsTrigger>
+                    ))}
                   </TabsList>
                   <TabsContent value="pages">
                     <PagesTab current={page.id} onOpen={open} />
@@ -2176,10 +2238,15 @@ function EditorChrome({
                         {variant?.insert ?? <InsertTab hide={hidden} images />}
                       </TabsContent>
                       <TabsContent value="styles">
-                        <StylesTab />
+                        {variant?.styles ?? <StylesTab />}
                       </TabsContent>
                     </>
                   )}
+                  {variant?.tabs?.map((each) => (
+                    <TabsContent key={each.value} value={each.value}>
+                      {each.content}
+                    </TabsContent>
+                  ))}
                 </Tabs>
               </SidePanel>
             )}
@@ -2190,16 +2257,20 @@ function EditorChrome({
                 disabled: !editable || touch || writer,
               }}
               page={
-                stage ? { title: behind.page?.title ?? "Plain canvas" } : page
+                stage
+                  ? { title: behind.page?.title ?? "Plain canvas" }
+                  : { title: variant?.canvas?.title ?? page.title }
               }
-              viewport={viewport}
+              viewport={variant?.canvas?.viewport ?? viewport}
+              drop={!variant?.canvas}
               height={stage ? stageHeights[viewportId] : undefined}
               note={
-                stage &&
+                variant?.canvas?.note ??
+                (stage &&
                 viewportId === "phone" &&
                 overlaySettings?.phone === "hidden"
                   ? "Not on phones: only its link opens it here"
-                  : undefined
+                  : undefined)
               }
               preview={preview}
               aside={
@@ -2267,6 +2338,7 @@ function EditorChrome({
                       rootLabel={variant?.rootLabel}
                       translation={language}
                       saveDraft={autosave.save}
+                      kept={variant?.kept}
                     />
                   )}
                 </div>
@@ -2300,7 +2372,7 @@ function EditorChrome({
           </Tooltip>
           <CommentTool state={comments} />
           <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
-          {!stage && <ViewingAsSwitch page={page} />}
+          {!stage && !variant?.canvas && <ViewingAsSwitch page={page} />}
           {stage && (
             <>
               <StageControls
@@ -2310,7 +2382,8 @@ function EditorChrome({
               <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
             </>
           )}
-          {viewports.map((item) => (
+          {variant?.canvas?.toolbar}
+          {(variant?.canvas ? [] : viewports).map((item) => (
             <Tooltip
               key={item.id}
               content={`${item.label} ${item.width}`}
@@ -2433,8 +2506,10 @@ function EditorChrome({
       save: autosave.save,
       reload: reloadDraft,
       saved: autosave.state === "saved",
+      tab,
+      setTab,
     }),
-    [autosave.save, reloadDraft, autosave.state],
+    [autosave.save, reloadDraft, autosave.state, tab],
   );
   return (
     <LayerToolsContext.Provider value={tools}>
@@ -2644,7 +2719,8 @@ export function EditorShell({
                 until PRD 96 part B. */}
                 <GlossaryTerms terms={translation ? null : "all"}>
                   <Editor
-                    resolver={resolver}
+                    resolver={variant?.resolver ?? resolver}
+                    enabled={!variant?.readOnly}
                     onRender={RenderNode}
                     // ⇧-click adds to the selection (PRD 77, part A); a
                     // content editor's layers never drag.
