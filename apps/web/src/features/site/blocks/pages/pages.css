@@ -183,8 +183,8 @@
    * The app's base layer styles inputs and underlines links in hover for the
    * admin UI; inside these sections form controls start bare. The Form
    * block's renderer, the store's toolbar and quantity field, the
-   * community, polls and the episode player style their own controls, so
-   * they're left out.
+   * community, polls, the episode player and the events' filters and
+   * registration form style their own controls, so they're left out.
    */
   .site
     .pages-block
@@ -194,7 +194,9 @@
       .st-qty *,
       .cm-root *,
       .pl-card *,
-      .nl-ep-player *
+      .nl-ep-player *,
+      .ev-filters *,
+      .ev-form *
     ) {
     width: 100%;
     height: auto;

@@ -275,6 +275,12 @@ test("a visitor finds events on /events, filters them in the address and opens o
   await expect(page.getByText("Yes, just register.")).toBeVisible();
   await expect(page.getByText(event.refundPolicy)).toBeVisible();
   await expect(page.getByText("36 places left")).toBeVisible();
+  // The site's form reset leaves the registration fields their border.
+  expect(
+    await page
+      .getByLabel("Name", { exact: true })
+      .evaluate((input) => getComputedStyle(input).borderTopWidth),
+  ).toBe("1px");
   await expect(
     page.getByRole("link", { name: "Calendar file" }),
   ).toHaveAttribute("href", `/api/events/${meetup.slug}/ics`);
