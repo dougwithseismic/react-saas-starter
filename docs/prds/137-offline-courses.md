@@ -192,6 +192,10 @@ device, and the server only answers what may be saved.
   want of a connection; sent in order under a Web Lock, only for the member who made it. A page
   opened offline never loaded the session, and TanStack Query starts out assuming a connection,
   so its own reconnect never comes; `OfflineHost` asks for the session again on `online`.
+- **Signal lost mid-lesson.** The query client's queries use `networkMode: "offlineFirst"`, and
+  the form renderer's send too: once the browser says it's offline, a query is still asked once
+  (the worker answers from the save) and a quiz send fails at once (and is queued) instead of
+  both waiting for a connection. Nothing opens the IndexedDB database until something is saved.
 - **Quizzes** with a file field or Turnstile need a connection and say so; others queue their
   try with its `attempt` id, which the server already counts once.
 - **Ending access.** A refresh that gets 403 or 404 removes the save. Sign-out, sign-in and
