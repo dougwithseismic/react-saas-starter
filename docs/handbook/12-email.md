@@ -109,8 +109,10 @@ draws each email live in the design as it scrolls near, four at a time. The tabs
 show one stream alone; **Campaigns** and **Templates** are two of them, and the view, the search
 and the grid are kept in the address (`/admin/email?view=campaigns&layout=grid`).
 `/admin/email/campaigns` and `/admin/email/library`, their old pages, lead to those views.
-**New** starts a campaign, a newsletter post, an automation or a template (in Campaigns or
-Templates it makes one of those straight away). A campaign (PRD 145, part C) sends one email
+**New** starts a campaign or a template, and links to Newsletter and Automations for a post or
+an automation (in Campaigns or Templates it makes one of those straight away). A post narrowed
+to a segment says the segment in Goes to, and a send cancelled part way keeps the people it
+reached, its opens and its clicks. A campaign (PRD 145, part C) sends one email
 to a segment of people from the newsletter's sender; [Newsletter](newsletter) has how. The demo
 login reads the list and the grid, with no New or ⋯ menus.
 

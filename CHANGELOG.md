@@ -11,9 +11,9 @@
 - Switch to the grid to see each email drawn as it arrives, in your design.
 - Campaigns and Templates are now tabs of the list, with the search and the grid kept in the
   address, so a link opens the same view. Old links to their pages still work.
-- Click a row to open the email where it's edited. **New** starts a campaign, a newsletter
-  post, an automation or a template, and each row's **⋯** menu sends you a test, or renames or
-  deletes a saved template.
+- Click a row to open the email where it's edited. **New** starts a campaign or a template, or
+  takes you to Newsletter or Automations for a post or an automation, and each row's **⋯** menu
+  sends you a test, or renames or deletes a saved template.
 - On the read-only demo you see the list and the grid, without New or the row menus.
 - Try it: open **Admin → Emails**, pick the **Campaigns** tab, then the grid button beside the
   search.
