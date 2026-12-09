@@ -214,9 +214,9 @@ test("short links, part B: share, follow, devices, cards and rotation", {
       new RegExp(`^/summer-${suffix}\\?`),
     );
     const followed = await eventually(
-      () =>
-        call("GET", `/api/admin/links/${linkId}`, admin.cookie).then(
-          (response) => ok<LinkDetail>(response),
+      async () =>
+        ok<LinkDetail>(
+          await call("GET", `/api/admin/links/${linkId}`, admin.cookie),
         ),
       (detail) => detail.link.destination === `/summer-${suffix}`,
     );
