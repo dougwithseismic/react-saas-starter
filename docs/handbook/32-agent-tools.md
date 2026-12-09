@@ -37,7 +37,7 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `create_overlay`, `update_overlay_settings`, `set_page_access`, `set_answer_access`,
 `set_free_reads`, `save_course_translation`, `save_post_translation`, `save_component_variants`, `update_design_task`,
 `reply_to_annotation`, `mark_annotation_fixed`, `draft_community_post`, `community_moderate`,
-`create_community_event`,
+`create_community_event`, `community_set_levels`, `community_correct_points`,
 `draft_incident_update`, `write_review_brief`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
@@ -604,7 +604,21 @@ place (online with a meeting or stream link, or in person with an address), and 
 Markdown description, a capacity and a host's user id. It's checked like Admin → Community's
 form (`communityEventDraftSchema`, which has no `published`), audited as
 `community.event_created`, and answers with the event and `review:
-"/admin/community#events"`, where an admin publishes it. The read-only demo
+"/admin/community#events"`, where an admin publishes it.
+`community_levels` (part C; admins, reads) is the community's levels: the nine names and the
+points each starts at, what each kind of contribution earns, the daily reaction cap and the
+leaderboard switch; with `member` (a user id or email) it adds where they stand, their points
+by kind, level and last 50 corrections (`memberPoints`). `community_set_levels` (admins,
+writes, off until turned on) changes any of those: what's left out keeps its value, `points`
+can name one kind, and names and thresholds are given whole. The merged levels are checked with
+`communityLevelsSchema`, the same schema as Admin → Community → Levels (a bad one is
+`INVALID_INPUT` naming the field), saved with that card's `saveLevels`, audited as
+`community.levels_updated` with the settings that changed, and the answer has the saved levels
+and `changed`. `community_correct_points` (admins, writes, off until turned on) adds or takes
+away points with a reason, as Members' points does (`pointAdjustmentInputSchema`, the same
+`adjust`), audited as `community.points_adjusted` on the member. A member found by email is
+matched whole, ignoring case; the read-only demo account finds by email only the demo's people
+and itself, reads a real member's points masked, and is refused the writes. The read-only demo
 account gets the digest and queue masked like the community (`communityView`). See
 [Community](community).
 

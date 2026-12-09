@@ -247,6 +247,10 @@
   overwrites theirs: the Styles tab tells you and lets you reload their version.
 - Preview links, and editing a page on the live site, now show your draft styles, so you can
   share a new look before publishing it.
+- Your agent can now read and change your community's levels and correct a member's points,
+  recorded in the audit log just like changes made in Admin.
+- The levels page, the leaderboard and the member directory load faster in a busy community:
+  points from reactions and answers are kept, not counted again on every visit.
 
 ## 2026-12-08
 

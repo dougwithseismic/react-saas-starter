@@ -811,7 +811,7 @@ export const communityEventPresence = pgTable(
 
 // Part C: an admin's correction to someone's points, with why. Points are
 // otherwise counted from what happened (reactions, answers, courses and
-// events), so these are the only points stored.
+// events), so these are the only points written by hand.
 export const communityPointAdjustments = pgTable(
   "community_point_adjustments",
   {
@@ -847,6 +847,27 @@ export const communityPointReviews = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userA, t.userB] })],
 );
+
+// Part C: what each member's posts earned, counted once and kept, so a read
+// doesn't count every reaction again (points.ts). Counts, not points: the
+// owner's values multiply them when read, so changing a value needs no
+// recount. Courses, events and corrections are counted when read. A write
+// that changes what someone's posts earn marks their row `stale` and bumps
+// `version`; a recount clears `stale` only if `version` didn't move while it
+// counted. `reaction_cap` is the cap it was counted with: rows counted with
+// another are recounted. No row means nothing earned from posts: the
+// migration gave every author one to count.
+export const communityPointTotals = pgTable("community_point_totals", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  reaction: integer("reaction").notNull().default(0),
+  answer: integer("answer").notNull().default(0),
+  reactionCap: integer("reaction_cap").notNull().default(0),
+  stale: boolean("stale").notNull().default(true),
+  version: integer("version").notNull().default(1),
+  countedAt: at("counted_at"),
+});
 
 // Part D: a browser a member turned notifications on in, for web push. One
 // row per push endpoint: signing in as someone else on the same browser

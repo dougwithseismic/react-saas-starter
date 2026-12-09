@@ -1,7 +1,7 @@
 /*
  * Belonging (PRD 102, part C): the member directory, the levels page with
  * the leaderboard, and Admin's levels, points and reaction-ring flags.
- * Points are counted in points.ts; nothing here keeps a total.
+ * Points are counted (and what posts earned kept) in points.ts.
  *
  * The directory lists members whose profile shows to members (PRD 101):
  * saved, not hidden, and not banned from the site or the community. A
@@ -49,6 +49,7 @@ import { HTTPException } from "hono/http-exception";
 import { type Privacy, sampleRow } from "../../lib/demo-privacy.js";
 import type { Profiles } from "../members/profiles.js";
 import {
+  countedAllTime,
   countedSql,
   keepLevels,
   pointsSql,
@@ -187,6 +188,10 @@ export function createCommunityBelonging(
     const at = now();
     const days = leaderboardWindowDays[window];
     const since = days ? new Date(at.getTime() - days * day) : null;
+    // All time reads the stored counts; a window counts what's in it.
+    const counted = since
+      ? countedSql(levels, { since, now: at })
+      : await countedAllTime(db, levels, at);
     const { rows } = await db.execute<{
       user_id: string;
       name: string;
@@ -195,7 +200,7 @@ export function createCommunityBelonging(
       rank: number | null;
       n: number | null;
     }>(sql`
-      with ${countedSql(levels, { since, now: at })},
+      with ${counted},
       scored as (
         select c.user_id, u.name, u.image, ${pointsSql(levels, sql`c`)} as points
         from counted c
@@ -361,7 +366,7 @@ export function createCommunityBelonging(
         points: number;
         total: number;
       }>(sql`
-        with ${countedSql(levels, { now: at })},
+        with ${await countedAllTime(db, levels, at)},
         scored as (
           select c.user_id, ${pointsSql(levels, sql`c`)} as points from counted c
         )
@@ -527,7 +532,7 @@ export function createCommunityBelonging(
                 ${privacy.limitsSearch(words) ? sql`and ${sampleRow(sql`u.id`)}` : sql``}
               order by u.name, u.id limit 20`
           : sql`
-              with ${countedSql(levels, { now: at })}
+              with ${await countedAllTime(db, levels, at)}
               select u.id, u.name, u.email from counted c
               join "user" u on u.id = c.user_id
               order by ${pointsSql(levels, sql`c`)} desc, u.id limit 20`,
@@ -550,6 +555,29 @@ export function createCommunityBelonging(
     },
 
     memberPoints,
+
+    /**
+     * A member by user id or exact email (agents' tools), or null. A
+     * read-only account finds anyone by id, read masked as above, but by
+     * email only the demo's own people and itself, as its searches do.
+     */
+    async findMember(key: string, privacy: Privacy): Promise<string | null> {
+      const value = key.trim();
+      const byEmail = value.includes("@");
+      const [row] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          byEmail
+            ? sql`lower(${users.email}) = lower(${value})`
+            : eq(users.id, value),
+        )
+        .limit(1);
+      if (!row) return null;
+      if (byEmail && privacy.limitsSearch(value) && !privacy.shows(row.id))
+        return null;
+      return row.id;
+    },
 
     /** An admin's correction: added to or taken from what they've earned. */
     async adjust(

@@ -5,17 +5,22 @@
  * Admin → Community until an admin publishes it as their own. Moderating
  * goes through the community's own rules. Moderators read their queue
  * here; acting on it is an admin's tool, as every write tool is, so a
- * moderator who isn't an admin acts in the community itself. Like every
- * write tool they're off until an admin turns them on in Admin → Agent
- * tools.
+ * moderator who isn't an admin acts in the community itself. Part C's
+ * levels are read and set here through Admin → Community → Levels' own
+ * service, and a member's points corrected as Members' points does. Like
+ * every write tool they're off until an admin turns them on in Admin →
+ * Agent tools, and the read-only demo account can't call them.
  */
 import {
   communityDraftInputSchema,
   communityEventDraftSchema,
   communityHref,
+  communityLevelsSchema,
+  pointAdjustmentInputSchema,
 } from "@repo/contracts";
 import { z } from "zod";
-import { privacyFor } from "../../lib/demo-privacy.js";
+import { type Privacy, privacyFor } from "../../lib/demo-privacy.js";
+import type { CommunityBelonging } from "../community/belong.js";
 import type { CommunityEventsService } from "../community/events.js";
 import { communityView } from "../community/privacy.js";
 import {
@@ -79,6 +84,59 @@ const pollResultsInputSchema = z
   })
   .strict();
 
+const memberField = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .describe("A member's user id, or their account's email");
+
+const levelsInputSchema = z
+  .object({
+    member: memberField
+      .optional()
+      .describe(
+        "A member's user id or email, to read where they stand: points by kind, level and the last 50 corrections",
+      ),
+  })
+  .strict();
+
+const levelsShape = communityLevelsSchema.shape;
+const setLevelsInputSchema = z
+  .object({
+    names: levelsShape.names
+      .optional()
+      .describe("All nine levels' names, level 1 first (40 characters each)"),
+    thresholds: levelsShape.thresholds
+      .optional()
+      .describe(
+        "All nine levels' starting points, level 1 first: 0, then each higher than the last",
+      ),
+    points: levelsShape.points
+      .partial()
+      .optional()
+      .describe(
+        "What each kind earns, 0 to 1,000: reaction, answer, course, event. Kinds left out keep their value",
+      ),
+    reactionCap: levelsShape.reactionCap
+      .optional()
+      .describe(
+        "How many of one person's reactions count toward another's points in a day (UTC), 1 to 100",
+      ),
+    leaderboard: levelsShape.leaderboard
+      .optional()
+      .describe("Whether members see the leaderboard"),
+  })
+  .strict()
+  .refine(
+    (input) => Object.keys(input).length > 0,
+    "Change at least one setting",
+  );
+
+const correctPointsInputSchema = pointAdjustmentInputSchema
+  .extend({ member: memberField })
+  .describe("Points added (or taken away, negative) with a reason");
+
 /** Turns the community's refusals into the tool's; the tool service maps the rest. */
 async function asTool<T>(run: () => Promise<T>) {
   try {
@@ -97,9 +155,15 @@ async function asTool<T>(run: () => Promise<T>) {
 export function communityTools({
   community,
   events,
+  belonging,
 }: {
   /** Events (part B): an agent's event waits as a draft. */
   events?: Pick<CommunityEventsService, "create">;
+  /** Levels and points (part C), through Admin → Community's own service. */
+  belonging?: Pick<
+    CommunityBelonging,
+    "adminLevels" | "saveLevels" | "findMember" | "memberPoints" | "adjust"
+  >;
   community?: Pick<
     Community,
     | "scopeFor"
@@ -122,6 +186,26 @@ export function communityTools({
         503,
       );
     return community;
+  };
+  const levels = () => {
+    if (!belonging)
+      throw new AgentToolFailure(
+        "TOOL_ERROR",
+        "The community's levels aren't available here",
+        503,
+      );
+    return belonging;
+  };
+  /** A member by id or email, or the tool's NOT_FOUND. */
+  const memberOf = async (key: string, privacy: Privacy) => {
+    const id = await levels().findMember(key, privacy);
+    if (!id)
+      throw new AgentToolFailure(
+        "NOT_FOUND",
+        "No member has that id or email",
+        404,
+      );
+    return id;
   };
   const scopeOf = (user: {
     id: string;
@@ -276,6 +360,96 @@ export function communityTools({
           action: input.action,
           queue: communityHref.moderation(path),
         };
+      },
+    }),
+    defineTool({
+      name: "community_levels",
+      title: "Read the community's levels",
+      description:
+        "The community's nine levels (part C): each level's name and the points it starts at (names and thresholds, level 1 first), what each kind of contribution earns (points: reaction, answer, course, event), how many of one person's reactions count toward another's points a day (reactionCap) and whether members see the leaderboard. Give member (a user id or email) to also read where they stand: their points by kind, their level and the last 50 corrections. Change the settings with community_set_levels.",
+      audience: "admin",
+      input: levelsInputSchema,
+      annotations: readOnly,
+      async handler(input, { session }) {
+        const privacy = privacyFor(session.user);
+        const saved = await levels().adminLevels();
+        const standing = input.member
+          ? await levels().memberPoints(
+              await memberOf(input.member, privacy),
+              privacy,
+            )
+          : null;
+        return { ...saved, standing, admin: "/admin/community#levels" };
+      },
+    }),
+    defineTool({
+      name: "community_set_levels",
+      title: "Change the community's levels",
+      description:
+        "Changes the community's levels, as Admin → Community → Levels does: names (all nine), thresholds (all nine, level 1 at 0 and each higher than the last), points (any of reaction, answer, course, event, 0 to 1,000), reactionCap (1 to 100) and leaderboard. Settings left out keep their value; read them first with community_levels. New point values apply to everything already earned. Answers with the saved levels and which settings changed.",
+      audience: "admin",
+      input: setLevelsInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+      async handler(input, { auditAlso }) {
+        const current = await levels().adminLevels();
+        const parsed = communityLevelsSchema.safeParse({
+          ...current,
+          ...input,
+          points: { ...current.points, ...input.points },
+        });
+        if (!parsed.success) {
+          const issue = parsed.error.issues[0];
+          throw new AgentToolFailure(
+            "INVALID_INPUT",
+            `${issue?.path.length ? `${issue.path.join(".")}: ` : ""}${issue?.message ?? "Those levels aren't valid"}`,
+            400,
+          );
+        }
+        const saved = await levels().saveLevels(parsed.data);
+        const changed = (Object.keys(saved) as (keyof typeof saved)[]).filter(
+          (key) => JSON.stringify(saved[key]) !== JSON.stringify(current[key]),
+        );
+        auditAlso({
+          action: "community.levels_updated",
+          targetType: null,
+          targetId: null,
+          details: { changed },
+        });
+        return { ...saved, changed, admin: "/admin/community#levels" };
+      },
+    }),
+    defineTool({
+      name: "community_correct_points",
+      title: "Correct a member's community points",
+      description:
+        "Adds points to a member's community points, or takes them away (negative), with a reason, as Admin → Community → Members' points does: kept beside what they earned and in the audit log, never instead of it. member is their user id or email; points a whole number from -100,000 to 100,000, not 0; reason up to 200 characters. Answers with where they stand now.",
+      audience: "admin",
+      input: correctPointsInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+      async handler(input, { session, auditAlso }) {
+        const privacy = privacyFor(session.user);
+        const userId = await memberOf(input.member, privacy);
+        const standing = await levels().adjust(
+          session.user.id,
+          userId,
+          { points: input.points, reason: input.reason },
+          privacy,
+        );
+        auditAlso({
+          action: "community.points_adjusted",
+          targetType: "user",
+          targetId: userId,
+          details: { points: input.points },
+        });
+        return { standing, admin: "/admin/community#levels" };
       },
     }),
   ];

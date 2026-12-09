@@ -1005,6 +1005,7 @@ export function apiRoutes(
       community,
       memberComments,
       communityEvents,
+      communityBelonging,
       messages,
       appEvents,
       feeds,

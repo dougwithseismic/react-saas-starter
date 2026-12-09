@@ -841,7 +841,13 @@ approvals and declines, mutes, bans, the settings and drafts published or discar
 seven days, admins), `draft_community_post` (admins; a draft for an admin to publish, never a
 post), `community_moderation_queue` (moderators and admins) and `community_moderate` (admins
 only, since every agent write here is an admin's). Part B adds `create_community_event`
-(admins; an unpublished event in a space by its address). See [Agent tools](agent-tools).
+(admins; an unpublished event in a space by its address). Part C adds `community_levels` (the
+levels, values, cap and leaderboard switch, and a member's points by id or email),
+`community_set_levels` (any of those, merged over the saved levels and checked with
+`communityLevelsSchema` before `saveLevels`, audited `community.levels_updated`) and
+`community_correct_points` (as Members' points, audited `community.points_adjusted`), all
+admins'; the demo account reads them masked, finds a member by email only among its own, and
+never writes. See [Agent tools](agent-tools).
 
 **Events** (part B, `events.ts` and `event-routes.ts`, migration `0115_community-events`).
 `community_events` holds each event: its space, start and end (an event runs 14 days at most),
@@ -954,24 +960,47 @@ masked. The patch prints "Polls: posted a sample poll in Announcements, …" or 
 `--skip poll-samples` leaves it out, and the newsletter's sample poll too (see
 [Newsletter](newsletter)).
 
-**Levels** (part C, `points.ts`, `belong.ts` and `belong-routes.ts`, migration
-`0116_community-levels`). `community_settings.levels` holds the owner's levels as JSON
+**Levels** (part C, `points.ts`, `belong.ts` and `belong-routes.ts`, migrations
+`0116_community-levels` and `0161_community-point-totals`). `community_settings.levels` holds the owner's levels as JSON
 (`communityLevelsSchema`: nine names, climbing thresholds from 0, points per kind, the daily
 reaction cap and the leaderboard switch); `readCommunityLevels` falls back to the defaults.
 `community_point_adjustments` holds admins' corrections (points, reason, by whom) and
 `community_point_reviews` the dismissed ring pairs (sorted ids, when). `community_posts` gains
 `answered_at`, set when an answer is marked and cleared when it's unmarked.
 
-- **Counting.** Nothing stores a total. `countedSql` in `points.ts` builds one CTE per kind over
-  live posts and replies (not hidden, deleted or held, nor their thread): reactions by someone
-  else, ranked per giver, receiver and UTC day so only the first `reactionCap` count; answers
-  where the thread's `answer_id` is a live reply in it by someone other than the asker, dated
-  `answered_at`; `course_enrolments.first_completed_at`; `going` RSVPs on published, uncancelled
-  events that have ended; and the sum of corrections. A window (`since`) counts from then, and
-  a day's cap is still counted from that day's start. `standingsOf` (and `standingOf` for one)
-  turns the counts into points, the breakdown, the level, its name and the next one.
-  `readLevels` keeps the setting in each process for 10 seconds, and saving writes through, so
-  another server sees a change within that.
+- **Counting.** `countedSql` in `points.ts` builds one CTE per kind over live posts and replies
+  (not hidden, deleted or held, nor their thread): reactions by someone else, ranked per giver,
+  receiver and UTC day so only the first `reactionCap` count; answers where the thread's
+  `answer_id` is a live reply in it by someone other than the asker, dated `answered_at`;
+  `course_enrolments.first_completed_at`; `going` RSVPs on published, uncancelled events that
+  have ended; and the sum of corrections. A window (`since`) counts from then, and a day's cap
+  is still counted from that day's start; the 7- and 30-day leaderboards count this way on each
+  request. `standingsOf` (and `standingOf` for one) turns the counts into points, the
+  breakdown, the level, its name and the next one. `readLevels` keeps the setting in each
+  process for 10 seconds, and saving writes through, so another server sees a change within
+  that.
+- **Stored counts.** Reactions and answers, the costly kinds, are counted once per member and
+  kept in `community_point_totals` (one row per member, deleted with the account): the counts,
+  the `reaction_cap` they were counted with, `stale`, `version` and `counted_at`. They're
+  counts, not points, so new point values apply at once. The community's own writes mark the
+  people they touch after the write (`markStale`, or `markPostsStale` for a post, its thread's
+  replies included): a reaction given or taken back, an answer marked or unmarked, a post
+  hidden, shown, deleted, restored, approved or declined, and an account deleted (Better Auth's
+  `user.delete` hooks mark whoever it had reacted to). A mark sets `stale` and adds one to
+  `version`, adding a row if there's none. `standingsOf` recounts the people it's asked for
+  whose row is missing, stale, counted with another cap or a day old (`recountAfterMs`);
+  `countedAllTime` (the all-time leaderboard, the directory and its level filter, Admin's
+  points search) first recounts every due row, under an advisory lock so one server does it,
+  then reads the rows. A recount is one statement that counts and upserts in id order and
+  writes the version it read: a mark landing meanwhile leaves the row stale. Courses, events
+  and corrections are still counted on every read (an event earns as it ends, which nothing
+  marks). A change outside these writes (a script, a sample's removal) is put right within a
+  day, or at once with `markStale`.
+- **The backfill.** The migration only adds a row, marked stale and never counted, for every
+  member who wrote a post or reply; the first all-members read counts them, once, with the cap
+  then saved. It doesn't count in SQL, since the cap and the live rules live in `points.ts`,
+  and a stale row is recounted by the same code as any other. No row means nothing earned from
+  posts.
 - **Unlocks.** `spaceAccessSchema` gains `{ level }` (2 to 9) and `courseAccessSchema` gains
   `level` (null for none). The viewer's level is worked out on the server: `createViewers` in
   `paywalls/access.ts` takes a `level` reader (`levelOfUser`), and the courses service's
@@ -1343,8 +1372,9 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   (`createCommunity(db, { profiles })`); `AuthorName` in `body.tsx` links to the page.
 - Levels (part C): `packages/contracts/src/community-levels.ts` (points, levels, the directory's
   query, the leaderboard, admin's schemas); `communityLevelCount` and `unlockLevelSchema` in
-  `paywalls.ts`; `packages/db/drizzle/0116_community-levels.sql`;
-  `apps/server/src/modules/community/points.ts` (counting), `belong.ts` (the directory, the
+  `paywalls.ts`; `packages/db/drizzle/0116_community-levels.sql` and
+  `0161_community-point-totals.sql`; `apps/server/src/modules/community/points.ts` (counting,
+  the stored counts and their marks), `belong.ts` (the directory, the
   levels page and admin) and `belong-routes.ts`; in the web app `belong.tsx` (Members and the
   Leaderboard), `LevelBadge` in `body.tsx`, `admin/levels.tsx` (Levels and Members' points) and
   the rings in `moderation.tsx`.
@@ -1431,8 +1461,11 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
 
 1. Add the kind to `communityPointKinds`, `communityPointLabels`, the levels' `points` and the
    defaults in `community-levels.ts`, and `pointBreakdownSchema`.
-2. Add a CTE to `countedSql` in `points.ts` (counted from rows that already exist, with the
-   window's `since`), join it into `counted`, and add it to `breakdownOf` and `pointsSql`.
+2. Add a CTE to `otherKindsSql` in `points.ts` (counted from rows that already exist, with the
+   window's `since`, on every read), join it into `countedOf`, and add it to `breakdownOf`,
+   `standingsOf` and `pointsSql`. If counting it on every read is too slow, store it beside
+   reactions and answers instead: a column on `community_point_totals`, a CTE in
+   `postKindsSql`, and `markStale` after every write that changes it.
 3. Add its field to Admin → Community → Levels (`admin/levels.tsx` reads the kinds), and a case
    to `tests/integration/community-levels.test.ts`.
 
@@ -1463,7 +1496,9 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
 - A held post is no one's but its author's and the moderators' until it's approved: keep
   `held_at` out of every other read, count and notification (`visibleSql`).
 - Agents draft; they never post as anyone.
-- Points are counted, never stored. Only an admin's correction is written, with a reason.
+- Points come from what happened; a correction is the only points written by hand, with a
+  reason. The stored counts are a cache of a count: mark the people a write touches
+  (`markStale`) after it, never before, and never write a count any other way.
 - Push says only what the bell says: build a push from `community.notifications(scope)`, never
   from rows read around it, and claim rows (`pushed_at`) before sending.
 - Without VAPID keys push is off and says so; it never throws, as email works without its keys.
@@ -1576,16 +1611,21 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
   answer for every date, a past event's notes, a new weekly series, a change to the following
   dates sending only what changed, and cancelling the rest of a series.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/community-levels.test.ts` (part C):
-  levels from points, progress, the owner's levels and corrections, the directory's query, and
-  a space and a course that open at a level.
+  levels from points, progress, the owner's levels and corrections, the directory's query, a
+  space and a course that open at a level, and the levels' agent tools (who may call them,
+  partial changes checked like Admin's form, a member by id or email, audits).
 - `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
   tests/integration/community-levels.test.ts` (part C): reactions capped per giver a day and
   never your own, answers (a self-answer earns nothing), a finished course, ended events only,
   corrections (audited), a level opening a space and a course, new values applying to what was
   earned, the leaderboard's windows and switch, the directory's listing and filters (a level-two
   post kept off a lower member's view), reaction rings and their dismissal, admin-only routes,
-  the demo account, and a ban taking someone off both. `demo-privacy.test.ts` sweeps a real
-  member with points, a correction naming them and a ring.
+  the demo account, and a ban taking someone off both. The stored counts match a count from
+  scratch after reactions, one taken back, an answer marked and unmarked, a thread hidden, a
+  post deleted and restored, a correction, a cap changed, an event ending, an account deleted
+  and the migration's backfill. The agent tools: refused to members, signed out and (writing)
+  the demo, off until turned on, and setting levels and correcting points audited.
+  `demo-privacy.test.ts` sweeps a real member with points, a correction naming them and a ring.
 - `pnpm --filter @repo/web exec playwright test community-levels`: the directory's filters in the
   address, the leaderboard by period with what each level opens, and Admin → Community → Levels
   with a correction.
