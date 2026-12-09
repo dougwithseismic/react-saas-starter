@@ -241,8 +241,8 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "8563ed85d0d51ddf488e0526705c78d21a9c5d9d",
-      "date": "2026-12-09T12:50:25.849Z",
+      "hash": "e9ec3d8cd4dabbd66ca815465abb9605d7c62ccb",
+      "date": "2026-12-09T13:01:01.000Z",
       "commit": null
     },
     "docs/public/64-comments.md": {
@@ -284,9 +284,9 @@
   "changes": [
     {
       "file": "docs/public/63-events.md",
-      "date": "2026-12-09T12:50:25.849Z",
+      "date": "2026-12-09T13:01:01.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "E2e for /events, event pages and registration; Admin → Events specs",
       "added": false
     },
     {
