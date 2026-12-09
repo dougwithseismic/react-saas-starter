@@ -48,6 +48,9 @@ export const dataExportSchema = z.object({
   error: z.string().nullable(),
   // Where the signed-in person downloads it, once it's ready.
   downloadUrl: z.string().nullable(),
+  // Who asked for it, by name, on an export its admins share (the site's
+  // zip, PRD 134): they get the email. Left out on everyone else's.
+  requestedBy: z.string().nullable().optional(),
 });
 export type DataExport = z.infer<typeof dataExportSchema>;
 

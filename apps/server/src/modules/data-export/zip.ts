@@ -65,21 +65,41 @@ export function zipExport(input: {
 /** One file in a `zipWriter`, written a piece at a time. */
 export type ZipFile = { write: (text: string) => void; close: () => void };
 
+/** A zip that grew past its writer's `limit`: it's given up, not kept. */
+export class ZipTooBig extends Error {
+  constructor(readonly limit: number) {
+    super(`The zip passed ${limit} bytes`);
+    this.name = "ZipTooBig";
+  }
+}
+
 /**
  * A zip written a file at a time, each piece compressed as it's written, so
  * only the compressed bytes are held, never a whole table's text (PRD 134,
  * part B: the site's zip). Files come out in the order they're opened; one
  * opened while another is still being written waits, compressed, for it.
+ * Past `limit` compressed bytes, the next write throws `ZipTooBig`.
  */
-export function zipWriter(at: Date) {
+export function zipWriter(
+  at: Date,
+  { limit = Number.POSITIVE_INFINITY }: { limit?: number } = {},
+) {
   const chunks: Uint8Array[] = [];
+  let size = 0;
   let failure: Error | null = null;
   let done = false;
   const zip = new Zip((error, chunk, final) => {
     if (error) failure = error;
-    else chunks.push(chunk);
+    else {
+      chunks.push(chunk);
+      size += chunk.length;
+    }
     if (final) done = true;
   });
+  const check = () => {
+    if (failure) throw failure;
+    if (size > limit) throw new ZipTooBig(limit);
+  };
   return {
     open(name: string): ZipFile {
       const file = new ZipDeflate(name, { level: 6 });
@@ -88,8 +108,12 @@ export function zipWriter(at: Date) {
       return {
         write: (text) => {
           if (text) file.push(strToU8(text));
+          check();
         },
-        close: () => file.push(new Uint8Array(0), true),
+        close: () => {
+          file.push(new Uint8Array(0), true);
+          check();
+        },
       };
     },
     /** A whole file at once. */
@@ -101,7 +125,7 @@ export function zipWriter(at: Date) {
     /** The finished zip, once every file opened is closed. */
     finish() {
       zip.end();
-      if (failure) throw failure;
+      check();
       if (!done) throw new Error("A file in the zip was left open");
       return Buffer.concat(chunks);
     },

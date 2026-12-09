@@ -163,8 +163,10 @@ test("site export: everything as one zip, for admins only", {
     users.push(ids.samplePerson);
 
     /* What the site owns, beside the demo's ---------------------------- */
+    // A paid file's address is private to its buyers: never in the zip.
+    const download = `https://files.example.test/private-${suffix}.zip`;
     await db.insert(schema.storeProducts).values([
-      { id: ids.product, slug: ids.product, title: `Mug ${word}` },
+      { id: ids.product, slug: ids.product, title: `Mug ${word}`, download },
       { id: ids.sampleProduct, slug: ids.sampleProduct, title: "Sample" },
     ]);
     await db.insert(schema.storeVariants).values([
@@ -262,8 +264,9 @@ test("site export: everything as one zip, for admins only", {
       code: `${affiliateId.startsWith("sample_") ? "szs" : "sza"}${suffix}`,
       pitch: "",
       groupId: ids.group,
-      payoutMethod: "paypal",
-      payoutDetails: "",
+      // Where they're paid is theirs alone: never in the zip.
+      payoutMethod: `paypal-${suffix}`,
+      payoutDetails: `payout-${affiliateId}@example.com`,
     });
     await db
       .insert(schema.affiliates)
@@ -358,10 +361,12 @@ test("site export: everything as one zip, for admins only", {
       expiresAt: new Date(Date.now() + 3_600_000),
     });
     try {
-      // Every admin sees it: it's the site's, not the one who asked.
+      // Every admin sees it: it's the site's, not the one who asked. Only
+      // they get the email, so it says who they are.
       const seen = (await ok(await call(siteZipPath, admin.cookie))) as Json;
       assert.equal(seen.export?.id, held);
       assert.equal(seen.export?.status, "building");
+      assert.equal(seen.export?.requestedBy, `szsecond ${word}`);
       const refused = await call(siteZipPath, admin.cookie, "POST");
       assert.equal(refused.status, 409);
       assert.match(
@@ -411,10 +416,76 @@ test("site export: everything as one zip, for admins only", {
     assert.ok(email?.html.includes(`${env.APP_ORIGIN}/admin/site/export`));
     assert.equal(transport.sent().length, 1);
 
+    /* A build that stopped part-way isn't built again ------------------ */
+    // On the same clock as above, out of any other suite's way. A site
+    // build found with its lease run out (the server restarted, or ran out
+    // of memory) is failed, so it can't take the server down again; an
+    // account's is still taken over and built (PRD 71).
+    const ago = (ms: number) => new Date(twoDaysAgo().getTime() - ms);
+    const stopped = createDataExports(db, {
+      appOrigin: env.APP_ORIGIN,
+      appName: env.APP_NAME,
+      now: twoDaysAgo,
+    });
+    const [staleSite, staleAccount] = [
+      crypto.randomUUID(),
+      crypto.randomUUID(),
+    ];
+    exportIds.push(staleSite, staleAccount);
+    await db.insert(schema.dataExports).values(
+      [
+        { id: staleSite, userId: second.id, kind: "site" },
+        { id: staleAccount, userId: member.id, kind: "account" },
+      ].map((row) => ({
+        ...row,
+        status: "building",
+        claimToken: "gone",
+        leaseUntil: ago(60_000),
+        createdAt: ago(120_000),
+        expiresAt: ago(-3_600_000),
+      })),
+    );
+    await stopped.kick();
+    const statusOf = async (exportId: string) => {
+      const [row] = await db
+        .select()
+        .from(schema.dataExports)
+        .where(eq(schema.dataExports.id, exportId));
+      return row;
+    };
+    const failedSite = await statusOf(staleSite);
+    assert.equal(failedSite?.status, "failed");
+    assert.equal(
+      failedSite?.error,
+      "The last build stopped part-way. Ask again.",
+    );
+    assert.equal(failedSite?.claimToken, null);
+    assert.equal(failedSite?.leaseUntil, null);
+    assert.equal(failedSite?.file, null);
+    assert.equal((await statusOf(staleAccount))?.status, "ready");
+
+    /* A build that runs too long is stopped ----------------------------- */
+    const slow = createDataExports(db, {
+      appOrigin: env.APP_ORIGIN,
+      appName: env.APP_NAME,
+      now: twoDaysAgo,
+      siteBuildMs: 1,
+    });
+    const timed = await slow.request(subject);
+    assert.ok(timed.export?.id);
+    exportIds.push(timed.export.id);
+    await slow.kick();
+    const stoppedRow = await statusOf(timed.export.id);
+    assert.equal(stoppedRow?.status, "failed");
+    assert.match(stoppedRow?.error ?? "", /^It took longer than 15 minutes/);
+    assert.equal(stoppedRow?.claimToken, null);
+    assert.equal(stoppedRow?.file, null);
+
     /* Asking, and what's in it ------------------------------------------ */
     await ok(await call(siteZipPath, admin.cookie, "POST"), 202);
     const ready = await built(admin.cookie);
     assert.ok(ready.export?.downloadUrl);
+    assert.equal(ready.export.requestedBy, `szadmin ${word}`);
     assert.match(
       ready.export.fileName ?? "",
       /^site-export-\d{4}-\d{2}-\d{2}\.zip$/,
@@ -490,11 +561,36 @@ test("site export: everything as one zip, for admins only", {
     assert.equal(said?.space_name, `Lounge ${word}`);
     assert.equal(said?.author_email, member.email);
 
-    // Secrets are left out.
+    // Secrets are left out, and so is what's private to one person or is
+    // Stripe's own: where affiliates are paid, a paid file's address, a
+    // commission's Stripe event. Not in the JSON, not in the CSV.
     assert.ok(!("password_hash" in (one("pages", ids.page) ?? {})));
     assert.ok(!("confirm_token_hash" in (reader ?? {})));
     assert.ok(!zip.all.includes(`secret-hash-${suffix}`));
     assert.ok(!zip.all.includes(`confirm-${ids.subscriber}`));
+    const header = (table: string) =>
+      (zip.text[`csv/${table}.csv`] ?? "").split("\r\n")[0]?.split(",") ?? [];
+    for (const [table, rowId, columns] of [
+      ["affiliates", ids.affiliate, ["payout_method", "payout_details"]],
+      ["store_products", ids.product, ["download"]],
+      ["affiliate_commissions", ids.commission, ["stripe_event_id"]],
+    ] as const) {
+      assert.ok(header(table).includes("id"), `${table}.csv has a header`);
+      for (const column of columns) {
+        assert.ok(!(column in (one(table, rowId) ?? {})), `${table}.${column}`);
+        assert.ok(!header(table).includes(column), `${table}.csv ${column}`);
+      }
+    }
+    for (const left of [
+      `paypal-${suffix}`,
+      `payout-${ids.affiliate}@example.com`,
+      download,
+      `evt_${ids.commission}`,
+    ])
+      assert.ok(!zip.all.includes(left), `${left} is left out`);
+    // The README says what's left out.
+    for (const named of ["payout_details", "download", "stripe_event_id"])
+      assert.ok(zip.text["README.txt"]?.includes(named), named);
 
     // The demo's sample rows, and what belongs to them, are nowhere.
     assert.ok(!zip.all.includes("sample_sz_"), "no sample ids");

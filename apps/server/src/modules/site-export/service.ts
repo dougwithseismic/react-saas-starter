@@ -36,6 +36,10 @@ import { sampleRow } from "../../lib/demo-privacy.js";
 import { readLevels, type Standing, standingsOf } from "../community/points.js";
 import { typedCodes } from "../store/orders.js";
 
+/** A CSV's rows, header first, before they're joined into lines. */
+type Lines = (string | number | boolean | null)[][];
+const lines = (rows: Lines) => rows;
+
 const {
   communityBans: bans,
   communityPosts: posts,
@@ -125,7 +129,7 @@ export function createSiteExport(db: Database) {
         asc(orderItems.position),
         asc(orderItems.id),
       );
-    return csvLines([
+    return lines([
       [
         "order_id",
         "order_number",
@@ -223,7 +227,7 @@ export function createSiteExport(db: Database) {
           ).map((row) => row.email)
         : [],
     );
-    return csvLines([
+    return lines([
       [
         "name",
         "email",
@@ -305,7 +309,7 @@ export function createSiteExport(db: Database) {
     const doneOf = new Map(
       done.map((row) => [`${row.courseId} ${row.userId}`, row.done]),
     );
-    return csvLines([
+    return lines([
       [
         "course_id",
         "course_title",
@@ -408,7 +412,7 @@ export function createSiteExport(db: Database) {
       for (const [id, standing] of await standingsOf(db, batch, { levels }))
         standings.set(id, standing);
     }
-    return csvLines([
+    return lines([
       [
         "user_id",
         "name",
@@ -443,7 +447,7 @@ export function createSiteExport(db: Database) {
     ]);
   }
 
-  const builders: Record<SiteExportKind, () => Promise<string>> = {
+  const builders: Record<SiteExportKind, () => Promise<Lines>> = {
     orders: ordersCsv,
     customers: customersCsv,
     students: studentsCsv,
@@ -451,7 +455,12 @@ export function createSiteExport(db: Database) {
   };
   return {
     /** The kind's CSV, header row first, each line ending CRLF. */
-    csv: (kind: SiteExportKind) => builders[kind](),
+    csv: async (kind: SiteExportKind) => csvLines(await builders[kind]()),
+    /**
+     * The kind's rows, header first, for a caller that counts them as well
+     * (the site's zip, PRD 134 part B).
+     */
+    rows: (kind: SiteExportKind) => builders[kind](),
   };
 }
 
