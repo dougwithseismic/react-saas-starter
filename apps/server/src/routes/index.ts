@@ -186,6 +186,13 @@ import { healthRoutes } from "../modules/health/routes.js";
 import { hookRoutes } from "../modules/hooks/routes.js";
 import { type AppEvents, createAppEvents } from "../modules/hooks/service.js";
 import {
+  createQrCodes,
+  type QrCodes,
+  siteQrBrand,
+} from "../modules/links/codes.js";
+import { goRoutes, linkAdminRoutes } from "../modules/links/routes.js";
+import { createLinks, type Links } from "../modules/links/service.js";
+import {
   type McpAnalytics,
   mcpAnalyticsFromEnv,
 } from "../modules/mcp-analytics/index.js";
@@ -563,6 +570,17 @@ export function apiRoutes(
       beforeSend: appEvents.app.analytics.beforeSend,
     }),
     status = createStatus(db),
+    // Short links and QR codes (PRD 148). The server's applies swaps every
+    // minute and checks destinations daily; the app gives it the site's
+    // pages.
+    links = createLinks(db, {
+      origin: env.APP_ORIGIN,
+      logger: createLogger(env),
+    }),
+    qrCodes = createQrCodes(
+      env.APP_ORIGIN,
+      siteQrBrand({ siteStyles, siteSettings, media }),
+    ),
     siteFacts,
     onSiteChange,
   }: {
@@ -635,6 +653,10 @@ export function apiRoutes(
     automationFlows?: AutomationFlows;
     // Support chat (PRD 140); the server's emails unread replies.
     support?: Support;
+    // Short links (PRD 148); the server ticks swaps and health checks.
+    links?: Links;
+    // QR codes in the site's brand (PRD 148); tests give their own.
+    qrCodes?: QrCodes;
     // Posts in the site's other languages (PRD 100, part C2), shared with
     // the sitemap and search.
     postTranslations?: PostTranslations;
@@ -1061,6 +1083,20 @@ export function apiRoutes(
     )
     .route("/api", affiliateRoutes(auth, affiliates, env))
     .route("/", shortLinkRoutes(affiliates, env))
+    .route(
+      "/",
+      goRoutes(auth, links, {
+        origin: env.APP_ORIGIN,
+        secret: env.BETTER_AUTH_SECRET,
+        secure: env.NODE_ENV === "production",
+        tracking,
+        countryHeader,
+      }),
+    )
+    .route(
+      "/api",
+      linkAdminRoutes(auth, links, qrCodes, { origin: env.APP_ORIGIN }),
+    )
     .route("/api", adminRoutes(auth, admin))
     .route(
       "/api",

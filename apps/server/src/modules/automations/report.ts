@@ -50,15 +50,16 @@ export async function weeklyReport(
   const views = split(sql.raw("occurred_at"));
   const created = split(sql.raw("created_at"));
   const paid = split(sql.raw("paid_at"));
-  const [visitors, pages, answers, signUps, revenue] = await Promise.all([
-    db.execute<{ current: unknown; previous: unknown }>(sql`
+  const [visitors, pages, answers, signUps, revenue, broken] =
+    await Promise.all([
+      db.execute<{ current: unknown; previous: unknown }>(sql`
       select
         count(distinct visitor_id) filter (where ${views.current}) as current,
         count(distinct visitor_id) filter (where not (${views.current})) as previous
       from analytics_events
       where name = 'page_viewed' and source = 'client' and ${views.window}`),
-    // App screens are filtered out after, so ask for more than five.
-    db.execute<{ path: string; current: unknown; previous: unknown }>(sql`
+      // App screens are filtered out after, so ask for more than five.
+      db.execute<{ path: string; current: unknown; previous: unknown }>(sql`
       select path,
         count(*) filter (where ${views.current}) as current,
         count(*) filter (where not (${views.current})) as previous
@@ -69,19 +70,19 @@ export async function weeklyReport(
       having count(*) filter (where ${views.current}) > 0
       order by 2 desc, 1
       limit 50`),
-    db.execute<{ current: unknown; previous: unknown }>(sql`
+      db.execute<{ current: unknown; previous: unknown }>(sql`
       select
         count(*) filter (where ${created.current}) as current,
         count(*) filter (where not (${created.current})) as previous
       from form_submissions
       where source = 'visitor' and status <> 'spam' and ${created.window}`),
-    db.execute<{ current: unknown; previous: unknown }>(sql`
+      db.execute<{ current: unknown; previous: unknown }>(sql`
       select
         count(*) filter (where ${created.current}) as current,
         count(*) filter (where not (${created.current})) as previous
       from "user"
       where ${created.window}`),
-    db.execute<{ currency: string; current: unknown; previous: unknown }>(sql`
+      db.execute<{ currency: string; current: unknown; previous: unknown }>(sql`
       select lower(currency) as currency,
         coalesce(sum(amount_paid - tax) filter (where ${paid.current}), 0) as current,
         coalesce(sum(amount_paid - tax) filter (where not (${paid.current})), 0) as previous
@@ -89,7 +90,18 @@ export async function weeklyReport(
       where ${paid.window}
       group by 1
       order by 2 desc, 1`),
-  ]);
+      // Short links whose destination failed the daily check (PRD 148).
+      db.execute<{
+        key: string;
+        destination: string;
+        reason: string | null;
+      }>(sql`
+      select key, destination, health_reason as reason
+      from short_links
+      where health_state = 'broken' and archived_at is null
+      order by key
+      limit ${automationLimits.topPages * 2}`),
+    ]);
   const counts = {
     visitors: visitors.rows[0],
     formAnswers: answers.rows[0],
@@ -136,8 +148,21 @@ export async function weeklyReport(
           change: weeklyChange(views, previousViews),
         };
       }),
+    ...(broken.rows.length
+      ? {
+          brokenLinks: broken.rows.map((row) => ({
+            key: row.key,
+            destination: row.destination,
+            reason: row.reason ?? "Broken",
+          })),
+        }
+      : {}),
   };
 }
+
+/** A broken short link as a line: "/go/menu → /spring-menu (Not published)". */
+const brokenLine = (link: NonNullable<WeeklyReport["brokenLinks"]>[number]) =>
+  `/go/${link.key} → ${clip(link.destination, 80)} (${link.reason})`;
 
 /* What each channel gets ------------------------------------------------ */
 
@@ -207,6 +232,9 @@ export function reportText(
             `${index + 1}. ${page.path}: ${number(page.views)} ${page.views === 1 ? "view" : "views"} (${formatChange(page.views, page.change)})`,
         )
       : ["No page views this week."]),
+    ...(report.brokenLinks?.length
+      ? ["", "Broken short links", ...report.brokenLinks.map(brokenLine)]
+      : []),
     "",
     `Analytics: ${url}`,
   ].join("\n");
@@ -240,6 +268,19 @@ export function reportBlocks(report: WeeklyReport): EmailBlock[] {
           ]),
         }
       : { type: "paragraph", text: "No page views this week.", quiet: true },
+    ...(report.brokenLinks?.length
+      ? ([
+          { type: "heading", text: "Broken short links" },
+          {
+            type: "table",
+            rows: report.brokenLinks.map((link) => [
+              `/go/${link.key}`,
+              clip(link.destination, 60),
+              link.reason,
+            ]),
+          },
+        ] satisfies EmailBlock[])
+      : []),
   ];
 }
 
@@ -290,6 +331,19 @@ export function reportSlack(
             : "*Top pages*\nNo page views this week.",
         },
       },
+      ...(report.brokenLinks?.length
+        ? [
+            {
+              type: "section",
+              text: {
+                type: "mrkdwn",
+                text: `*Broken short links*\n${report.brokenLinks
+                  .map((link) => slackText(brokenLine(link)))
+                  .join("\n")}`.slice(0, 3000),
+              },
+            },
+          ]
+        : []),
       {
         type: "context",
         elements: [{ type: "mrkdwn", text: `<${url}|Open analytics>` }],

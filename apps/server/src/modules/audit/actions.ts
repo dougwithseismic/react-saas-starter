@@ -2679,6 +2679,37 @@ export const auditRules: AuditRule[] = [
     action: "video.marker_deleted",
     target: { type: "video_marker", param: "id" },
   },
+  // Short links and QR codes (PRD 148). Archiving is a change.
+  {
+    method: "POST",
+    path: "/api/admin/links",
+    action: "link.created",
+    target: { type: "short_link", response: "link.id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/links/{linkId}",
+    action: "link.updated",
+    target: { type: "short_link", param: "linkId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/links/{linkId}/history/{changeId}/restore",
+    action: "link.restored",
+    target: { type: "short_link", param: "linkId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/links/{linkId}/swaps",
+    action: "link.swap_scheduled",
+    target: { type: "short_link", param: "linkId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/links/{linkId}/swaps/{swapId}",
+    action: "link.swap_removed",
+    target: { type: "short_link", param: "linkId" },
+  },
 ];
 
 // Writes that change nothing worth recording, even while impersonating:

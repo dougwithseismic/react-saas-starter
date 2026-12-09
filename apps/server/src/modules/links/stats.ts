@@ -1,0 +1,376 @@
+/*
+ * What short links did: clicks and scans by day (short_link_days), who and
+ * where from (short_link_clicks), and what they led to. Conversions come
+ * from what Analytics and billing already keep, as the newsletter's do:
+ * sign-ups and organisations' first payments on first_touches, their
+ * invoices on paid_invoices (written by billing's invoice listener) and
+ * paid store orders (products, courses). Nothing here reads Stripe.
+ *
+ * Last click wins: a conversion counts for the link clicked or scanned
+ * nearest before it, by the same visitor or the same account, within 30
+ * days. Invoices count net of tax and of what was refunded or lost to a
+ * chargeback; orders count their total less refunds.
+ */
+import {
+  type LinkConversions,
+  type LinkStatRange,
+  type LinkStats,
+  type LinksReport,
+  linkLimits,
+  type MoneyTotals,
+} from "@repo/contracts";
+import { type Database, sql } from "@repo/db";
+
+const dayMs = 24 * 60 * 60 * 1000;
+
+type Kind = "signup" | "paid" | "order";
+type Conversion = {
+  kind: Kind;
+  subject: string;
+  currency: string | null;
+  amount: number;
+  linkId: string;
+};
+
+/** Every conversion since a time, each with the link that last led to it. */
+async function conversions(
+  db: Database,
+  { since, linkId }: { since: Date | null; linkId: string | null },
+): Promise<Conversion[]> {
+  const after = (column: string) =>
+    since ? sql`and ${sql.raw(column)} >= ${since}` : sql``;
+  const onLink = linkId ? sql`where t.link_id = ${linkId}` : sql``;
+  const result = await db.execute<{
+    kind: Kind;
+    subject: string;
+    currency: string | null;
+    amount: string | number;
+    link_id: string;
+  }>(sql`
+    with conv as (
+      select 'signup'::text as kind, f.user_id as subject, f.visitor_id,
+        f.user_id, f.signed_up_at as at, null::text as currency,
+        0::bigint as amount
+      from first_touches f
+      where f.user_id is not null and f.signed_up_at is not null
+        ${after("f.signed_up_at")}
+      union all
+      select 'paid', f.organization_id, f.visitor_id, f.user_id, f.paid_at,
+        i.currency,
+        -- Net of tax, and of the share refunded or lost to a chargeback.
+        coalesce(sum(round(
+          (i.amount_paid - i.tax)::numeric
+            * (i.amount_paid - least(i.amount_paid, i.amount_refunded))
+            / nullif(i.amount_paid, 0))), 0)::bigint
+      from first_touches f
+      left join paid_invoices i on i.organization_id = f.organization_id
+        -- An invoice that paid a store order is that order's.
+        and not exists (
+          select 1 from store_orders so where so.stripe_invoice_id = i.invoice_id
+        )
+      where f.organization_id is not null and f.paid_at is not null
+        ${after("f.paid_at")}
+      group by f.organization_id, f.visitor_id, f.user_id, f.paid_at,
+        i.currency
+      union all
+      select 'order', o.id, o.visitor_id, o.user_id, o.paid_at, o.currency,
+        greatest(o.total - o.amount_refunded, 0)::bigint
+      from store_orders o
+      where o.paid_at is not null
+        and o.status in ('paid', 'partially_refunded', 'refunded')
+        ${after("o.paid_at")}
+    )
+    select c.kind, c.subject, c.currency, c.amount, t.link_id
+    from conv c
+    cross join lateral (
+      select k.link_id from short_link_clicks k
+      where (k.visitor_id = c.visitor_id or k.user_id = c.user_id)
+        and k.at <= c.at
+        and k.at >= c.at - make_interval(days => ${linkLimits.attributionDays})
+      order by k.at desc limit 1
+    ) t
+    ${onLink}`);
+  return result.rows.map((row) => ({
+    kind: row.kind,
+    subject: row.subject,
+    currency: row.currency ? row.currency.toUpperCase() : null,
+    amount: Number(row.amount),
+    linkId: row.link_id,
+  }));
+}
+
+const emptyConversions = (): LinkConversions => ({
+  signups: 0,
+  subscriptions: 0,
+  orders: 0,
+  revenue: [],
+});
+
+/** Conversions added up per link. */
+function tally(rows: Conversion[]) {
+  type Builder = {
+    seen: Record<Kind, Set<string>>;
+    money: Map<string, number>;
+  };
+  const byLink = new Map<string, Builder>();
+  for (const row of rows) {
+    let into = byLink.get(row.linkId);
+    if (!into) {
+      into = {
+        seen: { signup: new Set(), paid: new Set(), order: new Set() },
+        money: new Map(),
+      };
+      byLink.set(row.linkId, into);
+    }
+    into.seen[row.kind].add(row.subject);
+    if (row.currency && row.amount > 0)
+      into.money.set(
+        row.currency,
+        (into.money.get(row.currency) ?? 0) + row.amount,
+      );
+  }
+  return new Map(
+    [...byLink].map(([linkId, into]) => [
+      linkId,
+      {
+        signups: into.seen.signup.size,
+        subscriptions: into.seen.paid.size,
+        orders: into.seen.order.size,
+        revenue: moneyOf(into.money),
+      } satisfies LinkConversions,
+    ]),
+  );
+}
+
+const moneyOf = (money: Map<string, number>): MoneyTotals =>
+  [...money]
+    .map(([currency, amount]) => ({ currency, amount }))
+    .sort((a, b) => b.amount - a.amount);
+
+/** Adds conversions together (for a report's totals). */
+function sum(all: LinkConversions[]): LinkConversions {
+  const money = new Map<string, number>();
+  const total = emptyConversions();
+  for (const one of all) {
+    total.signups += one.signups;
+    total.subscriptions += one.subscriptions;
+    total.orders += one.orders;
+    for (const { currency, amount } of one.revenue)
+      money.set(currency, (money.get(currency) ?? 0) + amount);
+  }
+  total.revenue = moneyOf(money);
+  return total;
+}
+
+/** What each link led to since a time. */
+export async function conversionsByLink(db: Database, since: Date | null) {
+  return tally(await conversions(db, { since, linkId: null }));
+}
+
+const utcDay = (date: Date) => date.toISOString().slice(0, 10);
+const utcMonth = (date: Date) => date.toISOString().slice(0, 7);
+
+/** Where a range starts; null for all time. */
+export function rangeStart(range: LinkStatRange, now: Date) {
+  if (range === "all") return null;
+  if (range === "12m") {
+    const start = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1),
+    );
+    return start;
+  }
+  const days = range === "7d" ? 7 : 30;
+  const today = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  return new Date(today - (days - 1) * dayMs);
+}
+
+/** The buckets a range's chart shows, oldest first, each empty. */
+function buckets(range: LinkStatRange, now: Date, first: Date | null) {
+  const start = rangeStart(range, now) ?? first ?? now;
+  const keys: string[] = [];
+  if (range === "7d" || range === "30d") {
+    for (let at = start.getTime(); at <= now.getTime(); at += dayMs)
+      keys.push(utcDay(new Date(at)));
+    return { bucket: "day" as const, keys };
+  }
+  let year = start.getUTCFullYear();
+  let month = start.getUTCMonth();
+  const endKey = utcMonth(now);
+  for (;;) {
+    const key = utcMonth(new Date(Date.UTC(year, month, 1)));
+    keys.push(key);
+    if (key >= endKey || keys.length > 600) break;
+    month += 1;
+    if (month === 12) {
+      month = 0;
+      year += 1;
+    }
+  }
+  return { bucket: "month" as const, keys };
+}
+
+/** One link's numbers over a range. */
+export async function linkStats(
+  db: Database,
+  linkId: string,
+  range: LinkStatRange,
+  now = new Date(),
+): Promise<LinkStats> {
+  const since = rangeStart(range, now);
+  const daySince = since ? sql`and day >= ${utcDay(since)}` : sql``;
+  const clickSince = since ? sql`and at >= ${since}` : sql``;
+  const top = (column: string) =>
+    db.execute<{ name: string | null; count: number }>(sql`
+      select ${sql.raw(column)} as name, count(*)::int as count
+      from short_link_clicks
+      where link_id = ${linkId} ${clickSince}
+      group by 1 order by 2 desc, 1 limit ${linkLimits.top}`);
+  const [days, first, referrers, countries, devices, systems, browsers, conv] =
+    await Promise.all([
+      db.execute<{
+        day: string;
+        clicks: number;
+        scans: number;
+        uniques: number;
+      }>(sql`
+        select day::text as day, clicks, scans,
+          (unique_clicks + unique_scans) as uniques
+        from short_link_days
+        where link_id = ${linkId} ${daySince}
+        order by day`),
+      db.execute<{ day: string | null }>(sql`
+        select min(day)::text as day from short_link_days
+        where link_id = ${linkId}`),
+      top("referrer"),
+      top("country"),
+      top("device"),
+      top("system"),
+      top("browser"),
+      conversions(db, { since, linkId }),
+    ]);
+  const firstDay = first.rows[0]?.day ?? null;
+  const shape = buckets(
+    range,
+    now,
+    firstDay ? new Date(`${firstDay}T00:00:00Z`) : null,
+  );
+  const series = new Map(
+    shape.keys.map((key) => [key, { at: key, clicks: 0, scans: 0 }]),
+  );
+  const totals = { clicks: 0, scans: 0, unique: 0 };
+  for (const row of days.rows) {
+    const key = shape.bucket === "day" ? row.day : row.day.slice(0, 7);
+    const point = series.get(key);
+    if (point) {
+      point.clicks += row.clicks;
+      point.scans += row.scans;
+    }
+    totals.clicks += row.clicks;
+    totals.scans += row.scans;
+    totals.unique += row.uniques;
+  }
+  const named = (
+    rows: { name: string | null; count: number }[],
+    unknown: string,
+  ) => rows.map((row) => ({ name: row.name ?? unknown, count: row.count }));
+  return {
+    range,
+    bucket: shape.bucket,
+    series: [...series.values()],
+    totals,
+    referrers: named(referrers.rows, "Direct or app"),
+    countries: named(countries.rows, "Unknown"),
+    devices: named(devices.rows, "Unknown"),
+    systems: named(systems.rows, "Other"),
+    browsers: named(browsers.rows, "Other"),
+    conversions: tally(conv).get(linkId) ?? emptyConversions(),
+  };
+}
+
+/** Clicks and scans per link since a day, from the daily counts. */
+export async function countsByLink(db: Database, since: Date) {
+  const result = await db.execute<{
+    link_id: string;
+    clicks: number;
+    scans: number;
+    uniques: number;
+  }>(sql`
+    select link_id, sum(clicks)::int as clicks, sum(scans)::int as scans,
+      sum(unique_clicks + unique_scans)::int as uniques
+    from short_link_days
+    where day >= ${utcDay(since)}
+    group by link_id`);
+  return new Map(result.rows.map((row) => [row.link_id, row]));
+}
+
+/** Analytics → Links: the top links by clicks and by revenue in a window. */
+export async function linksReport(
+  db: Database,
+  days: number,
+  now = new Date(),
+): Promise<LinksReport> {
+  const today = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  const since = new Date(today - (days - 1) * dayMs);
+  const [counts, converted, links] = await Promise.all([
+    countsByLink(db, since),
+    conversionsByLink(db, since),
+    db.execute<{ id: string; key: string; title: string }>(
+      sql`select id, key, title from short_links`,
+    ),
+  ]);
+  const named = new Map(links.rows.map((link) => [link.id, link]));
+  const byClicks = [...counts.values()]
+    .filter((row) => named.has(row.link_id))
+    .map((row) => {
+      const link = named.get(row.link_id);
+      return {
+        id: row.link_id,
+        key: link?.key ?? "",
+        title: link?.title ?? "",
+        clicks: row.clicks,
+        scans: row.scans,
+        unique: row.uniques,
+      };
+    })
+    .sort((a, b) => b.clicks + b.scans - (a.clicks + a.scans))
+    .slice(0, linkLimits.top);
+  const revenueOf = (conversions: LinkConversions) =>
+    conversions.revenue.reduce((total, money) => total + money.amount, 0);
+  const byRevenue = [...converted]
+    .filter(([id]) => named.has(id))
+    .map(([id, conversions]) => {
+      const link = named.get(id);
+      return {
+        id,
+        key: link?.key ?? "",
+        title: link?.title ?? "",
+        ...conversions,
+      };
+    })
+    .sort(
+      (a, b) =>
+        revenueOf(b) - revenueOf(a) ||
+        b.orders + b.subscriptions - (a.orders + a.subscriptions) ||
+        b.signups - a.signups,
+    )
+    .slice(0, linkLimits.top);
+  const all = [...counts.values()];
+  return {
+    days,
+    byClicks,
+    byRevenue,
+    totals: {
+      clicks: all.reduce((total, row) => total + row.clicks, 0),
+      scans: all.reduce((total, row) => total + row.scans, 0),
+      ...sum([...converted.values()]),
+    },
+  };
+}

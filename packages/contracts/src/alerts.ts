@@ -36,6 +36,11 @@ export const alertEvents = {
     description:
       "A page's load time (LCP) or layout shift (CLS) was Poor for a day.",
   },
+  "link.broken": {
+    label: "A short link is broken",
+    description:
+      "A link's destination answered 404 or 5xx, or its page isn't published.",
+  },
 } as const;
 export type AlertEvent = keyof typeof alertEvents;
 export const alertEventIds = Object.keys(alertEvents) as [

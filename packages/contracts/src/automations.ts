@@ -203,6 +203,16 @@ export const weeklyReportSchema = z.object({
       change: changeSchema,
     }),
   ),
+  /** Short links whose destination is broken (PRD 148); left out when none are. */
+  brokenLinks: z
+    .array(
+      z.object({
+        key: z.string(),
+        destination: z.string(),
+        reason: z.string(),
+      }),
+    )
+    .optional(),
 });
 export type WeeklyReport = z.infer<typeof weeklyReportSchema>;
 

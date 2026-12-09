@@ -43,6 +43,8 @@ export default defineConfig(({ mode }) => {
         "^/docs/api/?$": { target: env.API_URL || "http://localhost:4301" },
         // Affiliate short links redirect from the API, cookie and all.
         "/r/": { target: env.API_URL || "http://localhost:4301" },
+        // Short links and QR codes (PRD 148).
+        "/go/": { target: env.API_URL || "http://localhost:4301" },
         // Files uploaded to the media library.
         "/media/": { target: env.API_URL || "http://localhost:4301" },
         // Product feeds ad platforms fetch (PRD 103).

@@ -72,7 +72,7 @@ export function createLinks(db: Database, options: { appOrigin: string }) {
     // Whether a key is free: no link, live or deleted, and no affiliate code
     // uses it.
     async keyTaken(key: string) {
-      const [[link], [code]] = await Promise.all([
+      const [[link], [code], [short]] = await Promise.all([
         db
           .select({ id: schema.affiliateLinks.id })
           .from(schema.affiliateLinks)
@@ -83,8 +83,14 @@ export function createLinks(db: Database, options: { appOrigin: string }) {
           .from(schema.affiliates)
           .where(eq(schema.affiliates.code, key))
           .limit(1),
+        // The site's own short links (PRD 148) share the namespace.
+        db
+          .select({ id: schema.shortLinks.id })
+          .from(schema.shortLinks)
+          .where(eq(schema.shortLinks.key, key))
+          .limit(1),
       ]);
-      return Boolean(link || code);
+      return Boolean(link || code || short);
     },
     // An affiliate's live links, newest first, with each one's numbers. The
     // tags can still be loading; the links are read alongside.
