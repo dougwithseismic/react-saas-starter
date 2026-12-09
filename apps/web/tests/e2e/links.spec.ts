@@ -10,6 +10,7 @@ import {
   type LinkVariantResults,
   type RotationResults,
   type ShareLink,
+  type ShortDomainStatus,
   type ShortLink,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
@@ -163,6 +164,14 @@ async function stub(
     [deck.id, []],
   ]);
   const writes: { method: string; path: string; body: unknown }[] = [];
+  // Part C: the short domain, added on Railway by the server (stubbed).
+  let shortDomain: ShortDomainStatus = {
+    domain: null,
+    host: "railway",
+    siteHost: "shop.example.com",
+  };
+  const liveHost = () =>
+    shortDomain.domain?.state === "live" ? shortDomain.domain.host : null;
   const detail = (id: string): LinkDetail => ({
     link: links.get(id) as ShortLink,
     history: history.get(id) ?? [],
@@ -185,11 +194,92 @@ async function stub(
           !each.archived &&
           (each.title.toLowerCase().includes(q) || each.key.includes(q)),
       );
+      const host = liveHost();
       return route.fulfill({
         json: {
-          links: list,
+          links: host
+            ? list.map((each) => ({
+                ...each,
+                url: `https://${host}/${each.key}`,
+                qrUrl: `https://${host}/${each.key}?qr`,
+              }))
+            : list,
           tags: ["Print"],
           counts: { live: list.length, archived: 0 },
+          shortDomain: host,
+        },
+      });
+    }
+    if (path === "/domain") {
+      if (method === "PUT") {
+        const { host } = request.postDataJSON() as { host: string };
+        shortDomain = {
+          ...shortDomain,
+          domain: {
+            host,
+            state: "waiting",
+            records: [
+              {
+                type: "CNAME",
+                name: "go",
+                host,
+                value: "x7k2pq.up.railway.app",
+                state: "waiting",
+              },
+            ],
+            reason: `${host} doesn't point at this site yet.`,
+            checkedAt: now,
+            liveAt: null,
+            createdAt: now,
+          },
+        };
+      }
+      if (method === "DELETE") shortDomain = { ...shortDomain, domain: null };
+      return route.fulfill({ json: shortDomain });
+    }
+    if (path === "/domain/check") {
+      const domain = shortDomain.domain;
+      if (domain)
+        shortDomain = {
+          ...shortDomain,
+          domain: {
+            ...domain,
+            state: "live",
+            reason: null,
+            liveAt: now,
+            records: domain.records.map((record) => ({
+              ...record,
+              state: "ok" as const,
+            })),
+          },
+        };
+      return route.fulfill({ json: shortDomain });
+    }
+    if (path === "/import/fetch") {
+      // The server reads the account through Bitly's API (tested against
+      // recorded answers in apps/server); here it answers the CSV it makes.
+      const { apiKey } = request.postDataJSON() as { apiKey: string };
+      if (apiKey !== "R_0123456789abcdef")
+        return route.fulfill({
+          status: 400,
+          json: {
+            error: {
+              message:
+                "Bitly didn't accept that key. Check it's the whole key and try again.",
+            },
+          },
+        });
+      return route.fulfill({
+        json: {
+          tool: "bitly",
+          links: 3,
+          more: false,
+          csv: [
+            "Old short link,Destination,Title,Tags",
+            'https://bit.ly/3AbCdEf,https://acme-shop.example/spring,Spring sale,"print, spring"',
+            "https://bit.ly/launch24,/launch,Old launch,",
+            "https://go.example.com/Menu,http://acme-shop.example/menu,Menu card,print",
+          ].join("\n"),
         },
       });
     }
@@ -220,6 +310,9 @@ async function stub(
     }
     if (path === "/import") {
       const { csv } = request.postDataJSON() as { csv: string };
+      // Moved links: the server keeps what keys it can (apps/server).
+      if (csv.startsWith("Old short link"))
+        return route.fulfill({ json: { added: 3, refused: [], newKeys: 1 } });
       // The server's say: "deck" is taken; the rest of the file's good rows
       // are made.
       const made = csv
@@ -701,10 +794,144 @@ test("an admin imports links from a CSV and exports them with their numbers", as
   );
 });
 
+test("an admin gives links a short domain of the site's own, and moves links from Bitly", async ({
+  page,
+}) => {
+  const { writes } = await stub(page, "admin");
+  await page.goto("/admin/links");
+  await expect(page.locator('[data-link-row="spring-menu"]')).toBeVisible();
+
+  const button = page.locator("[data-short-domain]");
+  await expect(button).toHaveAttribute("data-short-domain", "none");
+  await button.click();
+  const dialog = page.getByRole("dialog", { name: "Short domain" });
+  await dialog.getByLabel("Domain").fill("not a domain");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(
+    dialog.getByText("Type a domain, like go.example.com"),
+  ).toBeVisible();
+  // Pasted as an address, it's read as the host.
+  await dialog.getByLabel("Domain").fill("https://Go.Example.com/");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Waiting for DNS")).toBeVisible();
+  await expect(
+    dialog.getByText("go.example.com doesn't point at this site yet."),
+  ).toBeVisible();
+  const record = dialog.locator('[data-dns-record="CNAME"]');
+  await expect(record).toContainText("x7k2pq.up.railway.app");
+  await expect(record).toContainText("Not yet");
+  expect(writes.at(-1)).toMatchObject({
+    method: "PUT",
+    path: "/domain",
+    body: { host: "go.example.com" },
+  });
+
+  // Once its DNS reaches the site, links use it.
+  await dialog.getByRole("button", { name: "Check again" }).click();
+  await expect(dialog.getByText("Live", { exact: true }).first()).toBeVisible();
+  await expect(record).toContainText("Yes");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(button).toHaveAttribute("data-short-domain", "live");
+  await expect(
+    page
+      .locator('[data-link-row="spring-menu"]')
+      .getByText("go.example.com/spring-menu"),
+  ).toBeVisible();
+
+  // Links moved from Bitly: which old addresses can keep working.
+  await page.getByRole("button", { name: "Import links" }).click();
+  const importer = page.getByRole("dialog", { name: "Import links" });
+  await expect(importer.locator("[data-move-rule]")).toContainText(
+    "Links on bit.ly or another shared domain can't keep working after the move",
+  );
+  await importer.getByRole("radio", { name: "With an API key" }).click();
+  const key = importer.getByLabel("Bitly API key");
+  await key.fill("nope");
+  await importer.getByRole("button", { name: "Read my links" }).click();
+  await expect(importer.getByText("Paste the whole key")).toBeVisible();
+  await key.fill("R_wrong_key_0000");
+  await importer.getByRole("button", { name: "Read my links" }).click();
+  await expect(
+    importer.getByText("Bitly didn't accept that key."),
+  ).toBeVisible();
+  await key.fill("R_0123456789abcdef");
+  await importer.getByRole("button", { name: "Read my links" }).click();
+  await expect(importer.getByLabel("Links as CSV")).toHaveValue(
+    /^Old short link,Destination/,
+  );
+  await expect(importer.locator("[data-import-count]")).toHaveText(
+    "3 links ready.",
+  );
+  await expect(
+    importer.locator('[data-move-domain="bit.ly"][data-move-shared]'),
+  ).toContainText("2 links on bit.ly can't keep working after the move");
+  await expect(
+    importer.locator('[data-move-domain="go.example.com"]'),
+  ).toContainText(
+    "1 link on go.example.com keeps working: it's your short domain here",
+  );
+  await expect(importer.locator("[data-import-moves]")).toContainText(
+    "1 destination starting http:// now opens over https://.",
+  );
+  await importer.getByRole("button", { name: "Import 3 links" }).click();
+  await expect(importer.getByText("3 links made.")).toBeVisible();
+  await expect(importer.locator("[data-import-new-keys]")).toHaveText(
+    "1 moved link got a new key: its old one was taken here.",
+  );
+  await importer.getByRole("button", { name: "Done" }).click();
+  // The key went to the server for that one read, and nowhere else.
+  const reads = writes.filter((write) => write.path === "/import/fetch");
+  expect(reads.at(-1)?.body).toEqual({
+    tool: "bitly",
+    apiKey: "R_0123456789abcdef",
+  });
+  expect(
+    writes
+      .filter((write) => write.path !== "/import/fetch")
+      .some((write) => JSON.stringify(write.body).includes("R_0123")),
+  ).toBe(false);
+
+  // Nothing runs off the side, on a laptop or a phone.
+  const sideways = () =>
+    page.evaluate(() => {
+      const open = document.querySelector("[data-short-domain-dialog]");
+      return Math.max(
+        document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+        open ? open.scrollWidth - open.clientWidth : 0,
+      );
+    });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/admin/links");
+    await expect(button).toHaveAttribute("data-short-domain", "live");
+    expect(await sideways(), `links at ${width}px`).toBeLessThanOrEqual(0);
+    await button.click();
+    await expect(record).toBeVisible();
+    expect(await sideways(), `domain at ${width}px`).toBeLessThanOrEqual(0);
+    await page.keyboard.press("Escape");
+  }
+
+  // Removing it puts links back on /go/.
+  await button.click();
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await dialog.getByRole("button", { name: "Stop using it" }).click();
+  await expect(dialog.getByLabel("Domain")).toBeVisible();
+  expect(writes.at(-1)).toMatchObject({ method: "DELETE", path: "/domain" });
+});
+
 test("the demo viewer sees links but can't change them", async ({ page }) => {
   const { writes } = await stub(page, "viewer");
   await page.goto("/admin/links");
   await expect(page.locator('[data-link-row="spring-menu"]')).toBeVisible();
+  await page.locator("[data-short-domain]").click();
+  const domain = page.getByRole("dialog", { name: "Short domain" });
+  await expect(
+    domain.getByText("No short domain yet. An admin can add one."),
+  ).toBeVisible();
+  await expect(domain.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await domain.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "New link" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Import links" })).toHaveCount(
     0,

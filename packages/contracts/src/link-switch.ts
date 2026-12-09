@@ -190,7 +190,7 @@ export function linkMoveText(
   if (entry.sharedBy)
     return `${count} on ${entry.domain} can't keep working after the move: ${entry.domain} belongs to ${entry.sharedBy}, so those addresses keep going wherever ${entry.sharedBy} sends them. They come in with their keys on your own domain; share the new addresses from now on.`;
   if (shortDomain && shortDomain === entry.domain)
-    return `${count} on ${entry.domain} keep working: it's your short domain here, so ${entry.domain}/<key> opens the same link once it's imported.`;
+    return `${count} on ${entry.domain} ${entry.links === 1 ? "keeps" : "keep"} working: it's your short domain here, so ${entry.domain}/<key> opens the same link once it's imported.`;
   return `${count} on ${entry.domain} can keep working: make ${entry.domain} your short domain here (Short domain, above the list) and point its DNS at this site. Until then the old addresses go wherever they go now.`;
 }
 

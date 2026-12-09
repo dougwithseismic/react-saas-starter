@@ -202,7 +202,13 @@ export function ImportLinksDialog({
         </DialogDescription>
         {result ? (
           <div className="grid gap-1">
-            <p>{plural(result.added, "link")} made.</p>
+            <p>
+              {plural(result.added, "link")} made.
+              {result.refused.length > 0 &&
+                (result.refused.length === 1
+                  ? " 1 row wasn't:"
+                  : ` ${count(result.refused.length)} rows weren't:`)}
+            </p>
             {result.newKeys ? (
               <p data-import-new-keys="">
                 {result.newKeys === 1
@@ -210,14 +216,6 @@ export function ImportLinksDialog({
                   : `${count(result.newKeys)} moved links got new keys: their old ones were taken here.`}
               </p>
             ) : null}
-            {result.refused.length > 0 && (
-              <p>
-                {result.refused.length === 1
-                  ? "1 row wasn't"
-                  : `${count(result.refused.length)} rows weren't`}
-                :
-              </p>
-            )}
           </div>
         ) : (
           <>
