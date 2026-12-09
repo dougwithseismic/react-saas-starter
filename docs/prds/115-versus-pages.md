@@ -126,6 +126,19 @@ to <platform>" page per platform for that search.
   changes); applied; the second dry run showed 111 up to date. All 13 pages return 200 with SSR,
   no horizontal overflow at 390 or 1280, sources listed on each.
 - Gates: server 1125/1125, web 1064 passed, e2e compare/home-hero/ui-kit/feature-clips 26 passed.
-- Open: part B (more platforms, "alternatives to" pages). Runs from before this change recorded
+- Part B is LIVE (see "Part B (LIVE 2026-12-09)" below). Runs from before this change recorded
   no `held`, so a page one of them held back can still read as deleted. Circle's bars leave out
   its 0.7% fee; ours include 0.7% Stripe Billing even against Shopify (conservative).
+
+### Part B (LIVE 2026-12-09, a10622868, #320)
+
+- 17 more platforms (Teachable, Thinkific, Podia, Mighty, Patreon, beehiiv, Kit, Squarespace, Wix,
+  Gumroad, Bubble, Bolt, v0, ShipFast, MakerKit, supastarter, Open SaaS) and an "Alternatives to
+  <platform>" page for all 27, from `alternativesPage(entry)` and each entry's `alternatives`.
+- Claims read live on 2026-12-09, sourced and dated in `docs/market/versus-part-b.md`;
+  `checkCompetitors` also refuses bad alternatives lists. Hub groups for newsletters and kits.
+- Production: template point 83; the site patch added 44 pages and replaced /compare and the
+  footer (162 up to date after). /alternatives/kajabi and /compare/starter-vs-shipfast checked as
+  the demo viewer. Gates on the merge with #319: server 1696/1696, web unit 1647, e2e 178 passed.
+- Open: the four starter-kit pages' "Own or rent" section uses the platform template ("What you
+  rent on ShipFast"), which contradicts their intro and is wrong for Open SaaS; fix PR to follow.

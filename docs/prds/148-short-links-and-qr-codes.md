@@ -170,3 +170,17 @@ working, no meters, and revenue attribution with no pixel.
 - Admin → Links makes `/go/<key>` links to any page, post, product, course or address, with history, restore, scheduled swaps, UTM tags, expiry with a fallback, tags and archiving. `GET /go/{key}` answers 302 with `no-store` and records the visit in the background (bots and admins not counted; `?qr` counts as a scan).
 - Stats per link (clicks, scans, unique people, sources, and the sign-ups, orders and subscriptions it led to), Analytics → Links, the QR designer (refuses a design that would scan badly; SVG, PNG and print PDF), and a daily destination health check that alerts on a broken link.
 - Production: Admin → Links opens empty for the demo viewer with its explainer; an unknown key answers 404 "Link not found".
+
+### Part B1 (LIVE 2026-12-09, a10622868, #319)
+
+- A Share button in the page and post editor's top bar and the product, course and event admin
+  headers: `POST /api/admin/links/share` makes or reuses one link per thing (its slug as the key
+  when free), which follows the thing when it moves (`subject_kind`, `subject_id`). Viewers see an
+  existing link and can't make one.
+- Share cards (title, description, image, falling back to the destination's own) for social
+  preview bots, a destination per device, and rotation between destinations that can pick a winner.
+- No migration. Checked in production as the demo viewer: Share sits in the page editor's top bar.
+- Part B2 (bulk CSV, link agent tools reachable at `/api/agent/tools/{name}` and over MCP, in
+  OpenAPI and the public doc) is building. "The admin API gets the same" is met by part A's
+  session routes plus the tools; personal access tokens stay MCP-only (an auth change for its own
+  row).
