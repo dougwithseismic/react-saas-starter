@@ -58,9 +58,27 @@ The template ships these pages built from them:
 | WithSeismic Starter vs Lovable | `/compare/starter-vs-lovable` |
 | WithSeismic Starter vs building it yourself | `/compare/starter-vs-building-it-yourself` |
 | Alternatives to building from scratch | `/alternatives` |
+| Alternatives to Kajabi, and to every other named platform (PRD 115, part B) | `/alternatives/<key>`, like `/alternatives/kajabi` |
 | How this site runs on WithSeismic Starter | `/customers/this-site` |
 
+Part B (2026-12-09) added Teachable, Thinkific, Podia, Mighty (formerly Mighty Networks) and
+Patreon (creators), beehiiv and Kit (newsletters), Squarespace and Wix (sites), Gumroad
+(commerce), Bubble, Bolt and v0 (builders), and ShipFast, MakerKit, supastarter and Open SaaS
+(starter kits), each at
+`/compare/starter-vs-<key>` like the ten above.
+
 The addresses keep `starter-vs-` so links and search results from before the name still work.
+
+**Alternatives pages** (PRD 115, part B). Every named platform also has an "Alternatives to
+<name>" page at `/alternatives/<key>`, for that search, built from the same entries: the
+inner pages' Photo hero with a trail back to Compare, **Why people look** (a Use case points
+block of two to four reasons, each from the platform's sources), the **Alternatives** list
+(WithSeismic Starter first and marked as us, then the platforms the entry names, each with what
+it's best for, its line from the hub and a link to its comparison, then "Staying on <name>" with
+who should stay), the cost chart across the platform and every alternative with fees, and
+questions: the best alternative, when to stay, whether there's a free one (left out for a
+platform that's free itself), how to move over (linking to the comparison's steps) and where
+the facts come from. Then the closing band.
 
 **In the Operator Stack look** (PRD 133, part B). Every comparison, the hub and the
 do-it-yourself page open with the Versus hero on a photograph (a canyon per group: creators 4,
@@ -73,9 +91,12 @@ hosting and Stripe's fees in your own account, as before.
 
 The hub carries the brand line "Everything you'd stitch together from Framer, Substack, Kajabi
 and Skool." in its hero. That line is the hub's alone: no other page uses it, and a test checks
-this. The hub lists every comparison in groups (creators, sites, commerce, builders), with the
-creators' cost chart under them. The site footer has a **Compare** column with a link to the
-hub and one per named platform ("vs Kajabi").
+this. The hub lists every comparison in groups (creators, newsletters, sites, commerce,
+builders, starter kits), then **Alternatives to the platforms you know**, a Card group with an
+entry per alternatives page naming the options on it, then the creators' cost chart. The groups
+keep each Solution cards section within its eight cards. The site footer has a **Compare**
+column with a link to the hub and one per platform marked `footer` (the first ten, "vs Kajabi");
+the hub lists the rest.
 
 ## How it works
 
@@ -124,25 +145,32 @@ whatever `currency` it's given.
 - `types.ts`: the `Competitor` type. An entry has its key (the address's last part), its name in
   plain text, its group and card, the hero, what you rent there by topic, the feature clips that
   answer it, the matrix rows, who should pick which, its published fees (`cost`, optional), an
-  optional agent session, the steps to switch, its questions, and its sources. `cost` is a list
+  optional agent session, the steps to switch, its questions, its sources, its alternatives
+  page (`alternatives`: what it's best for, the reasons people look, the other platforms the page
+  lists by key, closest first, and `free` for a platform that's free itself) and whether the
+  footer lists it (`footer`). `cost` is a list
   of plans, a bar each: the cheapest plan that fits, and where it matters one that wins at
   higher sales or another way to take payments (Skool Hobby and Pro, Shopify Basic with your own
   Stripe). Framer's page has none: it sells no checkout to compare. With more than one, each
   plan has a `name` for its bar ("Skool Pro"); with one, the bar takes the platform's name.
-- One file per platform: `kajabi.ts`, `skool.ts`, `substack.ts`, `circle.ts`, `ghost.ts`
-  (creators), `webflow.ts`, `framer.ts`, `wordpress.ts` (sites), `shopify.ts` (commerce) and
-  `lovable.ts` (builders). `kajabi.ts` is the one to copy.
+- One file per platform: `kajabi.ts`, `skool.ts`, `circle.ts`, `teachable.ts`,
+  `thinkific.ts`, `podia.ts`, `mighty-networks.ts`, `patreon.ts` (creators), `substack.ts`,
+  `ghost.ts`, `beehiiv.ts`, `kit.ts` (newsletters), `webflow.ts`, `framer.ts`, `wordpress.ts`,
+  `squarespace.ts`, `wix.ts` (sites), `shopify.ts`, `gumroad.ts` (commerce), `lovable.ts`,
+  `bubble.ts`, `bolt.ts`, `v0.ts` (builders) and `shipfast.ts`, `makerkit.ts`,
+  `supastarter.ts`, `open-saas.ts` (starter kits). `kajabi.ts` is the one to copy.
 - `competitors.ts`: the list, in the order the footer and the hub show them within a group.
-- The research: `docs/market/creators-ai.md` and `docs/market/sites-commerce.md` are the dated
-  ledgers every claim on these pages traces to, line by line, with `docs/MARKET.md` ("Comparison
-  pages (PRD 115)") over them.
+- The research: `docs/market/creators-ai.md`, `docs/market/sites-commerce.md` and, for part B,
+  `docs/market/versus-part-b.md` are the dated ledgers every claim on these pages traces to,
+  line by line, with `docs/MARKET.md` ("Comparison pages (PRD 115)") over them.
 - `pages.ts`: `versusPage(entry)` builds the page (hero, own vs rent, the clips, the matrix, the
   cost chart where fees apply, the agent session, how to switch, questions, then "Do I get
   updates?", which links to the public doc [How to take new features](/docs/take-new-features)
   through the FAQ block's **Link under the answer**, then a last one saying where the facts come
-  from, and the closing call to action), and `buildVersusHub(list)` builds
-  `/compare`. The footer's Compare column is built from the same list (`site-template/global.ts`),
-  and so are the addresses in `sitemap.ts` (`versusPath(key)`).
+  from, and the closing call to action), `alternativesPage(entry)` builds its alternatives page
+  (exported as `competitorAlternativesPage`) and `buildVersusHub(list)` builds `/compare`. The
+  footer's Compare column is built from the same list (`site-template/global.ts`), and so are
+  the addresses in `sitemap.ts` (`versusPath(key)`, `alternativesPath(key)`).
 
 **The honesty rules.** `competitorIssues(entry)` lists what's wrong with an entry, and
 `checkCompetitors` runs it on the list when the module loads, so a broken entry stops the build,
@@ -162,6 +190,14 @@ the tests and the server before it can reach a page:
 - Clips are keys the feature catalogue has, the key is lowercase words joined by hyphens, the
   hero holds three stats at most, each topic appears in the ownership grid once, and no key is
   listed twice.
+- The alternatives page has what the platform is best for, two to four reasons with a heading
+  and a sentence each, and three to six other platforms, each in the list once and none of them
+  the platform itself.
+
+**Template point 83** (part B). The new comparisons, every alternatives page and the hub's new
+groups and Alternatives list came in at the point after 82. The footer didn't change. Substack's
+and Ghost's pages moved to the newsletters group with the same photograph, so their pages read
+as before.
 
 **Template point 48.** The comparison pages came in at template point 48 (see
 [Site editor](site-editor), the site patch). The site patch adds `/compare` and every
@@ -203,7 +239,11 @@ currency code and the dates stay as they are.
    nothing a ledger marks unconfirmed. Add new research to a ledger first. Give it the rows it
    really wins, at least three. Leave out a question about updates: every page gets "Do I get
    updates?" on its own.
-2. Add it to the list in `versus/competitors.ts`, where it should sit in its group.
+2. Add it to the list in `versus/competitors.ts`, where it should sit in its group. Give it
+   `alternatives`: what it's best for, two to four reasons people look for an alternative (from
+   the ledger), and the three to six platforms its alternatives page lists, closest first. Add
+   its key to the `others` of the platforms whose alternatives it is. Leave `footer` out unless
+   the footer's Compare column should list it.
 3. Run `pnpm --filter @repo/server site:versions`. The new page is in the template from the
    next point, and the footer and the hub change with it.
 4. Run the checks below. A broken entry fails with a line saying what to fix.

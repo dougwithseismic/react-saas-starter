@@ -9,7 +9,7 @@ const checked = "2026-12-03";
 export const ghost: Competitor = {
   key: "ghost",
   name: "Ghost",
-  group: "creators",
+  group: "newsletters",
   icon: "pen",
   what: "An open-source newsletter and membership platform, on Ghost(Pro) or your own server.",
   title: "WithSeismic Starter vs Ghost",
@@ -311,4 +311,23 @@ export const ghost: Competitor = {
       read: checked,
     },
   ],
+  alternatives: {
+    bestFor: "A newsletter with sending included",
+    reasons: [
+      {
+        title: "No core changes on Ghost(Pro)",
+        text: "On Ghost(Pro) there's no SSH, database access or core changes; those need self-hosting.",
+      },
+      {
+        title: "Design changes need code",
+        text: "Reviewers say theme and advanced changes need code.",
+      },
+      {
+        title: "Plans changed in 2025",
+        text: "In July 2025 Ghost's Starter plan went to $15 a month and lost paid tiers.",
+      },
+    ],
+    others: ["substack", "beehiiv", "kit", "wordpress"],
+  },
+  footer: true,
 };

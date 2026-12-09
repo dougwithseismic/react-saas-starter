@@ -328,4 +328,23 @@ export const shopify: Competitor = {
       read,
     },
   ],
+  alternatives: {
+    bestFor: "Physical goods at volume",
+    reasons: [
+      {
+        title: "A fee for other gateways",
+        text: "Any gateway other than Shopify Payments adds 2% on Basic, 1% on Grow and 0.6% on Advanced.",
+      },
+      {
+        title: "A checkout you can't take",
+        text: "Checkout is Shopify's and can't be exported, and themes download without products, pages or posts.",
+      },
+      {
+        title: "Apps bill while you pause",
+        text: "Pausing turns checkout off on every channel while apps keep billing.",
+      },
+    ],
+    others: ["gumroad", "squarespace", "wix", "wordpress"],
+  },
+  footer: true,
 };

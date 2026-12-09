@@ -44,7 +44,11 @@ import { statusPage } from "./pages/status.js";
 import { categoryPage, productPage } from "./pages/store.js";
 import { uiKitPage } from "./pages/ui-kit.js";
 import { showcasePages } from "./showcases.js";
-import { versusHubPage, versusPages } from "./versus/pages.js";
+import {
+  alternativesPages,
+  versusHubPage,
+  versusPages,
+} from "./versus/pages.js";
 
 export const innerPages: TemplatePage[] = [
   aboutPage,
@@ -61,9 +65,11 @@ export const innerPages: TemplatePage[] = [
   comparisonPage,
   alternativesPage,
   storyPage,
-  // Every comparison by group, and a page per named platform (PRD 115).
+  // Every comparison by group, and a page per named platform (PRD 115),
+  // and its "Alternatives to" page (part B).
   versusHubPage,
   ...versusPages,
+  ...alternativesPages,
   useCasesPage,
   integrationsPage,
   ...solutionPages,

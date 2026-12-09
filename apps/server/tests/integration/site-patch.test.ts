@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { PageContent } from "@repo/contracts";
 import {
+  alternativesPath,
   competitors,
   formerHomePage,
   pagePath,
@@ -1732,9 +1733,11 @@ test("the comparison pages come to a site from the release before, and an edited
     return found;
   };
   const diy = "compare/starter-vs-building-it-yourself";
+  // The hub, each comparison and each "Alternatives to" page (part B).
   const versus = [
     "compare",
     ...competitors.map((entry) => versusPath(entry.key).slice(1)),
+    ...competitors.map((entry) => alternativesPath(entry.key).slice(1)),
   ];
   // The home page before the Operator Stack look, whose hero (HomeHero) is the
   // section that takes new words; today's home has none.
@@ -1873,8 +1876,9 @@ test("the comparison pages come to a site from the release before, and an edited
       for (const slug of versus) assert.ok(published(slug) !== undefined, slug);
       assert.match(published("compare/starter-vs-kajabi"), /"CostCurve"/);
       assert.match(published("compare"), /"VersusHero"/);
+      assert.match(published("alternatives/kajabi"), /"Alternatives"/);
       // The footer has the Compare column now, and the home page the new words.
-      for (const entry of competitors)
+      for (const entry of competitors.filter((each) => each.footer))
         assert.ok(
           published("site-footer").includes(
             JSON.stringify(versusPath(entry.key)),

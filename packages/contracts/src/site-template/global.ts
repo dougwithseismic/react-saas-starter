@@ -287,15 +287,17 @@ export const footerProps = {
       ],
     },
     {
-      // The hub, then every comparison (PRD 115): a platform added to the
-      // competitors list joins it.
+      // The hub, then the comparisons marked `footer` (PRD 115): the hub
+      // lists the rest.
       title: "Compare",
       links: [
         { label: "All comparisons", href: sitemap.compare.hub },
-        ...competitors.map((entry) => ({
-          label: `vs ${entry.name}`,
-          href: versusPath(entry.key),
-        })),
+        ...competitors
+          .filter((entry) => entry.footer)
+          .map((entry) => ({
+            label: `vs ${entry.name}`,
+            href: versusPath(entry.key),
+          })),
         { label: "vs building it yourself", href: sitemap.compare.diy },
         { label: "Alternatives", href: sitemap.compare.alternatives },
       ],

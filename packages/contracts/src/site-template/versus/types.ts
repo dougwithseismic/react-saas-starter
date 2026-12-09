@@ -1,7 +1,9 @@
 /*
  * A platform WithSeismic Starter is compared with (PRD 115). One entry makes its
- * page at /compare/starter-vs-<key>, its card on /compare, its link in the
- * footer and, with `cost`, its bars in the cost charts. Every claim about the
+ * page at /compare/starter-vs-<key>, its "Alternatives to" page at
+ * /alternatives/<key> (part B), its card and its alternatives entry on
+ * /compare, its link in the footer (with `footer`) and, with `cost`, its
+ * bars in the cost charts. Every claim about the
  * platform comes from docs/MARKET.md or the ledgers in docs/market/, with its
  * source and the date it was read; a claim they mark unconfirmed stays off
  * the page.
@@ -11,9 +13,11 @@ import type { OwnTopic } from "../../versus.js";
 /** The hub's groups, in the order /compare shows them. */
 export const competitorGroups = [
   "creators",
+  "newsletters",
   "sites",
   "commerce",
   "builders",
+  "kits",
 ] as const;
 export type CompetitorGroup = (typeof competitorGroups)[number];
 
@@ -55,8 +59,29 @@ export type CompetitorCost = {
   note?: string;
 };
 
+/**
+ * Its "Alternatives to <name>" page (PRD 115, part B), and its line on the
+ * other platforms' alternatives pages.
+ */
+export type CompetitorAlternatives = {
+  /** What it's best for, in a few words, as its line on other platforms' alternatives pages. */
+  bestFor: string;
+  /**
+   * Why people look for an alternative to it, two to four: a heading of a
+   * few words and a sentence, every one from its sources.
+   */
+  reasons: { title: string; text: string }[];
+  /**
+   * The other platforms its page lists after WithSeismic Starter, by key,
+   * closest first: three to six, each in the competitors list.
+   */
+  others: string[];
+  /** It's free itself, so its page doesn't offer WithSeismic Starter as the free alternative. */
+  free?: boolean;
+};
+
 export type Competitor = {
-  /** The address's last part: /compare/starter-vs-<key>. */
+  /** The address's last part: /compare/starter-vs-<key> and /alternatives/<key>. */
   key: string;
   /** As the platform writes it, in plain text: never a logo. */
   name: string;
@@ -100,4 +125,7 @@ export type Competitor = {
   faqs: { question: string; answer: string }[];
   /** Where every claim about the platform on its page was read. */
   sources: Source[];
+  alternatives: CompetitorAlternatives;
+  /** Listed in the site footer's Compare column. */
+  footer?: boolean;
 };

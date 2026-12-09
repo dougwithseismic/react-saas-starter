@@ -10,6 +10,28 @@
 - Who saved an email template or the email look shows as initials in the demo.
 - An email built in the editor can no longer be overwritten through the old words-only API.
 
+### Seventeen more comparisons, and an alternatives page for every platform (PRD 115, part B) · New
+- **/compare** now compares WithSeismic Starter with 27 platforms, in six groups:
+  - creators: Kajabi, Skool, Circle, Teachable, Thinkific, Podia, Mighty and Patreon;
+  - newsletters: Substack, Ghost, beehiiv and Kit;
+  - sites: Webflow, Framer, WordPress, Squarespace and Wix;
+  - commerce: Shopify and Gumroad;
+  - AI and no-code builders: Lovable, Bubble, Bolt and v0;
+  - other starter kits: ShipFast, MakerKit, supastarter and Open SaaS.
+- Every platform also has an **Alternatives to** page, like `/alternatives/kajabi`. It covers
+  why people look elsewhere, the platforms worth a look with who each suits, when to stay put,
+  a cost chart across all of them and how to move. The hub links to all of them under
+  **Alternatives to the platforms you know**.
+- Each page says plainly who should pick the other platform, and where it costs less. Kit's
+  free plan always does; so do Teachable Builder, Squarespace Advanced, Podia Shaker and Wix
+  Business Elite above a certain level of sales, and their pages show the figure.
+- Every price and fee was read from the platform's own pages on 9 December 2026, and each page
+  lists its sources with that date.
+- They're ordinary pages on your site: edit, translate or delete them in the editor. They're
+  in the sitemap and llms.txt. The footer's Compare column lists the same ten platforms as
+  before.
+- Try it: open **/compare**, scroll to **Alternatives**, pick Teachable and move the slider.
+
 ### Short links and QR codes you can change after printing (PRD 148) · New
 - **Admin → Links** makes a short link on your own domain, like `yoursite.com/go/spring-menu`,
   for any page, post, product, course or address, with a QR code to print.

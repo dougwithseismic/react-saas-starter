@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  alternativesPages,
+  alternativesPath,
   buildVersusHub,
   type Competitor,
   type CostPlatform,
   checkCompetitors,
+  competitorAlternativesPage,
   competitorIssues,
   competitors,
   costRows,
@@ -22,7 +25,8 @@ import {
 } from "@repo/contracts";
 
 // The comparison pages (PRD 115): the cost chart's sums, the checks every
-// competitor entry passes, and the pages built from one.
+// competitor entry passes, and the pages built from one: its comparison and
+// its "Alternatives to" page (part B).
 
 const kajabi = competitors.find((entry) => entry.key === "kajabi");
 if (!kajabi) throw new Error("No Kajabi entry");
@@ -185,6 +189,41 @@ test("every competitor entry passes its checks", () => {
   }
 });
 
+test("an alternatives page needs reasons, three to six others and only ones in the list", () => {
+  const issues = competitorIssues({
+    ...kajabi,
+    alternatives: {
+      bestFor: " ",
+      reasons: [{ title: "Only one", text: "" }],
+      others: ["kajabi", "skool", "skool"],
+    },
+  });
+  for (const expected of [
+    "best for",
+    "two to four reasons",
+    "a heading and a sentence",
+    "its own alternative",
+    "once",
+  ])
+    assert.ok(
+      issues.some((issue) => issue.includes(expected)),
+      expected,
+    );
+  assert.throws(
+    () =>
+      checkCompetitors([
+        {
+          ...kajabi,
+          alternatives: {
+            ...kajabi.alternatives,
+            others: ["skool", "circle", "nobody"],
+          },
+        },
+      ]),
+    /alternative "skool" isn't in the list/,
+  );
+});
+
 test("an entry with a clip the catalogue doesn't have, too few rows it wins or an undated source is refused", () => {
   const broken: Competitor = {
     ...kajabi,
@@ -263,7 +302,88 @@ test("a competitor's page is built from its entry, in the page's order", () => {
   );
 });
 
-test("the hub lists every comparison by group, the builders' ones included", () => {
+test("an alternatives page is built from its entry and the others it names", () => {
+  const page = competitorAlternativesPage(kajabi);
+  assert.equal(page.slug, "alternatives/kajabi");
+  assert.equal(`/${page.slug}`, alternativesPath("kajabi"));
+  assert.equal(page.title, "Alternatives to Kajabi");
+  assert.deepEqual(
+    page.sections.map((section) => section.block),
+    [
+      "PhotoHero",
+      "SolutionPoints",
+      "Alternatives",
+      "CostCurve",
+      "FaqList",
+      "PhotoBand",
+    ],
+  );
+  for (const section of page.sections)
+    assert.ok(
+      (siteBlockNames as readonly string[]).includes(section.block as string),
+    );
+  // A reason each, with a heading.
+  const points = page.sections[1]?.props?.items as { title: string }[];
+  assert.equal(points.length, kajabi.alternatives.reasons.length);
+  // Ours first, the others in the entry's order, then staying.
+  const items = page.sections[2]?.props?.items as {
+    name: string;
+    ours: boolean;
+    link: { href: string };
+  }[];
+  const others = kajabi.alternatives.others.map((key) => {
+    const other = competitors.find((each) => each.key === key);
+    assert.ok(other, key);
+    return other;
+  });
+  assert.deepEqual(
+    items.map((item) => item.name),
+    [
+      "WithSeismic Starter",
+      ...others.map((other) => other.name),
+      "Staying on Kajabi",
+    ],
+  );
+  assert.deepEqual(
+    items.map((item) => item.ours),
+    [true, ...others.map(() => false), false],
+  );
+  assert.equal(items[0]?.link.href, versusPath("kajabi"));
+  for (const [index, other] of others.entries())
+    assert.equal(items[index + 1]?.link.href, versusPath(other.key));
+  // The cost chart has us, Kajabi and every other with fees.
+  const cost = page.sections.find((section) => section.block === "CostCurve");
+  const bars = ((cost?.props?.platforms ?? []) as CostPlatform[]).map(
+    (each) => each.name,
+  );
+  assert.ok(bars.includes("WithSeismic Starter"));
+  assert.ok(bars.includes("Kajabi"));
+  for (const other of others)
+    for (const plan of other.cost ?? [])
+      assert.ok(bars.includes(plan.name ?? other.name), other.key);
+  // The questions: staying, free, moving and the dated sources.
+  const faqs = page.sections.find((section) => section.block === "FaqList")
+    ?.props?.items as { question: string; answer: string }[];
+  assert.ok(
+    faqs.some((faq) => faq.question === "When should I stay on Kajabi?"),
+  );
+  assert.ok(faqs.some((faq) => /free alternative/.test(faq.question)));
+  assert.match(faqs.at(-1)?.answer ?? "", /read 1 December 2026/);
+  assert.ok(!/\b[Tt]he starter\b/.test(JSON.stringify(page)));
+  // A free platform isn't offered a free alternative; one without fees has
+  // no chart unless its alternatives have.
+  const free = competitorAlternativesPage({
+    ...kajabi,
+    alternatives: { ...kajabi.alternatives, free: true },
+  });
+  assert.ok(
+    !JSON.stringify(free).includes("Is there a free alternative to Kajabi?"),
+  );
+  // Every platform has one, in the template.
+  assert.equal(alternativesPages.length, competitors.length);
+});
+
+test("the hub lists every comparison by group, the starter kits' ones included", () => {
   const hub = buildVersusHub(competitors);
   assert.equal(hub.slug, "compare");
   const hrefs = JSON.stringify(hub.sections);
@@ -281,14 +401,21 @@ test("the hub lists every comparison by group, the builders' ones included", () 
   assert.ok(slugs.includes("compare"));
   for (const entry of competitors)
     assert.ok(slugs.includes(versusPath(entry.key).slice(1)), entry.key);
+  // The footer lists the ones marked for it; the hub lists the rest.
   const footer = JSON.stringify(
     siteTemplate.find((page) => page.slug === "site-footer"),
   );
   for (const entry of competitors)
-    assert.ok(
+    assert.equal(
       footer.includes(JSON.stringify(versusPath(entry.key))),
+      Boolean(entry.footer),
       entry.key,
     );
+  // And every alternatives page, in the template too.
+  for (const entry of competitors) {
+    assert.ok(hrefs.includes(JSON.stringify(alternativesPath(entry.key))));
+    assert.ok(slugs.includes(alternativesPath(entry.key).slice(1)), entry.key);
+  }
   // The brand line is the hub's alone.
   for (const page of siteTemplate)
     if (page.slug !== "compare")

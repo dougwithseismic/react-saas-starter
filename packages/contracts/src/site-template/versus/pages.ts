@@ -1,11 +1,15 @@
 /*
  * The comparison pages against named platforms (PRD 115), built from the
- * competitors list: a page per platform, and the hub at /compare listing
- * every comparison by group with the creators' cost chart. Each page runs
- * hero → own vs rent → the clips that answer the platform → the matrix →
- * the cost chart (where fees apply) → an example agent session → how to
- * switch → questions → the usual closing call to action. The research
- * behind each entry is in docs/market/ and docs/MARKET.md.
+ * competitors list: a page per platform, an "Alternatives to" page per
+ * platform (part B), and the hub at /compare listing every comparison by
+ * group, every alternatives page and the creators' cost chart. Each
+ * comparison runs hero → own vs rent → the clips that answer the platform
+ * → the matrix → the cost chart (where fees apply) → an example agent
+ * session → how to switch → questions → the usual closing call to action.
+ * Each alternatives page runs hero → why people look → the alternatives,
+ * WithSeismic Starter first → the cost chart across them (where fees
+ * apply) → questions → the closing call to action. The research behind
+ * each entry is in docs/market/ and docs/MARKET.md.
  */
 import { featureByKey } from "../../feature-catalogue.js";
 import {
@@ -15,8 +19,13 @@ import {
   ownTopicLabels,
 } from "../../versus.js";
 import type { BlockSpec, TemplatePage } from "../build.js";
-import { canyon, closingBand, featureClip } from "../features.js";
-import { codeAndDemo, sitemap, versusPath } from "../sitemap.js";
+import { canyon, canyonSlides, closingBand, featureClip } from "../features.js";
+import {
+  alternativesPath,
+  codeAndDemo,
+  sitemap,
+  versusPath,
+} from "../sitemap.js";
 import { competitors } from "./competitors.js";
 import {
   type Competitor,
@@ -34,9 +43,11 @@ const us = "WithSeismic Starter";
  */
 const groupCanyon: Record<CompetitorGroup, number> = {
   creators: 4,
+  newsletters: 4,
   sites: 1,
   commerce: 3,
   builders: 2,
+  kits: 2,
 };
 
 /** What WithSeismic Starter's side of the ownership grid says, unless an entry says otherwise. */
@@ -125,8 +136,13 @@ const groupInfo: Record<
 > = {
   creators: {
     kicker: "Creators",
-    title: "Courses, memberships, communities and newsletters.",
+    title: "Courses, memberships and communities.",
     text: "The platforms creators and experts rent today, against a site they own.",
+  },
+  newsletters: {
+    kicker: "Newsletters",
+    title: "Newsletters and publishing.",
+    text: "Where you'd send the newsletter and sell paid posts, against sending from your own domain.",
   },
   sites: {
     kicker: "Sites",
@@ -140,9 +156,32 @@ const groupInfo: Record<
   },
   builders: {
     kicker: "Builders",
-    title: "Building it yourself, and the other ways to launch.",
+    title: "AI and no-code builders.",
+    text: "Where you'd build an app from a prompt or a visual editor, against a tested codebase you own.",
+  },
+  kits: {
+    kicker: "Starter kits",
+    title: "Other starter kits, and building it yourself.",
     text: "For people who'd write the code anyway: what WithSeismic Starter saves you, and what it doesn't.",
   },
+};
+
+/**
+ * WithSeismic Starter's line on an alternatives page, by the group of the
+ * platform the page is about.
+ */
+const ourAlternative: Record<CompetitorGroup, string> = {
+  creators:
+    "Courses, memberships, a community, a newsletter and a store in one free codebase you own, with members in your own database and payments in your own Stripe account. You host it and extend it with Claude Code.",
+  newsletters:
+    "A newsletter sent from your own domain, with paid posts, courses, a community and a store beside it, in one free codebase you own. No cut of your subscriptions; you host it.",
+  sites:
+    "An editor owners use without code, on a free codebase you own, with members, plans, courses and a store on your own Stripe already built. You host it and extend it with Claude Code.",
+  commerce:
+    "A store, digital downloads, plans and courses on your own Stripe, with no platform fee, in one free codebase you own. You host it and extend it with Claude Code.",
+  builders:
+    "A tested business codebase you own: billing, the admin, the editor and the store already built, extended with Claude Code or any agent. No credits; you host it.",
+  kits: "A free, MIT-licensed codebase with the site, editor, billing, courses, community and store already built and tested, with a handbook page for every part.",
 };
 
 const score = { yes: 2, partly: 1, no: 0 } as const;
@@ -197,6 +236,21 @@ export function competitorIssues(entry: Competitor): string[] {
     )
       issues.push(`${at}: "${source.label}" needs the date it was read`);
   }
+  const { bestFor, reasons, others } = entry.alternatives;
+  if (!bestFor.trim())
+    issues.push(`${at}: its alternatives page needs what it's best for`);
+  if (reasons.length < 2 || reasons.length > 4)
+    issues.push(
+      `${at}: give two to four reasons people look for an alternative`,
+    );
+  if (reasons.some((reason) => !reason.title.trim() || !reason.text.trim()))
+    issues.push(`${at}: each reason needs a heading and a sentence`);
+  if (others.length < 3 || others.length > 6)
+    issues.push(`${at}: its alternatives page lists three to six others`);
+  if (others.includes(entry.key))
+    issues.push(`${at}: it can't be its own alternative`);
+  if (new Set(others).size !== others.length)
+    issues.push(`${at}: each alternative goes on its page once`);
   if (entry.cost?.length) {
     for (const plan of entry.cost)
       for (const [name, value] of Object.entries({
@@ -216,13 +270,22 @@ export function competitorIssues(entry: Competitor): string[] {
   return issues;
 }
 
-/** Throws on the first broken entry, or two with one key. */
+/**
+ * Throws on the first broken entry, two with one key, or an alternatives
+ * page listing a platform that isn't in the list.
+ */
 export function checkCompetitors(list: Competitor[]) {
   const issues = list.flatMap(competitorIssues);
   const keys = list.map((entry) => entry.key);
   for (const key of new Set(keys))
     if (keys.filter((each) => each === key).length > 1)
       issues.push(`Competitor "${key}" is listed twice`);
+  for (const entry of list)
+    for (const key of entry.alternatives.others)
+      if (!keys.includes(key))
+        issues.push(
+          `Competitor "${entry.key}": its alternative "${key}" isn't in the list`,
+        );
   if (issues.length) throw new Error(issues.join("\n"));
 }
 
@@ -279,17 +342,39 @@ const updatesFaq = {
   },
 };
 
-/** "Kajabi's pricing (read 1 December 2026), …": where a page's claims come from. */
-function sourcesAnswer(entry: Competitor) {
-  const list = entry.sources.map(
-    (source) => `${source.label} (read ${dateText(source.read)})`,
+/** "A, B and C". */
+const listed = (items: string[]) =>
+  items.length > 1
+    ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`
+    : (items[0] ?? "");
+
+/** "Kajabi's pricing (read 1 December 2026), …" */
+const datedSources = (entry: Competitor) =>
+  listed(
+    entry.sources.map(
+      (source) => `${source.label} (read ${dateText(source.read)})`,
+    ),
   );
-  const joined =
-    list.length > 1
-      ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`
-      : list[0];
-  return `From ${entry.name}'s own pages and published reviews: ${joined}. We check them again before this page changes, and leave out anything we couldn't confirm.`;
+
+/** Where a page's claims come from. */
+function sourcesAnswer(entry: Competitor) {
+  return `From ${entry.name}'s own pages and published reviews: ${datedSources(entry)}. We check them again before this page changes, and leave out anything we couldn't confirm.`;
 }
+
+/** The questions block every page ends on, before the closing band. */
+const faqBlock = (intro: string, items: object[]): BlockSpec => ({
+  block: "FaqList",
+  props: {
+    tone: "light",
+    anchor: "faqs",
+    title: "Questions",
+    note: "Straight answers before you switch",
+    intro,
+    askLabel: "Still have questions?",
+    cta: { label: "Ask a question", href: sitemap.contact },
+    items,
+  },
+});
 
 /** The page for one platform, at /compare/starter-vs-<key>. */
 export function versusPage(entry: Competitor): TemplatePage {
@@ -380,26 +465,158 @@ export function versusPage(entry: Competitor): TemplatePage {
           steps: entry.switching,
         },
       },
+      faqBlock(`What people ask before they move from ${name}.`, [
+        ...entry.faqs,
+        updatesFaq,
+        {
+          question: `Where do these facts about ${name} come from?`,
+          answer: sourcesAnswer(entry),
+        },
+      ]),
+      closingBand(),
+    ],
+  };
+}
+
+/** The icons for an alternatives page's reasons, in turn. */
+const reasonIcons = ["card", "key", "database", "layers"];
+
+/** The platforms an entry's alternatives page lists after us, in its order. */
+const alternativesOf = (entry: Competitor, list: Competitor[]) =>
+  entry.alternatives.others.flatMap((key) => {
+    const other = list.find((each) => each.key === key);
+    return other ? [other] : [];
+  });
+
+/**
+ * The "Alternatives to <name>" page, at /alternatives/<key> (PRD 115,
+ * part B): why people look, WithSeismic Starter and the platforms its entry
+ * lists, each with what it's best for and a link to its comparison, what
+ * staying costs, the cost chart across them where fees apply, and
+ * questions.
+ */
+export function alternativesPage(
+  entry: Competitor,
+  list: Competitor[] = competitors,
+): TemplatePage {
+  const { name } = entry;
+  const others = alternativesOf(entry, list);
+  const count = others.length + 1;
+  const cost = costCurve(
+    {
+      kicker: "What it costs",
+      title: `What ${name} and its alternatives cost as you grow.`,
+      text: "Move the slider to your monthly sales. Each bar is the plan's price, plus the percentage taken from every sale, plus the fee on every order.",
+    },
+    [entry, ...others],
+  );
+  const firstStep = entry.switching[0];
+  return {
+    slug: alternativesPath(entry.key).slice(1),
+    title: `Alternatives to ${name}`,
+    description: `${count} alternatives to ${name}, from WithSeismic Starter, the free codebase you own, to ${listed(others.map((other) => other.name))}: what each is best for${cost ? ", what it costs as you grow" : ""}, and when to stay.`,
+    nav: "transparent",
+    sections: [
       {
-        block: "FaqList",
+        block: "PhotoHero",
         props: {
-          tone: "light",
-          anchor: "faqs",
-          title: "Questions",
-          note: "Straight answers before you switch",
-          intro: `What people ask before they move from ${name}.`,
-          askLabel: "Still have questions?",
-          cta: { label: "Ask a question", href: sitemap.contact },
+          size: "page",
+          crumbs: [
+            { label: "Compare", href: sitemap.compare.hub },
+            { label: `Alternatives to ${name}`, href: "" },
+          ],
+          title: `Alternatives\nto ${name}`,
+          text: `The ${count} closest alternatives to ${name}, starting with WithSeismic Starter, the free codebase you own. What each is best for${cost ? ", what it costs as you grow" : ""}, and when to stay on ${name}.`,
+          ...codeAndDemo,
+          slides: canyonSlides(groupCanyon[entry.group]),
+        },
+      },
+      {
+        block: "SolutionPoints",
+        props: {
+          kicker: "Why people look",
+          title: `Why people look for an alternative to ${name}.`,
+          text: `From ${name}'s own pages and published reviews, with the dates we read them in the last question below.`,
+          items: entry.alternatives.reasons.map((reason, index) => ({
+            icon: reasonIcons[index % reasonIcons.length],
+            title: reason.title,
+            text: reason.text,
+          })),
+        },
+      },
+      {
+        block: "Alternatives",
+        props: {
+          kicker: "The alternatives",
+          title: `${count} alternatives to ${name}, and what each is best for.`,
+          text: "None of these is right for everyone. Pick by who will run it, how much of it you want to own, and what you'll pay as you grow.",
           items: [
-            ...entry.faqs,
-            updatesFaq,
             {
-              question: `Where do these facts about ${name} come from?`,
-              answer: sourcesAnswer(entry),
+              name: us,
+              bestFor: "Owning all of it",
+              text: ourAlternative[entry.group],
+              link: {
+                label: `WithSeismic Starter vs ${name}`,
+                href: versusPath(entry.key),
+              },
+              ours: true,
+            },
+            ...others.map((other) => ({
+              name: other.name,
+              bestFor: other.alternatives.bestFor,
+              text: other.what,
+              link: {
+                label: `WithSeismic Starter vs ${other.name}`,
+                href: versusPath(other.key),
+              },
+              ours: false,
+            })),
+            {
+              name: `Staying on ${name}`,
+              bestFor: entry.alternatives.bestFor,
+              text: `Stay if ${entry.picks.them}`,
+              link: { label: "", href: "" },
+              ours: false,
             },
           ],
         },
       },
+      ...(cost ? [cost] : []),
+      faqBlock(`What people ask when they look beyond ${name}.`, [
+        {
+          question: `What's the best alternative to ${name}?`,
+          answer: `It depends on what you want to own. Choose WithSeismic Starter if ${entry.picks.us} If not, each option above says what it's best for, and each has its own comparison with WithSeismic Starter.`,
+        },
+        {
+          question: `When should I stay on ${name}?`,
+          answer: `Stay on ${name} if ${entry.picks.them}`,
+        },
+        ...(entry.alternatives.free
+          ? []
+          : [
+              {
+                question: `Is there a free alternative to ${name}?`,
+                answer:
+                  "WithSeismic Starter. The code is free on GitHub, with no platform fee and no cut of your sales. You pay for hosting (about $20 a month on Railway for a typical app with its database), Stripe's fees in your own account and your email provider, straight to each of them.",
+              },
+            ]),
+        ...(firstStep
+          ? [
+              {
+                question: `Can I move from ${name} to WithSeismic Starter?`,
+                answer: `Yes, at your own pace. ${firstStep.text} The comparison walks through every step.`,
+                link: {
+                  label: `Moving over from ${name}`,
+                  href: versusPath(entry.key),
+                },
+              },
+            ]
+          : []),
+        {
+          question: "Where do these facts come from?",
+          answer: `From each platform's own pages and published reviews, read on the dates listed on its comparison. For ${name}: ${datedSources(entry)}. We check them again before this page changes, and leave out anything we couldn't confirm.`,
+        },
+      ]),
       closingBand(),
     ],
   };
@@ -413,17 +630,17 @@ type HubCard = {
   link: { label: string; href: string };
 };
 
-/** The comparisons that aren't with a named platform: the builders' group. */
-const builderCards: HubCard[] = [
+/** The comparisons that aren't with a named platform: the starter kits' group. */
+const kitCards: HubCard[] = [
   {
-    label: "Builders",
+    label: "Starter kits",
     icon: "code",
     title: "WithSeismic Starter vs building it yourself",
     text: "What you get on day one, and what you'd build yourself, row by row.",
     link: { label: "Compare", href: sitemap.compare.diy },
   },
   {
-    label: "Builders",
+    label: "Starter kits",
     icon: "compare",
     title: "Alternatives to building from scratch",
     text: "Five ways to launch a paid product, and what each leaves you to do.",
@@ -431,7 +648,10 @@ const builderCards: HubCard[] = [
   },
 ];
 
-/** /compare: every comparison as cards by group, and the creators' cost chart. */
+/**
+ * /compare: every comparison as cards by group, every alternatives page,
+ * and the creators' cost chart.
+ */
 export function buildVersusHub(list: Competitor[]): TemplatePage {
   const cards = (group: CompetitorGroup): HubCard[] => [
     ...list
@@ -443,7 +663,7 @@ export function buildVersusHub(list: Competitor[]): TemplatePage {
         text: entry.what,
         link: { label: "Compare", href: versusPath(entry.key) },
       })),
-    ...(group === "builders" ? builderCards : []),
+    ...(group === "kits" ? kitCards : []),
   ];
   const cost = costCurve(
     {
@@ -500,6 +720,25 @@ export function buildVersusHub(list: Competitor[]): TemplatePage {
           },
         ];
       }),
+      {
+        block: "CardGroup",
+        name: "Alternatives pages",
+        props: {
+          anchor: "alternatives",
+          eyebrow: "Alternatives",
+          title: "Alternatives to the platforms you know",
+          text: "A page for each platform: its closest alternatives, what each is best for, and when to stay.",
+          rows: list.map((entry) => ({
+            name: `Alternatives to ${entry.name}`,
+            text: listed([
+              us,
+              ...alternativesOf(entry, list).map((other) => other.name),
+            ]),
+            href: alternativesPath(entry.key),
+          })),
+          rowsAcross: "4",
+        },
+      },
       ...(cost ? [cost] : []),
       closingBand(),
     ],
@@ -510,5 +749,9 @@ checkCompetitors(competitors);
 
 /** Every comparison page with a named platform. */
 export const versusPages: TemplatePage[] = competitors.map(versusPage);
+/** Every "Alternatives to" page (PRD 115, part B). */
+export const alternativesPages: TemplatePage[] = competitors.map((entry) =>
+  alternativesPage(entry),
+);
 /** The hub, /compare. */
 export const versusHubPage: TemplatePage = buildVersusHub(competitors);

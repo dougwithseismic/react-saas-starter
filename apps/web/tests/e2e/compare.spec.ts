@@ -259,3 +259,74 @@ test("the hub lists every comparison and leads to each one", async ({
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// PRD 115, part B: an "Alternatives to" page per platform, from the same
+// entries, and the hub's list of them.
+test("an alternatives page says why people look, ranks the options and sums them", async ({
+  page,
+}) => {
+  const errors = await site(page);
+  await page.goto("/alternatives/kajabi");
+  await expect(
+    page.getByRole("heading", { level: 1, name: /Alternatives\s*to Kajabi/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "Why people look for an alternative to Kajabi.",
+    }),
+  ).toBeVisible();
+  await expect(page.locator(".mk-include")).toHaveCount(4);
+  // Ours first, then the others, then staying.
+  const options = page.locator("ol.mk-plans > li");
+  await expect(options.first()).toContainText("That's us");
+  await expect(options.first()).toContainText("Owning all of it");
+  await expect(options.last()).toContainText("Staying on Kajabi");
+  await expect(
+    options
+      .first()
+      .getByRole("link", { name: "WithSeismic Starter vs Kajabi" }),
+  ).toHaveAttribute("href", "/compare/starter-vs-kajabi");
+  await expect(
+    options.getByRole("link", { name: "WithSeismic Starter vs Teachable" }),
+  ).toHaveAttribute("href", "/compare/starter-vs-teachable");
+  // The cost chart across Kajabi and its alternatives, ours highlighted.
+  const bars = page.locator(".vs-cost-bars");
+  await bars.scrollIntoViewIfNeeded();
+  await expect(bars.locator(".vs-cost-row", { hasText: "Kajabi" })).toHaveCount(
+    1,
+  );
+  await expect(bars.locator(".vs-cost-row[data-us]")).toHaveCount(1);
+  await expect(
+    page.getByRole("button", {
+      name: "What's the best alternative to Kajabi?",
+    }),
+  ).toBeAttached();
+  // Nothing wider than a phone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
+test("the hub lists every alternatives page", async ({ page }) => {
+  const errors = await site(page);
+  await page.goto("/compare");
+  const main = page.locator("#main-content");
+  const list = main.locator("#alternatives");
+  await expect(
+    list.getByRole("heading", {
+      name: "Alternatives to the platforms you know",
+    }),
+  ).toBeVisible();
+  await expect(list.locator('a[href^="/alternatives/"]')).toHaveCount(
+    siteTemplate.filter((each) => each.slug.startsWith("alternatives/")).length,
+  );
+  await list.locator('a[href="/alternatives/skool"]').click();
+  await expect(page).toHaveURL(/\/alternatives\/skool$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: /Alternatives\s*to Skool/ }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});

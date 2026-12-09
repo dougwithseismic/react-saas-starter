@@ -290,4 +290,23 @@ export const webflow: Competitor = {
       read,
     },
   ],
+  alternatives: {
+    bestFor: "Visual design with class-level CSS",
+    reasons: [
+      {
+        title: "Memberships switched off",
+        text: "Webflow switched off User Accounts, its memberships, on 29 January 2026, and points you to partner tools.",
+      },
+      {
+        title: "Features taken away",
+        text: "Logic was switched off in June 2025, and the prices set in May 2026 reach existing sites at renewal.",
+      },
+      {
+        title: "A partial code export",
+        text: "Code export needs a paid Workspace plan, dynamic CMS pages aren't exported, and exported forms stop working.",
+      },
+    ],
+    others: ["framer", "wordpress", "squarespace", "wix"],
+  },
+  footer: true,
 };
