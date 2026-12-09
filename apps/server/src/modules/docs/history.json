@@ -282,14 +282,14 @@
     },
     "docs/public/71-short-links-and-qr-codes.md": {
       "hash": "5f3aefd5a7ba9171c1a0dccd0b8f687e12670b8d",
-      "date": "2026-12-09T17:00:14.000Z",
+      "date": "2026-12-09T17:00:49.000Z",
       "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/71-short-links-and-qr-codes.md",
-      "date": "2026-12-09T17:00:14.000Z",
+      "date": "2026-12-09T17:00:49.000Z",
       "commit": null,
       "line": "Share button, share cards, device targets and rotation for short links",
       "added": false
