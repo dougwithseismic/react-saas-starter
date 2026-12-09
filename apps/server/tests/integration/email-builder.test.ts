@@ -236,7 +236,7 @@ test("emails built in Design: templates, campaigns, previews and sends", {
       ),
     );
     assert.match(drawn.html, new RegExp(`Spring is here ${suffix}`));
-    assert.match(drawn.html, /class="eb-accent"/);
+    assert.match(drawn.html, /class="eb-accent\b/);
     // Renamed, it keeps its design.
     const renamed = await ok(
       await call(

@@ -356,7 +356,7 @@ test("the server draws every block in the brand's frame, email-safe", async () =
   assert.doesNotMatch(html, /display:\s*(flex|grid)/);
   assert.match(html, /max-width:600px/);
   // The accent band: the brand's accent ground, its words in the label colour.
-  assert.match(html, /class="eb-accent"/);
+  assert.match(html, /class="eb-accent\b/);
   assert.match(html, /Spring is here<\/h1>/);
   assert.match(html, /<strong>notes<\/strong>/);
   // Three columns that stack on a phone.
@@ -370,9 +370,9 @@ test("the server draws every block in the brand's frame, email-safe", async () =
   assert.match(html, /@media \(prefers-color-scheme:dark\)\{[^}]*\.eb-bg\{/);
   assert.match(html, /\.eb-accent \.eb-button\{background-color:/);
   assert.match(html, /\[data-ogsb\] \.eb-accent\{/);
-  // An image in a padded section is 536 px; it links through a slot.
+  // An image in a padded section is 520 px; it links through a slot.
   assert.match(html, /src="https:\/\/example.com\/media\/hero.png"/);
-  assert.match(html, /width="536"/);
+  assert.match(html, /width="520"/);
   assert.match(html, /<hr/);
   assert.match(html, /height="48"/);
   assert.match(html, /Field notebook/);
@@ -430,14 +430,14 @@ test("the server draws every block in the brand's frame, email-safe", async () =
   const wide = await renderNewsletterEmail(post(tree), "full", frame);
   assert.match(wide.html, /width="600"/);
   assert.match(wide.html, /width="50%"/);
-  // A written email keeps its padded card, untouched by any of this.
+  // A written email keeps its words inset in the card, untouched by any of this.
   const written = await renderNewsletterEmail(
     { ...post(tree), design: null, body: "Hello" },
     "full",
     frame,
   );
   assert.doesNotMatch(written.html, /eb-accent/);
-  assert.match(written.html, /padding:32px/);
+  assert.match(written.html, /padding:36px 40px 20px/);
 });
 
 test("an automation's designed email fills the first name and carries one-click unsubscribe", async () => {

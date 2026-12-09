@@ -56,13 +56,18 @@ import {
   columnClass,
   Divider,
   dark,
+  displayType,
+  frameSide,
+  frameWidth,
   Layout,
   Panel,
   Paragraph,
+  padClass,
   Quote,
   TextLink,
   textStyle,
   useLook,
+  withOutlook,
 } from "./layout.js";
 
 /** A site path made absolute; anything else as it is. */
@@ -91,7 +96,11 @@ function treeOf(ctx: Ctx, markdown: string) {
 }
 
 /** An image's width in the card, or in a column. */
-const imageWidth = (ctx: Ctx) => (ctx.narrow ? "256" : "536");
+/** The words' width in the card, and a column's in a row of two. */
+const wordsWidth = frameWidth - frameSide * 2;
+const columnGap = 24;
+const imageWidth = (ctx: Ctx) =>
+  String(ctx.narrow ? (wordsWidth - columnGap) / 2 : wordsWidth);
 
 /** The slot for a link, registering it the first time it's seen. */
 function linkSlot(ctx: Ctx, raw: string) {
@@ -117,18 +126,22 @@ function PostHeading({
   children: ReactNode;
 }) {
   const look = useLook();
-  const size = depth <= 2 ? 22 : depth === 3 ? 19 : 17;
+  const [size, line] =
+    depth <= 2 ? [22, 30] : depth === 3 ? [18, 26] : [16, 24];
   return (
     <Heading
       as={`h${Math.min(Math.max(depth, 1), 6)}` as "h2"}
       className="eb-text"
       style={{
+        // In the body's face when the heading's has capitals only, as the
+        // site's posts set theirs.
         color: look.palette.text,
-        fontFamily: look.heading,
+        fontFamily: look.caps ? look.body : look.heading,
         fontSize: `${size}px`,
-        fontWeight: 700,
-        lineHeight: "1.3",
-        margin: "28px 0 12px",
+        fontWeight: look.caps ? 600 : 700,
+        letterSpacing: look.caps ? "-0.01em" : undefined,
+        lineHeight: `${line}px`,
+        margin: "32px 0 12px",
       }}
     >
       {children}
@@ -142,12 +155,13 @@ function InlineCode({ children }: { children: string }) {
     <code
       className={dark.code}
       style={{
-        backgroundColor: look.palette.border,
+        backgroundColor: look.palette.tint,
+        border: `1px solid ${look.palette.border}`,
+        borderRadius: "6px",
         color: look.palette.text,
-        borderRadius: "3px",
         fontFamily: mono,
         fontSize: "14px",
-        padding: "1px 4px",
+        padding: "1px 6px",
       }}
     >
       {children}
@@ -159,17 +173,17 @@ function CodeBlock({ children }: { children: string }) {
   const look = useLook();
   return (
     <pre
-      className={dark.code}
+      className={dark.pre}
       style={{
-        backgroundColor: look.palette.border,
-        borderRadius: "6px",
-        color: look.palette.text,
+        backgroundColor: look.palette.text,
+        borderRadius: "12px",
+        color: look.palette.card,
         fontFamily: mono,
         fontSize: "13px",
-        lineHeight: "1.5",
-        margin: "0 0 16px",
+        lineHeight: "21px",
+        margin: "8px 0 24px",
         overflow: "auto",
-        padding: "12px",
+        padding: "16px 20px",
         whiteSpace: "pre-wrap",
       }}
     >
@@ -203,9 +217,10 @@ function List({
 function Cell({ head, children }: { head: boolean; children: ReactNode }) {
   const look = useLook();
   const style = {
-    border: `1px solid ${look.palette.border}`,
+    borderBottom: `1px solid ${look.palette.border}`,
     color: look.palette.text,
-    padding: "6px 8px",
+    fontWeight: head ? 600 : 400,
+    padding: "10px 16px 10px 0",
     textAlign: "left" as const,
   };
   const className = `${dark.text} ${dark.border}`;
@@ -307,9 +322,10 @@ function element(node: Nodes, ctx: Ctx, key: number | string): ReactNode {
           width={imageWidth(ctx)}
           style={{
             border: 0,
+            borderRadius: "12px",
             display: "block",
             height: "auto",
-            margin: "0 0 16px",
+            margin: "8px 0 24px",
             maxWidth: "100%",
           }}
         />
@@ -322,7 +338,9 @@ function element(node: Nodes, ctx: Ctx, key: number | string): ReactNode {
           style={{
             borderCollapse: "collapse",
             fontSize: "14px",
-            margin: "0 0 16px",
+            lineHeight: "22px",
+            margin: "8px 0 24px",
+            width: "100%",
           }}
         >
           <tbody>
@@ -400,8 +418,11 @@ function blocks(
         return element(treeOf(ctx, part.markdown), ctx, at);
       case "button":
         return (
-          <div key={at} style={{ margin: "8px 0 24px" }}>
-            <BrandButton href={linkSlot(ctx, part.href)}>
+          <div key={at} style={{ margin: "12px 0 28px" }}>
+            <BrandButton
+              href={linkSlot(ctx, part.href)}
+              width={ctx.narrow ? (wordsWidth - columnGap) / 2 : wordsWidth}
+            >
               {part.label}
             </BrandButton>
           </div>
@@ -419,7 +440,7 @@ function blocks(
             width="50%"
             valign="top"
             style={{
-              [side ? "paddingLeft" : "paddingRight"]: "12px",
+              [side ? "paddingLeft" : "paddingRight"]: `${columnGap / 2}px`,
               verticalAlign: "top",
               width: "50%",
             }}
@@ -568,18 +589,27 @@ function PollPanel({
   };
   return (
     <Panel>
-      <Text className="eb-muted" style={{ ...small, margin: "0 0 4px" }}>
+      <Text
+        className="eb-muted"
+        style={{
+          ...small,
+          fontWeight: 600,
+          letterSpacing: "0.08em",
+          margin: "0 0 6px",
+          textTransform: "uppercase",
+        }}
+      >
         Poll
       </Text>
       <Text
         className="eb-text"
         style={{
           ...textStyle(look),
-          fontFamily: look.heading,
-          fontSize: "18px",
-          fontWeight: 700,
-          lineHeight: "1.35",
-          margin: "0 0 12px",
+          ...displayType(look),
+          color: look.palette.text,
+          fontSize: look.caps ? "26px" : "20px",
+          lineHeight: look.caps ? "30px" : "28px",
+          margin: "0 0 16px",
         }}
       >
         {poll.question}
@@ -588,23 +618,26 @@ function PollPanel({
         <Link
           key={answer.id ?? index}
           href={emailSlots.vote(index)}
-          className="eb-text eb-border"
+          className="eb-text eb-card"
           style={{
+            backgroundColor: look.palette.card,
             border: `1px solid ${look.palette.border}`,
-            borderRadius: "6px",
+            borderRadius: "999px",
             color: look.palette.text,
             display: "block",
             fontFamily: look.body,
-            fontWeight: 600,
+            fontSize: "15px",
+            fontWeight: 500,
+            lineHeight: "20px",
             margin: "0 0 8px",
-            padding: "10px 14px",
+            padding: "13px 22px",
             textDecoration: "none",
           }}
         >
           {answer.label}
         </Link>
       ))}
-      <Text className="eb-muted" style={{ ...small, margin: "4px 0 0" }}>
+      <Text className="eb-muted" style={{ ...small, margin: "8px 0 0" }}>
         {note}
       </Text>
     </Panel>
@@ -620,15 +653,17 @@ function BreakPanel({ href, action }: { href: string; action: string }) {
         style={{
           ...textStyle(look),
           color: look.palette.muted,
-          fontSize: "14px",
-          lineHeight: "22px",
-          margin: "0 0 12px",
+          fontSize: "15px",
+          lineHeight: "24px",
+          margin: "0 0 16px",
           textAlign: "center",
         }}
       >
         {paywallBreakLine}
       </Text>
-      <BrandButton href={href}>{action}</BrandButton>
+      <BrandButton href={href} width={wordsWidth - 48}>
+        {action}
+      </BrandButton>
     </Panel>
   );
 }
@@ -639,27 +674,25 @@ function PostHead({ post, byline }: { post: EmailPost; byline: string }) {
     <>
       <Heading
         as="h1"
-        className="eb-text"
+        className="eb-text eb-h1"
         style={{
+          ...displayType(look),
           color: look.palette.text,
-          fontFamily: look.heading,
-          fontSize: "28px",
-          fontWeight: 700,
-          lineHeight: "1.25",
-          margin: "0 0 8px",
+          fontSize: look.caps ? "40px" : "32px",
+          lineHeight: look.caps ? "44px" : "40px",
+          margin: "0 0 12px",
         }}
       >
         {post.title}
       </Heading>
       {post.subtitle ? (
         <Text
-          className="eb-muted"
+          className="eb-body"
           style={{
             ...textStyle(look),
-            color: look.palette.muted,
             fontSize: "18px",
-            lineHeight: "26px",
-            margin: "0 0 8px",
+            lineHeight: "28px",
+            margin: "0 0 12px",
           }}
         >
           {post.subtitle}
@@ -673,7 +706,7 @@ function PostHead({ post, byline }: { post: EmailPost; byline: string }) {
             color: look.palette.muted,
             fontSize: "14px",
             lineHeight: "20px",
-            margin: "0 0 24px",
+            margin: "0 0 28px",
           }}
         >
           {byline}
@@ -752,70 +785,77 @@ export async function renderNewsletterEmail(
         { href: emailSlots.unsubscribe, label: "Unsubscribe" },
       ];
 
-  const html = await render(
-    <Layout
-      brand={{
-        name: frame.siteName,
-        origin: frame.origin,
-        design: frame.design,
-      }}
-      preview={preheader}
-      reason={reason}
-      reasonLink={false}
-      footerLinks={footerLinks}
-      topLink={
-        webLink ? { href: webLink, label: "Read it on the web" } : undefined
-      }
-      postalAddress={frame.postalAddress}
-      designed={!!design}
-      footer={footer ? { note: footerNote, align: footer.align } : undefined}
-      title={post.campaign ? post.subject || post.title : post.title}
-      after={
-        lifecycle && !lifecycle.pixel ? null : (
-          <img
-            src={emailSlots.pixel}
-            width="1"
-            height="1"
-            alt=""
-            style={{ border: 0, display: "block" }}
+  const html = withOutlook(
+    await render(
+      <Layout
+        brand={{
+          name: frame.siteName,
+          origin: frame.origin,
+          design: frame.design,
+        }}
+        preview={preheader}
+        reason={reason}
+        reasonLink={false}
+        footerLinks={footerLinks}
+        topLink={
+          webLink ? { href: webLink, label: "Read it on the web" } : undefined
+        }
+        postalAddress={frame.postalAddress}
+        designed={!!design}
+        footer={footer ? { note: footerNote, align: footer.align } : undefined}
+        title={post.campaign ? post.subject || post.title : post.title}
+        after={
+          lifecycle && !lifecycle.pixel ? null : (
+            <img
+              src={emailSlots.pixel}
+              width="1"
+              height="1"
+              alt=""
+              style={{ border: 0, display: "block" }}
+            />
+          )
+        }
+      >
+        {cover && coverSrc ? (
+          <Img
+            src={coverSrc}
+            alt={cover.alt}
+            width={String(wordsWidth)}
+            style={{
+              border: 0,
+              borderRadius: "12px",
+              display: "block",
+              height: "auto",
+              margin: "0 0 28px",
+              maxWidth: "100%",
+            }}
           />
-        )
-      }
-    >
-      {cover && coverSrc ? (
-        <Img
-          src={coverSrc}
-          alt={cover.alt}
-          width="536"
-          style={{
-            border: 0,
-            borderRadius: "6px",
-            display: "block",
-            height: "auto",
-            margin: "0 0 24px",
-            maxWidth: "100%",
-          }}
-        />
-      ) : null}
-      {headless ? null : <PostHead post={post} byline={byline} />}
-      {listen && webLink ? (
-        <Text style={{ margin: "0 0 24px" }}>
-          <BrandButton href={webLink}>&#9654; {listen}</BrandButton>
-        </Text>
-      ) : null}
-      {words}
-      {poll ? (
-        design ? (
-          // A designed card has no padding of its own.
-          <div style={{ padding: "0 32px 16px" }}>
+        ) : null}
+        {headless ? null : <PostHead post={post} byline={byline} />}
+        {listen && webLink ? (
+          <Text style={{ margin: "0 0 28px" }}>
+            <BrandButton href={webLink}>&#9654; {listen}</BrandButton>
+          </Text>
+        ) : null}
+        {words}
+        {poll ? (
+          design ? (
+            // A designed card has no padding of its own.
+            <div
+              className={padClass}
+              style={{ padding: `0 ${frameSide}px 16px` }}
+            >
+              <PollPanel poll={poll} note={pollNote} />
+            </div>
+          ) : (
             <PollPanel poll={poll} note={pollNote} />
-          </div>
-        ) : (
-          <PollPanel poll={poll} note={pollNote} />
-        )
-      ) : null}
-      {sealed && upgrade ? <BreakPanel href={upgrade} action={action} /> : null}
-    </Layout>,
+          )
+        ) : null}
+        {sealed && upgrade ? (
+          <BreakPanel href={upgrade} action={action} />
+        ) : null}
+      </Layout>,
+    ),
   );
 
   const textParts = [

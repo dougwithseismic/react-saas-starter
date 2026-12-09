@@ -6,7 +6,10 @@
  * the card, the background or the accent; columns as table cells that stack
  * on a phone; headings, texts, images, buttons, dividers, spacers, social
  * links, a footer and cards, all in the brand's colours, type and button
- * shape. Tables and inline styles only, no flex or grid, for Outlook.
+ * shape, set as the site sets its own: display headings in capitals when
+ * the face has only capitals, pill buttons, soft-cornered pictures, cards
+ * and quotes, outlined social pills. Tables and inline styles only, no flex
+ * or grid, for Outlook.
  *
  * The parts are built here, not as they render: links and images register
  * in reading order through the kit as each block is met, and the text part
@@ -19,7 +22,6 @@ import {
   type EmailCardKind,
   type EmailLeafView,
   type EmailSectionView,
-  emailButtonRadius,
   emailImageShare,
   emailImageSrc,
   emailSectionPaddingPx,
@@ -29,13 +31,21 @@ import {
 } from "@repo/contracts";
 import type { PhrasingContent } from "mdast";
 import { Fragment, type ReactNode } from "react";
-import { Button, Heading, Hr, Img } from "react-email";
+import { Heading, Hr, Img } from "react-email";
 import {
   accentClass,
+  accentTint,
+  BrandButton,
   columnClass,
   dark,
+  displayType,
+  frameSide,
+  frameWidth,
+  insetClass,
   type Look,
   LookContext,
+  padClass,
+  stackClass,
   TextLink,
   useLook,
 } from "./layout.js";
@@ -57,9 +67,9 @@ export type DesignKit = {
   }[];
 };
 
-/** The card is 600 px; a section's sides are 32 px each. */
-const cardWidth = 600;
-const side = 32;
+/** The card is 600 px; a section's sides are 40 px each, as the frame's words. */
+const cardWidth = frameWidth;
+const side = frameSide;
 const columnGap = 24;
 
 /**
@@ -167,15 +177,25 @@ export function designedParagraphs(markdown: string, kit: DesignKit) {
 
 const textStyles = {
   body: { fontSize: "16px", lineHeight: "26px" },
-  large: { fontSize: "19px", lineHeight: "30px" },
+  large: { fontSize: "18px", lineHeight: "28px" },
   small: { fontSize: "14px", lineHeight: "22px" },
-  quote: { fontSize: "16px", lineHeight: "26px" },
+  quote: { fontSize: "18px", lineHeight: "28px" },
 } as const;
 
+/** Each level's size: a face with capitals only is narrower, so it's set larger. */
 const headingStyles = {
-  h1: { fontSize: "28px", lineHeight: "1.25" },
-  h2: { fontSize: "22px", lineHeight: "1.3" },
-  h3: { fontSize: "18px", lineHeight: "1.35" },
+  h1: {
+    caps: { fontSize: "40px", lineHeight: "44px" },
+    plain: { fontSize: "32px", lineHeight: "40px" },
+  },
+  h2: {
+    caps: { fontSize: "30px", lineHeight: "34px" },
+    plain: { fontSize: "24px", lineHeight: "32px" },
+  },
+  h3: {
+    caps: { fontSize: "22px", lineHeight: "26px" },
+    plain: { fontSize: "19px", lineHeight: "26px" },
+  },
 } as const;
 
 export function DesignedHeading({
@@ -191,13 +211,14 @@ export function DesignedHeading({
   return (
     <Heading
       as={level}
-      className={dark.text}
+      className={level === "h1" ? `${dark.text} eb-h1` : dark.text}
       style={{
-        ...headingStyles[level],
+        ...headingStyles[level][look.caps ? "caps" : "plain"],
+        ...displayType(look),
         color: look.palette.text,
-        fontFamily: look.heading,
-        fontWeight: 700,
-        margin: "0 0 12px",
+        // A little room above, so a heading after a picture or a row
+        // starts a part of its own.
+        margin: level === "h1" ? "4px 0 16px" : "8px 0 12px",
         textAlign: align,
       }}
     >
@@ -218,27 +239,36 @@ export function DesignedText({
   footer?: boolean;
 }) {
   const look = useLook();
+  const { palette } = look;
   const quiet = footer || style === "small";
+  const quote = style === "quote" && !footer;
   const size = footer
     ? { fontSize: "13px", lineHeight: "20px" }
     : textStyles[style];
+  // Paragraphs in the body's quieter ink, as the site's; a quote in the
+  // text's own, on a tint.
+  const [color, className] = quiet
+    ? [palette.muted, dark.muted]
+    : quote
+      ? [palette.text, dark.text]
+      : [palette.body, dark.body];
   const lines = runs.map((run, index) => (
     <p
       // biome-ignore lint/suspicious/noArrayIndexKey: the text's own paragraphs
       key={index}
-      className={quiet ? dark.muted : dark.text}
+      className={className}
       style={{
         ...size,
-        color: quiet ? look.palette.muted : look.palette.text,
+        color,
         fontFamily: look.body,
-        margin: `${index ? Math.max(run.gap - 1, 0) * 13 : 0}px 0 ${index === runs.length - 1 ? 16 : 0}px`,
+        margin: `${index ? Math.max(run.gap - 1, 0) * 13 : 0}px 0 ${index === runs.length - 1 && !quote ? 16 : 0}px`,
         textAlign: align,
       }}
     >
       {run.parts}
     </p>
   ));
-  if (style !== "quote" || footer) return <>{lines}</>;
+  if (!quote) return <>{lines}</>;
   return (
     <table
       role="presentation"
@@ -246,15 +276,16 @@ export function DesignedText({
       border={0}
       cellPadding="0"
       cellSpacing="0"
+      style={{ borderCollapse: "separate", margin: "0 0 16px" }}
     >
       <tbody>
         <tr>
           <td
-            className={dark.border}
+            className={dark.tint}
             style={{
-              borderLeft: `3px solid ${look.palette.border}`,
-              fontStyle: "italic",
-              paddingLeft: "16px",
+              backgroundColor: palette.tint,
+              borderRadius: "12px",
+              padding: "20px 24px",
             }}
           >
             {lines}
@@ -269,37 +300,21 @@ export function DesignedButton({
   href,
   align,
   full,
+  width,
   children,
 }: {
   href: string;
   align: EmailAlign;
   full: boolean;
+  /** The room it has, for Outlook's drawing of a full button. */
+  width?: number;
   children: ReactNode;
 }) {
-  const look = useLook();
   return (
     <div style={{ margin: "8px 0 24px", textAlign: align }}>
-      <Button
-        href={href}
-        className={dark.button}
-        style={{
-          backgroundColor: look.palette.accent,
-          borderRadius: `${emailButtonRadius[look.design.button]}px`,
-          color: look.palette.label,
-          fontFamily: look.body,
-          fontSize: "15px",
-          fontWeight: 600,
-          lineHeight: "20px",
-          padding: "12px 22px",
-          textAlign: "center",
-          textDecoration: "none",
-          ...(full
-            ? { boxSizing: "border-box", display: "block", width: "100%" }
-            : {}),
-        }}
-      >
+      <BrandButton href={href} full={full} width={width}>
         {children}
-      </Button>
+      </BrandButton>
     </div>
   );
 }
@@ -324,6 +339,8 @@ export function DesignedImage({
       width={String(width)}
       style={{
         border: 0,
+        // Soft corners inside the section's sides; edge to edge, none.
+        borderRadius: width < cardWidth ? "12px" : 0,
         display: "block",
         height: "auto",
         margin:
@@ -399,23 +416,42 @@ export function DesignedSocialLinks({
   links: { label: string; href: string }[];
 }) {
   const look = useLook();
+  const { palette } = look;
+  // Outlined pills, as the site's secondary buttons, that wrap on a phone.
+  const gap =
+    align === "center"
+      ? "0 4px 8px"
+      : align === "right"
+        ? "0 0 8px 8px"
+        : "0 8px 8px 0";
   return (
     <p
-      className={dark.text}
       style={{
-        color: look.palette.text,
         fontFamily: look.body,
-        fontSize: "15px",
-        lineHeight: "22px",
-        margin: "0 0 16px",
+        margin: "0 0 8px",
         textAlign: align,
       }}
     >
-      {links.map((link, index) => (
-        <Fragment key={link.href}>
-          {index ? " · " : null}
-          <TextLink href={link.href}>{link.label}</TextLink>
-        </Fragment>
+      {links.map((link) => (
+        <a
+          key={link.href}
+          href={link.href}
+          className={`${dark.text} ${dark.border}`}
+          style={{
+            border: `1px solid ${palette.border}`,
+            borderRadius: "999px",
+            color: palette.text,
+            display: "inline-block",
+            fontSize: "14px",
+            fontWeight: 500,
+            lineHeight: "20px",
+            margin: gap,
+            padding: "7px 16px",
+            textDecoration: "none",
+          }}
+        >
+          {link.label}
+        </a>
       ))}
     </p>
   );
@@ -481,6 +517,7 @@ export function designedLeaf(
           href={kit.link(href)}
           align={block.props.align}
           full={block.props.width === "full"}
+          width={width}
         >
           {label}
         </DesignedButton>
@@ -568,7 +605,7 @@ function block(view: EmailBlockView, kit: DesignKit, width: number): ReactNode {
   );
 }
 
-/** A post or a product, as a card that links to it. */
+/** A post or a product, as a card that links to it: the site's white card, its picture across the top. */
 export function DesignedCard({
   data,
   href,
@@ -580,73 +617,145 @@ export function DesignedCard({
   image: { src: string; alt: string } | null;
   narrow: boolean;
 }) {
-  const look = useLook();
+  // A card is white in any section: its words take the brand's own colours.
+  const outside = useLook();
+  const look = outside.plain ?? outside;
+  const { palette } = look;
+  const words = (
+    <>
+      <a
+        href={href}
+        className={dark.text}
+        style={{
+          color: palette.text,
+          display: "block",
+          fontFamily: look.body,
+          fontSize: "17px",
+          fontWeight: 600,
+          letterSpacing: "-0.01em",
+          lineHeight: "24px",
+          textDecoration: "none",
+        }}
+      >
+        {data.title}
+      </a>
+      {data.detail ? (
+        <p
+          className={dark.muted}
+          style={{
+            color: palette.muted,
+            fontFamily: look.body,
+            fontSize: "14px",
+            lineHeight: "22px",
+            margin: "4px 0 0",
+          }}
+        >
+          {data.detail}
+        </p>
+      ) : null}
+      <p
+        style={{
+          fontFamily: look.body,
+          fontSize: "14px",
+          fontWeight: 600,
+          lineHeight: "22px",
+          margin: "12px 0 0",
+        }}
+      >
+        <TextLink href={href}>{data.action}</TextLink>
+        <span className={dark.link} style={{ color: palette.link }}>
+          &nbsp;&rarr;
+        </span>
+      </p>
+    </>
+  );
+  // In a column, the picture across the top; across the section, beside
+  // the words (under them on a phone), so a tall picture stays in scale.
+  const wide = cardWidth - side * 2;
+  const picture = (width: number, radius: string) =>
+    image ? (
+      <a href={href}>
+        <Img
+          src={image.src}
+          alt={image.alt}
+          width={String(width)}
+          style={{
+            border: 0,
+            borderRadius: radius,
+            display: "block",
+            height: "auto",
+            maxWidth: "100%",
+            width: "100%",
+          }}
+        />
+      </a>
+    ) : null;
   return (
-    <table
-      role="presentation"
-      width="100%"
-      className={dark.border}
-      style={{
-        border: `1px solid ${look.palette.border}`,
-        borderCollapse: "separate",
-        borderRadius: "8px",
-        margin: "0 0 16px",
-      }}
-    >
-      <tbody>
-        <tr>
-          <td style={{ padding: "16px" }}>
-            {image ? (
-              <a href={href}>
-                <Img
-                  src={image.src}
-                  alt={image.alt}
-                  width={narrow ? "222" : "502"}
+    <LookContext.Provider value={look}>
+      <table
+        role="presentation"
+        width="100%"
+        border={0}
+        cellPadding="0"
+        cellSpacing="0"
+        className={dark.card}
+        style={{
+          backgroundColor: palette.card,
+          border: `1px solid ${palette.border}`,
+          borderCollapse: "separate",
+          borderRadius: "16px",
+          margin: "0 0 16px",
+          overflow: "hidden",
+        }}
+      >
+        <tbody>
+          {narrow ? (
+            <>
+              {image ? (
+                <tr>
+                  <td style={{ padding: 0 }}>
+                    {picture(
+                      Math.floor((wide - columnGap) / 2),
+                      "15px 15px 0 0",
+                    )}
+                  </td>
+                </tr>
+              ) : null}
+              <tr>
+                <td style={{ padding: "18px 20px 20px" }}>{words}</td>
+              </tr>
+            </>
+          ) : (
+            <tr>
+              {image ? (
+                <td
+                  className={`${stackClass} ${insetClass}`}
+                  width="40%"
+                  valign="top"
                   style={{
-                    border: 0,
-                    borderRadius: "4px",
-                    display: "block",
-                    height: "auto",
-                    margin: "0 0 12px",
-                    maxWidth: "100%",
+                    padding: "12px 0 12px 12px",
+                    verticalAlign: "top",
+                    width: "40%",
                   }}
-                />
-              </a>
-            ) : null}
-            <a
-              href={href}
-              className={dark.text}
-              style={{
-                color: look.palette.text,
-                fontFamily: look.heading,
-                fontSize: "18px",
-                fontWeight: 700,
-                lineHeight: "24px",
-                textDecoration: "none",
-              }}
-            >
-              {data.title}
-            </a>
-            {data.detail ? (
-              <p
-                className={dark.muted}
+                >
+                  {picture(Math.round(wide * 0.4) - 12, "10px")}
+                </td>
+              ) : null}
+              <td
+                className={stackClass}
+                valign="middle"
                 style={{
-                  color: look.palette.muted,
-                  fontSize: "15px",
-                  lineHeight: "22px",
-                  margin: "4px 0 0",
+                  padding: image ? "20px 24px 20px 20px" : "20px 24px",
+                  verticalAlign: "middle",
                 }}
               >
-                {data.detail}
-              </p>
-            ) : null}
-            <p style={{ margin: "10px 0 0" }}>
-              <TextLink href={href}>{data.action}</TextLink>
-            </p>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+                {words}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </LookContext.Provider>
   );
 }
 
@@ -658,12 +767,31 @@ export function accentLook(look: Look): Look {
     palette: {
       ...palette,
       text: palette.label,
+      body: palette.label,
       muted: palette.label,
       link: palette.label,
+      backgroundLink: palette.label,
       border: palette.label,
+      tint: accentTint(palette),
       accent: palette.label,
       label: palette.accent,
     },
+    plain: look.plain ?? look,
+  };
+}
+
+/** On the background's grey, quiet words and links in the colours that read there. */
+function backgroundLook(look: Look): Look {
+  const { palette } = look;
+  return {
+    ...look,
+    palette: {
+      ...palette,
+      muted: palette.footer,
+      link: palette.backgroundLink,
+      tint: palette.card,
+    },
+    plain: look.plain ?? look,
   };
 }
 
@@ -678,14 +806,17 @@ export function DesignedSection({
 }) {
   const look = useLook();
   const sides = padding ? side : 0;
+  const groundClass =
+    ground === "accent"
+      ? accentClass
+      : ground === "background"
+        ? dark.bg
+        : undefined;
   const cell = (
     <td
       className={
-        ground === "accent"
-          ? accentClass
-          : ground === "background"
-            ? dark.bg
-            : undefined
+        [groundClass, sides ? padClass : undefined].filter(Boolean).join(" ") ||
+        undefined
       }
       style={{
         ...(ground === "accent"
@@ -697,7 +828,17 @@ export function DesignedSection({
         padding: `${padding}px ${sides}px ${Math.max(padding - 16, 0)}px`,
       }}
     >
-      {ground === "accent" ? <AccentLook>{children}</AccentLook> : children}
+      {ground === "accent" ? (
+        <LookContext.Provider value={accentLook(look)}>
+          {children}
+        </LookContext.Provider>
+      ) : ground === "background" ? (
+        <LookContext.Provider value={backgroundLook(look)}>
+          {children}
+        </LookContext.Provider>
+      ) : (
+        children
+      )}
     </td>
   );
   return (
@@ -734,15 +875,6 @@ export function designedParts(
       </DesignedSection>
     );
   });
-}
-
-function AccentLook({ children }: { children: ReactNode }) {
-  const look = useLook();
-  return (
-    <LookContext.Provider value={accentLook(look)}>
-      {children}
-    </LookContext.Provider>
-  );
 }
 
 /**
