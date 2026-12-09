@@ -243,7 +243,11 @@ email and the segment, with its **reach**: how many it goes to, the first ten by
 address, and how many in the segment are left out and why (an account that doesn't subscribe to
 the newsletter, signed up but never confirmed, unsubscribed, or an address that bounced or
 complained). **Send** sends it now and **Schedule** at a time, through the same dialogs, check
-and test send as a post; once sent, **Results** has what a post's has, revenue included.
+and test send as a post; once sent, **Results** has what a post's has, revenue included. Since
+PRD 146 the campaign opens in the email editor (the site's page editor in email mode,
+`CampaignEmailPage` in `features/email-editor/kinds.tsx`): the email is built with blocks, the
+name, segment and reach are in the Style panel with nothing chosen, and Send waits on its
+Checks. [Email](email) has how.
 
 **Agents** draft and edit posts, ask for a time to send, and read results and sending health
 (see [Agent tools](agent-tools)). They never send: `schedule_post` only puts a time forward,
@@ -633,7 +637,7 @@ of members with a private feed (a count, never who).
 | `apps/server/src/modules/newsletter/recipients.ts` | Who a segment emails, and which copy each gets; `matchByPlan`, a segment's rules read with each person's plan. |
 | `packages/contracts/src/campaigns.ts` | PRD 145 part C: a new campaign, the list's rows, the reach and the reasons someone is left out. |
 | `apps/server/src/modules/newsletter/campaigns.ts`, `campaign-routes.ts` | The campaigns list, creating one, its reach and who's left out, and their admin routes. |
-| `apps/web/src/features/email/campaigns/` | Admin → Emails → Campaigns: the list, New campaign, the segment picker and the reach; the editor is the post editor's campaign mode (`AdminCampaignPage` in `newsletter/admin/editor.tsx`). |
+| `apps/web/src/features/email/campaigns/` | Admin → Emails → Campaigns: the list, New campaign, the segment picker and the reach; the editor is the email editor's campaign page (`CampaignEmailPage` in `features/email-editor/kinds.tsx`, PRD 146). |
 | `apps/server/src/modules/email/transport.ts` | The provider adapter, shared with account mail: Resend, SES, the development log and the tests' fake. |
 | `apps/server/src/modules/newsletter/dns.ts` | The records to add and their live checks. |
 | `apps/server/src/modules/newsletter/webhooks.ts` | Svix and SNS verification, and each provider's events with their stream. |

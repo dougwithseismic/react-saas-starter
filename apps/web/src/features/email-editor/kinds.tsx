@@ -3,6 +3,7 @@
  * automation's email, and the email styles on a sample. Each loads its
  * email, says how it saves, and puts its own last word in the top bar.
  */
+import { useEditor } from "@craftjs/core";
 import {
   type AdminPost,
   adminPostSchema,
@@ -399,6 +400,7 @@ function CampaignPrimary({
   onChanged: (next: AdminPost) => void;
 }) {
   const chrome = useVariantChrome();
+  const { actions } = useEditor();
   const [dialog, setDialog] = useState<"send" | "schedule" | null>(null);
   const [saved, setSaved] = useState<AdminPost | null>(null);
   const [busy, setBusy] = useState(false);
@@ -413,7 +415,11 @@ function CampaignPrimary({
       });
       if (problem) {
         toast.error(problem);
-        if (/segment/i.test(problem)) chrome.setTab("layers");
+        if (/segment/i.test(problem)) {
+          // The segment is the email's own setting, in the right panel.
+          actions.selectNode();
+          chrome.sheet("right");
+        }
         return;
       }
       setSaved(fresh);
@@ -472,6 +478,7 @@ function CampaignPrimary({
                 : "Sent",
             );
             chrome.setTab("results");
+            chrome.sheet("left");
           }}
         />
       )}

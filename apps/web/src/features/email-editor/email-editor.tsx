@@ -179,7 +179,10 @@ const footerReason =
 export function EmailEditor({ spec }: { spec: EmailEditorSpec }) {
   const brand = useQuery(emailDesignOptions);
   const sending = useQuery(sendingOptions);
-  if (brand.isPending || sending.isPending) return <Loading page />;
+  // The From line waits for the sending settings; the email styles' sample
+  // has none, and draws without them.
+  if (brand.isPending || (spec.envelope && sending.isPending))
+    return <Loading page />;
   if (brand.error || !brand.data)
     return (
       <main
@@ -433,7 +436,12 @@ function EmailShell({ spec }: { spec: EmailEditorSpec }) {
       insert: readOnly ? <ReadOnlyInsert /> : <EmailInsert />,
       panels: { title: "Email", page: <EmailPagePanel /> },
       actions: <EmailActions />,
-      inside: <EmailWatcher />,
+      inside: (
+        <>
+          <EmailWatcher />
+          <OpenOnTab />
+        </>
+      ),
     }),
     [spec, readOnly, serial, adopt, viewport, footerId],
   );
@@ -478,6 +486,17 @@ function ViewToolbar() {
 /* What watches the canvas ------------------------------------------------- */
 
 /** Reads the canvas as it changes: the checks, the size, the cards to draw. */
+/** Opened on a tab (the email styles), a phone shows it as it opens. */
+function OpenOnTab() {
+  const spec = useEmailSpec();
+  const { sheet } = useVariantChrome();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens
+  useEffect(() => {
+    if (spec.tab) sheet("left");
+  }, []);
+  return null;
+}
+
 function EmailWatcher() {
   const spec = useEmailSpec();
   const tree = useCanvasTree();
@@ -563,8 +582,8 @@ function ChecksLabel() {
 
 function Checks() {
   const { report } = useReport();
-  const { setTab } = useVariantChrome();
-  const jump = useJumpToCheck(setTab);
+  const chrome = useVariantChrome();
+  const jump = useJumpToCheck(chrome);
   return (
     <ChecksTab checks={report.checks} drawing={report.drawing} jump={jump} />
   );
@@ -573,6 +592,7 @@ function Checks() {
 function EmailInsert() {
   const spec = useEmailSpec();
   const { actions, query } = useEditor();
+  const chrome = useVariantChrome();
   return (
     <EmailInsertTab
       personalise={spec.kind === "automation"}
@@ -580,7 +600,9 @@ function EmailInsert() {
         const id = query.node(ROOT_NODE).get().data.linkedNodes[
           emailFooterSlot
         ];
-        if (id) actions.selectNode(id);
+        if (!id) return;
+        actions.selectNode(id);
+        chrome.sheet("right");
       }}
     />
   );
@@ -599,7 +621,7 @@ function ReadOnlyInsert() {
 function EmailPagePanel() {
   const spec = useEmailSpec();
   const { from } = useEmailDraft();
-  const { setTab } = useVariantChrome();
+  const { setTab, sheet } = useVariantChrome();
   return (
     <>
       {spec.settings}
@@ -627,7 +649,10 @@ function EmailPagePanel() {
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => setTab("styles")}
+            onClick={() => {
+              setTab("styles");
+              sheet("left");
+            }}
           >
             Open Styles
           </Button>
@@ -649,7 +674,7 @@ function EmailActions() {
   const chrome = useVariantChrome();
   const { report } = useReport();
   const draft = useEmailDraft();
-  const jump = useJumpToCheck(chrome.setTab);
+  const jump = useJumpToCheck(chrome);
   const viewer = useReadOnly();
   const blocked =
     report.checks.find((check) => check.level === "error") ?? null;
@@ -711,7 +736,8 @@ function EmailActions() {
           </span>
         </Tooltip>
       )}
-      {spec.readOnly && (
+      {/* The styles' sample is shut, but its Styles tab isn't. */}
+      {spec.readOnly && spec.envelope && (
         <Badge variant="outline" className="h-7 px-2 max-md:hidden">
           View only
         </Badge>

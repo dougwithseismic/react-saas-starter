@@ -12,6 +12,7 @@ import {
 import { PanelRow, PanelSection, toast } from "@repo/ui";
 import { Columns2, Columns3, Newspaper, Plus, UserRound } from "lucide-react";
 import { type ReactElement, useCallback, useState } from "react";
+import { useVariantChrome } from "../editor/editor";
 import { revealLayer } from "../editor/layer-actions";
 import { CardPicker } from "../email/card-picker";
 import {
@@ -165,6 +166,10 @@ const content: Insertable[] = [
 /** Adds blocks next to what's chosen, as the page editor's Insert does. */
 export function useEmailInsert() {
   const { actions, query } = useEditor();
+  // A phone's Insert is a sheet over the canvas: it goes, so the block shows.
+  const chrome = useVariantChrome() as ReturnType<
+    typeof useVariantChrome
+  > | null;
   return useCallback(
     (
       item: Pick<Insertable, "place" | "make">,
@@ -248,8 +253,9 @@ export function useEmailInsert() {
       actions.addNodeTree(tree, parent, index);
       actions.selectNode(made);
       revealLayer(() => query.node(made).get()?.dom);
+      chrome?.sheet(null);
     },
-    [actions, query],
+    [actions, query, chrome],
   );
 }
 
