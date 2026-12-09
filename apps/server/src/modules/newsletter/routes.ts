@@ -68,6 +68,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Audience } from "../audience/service.js";
 import type { Auth } from "../auth/auth.js";
 import { spendEmailPreview } from "../email/preview-limit.js";
+import type { EmailHistory } from "../email/versions.js";
 import type { Pages } from "../pages/service.js";
 import type { Newsletter } from "./index.js";
 import {
@@ -182,6 +183,7 @@ export function newsletterRoutes(
     env,
     verifySns,
     logger,
+    history,
   }: {
     pages: Pick<Pages, "installTemplate">;
     audience: Pick<Audience, "byUnsubscribeToken">;
@@ -189,6 +191,8 @@ export function newsletterRoutes(
     /** SNS's signature check; tests pass one with their own certificate. */
     verifySns?: (message: SnsMessage) => Promise<boolean>;
     logger?: Pick<Logger, "warn">;
+    /** A campaign's or a designed post's email history (PRD 146, part C). */
+    history?: EmailHistory;
   },
 ) {
   /**
@@ -583,15 +587,15 @@ export function newsletterRoutes(
             ...adminErrors,
           },
         }),
-        async (c) =>
-          c.json(
-            await posts.update(
-              actor(c),
-              c.req.valid("param").postId,
-              c.req.valid("json"),
-            ),
-            200,
-          ),
+        async (c) => {
+          const post = await posts.update(
+            actor(c),
+            c.req.valid("param").postId,
+            c.req.valid("json"),
+          );
+          await history?.post(post, actor(c));
+          return c.json(post, 200);
+        },
       )
       .openapi(
         createRoute({

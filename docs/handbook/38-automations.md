@@ -352,7 +352,9 @@ everyone who signs up, so they work on any site, with no billing or courses.
   in the email editor at `/admin/automations/people/<flowId>/emails/<stepId>`, with a
   `{{first_name}}` chip under Insert → Personalise; it saves the step's `design`, subject and
   preview line back into the automation (an agent's `update_automation` keeps a `design` only if it sends it back). It needs the
-  automation saved, and opens read-only while the automation is on. A step with a `design`
+  automation saved, and opens read-only while the automation is on. Each save is kept in the
+  email's History (key `automation:<flowId>:<stepId>`), with pinned comments and Share as any
+  email has (PRD 146, part C). A step with a `design`
   sends its blocks; one without sends its words as before. While sending can't
   happen, the step is recorded `skipped` with the reason and the person moves on: emails aren't
   held. Suppressed addresses, automation unsubscribes (`automation_unsubscribes`) and newsletter

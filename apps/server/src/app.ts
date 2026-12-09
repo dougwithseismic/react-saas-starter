@@ -97,6 +97,7 @@ import { createEmailBrand, setEmailDesign } from "./modules/email/brand.js";
 import { setEmailCards } from "./modules/email/cards.js";
 import { createEmailCatalog } from "./modules/email/catalog.js";
 import { emailCatalogRoutes } from "./modules/email/catalog-routes.js";
+import { emailDesignPaths } from "./modules/email/design-routes.js";
 import { setTemplateEdits } from "./modules/email/edits.js";
 import { emailFontRoutes, isEmailFont } from "./modules/email/fonts.js";
 import { createEmailLibrary } from "./modules/email/library.js";
@@ -108,6 +109,7 @@ import { createEmailTemplates } from "./modules/email/templates.js";
 import { eventOpens } from "./modules/events/routes.js";
 import { createEvents, type Events } from "./modules/events/service.js";
 import { eventSources } from "./modules/events/sources.js";
+import { createEmailVersions, emailHistory } from "./modules/email/versions.js";
 import {
   createExperiments,
   type Experiments,
@@ -700,6 +702,9 @@ export function createApp(
     // Comments and presence (PRD 83), notes (PRD 111) and review boards
     // (PRD 112) change nothing visitors see; Ship's publish does.
     commentPaths.test(c.req.path) ||
+    // An email's history and comments change nothing visitors see, but
+    // restoring a published post's version changes its page.
+    (emailDesignPaths.test(c.req.path) && !/\/restore$/.test(c.req.path)) ||
     componentPresencePaths.test(c.req.path) ||
     annotationPaths.test(c.req.path) ||
     reviewBoardPaths.test(c.req.path)
@@ -712,6 +717,9 @@ export function createApp(
   app.use("/api/agent/tools/set_page_access", clearRendered);
   app.use("/api/agent/tools/set_answer_access", clearRendered);
   app.use("/api/agent/tools/set_free_reads", clearRendered);
+  // An agent changing a published post's design changes its page.
+  for (const tool of ["insert", "update", "remove"])
+    app.use(`/api/agent/tools/${tool}_email_block`, clearRendered);
   // The RSS feeds are the site's while it isn't live (PRD 92), not the API's.
   app.use(answersFeedPath, gate.feed);
   app.use(changelogFeedPath, gate.feed);
@@ -962,7 +970,14 @@ export function createApp(
     siteName: env.APP_NAME,
     newsletter,
   });
-  app.route("/api", emailLibraryRoutes(auth, emailLibrary));
+  app.route(
+    "/api",
+    emailLibraryRoutes(
+      auth,
+      emailLibrary,
+      emailHistory(createEmailVersions(db)),
+    ),
+  );
   // Every email in one list, each drawn as it sends (PRD 146, part B).
   app.route(
     "/api",

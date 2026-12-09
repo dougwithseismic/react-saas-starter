@@ -261,9 +261,11 @@ export const pagePreviewLinks = pgTable(
   "page_preview_links",
   {
     id: text("id").primaryKey(),
-    pageId: text("page_id")
-      .notNull()
-      .references(() => pages.id, { onDelete: "cascade" }),
+    // A page's link, or an email's (PRD 146, part C) by its key: one of the two.
+    pageId: text("page_id").references(() => pages.id, {
+      onDelete: "cascade",
+    }),
+    email: text("email"),
     tokenHash: text("token_hash").notNull().unique(),
     compareBefore: text("compare_before"),
     compareAfter: text("compare_after"),
@@ -276,6 +278,11 @@ export const pagePreviewLinks = pgTable(
   },
   (t) => [
     index("page_preview_links_page_idx").on(t.pageId),
+    index("page_preview_links_email_idx").on(t.email),
+    check(
+      "page_preview_links_one_place",
+      sql`(${t.pageId} is null) <> (${t.email} is null)`,
+    ),
     check(
       "page_preview_links_compare_pair",
       sql`(${t.compareBefore} is null) = (${t.compareAfter} is null)`,

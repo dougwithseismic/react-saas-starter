@@ -8,6 +8,7 @@ import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
 import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
+import { currentEmailDesign } from "../email/brand.js";
 import { providerFromEnv } from "../email/transport.js";
 import { createPolls } from "../polls/service.js";
 import { emailDomain } from "../sso/domain.js";
@@ -68,6 +69,7 @@ export function createNewsletter(
     now: options.now,
     sendBlock: () => block(),
     polls,
+    emailDesign: currentEmailDesign,
   });
   const sending = createSending(db, {
     origin: env.APP_ORIGIN,

@@ -1,9 +1,9 @@
 ---
 title: Email
-summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to give every email your design and reword any email in Admin → Emails, start newsletter posts and automation emails from templates with buttons, cards and columns, send a campaign to a segment of people, or change a template in the repo, and what happens when email isn't set up.
+summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to give every email your design and redesign any email in Admin → Emails, start newsletter posts and automation emails from templates with buttons, cards and columns, send a campaign to a segment of people, or change a template in the repo, and what happens when email isn't set up.
 section: Accounts and teams
 covers-features: email
-covers-screens: /admin/email, /admin/email/design, /admin/email/templates/$kind, /admin/email/campaigns/$campaignId
+covers-screens: /admin/email, /admin/email/templates/$kind, /admin/email/campaigns/$campaignId
 covers-api: Email
 covers-env: EMAIL_FROM, EMAIL_PROVIDER, NEWSLETTER_PROVIDER, RESEND_API_KEY, RESEND_WEBHOOK_SECRET, AWS_SES_REGION, AWS_SES_ACCESS_KEY_ID, AWS_SES_SECRET_ACCESS_KEY, AWS_SES_CONFIGURATION_SET, AWS_SES_SNS_TOPIC_ARN
 sources: apps/server/src/modules/email/**, packages/emails/**, packages/contracts/src/emails.ts, packages/contracts/src/campaigns.ts, apps/server/src/modules/newsletter/campaigns.ts, apps/web/src/features/email/**
@@ -11,7 +11,7 @@ sources: apps/server/src/modules/email/**, packages/emails/**, packages/contract
 
 The starter sends every email through one provider: Resend by default, or Amazon SES. Account emails (password resets, sign-in links, invitations, orders and the rest) go from `EMAIL_FROM`, an address on a `mail.` subdomain of yours. The newsletter goes from its own sender on `news.`, so a newsletter's complaints never hurt the mail people need to sign in.
 
-Every email is a React Email template in the repo, in `packages/emails/src/templates/`, drawn in one design you set in the **Styles** tab of the email editor, and you can reword any of them in **Admin → Emails** without a deploy. There's nothing to publish at the provider: set a key and a from address, and every email sends. Email is optional. Without it the app runs, nothing breaks, and each feature says email isn't set up. Account emails never add anyone to a marketing list.
+Every email is a React Email template in the repo, in `packages/emails/src/templates/`, drawn in one design you set in the **Styles** tab of the email editor, and you can redesign any of them in **Admin → Emails** without a deploy. There's nothing to publish at the provider: set a key and a from address, and every email sends. Email is optional. Without it the app runs, nothing breaks, and each feature says email isn't set up. Account emails never add anyone to a marketing list.
 
 ::video{demo="email" title="Email"}
 
@@ -67,7 +67,7 @@ Set `EMAIL_PROVIDER=ses`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SE
 
 ## Give every email your design
 
-The **Styles** tab of the email editor (open any campaign, template or automation email in **Admin → Emails**) sets how every email the site sends looks: sign-in links, receipts and the rest, newsletter posts and welcome emails, automation emails, and the weekly report and site audit.
+The **Styles** tab of the email editor (open any email in **Admin → Emails**, or search the admin for **Email styles**, which opens the password reset email on it) sets how every email the site sends looks: sign-in links, receipts and the rest, newsletter posts and welcome emails, automation emails, and the weekly report and site audit.
 
 - **Logo.** Pick an image from your media library or give an address, and its width. Without one, or when a reader's client blocks images, your site's name shows instead.
 - **Colours.** An accent for buttons and links, the background around the email, the card behind the words, and the text. A colour that would be hard to read (under 4.5:1 against what it sits on) is refused, and the form says which and why.
@@ -75,7 +75,7 @@ The **Styles** tab of the email editor (open any campaign, template or automatio
 - **Buttons.** Square, rounded or pill.
 - **Footer.** Your postal address (the same one the newsletter uses) and up to eight social links.
 
-It starts from your site's own styles and icon, so your emails match the site before you change anything, and **Use the site's styles** goes back to that. The preview beside the form redraws as you type: pick any email, and see it in light mode, dark mode or with images off. Readers whose email app uses dark mode get darker colours; buttons keep your accent.
+It starts from your site's own styles and icon, so your emails match the site before you change anything, and **Use the site's styles** goes back to that. The email you're editing redraws as you type, so you see your styles on a real email, never a sample: switch to dark mode or images off above the canvas to check those too. Readers whose email app uses dark mode get darker colours; buttons keep your accent.
 
 **Admin → Emails** lists every email the product sends in one list, grouped into account emails, the newsletter (posts and welcome emails), campaigns, automations (your journeys' emails and the reports recipes send) and templates. Each group says in a line what it is and when it sends, and folds away. Each row says who gets it, whether it's on (or why not: email isn't set up, a report's recipe is off) and when it last went, with how many people a sent post or campaign reached, opened and clicked. When a whole group is off for one reason, such as email not being set up, one quiet line above the list says so. Account emails say "Not tracked" there, since those emails go one at a time as people need them. Click anywhere on an email to open it. Its **⋯** menu has **Send me a test**, which sends it to you with sample values, in your design, or tells you email isn't set up. The tabs above the list show one group alone, and the grid button beside the search draws each email live. The tab, the search and the grid stay in the page's address, so a link opens the same view. **New** starts a campaign or a template, or takes you to Newsletter or Automations to start a post or an automation.
 
@@ -117,15 +117,12 @@ The segment is read when the campaign sends, so someone who joins it before then
 
 ### In the admin
 
-In **Admin → Emails**, an account email that sends your edit says **Your words**; the rest send the template in the code. Click one to edit it:
+Click an account email in **Admin → Emails** and it opens on the canvas of the email editor, the same editor as campaigns and your pages, made from what it sends now: its headings, words and button as blocks you can change, move and add to.
 
-- **Subject, preview line and words.** The words are in React Email's editor: press `/` for headings, buttons, lists, columns and dividers, and select text to format it or add a link. Your design, the logo on top and the footer saying why the email came stay the same in every email.
-- **Variables.** Each email lists the values it's given, such as `{{name}}`, `{{url}}` and `{{siteName}}`. Click one to add it where your cursor was, in the subject, preview line or words; it's filled in when the email sends. A variable the email isn't given shows struck through. An email that can't work without one (a reset email without its `{{url}}`, a notice without its `{{body}}`) isn't saved until you put it back, and the editor says which. `{{body}}` on a line of its own is the message the site wrote, tables and all.
-- **Preview.** The right-hand side shows the email as it arrives, rendered by the server with sample values, and its size. Gmail clips emails over 102 KB and hides the rest behind "View entire message", so the editor warns you from 90 KB.
-- **Send me a test** sends your draft, or what sends now, to your own address.
-- **Save**, and the next email of that kind uses your words. **History** keeps every version: load one back into the editor and save it again. **Reset to default** goes back to the template in the code, and your edit stays in the history.
-
-Viewers, such as the read-only demo login, can open every email and the design but can't change them or send tests. Saves, resets and test sends are in the [audit log](/docs/single-sign-on-and-the-audit-log).
+- **The parts it can't go without stay.** The button carrying the email's link (to reset the password, confirm the address, accept the invitation) can't be deleted, and its link isn't offered, since it's filled in for each reader as the email sends: change its words and look. An email that carries a message the site writes (a notice, an order, a form's reply) has a **message** block, drawn with a sample message, that stays too. **Checks** says when one is missing.
+- **Values.** **Insert → Personalise** lists the values the email is given, such as `{{name}}` and `{{siteName}}`, drawn on the canvas with samples ("Sam", your site's name) and filled in when it sends. Checks warns about a value the email isn't given, which would arrive as braces.
+- **Subject and preview text** are typed in the top bar. **Inbox preview** shows how it lists in Gmail and Apple Mail, and **Send me a test** sends your draft to you with sample values.
+- **Changes are a draft until you choose Publish**, so nothing half-made goes out; the next email of that kind sends your design. **Discard changes** goes back to what sends now, and **Start over** goes back to the template that came with the site, straight away. An email you never design keeps sending its words.
 
 ### In the code
 
@@ -138,6 +135,16 @@ pnpm --filter @repo/emails preview
 ```
 
 It opens React Email's preview at `http://localhost:3070`.
+
+## History, comments and sharing
+
+Every email in the editor, whether an account email, a campaign, a newsletter post on the canvas, a saved template or an automation's email, has:
+
+- **History.** A version is kept for each stretch of edits and each time the email is published or sent, with who made it, when and what changed. See a version as it arrived, alone or beside how it is now, and **Restore** puts it back on the canvas. Restoring is kept as a version too.
+- **Comments.** Pin a comment on any block with the Comment tool and mention another admin, as on a page ([Comments and presence](/docs/comments-and-presence)).
+- **Share.** Make a link that shows the email as it would arrive to anyone who opens it, without signing in, for a day, a week or 30 days. It shows the email as it is when they open it, search engines never list it, and you can revoke it any time.
+
+History and Share are in the top bar on a laptop or desktop. Viewers, such as the read-only demo login, can open every email, its history and its comments but can't change anything, publish or send tests. Saves, publishes, restores, share links and comments are in the [audit log](/docs/single-sign-on-and-the-audit-log).
 
 ## When email isn't set up
 

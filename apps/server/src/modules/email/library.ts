@@ -115,6 +115,9 @@ export function createEmailLibrary({
   }
 
   return {
+    /** One saved template, or not found. */
+    one,
+
     async list(): Promise<EmailTemplateLibrary> {
       const [starting, kept] = await Promise.all([starters(), saved()]);
       return { starters: starting, saved: kept };
@@ -186,6 +189,20 @@ export function createEmailLibrary({
      * A template drawn as a post in the brand, by a starter's key or a
      * saved template's id: what Admin → Emails → Templates shows.
      */
+    /** Any template's words or design drawn as a post in the brand. */
+    async draw(content: {
+      subject: string;
+      preheader: string;
+      body: string;
+      design: EmailTree | null;
+    }): Promise<EmailRendered> {
+      const { subject, html } = await newsletter.sending.previewHtml(
+        asPost(content as EmailStarterContent),
+        "full",
+      );
+      return { subject, html, bytes: Buffer.byteLength(html) };
+    },
+
     async preview(id: string): Promise<EmailRendered> {
       const content = (emailStarterKeys as readonly string[]).includes(id)
         ? (await starters()).find((starter) => starter.key === id)

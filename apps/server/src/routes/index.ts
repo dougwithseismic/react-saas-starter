@@ -153,6 +153,16 @@ import type { PublicDocs } from "../modules/docs/service.js";
 import { eventPages, eventRoutes } from "../modules/events/routes.js";
 import { createEvents, type Events } from "../modules/events/service.js";
 import { eventSources } from "../modules/events/sources.js";
+import { createAccountDesigns } from "../modules/email/account-designs.js";
+import { emailDesignRoutes } from "../modules/email/design-routes.js";
+import { createEmailDesigns } from "../modules/email/designs.js";
+import { createEmailLibrary } from "../modules/email/library.js";
+import { createEmailPreviewLinks } from "../modules/email/preview-links.js";
+import { createEmailTemplates } from "../modules/email/templates.js";
+import {
+  createEmailVersions,
+  emailHistory,
+} from "../modules/email/versions.js";
 import { createOpportunities } from "../modules/experiments/opportunities.js";
 import { experimentRoutes } from "../modules/experiments/routes.js";
 import {
@@ -1011,6 +1021,23 @@ export function apiRoutes(
   // Admin → Analytics' numbers; Revenue says when Stripe's keys aren't set.
   const metrics = createMetrics(db, undefined, () => billing.enabled);
   const admin = createAdmin(db);
+  // Emails on the canvas (PRD 146, part C): account mail's drafts, and
+  // every email's history, comments and share links, by its key.
+  const emailVersions = createEmailVersions(db);
+  const emailAccounts = createAccountDesigns(
+    db,
+    env,
+    createEmailTemplates(db, env),
+    emailVersions,
+  );
+  const emailDesigns = createEmailDesigns({
+    newsletter,
+    library: createEmailLibrary({ db, siteName: env.APP_NAME, newsletter }),
+    flows: automationFlows,
+    accounts: emailAccounts,
+    versions: emailVersions,
+    send: createEmailSender(env),
+  });
   const agentTools = createAgentTools(
     db,
     {
@@ -1065,6 +1092,7 @@ export function apiRoutes(
       support,
       supportAgent,
       publicDocs,
+      emailDesigns,
     },
     {
       logger: createLogger(env),
@@ -1140,7 +1168,10 @@ export function apiRoutes(
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
     .route("/api", statusRoutes(auth, status))
-    .route("/api", automationFlowRoutes(auth, automationFlows))
+    .route(
+      "/api",
+      automationFlowRoutes(auth, automationFlows, emailHistory(emailVersions)),
+    )
     .route("/api", peopleSegmentRoutes(auth, peopleSegments))
     .route("/api", automationRoutes(auth, automations))
     .route("/api", webhookRoutes(auth, webhooks))
@@ -1298,6 +1329,7 @@ export function apiRoutes(
         audience,
         env,
         logger: createLogger(env),
+        history: emailHistory(emailVersions),
       }),
     )
     .route("/api", campaignRoutes(auth, campaigns))
@@ -1418,6 +1450,17 @@ export function apiRoutes(
         seal: async (c, preview) =>
           expandDrafts(await paywalls.sealPreview(c, preview), components),
         terms: (content) => glossary.termsFor({ pages: [content] }),
+      }),
+    )
+    .route(
+      "/api",
+      emailDesignRoutes(auth, {
+        accounts: emailAccounts,
+        designs: emailDesigns,
+        versions: emailVersions,
+        comments,
+        links: createEmailPreviewLinks(db, emailDesigns),
+        env,
       }),
     )
     .route("/api", scheduleRoutes(auth, pageSchedules))

@@ -190,10 +190,20 @@ export function versionChanges(diff: VersionDiff): PageVersionChanges {
 
 const blocks = (count: number) => `${count} block${count === 1 ? "" : "s"}`;
 
-/** A version's changes in a line: "Changed 3 blocks, title". */
-export function versionSummary(changes: PageVersionChanges) {
+/**
+ * A version's changes in a line: "Changed 3 blocks, title". An email's
+ * history (PRD 146, part C) names its own fields and events in `words`.
+ */
+export function versionSummary(
+  changes: PageVersionChanges,
+  words: {
+    labels?: Partial<Record<string, string>>;
+    first?: string;
+    same?: string;
+  } = {},
+) {
   if (changes.baseline) return "Live before history began";
-  if (changes.first) return "First publish";
+  if (changes.first) return words.first ?? "First publish";
   const parts = [
     changes.changed && `changed ${blocks(changes.changed)}`,
     changes.added && `added ${blocks(changes.added)}`,
@@ -201,9 +211,13 @@ export function versionSummary(changes: PageVersionChanges) {
     changes.moved && `moved ${blocks(changes.moved)}`,
   ].filter((part): part is string => Boolean(part));
   const fields = changes.fields.map(
-    (field) => versionFieldLabels[field as VersionField] ?? field,
+    (field) =>
+      words.labels?.[field] ??
+      versionFieldLabels[field as VersionField] ??
+      field,
   );
-  if (!parts.length && !fields.length) return "Published again, no changes";
+  if (!parts.length && !fields.length)
+    return words.same ?? "Published again, no changes";
   // "Changed title, description" when no block changed.
   const line = parts.length
     ? [...parts, ...fields].join(", ")

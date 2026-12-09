@@ -2,10 +2,15 @@
  * The post editor's preview (PRD 100, part A): the email as subscribers get
  * it, drawn by the server in the email brand (PRD 145), with its free copy
  * when there's a paywall break; and the post as its page shows it. Both
- * follow the editor as it's typed, a moment behind.
+ * follow the editor as it's typed, a moment behind. A post designed on the
+ * canvas (PRD 146, part C) previews its design in both.
  */
 import {
   type EmailCopy,
+  type EmailTree,
+  emailCardLookupResultSchema,
+  emailSocialNetworks,
+  emailTreeCards,
   episodeLength,
   fromAddress,
   hasPaidPart,
@@ -26,10 +31,13 @@ import { ExternalLink, LockKeyhole, Podcast } from "lucide-react";
 import { QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { AnswerMarkdown } from "../../answers/markdown";
+import { emailDesignOptions } from "../../email/queries";
+import { DesignedPost } from "../designed-post";
 import { newsletterApi, newsletterKey } from "../queries";
 import { useSettled } from "./shared";
 import "../../site/kit/site.css";
 import "../../answers/answers.css";
+import "../blocks/newsletter.css";
 
 /** What the preview reads from the editor's draft. */
 export type PreviewDraft = Pick<
@@ -46,6 +54,7 @@ export type PreviewDraft = Pick<
   | "delivery"
   | "episode"
   | "poll"
+  | "design"
 >;
 
 /** What the server draws the email from: the draft as it sends it. */
@@ -76,6 +85,7 @@ function previewRequest(
         closesAt: draft.poll.closesAt,
         results: draft.poll.results,
       },
+      design: draft.design ?? null,
     },
     webPath: showsOnWeb(draft.delivery) ? postPath(draft.slug) : null,
     copy: paid ? copy : "full",
@@ -173,6 +183,29 @@ export function EmailPreview({
   );
 }
 
+/** A design as its page draws it, with its cards and the brand's links. */
+function DesignedPreview({ design }: { design: EmailTree }) {
+  const wanted = emailTreeCards(design).map(({ kind, ref }) => ({ kind, ref }));
+  const cards = useQuery({
+    queryKey: [...newsletterKey, "design-cards", wanted],
+    queryFn: () =>
+      post("/api/admin/email/cards", emailCardLookupResultSchema, {
+        cards: wanted,
+      }),
+    enabled: wanted.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+  const brand = useQuery(emailDesignOptions);
+  const socials = (brand.data?.design.footer.socials ?? []).map((each) => ({
+    label: emailSocialNetworks[each.network],
+    url: each.url,
+  }));
+  return (
+    <DesignedPost design={design} cards={cards.data?.cards} socials={socials} />
+  );
+}
+
 /** The post as its page shows it, from the draft. */
 export function WebPreview({
   draft,
@@ -236,7 +269,11 @@ export function WebPreview({
           </p>
         )}
         <div className="mt-4">
-          <AnswerMarkdown body={plainEmailMarkdown(settled.body)} />
+          {settled.design ? (
+            <DesignedPreview design={settled.design} />
+          ) : (
+            <AnswerMarkdown body={plainEmailMarkdown(settled.body)} />
+          )}
         </div>
         {paid && (
           <>
@@ -249,7 +286,9 @@ export function WebPreview({
         )}
       </article>
       <p className="text-muted-foreground leading-[1.5]">
-        The page uses your newsletter post page's design; this shows its words.
+        {settled.design
+          ? "On the page, the design sits inside your newsletter post page, under its title."
+          : "The page uses your newsletter post page's design; this shows its words."}
         {paid &&
           " Readers without access see the paywall where the line is, and nothing below it."}
       </p>

@@ -15,6 +15,7 @@ import {
 } from "../lib/demo-privacy.js";
 import { requestSession } from "../lib/request-session.js";
 import type { Auth } from "../modules/auth/auth.js";
+import { adminReadPosts } from "./admin.js";
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 // Requests whose JSON answer a read-only account gets masked.
@@ -47,15 +48,8 @@ const allowed = [
   // Admin → Live's beat (PRD 141): an `engagement` event, as above.
   /^\/api\/events\/beat$/,
   /^\/api\/site\/lock-check$/,
-  /^\/api\/admin\/analytics\/conversion$/,
-  // The email design's preview and the post editor's email (PRD 145),
-  // which only draw an email.
-  /^\/api\/admin\/email\/design\/preview$/,
-  /^\/api\/admin\/newsletter\/email-preview$/,
-  // An automation email's preview in Design (PRD 146), which only draws.
-  /^\/api\/admin\/automations\/email-preview$/,
-  // The email editor's cards (PRD 146), looked up to draw them.
-  /^\/api\/admin\/email\/cards$/,
+  // Admin POSTs that only read or draw, listed once in admin.ts.
+  ...adminReadPosts,
   /^\/api\/mcp$/,
   /^\/api\/agent\/tools\/[^/]+$/,
 ];

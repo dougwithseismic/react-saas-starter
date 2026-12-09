@@ -327,6 +327,11 @@ export type VariantMode = {
   /** Why a layer stays as it is (an email's footer), or null. */
   kept?: (id: string) => string | null;
   /**
+   * Pinned comments on this canvas, kept under this key (an email's,
+   * PRD 146 part C), as a page's draft has them.
+   */
+  comments?: string;
+  /**
    * Nothing on the canvas changes (a sent email, or a viewer): it's shut,
    * and the panels stay to read.
    */
@@ -1620,8 +1625,8 @@ function EditorChrome({
   // presence and the soft lock on a component's main too (PRD 78).
   const own = !variant && !language;
   const comments = useComments({
-    pageId: page.id,
-    enabled: own,
+    pageId: variant?.comments ?? page.id,
+    enabled: own || !!variant?.comments,
     viewportId,
     setViewportId,
   });
@@ -2342,6 +2347,9 @@ function EditorChrome({
                     {/* Agents' copy edits are for the page's own draft, and
                         an admin's to review: a content editor reads the
                         comments only. */}
+                    {variant?.comments && (
+                      <CommentsLayer state={comments} locked={lock.locked} />
+                    )}
                     {!variant && !language && (
                       <>
                         <CommentsLayer state={comments} locked={lock.locked} />

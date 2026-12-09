@@ -15,7 +15,7 @@ import {
 } from "@repo/contracts";
 import { DesignedCard, type DesignKit } from "@repo/emails/canvas";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { createContext, useContext } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { post } from "../../lib/api";
 
 export type EmailView = "desktop" | "phone" | "dark" | "images";
@@ -53,6 +53,23 @@ export const emailViews: {
   },
 ];
 
+/** A `{{name}}` an email is given as it sends, drawn as a chip with a sample. */
+export type EmailVariable = {
+  name: string;
+  label: string;
+  sample: string;
+  /** What it is, said on hover. */
+  hint?: string;
+};
+
+/** An automation's email's one value: the reader's first name. */
+export const firstNameVariable: EmailVariable = {
+  name: "first_name",
+  label: "First name",
+  sample: "Sam",
+  hint: "Each reader's first name, or “there” when we don't have it",
+};
+
 export type EmailFrameInfo = {
   view: EmailView;
   /** The brand as it's being styled: the canvas follows each change. */
@@ -64,8 +81,12 @@ export type EmailFrameInfo = {
   /** The footer's links: drawn, not followed. */
   links: readonly { href: string; label: string }[];
   postalAddress: string;
-  /** An automation's email: a first name's slot shows as a sample. */
-  personalise: boolean;
+  /** The values it's given, each `{{name}}` drawn as its sample. */
+  variables: readonly EmailVariable[];
+  /** What the message block draws: a sample of the words sent there. */
+  message?: ReactNode;
+  /** The footer's reason links to the page that says more (account mail). */
+  reasonLink?: boolean;
 };
 
 export const EmailFrameContext = createContext<EmailFrameInfo>({
@@ -76,7 +97,7 @@ export const EmailFrameContext = createContext<EmailFrameInfo>({
   reason: "",
   links: [],
   postalAddress: "",
-  personalise: false,
+  variables: [],
 });
 
 export const useEmailFrame = () => useContext(EmailFrameContext);

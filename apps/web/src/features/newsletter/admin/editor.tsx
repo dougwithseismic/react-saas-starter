@@ -8,11 +8,17 @@
  *
  * A campaign (PRD 145, part C) is a post too, but it's built in the email
  * editor (PRD 146): one opened here goes to its own address.
+ *
+ * A post can be designed on the canvas instead of written (PRD 146, part
+ * C): its design is then its email and its page, and the words take the
+ * canvas's place here until it's written in Markdown again. The canvas has
+ * no paywall break yet, so a post with one stays written.
  */
 import {
   type AdminPost,
   adminPostSchema,
   blankPoll,
+  breakInDesigned,
   defaultPostAccess,
   newsletterLimits,
   okSchema,
@@ -70,11 +76,19 @@ import {
   BarChart3,
   CalendarClock,
   ExternalLink,
+  LayoutTemplate,
   LockKeyhole,
   MoreHorizontal,
   Send,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
@@ -173,6 +187,7 @@ type Dialog =
   | "schedule"
   | "delete"
   | "unbreak"
+  | "markdown"
   | "template"
   | null;
 
@@ -478,6 +493,28 @@ function PostEditor({ initial }: { initial: AdminPost }) {
   const blocksSend = !!blocked && willEmail;
   const busy = save.isPending || act.isPending || confirmRequest.isPending;
   const hasBreak = draft.access !== null;
+  const designed = !!draft.design;
+  // The canvas has no break yet, and a post that's going or gone stays as
+  // it is: it isn't started on the canvas then.
+  const canDesign =
+    !readOnly &&
+    !hasBreak &&
+    !draft.paidBody.trim() &&
+    saved.status !== "scheduled" &&
+    !saved.send;
+  /** To the canvas, with this post's changes saved first. */
+  const openCanvas = (event: MouseEvent) => {
+    if (!dirty || readOnly) return;
+    event.preventDefault();
+    void ensureSaved().then((next) => {
+      if (!next) return;
+      leaving.current = true;
+      void navigate({
+        to: "/admin/newsletter/$postId/design",
+        params: { postId: next.id },
+      });
+    });
+  };
 
   return (
     <div data-post-editor className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -754,33 +791,97 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                 error={issue("episode")}
                 onChange={(episode) => set("episode", episode)}
                 onMembersOnly={() =>
-                  set("access", {
-                    rule: { ...defaultPostAccess.rule },
-                    paywall: defaultPostAccess.paywall,
-                  })
+                  designed
+                    ? toast.error(breakInDesigned)
+                    : set("access", {
+                        rule: { ...defaultPostAccess.rule },
+                        paywall: defaultPostAccess.paywall,
+                      })
                 }
               />
-              <Field label="Post" htmlFor={ids.body} error={issue("body")}>
-                <MarkdownEditor
-                  id={ids.body}
-                  kind="newsletter-body"
-                  emailBlocks
+              {designed ? (
+                <section
+                  aria-labelledby={`${ids.body}-designed`}
+                  className="grid justify-items-start gap-1.5 rounded-md border border-(--fr-card-border) px-3 py-3"
+                >
+                  <h2
+                    id={`${ids.body}-designed`}
+                    className="flex items-center gap-2 font-[550] text-foreground"
+                  >
+                    <LayoutTemplate
+                      className="size-3.5 text-muted-foreground"
+                      aria-hidden
+                    />
+                    Designed on the canvas
+                  </h2>
+                  <p className="text-muted-foreground leading-[1.5]">
+                    Its email and its page are drawn from the design. Change the
+                    words, pictures and layout there.
+                  </p>
+                  <span className="mt-1 flex flex-wrap gap-2">
+                    {/* A link, so it opens for an account that only looks. */}
+                    <Button asChild size="sm" variant="secondary">
+                      <Link
+                        to="/admin/newsletter/$postId/design"
+                        params={{ postId: saved.id }}
+                        onClick={openCanvas}
+                      >
+                        Open the canvas
+                      </Link>
+                    </Button>
+                    {!readOnly && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setDialog("markdown")}
+                      >
+                        Write it in Markdown again
+                      </Button>
+                    )}
+                  </span>
+                </section>
+              ) : (
+                <Field
                   label="Post"
-                  self={postPath(finalSlug(draft.slug) || saved.slug)}
-                  value={draft.body}
-                  limit={newsletterLimits.body}
-                  outline="article"
-                  minHeight={360}
-                  readOnly={readOnly}
-                  placeholder="Write the post…"
-                  onChange={(body) => set("body", body)}
-                  hint={
-                    hasBreak
-                      ? "Above the break: everyone reads this."
-                      : undefined
+                  htmlFor={ids.body}
+                  error={issue("body")}
+                  labelAction={
+                    canDesign && (
+                      <Button asChild size="sm" variant="ghost">
+                        <Link
+                          to="/admin/newsletter/$postId/design"
+                          params={{ postId: saved.id }}
+                          onClick={openCanvas}
+                        >
+                          <LayoutTemplate />
+                          Design it on the canvas
+                        </Link>
+                      </Button>
+                    )
                   }
-                />
-              </Field>
+                >
+                  <MarkdownEditor
+                    id={ids.body}
+                    kind="newsletter-body"
+                    emailBlocks
+                    label="Post"
+                    self={postPath(finalSlug(draft.slug) || saved.slug)}
+                    value={draft.body}
+                    limit={newsletterLimits.body}
+                    outline="article"
+                    minHeight={360}
+                    readOnly={readOnly}
+                    placeholder="Write the post…"
+                    onChange={(body) => set("body", body)}
+                    hint={
+                      hasBreak
+                        ? "Above the break: everyone reads this."
+                        : undefined
+                    }
+                  />
+                </Field>
+              )}
 
               {draft.access ? (
                 <section
@@ -828,7 +929,8 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                   </Field>
                 </section>
               ) : (
-                !readOnly && (
+                !readOnly &&
+                !designed && (
                   <div className="grid justify-items-start gap-1.5 rounded-md border border-(--fr-card-border) border-dashed px-3 py-3">
                     <Button
                       type="button"
@@ -1250,6 +1352,26 @@ function PostEditor({ initial }: { initial: AdminPost }) {
               }}
             >
               Remove the break
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={dialog === "markdown"}
+        onOpenChange={(open) => !open && setDialog(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogTitle>Write it in Markdown again?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Its words stay, as Markdown, but the design goes: its sections,
+            colours, columns and picture sizes. The email and the page follow
+            the Markdown. Nothing changes until you save.
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2.5">
+            <AlertDialogCancel>Keep the design</AlertDialogCancel>
+            <AlertDialogAction onClick={() => set("design", null)}>
+              Write it in Markdown
             </AlertDialogAction>
           </div>
         </AlertDialogContent>

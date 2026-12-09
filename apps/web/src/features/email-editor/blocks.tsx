@@ -22,10 +22,10 @@ import {
   type EmailLeafView,
   emailBlockDisplayName,
   emailBlockProps,
-  emailFirstNameSlot,
   emailFooterSlot,
   emailImageShare,
   emailImageSrc,
+  emailNodeSlot,
   emailSectionGroundLabels,
   emailSectionPaddingPx,
   emailSocialNetworks,
@@ -72,6 +72,7 @@ import {
   ImageOff,
   type LucideIcon,
   Mail,
+  MessageSquareText,
   Minus,
   MousePointerClick,
   MoveVertical,
@@ -106,6 +107,7 @@ import { SchemaSettings } from "../site/kit/fields";
 import {
   canvasKit,
   EmailCardsContext,
+  type EmailVariable,
   EmailWidthContext,
   useEmailFrame,
 } from "./canvas";
@@ -174,44 +176,63 @@ function useWrapper() {
   return { element, setElement };
 }
 
-/** A first name in words, as a chip with a sample (automation emails). */
-function SlotChip() {
+/** A value in words, as a chip with its sample. */
+function SlotChip({ variable }: { variable: EmailVariable }) {
   return (
-    <Tooltip content="Each reader's first name, or “there” when we don't have it">
+    <Tooltip
+      content={variable.hint ?? `${variable.label}, filled in as it sends`}
+    >
       <span
-        data-email-slot
+        data-email-slot={variable.name}
         className="rounded-[4px] bg-[#0099ff26] px-1 text-[#0b6bcb] [box-decoration-break:clone]"
       >
-        {sampleFirstName}
+        {variable.sample || variable.name}
       </span>
     </Tooltip>
   );
 }
 
-/** Words with each first-name slot drawn as its chip. */
-function withSlots(node: ReactNode): ReactNode {
+const slotPattern = /(\{\{\s*[a-z_]+\s*\}\})/;
+
+/** Words with each `{{name}}` the email is given drawn as its chip. */
+function withSlots(
+  node: ReactNode,
+  variables: readonly EmailVariable[],
+): ReactNode {
+  if (!variables.length) return node;
   if (typeof node === "string") {
-    if (!node.includes(emailFirstNameSlot)) return node;
-    return node.split(emailFirstNameSlot).map((piece, index) => (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the words' own pieces
-      <Fragment key={index}>
-        {index ? <SlotChip /> : null}
-        {piece}
-      </Fragment>
-    ));
+    if (!slotPattern.test(node)) return node;
+    return node.split(slotPattern).map((piece, index) => {
+      const name = /^\{\{\s*([a-z_]+)\s*\}\}$/.exec(piece)?.[1];
+      const variable = name
+        ? variables.find((each) => each.name === name)
+        : undefined;
+      return (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the words' own pieces
+        <Fragment key={index}>
+          {variable ? <SlotChip variable={variable} /> : piece}
+        </Fragment>
+      );
+    });
   }
   if (Array.isArray(node))
-    return Children.map(node, (child) => withSlots(child as ReactNode));
+    return Children.map(node, (child) =>
+      withSlots(child as ReactNode, variables),
+    );
   if (isValidElement<{ children?: ReactNode }>(node) && node.props.children)
-    return cloneElement(node, undefined, withSlots(node.props.children));
+    return cloneElement(
+      node,
+      undefined,
+      withSlots(node.props.children, variables),
+    );
   return node;
 }
 
-/** Markdown kept as typed, a first name's slot unescaped. */
+/** Markdown kept as typed, each `{{name}}` unescaped. */
 const asMarkdown = (next: { text: string; markdown: boolean }) =>
-  (next.markdown ? next.text : escapeInlineMarkdown(next.text)).replaceAll(
-    escapeInlineMarkdown(emailFirstNameSlot),
-    emailFirstNameSlot,
+  (next.markdown ? next.text : escapeInlineMarkdown(next.text)).replace(
+    /\{\{([a-z\\_]+)\}\}/g,
+    (_, name: string) => `{{${name.replaceAll("\\", "")}}}`,
   );
 
 /** In edit mode, where a block has nothing to draw yet. */
@@ -289,6 +310,7 @@ const icons: Record<EmailBlockName, LucideIcon> = {
   EmailSocial: AtSign,
   EmailFooter: PanelBottom,
   EmailCard: Newspaper,
+  EmailMessage: MessageSquareText,
 };
 export const emailBlockIcon = (name: EmailBlockName) => icons[name];
 
@@ -558,7 +580,7 @@ export const EmailHeading: UserComponent = () => {
   const block = useBlock("EmailHeading");
   const wrapper = useWrapper();
   const typing = useTyping(block.selected, wrapper.element);
-  const { personalise } = useEmailFrame();
+  const { variables } = useEmailFrame();
   const { text, level, align } = block.props;
   let body: ReactNode = null;
   if (typing.typing && typing.InlineText) {
@@ -585,7 +607,7 @@ export const EmailHeading: UserComponent = () => {
   } else if (text.trim())
     body = (
       <DesignedHeading level={level} align={align}>
-        {personalise ? withSlots(text) : text}
+        {withSlots(text, variables)}
       </DesignedHeading>
     );
   else if (block.enabled)
@@ -611,7 +633,7 @@ export const EmailText: UserComponent = () => {
   const wrapper = useWrapper();
   const typing = useTyping(block.selected, wrapper.element);
   const kit = useKit();
-  const { personalise } = useEmailFrame();
+  const { variables } = useEmailFrame();
   const { text, style, align } = block.props;
   let body: ReactNode = null;
   if (typing.typing && typing.InlineText) {
@@ -652,8 +674,11 @@ export const EmailText: UserComponent = () => {
         style={style}
         align={align}
         paragraphs={
-          personalise
-            ? runs.map((run) => ({ ...run, parts: [withSlots(run.parts)] }))
+          variables.length
+            ? runs.map((run) => ({
+                ...run,
+                parts: [withSlots(run.parts, variables)],
+              }))
             : runs
         }
       />
@@ -913,6 +938,39 @@ export const EmailCard: UserComponent = () => {
 /* The footer ----------------------------------------------------------- */
 
 /**
+ * Where an account email's message goes (a reply's words, an order's
+ * lines): written by the site as it sends, drawn here with a sample. It
+ * moves, but it stays.
+ */
+export const EmailMessage: UserComponent = () => {
+  const block = useBlock("EmailMessage");
+  const wrapper = useWrapper();
+  const { message } = useEmailFrame();
+  return (
+    <Block id={block.id} wrapper={wrapper} blockRef={block.ref}>
+      {block.enabled ? (
+        <div
+          data-email-message
+          className="relative rounded-sm outline-1 outline-current/25 outline-offset-4 outline-dashed"
+        >
+          {message ?? (
+            <Placeholder icon={MessageSquareText}>
+              The message goes here as it sends
+            </Placeholder>
+          )}
+          <span className="pointer-events-none absolute -top-2.5 right-0 rounded-sm bg-[#0b6bcb] px-1.5 py-0.5 font-sans font-[550] text-[11px] text-white leading-4">
+            Message, as it sends
+          </span>
+        </div>
+      ) : (
+        // Drawn as it sends, with nothing of the canvas's around it.
+        message
+      )}
+    </Block>
+  );
+};
+
+/**
  * Under the card: a note of the email's own, then why it came, the
  * unsubscribe link, the postal address and the social links, which are
  * always there. It never moves, hides or goes.
@@ -960,7 +1018,7 @@ export const EmailFooter: UserComponent = () => {
         brand={{ origin: frame.origin }}
         look={look}
         reason={frame.reason}
-        reasonLink={false}
+        reasonLink={!!frame.reasonLink}
         links={frame.links}
         address={(
           frame.postalAddress || look.design.footer.postalAddress
@@ -1189,9 +1247,31 @@ const notes: Partial<Record<EmailBlockName, ReactNode>> = {
   EmailSocial: `Your brand's social links (${Object.values(emailSocialNetworks).slice(0, 3).join(", ")}…), set in Styles.`,
   EmailFooter:
     "Why they're getting it, the unsubscribe link and your postal address are always there. It can't be moved or removed.",
+  EmailMessage:
+    "The words this email carries (a reply, an order's lines), written as it sends. Move it where it reads best; it can't be removed.",
 };
 
 /** Attaches each block's Style panel, as the site's blocks have theirs. */
+/** A button's, its link fixed when it's the email's action link. */
+function ButtonSettings() {
+  const { slot } = useNode((node) => ({ slot: emailNodeSlot(node.data) }));
+  const all = fields.EmailButton ?? [];
+  if (slot !== "url") return <SchemaSettings title="Button" fields={all} />;
+  return (
+    <>
+      <SchemaSettings
+        title="Action button"
+        fields={all.filter((field) => field.key !== "href")}
+      />
+      <Note>
+        The email's action link (resetting the password, confirming the
+        address): its link is filled in for each reader as it sends, so it
+        stays. Change its words and look.
+      </Note>
+    </>
+  );
+}
+
 function withSettings(name: EmailBlockName, component: UserComponent) {
   const own = fields[name];
   const note = notes[name];
@@ -1200,23 +1280,25 @@ function withSettings(name: EmailBlockName, component: UserComponent) {
       ? ColumnsSettings
       : name === "EmailCard"
         ? CardSettings
-        : own
-          ? () => (
-              <>
-                <SchemaSettings
-                  title={emailBlockDisplayName(name)}
-                  fields={own}
-                />
-                {note && <Note>{note}</Note>}
-              </>
-            )
-          : note
+        : name === "EmailButton"
+          ? ButtonSettings
+          : own
             ? () => (
-                <PanelSection title={emailBlockDisplayName(name)}>
-                  <Note>{note}</Note>
-                </PanelSection>
+                <>
+                  <SchemaSettings
+                    title={emailBlockDisplayName(name)}
+                    fields={own}
+                  />
+                  {note && <Note>{note}</Note>}
+                </>
               )
-            : undefined;
+            : note
+              ? () => (
+                  <PanelSection title={emailBlockDisplayName(name)}>
+                    <Note>{note}</Note>
+                  </PanelSection>
+                )
+              : undefined;
   component.craft = {
     ...component.craft,
     displayName: emailBlockDisplayName(name),
@@ -1246,6 +1328,7 @@ export const emailResolver = Object.fromEntries(
       ["EmailSocial", EmailSocial],
       ["EmailFooter", EmailFooter],
       ["EmailCard", EmailCard],
+      ["EmailMessage", EmailMessage],
     ] as [EmailBlockName, UserComponent][]
   ).map(([name, component]) => [
     name,

@@ -63,7 +63,7 @@ export function commentShown(
 }
 
 /** The page's threads as a read-only account reads them. */
-function commentsShown(
+export function commentsShown(
   list: PageCommentList,
   privacy: Privacy,
 ): PageCommentList {

@@ -22,18 +22,21 @@ are two streams, each from its own subdomain, so one can't hurt the other's repu
   their own suppressions.
 
 Each kind of account email is a React Email template in `packages/emails/src/templates/`, in
-the repo. Admins can reword any of them without a deploy: the subject, preview line and words,
-in React Email's editor, with the variables that email is given. A saved edit is what the next
-email of its kind sends, every save is kept as a version, and Reset goes back to the template in
-code. There are no templates to publish anywhere and no per-email settings: with a provider and
+the repo. Admins can redesign any of them without a deploy (PRD 146, part C): each opens on the
+email editor's canvas at `/admin/email/templates/<kind>`, as blocks made from what it sends now,
+with the subject line and preview text in the top bar. Changes are a draft until **Publish**; a
+published design is what the next email of its kind sends, and a kind that's never designed
+sends its words (an edit saved before part C, or the template in code). **Start over** goes back
+to the template in code. There are no templates to publish anywhere and no per-email settings: with a provider and
 `EMAIL_FROM` set, every kind sends, so magic links, order confirmations, course emails and the
 rest are all on together. Account mail never adds anyone to a marketing list.
 
 **One design for every email (PRD 145, part A).** Every email the product sends is drawn in one
 frame: the 17 account kinds, newsletter posts and welcome emails, automations' emails, and the
 reports and audits that go to admins. The email editor's **Styles** tab sets it for the site
-(open any campaign, template or automation email; `/admin/email/design`, which the list no
-longer links to, opens the editor on a sample email until PRD 146 part C redirects it): a logo,
+(open any email; there's no sample email: `/admin/email/design` redirects to the list, and
+admin search's "Email styles" opens the password reset at
+`/admin/email/templates/resetPassword?tab=styles`): a logo,
 an accent colour for buttons and links, background and card colours, text colour, heading and
 body fonts (each with an email-safe fallback stack), the buttons' shape (square, rounded or
 pill), and a footer with the postal address and up to eight social links. Until an admin saves
@@ -44,8 +47,9 @@ redraws as it changes, on the email open (any campaign, template or automation e
 sample), in the editor's Desktop, Phone, Dark and Images off views. **Save styles** changes
 every email, not only the one open.
 
-**Emails built like pages (PRD 146).** A campaign, a saved template and an automation's email
-open in the site's page editor in email mode: the same canvas, Insert, Layers, Style panel,
+**Emails built like pages (PRD 146).** A campaign, a saved template, an automation's email, an
+account email and a newsletter post designed on the canvas (part C) open in the site's page
+editor in email mode: the same canvas, Insert, Layers, Style panel,
 undo, drag and keyboard, with blocks made for email. The canvas is the 600px email on the
 inbox's grey, drawn by the same renderers the server sends with, in four views: **Desktop**,
 **Phone** (columns stack, as on a phone), **Dark** (as a mail app's dark mode draws it) and
@@ -90,6 +94,36 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   the selection or copy a style.
 - On a phone the panels come up as sheets over the canvas (Insert from the top bar, Style from
   the canvas toolbar), and the subject line is behind the envelope button.
+- **An account email** (part C) opens as itself: its draft, or what it sends now made into
+  blocks (`emailTreeFromTemplateHtml`: headings, paragraphs, lists, quotes and dividers; the first
+  link to `{{url}}` becomes the **action button**, a paragraph of only `{{body}}` the
+  **message**). Its **Personalise** chips are the values that kind is given (`{{name}}`,
+  `{{siteName}}`…, drawn with sample values), and From your site isn't offered. The action button
+  and the message are locked layers (`custom.slot`): neither can be deleted or cut, nor a section
+  or row holding one, and the button's link isn't in its settings, only its words and look. The
+  message block draws a sample message as it sends ("Message, as it sends"). Checks says when
+  one is missing, when a `{{value}}` isn't one this kind has ("it would arrive as braces"), and
+  when the subject is empty. The top bar has **Publish** (shut until the draft differs from what
+  sends), **Discard changes** (back to what sends; the draft stays in History) or **Start over**
+  (back to the template in code, at once), each asked first. The Style panel with nothing chosen
+  says what sends now (its design, its written words or the template it came with), whether
+  there's a draft, and who published it when.
+- **A newsletter post** (part C) is designed from the post editor's **Design it on the canvas**,
+  full window at `/admin/newsletter/<id>/design`, starting from blocks made from its words. It
+  saves as it goes (Save says so); publishing and sending stay in the post editor. A post with a
+  paywall break isn't offered the canvas (the server refuses one too), and a scheduled or sent
+  one opens shut. See [Newsletter](newsletter).
+- **History** (part C, every email but a starting template): a version is kept for each stretch
+  of one person's saves (10 minutes apart at most), and each publish, send and restore, up to
+  100 per email. Each shows who, when and what changed ("Changed 2 blocks, subject"), drawn as
+  it arrived, alone or **Beside now**. **Restore** puts it on the canvas (an account email's
+  draft) and is kept as a version itself.
+- **Comments** (part C): pinned on the canvas and mentioned as on a page (the Comment tool, the
+  panel, unread dots); see [Site editor](site-editor).
+- **Share** (part C) makes a link to the email as it would arrive, at `/preview/email/<token>`,
+  for 1, 7 or 30 days, for anyone without signing in, drawn by the server when it's opened in a
+  frame with no scripts; never indexed. Revoke it in the same dialog. History and Share are in the
+  top bar on a wider screen.
 
 **Admin → Emails** (PRD 146, part B) lists every email the product sends in one list, with the
 same table, toolbar and grid as Admin → Pages, grouped by stream: **Account emails** (resets,
@@ -276,6 +310,42 @@ server (below), or set `RESEND_API_KEY` and an `EMAIL_FROM` on a domain verified
   enquiries go (`CONTACT_EMAIL`, or every admin).
 - **Sign-in by emailed link.** On once account email is set up.
 
+**Account emails on the canvas (PRD 146, part C).** `createAccountDesigns`
+(`apps/server/src/modules/email/account-designs.ts`) keeps one draft per kind in
+`email_account_drafts` (design, subject, preview text, who and when; migration
+`0159_email-history`). Opening a kind with no draft makes one from what sends now, without saving
+it. A save is compare-and-set on the draft's `updatedAt` (`baseUpdatedAt`; an older one is 409).
+Publish refuses a design without the parts the kind needs (`emailTreeProblems` with
+`accountEmailSlots(kind)`) and adds an `email_templates` row with `design` set, which
+`renderEmail` draws in the kind's frame (`designedAccountWords` in
+`packages/emails/src/account-design.ts`: each `{{value}}` filled and escaped by the field it's
+in, the message drawn whole in the message block's place). Discard deletes the draft; Reset adds
+a row with neither words nor design, so the template in code sends at once.
+
+| Route | Does |
+| --- | --- |
+| `GET`, `PUT /api/admin/email/templates/{kind}/design` | the kind's draft, what sends now, its values and footer, and samples for the canvas; saves the draft |
+| `POST …/design/publish`, `…/discard`, `…/reset` | each answers the kind as it is after |
+| `POST …/design/preview` | the draft drawn with sample values (`{ subject, html, bytes }`); saves nothing, so viewers may |
+| `POST …/design/test` | sends the draft with sample values to the signed-in admin |
+| `GET /api/admin/emails/{key}/versions[/{id}]`, `POST …/versions/{id}/restore` | any email's history by its key, one version with its HTML, and Restore |
+| `GET`, `POST /api/admin/emails/{key}/comments` and the rest | its comment threads, as a page's |
+| `GET`, `POST /api/admin/emails/{key}/preview-links`, `DELETE …/{linkId}` | its share links |
+| `GET /api/preview/email/{token}` | public: the shared email, drawn as it is now, with `previewHeaders` |
+
+An email's key is `account:<kind>`, `post:<id>` (a campaign or post), `template:<id>` or
+`automation:<flowId>:<stepId>` (`emailKey` and `parseEmailKey` in
+`packages/contracts/src/email-history.ts`). `createEmailDesigns` (`email/designs.ts`) reads and
+writes any of them the same way, for history, share links and the agent tools ([Agent
+tools](agent-tools)), keeping each kind's rules. Versions are in `email_versions`
+(`email/versions.ts`): the campaign and post routes, the library's and the automations' saves and
+every account email write record one; unchanged saves add none. A comment thread or share link
+has `email` set instead of `page_id`. Viewers read all of it, with people's names as initials;
+every write is audited (`email.account_draft_saved`, `email.account_published`,
+`email.account_draft_discarded`, `email.account_reset`, `email.account_test_sent`,
+`email.version_restored`, `email.preview_link_created`, `email.preview_link_revoked` and
+`email.comment_*`).
+
 **Edits made in the admin (PRD 116, part B).** Admin → Emails saves an edit as a row in
 `email_templates` (`packages/db/src/schema/email-templates.ts`): the kind, a version number per
 kind, the subject, the preview line, the words as the editor's JSON (`content`), who saved it and
@@ -453,7 +523,7 @@ automation email.
 | `POST /api/admin/email/cards` | what each card in `cards` (`kind` and `ref`) shows, as a send would draw it, for the email editor's canvas (PRD 146); one that isn't there is left out |
 
 All are behind `requireAdmin`. The two previews and the cards only read, so the demo login can
-use them (`readPosts` in `middleware/admin.ts` and the allowed list in `middleware/read-only.ts`)
+use them (`adminReadPosts` in `middleware/admin.ts`, which `middleware/read-only.ts` allows too)
 and none is audited (`notChanges`); the cards skip the passkey step-up too (`notAdminChanges`),
 as the canvas asks for them when it opens. A draft
 drawn on the server costs a render, so `POST /api/admin/email/design/preview` and the post
@@ -626,8 +696,8 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 - `apps/web/src/features/email-editor/` (PRD 146), loaded only when an email opens:
   `kinds.tsx` (each kind's page and how it saves: `CampaignEmailPage` at
   `/admin/email/campaigns/$campaignId`, `TemplateEmailPage` at `/admin/email/library/$id`,
-  `AutomationEmailPage` at `/admin/automations/people/$flowId/emails/$stepId` and
-  `EmailStylesPage` at `/admin/email/design`), `email-editor.tsx` (`EmailEditor`: the email's
+  `AutomationEmailPage` at `/admin/automations/people/$flowId/emails/$stepId`; account emails
+  are `account-kind.tsx`, posts `post-kind.tsx`), `email-editor.tsx` (`EmailEditor`: the email's
   `VariantMode` for the page editor, its state, the subject line's autosave and the top bar's
   actions), `blocks.tsx` (a Craft component per `Email*` block, drawn with
   `@repo/emails/canvas`, and their Style panels: `emailResolver`), `canvas.tsx` (the views,

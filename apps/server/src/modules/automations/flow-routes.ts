@@ -36,6 +36,7 @@ import { pixelResponse, visitorOf } from "../../lib/tracking-pixel.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import { spendEmailPreview } from "../email/preview-limit.js";
+import type { EmailHistory } from "../email/versions.js";
 import type { AutomationFlows } from "./flows.js";
 
 const adminErrors = {
@@ -51,7 +52,12 @@ const ok = z.object({ ok: z.literal(true) });
 const badLink = () =>
   new HTTPException(404, { message: "That link isn't valid" });
 
-export function automationFlowRoutes(auth: Auth, flows: AutomationFlows) {
+export function automationFlowRoutes(
+  auth: Auth,
+  flows: AutomationFlows,
+  // Each email's history (PRD 146, part C), noted as the automation saves.
+  history?: EmailHistory,
+) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
@@ -178,15 +184,16 @@ export function automationFlowRoutes(auth: Auth, flows: AutomationFlows) {
           ...missing,
         },
       }),
-      async (c) =>
-        c.json(
-          await flows.update(
-            actor(c.get("session").user.id),
-            c.req.valid("param").flowId,
-            c.req.valid("json"),
-          ),
-          200,
-        ),
+      async (c) => {
+        const { id } = c.get("session").user;
+        const flow = await flows.update(
+          actor(id),
+          c.req.valid("param").flowId,
+          c.req.valid("json"),
+        );
+        await history?.flow(flow, id);
+        return c.json(flow, 200);
+      },
     )
     .openapi(
       createRoute({

@@ -2,8 +2,8 @@
  * Emails built like pages (PRD 146, part A), against a real database with
  * a fake transport and DNS table (nothing reaches a provider): a template
  * built in Design keeps its design, and a campaign started from it copies
- * it; a campaign's design saves, is checked (a free colour, a post that
- * isn't a campaign, the demo login), holds the send while a button goes
+ * it; a campaign's design saves, is checked (a free colour, the demo
+ * login), holds the send while a button goes
  * nowhere, and is what the preview draws, byte for byte what the test
  * send sends; sent, every recipient gets the design with tracked links,
  * the open pixel and one-click unsubscribe. An automation's designed email
@@ -282,7 +282,7 @@ test("emails built in Design: templates, campaigns, previews and sends", {
     assert.deepEqual(created.design, built);
     const postPath = `/api/admin/newsletter/posts/${created.id}`;
 
-    // Checked: a free colour, a post that isn't a campaign, the demo login.
+    // Checked: a free colour, the demo login.
     const colour = structuredClone(built);
     const firstSection = colour[emailTreeRoot]?.nodes[0] as string;
     (colour[firstSection] as { props: Record<string, unknown> }).props.ground =
@@ -317,17 +317,17 @@ test("emails built in Design: templates, campaigns, previews and sends", {
     assert.equal(fromTemplate.design, null);
     assert.match(fromTemplate.body, new RegExp(`Spring is here ${suffix}`));
     assert.match(fromTemplate.body, /Right words/);
-    const postDesign = await call(
-      "PUT",
-      `/api/admin/newsletter/posts/${aPost.id}`,
-      admin.cookie,
-      { baseUpdatedAt: aPost.updatedAt, design: built },
+    // A post can be designed too (PRD 146, part C; its own tests are in
+    // newsletter-post-design.test.ts).
+    const postDesign = await ok(
+      await call(
+        "PUT",
+        `/api/admin/newsletter/posts/${aPost.id}`,
+        admin.cookie,
+        { baseUpdatedAt: aPost.updatedAt, design: built },
+      ),
     );
-    assert.equal(postDesign.status, 400);
-    assert.match(
-      (await postDesign.json()).error.message,
-      /Only a campaign can be built in Design/,
-    );
+    assert.deepEqual(postDesign.design, built);
     const demo = await call("PUT", postPath, viewer.cookie, {
       baseUpdatedAt: created.updatedAt,
       design: built,

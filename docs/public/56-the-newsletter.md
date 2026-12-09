@@ -51,6 +51,12 @@ A new domain starts with a **warm-up**: a daily cap that starts at 50 emails and
 7. Choose **Send a test** to get both copies yourself: the whole post, and the free copy that stops at the break.
 8. Publish now, or choose **Schedule** to pick a time. While it sends, the post's **Results** tab shows how far it's got, with **Cancel** and, for a paused send, **Resume send**.
 
+### Design a post on the canvas
+
+Under the post's words, **Design it on the canvas** opens it in the email editor, the same canvas as campaigns and your pages, starting from blocks made from what you wrote. Lay it out with sections, columns, images, buttons and cards for your posts and products. Subscribers get the design, and the post's page on your site draws the same design in your site's styles, with its title, cover, episode and poll around it. Changes save as you go, and the post has its [history, comments and share links](/docs/email#history-comments-and-sharing) there. Publishing and sending stay in the post editor. Once a post is published on the web, each change shows on its page as it saves.
+
+Back in the post editor, a designed post shows **Open the canvas** and **Write it in Markdown again**, which asks first and drops the design when you save. A post with a paywall break stays in Markdown for now. Posts you write in Markdown are unchanged.
+
 ## Podcasts
 
 A post with audio is a podcast episode. It gets everything a post has (its page, the archive, the paywall, the email) and a player, and it goes into your podcast's feed for Apple Podcasts, Spotify and every other podcast app.

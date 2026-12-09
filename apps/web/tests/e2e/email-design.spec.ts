@@ -12,6 +12,7 @@ import {
   emailListBlockedNote,
   emailStarters,
 } from "@repo/contracts";
+import { stubAccountEmail } from "./account-email-stubs";
 import { stubShell } from "./shell";
 
 // Admin → Emails and its Design (PRD 145, part A; PRD 146, part B), against
@@ -410,6 +411,13 @@ test("Campaigns and Templates are views of the list, in its address; the grid dr
     page.getByRole("listitem", { name: "Announcement" }),
   ).toBeVisible();
 
+  // The old pages' addresses lead to their views.
+  await page.goto("/admin/email/campaigns");
+  await expect(page).toHaveURL(/\/admin\/email\?view=campaigns$/);
+  await page.goto("/admin/email/library");
+  await expect(page).toHaveURL(/\/admin\/email\?view=templates$/);
+  await page.goto("/admin/email?view=templates&layout=grid");
+
   // All, as a grid, draws every stream's emails.
   await streams.getByRole("link", { name: /^All/ }).click();
   await expect(page).toHaveURL(/\/admin\/email\?layout=grid$/);
@@ -419,14 +427,9 @@ test("Campaigns and Templates are views of the list, in its address; the grid dr
   ).toBeVisible();
   // The whole card opens the email; there's no "Edit the words".
   await expect(page.getByText("Edit the words")).toHaveCount(0);
+  // Last, as the editor it opens is still loading when the test ends.
   await signIn.click();
   await expect(page).toHaveURL(/\/admin\/email\/templates\/magicLink$/);
-
-  // The old pages' addresses lead to their views.
-  await page.goto("/admin/email/campaigns");
-  await expect(page).toHaveURL(/\/admin\/email\?view=campaigns$/);
-  await page.goto("/admin/email/library");
-  await expect(page).toHaveURL(/\/admin\/email\?view=templates$/);
 });
 
 test("a group that's all off says so once, quietly, above the list", async ({
@@ -510,11 +513,20 @@ test("an admin designs every email in the editor's Styles: contrast is checked, 
     };
     return route.fulfill({ json: current });
   });
+  await stubAccountEmail(page);
+  // The old styles page had a sample: there's none now, so it goes to the
+  // list (PRD 146, part C).
   await page.goto("/admin/email/design");
+  await expect(page).toHaveURL(/\/admin\/email$/);
+  await expect(page.locator("tr[data-email]").first()).toBeVisible();
+  // Admin search's "Email styles" opens the password reset on Styles.
+  await page.goto("/admin/email/templates/resetPassword?tab=styles");
 
-  // The editor, on a sample email, open on Styles (PRD 146).
+  // The email itself, open on Styles.
   const canvas = page.locator("[data-email-root]");
-  await expect(canvas).toContainText("This is how your emails look");
+  await expect(
+    canvas.getByRole("heading", { name: "Reset your password" }),
+  ).toBeVisible();
   await expect(page.getByRole("tab", { name: "Styles" })).toHaveAttribute(
     "data-state",
     "active",
@@ -574,13 +586,13 @@ test("an admin designs every email in the editor's Styles: contrast is checked, 
   await page.getByRole("tab", { name: "Styles" }).click();
   await page.getByRole("radio", { name: "Square" }).click();
   if (isMobile) await page.getByRole("button", { name: "Done" }).click();
-  await page.getByRole("button", { name: "Back to Emails" }).click();
+  await page.getByRole("button", { name: "Back to emails" }).click();
   const leave = page.getByRole("alertdialog", {
     name: "Leave without saving your styles?",
   });
   await expect(leave).toBeVisible();
   await leave.getByRole("button", { name: "Stay" }).click();
-  await expect(page).toHaveURL(/\/admin\/email\/design$/);
+  await expect(page).toHaveURL(/\/admin\/email\/templates\/resetPassword/);
   expect(saves).toHaveLength(1);
 });
 
@@ -599,10 +611,13 @@ test("the demo login reads every email and the design but changes nothing", asyn
     0,
   );
 
-  await page.goto("/admin/email/design");
-  await expect(page.locator("[data-email-root]")).toContainText(
-    "This is how your emails look",
-  );
+  await stubAccountEmail(page);
+  await page.goto("/admin/email/templates/resetPassword?tab=styles");
+  await expect(
+    page
+      .locator("[data-email-root]")
+      .getByRole("heading", { name: "Reset your password" }),
+  ).toBeVisible();
   // The styles read, and nothing opens to change them.
   const accent = page.getByRole("button", { name: /^Accent/ });
   await expect(accent).toContainText(defaultEmailDesign.colors.accent);

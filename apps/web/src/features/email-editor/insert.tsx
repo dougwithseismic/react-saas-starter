@@ -9,7 +9,7 @@ import {
   type EmailCard as EmailCardRef,
   emailFirstNameSlot,
 } from "@repo/contracts";
-import { PanelRow, PanelSection, toast } from "@repo/ui";
+import { PanelRow, PanelSection, Tooltip, toast } from "@repo/ui";
 import { Columns2, Columns3, Newspaper, Plus, UserRound } from "lucide-react";
 import { type ReactElement, useCallback, useState } from "react";
 import { useVariantChrome } from "../editor/editor";
@@ -28,8 +28,8 @@ import {
   EmailSpacer,
   EmailText,
   emailBlockIcon,
-  sampleFirstName,
 } from "./blocks";
+import type { EmailVariable } from "./canvas";
 
 type Insertable = {
   id: string;
@@ -260,16 +260,18 @@ export function useEmailInsert() {
 }
 
 /**
- * Puts the reader's first name in: where the words are being typed, at the
- * cursor; else at the end of the chosen text; else as a new greeting.
+ * Puts a value in (`{{first_name}}`): where the words are being typed, at
+ * the cursor; else at the end of the chosen text; else as a new line, a
+ * first name as a greeting.
  */
-function useInsertFirstName() {
+function useInsertVariable() {
   const { actions, query } = useEditor();
   const insert = useEmailInsert();
-  return () => {
+  return (name: string) => {
+    const slot = `{{${name}}}`;
     const active = document.activeElement as HTMLElement | null;
     if (active?.isContentEditable && active.closest("[data-email-root]")) {
-      document.execCommand("insertText", false, emailFirstNameSlot);
+      document.execCommand("insertText", false, slot);
       return;
     }
     const [selected] = query.getEvent("selected").all();
@@ -280,7 +282,7 @@ function useInsertFirstName() {
     ) {
       actions.setProp(selected as string, (props: Record<string, unknown>) => {
         const text = typeof props.text === "string" ? props.text : "";
-        props.text = `${text.trimEnd()}${text.trim() ? " " : ""}${emailFirstNameSlot}`;
+        props.text = `${text.trimEnd()}${text.trim() ? " " : ""}${slot}`;
       });
       return;
     }
@@ -289,7 +291,7 @@ function useInsertFirstName() {
       make: () => (
         <Element
           is={EmailText}
-          text={`Hi ${emailFirstNameSlot},`}
+          text={slot === emailFirstNameSlot ? `Hi ${slot},` : slot}
           style="body"
           align="left"
         />
@@ -318,14 +320,21 @@ function InsertRow({ item }: { item: Insertable }) {
 }
 
 export function EmailInsertTab({
-  personalise,
+  variables,
   selectFooter,
+  cards = true,
 }: {
-  personalise: boolean;
+  /** The values words can hold; the action link and message have blocks. */
+  variables: readonly EmailVariable[];
   selectFooter: () => void;
+  /** Post and product cards: not in account mail. */
+  cards?: boolean;
 }) {
   const insert = useEmailInsert();
-  const firstName = useInsertFirstName();
+  const putIn = useInsertVariable();
+  const chips = variables.filter(
+    (each) => each.name !== "url" && each.name !== "body",
+  );
   const [picking, setPicking] = useState(false);
   const addCard = (card: EmailCardRef) =>
     insert(
@@ -349,40 +358,59 @@ export function EmailInsertTab({
           <InsertRow key={item.id} item={item} />
         ))}
       </PanelSection>
-      <PanelSection title="From your site">
-        <PanelRow
-          icon={<Newspaper />}
-          iconClassName="text-tint"
-          label="Post or product card"
-          trailing={<Plus className="size-3" />}
-          onClick={() => setPicking(true)}
-        />
-        <p className="px-2.5 pt-1 text-(--fr-text-muted) leading-[1.6]">
-          Its picture, name and summary or price, drawn as it is when the email
-          goes.
-        </p>
-        <CardPicker open={picking} onOpenChange={setPicking} onPick={addCard} />
-      </PanelSection>
-      {personalise && (
+      {cards && (
+        <PanelSection title="From your site">
+          <PanelRow
+            icon={<Newspaper />}
+            iconClassName="text-tint"
+            label="Post or product card"
+            trailing={<Plus className="size-3" />}
+            onClick={() => setPicking(true)}
+          />
+          <p className="px-2.5 pt-1 text-(--fr-text-muted) leading-[1.6]">
+            Its picture, name and summary or price, drawn as it is when the
+            email goes.
+          </p>
+          <CardPicker
+            open={picking}
+            onOpenChange={setPicking}
+            onPick={addCard}
+          />
+        </PanelSection>
+      )}
+      {chips.length > 0 && (
         <PanelSection title="Personalise">
           <div className="flex flex-wrap gap-1.5 px-2.5">
-            <button
-              type="button"
-              // Keeps the cursor in the words being typed.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={firstName}
-              className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#0099ff1f] pr-2.5 pl-2 font-[550] text-[#0b6bcb] outline-none hover:bg-[#0099ff33] focus-visible:ring-2 focus-visible:ring-ring dark:text-[#5cb8ff]"
-            >
-              <UserRound aria-hidden className="size-3.5" />
-              First name
-              <span className="font-normal opacity-70">
-                e.g. {sampleFirstName}
-              </span>
-            </button>
+            {chips.map((variable) => (
+              <Tooltip
+                key={variable.name}
+                content={
+                  variable.hint ?? `${variable.label}, filled in as it sends`
+                }
+              >
+                <button
+                  type="button"
+                  // Keeps the cursor in the words being typed.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => putIn(variable.name)}
+                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-[#0099ff1f] pr-2.5 pl-2 font-[550] text-[#0b6bcb] outline-none hover:bg-[#0099ff33] focus-visible:ring-2 focus-visible:ring-ring dark:text-[#5cb8ff]"
+                >
+                  <UserRound aria-hidden className="size-3.5 shrink-0" />
+                  <span className="truncate">{variable.label}</span>
+                  {variable.sample && (
+                    <span className="truncate font-normal opacity-70">
+                      e.g. {variable.sample}
+                    </span>
+                  )}
+                </button>
+              </Tooltip>
+            ))}
           </div>
           <p className="px-2.5 pt-2 text-(--fr-text-muted) leading-[1.6]">
-            Each reader's own, or “there” when we don't have it. Click it while
-            you type to put it at the cursor.
+            {chips.length === 1 && chips[0]?.name === "first_name"
+              ? "Each reader's own, or “there” when we don't have it. "
+              : "Filled in for each email as it sends. "}
+            Click one while you type to put it at the cursor.
           </p>
         </PanelSection>
       )}

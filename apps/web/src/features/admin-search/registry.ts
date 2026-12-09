@@ -353,20 +353,6 @@ export const screens: Record<string, Info> = {
       "every email",
     ],
   },
-  "/admin/email/design": {
-    label: "Email design",
-    words: [
-      "email branding",
-      "email logo",
-      "email colours",
-      "email colors",
-      "email fonts",
-      "email footer",
-      "postal address",
-      "social links",
-      "dark mode email",
-    ],
-  },
   "/admin/affiliates": {
     label: "Affiliates",
     words: ["partners", "referral program", "influencers", "commissions"],
@@ -399,12 +385,16 @@ export const recordRoutes: Record<string, string> = {
   "/admin/courses/$courseId": "Courses in the records search",
   "/admin/events/$eventId": "An event, from Events",
   "/admin/newsletter/$postId": "Newsletter posts in the records search",
+  "/admin/newsletter/$postId/design":
+    "A post designed on the canvas, from its editor",
   "/admin/email/campaigns/$campaignId": "Campaigns in the records search",
   "/admin/email/library/$id": "A saved or starting template, from Templates",
   "/admin/email/templates/$kind": "Each email, in `emails` below",
   "/admin/email/templates": "The list's old address, sent on to Emails",
   "/admin/email/library": "Templates' old address, sent on to Emails' view",
   "/admin/email/campaigns": "Campaigns' old address, sent on to Emails' view",
+  "/admin/email/design":
+    "The email styles' old address, sent on to Emails: see `emailStyles`",
   "/admin/forms/$formId": "Forms in the records search",
   "/admin/links/$linkId": "A link, from Links",
   "/admin/links/$linkId/stats": "A link's stats, from the link",
@@ -1511,6 +1501,28 @@ export const actions: readonly ActionInfo[] = [
     words: ["create popup", "new popup", "modal"],
   },
 ];
+
+/**
+ * The email styles (PRD 146, part C): there's no sample email, so they open
+ * in an email's editor, on its Styles tab: the password reset's.
+ */
+export const emailStyles = {
+  label: "Email styles",
+  href: "/admin/email/templates/resetPassword?tab=styles",
+  words: [
+    "email branding",
+    "email logo",
+    "email colours",
+    "email colors",
+    "email fonts",
+    "email footer",
+    "postal address",
+    "social links",
+    "dark mode email",
+    "email design",
+    "email styles",
+  ],
+};
 
 /** Each account email's words, under Settings → Emails. */
 export const emails = Object.entries(emailKindLabels).map(

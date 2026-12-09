@@ -172,7 +172,7 @@ test("Checks names the subject line, the views redraw the email, and the inbox p
   await expect(page.locator("[data-inbox=apple]")).toContainText("Acme");
 });
 
-test("a template, an automation's email and the email styles open in the editor", async ({
+test("a template and an automation's email open in the editor, and the old styles page goes to the list", async ({
   page,
   isMobile,
 }) => {
@@ -238,13 +238,10 @@ test("a template, an automation's email and the email styles open in the editor"
   await expect.poll(() => flowSaves.length).toBeGreaterThan(0);
   expect(JSON.stringify(flowSaves.at(-1))).toContain("A clear headline");
 
-  // The email styles, on a sample, open in Styles.
+  // There's no sample email to show the styles on: the old page goes to
+  // the list, and every email's editor has its Styles tab.
   await page.goto("/admin/email/design");
-  await expect(canvas(page)).toContainText("This is how your emails look");
-  await expect(page.getByRole("tab", { name: "Styles" })).toHaveAttribute(
-    "data-state",
-    "active",
-  );
+  await expect(page).toHaveURL(/\/admin\/email$/);
 });
 
 test("the demo login opens a campaign but changes nothing", async ({

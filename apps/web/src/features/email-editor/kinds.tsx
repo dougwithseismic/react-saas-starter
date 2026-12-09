@@ -9,10 +9,10 @@ import {
   adminPostSchema,
   type EmailSavedTemplate,
   type EmailTree,
+  emailKey,
   emailSavedTemplateSchema,
-  emailTreeBuilder,
+  emailTemplateLibrarySchema,
   emailTreeFromMarkdown,
-  emailTreeRoot,
   type Flow,
   type FlowStep,
   flowAllSteps,
@@ -42,7 +42,6 @@ import {
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { api, post } from "../../lib/api";
-import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
 import { useReadOnly } from "../admin/export-link";
 import { flowDetailOptions, flowPath, flowsKey } from "../automations/queries";
@@ -65,6 +64,12 @@ import {
   sendingOptions,
 } from "../newsletter/queries";
 import {
+  clash,
+  subscriberLinks,
+  subscriberReason,
+  useSerial,
+} from "./autosave";
+import {
   type EmailDraft,
   EmailEditor,
   type EmailEditorSpec,
@@ -72,29 +77,6 @@ import {
 } from "./email-editor";
 
 /* Shared --------------------------------------------------------------- */
-
-/** One request at a time, in the order asked. */
-function useSerial() {
-  const last = useRef<Promise<unknown>>(Promise.resolve());
-  return useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
-    const next = last.current.then(run, run);
-    last.current = next.catch(() => undefined);
-    return next;
-  }, []);
-}
-
-/** A version clash, as the editor's autosave knows it. */
-const clash = (error: unknown) =>
-  error instanceof ApiError && error.status === 409
-    ? new ApiError(error.message, 409, "CONFLICT")
-    : error;
-
-const campaignReason = (siteName: string) =>
-  `You're getting this because you subscribed to ${siteName || "this site"}.`;
-const campaignLinks = [
-  { href: "#", label: "Manage what you get" },
-  { href: "#", label: "Unsubscribe" },
-];
 
 /** Drawn by the server as a campaign: what it sends, measured for Gmail. */
 const campaignPreview =
@@ -300,6 +282,8 @@ function CampaignEditor({ initial }: { initial: AdminPost }) {
       kind: "campaign",
       id: initial.id,
       name: live.title,
+      emailKey: emailKey("post", initial.id),
+      share: true,
       initial: {
         design: initial.design ?? emailTreeFromMarkdown(initial.body),
         subject: initial.subject,
@@ -340,7 +324,7 @@ function CampaignEditor({ initial }: { initial: AdminPost }) {
         preheader: newsletterLimits.preheader,
       },
       envelope: true,
-      footer: { reason: campaignReason(siteName), links: campaignLinks },
+      footer: { reason: subscriberReason(siteName), links: subscriberLinks },
       settings: (
         <PanelSection title="Campaign">
           <NameRow
@@ -644,6 +628,9 @@ function TemplateEditor({
       kind: "template",
       id,
       name,
+      // A starting template has no history: its copy does.
+      emailKey: saved ? emailKey("template", saved.id) : undefined,
+      share: !!saved,
       initial: {
         design,
         subject: source.subject,
@@ -659,13 +646,37 @@ function TemplateEditor({
       save: async (patch) => {
         await put(patch);
       },
+      // The template as the server has it now (after a restore, say).
+      reload: saved
+        ? async () => {
+            const fresh = (
+              await api(emailLibraryApi, emailTemplateLibrarySchema)
+            ).saved.find((each) => each.id === saved.id);
+            if (!fresh) throw new Error("This template was deleted.");
+            latest.current = {
+              ...latest.current,
+              subject: fresh.subject,
+              preheader: fresh.preheader,
+              body: fresh.body,
+              design: fresh.design ?? undefined,
+            };
+            return {
+              design:
+                (fresh.design as EmailTree | null) ??
+                emailTreeFromMarkdown(fresh.body),
+              subject: fresh.subject,
+              preheader: fresh.preheader,
+              updatedAt: fresh.updatedAt,
+            };
+          }
+        : undefined,
       preview: campaignPreview(name),
       limits: {
         subject: newsletterLimits.subject,
         preheader: newsletterLimits.preheader,
       },
       envelope: true,
-      footer: { reason: campaignReason(siteName), links: campaignLinks },
+      footer: { reason: subscriberReason(siteName), links: subscriberLinks },
       settings: (
         <PanelSection title="Template">
           <NameRow
@@ -799,6 +810,8 @@ function AutomationEmailEditor({
     () => ({
       kind: "automation",
       id: `${flow.id}-${step.id}`,
+      emailKey: emailKey("automation", flow.id, step.id),
+      share: true,
       name: `${live.name} · ${place}`,
       initial: {
         design:
@@ -843,6 +856,26 @@ function AutomationEmailEditor({
           );
           latest.current = next;
         }),
+      // The email as the server has it now (after a restore, say).
+      reload: async () => {
+        const fresh = (await api(flowPath(flow.id), flowDetailSchema)).flow;
+        latest.current = fresh;
+        const now = flowAllSteps(fresh.steps).find(
+          (each) => each.id === step.id,
+        );
+        if (now?.type !== "email")
+          throw new Error(
+            "This email was taken out of the automation elsewhere.",
+          );
+        return {
+          design:
+            (now.design as EmailTree | null | undefined) ??
+            emailTreeFromMarkdown(now.body),
+          subject: now.subject,
+          preheader: now.preheader,
+          updatedAt: fresh.updatedAt,
+        };
+      },
       preview: (draft) =>
         post(
           "/api/admin/automations/email-preview",
@@ -897,93 +930,6 @@ function AutomationEmailEditor({
       primary: (go) => <SaveButton go={go} what="to the automation" />,
     }),
     [live.name, live.status, siteName, email.ready, email.reason],
-  );
-  return <EmailEditor spec={spec} />;
-}
-
-/* The email styles, on a sample -------------------------------------------- */
-
-/** An email with one of most blocks, to see the styles on. */
-function sampleTree(): EmailTree {
-  const { tree, add, footer } = emailTreeBuilder();
-  const top = add("EmailSection", emailTreeRoot, {
-    ground: "card",
-    padding: "medium",
-  });
-  add("EmailHeading", top, {
-    text: "This is how your emails look",
-    level: "h1",
-    align: "left",
-  });
-  add("EmailText", top, {
-    text: "Every email is drawn in these styles: your colours, fonts and logo, with **bold**, *italics* and [links](https://example.com) in the accent where it reads.",
-    style: "large",
-    align: "left",
-  });
-  add("EmailButton", top, {
-    label: "A button",
-    href: "https://example.com",
-    align: "left",
-    width: "auto",
-  });
-  const accent = add("EmailSection", emailTreeRoot, {
-    ground: "accent",
-    padding: "medium",
-  });
-  add("EmailHeading", accent, {
-    text: "A section on the accent",
-    level: "h2",
-    align: "center",
-  });
-  add("EmailText", accent, {
-    text: "Words on it take the colour that reads best.",
-    style: "body",
-    align: "center",
-  });
-  const last = add("EmailSection", emailTreeRoot, {
-    ground: "card",
-    padding: "medium",
-  });
-  add("EmailText", last, {
-    text: "A quote, as a reply or a review might be.",
-    style: "quote",
-    align: "left",
-  });
-  add("EmailDivider", last, {});
-  add("EmailSocial", last, { align: "center" });
-  footer({ text: "", align: "center" });
-  return tree;
-}
-
-export function EmailStylesPage() {
-  const navigate = useNavigate();
-  const sending = useQuery(sendingOptions);
-  const siteName = sending.data?.siteName ?? "";
-  const spec = useMemo<EmailEditorSpec>(
-    () => ({
-      kind: "design",
-      id: "styles",
-      name: "Email styles",
-      initial: {
-        design: sampleTree(),
-        subject: "",
-        preheader: "",
-        updatedAt: "",
-      },
-      readOnly:
-        "A sample email, to see your styles on. Open an email in Emails to build it.",
-      backLabel: "Back to Emails",
-      back: () => navigate({ to: "/admin/email" }),
-      save: async () => undefined,
-      limits: {
-        subject: newsletterLimits.subject,
-        preheader: newsletterLimits.preheader,
-      },
-      envelope: false,
-      footer: { reason: campaignReason(siteName), links: campaignLinks },
-      tab: "styles",
-    }),
-    [navigate, siteName],
   );
   return <EmailEditor spec={spec} />;
 }

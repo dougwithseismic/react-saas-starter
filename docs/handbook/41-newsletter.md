@@ -250,6 +250,27 @@ PRD 146 the campaign opens in the email editor (the site's page editor in email 
 name, segment and reach are in the Style panel with nothing chosen, and Send waits on its
 Checks. [Email](email) has how.
 
+**Posts designed on the canvas (PRD 146, part C).** Under a post's words, **Design it on the
+canvas** saves any unsaved changes and opens the post in the email editor, full window at
+`/admin/newsletter/<id>/design` (`PostEmailPage` in `features/email-editor/post-kind.tsx`),
+starting from blocks made from its Markdown. It saves as it goes, with **Save** to say so, and
+has the post's History, comments and Share as any email's; its title, address, cover, who gets
+it, publishing and sending stay in the post editor. A published web post's page changes as each
+save lands, and the panel says so. Once a post has a design, its words field becomes a
+"Designed on the canvas" card with **Open the canvas** and **Write it in Markdown again** (asked
+first; the design is dropped when the post is saved). The email sends the design in place of
+the body; `/newsletter/<slug>` draws the same design in the site's styles (`DesignedPost` in
+`features/newsletter/designed-post.tsx`: a section on the background is the site's grey panel,
+on the accent its yellow; headings sit a level under the title, so the title stays the page's
+only h1; a button is the site's pill; columns stack on a phone; a card shows what the server
+looked up and a social block the email brand's links; the footer isn't drawn). The post keeps
+its title, cover, episode and poll around it. A post with a paywall break (`access` or a paid
+part) isn't offered the canvas, and the server refuses a design on one, or a break on a designed
+one (`designedWithBreak`, `breakInDesigned`). Saving a design also writes its words into `body`
+as Markdown (`emailTreeMarkdown`), so search, the feed, reading time and translations keep
+reading it; a translated page shows its translated words, not the design. A scheduled or sent
+post opens shut. Posts written in Markdown are unchanged.
+
 **Agents** draft and edit posts, ask for a time to send, and read results and sending health
 (see [Agent tools](agent-tools)). They never send: `schedule_post` only puts a time forward,
 and an admin confirms it in the editor.

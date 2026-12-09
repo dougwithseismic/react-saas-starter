@@ -24,6 +24,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import type { EmailLibrary } from "./library.js";
+import type { EmailHistory } from "./versions.js";
 
 const adminErrors = {
   401: errorResponse("Sign in to continue"),
@@ -35,7 +36,12 @@ const previewParams = z.object({
   templateId: z.union([z.enum(emailStarterKeys), emailSavedTemplateIdSchema]),
 });
 
-export function emailLibraryRoutes(auth: Auth, library: EmailLibrary) {
+export function emailLibraryRoutes(
+  auth: Auth,
+  library: EmailLibrary,
+  // Each template's history (PRD 146, part C), noted as it saves.
+  history?: EmailHistory,
+) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
@@ -111,15 +117,16 @@ export function emailLibraryRoutes(auth: Auth, library: EmailLibrary) {
           ...adminErrors,
         },
       }),
-      async (c) =>
-        c.json(
-          await library.update(
-            c.get("session").user.id,
-            c.req.valid("param").templateId,
-            c.req.valid("json"),
-          ),
-          200,
-        ),
+      async (c) => {
+        const { id } = c.get("session").user;
+        const saved = await library.update(
+          id,
+          c.req.valid("param").templateId,
+          c.req.valid("json"),
+        );
+        await history?.template(saved, id);
+        return c.json(saved, 200);
+      },
     )
     .openapi(
       createRoute({

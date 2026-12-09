@@ -45,6 +45,8 @@ export const pageCommentThreads = pgTable(
       onDelete: "cascade",
     }),
     component: text("component"),
+    // A thread on an email in the editor (PRD 146, part C): its key.
+    email: text("email"),
     variant: text("variant"),
     pin: jsonb("pin").$type<AnnotationPin>(),
     designTaskId: text("design_task_id").references(() => designTasks.id, {
@@ -73,6 +75,7 @@ export const pageCommentThreads = pgTable(
   },
   (t) => [
     index("page_comment_threads_page_idx").on(t.pageId),
+    index("page_comment_threads_email_idx").on(t.email),
     index("page_comment_threads_component_idx").on(
       t.component,
       t.lastActivityAt,

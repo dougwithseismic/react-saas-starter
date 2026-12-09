@@ -21,7 +21,7 @@ const readMethods = new Set(["GET", "HEAD"]);
 // them too, as the read-only guard lets it (middleware/read-only.ts). The
 // experiment form's measured baseline, in the demo tour, is one. The email
 // design's preview and the post editor's email (PRD 145) only draw.
-const readPosts = [
+export const adminReadPosts = [
   /^\/api\/admin\/analytics\/conversion$/,
   /^\/api\/admin\/email\/design\/preview$/,
   /^\/api\/admin\/newsletter\/email-preview$/,
@@ -29,10 +29,12 @@ const readPosts = [
   /^\/api\/admin\/automations\/email-preview$/,
   // The email editor's cards (PRD 146), looked up to draw them.
   /^\/api\/admin\/email\/cards$/,
+  // An account email's draft drawn on the canvas (PRD 146, part C).
+  /^\/api\/admin\/email\/templates\/[^/]+\/design\/preview$/,
 ];
 const reads = (method: string, path: string) =>
   readMethods.has(method) ||
-  (method === "POST" && readPosts.some((read) => read.test(path)));
+  (method === "POST" && adminReadPosts.some((read) => read.test(path)));
 
 export function requireAdmin(auth: Auth) {
   return createMiddleware<AppEnv>(async (c, next) => {

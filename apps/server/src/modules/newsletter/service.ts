@@ -13,12 +13,18 @@ import {
   type Archive,
   type ArchiveQuery,
   type AudienceCount,
+  breakInDesigned,
   type DnsCheck,
+  designedWithBreak,
   dnsBlock,
   dnsCheckSchema,
   type EmailCardData,
+  type EmailDesign,
   type EmailTree,
   type Episode,
+  emailSocialNetworks,
+  emailTreeLeaves,
+  emailTreeMarkdown,
   episodeAudioPath,
   episodeSchema,
   everyoneSegment,
@@ -134,15 +140,15 @@ export const unreadableDesign =
 export const refused = (message: string, code = "INVALID") =>
   new HTTPException(400, { message, cause: { code } });
 
-/** The post as it went out, which a send renders from. */
-/** A campaign's design (PRD 146) as saved; only a campaign has one. */
+/**
+ * A campaign's or a post's design (PRD 146) as saved, or null for one
+ * that's written.
+ */
 export const designOf = (found: {
-  kind: string;
   design: Record<string, unknown> | null;
-}): EmailTree | null =>
-  found.kind === "campaign" && found.design
-    ? (found.design as EmailTree)
-    : null;
+}): EmailTree | null => (found.design ? (found.design as EmailTree) : null);
+
+/** The post as it went out, which a send renders from. */
 
 export type SendContent = {
   slug: string;
@@ -170,7 +176,7 @@ export type SendContent = {
    * copy of one send shows the same; looked up when drawn if missing.
    */
   cards?: Record<string, EmailCardData>;
-  /** A campaign built in Design (PRD 146): drawn in place of the body. */
+  /** A campaign or post built on the canvas (PRD 146): drawn in place of the body. */
   design?: EmailTree | null;
 };
 
@@ -201,6 +207,11 @@ export type NewsletterServiceDeps = {
   sendBlock?: () => Promise<string | null>;
   /** Votes and counts for a post's poll (PRD 120). */
   polls?: Polls;
+  /**
+   * The email brand (PRD 145, part A), for a designed post's social links
+   * on the web; without it, a social block shows none.
+   */
+  emailDesign?: () => Promise<Pick<EmailDesign, "footer">>;
 };
 
 /** A read of the parts shared by the admin and public sides. */
@@ -442,6 +453,7 @@ export function createNewsletterPosts(
     now = () => new Date(),
     sendBlock = async () => null,
     polls: givenPolls,
+    emailDesign,
   }: NewsletterServiceDeps,
 ) {
   const polls = givenPolls ?? createPolls(db, { now });
@@ -608,6 +620,31 @@ export function createNewsletterPosts(
         [found.body, hasPaidPart(found) ? found.paidBody : ""],
         designOf(found),
       ),
+    };
+  }
+
+  /**
+   * A designed post on the web (PRD 146, part C): its design, what its
+   * cards show (one that's gone is left out) and, when it has a social
+   * block, the email brand's social links.
+   */
+  async function designedOnWeb(design: EmailTree) {
+    const social = emailTreeLeaves(design).some(
+      (block) => block.name === "EmailSocial",
+    );
+    const [cards, brand] = await Promise.all([
+      emailCardsFor([], design),
+      social && emailDesign ? emailDesign().catch(() => null) : null,
+    ]);
+    return {
+      design,
+      cards: cards ?? {},
+      ...(social && {
+        socials: (brand?.footer.socials ?? []).map((each) => ({
+          label: emailSocialNetworks[each.network],
+          url: each.url,
+        })),
+      }),
     };
   }
 
@@ -891,10 +928,18 @@ export function createNewsletterPosts(
         // the site, no paywall, episode or poll, and once it's scheduled
         // it can't be widened to every subscriber.
         const campaign = found.kind === "campaign";
-        if (!campaign && given.design)
-          throw refused(
-            "Only a campaign can be built in Design for now. Write the post instead.",
-          );
+        // A post can be designed on the canvas (PRD 146, part C) while it
+        // has no part only some readers get: the design is the whole email
+        // and the whole page, with nothing to seal.
+        if (!campaign) {
+          const design =
+            given.design === undefined ? found.design : given.design;
+          const access =
+            given.access === undefined ? found.access : given.access;
+          const paidBody = given.paidBody ?? found.paidBody;
+          if (design && (access || paidBody.trim()))
+            throw refused(given.design ? designedWithBreak : breakInDesigned);
+        }
         const savedSegment = segmentOf(found.segment).segmentId;
         if (campaign && given.segment) {
           if (found.publishedAt && given.segment.segmentId !== savedSegment)
@@ -918,7 +963,15 @@ export function createNewsletterPosts(
                 segment: campaignSegment(given.segment.segmentId),
               }),
             }
-          : given;
+          : given.design
+            ? {
+                ...given,
+                // A designed post's words, as Markdown: what search, the
+                // feed, its reading time and its translations read, and
+                // what it's written from again if the design is dropped.
+                body: emailTreeMarkdown(given.design, newsletterLimits.body),
+              }
+            : given;
         // An episode's audio is a library audio file (PRD 122).
         if (
           fields.episode &&
@@ -1285,6 +1338,7 @@ export function createNewsletterPosts(
         ? (await audioFiles(db, [episode.audioId])).get(episode.audioId)
         : undefined;
       const paid = paidEpisode(found);
+      const design = designOf(found);
       const post: PublicPost = {
         ...(card as PostCard),
         id: found.id,
@@ -1327,6 +1381,9 @@ export function createNewsletterPosts(
         seoTitle: found.seoTitle,
         seoDescription: found.seoDescription,
         poll: readPoll(found.poll),
+        // Designed on the canvas (PRD 146, part C): the site draws it in
+        // its own styles, with its cards and the brand's social links.
+        ...(design && (await designedOnWeb(design))),
       };
       return {
         slug: newsletterPageSlugs.post,

@@ -51,6 +51,7 @@ export const emailBlockNames = [
   "EmailSocial",
   "EmailFooter",
   "EmailCard",
+  "EmailMessage",
 ] as const;
 export type EmailBlockName = (typeof emailBlockNames)[number];
 
@@ -65,6 +66,7 @@ export const emailLeafBlocks = [
   "EmailSocial",
   "EmailFooter",
   "EmailCard",
+  "EmailMessage",
 ] as const satisfies readonly EmailBlockName[];
 export type EmailLeafName = (typeof emailLeafBlocks)[number];
 
@@ -154,6 +156,35 @@ export const emailFirstNameSlot = "{{first_name}}";
  */
 export const emailFooterSlot = "footer";
 
+/*
+ * Account mail's slots (PRD 146, part C). An account email is given values
+ * when it's sent (`emailTemplateVariables`): `{{name}}` and the rest go in
+ * its words as they do in its written form, and two of them carry what the
+ * email is for, so the layer holding each is locked (`custom.slot`):
+ *
+ * - `{{url}}`, the action link (a reset, a sign-in, an invitation): a
+ *   button whose link is the slot;
+ * - `{{body}}`, the message (an order's table, a notice's words): the
+ *   message block, drawn as the server wrote it.
+ *
+ * A locked layer can't be deleted, cut or emptied, and its slot can't be
+ * changed; the save refuses a design without a slot its email needs.
+ */
+export const emailSlotNames = ["url", "body"] as const;
+export type EmailSlot = (typeof emailSlotNames)[number];
+
+/** The slot a layer holds, locked in place, or null. */
+export function emailNodeSlot(
+  node: { custom?: Record<string, unknown> | null } | null | undefined,
+): EmailSlot | null {
+  const slot = node?.custom?.slot;
+  return slot === "url" || slot === "body" ? slot : null;
+}
+
+/** A link that's the action link's slot, spaces and all. */
+export const isEmailUrlSlot = (href: string) =>
+  /^\{\{\s*url\s*\}\}$/.test(href.trim());
+
 /* Each block's props ---------------------------------------------------- */
 
 const text = (max: number) => z.string().max(max);
@@ -200,6 +231,7 @@ const blockShapes = {
     ref: text(emailBlockLimits.ref),
     label: text(emailBlockLimits.label),
   },
+  EmailMessage: {},
 } satisfies Record<EmailBlockName, z.ZodRawShape>;
 
 type Shapes = typeof blockShapes;
@@ -226,6 +258,7 @@ export const emailBlockDefaults: {
   EmailSocial: { align: "center" },
   EmailFooter: { text: "", align: "center" },
   EmailCard: { kind: "post", ref: "", label: "" },
+  EmailMessage: {},
 };
 
 /** Each block's props as saved: what's sent is checked, what's missing is fine. */
@@ -312,6 +345,7 @@ const blockLabels: Record<EmailBlockName, string> = {
   EmailSocial: "Social links",
   EmailFooter: "A footer",
   EmailCard: "A card",
+  EmailMessage: "The message",
 };
 
 /**
@@ -548,6 +582,8 @@ export function emailTreeHasContent(
         return !!block.props.label.trim();
       case "EmailCard":
         return !!block.props.ref.trim();
+      case "EmailMessage":
+        return true;
       default:
         return false;
     }
@@ -574,6 +610,29 @@ export type EmailTreeProblem = {
 };
 
 /**
+ * The values an email is given, for account mail (PRD 146, part C): the
+ * variables it may use and the ones it's no use without. Without it, a
+ * design is a broadcast's, which has no slots but the first name.
+ */
+export type EmailTreeSlots = {
+  /** Every `{{name}}` it's given. */
+  variables: readonly string[];
+  /** The ones it needs: `url` as a button's link, `body` as the message. */
+  required: readonly string[];
+};
+
+/** The `{{name}}` slots in some text. */
+const slotsIn = (text: string) =>
+  [...text.matchAll(/\{\{\s*([a-zA-Z_]+)\s*\}\}/g)].map(
+    (match) => match[1] ?? "",
+  );
+
+/** A link as a design may keep it: an address, or the action link's slot. */
+const linkOk = (href: string, slots?: EmailTreeSlots) =>
+  !!emailButtonHref(href) ||
+  (!!slots?.variables.includes("url") && isEmailUrlSlot(href));
+
+/**
  * What's wrong with a design before it goes out: errors block the send
  * (an empty design, a button or a link that goes nowhere), warnings don't
  * (an image without a picture or alt text, a card without its post or
@@ -582,6 +641,7 @@ export type EmailTreeProblem = {
  */
 export function emailTreeProblems(
   tree: EmailTree | null | undefined,
+  slots?: EmailTreeSlots,
 ): EmailTreeProblem[] {
   const problems: EmailTreeProblem[] = [];
   if (!emailTreeHasContent(tree))
@@ -621,7 +681,7 @@ export function emailTreeProblems(
             message: `The button "${label || "Button"}" has no link.`,
             nodeId: block.id,
           });
-        else if (!emailButtonHref(block.props.href))
+        else if (!linkOk(block.props.href, slots))
           problems.push({
             kind: "links",
             level: "error",
@@ -653,7 +713,7 @@ export function emailTreeProblems(
               "An image has no alt text: with images off, readers see nothing there.",
             nodeId: block.id,
           });
-        if (block.props.href.trim() && !emailButtonHref(block.props.href))
+        if (block.props.href.trim() && !linkOk(block.props.href, slots))
           problems.push({
             kind: "links",
             level: "error",
@@ -664,7 +724,7 @@ export function emailTreeProblems(
       case "EmailText":
       case "EmailFooter":
         for (const href of inlineMarkdownLinks(block.props.text))
-          if (!emailButtonHref(href))
+          if (!linkOk(href, slots))
             problems.push({
               kind: "links",
               level: "error",
@@ -681,8 +741,19 @@ export function emailTreeProblems(
             nodeId: block.id,
           });
         break;
+      case "EmailMessage":
+        if (!slots?.variables.includes("body"))
+          problems.push({
+            kind: "content",
+            level: "error",
+            message:
+              "The message block is an account email's own: this email has no message to put there. Remove it.",
+            nodeId: block.id,
+          });
+        break;
     }
   }
+  if (slots) problems.push(...slotProblems(tree, blocks, slots));
   // A row draws three columns at most: a fourth would go unsent.
   const { max } = emailTreeLimits.columns;
   for (const section of emailTreeView(tree))
@@ -703,6 +774,104 @@ export function emailTreeProblems(
         });
     }
   return problems;
+}
+
+/** The fields of a block a value can go in, as `fillEmailTree` fills them. */
+function blockWords(block: EmailLeafView): string[] {
+  const props = block.props as Record<string, unknown>;
+  return (fillable[block.name] ?? [])
+    .map(([key]) => props[key])
+    .filter((value): value is string => typeof value === "string");
+}
+
+/** What an account email's slots need (PRD 146, part C). */
+function slotProblems(
+  tree: EmailTree | null | undefined,
+  blocks: readonly EmailLeafView[],
+  slots: EmailTreeSlots,
+): EmailTreeProblem[] {
+  const problems: EmailTreeProblem[] = [];
+  const given = new Set(slots.variables);
+  const unknown = new Set<string>();
+  for (const block of blocks)
+    for (const words of blockWords(block))
+      for (const name of slotsIn(words))
+        if (!given.has(name) && !unknown.has(name)) {
+          unknown.add(name);
+          problems.push({
+            kind: "content",
+            level: "error",
+            message: `{{${name}}} isn't one of this email's values, so it would arrive as braces. It can use ${slots.variables.map((each) => `{{${each}}}`).join(", ")}.`,
+            nodeId: block.id,
+          });
+        }
+  if (slots.required.includes("url")) {
+    const holds = blocks.some(
+      (block) =>
+        (block.name === "EmailButton" && isEmailUrlSlot(block.props.href)) ||
+        (block.name === "EmailText" &&
+          inlineMarkdownLinks(block.props.text).some(isEmailUrlSlot)),
+    );
+    if (!holds)
+      problems.push({
+        kind: "links",
+        level: "error",
+        message:
+          "It has no button with its link ({{url}}): without it, the reader can't do what the email is for.",
+      });
+  }
+  if (
+    slots.required.includes("body") &&
+    !emailTreeLeaves(tree).some((block) => block.name === "EmailMessage")
+  )
+    problems.push({
+      kind: "content",
+      level: "error",
+      message:
+        "It has no message block: the words the server writes for each email (an order, a notice) go there.",
+    });
+  return problems;
+}
+
+/** Each of a block's fields a value can go in, and how it's written. */
+export type EmailFieldKind = "plain" | "markdown" | "href";
+const fillable: Partial<Record<EmailBlockName, [string, EmailFieldKind][]>> = {
+  EmailHeading: [["text", "plain"]],
+  EmailText: [["text", "markdown"]],
+  EmailFooter: [["text", "markdown"]],
+  EmailButton: [
+    ["label", "plain"],
+    ["href", "href"],
+  ],
+  EmailImage: [
+    ["alt", "plain"],
+    ["href", "href"],
+  ],
+  EmailCard: [["label", "plain"]],
+};
+
+/**
+ * Every field a value can go in, changed by `change`: account mail's slots
+ * filled as it's sent (PRD 146, part C), escaped by the field's kind.
+ */
+export function fillEmailTree(
+  tree: EmailTree,
+  change: (value: string, kind: EmailFieldKind) => string,
+): EmailTree {
+  const out: EmailTree = {};
+  for (const [id, node] of Object.entries(tree)) {
+    const fields = fillable[node.type.resolvedName];
+    if (!fields) {
+      out[id] = node;
+      continue;
+    }
+    const props = { ...node.props };
+    for (const [key, kind] of fields)
+      if (typeof props[key] === "string")
+        props[key] = change(props[key] as string, kind);
+    out[id] = { ...node, props };
+  }
+  return out;
 }
 
 /**
@@ -757,6 +926,7 @@ const blockDisplayNames: Record<EmailBlockName, string> = {
   EmailSocial: "Social links",
   EmailFooter: "Footer",
   EmailCard: "Card",
+  EmailMessage: "Message",
 };
 export const emailBlockDisplayName = (name: EmailBlockName) =>
   blockDisplayNames[name];
@@ -767,6 +937,29 @@ const canvases = new Set<EmailBlockName>([
   "EmailColumns",
   "EmailColumn",
 ]);
+
+/**
+ * A new block of a kind, as Craft keeps it, under `parent`: what the agent
+ * tools add (PRD 146, part C). The parent's list of children is the
+ * caller's to change.
+ */
+export function newEmailNode<N extends EmailBlockName>(
+  name: N,
+  parent: string,
+  props: Partial<EmailBlockProps<N>> = {},
+): EmailTreeNode {
+  return {
+    type: { resolvedName: name },
+    isCanvas: canvases.has(name),
+    props: { ...emailBlockDefaults[name], ...props },
+    displayName: blockDisplayNames[name],
+    custom: {},
+    hidden: false,
+    nodes: [],
+    linkedNodes: {},
+    parent,
+  };
+}
 
 /** Builds a tree in Craft's format, with ids in order: n1, n2… */
 export function emailTreeBuilder() {
@@ -851,7 +1044,7 @@ export function starterEmailTree(): EmailTree {
  * its underscore (`{{first\_name}}`) would stop it being filled, and the
  * reader would get the braces.
  */
-function escapeWords(text: string) {
+export function escapeWords(text: string) {
   return text
     .split(/(\{\{\s*[a-z_][a-z0-9_]*\s*\}\})/gi)
     .map((part, index) => (index % 2 ? part : escapeInlineMarkdown(part)))

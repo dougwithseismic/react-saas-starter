@@ -60,13 +60,29 @@ import {
 /**
  * How the frame renders (PRD 116, part B). "email" is the email. "words" is
  * only a template's words, as plain tags the admin's editor reads, noting
- * the preview line. "edited" swaps the template's words for an admin's
- * edit, keeping the frame, the footer and its unsubscribe link.
+ * the preview line and the footer's reason and links. "edited" swaps the
+ * template's words for an admin's edit, keeping the frame, the footer and
+ * its unsubscribe link. "designed" swaps them for an account email's design
+ * (PRD 146, part C): its sections, edge to edge, and its footer's note.
  */
 export type LayoutMode =
   | { mode: "email" }
-  | { mode: "words"; seen: { preview?: string } }
-  | { mode: "edited"; words: ReactNode; preview?: string };
+  | {
+      mode: "words";
+      seen: {
+        preview?: string;
+        reason?: string;
+        reasonLink?: boolean;
+        links?: FooterLink[];
+      };
+    }
+  | { mode: "edited"; words: ReactNode; preview?: string }
+  | {
+      mode: "designed";
+      words: ReactNode;
+      preview?: string;
+      footer?: { note: ReactNode; align: "left" | "center" | "right" };
+    };
 
 export const LayoutContext = createContext<LayoutMode>({ mode: "email" });
 
@@ -911,16 +927,19 @@ export function Layout({
   children: ReactNode;
 }) {
   const slot = useContext(LayoutContext);
-  if (slot.mode === "words") {
-    slot.seen.preview = preview;
-    return <>{children}</>;
-  }
-  const edited = slot.mode === "edited" ? slot : null;
-  const look = lookOf(brand.design);
-  const { palette, design } = look;
   const links =
     footerLinks ??
     (unsubscribeUrl ? [{ href: unsubscribeUrl, label: unsubscribeLabel }] : []);
+  if (slot.mode === "words") {
+    Object.assign(slot.seen, { preview, reason, reasonLink, links });
+    return <>{children}</>;
+  }
+  const edited =
+    slot.mode === "edited" || slot.mode === "designed" ? slot : null;
+  const edgeToEdge = designed || slot.mode === "designed";
+  const note = slot.mode === "designed" ? slot.footer : footer;
+  const look = lookOf(brand.design);
+  const { palette, design } = look;
   const address = (postalAddress ?? design.footer.postalAddress).trim();
   const words = edited ? edited.words : children;
   const faces = fontFaces(look, brand.origin);
@@ -964,7 +983,7 @@ export function Layout({
             // Built here from checked colours and class names.
             // biome-ignore lint/security/noDangerouslySetInnerHtml: see above
             dangerouslySetInnerHTML={{
-              __html: styleSheet(look, designed),
+              __html: styleSheet(look, edgeToEdge),
             }}
           />
         </Head>
@@ -979,9 +998,9 @@ export function Layout({
         >
           <Backdrop look={look}>
             <OutlookMark at="open" />
-            <Card look={look} designed={designed}>
+            <Card look={look} designed={edgeToEdge}>
               <Logo brand={brand} look={look} aside={aside} />
-              {designed ? words : <WordsCell>{words}</WordsCell>}
+              {edgeToEdge ? words : <WordsCell>{words}</WordsCell>}
             </Card>
             <FooterLines
               brand={brand}
@@ -990,8 +1009,8 @@ export function Layout({
               reasonLink={reasonLink}
               links={links}
               address={address}
-              note={footer?.note}
-              align={footer?.align}
+              note={note?.note}
+              align={note?.align}
             />
             {after}
             <OutlookMark at="close" />
