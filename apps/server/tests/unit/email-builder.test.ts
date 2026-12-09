@@ -280,6 +280,24 @@ test("a design's checks: empty, a button or link that goes nowhere, a missing pi
   );
   assert.match(problems[1]?.message ?? "", /The button "Buy" has no link/);
 
+  // A row draws three columns at most: a fourth is a problem, not dropped
+  // quietly. A hidden one isn't drawn, so it doesn't count.
+  const wide = emailTreeBuilder();
+  const row = wide.add("EmailColumns", wide.add("EmailSection", emailTreeRoot));
+  const columns = [1, 2, 3, 4].map(() => wide.add("EmailColumn", row));
+  for (const column of columns)
+    wide.add("EmailText", column, { text: "A column's words." });
+  wide.footer();
+  const tooWide = emailTreeProblems(wide.tree);
+  assert.deepEqual(
+    tooWide.map((each) => [each.kind, each.level, each.nodeId]),
+    [["content", "error", row]],
+  );
+  assert.match(tooWide[0]?.message ?? "", /4 columns.*up to 3/);
+  const last = wide.tree[columns[3] as string];
+  if (last) last.hidden = true;
+  assert.deepEqual(emailTreeProblems(wide.tree), []);
+
   // The pre-send check reads the design, not the empty body.
   const rendered = { html: "<p></p>", images: [], words: 40 };
   const issues = presendIssues({

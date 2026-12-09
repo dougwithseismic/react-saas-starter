@@ -604,10 +604,13 @@ export function useLayerToolsFor({
     const duplicate = () => {
       const tree = treeNow();
       // The page itself isn't duplicated; a variant's arm stands for its layers.
-      const ids = expanded(
+      const all = expanded(
         tree,
         selection(tree).filter((id) => id !== ROOT_NODE),
       ).filter((id) => tree[id]?.parent);
+      // A layer that stays one of a kind (an email's footer) isn't copied.
+      const ids = all.filter((id) => !latest.current.kept?.(id));
+      if (refuseKept(all, ids)) return;
       if (ids.length === 0) return;
       // The copies go beside their originals: not inside a locked layer.
       const shut = ids
@@ -635,6 +638,21 @@ export function useLayerToolsFor({
         trees = treesFor(fresh);
       } catch {
         say("These layers can't be duplicated.");
+        return;
+      }
+      // Each copy must be allowed where its original is: a row of columns
+      // takes no extra column, a container only its own kind of item.
+      const refused = ids.findIndex((original, index) => {
+        const each = trees[index];
+        const incoming = each?.nodes[each.rootNodeId];
+        const parent = tree[original]?.parent;
+        return !incoming || !parent || !droppable(parent, [incoming]);
+      });
+      if (refused !== -1) {
+        const original = ids[refused] as string;
+        say(
+          `${name(original)} can't be duplicated where it is: ${name(tree[original]?.parent ?? ROOT_NODE)} can't take another.`,
+        );
         return;
       }
       actions.setState((state, add) => {

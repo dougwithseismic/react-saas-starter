@@ -681,6 +681,25 @@ export function emailTreeProblems(
         break;
     }
   }
+  // A row draws three columns at most: a fourth would go unsent.
+  const { max } = emailTreeLimits.columns;
+  for (const section of emailTreeView(tree))
+    for (const block of section.blocks) {
+      if (block.name !== "EmailColumns") continue;
+      const drawn = (emailTreeNode(tree, block.id)?.nodes ?? []).filter(
+        (id) => {
+          const column = emailTreeNode(tree, id);
+          return column?.type.resolvedName === "EmailColumn" && !column.hidden;
+        },
+      ).length;
+      if (drawn > max)
+        problems.push({
+          kind: "content",
+          level: "error",
+          message: `A row has ${drawn} columns, and an email shows up to ${max}: remove one so nothing in it is left out.`,
+          nodeId: block.id,
+        });
+    }
   return problems;
 }
 

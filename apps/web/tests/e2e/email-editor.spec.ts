@@ -85,6 +85,56 @@ test("an admin builds a campaign on the canvas, fixes what Checks finds and send
   expect(published).toEqual([campaign.id]);
 });
 
+test("Duplicate keeps a row to its columns and the email to one footer", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A phone has no keyboard shortcuts.");
+  const { saves } = await signedIn(page, "admin");
+  await page.goto(`/admin/email/campaigns/${campaign.id}`);
+  await expect(canvas(page).getByText("Spring is here")).toBeVisible();
+  const mod = process.platform === "darwin" ? "Meta" : "Control";
+
+  // Two columns, then the first of them duplicated: the row says no.
+  await page.getByRole("button", { name: "Insert", exact: true }).click();
+  await page.getByRole("button", { name: "Two columns" }).click();
+  await expect
+    .poll(() =>
+      saves.some((save) =>
+        JSON.stringify(save.design ?? "").includes("EmailColumns"),
+      ),
+    )
+    .toBe(true);
+  await canvas(page).getByText("Drop blocks here.").first().click();
+  await page.keyboard.press(`${mod}+d`);
+  await expect(page.getByText(/can't be duplicated where it is/)).toBeVisible();
+
+  // The footer stays one of a kind.
+  await canvas(page)
+    .getByText("You're getting this because you subscribed to Acme.")
+    .click();
+  await page.keyboard.press(`${mod}+d`);
+  await expect(
+    canvas(page).getByText(
+      "You're getting this because you subscribed to Acme.",
+    ),
+  ).toHaveCount(1);
+  for (const save of saves) {
+    const design = (save.design ?? {}) as Record<
+      string,
+      { type: { resolvedName: string }; nodes: string[] }
+    >;
+    for (const node of Object.values(design))
+      if (node.type.resolvedName === "EmailColumns")
+        expect(node.nodes.length).toBeLessThanOrEqual(2);
+    expect(
+      Object.values(design).filter(
+        (node) => node.type.resolvedName === "EmailFooter",
+      ).length,
+    ).toBeLessThanOrEqual(1);
+  }
+});
+
 test("Checks names the subject line, the views redraw the email, and the inbox preview shows it", async ({
   page,
   isMobile,
