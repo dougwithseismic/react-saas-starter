@@ -140,5 +140,8 @@ to <platform>" page per platform for that search.
 - Production: template point 83; the site patch added 44 pages and replaced /compare and the
   footer (162 up to date after). /alternatives/kajabi and /compare/starter-vs-shipfast checked as
   the demo viewer. Gates on the merge with #319: server 1696/1696, web unit 1647, e2e 178 passed.
-- Open: the four starter-kit pages' "Own or rent" section uses the platform template ("What you
-  rent on ShipFast"), which contradicts their intro and is wrong for Open SaaS; fix PR to follow.
+- Fixed 2026-12-09 in 050f0f170 (#323, template point 84): the four starter-kit pages compare
+  "What comes with <kit>, and what comes with WithSeismic Starter", licence and upkeep, with no
+  "rent"; `checkCompetitors` refuses a kits entry that says it. Site patch replaced the four
+  pages; production checked with curl (no "rent" on /compare/starter-vs-shipfast or
+  /compare/starter-vs-open-saas).

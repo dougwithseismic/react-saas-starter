@@ -185,7 +185,7 @@ working, no meters, and revenue attribution with no pixel.
   session routes plus the tools; personal access tokens stay MCP-only (an auth change for its own
   row).
 
-### Part B2 (built, in review)
+### Part B2 (LIVE 2026-12-09, 050f0f170, #322)
 
 - Bulk: `POST /api/admin/links/import` makes up to 1,000 links from a CSV (key, destination,
   title, tags, the five UTM tags; other tools' header names read too), refusing bad rows, keys
@@ -202,3 +202,8 @@ working, no meters, and revenue attribution with no pixel.
   personal access tokens stay MCP-only, and opening them to REST is an auth change for its own
   row.
 - No migration.
+- Production: no migration. As the demo viewer, Admin → Links shows Export (Import is admin-only)
+  and `/api/agent/tools` lists the three read tools; the write tools stay hidden. Gates on the
+  merge with #323: server 1700/1700 (the run included #321), web unit 1648, e2e links, compare,
+  feature-pages and admin 66 passed.
+- Next: part C (your own short domain), after PRD 149 A, which builds on the links' destinations.
