@@ -132,6 +132,8 @@ export function TemplateChooser({
                 subject: choice.subject,
                 preheader: choice.preheader,
                 body: choice.body,
+                // Built in Design (PRD 146): its design comes with it.
+                design: choice.design ?? null,
               })
             }
           >
@@ -300,6 +302,8 @@ function SaveTemplateForm({
           subject: content.subject.slice(0, emailTemplateLimits.subject),
           preheader: content.preheader.slice(0, emailTemplateLimits.preheader),
           body: content.body,
+          // Built in Design (PRD 146), the design is kept with the words.
+          design: content.design ?? null,
         };
         return post(emailLibraryApi, emailSavedTemplateSchema, input);
       }}

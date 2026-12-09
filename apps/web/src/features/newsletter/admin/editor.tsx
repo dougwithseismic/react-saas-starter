@@ -156,6 +156,7 @@ function fromPost(saved: AdminPost): PostInput {
     comments: saved.comments,
     episode: saved.episode,
     poll: saved.poll && pollSettingsOf(saved.poll),
+    design: saved.design,
   };
 }
 

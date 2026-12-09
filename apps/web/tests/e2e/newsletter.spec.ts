@@ -387,6 +387,7 @@ const adminPost: AdminPost = {
   cover: null,
   body: post.body,
   paidBody: paidWords,
+  design: null,
   access: { rule: { paid: true }, paywall: null },
   authorIds: ["author_sam"],
   topicIds: ["topic_retention"],

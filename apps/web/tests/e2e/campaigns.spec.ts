@@ -43,6 +43,7 @@ const campaign: AdminPost = {
   cover: null,
   body: "Everything is twenty percent off until Sunday.",
   paidBody: "",
+  design: null,
   access: null,
   authorIds: [],
   topicIds: [],

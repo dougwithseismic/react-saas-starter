@@ -337,6 +337,7 @@ const monthly: EmailSavedTemplate = {
   subject: "What's new this month",
   preheader: "Three changes",
   body: "Hello.\n\n::button[See them](/changelog)",
+  design: null,
   updatedBy: "Grace",
   updatedAt: now,
 };
