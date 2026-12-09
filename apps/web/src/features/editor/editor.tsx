@@ -359,6 +359,15 @@ export type VariantChrome = {
 
 /** A panel shown as a sheet on a narrow screen. */
 export type PanelSheet = "left" | "right" | null;
+
+/** The keys a read-only canvas still takes: none of them changes it. */
+const shutKeys = new Set<string>([
+  "selectPrevious",
+  "selectNext",
+  "selectChild",
+  "selectParent",
+  "copyStyle",
+]);
 /** Where each panel is hidden for want of room. */
 const sheetQuery = {
   left: "(max-width: 809px)",
@@ -1904,6 +1913,9 @@ function EditorChrome({
         return;
       }
       if (lock.locked || !id) return;
+      // A shut canvas (a sent email, the demo login) takes no key that
+      // changes it: only moving the selection, and copying a style.
+      if ((readOnly || !enabled) && !shutKeys.has(id)) return;
       if (id === "undo" || id === "redo") {
         event.preventDefault();
         if (id === "redo") actions.history.redo();
@@ -2472,7 +2484,7 @@ function EditorChrome({
               variant="ghost"
               size="icon"
               aria-label="Undo"
-              disabled={!canUndo || lock.locked}
+              disabled={!canUndo || lock.locked || readOnly}
               onClick={() => actions.history.undo()}
             >
               <Undo2 />
@@ -2483,7 +2495,7 @@ function EditorChrome({
               variant="ghost"
               size="icon"
               aria-label="Redo"
-              disabled={!canRedo || lock.locked}
+              disabled={!canRedo || lock.locked || readOnly}
               onClick={() => actions.history.redo()}
             >
               <Redo2 />

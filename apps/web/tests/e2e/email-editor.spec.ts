@@ -156,6 +156,7 @@ test("a template, an automation's email and the email styles open in the editor"
 
 test("the demo login opens a campaign but changes nothing", async ({
   page,
+  isMobile,
 }) => {
   const { saves } = await signedIn(page, "viewer");
   await page.goto(`/admin/email/campaigns/${campaign.id}`);
@@ -166,5 +167,19 @@ test("the demo login opens a campaign but changes nothing", async ({
   await expect(
     page.getByRole("button", { name: "Send me a test" }),
   ).toHaveCount(0);
+
+  // A layer picked in Layers can't be deleted, duplicated or undone away
+  // by its keys: the canvas is shut.
+  if (!isMobile) {
+    await page
+      .getByRole("navigation", { name: "Layers" })
+      .getByText("Spring is here")
+      .click();
+    const mod = process.platform === "darwin" ? "Meta" : "Control";
+    await page.keyboard.press("Delete");
+    await page.keyboard.press(`${mod}+d`);
+    await page.keyboard.press(`${mod}+z`);
+    await expect(canvas(page).getByText("Spring is here")).toHaveCount(1);
+  }
   expect(saves).toHaveLength(0);
 });
