@@ -9,6 +9,15 @@
  * Each date is an event of its own (its answers, reminders and changes),
  * made a few dates ahead; a member answers one date or every date, and an
  * admin changes one date or that date and every one after it.
+ *
+ * PRD 147, part A: events are their own part of the product. Each event
+ * says who it's for (`audience`): anyone (listed on /events), unlisted
+ * (only with the link), or the members of a space (the community's
+ * events, as before). It has an address, a summary, a venue (with a map
+ * link, directions and accessibility notes), hosts, an agenda, questions
+ * and answers, a refund policy, a category and tags. A place can be
+ * online, in person or both (hybrid). The public side (addresses, what
+ * visitors read, registration) is in events.ts.
  */
 import { z } from "zod";
 import {
@@ -17,7 +26,7 @@ import {
   communitySpaceRefSchema,
 } from "./community.js";
 import { releaseDateWords } from "./course-release.js";
-import { courseImageSchema } from "./courses.js";
+import { courseImageSchema, slugify } from "./courses.js";
 import { isLibraryVideo, parseVideoUrl } from "./embeds.js";
 import { timeZoneSchema } from "./overlay-rules.js";
 import { zonedPickerMoment, zonedPickerValue } from "./site-status.js";
@@ -39,19 +48,147 @@ export const communityEventLimits = {
   feedDays: 60,
   /** How many of a series' dates still to come are made ahead of time. */
   seriesAhead: 8,
+  /* PRD 147, part A */
+  slug: 80,
+  summary: 300,
+  venueName: 140,
+  directions: 2_000,
+  accessibility: 2_000,
+  hosts: 12,
+  hostName: 80,
+  hostLine: 140,
+  agenda: 40,
+  agendaTitle: 140,
+  agendaDetails: 500,
+  faqs: 30,
+  question: 200,
+  answer: 2_000,
+  refundPolicy: 2_000,
+  category: 60,
+  tags: 12,
+  tag: 40,
 } as const;
+
+/* Who an event is for (PRD 147, part A) ---------------------------------- */
+
+export const eventAudiences = ["anyone", "unlisted", "space"] as const;
+export type EventAudience = (typeof eventAudiences)[number];
+export const eventAudienceLabels: Record<EventAudience, string> = {
+  anyone: "Anyone",
+  unlisted: "Unlisted",
+  space: "Members of a space",
+};
+export const eventAudienceHints: Record<EventAudience, string> = {
+  anyone: "Listed on /events. Anyone can register, no account needed.",
+  unlisted: "Not listed anywhere. Anyone with the link can register.",
+  space:
+    "In that space's calendar at /community/events. Its members answer going, maybe or can't go.",
+};
+/** Whether visitors reach it at /events/<slug> and register there. */
+export const isPublicAudience = (audience: string) =>
+  audience === "anyone" || audience === "unlisted";
 
 /** Minutes before an online event that its link shows to who's going. */
 export const eventJoinMinutes = 15;
 /** When the reminders go, in minutes before the start. */
 export const eventReminderMinutes = { day: 24 * 60, hour: 60 } as const;
 
-export const eventPlaces = ["online", "in_person"] as const;
+export const eventPlaces = ["online", "in_person", "hybrid"] as const;
 export type EventPlace = (typeof eventPlaces)[number];
 export const eventPlaceLabels: Record<EventPlace, string> = {
   online: "Online",
   in_person: "In person",
+  hybrid: "In person and online",
 };
+/** It has a venue: in person, or hybrid. */
+export const placeHasVenue = (place: string) =>
+  place === "in_person" || place === "hybrid";
+/** It has an online part (a meeting or a stream): online, or hybrid. */
+export const placeIsOnline = (place: string) =>
+  place === "online" || place === "hybrid";
+
+/* An event's page parts (PRD 147, part A) -------------------------------- */
+
+/** A host or speaker: a photo, their name and a line about them. */
+export const eventHostSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Give each host a name")
+    .max(communityEventLimits.hostName),
+  line: z.string().trim().max(communityEventLimits.hostLine).default(""),
+  photo: courseImageSchema.nullable().default(null),
+});
+export type EventHost = z.infer<typeof eventHostSchema>;
+
+/** A part of the agenda: when (wall-clock, "18:30"), what, and a few words. */
+export const eventAgendaItemSchema = z.object({
+  time: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$|^$/, "Use a time like 18:30")
+    .default(""),
+  title: z
+    .string()
+    .trim()
+    .min(1, "Give each part of the agenda a title")
+    .max(communityEventLimits.agendaTitle),
+  details: z
+    .string()
+    .trim()
+    .max(communityEventLimits.agendaDetails)
+    .default(""),
+});
+export type EventAgendaItem = z.infer<typeof eventAgendaItemSchema>;
+
+export const eventFaqSchema = z.object({
+  question: z
+    .string()
+    .trim()
+    .min(1, "Enter a question")
+    .max(communityEventLimits.question),
+  answer: z
+    .string()
+    .trim()
+    .min(1, "Enter an answer")
+    .max(communityEventLimits.answer),
+});
+export type EventFaq = z.infer<typeof eventFaqSchema>;
+
+/** Where it is: the venue's name, address, map link and how to get in. */
+export const eventVenueSchema = z.object({
+  name: z.string(),
+  address: z.string(),
+  mapUrl: z.string(),
+  directions: z.string(),
+  accessibility: z.string(),
+});
+export type EventVenue = z.infer<typeof eventVenueSchema>;
+
+/**
+ * Addresses no event takes at /events/<slug>: the system pages' own
+ * names. An event's address is lowercase words joined by hyphens.
+ */
+export const reservedEventSlugs = ["event", "list", "rss"];
+const eventSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const eventSlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, "Enter an address")
+  .max(communityEventLimits.slug)
+  .regex(eventSlugPattern, "Use lowercase letters, numbers and single hyphens")
+  .refine(
+    (value) => !reservedEventSlugs.includes(value),
+    "The events pages use that address",
+  );
+/** A title as an event's address: "Founders' breakfast" → "founders-breakfast". */
+export const eventSlugFrom = (title: string) =>
+  slugify(title, communityEventLimits.slug - 12) || "event";
+
+/** A series date's address: its series' own and its day, "office-hours-2027-01-14". */
+export const seriesDateSlug = (base: string, startsAt: Date, zone: string) =>
+  `${base}-${zonedPickerValue(startsAt, zone).slice(0, 10)}`;
 
 /** What a member answers. A full event puts "going" on its waitlist. */
 export const rsvpChoices = ["going", "maybe", "not"] as const;
@@ -212,7 +349,12 @@ export const seriesUntilDay = (until: string | Date, zone: string) =>
 export const seriesUntilLabel = (until: string) =>
   releaseDateWords(`${until}T12:00:00Z`, "UTC");
 
-/** What a series' new dates start as. */
+/**
+ * What a series' new dates start as. PRD 147's fields have defaults, so a
+ * template saved before them still reads; `slug` is the series' own
+ * address, each date's is it and its day (`seriesDateSlug`), and
+ * `doorsMinutes` how long before each start the doors open.
+ */
 export const eventSeriesTemplateSchema = z.object({
   title: z.string(),
   description: z.string(),
@@ -223,6 +365,20 @@ export const eventSeriesTemplateSchema = z.object({
   address: z.string(),
   capacity: z.number().int().nullable(),
   published: z.boolean(),
+  audience: z.enum(eventAudiences).default("space"),
+  slug: z.string().nullable().default(null),
+  summary: z.string().default(""),
+  venueName: z.string().default(""),
+  mapUrl: z.string().default(""),
+  directions: z.string().default(""),
+  accessibility: z.string().default(""),
+  hosts: z.array(eventHostSchema).default([]),
+  agenda: z.array(eventAgendaItemSchema).default([]),
+  faqs: z.array(eventFaqSchema).default([]),
+  refundPolicy: z.string().default(""),
+  category: z.string().default(""),
+  tags: z.array(z.string()).default([]),
+  doorsMinutes: z.number().int().nullable().default(null),
 });
 export type EventSeriesTemplate = z.infer<typeof eventSeriesTemplateSchema>;
 
@@ -272,27 +428,63 @@ const markdownField = (max: number, what: string) =>
       if (problem) ctx.addIssue({ code: "custom", message: problem });
     });
 
+const plainField = (max: number) => z.string().trim().max(max);
+
 const eventFields = {
-  spaceId: z.string().min(1, "Choose a space").max(100),
+  /** Who it's for (PRD 147): anyone, unlisted, or a space's members. */
+  audience: z.enum(eventAudiences),
+  /** A space's event's space; the others have none. */
+  spaceId: z.string().min(1, "Choose a space").max(100).nullable(),
+  /** Its address at /events/<slug>; made from the title when left out. */
+  slug: eventSlugSchema.nullable(),
   title: z
     .string()
     .trim()
     .min(1, "Give the event a title")
     .max(communityEventLimits.title),
+  /** A line or two for cards and sharing. */
+  summary: plainField(communityEventLimits.summary),
   description: markdownField(communityEventLimits.description, "a description"),
   cover: courseImageSchema.nullable(),
   startsAt: z.string().datetime({ offset: true }),
   endsAt: z.string().datetime({ offset: true }),
+  /** When the doors open, before it starts; null when it doesn't say. */
+  doorsOpenAt: z.string().datetime({ offset: true }).nullable(),
   timeZone: timeZoneSchema,
   place: z.enum(eventPlaces),
   /** Online: the meeting's link, shown to who's going 15 minutes before. */
   meetingUrl: httpsLink("Paste the meeting's https:// link"),
   /** Online: a live stream anyone who sees the event can open. */
   streamUrl: httpsLink("Paste the stream's https:// link"),
-  /** In person: where. */
+  /** In person: the venue's name, where it is, a map and how to get in. */
+  venueName: plainField(communityEventLimits.venueName),
   address: z.string().trim().max(communityEventLimits.address),
+  mapUrl: httpsLink("Paste the map's https:// link"),
+  directions: plainField(communityEventLimits.directions),
+  accessibility: plainField(communityEventLimits.accessibility),
   /** Who runs it: a member, shown by name. */
   hostId: z.string().min(1).max(100).nullable(),
+  /** Hosts and speakers shown on its page (anyone, not only members). */
+  hosts: z
+    .array(eventHostSchema)
+    .max(communityEventLimits.hosts, "That's a lot of hosts"),
+  agenda: z
+    .array(eventAgendaItemSchema)
+    .max(communityEventLimits.agenda, "That's a long agenda"),
+  faqs: z
+    .array(eventFaqSchema)
+    .max(communityEventLimits.faqs, "That's a lot of questions"),
+  refundPolicy: plainField(communityEventLimits.refundPolicy),
+  category: plainField(communityEventLimits.category),
+  tags: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(communityEventLimits.tag, "Keep each tag short"),
+    )
+    .max(communityEventLimits.tags, "That's a lot of tags"),
   /** Places for "going"; null for no limit. */
   capacity: z
     .number()
@@ -310,8 +502,11 @@ const eventFields = {
 
 function checkEvent(
   value: Partial<{
+    audience: EventAudience;
+    spaceId: string | null;
     startsAt: string;
     endsAt: string;
+    doorsOpenAt: string | null;
     timeZone: string;
     place: EventPlace;
     address: string;
@@ -322,6 +517,20 @@ function checkEvent(
   ctx: z.RefinementCtx,
 ) {
   checkRepeat(value, ctx);
+  if (value.audience !== undefined && value.spaceId !== undefined) {
+    if (value.audience === "space" && !value.spaceId)
+      ctx.addIssue({
+        code: "custom",
+        path: ["spaceId"],
+        message: "Choose a space",
+      });
+    if (value.audience !== "space" && value.spaceId)
+      ctx.addIssue({
+        code: "custom",
+        path: ["spaceId"],
+        message: "Only a space's event belongs to a space",
+      });
+  }
   if (value.startsAt && value.endsAt) {
     const start = new Date(value.startsAt).getTime();
     const end = new Date(value.endsAt).getTime();
@@ -338,8 +547,25 @@ function checkEvent(
         message: `An event runs ${communityEventLimits.days} days at most`,
       });
   }
+  if (value.startsAt && value.doorsOpenAt) {
+    const start = new Date(value.startsAt).getTime();
+    const doors = new Date(value.doorsOpenAt).getTime();
+    if (doors > start)
+      ctx.addIssue({
+        code: "custom",
+        path: ["doorsOpenAt"],
+        message: "Open the doors before it starts",
+      });
+    else if (start - doors > 86_400_000)
+      ctx.addIssue({
+        code: "custom",
+        path: ["doorsOpenAt"],
+        message: "Open the doors on the day",
+      });
+  }
   if (
-    value.place === "in_person" &&
+    value.place !== undefined &&
+    placeHasVenue(value.place) &&
     value.address !== undefined &&
     !value.address
   )
@@ -397,14 +623,31 @@ function checkRepeat(
 }
 
 /** What a new event may leave out. */
-const { spaceId, published, ...withDefaults } = {
+const { spaceId, published, audience, slug, ...withDefaults } = {
   ...eventFields,
+  // Before PRD 147 every event was a space's, so a form that doesn't say
+  // still makes one.
+  audience: eventFields.audience.default("space"),
+  spaceId: eventFields.spaceId.default(null),
+  slug: eventFields.slug.default(null),
+  summary: eventFields.summary.default(""),
   description: eventFields.description.default(""),
   cover: eventFields.cover.default(null),
+  doorsOpenAt: eventFields.doorsOpenAt.default(null),
   meetingUrl: eventFields.meetingUrl.default(""),
   streamUrl: eventFields.streamUrl.default(""),
+  venueName: eventFields.venueName.default(""),
   address: eventFields.address.default(""),
+  mapUrl: eventFields.mapUrl.default(""),
+  directions: eventFields.directions.default(""),
+  accessibility: eventFields.accessibility.default(""),
   hostId: eventFields.hostId.default(null),
+  hosts: eventFields.hosts.default([]),
+  agenda: eventFields.agenda.default([]),
+  faqs: eventFields.faqs.default([]),
+  refundPolicy: eventFields.refundPolicy.default(""),
+  category: eventFields.category.default(""),
+  tags: eventFields.tags.default([]),
   capacity: eventFields.capacity.default(null),
   published: eventFields.published.default(true),
   notes: eventFields.notes.default(""),
@@ -412,10 +655,12 @@ const { spaceId, published, ...withDefaults } = {
   recording: eventFields.recording.default(""),
 };
 
-/** A new event, from Admin → Community; it can repeat. */
+/** A new event, from Admin → Events; it can repeat. */
 export const communityEventInputSchema = z
   .strictObject({
+    audience,
     spaceId,
+    slug,
     published,
     ...withDefaults,
     repeat: eventRepeatSchema.nullable().default(null),
@@ -487,18 +732,32 @@ export const eventReplayInputSchema = z.strictObject({
 
 export const communityEventSchema = z.object({
   id: z.string(),
-  space: communitySpaceRefSchema,
+  /** Who it's for (PRD 147); a space's event has its space, the others none. */
+  audience: z.enum(eventAudiences),
+  space: communitySpaceRefSchema.nullable(),
+  /** Its address at /events/<slug>; null on a space's event made before it. */
+  slug: z.string().nullable(),
   title: z.string(),
+  summary: z.string(),
   /** Markdown, in the community's formatted text. */
   description: z.string(),
   cover: courseImageSchema.nullable(),
   startsAt: z.string(),
   endsAt: z.string(),
+  doorsOpenAt: z.string().nullable(),
   timeZone: z.string(),
   status: z.enum(eventStatuses),
   place: z.enum(eventPlaces),
-  /** In person: where. */
+  /** In person or hybrid: where. */
   address: z.string().nullable(),
+  /** In person or hybrid: the venue, its map and how to get in. */
+  venue: eventVenueSchema.nullable(),
+  hosts: z.array(eventHostSchema),
+  agenda: z.array(eventAgendaItemSchema),
+  faqs: z.array(eventFaqSchema),
+  refundPolicy: z.string(),
+  category: z.string(),
+  tags: z.array(z.string()),
   /**
    * Online: when the meeting's link shows, the link itself once it does
    * (to who's going, the host and staff), and a stream anyone here opens.
@@ -563,7 +822,7 @@ export const communityCalendarFeedSchema = z.object({ url: z.string() });
 /* Admin ------------------------------------------------------------------ */
 
 export const adminCommunityEventSchema = communityEventSchema.extend({
-  spaceId: z.string(),
+  spaceId: z.string().nullable(),
   hostId: z.string().nullable(),
   meetingUrl: z.string(),
   streamUrl: z.string(),
@@ -598,9 +857,14 @@ export type AdminCommunityEvents = z.infer<typeof adminCommunityEventsSchema>;
 export const communityEventAttendeesSchema = z.object({
   attendees: z.array(
     z.object({
-      userId: z.string(),
+      /** A member's id; null for someone who registered without an account. */
+      userId: z.string().nullable(),
+      /** A public event's registration (PRD 147); null for a member's answer. */
+      registrationId: z.string().nullable(),
       name: z.string(),
       email: z.string(),
+      /** They ticked the newsletter box when they registered. */
+      newsletter: z.boolean(),
       /** Their answer, or null for someone who came without one. */
       rsvp: z.enum(rsvpStates).nullable(),
       at: z.string(),

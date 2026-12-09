@@ -16,6 +16,7 @@ export * from "./courses.js";
 export * from "./data-exports.js";
 export * from "./design-tasks.js";
 export * from "./email-templates.js";
+export * from "./events.js";
 export * from "./experiments.js";
 export * from "./feeds.js";
 export * from "./forms.js";

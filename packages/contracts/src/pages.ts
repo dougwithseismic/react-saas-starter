@@ -23,6 +23,7 @@ import {
   siteCourseSchema,
 } from "./courses.js";
 import { embedIssue, embedLimits } from "./embeds.js";
+import { isEventPageSlug, siteEventsSchema } from "./events.js";
 import { inlineMarkdownTree, isMarkdownFormat } from "./inline-markdown.js";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { linkTermSchema } from "./link-term.js";
@@ -750,7 +751,7 @@ export type PageBulkResult = z.infer<typeof pageBulkResultSchema>;
  * maintenance pages (PRD 92), one of the store's system pages (PRD 93),
  * which show at every product's or category's address, the courses'
  * (PRD 99), the newsletter's (PRD 100), members' home and the profile page
- * (PRD 101) or the community's (PRD 102).
+ * (PRD 101), the community's (PRD 102) or the events' (PRD 147).
  */
 export function pageHasAddress(slug: string) {
   return (
@@ -762,7 +763,8 @@ export function pageHasAddress(slug: string) {
     !isCoursePageSlug(slug) &&
     !isNewsletterPageSlug(slug) &&
     !isMembersPageSlug(slug) &&
-    !isCommunityPageSlug(slug)
+    !isCommunityPageSlug(slug) &&
+    !isEventPageSlug(slug)
   );
 }
 
@@ -1076,6 +1078,8 @@ export const sitePageSchema = z.object({
   course: siteCourseSchema.optional(),
   // On a newsletter page (PRD 100): the archive, or the post it shows.
   newsletter: siteNewsletterSchema.optional(),
+  // On an events page (PRD 147): the list, or the event it shows.
+  events: siteEventsSchema.optional(),
   // On a community address (PRD 102): the community's base address and
   // what this one shows. Its posts are asked for apart, per member.
   community: siteCommunitySchema.optional(),
