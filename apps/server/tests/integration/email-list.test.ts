@@ -162,15 +162,15 @@ test("every email in one list, each drawn as it sends", {
       }),
       201,
     );
+    // The column's type leaves out segmentId, which the post editor adds.
+    const narrowedTo = {
+      audience: "paid",
+      topics: [],
+      segmentId: `seg_gone_${suffix}`,
+    };
     await db
       .update(schema.newsletterPosts)
-      .set({
-        segment: {
-          audience: "paid",
-          topics: [],
-          segmentId: `seg_gone_${suffix}`,
-        },
-      })
+      .set({ segment: narrowedTo })
       .where(eq(schema.newsletterPosts.id, narrowed.id));
     const stopped = await ok<{ id: string }>(
       await call(admin.cookie, "POST", "/admin/newsletter/campaigns", {
