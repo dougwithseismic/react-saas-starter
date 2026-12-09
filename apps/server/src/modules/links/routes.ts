@@ -561,7 +561,11 @@ export function linkAdminRoutes(
     .openapi(
       createRoute({
         ...adminRoute("get", "/admin/analytics/links"),
-        request: { query: z.object({ days: analyticsWindowSchema }) },
+        request: {
+          query: z.object({
+            days: z.string().optional().openapi({ example: "30" }),
+          }),
+        },
         responses: {
           200: {
             description:
@@ -571,6 +575,12 @@ export function linkAdminRoutes(
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await links.report(c.req.valid("query").days), 200),
+      async (c) =>
+        c.json(
+          await links.report(
+            analyticsWindowSchema.parse(c.req.valid("query").days),
+          ),
+          200,
+        ),
     );
 }

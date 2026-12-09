@@ -2,6 +2,27 @@
 
 ## 2026-12-09
 
+### Short links and QR codes you can change after printing (PRD 148) · New
+- **Admin → Links** makes a short link on your own domain, like `yoursite.com/go/spring-menu`,
+  for any page, post, product, course or address, with a QR code to print.
+- Change where it goes whenever you like: the link and every printed code keep working. Every
+  change is kept, so you can put back an old one in a click, and you can schedule one for later,
+  like a lunch menu that becomes the dinner menu at 5pm.
+- Add UTM tags and see the exact address people land on. On your own site, visits through a
+  link or its code show in Analytics as coming from it.
+- End a link on a date or after a number of visits, and choose where it goes after that.
+- Design the QR code in your site's colours with your icon in the middle and a call to action
+  under it, and download it as SVG, PNG or a print-ready PDF on A6, A5 or A4. A design phones
+  can't read is refused, with the reason.
+- Each link shows its clicks, scans, different visitors, where they came from and on what, and
+  the sign-ups, subscriptions and orders it brought in within 30 days, less refunds.
+  **Analytics → Links** ranks them by visits and by revenue.
+- Links are checked every day. One that goes somewhere broken is flagged in the list, sends an
+  alert and is listed in your weekly report.
+- On the read-only demo you can look at every link and its stats, but not change them.
+- Try it: open **Admin → Links**, press **New link**, pick your pricing page and scan the code
+  with your phone. Then change where it goes and scan again.
+
 ### Export everything your site owns as one zip (PRD 134) · New
 - **Export everything** builds one zip of your whole business: the orders, customers, students
   and members spreadsheets, your products, your courses with every lesson's words, your pages,
