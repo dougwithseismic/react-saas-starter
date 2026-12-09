@@ -758,7 +758,7 @@ function StylePanel({
         <span className="font-[550] text-foreground">
           {isPage ? (panels?.title ?? "Page") : selected.name}
         </span>
-        {!isPage && selected.deletable && (
+        {!isPage && selected.deletable && !kept?.(selected.id) && (
           <Tooltip content={`Delete (${shortcutText("delete")})`}>
             <Button
               variant="ghost"

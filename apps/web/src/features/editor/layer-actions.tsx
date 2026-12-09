@@ -453,7 +453,10 @@ export function useLayerToolsFor({
       const tree = treeNow();
       const picked = selection(tree);
       const ids = picked.filter(
-        (id) => id !== ROOT_NODE && query.node(id).isDeletable(),
+        (id) =>
+          id !== ROOT_NODE &&
+          query.node(id).isDeletable() &&
+          !latest.current.kept?.(id),
       );
       if (refuseKept(picked, ids)) return false;
       if (ids.length === 0) return false;
@@ -466,7 +469,10 @@ export function useLayerToolsFor({
       const tree = treeNow();
       const picked = selection(tree);
       const ids = picked.filter(
-        (id) => id !== ROOT_NODE && query.node(id).isDeletable(),
+        (id) =>
+          id !== ROOT_NODE &&
+          query.node(id).isDeletable() &&
+          !latest.current.kept?.(id),
       );
       if (refuseKept(picked, ids)) return null;
       if (ids.length === 0) return null;
@@ -928,7 +934,9 @@ export function useLayerToolsFor({
       const all = nodes();
       const ids = selection(tree);
       const real = ids.filter((id) => id !== ROOT_NODE);
-      const deletable = real.filter((id) => query.node(id).isDeletable());
+      const deletable = real.filter(
+        (id) => query.node(id).isDeletable() && !latest.current.kept?.(id),
+      );
       const free = from?.inLayers || !real.some(lockedIn);
       const parents = new Set(real.map((id) => tree[id]?.parent));
       return {
