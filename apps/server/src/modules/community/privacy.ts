@@ -420,6 +420,14 @@ export function communityEventsView(privacy: Privacy) {
       description: words(row.description),
       cover: null,
       address: row.address && privacy.text(row.address),
+      venue: row.venue && {
+        name: row.venue.name && privacy.text(row.venue.name),
+        address: row.venue.address && privacy.text(row.venue.address),
+        mapUrl: "",
+        directions: row.venue.directions && privacy.text(row.venue.directions),
+        accessibility:
+          row.venue.accessibility && privacy.text(row.venue.accessibility),
+      },
       online: row.online && { ...row.online, join: null, stream: null },
       host: row.host && {
         ...row.host,
