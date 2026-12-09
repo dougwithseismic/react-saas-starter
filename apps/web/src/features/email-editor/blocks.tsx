@@ -233,7 +233,8 @@ function Placeholder({
         "flex min-h-14 items-center justify-center gap-2 rounded-md border border-dashed px-3 py-3 text-center font-sans text-[13px] leading-5",
         tone === "warning"
           ? "border-[#f5a524] bg-[#f5a52414] text-[#a15c07]"
-          : "border-[#8888885c] bg-[#8888880f] text-[#6b6b6b]",
+          : // The section's own text colour, faded, so it reads on any ground.
+            "border-current/30 bg-current/[0.04] text-current/70",
       )}
       style={{ margin: "0 0 16px", ...style }}
     >
@@ -411,7 +412,10 @@ export const EmailRoot: Holder = ({ children }) => {
         if ((event.target as HTMLElement).closest("a")) event.preventDefault();
       }}
     >
-      <style>{`[data-email-root] table{border-collapse:separate}[data-email-root] a{cursor:default}${styles}`}</style>
+      {/* The app's CSS reset outranks the email's own HTML: a centred
+          table's align and a list's bullets are put back as an inbox
+          draws them. */}
+      <style>{`[data-email-root] table{border-collapse:separate}[data-email-root] table[align=center]{margin-left:auto;margin-right:auto}[data-email-root] ul{list-style:disc}[data-email-root] ol{list-style:decimal}[data-email-root] a{cursor:default}${styles}`}</style>
       <LookContext.Provider value={look}>
         <EmailKitContext.Provider value={kit}>
           <Backdrop look={look}>

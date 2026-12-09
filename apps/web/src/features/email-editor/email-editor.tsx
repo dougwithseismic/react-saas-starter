@@ -736,7 +736,8 @@ function EmailActions() {
           </span>
         </Tooltip>
       )}
-      {spec.readOnly && (
+      {/* The styles' sample is shut, but its Styles tab isn't. */}
+      {spec.readOnly && spec.envelope && (
         <Badge variant="outline" className="h-7 px-2 max-md:hidden">
           View only
         </Badge>
