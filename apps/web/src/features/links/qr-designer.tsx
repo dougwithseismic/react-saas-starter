@@ -31,8 +31,10 @@ import {
   Spinner,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Download, ImageIcon, Printer } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { siteSettingsOptions } from "../admin/queries";
 import { MediaPicker } from "../media/picker";
 import { qrFile, qrPreviewOptions } from "./queries";
 
@@ -126,6 +128,16 @@ export function QrDesigner({
   const [picking, setPicking] = useState(false);
   const settled = useSettled(design);
   const preview = useQuery(qrPreviewOptions(linkKey, settled));
+  // The site's mark is its app icon, else its favicon.
+  const site = useQuery({
+    ...siteSettingsOptions,
+    enabled: design.logo === "mark",
+  });
+  const noMark =
+    design.logo === "mark" &&
+    site.data !== undefined &&
+    !site.data.appIcon &&
+    !site.data.favicon;
   const problems = preview.data?.problems ?? [];
   const set = <K extends keyof QrDesign>(key: K, value: QrDesign[K]) =>
     onChange({ ...design, [key]: value });
@@ -258,7 +270,26 @@ export function QrDesigner({
             </Segmented>
           </Field>
         </div>
-        <Field label="In the middle">
+        <Field
+          label="In the middle"
+          hint={
+            noMark ? (
+              <>
+                The site has no icon yet, so the middle stays clear. Add one in{" "}
+                <Link
+                  to="/admin/site"
+                  search={{ find: "site.appIcon" }}
+                  className="underline underline-offset-2"
+                >
+                  Site settings
+                </Link>
+                .
+              </>
+            ) : design.logo === "mark" ? (
+              "The site's app icon, else its favicon."
+            ) : undefined
+          }
+        >
           <div className="flex flex-wrap items-center gap-2">
             <Segmented
               type="single"

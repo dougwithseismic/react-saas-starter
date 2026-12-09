@@ -136,7 +136,7 @@ export function LinksView({ days }: { days: AnalyticsWindow }) {
   const { totals } = report.data;
   return (
     <div className="grid gap-6 p-5">
-      <div className="grid grid-cols-4 gap-2.5 max-xl:grid-cols-2 max-sm:grid-cols-1">
+      <div className="grid grid-cols-4 gap-2.5 max-xl:grid-cols-2">
         <Tile
           label="Clicks"
           value={count(totals.clicks)}

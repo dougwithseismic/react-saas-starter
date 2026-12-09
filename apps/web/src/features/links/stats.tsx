@@ -119,7 +119,7 @@ function Report({ stats }: { stats: LinkStats }) {
   const { conversions } = stats;
   return (
     <>
-      <div className="grid grid-cols-4 gap-2.5 max-xl:grid-cols-2 max-sm:grid-cols-1">
+      <div className="grid grid-cols-4 gap-2.5 max-xl:grid-cols-2">
         <Tile
           label="Clicks"
           value={count(stats.totals.clicks)}
@@ -168,7 +168,7 @@ function Report({ stats }: { stats: LinkStats }) {
           height={200}
         />
       </div>
-      <div className="grid grid-cols-3 gap-2.5 max-md:grid-cols-1">
+      <div className="grid grid-cols-3 gap-2.5 max-sm:gap-1.5">
         <Tile
           label="Sign-ups"
           value={count(conversions.signups)}

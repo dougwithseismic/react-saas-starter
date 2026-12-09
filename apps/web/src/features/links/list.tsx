@@ -223,6 +223,7 @@ export default function AdminLinksPage() {
     go({ ...options, viewTransition: false });
   const readOnly = useReadOnly();
   const [creating, setCreating] = useState(false);
+  const [gridOpen, setGridOpen] = useState(true);
   const archived = search.archived === true;
   const list = useQuery(
     linkListOptions({ q: search.q, tag: search.tag, archived }),
@@ -371,8 +372,8 @@ export default function AdminLinksPage() {
                 id="links"
                 title={archived ? "Archived links" : "Links"}
                 total={links.length}
-                open
-                onToggle={() => undefined}
+                open={gridOpen}
+                onToggle={() => setGridOpen((open) => !open)}
               >
                 {links.map((link) => (
                   <GridCard

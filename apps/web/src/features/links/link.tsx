@@ -482,7 +482,7 @@ function LinkForm({ saved: detail }: { saved: LinkDetail }) {
               </Field>
               <fieldset className="grid gap-2.5">
                 <legend className="mb-1.5 text-foreground">UTM tags</legend>
-                <div className="grid grid-cols-3 gap-2.5 max-md:grid-cols-2 max-sm:grid-cols-1">
+                <div className="grid grid-cols-3 gap-2.5 max-md:grid-cols-2">
                   {linkUtmKeys.map((key) => (
                     <Field
                       key={key}
@@ -746,7 +746,7 @@ function LinkForm({ saved: detail }: { saved: LinkDetail }) {
           </SettingsCard>
 
           {!readOnly && (
-            <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--fr-card-border) bg-card px-3.25 py-2.5 shadow-card">
+            <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--fr-card-border) bg-panel px-3.25 py-2.5 shadow-card">
               <span className="text-muted-foreground" aria-live="polite">
                 {dirty ? "You have unsaved changes." : "All changes saved."}
               </span>
