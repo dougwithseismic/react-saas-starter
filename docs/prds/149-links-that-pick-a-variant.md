@@ -155,4 +155,33 @@ named competitor, so it needs no source.
 
 ## Implementation notes
 
-(none yet)
+### Part A (LIVE 2026-12-09, 8659b4b13, #325)
+
+- Pins are stored as the test's id and the variant's key on the link (`pin_experiment_id`,
+  `pin_variant_key`), by device (`target_pins`), inside each rotation arm and on scheduled swaps.
+  `links/pins.ts` checks every write path (admin routes, device targets, arms, swaps, the agent
+  tools `create_link` and `set_link_destination`); a pin to another page's test or a missing
+  variant is a 422 saying why. CSV import carries no pins.
+- `/go/<key>` adds `lt` for people sent to a site page: `links/token.ts`, HMAC with the server
+  secret under its own purpose, compared in constant time, good for a day. The site strips it and
+  sends it with one assign.
+- `experiment_assignments.link_id` (FK, set null) and `pinned`. Every query that counts a test
+  filters `pinned = false` (results, daily series, segments, bandit draws and allocation, winner,
+  refunds, dashboard, opportunities). Revenue prefers a counted assignment over a pinned one, for
+  subscriptions and, after the lead's review, store orders too (`creditOrder`).
+- Results: By audience → Link (`GET /api/admin/experiments/{id}/links`), with "Pinned by links
+  (not in the test)" and a note above 10% pinned; the link's stats page splits its people by
+  variant (`GET /api/admin/links/{id}/variants`). Stale pins show "Variant ended" and raise
+  `link.broken` once in the health check.
+- Gates: the session's full server suite 1705/1705 on the same base; on the merge, web unit 1650,
+  e2e 108 (links, experiments, page-edits, admin, events), links and experiments server tests
+  51/51; a review agent found the order-revenue ordering above and nothing else serious.
+- The demo recorder's front door (`apps/web/tests/demos/proxy.ts`) now routes `/go/`, `/l/` and
+  every feed to the server as `deploy/Caddyfile` does; before, a short link there rendered the
+  app shell instead of redirecting.
+- Left as is: per-variant page speed (`analytics/speed.ts`) includes pinned visitors, since it
+  measures the variant, not the test; migration 0163's FK and index lock
+  `experiment_assignments` briefly while they build, fine at this table's size.
+- Production: no links or running tests in the demo organisation, so the check is read-only (the
+  destinations' tests, the sample test's Link view and endpoint). No links were made in
+  production by the lead.
