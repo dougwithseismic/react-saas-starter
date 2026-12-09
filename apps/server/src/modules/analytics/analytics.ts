@@ -21,6 +21,10 @@ export type AnalyticsProperties = {
   device?: string;
   source?: string;
   trial?: boolean;
+  // The course whose page or lesson it started on, and the Stripe
+  // subscription it started (PRD 135).
+  course?: string;
+  subscription?: string;
 };
 export interface AnalyticsSink {
   capture(
@@ -107,9 +111,17 @@ export function protectAnalytics(
           safeProperties.currency = properties.currency;
         if (Number.isInteger(properties?.amount))
           safeProperties.amount = properties?.amount;
-        // A paywall's attribution (PRD 94), on its own events only.
+        // A paywall's attribution (PRD 94), on its own events only, with
+        // the course it started on and its subscription (PRD 135).
         if (event.startsWith("paywall_")) {
-          for (const key of ["paywall", "path", "device", "source"] as const)
+          for (const key of [
+            "paywall",
+            "path",
+            "device",
+            "source",
+            "course",
+            "subscription",
+          ] as const)
             if (typeof properties?.[key] === "string")
               safeProperties[key] = properties[key];
           if (typeof properties?.trial === "boolean")

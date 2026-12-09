@@ -2,9 +2,12 @@
  * A course's Analytics tab in Admin → Courses (PRD 99, part B2): the
  * completion funnel (enrolled, started, each lesson, finished) for the
  * people who enrolled in the window, the lesson most of them stop at,
- * certificates given, and what the course brought in. Every number comes
- * from the server; the browser only lays them out. The window is in the
- * address (?days=), all time when it's left out.
+ * certificates given, and what the course brought in. Since PRD 135 the
+ * revenue counts the course's store sales less refunds, which of its
+ * subscriptions were cancelled or renewed, and beside each step how many
+ * stopped there and left; Download CSV has the revenue row by row. Every
+ * number comes from the server; the browser only lays them out. The window
+ * is in the address (?days=), all time when it's left out.
  */
 import {
   type AdminCourse,
@@ -12,14 +15,16 @@ import {
   analyticsWindows,
   type CourseFunnel,
   type CourseFunnelStep,
+  courseRevenueCsvPath,
   planCurrency,
 } from "@repo/contracts";
 import { Alert, Segmented, SegmentedItem } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { TriangleAlert } from "lucide-react";
+import { Download, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
+import { ExportLink } from "../../admin/export-link";
 import { Tile } from "../../admin/list";
 import { formatDate, formatMoney } from "../../billing/copy";
 import { count, percent, plural } from "../../experiments/queries";
@@ -63,10 +68,13 @@ function Window({ days }: { days: AnalyticsWindow | undefined }) {
 function Section({
   title,
   hint,
+  action,
   children,
 }: {
   title: string;
   hint?: ReactNode;
+  // A control at the heading's end.
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -74,6 +82,7 @@ function Section({
       <div className="flex flex-wrap items-baseline gap-2.5">
         <h2 className="font-[550] text-foreground">{title}</h2>
         {hint && <span className="text-(--fr-text-muted)">{hint}</span>}
+        {action && <span className="ml-auto self-center">{action}</span>}
       </div>
       {children}
     </section>
@@ -134,6 +143,25 @@ function StepRow({
           ? `−${count(step.dropped)} (${share(step.dropped, before)})`
           : " "}
       </span>
+      {step.stopped > 0 && (
+        <span
+          className="col-span-2 text-[11px] text-(--fr-text-muted) tabular-nums"
+          data-stopped
+        >
+          {step.kind === "completed"
+            ? `${count(step.stopped)} finished`
+            : `${count(step.stopped)} stopped here`}
+          {step.left > 0 && (
+            <>
+              {" · "}
+              <span className="font-[550] text-foreground">
+                {count(step.left)} left
+              </span>{" "}
+              (cancelled or refunded)
+            </>
+          )}
+        </span>
+      )}
     </li>
   );
 }
@@ -163,15 +191,22 @@ function Funnel({ data }: { data: CourseFunnel }) {
   );
 }
 
+/** Amounts in each currency, joined: "£98.00 + $19.00", or none. */
+const amounts = (list: { currency: string; amount: number }[]) =>
+  list.length
+    ? list.map((one) => formatMoney(one.amount, one.currency)).join(" + ")
+    : formatMoney(0, planCurrency);
+
 function Revenue({ data }: { data: CourseFunnel }) {
   const { revenue } = data;
-  const { students } = revenue;
-  const mrr = revenue.mrr.length
-    ? revenue.mrr
-        .map((one) => formatMoney(one.amount, one.currency))
-        .join(" + ")
-    : formatMoney(0, planCurrency);
+  const { students, store } = revenue;
+  const mrr = amounts(revenue.mrr);
   const paid = revenue.subscriptions - revenue.trials;
+  const net = amounts(
+    store.amounts.map((one) => ({ currency: one.currency, amount: one.net })),
+  );
+  const refunds = store.amounts.filter((one) => one.refunded > 0);
+  const known = revenue.subscriptions - revenue.unlinked;
   return (
     <div className="grid grid-cols-3 gap-2.5 max-lg:grid-cols-1">
       <Tile
@@ -187,6 +222,47 @@ function Revenue({ data }: { data: CourseFunnel }) {
         label="New monthly revenue"
         value={mrr}
         hint="From those subscriptions; a trial adds none until it's paid"
+      />
+      <Tile
+        label="Cancelled"
+        value={count(revenue.cancelled)}
+        hint={
+          revenue.subscriptions === 0
+            ? "None started yet"
+            : [
+                known
+                  ? `${count(revenue.renewed)} of ${count(known)} renewed at least once`
+                  : "",
+                revenue.unlinked
+                  ? `${count(revenue.unlinked)} from before these were tracked`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+        }
+      />
+      <Tile
+        label="Store sales, less refunds"
+        value={net}
+        hint={
+          store.orders
+            ? `${plural(store.orders, "order")} for the course on its own`
+            : "None in this window"
+        }
+      />
+      <Tile
+        label="Refunded"
+        value={count(store.refunded)}
+        hint={
+          refunds.length
+            ? `${amounts(
+                refunds.map((one) => ({
+                  currency: one.currency,
+                  amount: one.refunded,
+                })),
+              )} back, in full or in part`
+            : "No sales refunded"
+        }
       />
       <Tile
         label="How students got in"
@@ -300,16 +376,26 @@ export function CourseAnalyticsTab({ course }: { course: AdminCourse }) {
               <Funnel data={data} />
             )}
           </Section>
-          <Section title="Revenue">
+          <Section
+            title="Revenue"
+            action={
+              <ExportLink href={courseRevenueCsvPath(course.id, days)}>
+                <Download />
+                Download CSV
+              </ExportLink>
+            }
+          >
             <Revenue data={data} />
             <p className="text-(--fr-text-muted) leading-[1.6]">
-              Counted from what this site records: subscriptions started at this
-              course's own offer (its page or a lesson's, through the paywall's
-              checkout) and their new monthly revenue, and how the people
-              enrolled in the window got in. A plan that includes many courses
-              isn't split between them, the course's own sales in the store show
-              in Admin → Store → Orders, and refunds and cancellations show in
-              Admin → Subscriptions.
+              Counted from what this site records, your team's own left out:
+              subscriptions started at this course's offer (its page or a
+              lesson's, in any language and under an old address) with their new
+              monthly revenue, and which were cancelled or renewed; the course
+              sold on its own in the store, its share of each order less
+              refunds; and how the people enrolled in the window got in. A plan
+              that includes many courses isn't split between them. The CSV has a
+              row for each subscription, sale, refund and cancellation, with how
+              far the buyer got, and no names or email addresses.
             </p>
           </Section>
         </>

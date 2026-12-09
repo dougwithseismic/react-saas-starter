@@ -248,7 +248,8 @@ A viewer's search matches sample rows only (`privacy.limitsSearch(q)` with `samp
 in the `where`), so typing a real address confirms nothing. A CSV is read whole, so masking
 can't reach it: every export is declared in `csvExports` (`packages/contracts/src/admin.ts`) as
 carrying people (subscribers, enquiries, form answers, affiliate commissions and statements, a
-workspace's audit log) or not (the glossary, an overlay's daily counts). An export of people
+workspace's audit log) or not (the glossary, an overlay's daily counts, a course's revenue
+row by row, PRD 135). An export of people
 and a form's files are refused with the read-only message (`refusedRead` in
 `middleware/read-only.ts`, through `exportsPeople`); an export of content or counts is a read
 like any other. Add a new export to one list or the other: the demo privacy sweep fails on a

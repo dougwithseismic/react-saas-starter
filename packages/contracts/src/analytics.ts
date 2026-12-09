@@ -436,11 +436,22 @@ export const analyticsEvents = {
   paywall_converted: {
     label: "Subscribed from a paywall",
     description:
-      "A subscription started from a paywall's checkout, attributed by Stripe's webhook from the checkout's metadata, with its plan and monthly amount.",
+      "A subscription started from a paywall's checkout, attributed by Stripe's webhook from the checkout's metadata, with its plan and monthly amount, whether it's a trial, the Stripe subscription it started and, when it started on a course's page or lesson, the course's id.",
     source: "server",
     category: "billing",
     goal: true,
-    properties: ["paywall", "path", "device", "source", ...money],
+    // `course` and `subscription` (PRD 135) tie it to the course whose
+    // revenue it is and to the subscription billing keeps.
+    properties: [
+      "paywall",
+      "path",
+      "device",
+      "source",
+      ...money,
+      "trial",
+      "course",
+      "subscription",
+    ],
   },
   // Courses (PRD 99, part A): by the course's id, for the completion
   // funnel (part B).

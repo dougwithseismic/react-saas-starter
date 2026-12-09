@@ -10,15 +10,75 @@
  * A store order a "Bought a product" paywall's Buy started (part C) makes
  * one too, when it's paid: plan "product", with what the paywall's
  * products sold for as its `sale` (not MRR: it's paid once).
+ *
+ * Both carry the course whose page or lesson the checkout started on
+ * (PRD 135): its id, found here from the path when checkout starts, so a
+ * course's revenue follows it through a new address or another language.
+ * A subscription's carries Stripe's subscription id too, so the course's
+ * Analytics tab can tell which of them were cancelled or renewed.
  */
 import {
+  coursePath,
+  coursesPath,
+  orderPaywallSchema,
   paywallMetadataKeys,
   paywallSalePlan,
-  paywallSaleSchema,
   planCurrency,
+  reservedCourseSlugs,
+  siteLanguages,
 } from "@repo/contracts";
+import { type Database, eq, schema } from "@repo/db";
 import type Stripe from "stripe";
 import { type PlanPrices, planItem } from "../billing/config.js";
+
+/* The course a checkout started on (PRD 135) ------------------------------ */
+
+const languageCodes = siteLanguages.map((language) => language.code);
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** An address's optional language prefix: `/fr`, `/pt-br`. */
+const languagePrefix = `(/(${languageCodes.map(escaped).join("|")}))?`;
+
+/**
+ * The slug of the course an address is on: the course's page or one of
+ * its lessons', with or without a language prefix (`/fr/courses/intro`,
+ * `/courses/intro/lesson-two`), query and hash aside. Null for any other.
+ */
+export function courseSlugAt(path: string): string | null {
+  const clean = path
+    .replace(/[?#].*$/, "")
+    .replace(/\/+$/, "")
+    .toLowerCase();
+  const match = new RegExp(
+    `^${languagePrefix}${escaped(coursesPath)}/([^/]+)(/[^/]+)?$`,
+  ).exec(clean);
+  const slug = match?.[3];
+  return slug && !reservedCourseSlugs.includes(slug) ? slug : null;
+}
+
+/** The id of the course an address is on (`courseSlugAt`), or null. */
+export async function courseIdAt(
+  reader: Pick<Database, "select">,
+  path: string,
+): Promise<string | null> {
+  const slug = courseSlugAt(path);
+  if (!slug) return null;
+  const [row] = await reader
+    .select({ id: schema.courses.id })
+    .from(schema.courses)
+    .where(eq(schema.courses.slug, slug))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/**
+ * A Postgres regular expression (for `~*`) matching the addresses of a
+ * course's page and lessons under any of these slugs, in any language:
+ * how a conversion recorded before the course's id was kept is matched.
+ */
+export function courseAddressPattern(slugs: readonly string[]) {
+  const names = slugs.map((slug) => escaped(coursePath(slug)));
+  return `^${languagePrefix}(${names.join("|")})(/[^/]+)?/?$`;
+}
 
 const perMonth: Record<string, number> = {
   day: 365 / 12,
@@ -119,12 +179,16 @@ export function paywallConversion(
     const value = metadata[key];
     return value ? value.slice(0, 300) : undefined;
   };
+  const course = text(paywallMetadataKeys.course);
   return {
     event: "paywall_converted" as const,
     userId: metadata.userId ?? `organization:${organizationId}`,
     properties: {
       organizationId,
       paywall: paywall.slice(0, 200),
+      // The course it started on, and the subscription (PRD 135).
+      ...(course ? { course } : {}),
+      subscription: subscription.id,
       ...(metadata.plan ? { plan: metadata.plan } : {}),
       ...(text(paywallMetadataKeys.path)
         ? { path: text(paywallMetadataKeys.path) }
@@ -177,7 +241,7 @@ export function paywallSaleConversion(
   },
   lines: SaleLine[],
 ) {
-  const read = paywallSaleSchema.safeParse(order.attribution?.paywall);
+  const read = orderPaywallSchema.safeParse(order.attribution?.paywall);
   if (!read.success) return null;
   const sale = read.data;
   const offered = new Set(sale.products);
@@ -199,6 +263,7 @@ export function paywallSaleConversion(
     paywall: sale.paywall ?? "default",
     plan: paywallSalePlan,
     path: sale.path,
+    ...(sale.course ? { course: sale.course } : {}),
     ...(sale.device ? { device: sale.device } : {}),
     ...(sale.source ? { source: sale.source } : {}),
     order: order.id,

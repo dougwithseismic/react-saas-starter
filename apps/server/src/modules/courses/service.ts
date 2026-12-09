@@ -31,9 +31,11 @@ import {
   coursePageSlugs,
   coursePath,
   coursePlans,
+  courseRevenueCsvColumns,
   courseStudentLimit,
   coursesFolder,
   courseTotals,
+  decimalAmount,
   type EnrolmentSource,
   grantingSources,
   type Learner,
@@ -65,6 +67,7 @@ import {
   sampleCourse,
   shortTextPlain,
   slugify,
+  toCsv,
   verifiedSources,
 } from "@repo/contracts";
 import {
@@ -104,7 +107,7 @@ import {
   publicCertificate,
   savedSiteName,
 } from "./certificates.js";
-import { funnelOf } from "./funnel.js";
+import { funnelOf, revenueFileName, revenueRowsOf } from "./funnel.js";
 import { type LessonLocks, siteTimeZone } from "./locks.js";
 
 const {
@@ -696,6 +699,21 @@ export function createCourses(
       enrolling: cohort.enrolling,
       students,
     }));
+  }
+
+  /** What the funnel and the revenue CSV read: the course and its lessons. */
+  async function funnelInput(courseId: string, query: CourseFunnelQuery) {
+    const row = await rowById(courseId);
+    const outline = await publishedOutline([row.id]);
+    return {
+      courseId: row.id,
+      slug: row.slug,
+      lessons: (outline.get(row.id) ?? []).flatMap((module) =>
+        module.lessons.map(({ id, title }) => ({ id, title })),
+      ),
+      days: query.days ?? null,
+      now: now(),
+    };
   }
 
   /** The published lessons of these courses, in order, with their pages. */
@@ -2343,17 +2361,31 @@ export function createCourses(
      * published lessons: in the last 7, 30 or 90 days, or all time.
      */
     async funnel(courseId: string, query: CourseFunnelQuery = {}) {
-      const row = await rowById(courseId);
-      const outline = await publishedOutline([row.id]);
-      return funnelOf(db, {
-        courseId: row.id,
-        slug: row.slug,
-        lessons: (outline.get(row.id) ?? []).flatMap((module) =>
-          module.lessons.map(({ id, title }) => ({ id, title })),
-        ),
-        days: query.days ?? null,
-        now: now(),
-      });
+      return funnelOf(db, await funnelInput(courseId, query));
+    },
+
+    /**
+     * The course's revenue as a CSV (PRD 135): a row per subscription
+     * started, store sale, refund and cancellation in the window, with the
+     * lesson the buyer reached; no names or email addresses.
+     */
+    async revenueCsv(courseId: string, query: CourseFunnelQuery = {}) {
+      const input = await funnelInput(courseId, query);
+      const rows = await revenueRowsOf(db, input);
+      return {
+        filename: revenueFileName(input.slug, input.days),
+        csv: toCsv([
+          [...courseRevenueCsvColumns],
+          ...rows.map((row) => [
+            row.date.toISOString().slice(0, 10),
+            row.kind,
+            row.item,
+            decimalAmount(row.amount, row.currency),
+            row.currency.toUpperCase(),
+            row.reached,
+          ]),
+        ]),
+      };
     },
 
     /**

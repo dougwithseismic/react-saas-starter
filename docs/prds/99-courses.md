@@ -507,13 +507,17 @@ Narrated clips: what shipped and what's missing.
 
 Open:
 
-- Refunds and cancellations beside the funnel, which the market gap above calls for: needs the
+- ~~Refunds and cancellations beside the funnel, which the market gap above calls for: needs the
   subscription that a course's offer started to be linked to it (its id on `paywall_converted`)
-  and read from billing.
-- Revenue matches the course's current address only: conversions recorded before its slug was
+  and read from billing.~~ Handled by PRD 135: `paywall_converted` carries the subscription's
+  id, the funnel reads billing's record of it for cancellations and renewals, the course's store
+  sales count less refunds, and each step says how many stopped there and left.
+- ~~Revenue matches the course's current address only: conversions recorded before its slug was
   changed, and ones on a language-prefixed path (`/<lang>/courses/…`), aren't counted, and an
   admin's own test checkouts are. Matching by the course's id on the event (and leaving out the
-  team, as the funnel does) would fix all three.
+  team, as the funnel does) would fix all three.~~ Handled by PRD 135: the checkout keeps the
+  course's id, older conversions match its current or former address with or without a
+  language, and the team's are left out.
 - A certificate's name can be changed at any time, and its page still says "Verified
   certificate". Limiting renames (say, within a few days of issue) or showing "Name changed on
   …" would stop a link being passed from one person to another.

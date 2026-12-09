@@ -117,18 +117,53 @@ export const courseFunnelStepSchema = z.object({
   share: z.number(),
   // Fewer than the step before; 0 when as many or more.
   dropped: z.number().int().nonnegative(),
+  // Those whose furthest step this is (PRD 135): they got here and no
+  // further (for Completed, those who finished).
+  stopped: z.number().int().nonnegative(),
+  // Of those, how many left: cancelled a subscription the course started,
+  // or had some of a course order refunded.
+  left: z.number().int().nonnegative(),
 });
 export type CourseFunnelStep = z.infer<typeof courseFunnelStepSchema>;
+
+/**
+ * The course sold alone in the store (PRD 135), in a currency: what its
+ * share of the paid orders came to, what of that came back (refunds and
+ * lost chargebacks) and what's left. In the currency's smallest unit.
+ */
+export const courseSalesAmountSchema = z.object({
+  currency: z.string(),
+  paid: z.number().int().nonnegative(),
+  refunded: z.number().int().nonnegative(),
+  net: z.number().int().nonnegative(),
+});
+export type CourseSalesAmount = z.infer<typeof courseSalesAmountSchema>;
 
 /** What the course brought in, from what the product records. */
 export const courseRevenueSchema = z.object({
   // Subscriptions started from the course's own offer (its page or a
-  // lesson's), as the paywall's checkout records them: trials too.
+  // lesson's, in any language), as the paywall's checkout records them:
+  // trials too. The team's own are left out (PRD 135).
   subscriptions: z.number().int().nonnegative(),
   trials: z.number().int().nonnegative(),
   // The new monthly revenue those subscriptions brought, by currency, in
   // the currency's smallest unit. A trial adds none until it's paid.
   mrr: z.array(z.object({ currency: z.string(), amount: z.number().int() })),
+  // Of those subscriptions (PRD 135), from what billing keeps of each:
+  // how many were cancelled (or set to end), and how many renewed at
+  // least once. `unlinked` started before the checkout kept which
+  // subscription it was, so neither is known for them.
+  cancelled: z.number().int().nonnegative(),
+  renewed: z.number().int().nonnegative(),
+  unlinked: z.number().int().nonnegative(),
+  // The course sold alone in the store (PRD 135): its paid orders in the
+  // window (the team's left out), how many had some of the course's part
+  // refunded, and the money by currency, the course's share of each order.
+  store: z.object({
+    orders: z.number().int().nonnegative(),
+    refunded: z.number().int().nonnegative(),
+    amounts: z.array(courseSalesAmountSchema),
+  }),
   // Of the people enrolled in the window, how they got in: a plan or
   // feature that includes the course, free, the email list, or an admin.
   students: z.object({
@@ -167,6 +202,39 @@ export const courseFunnelSchema = z.object({
   revenue: courseRevenueSchema,
 });
 export type CourseFunnel = z.infer<typeof courseFunnelSchema>;
+
+/**
+ * The course's revenue as a CSV (PRD 135), one row per subscription
+ * started, store sale, refund and cancellation in the window, oldest
+ * first. Amounts are in the currency's units (19.00), never negative: the
+ * kind says which way the money went. A subscription's and a
+ * cancellation's amount is its monthly revenue; a sale's what the course's
+ * share of the order paid, a refund's what of it came back. No names or
+ * email addresses: who it was is only how far they got in the course.
+ */
+export const courseRevenueCsvColumns = [
+  "date",
+  "kind",
+  "plan_or_product",
+  "amount",
+  "currency",
+  "lesson_reached",
+] as const;
+export const courseRevenueRowKinds = [
+  "subscription",
+  "trial",
+  "cancellation",
+  "sale",
+  "refund",
+] as const;
+export type CourseRevenueRowKind = (typeof courseRevenueRowKinds)[number];
+/** The CSV's address, beside the funnel's, for the window. */
+export const courseRevenueCsvPath = (courseId: string, days?: number | null) =>
+  `/api/admin/courses/${encodeURIComponent(courseId)}/funnel/export${
+    days ? `?days=${days}` : ""
+  }`;
+/** What the CSV says for someone not enrolled, and for a buyer not known. */
+export const reachedLabels = { none: "Not enrolled", unknown: "" } as const;
 
 /** The biggest lesson drop in a funnel's steps, or null. */
 export function funnelDropOff(

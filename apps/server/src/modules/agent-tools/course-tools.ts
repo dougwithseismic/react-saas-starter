@@ -7,7 +7,9 @@
  * lesson's words are a page's: write them with the page tools by its page id.
  * Part B1 adds timed release, a quiz that completes a lesson, and cohorts
  * (read here; made in Admin → Courses). Part B2 adds course_funnel, the
- * completion funnel and revenue on the course's Analytics tab, read only.
+ * completion funnel and revenue on the course's Analytics tab, read only;
+ * PRD 135 adds the course's store sales, cancellations, renewals, refunds
+ * and where those who left stopped.
  * Part C2 adds the course page's translations (get_course_text, then
  * save_course_translation, which writes a draft a person publishes) and
  * check_course_import, the import's dry run, which writes nothing.
@@ -20,6 +22,7 @@ import {
   courseImportInputSchema,
   courseLimits,
   coursePath,
+  courseRevenueCsvPath,
   coursesPath,
   courseTextInputSchema,
   courseTranslationInstructions,
@@ -308,7 +311,7 @@ export function courseTools({
       name: "course_funnel",
       title: "Course funnel",
       description:
-        "A course's completion funnel and revenue, as its Analytics tab shows them (id or slug; `days` 7, 30 or 90, or all time). The funnel follows the people who enrolled in the window, the team (admins and viewers) left out: how many enrolled, started (opened a lesson), completed each published lesson in order (the first time counts) and finished, each step with its share of those enrolled and how many fewer got that far than the step before. `dropOff` is the lesson most people stop at. Revenue is only what's recorded: the subscriptions the course's own offer started (`subscriptions`, `trials`, and their new monthly revenue `mrr` by currency, in the smallest unit), and how the people enrolled got in (`students`: plan, free, email, admin, purchase). A plan's revenue isn't split across what it includes, and store orders aren't tied to a course. Also how many certificates were issued. Reads only.",
+        "A course's completion funnel and revenue, as its Analytics tab shows them (id or slug; `days` 7, 30 or 90, or all time). The funnel follows the people who enrolled in the window, the team (admins and viewers) left out: how many enrolled, started (opened a lesson), completed each published lesson in order (the first time counts) and finished, each step with its share of those enrolled and how many fewer got that far than the step before. `dropOff` is the lesson most people stop at. Each step also has `stopped` (people whose furthest step it is) and `left` (of those, how many cancelled a subscription the course started or had a course order refunded). Revenue is only what's recorded, the team's own left out: the subscriptions the course's own offer started, on its page or a lesson's in any language and under a former address (`subscriptions`, `trials`, and their new monthly revenue `mrr` by currency, in the smallest unit), of those how many were `cancelled` and how many `renewed` at least once (`unlinked` ones started before that was recorded); the course sold alone in the store (`store`: paid `orders`, how many were `refunded`, and `amounts` by currency, the course's share of each order: `paid`, `refunded` and `net`); and how the people enrolled got in (`students`: plan, free, email, admin, purchase). A plan's revenue isn't split across what it includes. `course.csv` is where an admin or viewer, signed in, downloads the revenue CSV for the same window (a row per subscription, sale, refund and cancellation; no names or emails). Also how many certificates were issued. Reads only.",
       audience: "admin",
       input: funnelInputSchema,
       annotations: readOnly,
@@ -334,6 +337,7 @@ export function courseTools({
             path: coursePath(found.slug),
             status: found.status,
             analytics: `/admin/courses/${encodeURIComponent(found.id)}?tab=analytics`,
+            csv: courseRevenueCsvPath(found.id, input.days),
           },
           ...funnel,
         };

@@ -960,7 +960,8 @@ store, and a page can be sold on its own.
 - Buy remembers the paywall too (`paywallSaleOf`: the paywall, page, device, source and the
   product, kept in this tab with the way back; a second Buy on the same paywall adds its
   product). Checkout sends it as `paywall` (`paywallSaleSchema`) and the order keeps it in
-  `store_orders.attribution`. When Stripe's webhook marks the order paid it sends
+  `store_orders.attribution`, with the course's id as `course` when the page is a course's or
+  one of its lessons (found on the server, PRD 135), which `paywall_converted` carries too. When Stripe's webhook marks the order paid it sends
   `paywall_converted` with plan `product`, the order, its currency and `sale`: the lines of the
   products the paywall offered, less their share of the order's discount, without the rest of
   the cart, shipping or tax (`paywallSaleConversion` in `modules/paywalls/attribution.ts`). An

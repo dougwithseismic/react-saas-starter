@@ -358,7 +358,10 @@ argument, `from: { path, metadata }`. The session then returns to the page itsel
 `?paywall=done` or `?paywall=cancelled` instead of the billing page, and carries `paywall`,
 `paywallPath`, `paywallDevice` and `paywallSource` (`paywallMetadataKeys` in
 `packages/contracts/src/paywalls.ts`) next to the usual metadata, on the session and its
-subscription. `path` must be a page of the site (`/` and no `//`), so it can't send the buyer
+subscription. A checkout started on a course's page or one of its lessons, with or without a
+`/<lang>/` prefix, also carries the course's id as `paywallCourse` (`courseIdAt` in
+`modules/paywalls/attribution.ts`, read on the server; PRD 135), so the course keeps the
+subscription whatever its address becomes. `path` must be a page of the site (`/` and no `//`), so it can't send the buyer
 anywhere else. Nothing opens from the browser: back on the page, it asks
 `GET /api/site/page-access` until the webhook has written the subscription.
 
@@ -381,7 +384,7 @@ nothing is recorded, the webhook answers 500 and Stripe retries.
 | --- | --- |
 | `checkout.session.completed` | a gift (`metadata.giftId`, payment mode): `applyGiftSession` marks it paid and nothing else runs; a store order (`metadata.storeOrderId`): run `storeSession`, which marks it paid (one a paywall's Buy started also sends `paywall_converted` with plan `product` and its `sale`); a store order in subscription mode (a bundle that starts a plan, PRD 93 part D2) is paid with its first invoice's payment, looked up before the transaction (`findPaymentForInvoice`), and also runs the subscription path below; otherwise `billing.subscribed` analytics |
 | `checkout.session.async_payment_succeeded`, `.async_payment_failed`, `.expired` | a gift's: `applyGiftSession` (paid, failed, expired); else run `storeSession` for a store order (paid, failed, expired) |
-| `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity` and its price's interval, interval count, amount and currency (PRD 125), and the portal's cancellation reason (`cancellation_feedback`, PRD 127); when the status, plan, price or quantity changed, one `subscription_changes` row with before and after; a live yearly one missing its plan's metered prices gets them asked of Stripe after the commit; a creation whose metadata names a `paywall` also sends one `paywall_converted` (plan, page, device, source, monthly amount) |
+| `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity` and its price's interval, interval count, amount and currency (PRD 125), and the portal's cancellation reason (`cancellation_feedback`, PRD 127); when the status, plan, price or quantity changed, one `subscription_changes` row with before and after; a live yearly one missing its plan's metered prices gets them asked of Stripe after the commit; a creation whose metadata names a `paywall` also sends one `paywall_converted` (plan, page, device, source, monthly amount, trial, the Stripe subscription's id as `subscription`, and the course as `course` when its metadata names one) |
 | `customer.subscription.deleted` | upsert (with its `subscription_changes` row and the cancellation reason), `billing.cancelled` analytics |
 | `invoice.paid` | clear `payment_failed_at`, run `invoicePaid` listeners |
 | `invoice.payment_failed` | set `payment_failed_at`, `billing.payment_failed` analytics |

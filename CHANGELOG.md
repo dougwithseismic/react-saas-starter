@@ -9,6 +9,20 @@
 - On a phone, **Pages** shows each page's address under its title, so the title has room.
 - Try it: open **Admin → Pages** on your phone.
 
+### A course's revenue counts what it really earned, and where people who left stopped (PRD 135) · Improved
+- A course's **Analytics** tab counts its subscriptions after you change the course's address,
+  on pages in another language, and from before the change.
+- Your team's own checkouts and orders, test ones included, are left out.
+- **Cancelled** shows how many of the course's subscriptions were cancelled, and how many
+  renewed at least once.
+- **Store sales, less refunds** shows what the course earned sold on its own in the store, its
+  share of each order by currency, and **Refunded** how many of those sales were refunded.
+- Under each step of the funnel, see how many people stopped there and how many of them
+  cancelled or were refunded.
+- **Download CSV** gives the course's revenue row by row for the window, with the lesson each
+  buyer reached and no names or email addresses, so the read-only demo can download it too.
+- Try it: open a course in **Admin → Courses**, then **Analytics**, and choose **Download CSV**.
+
 ## 2026-12-08
 
 ### Every email you send looks like your site (PRD 145) · New

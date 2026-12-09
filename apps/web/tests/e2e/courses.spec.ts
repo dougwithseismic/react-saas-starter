@@ -1108,25 +1108,46 @@ test("a certificate's link opens on its own, and an unknown one says so", async 
 
 const funnelOf = (days: number | null): CourseFunnel => {
   const recent = days !== null;
+  // Then how many stopped at each step, and of them how many left.
   const steps: CourseFunnel["steps"] = [
-    ["enrolled", null, "Enrolled", recent ? 30 : 120, 0],
-    ["started", null, "Started", recent ? 26 : 100, recent ? 4 : 20],
+    ["enrolled", null, "Enrolled", recent ? 30 : 120, 0, recent ? 4 : 20, 0],
+    [
+      "started",
+      null,
+      "Started",
+      recent ? 26 : 100,
+      recent ? 4 : 20,
+      recent ? 4 : 16,
+      0,
+    ],
     [
       "lesson",
       "lesson_1",
       "Pick the customer",
       recent ? 22 : 84,
       recent ? 4 : 16,
+      recent ? 13 : 54,
+      recent ? 2 : 6,
     ],
-    ["lesson", "lesson_2", "Price on value", recent ? 9 : 30, recent ? 13 : 54],
-    ["completed", null, "Completed", recent ? 9 : 30, 0],
-  ].map(([kind, lessonId, label, people, dropped]) => ({
+    [
+      "lesson",
+      "lesson_2",
+      "Price on value",
+      recent ? 9 : 30,
+      recent ? 13 : 54,
+      0,
+      0,
+    ],
+    ["completed", null, "Completed", recent ? 9 : 30, 0, recent ? 9 : 30, 1],
+  ].map(([kind, lessonId, label, people, dropped, stopped, left]) => ({
     kind: kind as CourseFunnel["steps"][number]["kind"],
     lessonId: lessonId as string | null,
     label: label as string,
     people: people as number,
     share: (people as number) / (recent ? 30 : 120),
     dropped: dropped as number,
+    stopped: stopped as number,
+    left: left as number,
   }));
   return {
     courseId: course.id,
@@ -1145,6 +1166,21 @@ const funnelOf = (days: number | null): CourseFunnel => {
       subscriptions: recent ? 5 : 18,
       trials: recent ? 1 : 3,
       mrr: [{ currency: "usd", amount: recent ? 11600 : 43500 }],
+      cancelled: recent ? 1 : 4,
+      renewed: recent ? 0 : 9,
+      unlinked: recent ? 0 : 2,
+      store: {
+        orders: recent ? 2 : 6,
+        refunded: recent ? 0 : 1,
+        amounts: [
+          {
+            currency: "gbp",
+            paid: recent ? 9800 : 29400,
+            refunded: recent ? 0 : 4900,
+            net: recent ? 9800 : 24500,
+          },
+        ],
+      },
       students: {
         plan: recent ? 20 : 90,
         free: 0,
@@ -1230,6 +1266,19 @@ test("an admin reads a course's funnel, where people stop and what it earned", a
   await expect(
     page.getByText("90 with a plan · 30 added by you"),
   ).toBeVisible();
+  // Where people stopped and left, the store's sales and the CSV.
+  await expect(funnel.getByRole("listitem").nth(2)).toContainText(
+    "54 stopped here · 6 left (cancelled or refunded)",
+  );
+  await expect(page.getByText("£245.00")).toBeVisible();
+  await expect(
+    page.getByText("6 orders for the course on its own"),
+  ).toBeVisible();
+  const csv = page.getByRole("link", { name: "Download CSV" });
+  await expect(csv).toHaveAttribute(
+    "href",
+    `/api/admin/courses/${course.id}/funnel/export`,
+  );
   expect(await overflowsSideways(page)).toBe(false);
 
   // The last 30 days: in the address, and asked of the server.
@@ -1241,6 +1290,10 @@ test("an admin reads a course's funnel, where people stop and what it earned", a
       exact: false,
     }),
   ).toBeVisible();
+  await expect(csv).toHaveAttribute(
+    "href",
+    `/api/admin/courses/${course.id}/funnel/export?days=30`,
+  );
   // All time first, then 30 days (React's development double mount can
   // ask for all time twice).
   expect(asked[0]).toBeNull();

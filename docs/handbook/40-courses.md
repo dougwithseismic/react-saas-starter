@@ -72,9 +72,12 @@ Admins can, in Admin → Courses (`/admin/courses`):
 - on **Analytics** (part B2), read the completion funnel for everyone who enrolled, or those
   who enrolled in the last 7, 30 or 90 days: enrolled, started, each published lesson and
   finished, each with how many got there, their share and how many fewer than the step before.
-  The lesson with the biggest drop is highlighted with "Most people stop at …". Beside it:
-  certificates given, and the revenue the course is credited with (below). The team (admins and
-  viewers) isn't counted;
+  The lesson with the biggest drop is highlighted with "Most people stop at …". Under each step,
+  how many stopped there and how many of those left: cancelled a subscription the course started
+  or had a course order refunded (PRD 135). Beside it: certificates given, and the revenue the
+  course is credited with (below): its subscriptions with how many were cancelled and renewed,
+  and its store sales less refunds. **Download CSV** has that revenue row by row for the window,
+  for admins and the read-only viewer. The team (admins and viewers) isn't counted;
 - on **Translations** (part C2), translate the course page into each of the site's other
   languages (Site settings → Languages): its title, summary, about, outcomes, questions, the
   follow-up, SEO and every module's and lesson's title, each beside the original. Save a draft,
@@ -459,23 +462,60 @@ it's the role that leaves them out. The steps:
 Each step has its share of those enrolled and `dropped`, how many fewer than the step before.
 `dropOff` is the lesson with the biggest drop (the earliest on a tie), with its share of those
 who reached the step before; null while no lesson loses anyone. `certificates` counts those
-issued to the people followed.
+issued to the people followed. Each step also has `stopped`, those whose furthest step it is
+(the last published lesson in order they've completed, or Started, Enrolled, or Completed for
+those who finished), so the steps' `stopped` add up to those enrolled; and `left`, how many of
+them cancelled a subscription the course started or had some of a course order refunded
+(PRD 135).
 
-Revenue is only what the product records about the course:
+Revenue is only what the product records about the course, the team's own (admins and
+viewers) left out (PRD 135):
 
-- `subscriptions`, `trials` and `mrr`: the `paywall_converted` events whose page is the course's
-  page or one of its lessons, in the window, leaving out a paywall's store sales (plan
-  `product`). That's a subscription the course's own offer
-  started through the paywall's checkout, written by Stripe's webhook with its plan and new
-  monthly revenue (a trial with none until it's paid), so nothing here calls Stripe. `mrr` is by
-  currency, in the smallest unit;
+- `subscriptions`, `trials` and `mrr`: the `paywall_converted` events in the window that are the
+  course's, leaving out a paywall's store sales (plan `product`). That's a subscription the
+  course's own offer started through the paywall's checkout, written by Stripe's webhook with its
+  plan and new monthly revenue (a trial with none until it's paid), so nothing here calls
+  Stripe. `mrr` is by currency, in the smallest unit. Which are the course's: since PRD 135 the
+  paywall's checkout finds the course from the page it's on (the course's page or a lesson's,
+  with or without a `/<lang>/` prefix: `courseIdAt` in `modules/paywalls/attribution.ts`) and
+  keeps its id in Stripe's metadata (`paywallCourse`), and the webhook's event carries it as
+  `course`, with the Stripe subscription's id as `subscription`. So a conversion belongs to the
+  course by its id, whatever its address becomes. One recorded before that has no `course`, and
+  is matched by the page it started on: the course's address now or a former one (the course's
+  lessons keep their old addresses as redirects when it moves, and the old slugs come from
+  those, unless another course has taken one), with or without a language prefix;
+- `cancelled`, `renewed` and `unlinked`: of those subscriptions, from billing's own record of
+  each (`subscriptions`, written only by the webhook): cancelled, or set to end; renewed at least
+  once, when its current period, if paid (or else the one before), started after its first paid
+  one (from when the site first heard of it, or the end of its trial). `unlinked` counts those
+  recorded before the subscription's id was kept, for which neither is known;
+- `store`: the course sold on its own in the store (part C1; not in a bundle): its paid orders
+  in the window (by when they were paid), how many had some of the course's part refunded, and
+  by currency what the course's share came to (`paid`: its lines' share of the order, of what
+  was paid less shipping), what of that came back (`refunded`: refunds and lost chargebacks come
+  off the rest of the order first, unless the course itself was taken back, as
+  `orderSplit` in `modules/analytics/mrr.ts` splits an order for Admin → Analytics → Revenue)
+  and `net`. A payment plan's order counts what's been paid so far;
 - `students`: how the people followed got in (plan, free, email, admin, and purchase, which
   counts a store order's enrolments: a bundle's, and the course bought alone).
 
-A plan's revenue isn't split across the courses it includes, the course's own store sales
-(part C1) aren't added to its revenue yet (they're in Admin → Store → Orders), and refunds and
-cancellations aren't subtracted (they're in Admin → Subscriptions). The Analytics tab says so
-under the numbers.
+A plan's revenue isn't split across the courses it includes, and neither is a bundle's. Refunds
+of a subscription's invoices aren't tied to the course (an invoice doesn't say which
+subscription it paid), so they're not subtracted here; they're in Admin → Analytics → Revenue.
+The subscriptions and sales are those started in the window, with their cancellations and
+refunds whenever they came. The Analytics tab says what's counted under the numbers.
+
+**The revenue CSV (PRD 135).** `GET /api/admin/courses/{courseId}/funnel/export?days=` (admins
+and viewers, like the funnel; signed out 401, anyone else 403; listed in `csvExports.content`,
+so the read-only demo downloads it) is the same revenue row by row, oldest first:
+`date,kind,plan_or_product,amount,currency,lesson_reached`. A row for each subscription started
+(`subscription`, or `trial`), each cancellation of one, each store sale and each refund of one;
+the date in UTC (a refund's is the order's latest refund); the amount in the currency's units
+(19.00) and never negative, the kind saying which way it went: a subscription's and a
+cancellation's is its monthly revenue, a sale's the course's share, a refund's what came back
+of it. `lesson_reached` is how far the buyer got in the course (the furthest step's label, `Not
+enrolled`, or empty when the conversion names no one). No names, emails or account ids. The
+file is `course-revenue-<slug>[-<days>d].csv`.
 
 **Translations (part C2, `modules/courses/translations.ts`).** A course's words are fields
 with stable keys (`courseTextFields`: `title`, `outcomes.0`, `faq.1.answer`, `module.<id>`,
@@ -701,7 +741,9 @@ with an optional `release`, `completeWhen` and `quizFormId` (a form with Quiz on
 a date rule as its ISO time and each lesson's `quizProblem`. Agents draft; publishing a lesson
 is the admin's choice in the editor, and cohorts and students stay in Admin → Courses. Part B2
 adds `course_funnel` (read only): the Analytics tab's funnel, revenue and certificates for a
-course by id or slug, with `days`, and a link to the tab. Part C2 adds `get_course_text` (read only: a course's
+course by id or slug, with `days`, and a link to the tab; since PRD 135 with each step's
+`stopped` and `left`, the revenue's `cancelled`, `renewed`, `unlinked` and `store`, and the
+revenue CSV's address (`course.csv`). Part C2 adds `get_course_text` (read only: a course's
 fields in a language, with the translation so far, what's outdated and `baseUpdatedAt`) and
 `save_course_translation` (writes the draft only, off until an admin turns it on; a person
 publishes), and `check_course_import`, the import's dry run (reads only, but not for the demo
@@ -730,8 +772,22 @@ and off, issued once and renamed on the same link, refused unfinished, the publi
 nothing private, the PDF, image and ETag, unknown and malformed links, the funnel's steps,
 drop-off, window and team left out, revenue by currency and window, `course_funnel` matching
 the route and writing nothing, a removed student's certificate gone, and a test on the Course
-page converting on enrolment), `apps/web/tests/demos/lesson-clips.test.ts` (each sample lesson's
-clip, narration and recipe)
+page converting on enrolment), `apps/server/tests/integration/course-revenue.test.ts` (PRD 135:
+the course's id in a paywall checkout's metadata from a lesson in French and none for a
+course that doesn't exist, the webhook's stored `paywall_converted` keeping `course`,
+`subscription` and `trial`, a paywall's store sale keeping the course, then after the course
+moves to a new address: matching by id, by its page with no language and by its old address
+in Spanish; the team's, another course's, a store sale's and another page's conversions left
+out; store sales by currency less refunds, the course's share of an order with a mug and
+shipping, the team's and a bundle's orders left out; a cancellation after a renewal, a renewal,
+a failed renewal not counted, a full and a partial refund; each step's stopped and left; the
+window; the CSV for an admin and a viewer, 401 signed out, 403 for anyone else, 404 for no
+course, with no name, email or account in it; and `course_funnel` matching the route),
+`apps/server/tests/unit/paywalls.test.ts` (the course found from a page or lesson in any
+language, and the address pattern for older conversions),
+`apps/web/tests/course-analytics.test.tsx` (the Analytics tab's stopped and left beside each
+step, cancellations, renewals, store sales and refunds, and Download CSV for the viewer),
+`apps/web/tests/demos/lesson-clips.test.ts` (each sample lesson's clip, narration and recipe)
 and `apps/web/tests/e2e/courses.spec.ts` (a sealed lesson's offer, marking a lesson complete,
 the admin's outline and an access-only save, a timed lesson's "Opens on", a quiz lesson's
 refused try, fail and pass, and timing a lesson, moving everyone in no cohort and the Students
