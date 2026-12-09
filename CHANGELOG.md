@@ -2,6 +2,35 @@
 
 ## 2026-12-09
 
+### Account emails, designed posts, history and share links in the email editor (PRD 146) · New
+- Your account emails (the password reset, sign-in link, invitation, receipts and the rest, 17
+  in all) now open in the email editor, made from the words they send today. Design them like
+  any other email.
+- The parts an email can't go without stay put: the button carrying its link (to reset the
+  password, confirm the address and so on) and, in emails that carry a message, the message.
+  You can change the button's words and look but not its link, neither can be deleted, and
+  Checks says when one is missing.
+- Changes to an account email are a draft until you choose **Publish**. **Discard changes**
+  goes back to what sends now, and **Start over** goes back to the template the site came
+  with. An email you never design keeps sending its words.
+- The old "Edit the words" form is gone: every account email opens as itself on the canvas.
+- Newsletter posts can be designed on the canvas too: choose **Design it on the canvas** under
+  a post's words. Subscribers get the design, and the post's page on your site draws the same
+  design in your site's styles. Posts you write in Markdown are unchanged, **Write it in
+  Markdown again** goes back, and a post with a paywall break stays in Markdown for now.
+- Every email in the editor has **History**: a version for each stretch of edits and each time
+  it's published or sent. See one as it arrived, or beside how it is now, and restore it.
+- Pin comments on an email and mention another admin, as you do on a page.
+- **Share** makes a link that shows the email as it would arrive to anyone, without signing in,
+  for a day, a week or 30 days. Revoke it whenever you like.
+- AI agents connected to your site can read an email's design, add and change its blocks,
+  check it and send you a test. Their changes to an account email wait as a draft until someone
+  publishes it, and the tools that change things are off until you turn them on.
+- On the read-only demo you can open every email, its history and its comments, but not change
+  them.
+- Try it: open **Admin → Emails**, choose **Reset password**, change the button's words, then
+  choose **Publish**.
+
 ### Every email in one list (PRD 146) · Improved
 - **Admin → Emails** now shows every email your site sends in one list, laid out like Admin →
   Pages: account emails, newsletter posts and welcome emails, campaigns, automation emails and

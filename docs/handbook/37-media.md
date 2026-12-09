@@ -267,13 +267,14 @@ places beyond the site's pages, each with a `describe` that names its row: cours
 translations, words, modules and lessons (`course`); community posts, drafts, events, repeating
 events, spaces and settings (`community`); glossary terms and their translations (`term`);
 newsletter posts' covers and words, their translations, and a send that's queued, sending or
-paused, which renders from its own copy (`post`); welcome emails, automations' steps and email
-templates (`email`); a form's destinations; redirects (`/brochure` to a PDF), status incidents
-and site files (`site`); saved page templates, topics, tests, affiliates' links and groups,
-newsletter recommendations, referral rewards and settings (`other`); an order's items
-(`order`); and members' profiles, whose photo is kept by id in `member_profiles.avatar_id`
-(`member`). Each source's rows are searched whole, as text (`<table>::text`), so a column
-added to a searched table is covered the day it's added.
+paused, which renders from its own copy (`post`); welcome emails, automations' steps, email
+templates and an account email's unpublished draft on the canvas (`email`); a form's
+destinations; redirects (`/brochure` to a PDF), status incidents and site files (`site`); saved
+page templates, topics, tests, affiliates' links and groups, newsletter recommendations,
+referral rewards and settings (`other`); an order's items (`order`); and members' profiles,
+whose photo is kept by id in `member_profiles.avatar_id` (`member`). Each source's rows are
+searched whole, as text (`<table>::text`), so a column added to a searched table is covered the
+day it's added.
 
 A file is named three ways, and all three count: its address (`/media/<id>/…`), a video's
 `media:<id>`, and its place in storage, `<id>/<revision>/<file>`, which is how a bucket's
@@ -290,8 +291,8 @@ hide it: a poster that is also in a page's head code shows its video and the pag
 Whether a file can be deleted is decided from the index itself, not from that list.
 
 The same file lists every other column of text or JSON under `unsearched`, table by table,
-with why none of it is a place a file shows: history and copies of what was sent (page
-and component versions, sent newsletters, the audit log; a version is put through the
+with why none of it is a place a file shows: history and copies of what was sent (page,
+component and email versions, sent newsletters, the audit log; a version is put through the
 replacements made since when it's restored, see Replace everywhere), the record of those
 replacements itself (`media_replacements`), what people write to each other (messages,
 comments, form answers), accounts (an account's picture and an organisation's logo are their

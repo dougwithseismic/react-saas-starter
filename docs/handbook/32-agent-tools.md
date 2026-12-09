@@ -579,6 +579,28 @@ changed, PRD 60's rule) is refused with the addresses. It never publishes: a per
 post editor's Translations panel, and the answer links there. It's a write, so it's off until an
 admin turns it on. See [Newsletter](newsletter).
 
+The email design tools (PRD 146, part C, `email-design-tools.ts`, admins only) build an email's
+design the way the canvas does, by its key: `account:<kind>` (an account email, such as
+`account:resetPassword`), `post:<id>` (a newsletter draft or campaign), `template:<id>` (a saved
+template) or `automation:<flowId>:<stepId>`. `list_emails` (reads) is every email that can be
+designed, with its key and its editor's address. `get_email_design` (reads) is one email's
+subject line, preview text and blocks in order (id, type, parent, settings, and `locked` with why
+when it can't be removed), the `{{variables}}` it can use, what Checks finds wrong and the
+`updatedAt` to send with a change. `insert_email_block` adds a section to the email (`parent:
+"ROOT"`) or a block to a section or column; `update_email_block` changes a block's settings and
+the subject line or preview text; `remove_email_block` removes a block. Each takes `updatedAt`
+(an older one is a 409 `CONFLICT`), saves as the canvas does (an account email's change is its
+draft, which sends only once someone publishes it in the editor), keeps a version in the email's
+History, and answers with the new `updatedAt`, what Checks finds and the editor's address. An
+account email's action button and message are locked: neither can be removed (nor a section or
+row holding them), and the button's link can't change, only its words. The footer stays too.
+`check_email` (reads) is Checks' list, with "Add a subject first." for an account email without
+one. `send_email_test` sends the saved email (an account email's draft with sample values) to
+the caller's own address; a saved template doesn't send by itself. A post that's scheduled, sent
+or written in Markdown is refused (`FORBIDDEN`, or `INVALID_INPUT` with how to start a design
+in the editor). The writers are off until an admin turns them on, and the read-only demo account
+reads only. See [Email](email).
+
 The community tools (PRD 102, part A2, `community-tools.ts`) read the community and draft for
 it; agents never post as anyone. `community_digest` (admins, reads) is the last seven days
 across every space: posts, replies, active members, new voices, the five most active posts with

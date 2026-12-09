@@ -292,6 +292,14 @@ cascades with the page and the user.
   `POST …/{threadId}/resolve` and `…/reopen`, `GET /api/admin/page-comment-people` (admins who
   aren't banned). Writes are audited as `page.comment_added`, `_replied`, `_edited`, `_deleted`,
   `_resolved`, `_reopened` and need the passkey step-up like other admin changes; reads don't.
+- Threads on emails (PRD 146, part C): an email in the email editor is commented on as a page
+  is. A thread has `email` (the email's key, such as `account:resetPassword` or `post:<id>`)
+  instead of `page_id` (migration `0159_email-history`), and its routes are the same under
+  `/api/admin/emails/{key}/comments`, with `pageId` in each answer holding the key. The editor
+  picks the address with `isEmailKey` (contracts): a key always has a colon and a page id never
+  does. `VariantMode.comments` is the key: the email editor passes it, and the canvas shows the
+  pins, the Comment tool and the panel as it does on a page's own draft. A mention's link opens
+  the email in its editor with `?comment=`. See [Email](email).
 - Threads on components (PRD 111, part A): a thread can be pinned on a component in Admin →
   Design instead of a page. It has no `page_id`; `component`, `variant`, `pin`,
   `design_task_id` and `fixed_at` say where and how far its agent has got (migration
