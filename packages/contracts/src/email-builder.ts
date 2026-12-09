@@ -170,7 +170,6 @@ export const emailFooterSlot = "footer";
  * A locked layer can't be deleted, cut or emptied, and its slot can't be
  * changed; the save refuses a design without a slot its email needs.
  */
-export const emailUrlSlot = "{{url}}";
 export const emailSlotNames = ["url", "body"] as const;
 export type EmailSlot = (typeof emailSlotNames)[number];
 
@@ -777,22 +776,12 @@ export function emailTreeProblems(
   return problems;
 }
 
-/** The words of a block a reader sees, for the slots they use. */
+/** The fields of a block a value can go in, as `fillEmailTree` fills them. */
 function blockWords(block: EmailLeafView): string[] {
-  switch (block.name) {
-    case "EmailHeading":
-    case "EmailText":
-    case "EmailFooter":
-      return [block.props.text];
-    case "EmailButton":
-      return [block.props.label, block.props.href];
-    case "EmailImage":
-      return [block.props.alt, block.props.href, block.props.src];
-    case "EmailCard":
-      return [block.props.label];
-    default:
-      return [];
-  }
+  const props = block.props as Record<string, unknown>;
+  return (fillable[block.name] ?? [])
+    .map(([key]) => props[key])
+    .filter((value): value is string => typeof value === "string");
 }
 
 /** What an account email's slots need (PRD 146, part C). */

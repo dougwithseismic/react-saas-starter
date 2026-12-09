@@ -260,7 +260,7 @@ over sessions; a page's bounce rate counts the sessions that started on it.
   and in every window. Admin → Analytics labels it Sample data. Admins, and any other viewer
   (someone who only needs the reports), see the real numbers.
 - `conversion({ path, goal, days })` (`POST /api/admin/analytics/conversion`, read-only, so a
-  viewer may ask it too: `readPosts` in `middleware/admin.ts`): the
+  viewer may ask it too: `adminReadPosts` in `middleware/admin.ts`): the
   visitors who viewed `path` in the window, how many reached the goal at or after their first
   view, the rate, visitors a day, and `reliable` once 100 visitors are measured. A visitor's own
   events count, and so do server events of accounts that visitor signed in as (joined through

@@ -30,7 +30,7 @@ import type { AutomationFlows } from "../automations/flows.js";
 import type { Newsletter } from "../newsletter/index.js";
 import type { AccountDesigns } from "./account-designs.js";
 import type { EmailLibrary } from "./library.js";
-import type { EmailVersions } from "./versions.js";
+import { type EmailVersions, snapshotOf } from "./versions.js";
 
 export type EmailActor = {
   id: string;
@@ -155,7 +155,7 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
             authors: [],
             webPath: null,
             ...(campaign && { campaign: true }),
-            design: copy.design as EmailTree | null,
+            design: copy.design,
           },
           "full",
         );
@@ -168,7 +168,7 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
           { ...patch, ...(baseUpdatedAt && { baseUpdatedAt }) },
           { agent: !!actor.agent },
         );
-        await versions.record(key, copyOf(saved), actor.id, event);
+        await versions.record(key, snapshotOf(saved), actor.id, event);
         return { updatedAt: saved.updatedAt };
       },
       test: async (actor) => {
@@ -179,8 +179,7 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
   }
 
   async function template(id: string): Promise<OpenEmail> {
-    const found = (await library.list()).saved.find((each) => each.id === id);
-    if (!found) throw notFound();
+    const found = await library.one(id);
     const key = emailKey("template", id);
     return {
       key,
@@ -196,7 +195,7 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
           subject: copy.subject,
           preheader: copy.preheader,
           body: found.body,
-          design: copy.design as EmailTree | null,
+          design: copy.design,
         });
         return { subject: rendered.subject, html: rendered.html };
       },
@@ -209,7 +208,7 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
           body: found.body,
           design: patch.design ?? found.design,
         });
-        await versions.record(key, copyOf(saved), actor.id, event);
+        await versions.record(key, snapshotOf(saved), actor.id, event);
         return { updatedAt: saved.updatedAt };
       },
       test: null,
@@ -220,7 +219,7 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
     flowId: string,
     stepId: string,
   ): Promise<OpenEmail> {
-    const { flow } = await flows.detail(flowId);
+    const flow = await flows.flow(flowId);
     const step = flowAllSteps(flow.steps).find(
       (each) => each.id === stepId && each.type === "email",
     );
@@ -245,7 +244,7 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
             subject: copy.subject,
             preheader: copy.preheader,
             body: step.body,
-            design: copy.design as EmailTree | null,
+            design: copy.design,
           },
           { email: "you@example.com", name: "Sam" },
         );
@@ -268,16 +267,7 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
           (each) => each.id === stepId,
         );
         if (now?.type === "email")
-          await versions.record(
-            key,
-            {
-              design: (now.design as EmailTree | null) ?? null,
-              subject: now.subject,
-              preheader: now.preheader,
-            },
-            actor.id,
-            event,
-          );
+          await versions.record(key, snapshotOf(now), actor.id, event);
         return { updatedAt: saved.updatedAt };
       },
       test: async (actor) => {
@@ -304,7 +294,7 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
       slots: accountEmailSlots(kind),
       async render(copy) {
         const rendered = await accounts.preview(kind, {
-          design: copy.design as EmailTree,
+          design: copy.design ?? draft.design,
           subject: copy.subject,
           preheader: copy.preheader,
         });
@@ -377,7 +367,7 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
     const withEmails = await Promise.all(
       everyFlow.flows
         .filter((flow) => flow.emails > 0)
-        .map((flow) => flows.detail(flow.id)),
+        .map((flow) => flows.flow(flow.id)),
     );
     return [
       ...emailKinds.map((kind) => ({
@@ -395,7 +385,7 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
         kind: "template" as const,
         name: each.name,
       })),
-      ...withEmails.flatMap(({ flow }) =>
+      ...withEmails.flatMap((flow) =>
         flowAllSteps(flow.steps)
           .filter((step) => step.type === "email")
           .map((step) => ({
@@ -408,19 +398,6 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
   }
 
   return { open, write, list };
-}
-
-/** A saved post's or template's email as a version copies it. */
-function copyOf(value: {
-  design?: unknown;
-  subject: string;
-  preheader: string;
-}): EmailVersionSnapshot {
-  return {
-    design: (value.design as EmailTree | null) ?? null,
-    subject: value.subject,
-    preheader: value.preheader,
-  };
 }
 
 export type EmailDesigns = ReturnType<typeof createEmailDesigns>;

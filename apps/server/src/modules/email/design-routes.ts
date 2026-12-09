@@ -9,13 +9,13 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   accountEmailDesignSchema,
   accountEmailPreviewSchema,
-  accountEmailRenderedSchema,
   accountEmailSavedSchema,
   accountEmailSaveSchema,
   editableEmailSchema,
   emailKeySchema,
   emailKindSchema,
   emailPreviewOpenedSchema,
+  emailRenderedSchema,
   emailTemplateTestResultSchema,
   emailVersionListSchema,
   emailVersionRestoredSchema,
@@ -268,7 +268,7 @@ export function emailDesignRoutes(
             200: {
               description:
                 "The canvas's draft drawn as it would arrive, with sample values. Saves nothing.",
-              content: json(accountEmailRenderedSchema),
+              content: json(emailRenderedSchema),
             },
             429: errorResponse("Too many previews in a minute"),
             ...adminErrors,

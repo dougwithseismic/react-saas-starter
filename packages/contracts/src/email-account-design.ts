@@ -14,9 +14,7 @@ import {
   type EmailSlot,
   type EmailTree,
   type EmailTreeSlots,
-  emailNodeSlot,
   emailTreeBuilder,
-  emailTreeLeaves,
   emailTreeRoot,
   emailTreeSchema,
   escapeWords,
@@ -25,7 +23,6 @@ import {
 import {
   type EmailKind,
   type EmailTemplateDoc,
-  emailRenderedSchema,
   emailTemplateVariables,
 } from "./emails.js";
 
@@ -330,20 +327,6 @@ export function emailTreeFromTemplateDoc(doc: EmailTemplateDoc): EmailTree {
   return treeOf(blocks);
 }
 
-/**
- * The slots a design's layers hold, as the canvas locks them: each layer
- * marked with one, by id. A layer whose block no longer carries its slot
- * (a button whose link was changed) isn't locked.
- */
-export function emailTreeSlotLayers(tree: EmailTree | null | undefined) {
-  const layers = new Map<string, EmailSlot>();
-  for (const block of emailTreeLeaves(tree)) {
-    const slot = emailNodeSlot(tree?.[block.id]);
-    if (slot) layers.set(block.id, slot);
-  }
-  return layers;
-}
-
 /* The API ---------------------------------------------------------------- */
 
 /** Where what an account email sends comes from. */
@@ -410,4 +393,3 @@ export const accountEmailPreviewSchema = z.object({
   subject: z.string().max(300),
   preheader: z.string().max(300),
 });
-export const accountEmailRenderedSchema = emailRenderedSchema;

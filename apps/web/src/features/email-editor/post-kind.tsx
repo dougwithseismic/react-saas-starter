@@ -35,7 +35,6 @@ import {
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { api, post } from "../../lib/api";
-import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
 import { when } from "../newsletter/admin/shared";
 import {
@@ -46,34 +45,17 @@ import {
   sendingOptions,
 } from "../newsletter/queries";
 import {
+  clash,
+  subscriberLinks,
+  subscriberReason,
+  useSerial,
+} from "./autosave";
+import {
   type EmailDraft,
   EmailEditor,
   type EmailEditorSpec,
   type EmailGo,
 } from "./email-editor";
-
-/** One request at a time, in the order asked. */
-function useSerial() {
-  const last = useRef<Promise<unknown>>(Promise.resolve());
-  return useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
-    const next = last.current.then(run, run);
-    last.current = next.catch(() => undefined);
-    return next;
-  }, []);
-}
-
-/** A version clash, as the editor's autosave knows it. */
-const clash = (error: unknown) =>
-  error instanceof ApiError && error.status === 409
-    ? new ApiError(error.message, 409, "CONFLICT")
-    : error;
-
-const reason = (siteName: string) =>
-  `You're getting this because you subscribed to ${siteName || "this site"}.`;
-const links = [
-  { href: "#", label: "Manage what you get" },
-  { href: "#", label: "Unsubscribe" },
-];
 
 /** What the canvas starts from: its design, or one made from its words. */
 const designOf = (saved: AdminPost): EmailTree =>
@@ -293,7 +275,7 @@ function PostDesignEditor({ initial }: { initial: AdminPost }) {
         preheader: newsletterLimits.preheader,
       },
       envelope: true,
-      footer: { reason: reason(siteName), links },
+      footer: { reason: subscriberReason(siteName), links: subscriberLinks },
       settings: (
         <PanelSection title="Post">
           <p className="px-2.5 pb-2 text-muted-foreground leading-[1.5]">

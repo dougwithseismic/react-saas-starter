@@ -77,19 +77,25 @@ export function createAccountDesigns(
       : edit?.content
         ? "words"
         : "code";
-    const draft: Draft = edit?.design
-      ? { design: edit.design, subject: edit.subject, preheader: edit.preview }
-      : edit?.content
+    /** Made only when there's no draft: it turns the template into blocks. */
+    const draft = (): Draft =>
+      edit?.design
         ? {
-            design: emailTreeFromTemplateDoc(edit.content),
+            design: edit.design,
             subject: edit.subject,
             preheader: edit.preview,
           }
-        : {
-            design: emailTreeFromTemplateHtml(start.html),
-            subject: start.subject,
-            preheader: start.preview,
-          };
+        : edit?.content
+          ? {
+              design: emailTreeFromTemplateDoc(edit.content),
+              subject: edit.subject,
+              preheader: edit.preview,
+            }
+          : {
+              design: emailTreeFromTemplateHtml(start.html),
+              subject: start.subject,
+              preheader: start.preview,
+            };
     return { latest, start, source, draft };
   }
 
@@ -107,7 +113,7 @@ export function createAccountDesigns(
         saved: true,
       };
     const { draft } = await live(kind);
-    return { draft, updatedAt: noAccountDraft, saved: false };
+    return { draft: draft(), updatedAt: noAccountDraft, saved: false };
   }
 
   async function read(kind: EmailKind): Promise<AccountEmailDesign> {
@@ -130,7 +136,7 @@ export function createAccountDesigns(
             preheader: row.preheader,
             updatedAt: row.updatedAt.toISOString(),
           }
-        : { ...now.draft, updatedAt: noAccountDraft },
+        : { ...now.draft(), updatedAt: noAccountDraft },
       live: now.source,
       changed: !!row,
       footer: {

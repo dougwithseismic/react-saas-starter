@@ -42,7 +42,6 @@ import {
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { api, post } from "../../lib/api";
-import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
 import { useReadOnly } from "../admin/export-link";
 import { flowDetailOptions, flowPath, flowsKey } from "../automations/queries";
@@ -65,6 +64,12 @@ import {
   sendingOptions,
 } from "../newsletter/queries";
 import {
+  clash,
+  subscriberLinks,
+  subscriberReason,
+  useSerial,
+} from "./autosave";
+import {
   type EmailDraft,
   EmailEditor,
   type EmailEditorSpec,
@@ -72,29 +77,6 @@ import {
 } from "./email-editor";
 
 /* Shared --------------------------------------------------------------- */
-
-/** One request at a time, in the order asked. */
-function useSerial() {
-  const last = useRef<Promise<unknown>>(Promise.resolve());
-  return useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
-    const next = last.current.then(run, run);
-    last.current = next.catch(() => undefined);
-    return next;
-  }, []);
-}
-
-/** A version clash, as the editor's autosave knows it. */
-const clash = (error: unknown) =>
-  error instanceof ApiError && error.status === 409
-    ? new ApiError(error.message, 409, "CONFLICT")
-    : error;
-
-const campaignReason = (siteName: string) =>
-  `You're getting this because you subscribed to ${siteName || "this site"}.`;
-const campaignLinks = [
-  { href: "#", label: "Manage what you get" },
-  { href: "#", label: "Unsubscribe" },
-];
 
 /** Drawn by the server as a campaign: what it sends, measured for Gmail. */
 const campaignPreview =
@@ -342,7 +324,7 @@ function CampaignEditor({ initial }: { initial: AdminPost }) {
         preheader: newsletterLimits.preheader,
       },
       envelope: true,
-      footer: { reason: campaignReason(siteName), links: campaignLinks },
+      footer: { reason: subscriberReason(siteName), links: subscriberLinks },
       settings: (
         <PanelSection title="Campaign">
           <NameRow
@@ -694,7 +676,7 @@ function TemplateEditor({
         preheader: newsletterLimits.preheader,
       },
       envelope: true,
-      footer: { reason: campaignReason(siteName), links: campaignLinks },
+      footer: { reason: subscriberReason(siteName), links: subscriberLinks },
       settings: (
         <PanelSection title="Template">
           <NameRow

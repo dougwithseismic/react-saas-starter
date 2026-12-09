@@ -47,6 +47,7 @@ import {
 } from "../editor/editor";
 import { emailDesignOptions } from "../email/queries";
 import { sendingOptions } from "../newsletter/queries";
+import { useSerial } from "./autosave";
 import { emailPageLevel, emailResolver } from "./blocks";
 import {
   EmailCardsContext,
@@ -188,16 +189,6 @@ const useView = () =>
 
 const SpecContext = createContext<EmailEditorSpec | null>(null);
 export const useEmailSpec = () => useContext(SpecContext) as EmailEditorSpec;
-
-/** One request at a time: the canvas's saves and the subject line's. */
-function useSerial() {
-  const last = useRef<Promise<unknown>>(Promise.resolve());
-  return useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
-    const next = last.current.then(run, run);
-    last.current = next.catch(() => undefined);
-    return next;
-  }, []);
-}
 
 const footerReason =
   "The footer stays on every email: it says why they're getting it and holds the unsubscribe link.";

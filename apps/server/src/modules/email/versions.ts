@@ -92,6 +92,7 @@ export function createEmailVersions(
           latest.authorId === authorId &&
           at.getTime() - latest.updatedAt.getTime() < window;
         if (open && latest) {
+          if (same(snapshotOf(latest.snapshot), snapshot)) return;
           const before = previous ? snapshotOf(previous.snapshot) : null;
           await db
             .update(emailVersions)
@@ -250,14 +251,18 @@ export function emailHistory(versions: EmailVersions) {
       flow: { id: string; steps: readonly FlowStep[] },
       actorId: string,
     ) {
-      for (const step of flowAllSteps(flow.steps))
-        if (step.type === "email")
-          await versions.record(
-            emailKey("automation", flow.id, step.id),
-            snapshotOf(step),
-            actorId,
-            "saved",
-          );
+      await Promise.all(
+        flowAllSteps(flow.steps)
+          .filter((step) => step.type === "email")
+          .map((step) =>
+            versions.record(
+              emailKey("automation", flow.id, step.id),
+              snapshotOf(step),
+              actorId,
+              "saved",
+            ),
+          ),
+      );
     },
   };
 }

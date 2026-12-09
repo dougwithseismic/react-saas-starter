@@ -28,7 +28,7 @@ import {
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import type { EmailDesigns, OpenEmail } from "../email/designs.js";
+import type { EmailDesigns, EmailPatch, OpenEmail } from "../email/designs.js";
 import { type AgentTool, AgentToolFailure, defineTool } from "./registry.js";
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -152,7 +152,7 @@ export function emailDesignTools({
   /** Saves a changed email, mapping a clash to CONFLICT. */
   async function save(
     email: OpenEmail,
-    change: { design?: EmailTree; subject?: string; preheader?: string },
+    change: EmailPatch,
     base: string,
     session: { user: { id: string; name: string; email: string } },
   ) {
@@ -304,11 +304,7 @@ export function emailDesignTools({
       annotations: writes,
       async handler(input, { session }) {
         const email = await opened(input.key);
-        const change: {
-          design?: EmailTree;
-          subject?: string;
-          preheader?: string;
-        } = {};
+        const change: EmailPatch = {};
         if (input.subject !== undefined) change.subject = input.subject;
         if (input.preheader !== undefined) change.preheader = input.preheader;
         if (input.nodeId) {

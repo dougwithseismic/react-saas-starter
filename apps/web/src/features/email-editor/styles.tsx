@@ -371,7 +371,9 @@ export function EmailStylesTab() {
       </PanelSection>
 
       <PanelSection title="Buttons">
-        <PropertyRow label="Shape">
+        {/* Three words don't fit the usual value column: the row gives
+            them the panel's width. */}
+        <PropertyRow label="Shape" className="grid-cols-[auto_1fr]">
           <Segmented
             type="single"
             aria-label="Button shape"

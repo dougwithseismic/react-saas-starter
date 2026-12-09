@@ -9,12 +9,12 @@
 import {
   type AccountEmailDesign,
   accountEmailDesignSchema,
-  accountEmailRenderedSchema,
   accountEmailSavedSchema,
   accountEmailSlots,
   type EmailKind,
   emailKey,
   emailKinds,
+  emailRenderedSchema,
   emailTemplateTestResultSchema,
 } from "@repo/contracts";
 import { Words } from "@repo/emails/canvas";
@@ -42,11 +42,11 @@ import { RotateCcw, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { api, post } from "../../lib/api";
-import { ApiError } from "../../lib/auth-client";
 import { relativeTime } from "../account/shared";
 import { useReadOnly } from "../admin/export-link";
 import { useVariantChrome } from "../editor/editor";
 import { emailTemplatesKey, templateApi } from "../email/queries";
+import { clash, useSerial } from "./autosave";
 import type { EmailVariable } from "./canvas";
 import {
   EmailEditor,
@@ -62,12 +62,6 @@ const accountDesignOptions = (kind: EmailKind) => ({
     api(designApi(kind), accountEmailDesignSchema, signal),
   staleTime: 0,
 });
-
-/** A version clash, as the editor's autosave knows it. */
-const clash = (error: unknown) =>
-  error instanceof ApiError && error.status === 409
-    ? new ApiError(error.message, 409, "CONFLICT")
-    : error;
 
 const isEmailKind = (kind: string): kind is EmailKind =>
   (emailKinds as readonly string[]).includes(kind);
@@ -125,16 +119,6 @@ function AccountEmailLoader({
       </main>
     );
   return <AccountEmailEditor kind={kind} initial={design.data} tab={tab} />;
-}
-
-/** One request at a time, in the order asked. */
-function useSerial() {
-  const last = useRef<Promise<unknown>>(Promise.resolve());
-  return useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
-    const next = last.current.then(run, run);
-    last.current = next.catch(() => undefined);
-    return next;
-  }, []);
 }
 
 function AccountEmailEditor({
@@ -207,11 +191,11 @@ function AccountEmailEditor({
               "PUT",
             );
             base.current = saved.updatedAt;
-            setState((current) => ({
-              ...current,
-              changed: true,
-              draft: { ...current.draft, ...patch, updatedAt: saved.updatedAt },
-            }));
+            // Only the first save changes what the panels show (it's a
+            // draft now); later ones keep the editor's frame as it is.
+            setState((current) =>
+              current.changed ? current : { ...current, changed: true },
+            );
           } catch (error) {
             throw clash(error);
           }
@@ -220,11 +204,9 @@ function AccountEmailEditor({
       conflict:
         "This email's draft changed elsewhere (an agent or another tab may have saved it).",
       preview: (draft) =>
-        post(
-          `${designApi(kind)}/preview`,
-          accountEmailRenderedSchema,
-          draft,
-        ).then((drawn) => drawn.html),
+        post(`${designApi(kind)}/preview`, emailRenderedSchema, draft).then(
+          (drawn) => drawn.html,
+        ),
       test: () =>
         post(`${designApi(kind)}/test`, emailTemplateTestResultSchema, {}).then(
           (sent) => sent.to,
@@ -256,9 +238,9 @@ function AccountSettings({ state }: { state: AccountEmailDesign }) {
       <p className="px-2.5 text-(--fr-text-muted) leading-[1.6]">
         {state.description}
       </p>
-      <PropertyRow label="Sends">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-foreground">
+      <PropertyRow label="Sends" className="grid-cols-[auto_1fr]">
+        <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          <span className="text-right text-foreground leading-snug">
             {liveCopy[state.live]}
           </span>
           {state.changed && <Badge variant="tint">Draft</Badge>}

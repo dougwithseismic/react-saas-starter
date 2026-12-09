@@ -115,6 +115,9 @@ export function createEmailLibrary({
   }
 
   return {
+    /** One saved template, or not found. */
+    one,
+
     async list(): Promise<EmailTemplateLibrary> {
       const [starting, kept] = await Promise.all([starters(), saved()]);
       return { starters: starting, saved: kept };
