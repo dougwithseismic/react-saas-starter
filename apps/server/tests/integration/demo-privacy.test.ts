@@ -161,6 +161,7 @@ test("the read-only demo login never shows a real person", {
     boards: [] as string[],
     tasks: [] as string[],
     conversations: [] as string[],
+    events: [] as string[],
   };
   // The note tools' settings before the sweep sets them to approval.
   const noteWriters = ["reply_to_annotation", "mark_annotation_fixed"];
@@ -1762,6 +1763,44 @@ test("the read-only demo login never shows a real person", {
       ),
     );
 
+    // An event for anyone selling tickets (PRD 147, part B), one of them
+    // theirs: the Tickets tab's counts and its People list carry them.
+    const ticketed = await ok<{ id: string; slug: string }>(
+      await call("POST", "/api/admin/community/events", admin.cookie, {
+        audience: "anyone",
+        title: `Supper club ${tag}`,
+        startsAt: new Date(now.getTime() + 5 * 86_400_000).toISOString(),
+        endsAt: new Date(
+          now.getTime() + 5 * 86_400_000 + 3_600_000,
+        ).toISOString(),
+        timeZone: "Europe/London",
+        place: "in_person",
+        address: "1 Market Square",
+      }),
+      201,
+    );
+    created.events.push(ticketed.id);
+    const tiers = await ok<{ tiers: { id: string }[] }>(
+      await call(
+        "PUT",
+        `/api/admin/events/${ticketed.id}/tickets`,
+        admin.cookie,
+        {
+          baseUpdatedAt: null,
+          tiers: [{ name: "Seat", price: 0 }],
+        },
+      ),
+    );
+    const seat = tiers.tiers[0]?.id;
+    assert.ok(seat);
+    await ok(
+      await call("POST", `/api/events/${ticketed.slug}/checkout`, real.cookie, {
+        elapsedMs: 8_000,
+        buyer: { name: person.name, email: person.email },
+        lines: [{ tierId: seat, quantity: 1 }],
+      }),
+    );
+
     // Their own agent over MCP (PRD 113), with full capture on: its name
     // and user agent, what they sent and what came back (their account),
     // a refused admin tool and one nobody has. The session it makes shows
@@ -1890,6 +1929,8 @@ test("the read-only demo login never shows a real person", {
         return sweptEmail;
       if (name === "eventId" && path.includes("/community/events/"))
         return communityEvent.id;
+      if (name === "eventId" && path.startsWith("/api/admin/events/"))
+        return ticketed.id;
       const values: Record<string, string> = {
         formId: form.id,
         submissionId: ids.submission,
@@ -1982,6 +2023,19 @@ test("the read-only demo login never shows a real person", {
       statuses.set(response.status, (statuses.get(response.status) ?? 0) + 1);
       answered.set(path, response.status);
       if (response.status === 403) refused.push(path);
+      sweep(`GET ${path} (${response.status})`, await response.text());
+    }
+    // The ticketed event's People list, where their ticket is a row.
+    {
+      const path = `/api/admin/community/events/${ticketed.id}/attendees`;
+      const own = await ok<{ attendees: { ticket?: unknown }[] }>(
+        await call("GET", path, admin.cookie),
+      );
+      assert.ok(
+        own.attendees.some((row) => row.ticket),
+        "their ticket is on the People list",
+      );
+      const response = await call("GET", path, viewer.cookie);
       sweep(`GET ${path} (${response.status})`, await response.text());
     }
     // And the same reads with a search for the person, which matches only
@@ -2919,6 +2973,11 @@ test("the read-only demo login never shows a real person", {
       await db
         .delete(schema.directConversations)
         .where(inArray(schema.directConversations.id, created.conversations))
+        .catch(() => {});
+    if (created.events.length)
+      await db
+        .delete(schema.communityEvents)
+        .where(inArray(schema.communityEvents.id, created.events))
         .catch(() => {});
     if (created.spaces.length) {
       await db

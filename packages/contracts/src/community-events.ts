@@ -861,6 +861,14 @@ export const communityEventAttendeesSchema = z.object({
       userId: z.string().nullable(),
       /** A public event's registration (PRD 147); null for a member's answer. */
       registrationId: z.string().nullable(),
+      /**
+       * A ticket (PRD 147, part B): one row per ticket, with its tier and
+       * door code; absent for a registration or a member's answer.
+       */
+      ticket: z
+        .object({ id: z.string(), tier: z.string(), code: z.string() })
+        .nullable()
+        .optional(),
       name: z.string(),
       email: z.string(),
       /** They ticked the newsletter box when they registered. */

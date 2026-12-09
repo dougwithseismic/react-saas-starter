@@ -169,7 +169,7 @@ export const adminEventsSearch = adminListSearch.extend({
 export type AdminEventsSearch = z.infer<typeof adminEventsSearch>;
 /** An event's page in Admin → Events: editing it, or who registered. */
 export const adminEventSearch = z.object({
-  tab: z.enum(["people"]).optional().catch(undefined),
+  tab: z.enum(["people", "tickets"]).optional().catch(undefined),
 });
 
 /** The new-overlay gallery's filters: what it's for and how it shows. */

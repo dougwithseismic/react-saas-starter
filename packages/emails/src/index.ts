@@ -44,6 +44,7 @@ import ResetPassword, {
   subject as resetPassword,
 } from "./templates/reset-password.js";
 import Review, { subject as review } from "./templates/review.js";
+import Ticket, { subject as ticket } from "./templates/ticket.js";
 import ToolResult, { subject as toolResult } from "./templates/tool-result.js";
 import VerifyEmail, {
   subject as verifyEmail,
@@ -76,6 +77,7 @@ export const templates: Record<EmailKind, Template> = {
   gift: { component: Gift, subject: gift },
   review: { component: Review, subject: review },
   event: { component: Event, subject: event },
+  ticket: { component: Ticket, subject: ticket },
 };
 
 /**

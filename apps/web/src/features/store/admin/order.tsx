@@ -102,6 +102,8 @@ function grantEffect(grant: AdminOrderGrant) {
   if (grant.kind === "digital") return "Its download links stop working.";
   if (grant.kind === "plan")
     return "The plan ends now: prepaid months stop, or the subscription it started is cancelled at Stripe at once.";
+  if (grant.kind === "ticket")
+    return "Its tickets are void: their QR codes stop working at the door, and their places go back on sale.";
   return "Noted as taken back. Stock stays as it is, as for any refunded item: cancelling the order puts it back.";
 }
 
@@ -637,7 +639,9 @@ function Items({ order }: { order: AdminOrder }) {
                         ? "Course"
                         : item.kind === "page"
                           ? "Page, sold once"
-                          : "Physical")}
+                          : item.kind === "ticket"
+                            ? "Ticket"
+                            : "Physical")}
               </span>
               {item.grants?.length ? (
                 <ul
@@ -667,7 +671,9 @@ function Items({ order }: { order: AdminOrder }) {
                                 ? grant.endsAt && !grant.revokedAt
                                   ? `Plan, until ${formatDay(grant.endsAt)}`
                                   : "Plan"
-                                : "Ships"}
+                                : grant.kind === "ticket"
+                                  ? "Tickets"
+                                  : "Ships"}
                       </span>
                       {grant.revokedAt && (
                         <Badge variant="outline">Taken back</Badge>

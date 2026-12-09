@@ -26,6 +26,7 @@ export const emailKinds = [
   "gift",
   "review",
   "event",
+  "ticket",
 ] as const;
 
 export type EmailKind = (typeof emailKinds)[number];
@@ -72,7 +73,9 @@ export type EmailBlock =
       /** The column drawn in bold, if any. */
       strong?: number;
     }
-  | { type: "link"; href: string; label: string };
+  | { type: "link"; href: string; label: string }
+  /** A picture at an absolute address (a ticket's QR code), drawn centred. */
+  | { type: "image"; src: string; alt: string; width?: number };
 
 /* Templates edited in the admin (PRD 116, part B) ------------------------ */
 
@@ -136,6 +139,9 @@ export const emailTemplateVariables: Record<EmailKind, KindVariables> = {
   review: messageKind("name"),
   // Events (PRD 147): a registration's confirmation, reminders and changes.
   event: messageKind("name"),
+  // Tickets (PRD 147, part B): an attendee's tickets, with their QR codes;
+  // `title` is the button's words ("Open your ticket", "See the event").
+  ticket: messageKind("name", "title"),
 };
 
 /** Each kind as the admin lists it. */
@@ -217,6 +223,11 @@ export const emailKindLabels: Record<
     label: "Event",
     description:
       "A registration's confirmation, its reminders, a waitlist place, a cancellation or a new time.",
+  },
+  ticket: {
+    label: "Ticket",
+    description:
+      "An attendee's tickets for an event, each with its QR code and its page, and a refund when the event sold out first.",
   },
 };
 
@@ -467,6 +478,10 @@ export const emailKindSenders: Record<
   event: {
     to: "Whoever registered",
     sentBy: "Registering for an event, its reminders and changes",
+  },
+  ticket: {
+    to: "Each attendee",
+    sentBy: "Buying tickets for an event",
   },
 };
 

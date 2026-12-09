@@ -25,7 +25,7 @@ import {
   type adminOrderListQuerySchema,
   adminOrderPageSize,
   formatPrice,
-  isAccountKind,
+  isSelfGrantKind,
   mediaIdOf,
   type OrderCancel,
   type OrderEvent,
@@ -75,6 +75,7 @@ import type {
   BillingTransaction,
 } from "../billing/hooks.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
+import { orderTickets } from "../events/ticket-links.js";
 import type { Media } from "../media/service.js";
 import {
   endSubscription,
@@ -642,7 +643,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
     const grantsOf = (line: ItemRow): AdminOrderGrant[] =>
       items
         .filter((part) =>
-          isAccountKind(line.kind)
+          isSelfGrantKind(line.kind)
             ? part.id === line.id
             : part.bundleLineId === line.id,
         )
@@ -681,7 +682,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         productId: item.productId,
         variantId: item.variantId,
         download: withFile.has(item.id),
-        ...(item.kind === "bundle" || isAccountKind(item.kind)
+        ...(item.kind === "bundle" || isSelfGrantKind(item.kind)
           ? { grants: grantsOf(item) }
           : {}),
       })),
@@ -943,7 +944,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
       const shipped = done.items.filter(
         (item) =>
           item.kind !== "bundle" &&
-          !isAccountKind(item.kind) &&
+          !isSelfGrantKind(item.kind) &&
           !item.revokedAt,
       );
       const told = input.notify
@@ -1332,6 +1333,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         open ? await grantLinks(db, items) : undefined,
         await planEnds(db, items),
         order.suspendedAt ? await planPayUrl(db, order.id) : null,
+        await orderTickets(db, deps.secret, items),
       );
       const files = open ? await downloadableItems(db, items) : [];
       return {

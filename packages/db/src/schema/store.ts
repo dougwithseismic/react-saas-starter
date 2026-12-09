@@ -12,6 +12,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
+import { communityEvents } from "./community.js";
 import { courses } from "./courses.js";
 import { pages } from "./pages.js";
 
@@ -35,8 +36,8 @@ export const storeProducts = pgTable(
     // draft, active or archived.
     status: text("status").notNull().default("draft"),
     // physical, digital, bundle (part D1: its items are in
-    // store_bundle_items), course (PRD 99, part C1: `course_id`) or page
-    // (PRD 94, part C: `page_id`).
+    // store_bundle_items), course (PRD 99, part C1: `course_id`), page
+    // (PRD 94, part C: `page_id`) or ticket (PRD 147, part B: `event_id`).
     kind: text("kind").notNull().default("physical"),
     // A course product's course: paying for it opens the course. One
     // product per course, made from the course's page in Admin → Courses;
@@ -50,6 +51,12 @@ export const storeProducts = pgTable(
     pageId: text("page_id")
       .unique()
       .references(() => pages.id, { onDelete: "cascade" }),
+    // A ticket product's event (PRD 147, part B): one per event, made from
+    // its Tickets tab in Admin → Events, a variant per ticket tier (whose
+    // rules are in event_ticket_tiers). Never listed in the shop.
+    eventId: text("event_id")
+      .unique()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
     media: jsonb("media")
       .$type<{ src: string; alt: string }[]>()
       .notNull()

@@ -1,6 +1,6 @@
 ---
 title: Events
-summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Tickets (part B) and check-in (part C) are still to come.
+summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. The rest of part B (discounts, questions, transfers, waitlist offers, refunds for everyone) and check-in (part C) are still to come.
 area: Product
 order: 52
 ---
@@ -44,9 +44,12 @@ A top-level entry in the admin nav (`/admin/events`), built on the Pages list an
   Leaving with unsaved changes asks first. The header has **View** (or **Preview** for a
   draft), **Cancel event** and **Delete**, both confirmed, with the series choice for a date
   in a series.
-- **People** (`?tab=people`) lists who registered or answered, with **No account**,
-  **Newsletter** and **Came** marks and **Copy who's going**. A registration whose email
-  belongs to a member is linked to them.
+- **Tickets** (`?tab=tickets`, an event for anyone or unlisted) sells tickets instead of free
+  registration: see [Tickets](#tickets-part-b1).
+- **People** (`?tab=people`) lists who registered or answered, and each valid ticket as its
+  own row with its tier (its door code on hover), with **No account**, **Newsletter** and
+  **Came** marks and **Copy who's going**. A registration whose email belongs to a member is
+  linked to them. The read-only demo login sees a real person's row masked, door code too.
 
 Admin → Community's Events card now points here (`/admin/events?audience=space`), and the old
 `/admin/community#events` address redirects. The agent tool `create_community_event` links its
@@ -110,6 +113,63 @@ how long the form took catch bots, which get the same answer and nothing is kept
   because anyone can sign up with an address they don't own.
 - **The newsletter tick** subscribes them through the audience's double opt-in.
 
+## Tickets (part B1)
+
+An event for anyone or unlisted can sell tickets instead of taking free registrations. The
+event's **Tickets** tab in Admin → Events holds its **tiers**, in order, each with:
+
+- a **name** and an optional **description**;
+- a **price**: 0 is free; **pay what you want** makes the price the least a buyer can pay;
+- **places** of its own (empty: only the event's capacity limits it); the event's capacity
+  is shared by every tier, free registrations made before tickets, and tickets held in
+  checkout;
+- **on sale from / until**, in the event's zone (empty: from now until the event ends);
+- the **least and most per order** (50 tickets at most in one order);
+- an **access code**: the tier is hidden from the page until someone types it (codes are
+  matched without case or spaces, never sent to the page).
+
+Each tier shows how many are sold and in checkout, and its state (on sale, not yet, ended,
+sold out). Saving (`PUT /api/admin/events/<id>/tickets`, admin `role`, passkey step-up,
+audited as `events.tickets_saved`) keeps one store product of kind `ticket` per event
+(`store_products.event_id`), a variant per tier carrying its price, and the tier's rules in
+`event_ticket_tiers`. The product is never listed in the shop or its feeds. A tier with
+tickets can't be removed (end its sales instead), an edit made on an old copy is refused, and
+saving no tiers archives the product, so the event takes free registrations again. While
+Stripe isn't connected only free tickets sell, and the tab says so.
+
+**On the event's page** the Event details block shows a tickets box in place of the
+registration form (**Get tickets** on a phone jumps to it): each tier with its price,
+description and what's left, a stepper within its least and most, an amount for pay what you
+want, a field for an access code, the buyer's name and email, and optionally a name and email
+for each ticket. Free registration is refused while an event sells tickets.
+
+`POST /api/events/<slug>/checkout` (a hidden field and the form's time catch bots; 20 a
+10 minutes per address) locks the event's row and checks every line against the places left,
+the sales dates, the code and the least and most, so two buyers can't take the last place:
+
+- **Free**: the tickets are valid at once and emailed.
+- **Paid**: a store order (no cart) with a line per tier and the tickets **held** for 15
+  minutes, and the store's embedded Stripe checkout opened in a dialog on the page. Held
+  tickets count against the places while the hold lasts. The order's page, receipt and
+  Account → Orders show its tickets.
+
+Stripe's webhook stays the only writer of payment state: `checkout.session.completed` runs the
+store's order hooks, whose ticket side (`createTickets(...).orderSide`) re-checks the places
+without this order. If they still fit, the tickets become **valid** and are emailed. If a
+checkout lapsed and someone else took its places before it was paid anyway, its tickets are
+void (`sold_out`), the payment is refunded in full at Stripe (recorded on the order's
+timeline) and the buyer gets an apology. A refund that takes a ticket line back (Admin →
+Store → Orders) voids its tickets (`refunded`). The events tick ends the Stripe session of a
+lapsed hold and voids held tickets once their order closes unpaid (`expired`).
+
+**The ticket email** (kind `ticket`, in Admin → Emails) goes to each attendee once, with every
+ticket of theirs for the event: when and where, a QR code per ticket (an image from
+`/api/tickets/<token>/qr.gif`), its door code and a link to its page, and calendar links.
+**The ticket's page** at `/tickets/<token>` (a signed id, like a registration's) shows the
+name, tier, when and where, the QR code (the page's own address, for the door to scan), the
+code, the online link from 15 minutes before, Add to calendar and the refund policy; a void
+or held ticket says so. An event with tickets sold can't be deleted: cancel it instead.
+
 ## Sample events
 
 A new site gets two events for anyone beside the community's samples: an in-person meetup
@@ -119,12 +179,15 @@ anyone or unlisted (`events.samples_added` in the audit log). The demo login rea
 in Admin → Events, venue and map link included, while their words are still the samples'
 (`isSampleEvent` in `community/privacy.ts`); an owner's own events are masked as before.
 
-## Seams for parts B and C
+## Seams for the rest of part B and part C
 
-Part B attaches a `ticket` product to an event: the register route is where a paid checkout
-would branch, `offers` in the structured data is where prices go, and `event_registrations`
-has room for an order. Part C adds check-in and reports on top of `event_registrations`'
-statuses and the People tab.
+Part B2 builds on `event_ticket_tiers` and `event_tickets`: discount codes limited to an event
+or tiers and a group discount go through the store's discounts on the ticket order; questions
+and named-later attendees add to a ticket's row; transfers and self-serve cancellation act on
+its signed page; waitlist offers hand a freed place to the first in line as a held ticket;
+**Refund everyone** refunds each order through the store's refund. Part C adds check-in
+(scanning the QR code lands on the ticket's page) and reports on top of tickets' and
+registrations' statuses and the People tab.
 
 ## File map
 
@@ -148,5 +211,14 @@ statuses and the People tab.
   `events.css`.
 - `apps/web/src/features/events/queries.ts`, `prefetch.ts`: data and the loader's prefetch.
 - `apps/web/src/features/community/admin/events.tsx`: Admin → Community's pointer card.
-- Tests: `apps/server/tests/integration/events.test.ts`, `community-event*.test.ts`,
+- Tickets: `packages/db/src/schema/tickets.ts` and `packages/db/drizzle/0162_tickets.sql`
+  (`event_ticket_tiers`, `event_tickets`, `store_products.event_id`),
+  `packages/contracts/src/tickets.ts`, `apps/server/src/modules/events/tickets.ts` (tiers,
+  checkout, the webhook's side, emails, the ticket page and the tick), `ticket-links.ts`,
+  `packages/emails/src/templates/ticket.tsx`, `apps/web/src/features/events/admin/tickets.tsx`,
+  `apps/web/src/features/events/blocks/tickets.tsx`, `ticket-page.tsx`, `ticket-route.ts`,
+  `apps/web/src/features/store/cart/stripe-form.tsx` (the embedded checkout, shared with the
+  store's).
+- Tests: `apps/server/tests/integration/events.test.ts`, `event-tickets.test.ts`,
+  `community-event*.test.ts`,
   `apps/web/tests/e2e/events.spec.ts`, `community-events.spec.ts`.

@@ -2735,6 +2735,13 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/event-pages",
     action: "events.pages_added",
   },
+  // Tickets (PRD 147, part B): an event's tiers from its Tickets tab.
+  {
+    method: "PUT",
+    path: "/api/admin/events/{eventId}/tickets",
+    action: "events.tickets_saved",
+    target: { type: "community_event", param: "eventId" },
+  },
   // Part C: levels, points and reaction rings.
   {
     method: "PUT",

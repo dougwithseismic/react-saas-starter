@@ -350,6 +350,11 @@ const GiftRedeemPage = closedOr(
   lazyRouteComponent(() => import("../features/gifts/redeem-page")),
   SiteView,
 );
+// A ticket's page (PRD 147, part B1), by its signed link.
+const TicketPage = closedOr(
+  lazyRouteComponent(() => import("../features/events/ticket-page")),
+  SiteView,
+);
 const AdminGlossaryPage = lazy(() => import("../features/glossary/admin/list"));
 const AdminGlossaryImportPage = lazy(
   () => import("../features/glossary/admin/import"),
@@ -469,6 +474,7 @@ import {
 } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { emailListSearch } from "../features/email/admin/list-search";
+import { loadTicket } from "../features/events/ticket-route";
 import { useMetaPixel } from "../features/feeds/pixel";
 import { formSearch, newFormSearch } from "../features/forms/search";
 import {
@@ -2045,6 +2051,19 @@ const giftRedeemRoute = createRoute({
     closedHead(match.pathname) ??
     cartHead("A gift for you", "A membership, given.", match.pathname),
 });
+// A ticket (PRD 147, part B1): the server sends the shell (appPaths), and
+// it's never indexed; its link is the ticket.
+const ticketRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/tickets/$token",
+  component: TicketPage,
+  ...closedSite,
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadTicket(params.token),
+  head: ({ match }) =>
+    closedHead(match.pathname) ??
+    cartHead("Your ticket", "A ticket for an event.", match.pathname),
+});
 // The "Manage what you get" link in every newsletter email (PRD 100).
 const emailPreferences = createRoute({
   getParentRoute: () => root,
@@ -2435,6 +2454,7 @@ const routeTree = root.addChildren([
   giftBuyRoute,
   myGiftsRoute,
   giftRedeemRoute,
+  ticketRoute,
   checkoutCompleteRoute,
   emailPreferences,
   emailPoll,

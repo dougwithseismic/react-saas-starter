@@ -2,19 +2,28 @@
  * Events for anyone (PRD 147, part A): /events and an event's page, free
  * registration, a registration's own page by its signed link, and Admin →
  * Events' system pages. Admin's event writes are the community's
- * (/api/admin/community/events, in ../community/queries).
+ * (/api/admin/community/events, in ../community/queries). Tickets (part
+ * B): an event's tiers, buying them, a ticket by its signed link, and the
+ * Tickets tab's tiers in Admin → Events.
  */
 import {
+  adminEventTicketsSchema,
   type EventRegistrationInput,
   type EventsQuery,
+  type EventTicketsInput,
   eventPagesStatusSchema,
   eventRegisteredSchema,
   eventRegisterResultSchema,
   eventRegistrationSchema,
   eventsListSchema,
+  eventTicketsSchema,
   publicEventSchema,
+  publicTicketSchema,
+  type TicketCheckoutInput,
+  ticketCheckoutSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
+import { z } from "zod";
 import { api, post, remove } from "../../lib/api";
 import { adminKey } from "../admin/queries";
 
@@ -98,3 +107,53 @@ export const eventPagesOptions = queryOptions({
 
 export const addEventPages = () =>
   post("/api/admin/event-pages", eventPagesStatusSchema);
+
+/* Tickets (part B) --------------------------------------------------------- */
+
+const eventTicketsAnswer = z.object({ tickets: eventTicketsSchema.nullable() });
+
+/** An event's tickets with an access code typed: its hidden tiers too. */
+export const ticketsWithCode = (slug: string, code: string) =>
+  api(
+    `/api/events/${encodeURIComponent(slug)}/tickets?code=${encodeURIComponent(code)}`,
+    eventTicketsAnswer,
+  );
+
+export const buyTickets = (slug: string, input: TicketCheckoutInput) =>
+  post(
+    `/api/events/${encodeURIComponent(slug)}/checkout`,
+    ticketCheckoutSchema,
+    input,
+  );
+
+/** A ticket by its signed token (the link in its email). */
+export const ticketOptions = (token: string) =>
+  queryOptions({
+    queryKey: [...eventsKey, "ticket", token],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/tickets/${encodeURIComponent(token)}`,
+        publicTicketSchema,
+        signal,
+      ),
+    retry: false,
+  });
+
+export const adminTicketsOptions = (eventId: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "event-tickets", eventId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/events/${encodeURIComponent(eventId)}/tickets`,
+        adminEventTicketsSchema,
+        signal,
+      ),
+  });
+
+export const saveTickets = (eventId: string, input: EventTicketsInput) =>
+  post(
+    `/api/admin/events/${encodeURIComponent(eventId)}/tickets`,
+    adminEventTicketsSchema,
+    input,
+    "PUT",
+  );

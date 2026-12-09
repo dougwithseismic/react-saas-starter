@@ -14,10 +14,6 @@ import {
   formatPrice,
   shopPath,
 } from "@repo/contracts";
-import type { Stripe } from "@stripe/stripe-js";
-// The pure entry: Stripe.js loads when checkout asks for it, never on
-// import, so the preview (and a shop without Stripe) never fetches it.
-import { loadStripe } from "@stripe/stripe-js/pure";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../../lib/auth-client";
@@ -41,59 +37,14 @@ import {
   useCart,
   useCartActions,
 } from "./queries";
-
-/**
- * One Stripe instance per key, as Stripe asks: each mounts its own frame.
- * Fetched early, then used by the form and every restart.
- */
-const stripes = new Map<string, Promise<Stripe | null>>();
-function stripeFor(key: string) {
-  let stripe = stripes.get(key);
-  if (!stripe) {
-    stripe = loadStripe(key);
-    stripes.set(key, stripe);
-    // One that didn't load is fetched again next time.
-    stripe.catch(() => stripes.delete(key));
-  }
-  return stripe;
-}
+import { EmbeddedStripe, stripeFor } from "./stripe-form";
 
 function StripeForm({ session }: { session: CheckoutSession }) {
-  const host = useRef<HTMLDivElement>(null);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let destroy: (() => void) | null = null;
-    let gone = false;
-    setLoading(true);
-    setFailed(false);
-    stripeFor(session.publishableKey)
-      .then((stripe) => {
-        if (!stripe) throw new Error("Stripe.js didn't load");
-        return stripe.createEmbeddedCheckoutPage({
-          clientSecret: session.clientSecret,
-        });
-      })
-      .then((form) => {
-        if (gone) return form.destroy();
-        destroy = () => form.destroy();
-        if (host.current) form.mount(host.current);
-        setLoading(false);
-      })
-      .catch(() => !gone && setFailed(true));
-    return () => {
-      gone = true;
-      destroy?.();
-    };
-  }, [session.clientSecret, session.publishableKey]);
-  if (failed)
-    return (
-      <p className="ck-error" role="alert">
-        The payment form didn't load. Check your connection and reload the page.
-      </p>
-    );
   return (
-    <div ref={host} className="ck-form" data-loading={loading || undefined} />
+    <EmbeddedStripe
+      clientSecret={session.clientSecret}
+      publishableKey={session.publishableKey}
+    />
   );
 }
 

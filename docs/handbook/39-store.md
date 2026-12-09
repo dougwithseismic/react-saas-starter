@@ -1110,6 +1110,25 @@ lines of `paid` or `partially_refunded` orders, not cancelled and not taken back
 guest's at an address they've verified. A full refund or a cancel takes the line back; a partial
 refund keeps it unless the admin ticks it in the refund dialog.
 
+## Event tickets
+
+PRD 147 part B sells an event's tickets through the store's checkout (see
+[Events](events#tickets-part-b1) for the event's side). An event's tickets are one product of
+kind `ticket` (`store_products.event_id`, unique, deleted with the event), a variant per tier
+carrying its price, made and changed only from the event's Tickets tab in Admin → Events:
+picking Ticket as a kind in Admin → Store, or editing the product there, answers 400 and says
+where to go. It's never in the shop, its feeds, a cart, a bundle or a bump; the event's page
+buys it straight through `POST /api/events/<slug>/checkout`, which makes an order with no cart
+(a line of kind `ticket` per tier, the event's title and the tier's name) and its tickets held
+for 15 minutes, then opens the same embedded Stripe checkout (`EmbeddedStripe` in
+`features/store/cart/stripe-form.tsx`, shared with `/checkout`).
+
+The paid webhook runs `storeOrderHooks`' ticket side (`OrderWriterDeps.tickets`), which makes
+the tickets valid and emails them, or voids them and refunds the order when a lapsed checkout's
+places were sold meanwhile. A refund that takes back a ticket line voids its tickets, and the
+line reads "Refunded" in Account → Orders. The completion page, Account → Orders and Admin →
+Store → Orders list each ticket with its page.
+
 ## Order bumps
 
 Part A1 of PRD 126. A product can offer one more product at checkout: one tick box, in the same

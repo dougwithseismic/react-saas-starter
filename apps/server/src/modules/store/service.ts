@@ -973,10 +973,10 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         upgradeFloor?: number | null;
       },
     ) {
-      if (isAccountKind(input.kind))
+      if (isAccountKind(input.kind) || input.kind === "ticket")
         throw new HTTPException(400, {
           message:
-            "Pages and courses go on sale from their own settings, not as a new product",
+            "Pages, courses and tickets go on sale from their own settings, not as a new product",
         });
       const id = crypto.randomUUID();
       const at = new Date();
@@ -1144,6 +1144,13 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
             throw new HTTPException(400, {
               message:
                 "A page goes on sale from its own Access settings: open it in the editor and choose Pay to unlock",
+            });
+          // An event's tickets (PRD 147, part B): its tiers are set from
+          // the event's Tickets tab, never from the store's product editor.
+          if (existing.eventId || input.kind === "ticket")
+            throw new HTTPException(400, {
+              message:
+                "An event's tickets are set from its Tickets tab: open the event in Admin → Events",
             });
           const once = isAccountKind(input.kind);
           if (once && input.price !== null && input.price <= 0)
@@ -1456,11 +1463,22 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
                 .for("no key update")
             : [];
           const [row] = await tx
-            .select({ id: products.id, pageId: products.pageId })
+            .select({
+              id: products.id,
+              pageId: products.pageId,
+              eventId: products.eventId,
+            })
             .from(products)
             .where(eq(products.id, id))
             .for("update");
           if (!row) throw notFound("product");
+          // An event's tickets (PRD 147, part B) are its tiers: they go
+          // from the event's Tickets tab, which keeps the tickets sold.
+          if (row.eventId)
+            throw new HTTPException(400, {
+              message:
+                "An event's tickets can't be deleted here: change them from the event's Tickets tab in Admin → Events.",
+            });
           // A page's own product (PRD 94, part C) is how its buyers own
           // the page: deleting it would lock them out.
           if (row.pageId)

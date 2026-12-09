@@ -4,10 +4,12 @@
  * with the order's number, items, totals and address. A course or a page
  * bought on its own links to itself (PRD 94, part C), and a purchase made
  * from a paywall offers the way back to the page it was on. A payment plan
- * (PRD 126) says what was paid today and the payments still to come.
+ * (PRD 126) says what was paid today and the payments still to come. An
+ * event's tickets (PRD 147, part B1) link to each one's page.
  */
 import {
   addressLines,
+  eventsPath,
   firstPeriodTitle,
   formatPrice,
   orderPaid,
@@ -128,10 +130,29 @@ export default function CompletePage() {
               ? "Your payment didn't go through."
               : "This checkout expired."}
           </p>
-          <p>You haven't been charged. Your cart is still here.</p>
-          <CartLink href="/checkout" className="site-btn" data-variant="dark">
-            Try again
-          </CartLink>
+          {data.items.every((item) => item.kind === "ticket") ? (
+            <>
+              <p>You haven't been charged, and the tickets went back.</p>
+              <CartLink
+                href={eventsPath}
+                className="site-btn"
+                data-variant="dark"
+              >
+                Back to the events
+              </CartLink>
+            </>
+          ) : (
+            <>
+              <p>You haven't been charged. Your cart is still here.</p>
+              <CartLink
+                href="/checkout"
+                className="site-btn"
+                data-variant="dark"
+              >
+                Try again
+              </CartLink>
+            </>
+          )}
         </div>
       );
     return (
@@ -159,6 +180,23 @@ export default function CompletePage() {
                     </a>
                   </span>
                 )}
+                {item.tickets?.length ? (
+                  <span className="ct-includes">
+                    {item.tickets.some((ticket) => ticket.status === "valid")
+                      ? "Emailed to each person with its QR code: "
+                      : item.tickets.every((ticket) => ticket.status === "void")
+                        ? "These tickets are void: the event sold out first, so your payment is being refunded."
+                        : "Your tickets are on their way by email."}
+                    {item.tickets
+                      .filter((ticket) => ticket.href)
+                      .map((ticket, at) => (
+                        <span key={ticket.href}>
+                          {at > 0 ? ", " : ""}
+                          <a href={ticket.href ?? ""}>{ticket.name}'s ticket</a>
+                        </span>
+                      ))}
+                  </span>
+                ) : null}
                 {item.includes?.length ? (
                   <span className="ct-includes">
                     With{" "}

@@ -2,6 +2,26 @@
 
 ## 2026-12-09
 
+### Tickets for your events, free or paid by card (PRD 147, part B1) · New
+- An event for anyone can sell tickets instead of free registration. Open it in
+  **Admin → Events**, choose **Tickets** and add each kind you sell, like Early bird, Standard
+  and VIP.
+- Each ticket has its price (free, fixed or pay what you want), a description, its own places
+  if you like, the dates it's on sale, the least and most per order, and an optional access
+  code that keeps it hidden until someone types it.
+- The event's page sells them: visitors choose how many of each, can name who each ticket is
+  for, and pay by card on the page through your store's Stripe checkout. Their places are kept
+  for 15 minutes while they pay, so nobody buys a place that's gone.
+- Everyone gets their ticket by email with a QR code for the door, and a page of its own with
+  the code, when and where, Add to calendar and, for an online event, the link to join.
+- Paid orders are in **Admin → Store → Orders** and the buyer's **Account → Orders**, with a
+  link to each ticket. Refunding a ticket cancels it. If a payment lands after its places were
+  sold to someone else, it's refunded in full and the buyer is told.
+- **People** lists every ticket by name and kind, and the Tickets tab shows how many are sold
+  and being paid for now.
+- Try it: open an event for anyone in **Admin → Events**, add a free ticket, save, and get one
+  from the event's page. Your ticket arrives by email.
+
 ### Make short links in bulk, export them with their numbers, and let agents run them (PRD 148, part B2) · New
 - **Import** in Admin → Links makes up to 1,000 links from a CSV: where each goes, its short
   link, name, tags and UTM tags. It counts them as you paste and says which rows can't be used

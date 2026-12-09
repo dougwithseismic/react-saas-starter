@@ -219,6 +219,7 @@ export function sampleProductRow(sample: SampleProduct) {
       download: input.download ?? "",
       courseId: sample.courseId ?? null,
       pageId: null,
+      eventId: null,
       upgradeFloor: input.upgradeFloor ?? null,
       bumpProductId: input.bump?.productId ?? null,
       bumpPrice: input.bump?.price ?? null,

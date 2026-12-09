@@ -4,10 +4,13 @@
  * signed link (and cancelling it there), and a calendar file. The pages
  * API's hook draws /events and /events/<slug> with the `events/…` system
  * pages. Admin → Events is the community's admin routes
- * (/api/admin/community/events).
+ * (/api/admin/community/events). Tickets (part B): an event's tiers on
+ * its page, buying them, each ticket's page and QR code by its signed
+ * link, and the Tickets tab's tiers (/api/admin/events/{eventId}/tickets).
  */
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  adminEventTicketsSchema,
   eventPageSlugList,
   eventPageSlugs,
   eventPagesStatusSchema,
@@ -18,9 +21,14 @@ import {
   eventsAddress,
   eventsListSchema,
   eventsQuerySchema,
+  eventTicketsInputSchema,
+  eventTicketsSchema,
   opensAdmin,
   publicEventSchema,
+  publicTicketSchema,
   type SiteEvents,
+  ticketCheckoutInputSchema,
+  ticketCheckoutSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -48,6 +56,7 @@ const slugParams = z.object({
     .regex(/^[a-z0-9-]+$/),
 });
 const tokenParams = z.object({ token: z.string().min(20).max(200) });
+const eventParams = z.object({ eventId: z.string().min(1).max(100) });
 const notFound = errorResponse("No such event, or it isn't published");
 const noRegistration = errorResponse(
   "That link isn't a registration, or it's gone",
@@ -127,6 +136,7 @@ export function eventRoutes(
     defaultHook: invalidRequest<AppEnv>(),
   });
   app.use("/admin/event-pages", requireAdmin(auth));
+  app.use("/admin/events/*", requireAdmin(auth));
   const pagesStatus = async () => {
     const live = await events.livePages();
     return {
@@ -144,6 +154,12 @@ export function eventRoutes(
     "/event-registrations/*",
     rateLimit({ limit: 60, windowMs: 10 * 60 * 1000 }),
   );
+  // Ticket checkouts (part B) per address in ten minutes, and tickets read.
+  app.use(
+    "/events/:slug/checkout",
+    rateLimit({ limit: 20, windowMs: 10 * 60 * 1000 }),
+  );
+  app.use("/tickets/*", rateLimit({ limit: 120, windowMs: 10 * 60 * 1000 }));
 
   return app
     .openapi(
@@ -329,6 +345,175 @@ export function eventRoutes(
           });
         c.header("Cache-Control", "private, no-store");
         return c.json(found, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/events/{slug}/tickets",
+        tags,
+        request: {
+          params: slugParams,
+          query: z.object({ code: z.string().max(40).optional() }),
+        },
+        responses: {
+          200: {
+            description:
+              "The event's tickets on sale, with the tiers an access code reveals when `code` is one of them; null for an event without tickets. Public.",
+            content: json(z.object({ tickets: eventTicketsSchema.nullable() })),
+          },
+          404: notFound,
+        },
+      }),
+      async (c) => {
+        const { slug } = c.req.valid("param");
+        const { code } = c.req.valid("query");
+        c.header("Cache-Control", "private, no-store");
+        return c.json({ tickets: await events.ticketsFor(slug, code) }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/events/{slug}/checkout",
+        tags,
+        request: {
+          params: slugParams,
+          body: { content: json(ticketCheckoutInputSchema), required: true },
+        },
+        responses: {
+          200: {
+            description:
+              "Buys tickets. Free ones are made and emailed now (`free`, with their pages). Paid ones are held for 15 minutes in a store order, paid through Stripe's embedded checkout (`pay`); Stripe's webhook makes them valid and emails them. No account needed; a signed-in buyer finds the order in Account → Orders.",
+            content: json(ticketCheckoutSchema),
+          },
+          400: errorResponse("A choice the tickets' rules don't allow"),
+          404: notFound,
+          409: errorResponse("Sold out, not on sale, cancelled or over"),
+          429: errorResponse("Too many checkouts from here"),
+          503: errorResponse("Paid tickets can't be bought yet"),
+        },
+      }),
+      async (c) => {
+        const { slug } = c.req.valid("param");
+        const viewer = await viewerOf(c, auth);
+        const result = await events.tickets.checkout(
+          slug,
+          c.req.valid("json"),
+          viewer ? { id: viewer.id } : null,
+        );
+        c.header("Cache-Control", "private, no-store");
+        return c.json(result, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/tickets/{token}",
+        tags,
+        request: { params: tokenParams },
+        responses: {
+          200: {
+            description:
+              "A ticket by its signed link: who it's for, the event, its QR code, and the online link from 15 minutes before until the end.",
+            content: json(publicTicketSchema),
+          },
+          404: errorResponse("That link isn't a ticket"),
+        },
+      }),
+      async (c) => {
+        const found = await events.tickets.ticket(c.req.valid("param").token);
+        if (!found)
+          throw new HTTPException(404, { message: "That link isn't a ticket" });
+        c.header("Cache-Control", "private, no-store");
+        c.header("X-Robots-Tag", "noindex");
+        return c.json(found, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/tickets/{token}/qr.gif",
+        tags,
+        request: { params: tokenParams },
+        responses: {
+          200: {
+            description: "A ticket's QR code as an image, for its email.",
+            content: { "image/gif": { schema: { type: "string" as const } } },
+          },
+          404: errorResponse("That link isn't a ticket"),
+        },
+      }),
+      async (c) => {
+        const image = await events.tickets.qrImage(c.req.valid("param").token);
+        if (!image)
+          throw new HTTPException(404, { message: "That link isn't a ticket" });
+        return c.body(new Uint8Array(image), 200, {
+          "Content-Type": "image/gif",
+          "Cache-Control": "private, max-age=86400",
+          "X-Robots-Tag": "noindex",
+        });
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/events/{eventId}/tickets",
+        tags,
+        security: signedIn,
+        request: { params: eventParams },
+        responses: {
+          200: {
+            description:
+              "An event's ticket tiers with how many are sold and held, never who bought them.",
+            content: json(adminEventTicketsSchema),
+          },
+          401: errorResponse("Sign in to continue"),
+          403: errorResponse("Admins only"),
+          404: errorResponse("That event isn't here any more"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await events.tickets.adminView(c.req.valid("param").eventId),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/events/{eventId}/tickets",
+        tags,
+        security: signedIn,
+        request: {
+          params: eventParams,
+          body: { content: json(eventTicketsInputSchema), required: true },
+        },
+        responses: {
+          200: {
+            description:
+              "Saves an event's ticket tiers in order: new ones are added, changed ones saved, and one without tickets removed. One with tickets stays (end its sales instead). An empty list stops selling tickets.",
+            content: json(adminEventTicketsSchema),
+          },
+          400: errorResponse("Tiers the rules don't allow"),
+          401: errorResponse("Sign in to continue"),
+          403: errorResponse("Admins only"),
+          404: errorResponse("That event isn't here any more"),
+          409: errorResponse(
+            "Someone else changed them, or a removed tier has tickets",
+          ),
+        },
+      }),
+      async (c) => {
+        const { eventId } = c.req.valid("param");
+        const input = c.req.valid("json");
+        const saved = await events.tickets.save(
+          c.get("session").user.id,
+          eventId,
+          input,
+        );
+        c.set("auditDetails", { tiers: saved.tiers.length });
+        return c.json(saved, 200);
       },
     )
     .openapi(

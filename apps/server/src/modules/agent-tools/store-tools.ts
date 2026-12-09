@@ -9,12 +9,12 @@
  * bundle_results reads how they sell; none can publish, refund or grant.
  */
 import {
-  accountKinds,
   adminProductListQuerySchema,
   bundleItemInputSchema,
   isListedKind,
   productKinds,
   productPath,
+  selfGrantKinds,
   storeLimits,
   storeSlugSchema,
 } from "@repo/contracts";
@@ -81,7 +81,7 @@ const draftInputSchema = z
       .describe("The description, in Markdown"),
     kind: z
       .enum(productKinds)
-      .exclude(["bundle", ...accountKinds])
+      .exclude(["bundle", ...selfGrantKinds])
       .default("physical")
       .describe("Physical or digital; draft a bundle with create_bundle"),
     price: z

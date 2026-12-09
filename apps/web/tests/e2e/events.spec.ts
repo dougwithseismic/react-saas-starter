@@ -1,11 +1,22 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from "@playwright/test";
 import {
   type EventCard,
   type EventRegistration,
   type EventsList,
+  type EventTickets,
   eventPageSlugs,
   eventPath,
   type PublicEvent,
+  type PublicTicket,
+  type PublicTicketTier,
   registrationHref,
   type SiteEvents,
   type SitePage,
@@ -21,9 +32,12 @@ import { cancelledApiFetch } from "./page-errors";
 // register with a name and an email, land on their registration's page and
 // cancel it; a full event takes them onto the waitlist with their place; an
 // email that's already registered gets its link again and sees nothing
-// else; an old link says so. Capacity, the waitlist's order, the signed
-// tokens, emails, the sitemap and structured data are tested against a
-// database in apps/server.
+// else; an old link says so. An event selling tickets (part B1) shows them
+// in place of registration: a paid one prices the button, an access code
+// reveals a hidden tier, free ones come at once with each one's page, and
+// the ticket's page shows its QR code. Capacity, the waitlist's order, the
+// signed tokens, emails, holds, payments, the sitemap and structured data
+// are tested against a database in apps/server.
 const day = 86_400_000;
 const hour = 3_600_000;
 const now = Date.now();
@@ -94,6 +108,7 @@ const detailed = (card: EventCard, change: Partial<PublicEvent> = {}) =>
     going: 24,
     placesLeft: 36,
     registration: { open: true, reason: null },
+    tickets: null,
     replay: null,
     repeats: null,
     calendar: {
@@ -205,6 +220,24 @@ const overflowsSideways = (page: Page) =>
   page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
   );
+
+/**
+ * With SHOTS_DIR set (a UX pass): the page at 1440 and at 390, named by
+ * width, then back to the size it had.
+ */
+async function shots(page: Page, name: string, at?: Locator) {
+  const dir = process.env.SHOTS_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  const was = page.viewportSize();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width < 992 ? 844 : 900 });
+    await at?.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(dir, `${name}-${width}.png`) });
+  }
+  if (was) await page.setViewportSize(was);
+}
 
 const registration = (
   event: PublicEvent,
@@ -444,5 +477,181 @@ test("a full event takes a waitlist; a registered email gets its link again; an 
   await expect(
     form.getByText("we'll email bo@example.com if a place frees up"),
   ).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+const tier = (change: Partial<PublicTicketTier>): PublicTicketTier => ({
+  id: "tier_community",
+  name: "Community",
+  description: "",
+  price: 0,
+  payWhatYouWant: false,
+  minPerOrder: 1,
+  maxPerOrder: 4,
+  remaining: 30,
+  state: "on_sale",
+  opensAt: null,
+  closesAt: null,
+  hidden: false,
+  ...change,
+});
+
+test("a visitor buys tickets on the event's page and opens one", async ({
+  page,
+}) => {
+  const community = tier({ description: "For members of local groups." });
+  const standard = tier({
+    id: "tier_standard",
+    name: "Standard",
+    price: 2500,
+    description: "Lunch included.",
+    remaining: 6,
+  });
+  const speaker = tier({ id: "tier_speaker", name: "Speaker", hidden: true });
+  const sale: EventTickets = {
+    currency: "gbp",
+    tiers: [community, standard],
+    checkout: "on",
+    hiddenTiers: true,
+    soldOut: false,
+    from: 0,
+    to: 2500,
+  };
+  const event = detailed(meetup, {
+    registration: { open: false, reason: null },
+    tickets: sale,
+  });
+  await visitor(page, event);
+  await page.route(
+    (url) => url.pathname === `/api/events/${meetup.slug}/tickets`,
+    (route) => {
+      const code = new URL(route.request().url()).searchParams.get("code");
+      return route.fulfill({
+        json: {
+          tickets:
+            code?.toUpperCase() === "TALK"
+              ? { ...sale, tiers: [...sale.tiers, speaker] }
+              : sale,
+        },
+      });
+    },
+  );
+  const sent: unknown[] = [];
+  await page.route(`**/api/events/${meetup.slug}/checkout`, (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        kind: "free",
+        tickets: [
+          { name: "Ana Reyes", tier: "Community", href: "/tickets/t1.sig" },
+          { name: "Sam Lee", tier: "Community", href: "/tickets/t2.sig" },
+        ],
+      },
+    });
+  });
+
+  await page.goto(meetup.href);
+  const tiers = page.getByRole("list", { name: "Tickets" });
+  await expect(tiers.getByText("Community", { exact: true })).toBeVisible();
+  await expect(tiers.getByText("Lunch included.")).toBeVisible();
+  await expect(tiers.getByText("£25.00")).toBeVisible();
+  // No free registration form while it sells tickets.
+  await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
+  const submit = page.getByRole("button", { name: "Choose your tickets" });
+  await expect(submit).toBeDisabled();
+
+  // A paid ticket prices the button.
+  await page.getByRole("button", { name: "One more Standard" }).click();
+  await expect(page.getByRole("button", { name: "Pay £25.00" })).toBeVisible();
+  await page.getByRole("button", { name: "One fewer Standard" }).click();
+
+  // An access code reveals the speakers' tier.
+  await page.getByRole("button", { name: "Have an access code?" }).click();
+  await page.getByLabel("Access code").fill("talk");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(tiers.getByText("Speaker", { exact: true })).toBeVisible();
+
+  // Two free tickets, the second named for someone else.
+  await page.getByRole("button", { name: "One more Community" }).click();
+  await page.getByRole("button", { name: "One more Community" }).click();
+  await page.getByLabel("Your name").fill("Ana Reyes");
+  await page.getByLabel("Your email").fill("ana@example.com");
+  await page.getByLabel(/Name who each ticket is for/).check();
+  await page.getByLabel("Ticket 2: name").fill("Sam Lee");
+  await page.getByLabel("Ticket 2: email").fill("sam@example.com");
+  expect(await overflowsSideways(page)).toBe(false);
+  await shots(page, "tickets-choose", page.getByLabel("Ticket 2: email"));
+  await page.getByRole("button", { name: "Get your tickets" }).click();
+
+  const issued = page.getByRole("status").filter({
+    hasText: "You have your tickets",
+  });
+  await expect(issued).toBeVisible();
+  await expect(
+    issued.getByRole("link", { name: "Community · Ana Reyes" }),
+  ).toHaveAttribute("href", "/tickets/t1.sig");
+  await expect(
+    issued.getByRole("link", { name: "Community · Sam Lee" }),
+  ).toBeVisible();
+  await shots(page, "tickets-issued", issued);
+  expect(sent).toEqual([
+    expect.objectContaining({
+      lines: [{ tierId: community.id, quantity: 2 }],
+      buyer: { name: "Ana Reyes", email: "ana@example.com" },
+      attendees: [
+        { name: "", email: "" },
+        { name: "Sam Lee", email: "sam@example.com" },
+      ],
+      code: "talk",
+    }),
+  ]);
+
+  // The ticket's page: who, which, when, where and the QR code.
+  const ticket: PublicTicket = {
+    id: "t1",
+    code: "K7QX-29PD",
+    status: "valid",
+    voidReason: null,
+    name: "Ana Reyes",
+    email: "ana@example.com",
+    tier: "Community",
+    price: 0,
+    currency: "gbp",
+    event: {
+      title: meetup.title,
+      slug: meetup.slug,
+      href: meetup.href,
+      startsAt: meetup.startsAt,
+      endsAt: meetup.endsAt,
+      timeZone: meetup.timeZone,
+      status: "upcoming",
+      place: "in_person",
+      venue: {
+        name: "The Old Library",
+        address: "12 High Street, London",
+        mapUrl: "https://maps.example.test/old-library",
+      },
+      doorsOpenAt: event.doorsOpenAt,
+      refundPolicy: event.refundPolicy,
+      calendar: event.calendar,
+    },
+    join: null,
+    qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>',
+    href: "/tickets/t1.sig",
+  };
+  await page.route("**/api/tickets/t1.sig", (route) =>
+    route.fulfill({ json: ticket }),
+  );
+  await page.goto("/tickets/t1.sig");
+  await expect(
+    page.getByRole("heading", { name: meetup.title, level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByAltText("QR code for ticket K7QX-29PD")).toBeVisible();
+  await expect(page.getByText("K7QX-29PD").first()).toBeVisible();
+  await expect(page.getByText("Ana Reyes")).toBeVisible();
+  await expect(page.getByText("12 High Street, London")).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+  await shots(page, "ticket-page");
+  await page.setViewportSize({ width: 390, height: 844 });
   expect(await overflowsSideways(page)).toBe(false);
 });

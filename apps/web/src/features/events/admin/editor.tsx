@@ -5,7 +5,8 @@
  * policy, and after it ends the recording and notes for its replay. A new
  * event saves as a draft or publishes straight away; a published one can
  * be unpublished, cancelled (everyone registered is emailed) or deleted.
- * The People tab lists who registered or answered.
+ * The People tab lists who registered or answered; the Tickets tab (part
+ * B) sells tickets instead of free registration (./tickets).
  */
 import {
   type AdminCommunityEvent,
@@ -104,6 +105,7 @@ import {
   selectClass,
   useRefreshEvents,
 } from "./shared";
+import { EventTickets } from "./tickets";
 
 type Space = { id: string; name: string; emoji: string | null };
 
@@ -212,7 +214,7 @@ function EventEditor({
   spaces: Space[];
   /** The community's address, for a space's event. */
   base: string;
-  tab: "people" | undefined;
+  tab: "people" | "tickets" | undefined;
 }) {
   const navigate = useNavigate();
   const readOnly = useReadOnly();
@@ -375,7 +377,9 @@ function EventEditor({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex h-12.75 shrink-0 items-center gap-2 border-border border-b px-2.5">
+      {/* On a phone the tabs take a row of their own under the title and
+          actions, which together are wider than the screen. */}
+      <div className="flex h-12.75 shrink-0 items-center gap-2 border-border border-b px-2.5 max-sm:h-auto max-sm:flex-wrap max-sm:py-2.5">
         <Button asChild variant="ghost" size="icon" aria-label="All events">
           <Link to="/admin/events">
             <ArrowLeft />
@@ -394,13 +398,18 @@ function EventEditor({
             type="single"
             aria-label="Show"
             value={tab ?? "details"}
-            className="w-auto shrink-0"
+            className="w-auto shrink-0 max-sm:order-last max-sm:w-full"
             onValueChange={(value) =>
               value &&
               void navigate({
                 to: "/admin/events/$eventId",
                 params: { eventId: event.id },
-                search: { tab: value === "people" ? "people" : undefined },
+                search: {
+                  tab:
+                    value === "people" || value === "tickets"
+                      ? value
+                      : undefined,
+                },
                 replace: true,
               })
             }
@@ -408,6 +417,11 @@ function EventEditor({
             <SegmentedItem value="details" className="px-2.5">
               Details
             </SegmentedItem>
+            {isPublicAudience(event.audience) && (
+              <SegmentedItem value="tickets" className="px-2.5">
+                Tickets
+              </SegmentedItem>
+            )}
             <SegmentedItem value="people" className="gap-1.5 px-2.5">
               People
               <span className="text-(--fr-text-muted)">{event.going}</span>
@@ -456,7 +470,11 @@ function EventEditor({
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {event && tab === "people" ? (
+        {event && tab === "tickets" ? (
+          <div className="mx-auto grid w-full max-w-215 gap-7.5 px-5 pt-8 pb-10">
+            <EventTickets event={event} />
+          </div>
+        ) : event && tab === "people" ? (
           <div className="mx-auto grid w-full max-w-215 gap-7.5 px-5 pt-8 pb-10">
             <SettingsCard
               title={

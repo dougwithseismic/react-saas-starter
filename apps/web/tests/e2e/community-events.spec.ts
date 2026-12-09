@@ -1,7 +1,10 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Page, type Route, test } from "@playwright/test";
 import {
   type AdminCommunity,
   type AdminCommunityEvent,
+  type AdminEventTickets,
   type CommunityEvent,
   type CommunityEventInput,
   type CommunityOverview,
@@ -33,6 +36,10 @@ import { stubShell } from "./shell";
 // event's notes; an admin adds a series, changes a date and the ones after
 // it (sending only what changed) and cancels the rest of a series, all
 // in Admin → Events (PRD 147), where community events moved.
+//
+// PRD 147 part B1: an admin sets an event for anyone's tickets on its
+// Tickets tab (a wrong one says what's wrong before anything is sent), and
+// People lists each ticket.
 const base = "/community";
 const hour = 3_600_000;
 const day = 24 * hour;
@@ -466,6 +473,23 @@ const overflowsSideways = (page: Page) =>
   page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
   );
+
+/**
+ * With SHOTS_DIR set (a UX pass): the page at 1440 and at 390, named by
+ * width, then back to the size it had.
+ */
+async function shots(page: Page, name: string) {
+  const dir = process.env.SHOTS_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  const was = page.viewportSize();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width < 992 ? 844 : 900 });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(dir, `${name}-${width}.png`) });
+  }
+  if (was) await page.setViewportSize(was);
+}
 
 /** The month an ISO time falls in, in the browser's (and this run's) zone. */
 const monthOf = (iso: string) => {
@@ -1069,4 +1093,151 @@ test("an admin adds a weekly series, changes a date and the ones after it, and c
   await confirm.getByRole("button", { name: "Cancel the event" }).click();
   await expect.poll(() => cancels).toEqual(["?applyTo=following"]);
   expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("an admin sets the tickets an event for anyone sells, and sees each on People", async ({
+  page,
+}) => {
+  const fake = new FakeEvents();
+  const plan = fake.plans[0] as Plan;
+  const event: AdminCommunityEvent = {
+    ...fake.view(plan),
+    audience: "anyone",
+    space: null,
+    slug: "founders-supper",
+    spaceId: null,
+    hostId: admin.id,
+    meetingUrl: "",
+    streamUrl: "",
+    published: true,
+    cancelledAt: null,
+    notes: "",
+    chatSummary: "",
+    recording: "",
+    replayLessonId: null,
+    createdBy: admin.id,
+    updatedAt: plan.startsAt,
+  };
+  const empty: AdminEventTickets = {
+    eventId: event.id,
+    currency: "gbp",
+    capacity: 40,
+    registered: 0,
+    sold: 0,
+    held: 0,
+    tiers: [],
+    checkout: "on",
+    productId: null,
+    updatedAt: null,
+  };
+  const saves: unknown[] = [];
+  await stubShell(page);
+  await page
+    .context()
+    .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ json: session(admin) }),
+  );
+  await page.route("**/api/admin/community", (route) =>
+    route.fulfill({ json: adminCommunity }),
+  );
+  await page.route("**/api/admin/community/events", (route) =>
+    route.fulfill({
+      json: {
+        events: [event],
+        hosts: [{ id: admin.id, name: admin.name }],
+        courses: [],
+        timeZone: "Europe/London",
+      },
+    }),
+  );
+  await page.route(`**/api/admin/events/${event.id}/tickets`, async (route) => {
+    if (route.request().method() !== "PUT")
+      return route.fulfill({ json: empty });
+    const input = route.request().postDataJSON() as {
+      tiers: { name: string; price: number }[];
+    };
+    saves.push(input);
+    return route.fulfill({
+      json: {
+        ...empty,
+        productId: "prod_tickets",
+        updatedAt: "2026-12-09T12:00:00.000Z",
+        tiers: input.tiers.map((each, index) => ({
+          id: `tier_${index}`,
+          description: "",
+          capacity: null,
+          salesStart: null,
+          salesEnd: null,
+          minPerOrder: 1,
+          maxPerOrder: 10,
+          accessCode: null,
+          payWhatYouWant: false,
+          sold: 0,
+          held: 0,
+          state: "on_sale",
+          ...each,
+        })),
+      } satisfies AdminEventTickets,
+    });
+  });
+  await page.route(
+    `**/api/admin/community/events/${event.id}/attendees`,
+    (route) =>
+      route.fulfill({
+        json: {
+          attendees: [
+            {
+              userId: null,
+              registrationId: null,
+              ticket: { id: "t1", tier: "Early bird", code: "K7QX-29PD" },
+              newsletter: false,
+              name: "Ana Reyes",
+              email: "ana@example.com",
+              rsvp: "going",
+              at: plan.startsAt,
+              came: null,
+            },
+          ],
+        },
+      }),
+  );
+
+  await page.goto(`/admin/events/${event.id}`);
+  await page.getByRole("radio", { name: "Tickets" }).click();
+  await expect(page).toHaveURL(/tab=tickets/);
+  await expect(
+    page.getByText(/No tickets: the event takes free/),
+  ).toBeVisible();
+
+  // Two tickets; the second needs a name before anything is sent.
+  await page.getByRole("button", { name: "Add a ticket" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Early bird");
+  await page.getByRole("button", { name: "Add a ticket" }).click();
+  await page.getByRole("button", { name: "Save tickets" }).click();
+  await expect(page.getByText("Name ticket 2")).toBeVisible();
+  expect(saves).toEqual([]);
+  await page.getByLabel("Name", { exact: true }).nth(1).fill("Standard");
+  await page.getByLabel("Price", { exact: true }).nth(1).fill("25");
+  // Two tickets' fields fit a phone (before the toast, which slides in).
+  expect(await overflowsSideways(page)).toBe(false);
+  await page.getByRole("button", { name: "Save tickets" }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0]).toEqual({
+    baseUpdatedAt: null,
+    tiers: [
+      expect.objectContaining({ name: "Early bird", price: 0 }),
+      expect.objectContaining({ name: "Standard", price: 2500 }),
+    ],
+  });
+  await expect(page.getByText("Tickets saved")).toBeVisible();
+  await expect(page.getByText("0 sold").first()).toBeVisible();
+  await shots(page, "admin-tickets");
+
+  // People lists each ticket with its kind.
+  await page.getByRole("radio", { name: /^People/ }).click();
+  const ana = page.getByRole("listitem").filter({ hasText: "Ana Reyes" });
+  await expect(ana.getByText("Early bird", { exact: true })).toBeVisible();
+  await shots(page, "admin-people");
+  await expect(ana.getByText("Going", { exact: true })).toBeVisible();
 });

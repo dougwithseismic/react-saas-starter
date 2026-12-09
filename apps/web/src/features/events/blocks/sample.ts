@@ -98,6 +98,7 @@ export const sampleEvent: PublicEvent = {
   going: 24,
   placesLeft: 36,
   registration: { open: true, reason: null },
+  tickets: null,
   replay: null,
   repeats: null,
   calendar: { ics: "#", google: "#", outlook: "#" },

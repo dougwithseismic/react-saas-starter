@@ -57,6 +57,7 @@ import { payingWorkspace } from "../billing/queries.js";
 import type { Billing } from "../billing/service.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import { courseGrants } from "../courses/service.js";
+import { orderTickets } from "../events/ticket-links.js";
 import { loadBundles, planOf } from "./bundles.js";
 import {
   type CartOwner,
@@ -130,6 +131,11 @@ export type CheckoutDeps = {
    * Unset, such a bundle can't be checked out.
    */
   storeSubscription?: Billing["storeSubscription"] | null;
+  /**
+   * Signs an event's tickets' links (PRD 147, part B) on the completion
+   * page (BETTER_AUTH_SECRET); unset, a ticket line lists no links.
+   */
+  secret?: string;
 };
 
 /** How long checkout holds stock: Stripe's shortest session, and a minute. */
@@ -874,6 +880,9 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
         items,
         settings.pricesIncludeTax,
         await grantLinks(db, items),
+        undefined,
+        null,
+        await orderTickets(db, deps.secret, items),
       );
       // Links to products still on sale. The lines shown are the ones
       // charged: a bundle's items are inside its line.

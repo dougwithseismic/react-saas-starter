@@ -350,6 +350,7 @@ export const auditActions = {
   // Events for anyone (PRD 147).
   "events.pages_added": "Added the event pages",
   "events.samples_added": "Added the sample events",
+  "events.tickets_saved": "Changed an event's tickets",
   // Courses (PRD 99, part B1): cohorts and students.
   "course.cohort_created": "Added a cohort",
   "course.cohort_updated": "Edited a cohort",

@@ -126,6 +126,7 @@ const {
   communityEventPresence: presence,
   eventRegistrations: registrations,
   eventRegistrationNotices: guestNotices,
+  eventTickets: tickets,
   communityMemberSettings,
   communityModerators,
   courses,
@@ -438,12 +439,15 @@ async function heldRow(tx: Pick<Database, "select">, id: string) {
   if (!row) throw fail(404, goneMessage);
   return row;
 }
-/** Who's going: members' answers and, for an event anyone can come to, registrations. */
+/**
+ * Who's going: members' answers and, for an event anyone can come to,
+ * registrations and valid tickets (PRD 147, part B).
+ */
 export async function goingCount(
   tx: Pick<Database, "select">,
   eventId: string,
 ) {
-  const [members, guests] = await Promise.all([
+  const [members, guests, ticketed] = await Promise.all([
     tx
       .select({ n: count() })
       .from(rsvps)
@@ -457,8 +461,16 @@ export async function goingCount(
           eq(registrations.status, "going"),
         ),
       ),
+    tx
+      .select({ n: count() })
+      .from(tickets)
+      .where(and(eq(tickets.eventId, eventId), eq(tickets.status, "valid"))),
   ]);
-  return Number(members[0]?.n ?? 0) + Number(guests[0]?.n ?? 0);
+  return (
+    Number(members[0]?.n ?? 0) +
+    Number(guests[0]?.n ?? 0) +
+    Number(ticketed[0]?.n ?? 0)
+  );
 }
 
 /** Registrants on the waitlist given the `free` places, oldest first. */
@@ -2023,6 +2035,25 @@ export function createCommunityEvents(
               ? "People answered some of these dates. Cancel them first so they're told, then delete them."
               : "People answered this event. Cancel it first so they're told, then delete it.",
           );
+        // Tickets sold (PRD 147, part B) are orders' records: it stays.
+        const [sold] = await tx
+          .select({ id: tickets.id })
+          .from(tickets)
+          .where(
+            and(
+              inArray(
+                tickets.eventId,
+                dates.map((date) => date.id),
+              ),
+              ne(tickets.status, "void"),
+            ),
+          )
+          .limit(1);
+        if (sold)
+          throw fail(
+            409,
+            "Tickets were sold for this event, so it can't be deleted. Cancel it instead.",
+          );
         const gone = await tx
           .delete(events)
           .where(
@@ -2089,6 +2120,19 @@ export function createCommunityEvents(
           sql`array_position(array['going','waitlist','cancelled'], ${registrations.status})`,
           asc(registrations.updatedAt),
         );
+      // Valid tickets (part B), one row each, in the order they were made.
+      const ticketed = await db
+        .select({
+          id: tickets.id,
+          name: tickets.name,
+          email: tickets.email,
+          tier: tickets.tierName,
+          code: tickets.code,
+          at: tickets.createdAt,
+        })
+        .from(tickets)
+        .where(and(eq(tickets.eventId, id), eq(tickets.status, "valid")))
+        .orderBy(asc(tickets.createdAt), asc(tickets.id));
       const cameAt = new Map(came.map((row) => [row.userId, row.at] as const));
       const answered = new Set(rows.map((row) => row.userId));
       return {
@@ -2115,6 +2159,17 @@ export function createCommunityEvents(
             newsletter: row.newsletter,
             at: row.updatedAt.toISOString(),
             came: row.userId ? iso(cameAt.get(row.userId) ?? null) : null,
+          })),
+          ...ticketed.map((row) => ({
+            userId: null,
+            registrationId: null,
+            ticket: { id: row.id, tier: row.tier, code: row.code },
+            name: row.name,
+            email: row.email,
+            rsvp: "going" as const,
+            newsletter: false,
+            at: row.at.toISOString(),
+            came: null,
           })),
           ...came
             .filter((row) => !answered.has(row.userId))
