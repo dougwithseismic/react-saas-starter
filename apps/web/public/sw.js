@@ -166,7 +166,8 @@ readSaves();
 /**
  * The address a request's saved copy is kept under, or null for what's
  * never saved: a page's copy by its path alone, a course's progress, a
- * quiz, the library's files.
+ * quiz, the library's files, and the app's own files (its modules, in
+ * development; the build's /assets/ go through file() instead).
  */
 function savedKey(url) {
   const path = url.pathname;
@@ -182,6 +183,12 @@ function savedKey(url) {
   )
     return url.origin + path;
   if (path.startsWith("/media/")) return url.href.split("#")[0];
+  if (
+    !serverPaths.test(path) &&
+    !path.startsWith("/assets/") &&
+    !precached.includes(path)
+  )
+    return url.href.split("#")[0];
   return null;
 }
 

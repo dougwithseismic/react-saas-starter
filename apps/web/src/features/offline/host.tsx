@@ -42,6 +42,16 @@ export function OfflineHost() {
   // Only a session the server confirmed: offline, the session can't be read.
   const known = session.isSuccess;
   const userId = session.data?.user.id ?? null;
+  const { refetch } = session;
+  // Opened offline, the session failed to load, and Query's own reconnect
+  // never comes: it starts out assuming a connection, so the first
+  // `online` event changes nothing for it. Asked again here.
+  useEffect(() => {
+    if (known) return;
+    const retry = () => void refetch();
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [known, refetch]);
   useEffect(() => {
     if (!known || !userId || !supported()) return;
     let stopped = false;

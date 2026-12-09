@@ -121,7 +121,7 @@
         // creating the database when there's none.
         try {
           const request = indexedDB.open("offline-courses");
-          request.onupgradeneeded = () => request.transaction && request.transaction.abort();
+          request.onupgradeneeded = () => request.transaction?.abort();
           request.onsuccess = () => {
             const db = request.result;
             if (!db.objectStoreNames.contains("saves")) return db.close();
@@ -131,7 +131,7 @@
               const list = $("saved-list");
               const saves = (all.result || []).sort((a, b) => b.savedAt - a.savedAt);
               for (const save of saves) {
-                const first = save.lessons && save.lessons[0];
+                const first = save.lessons?.[0];
                 if (!first || typeof first.path !== "string" || !first.path.startsWith("/") || first.path.startsWith("//")) continue;
                 const item = document.createElement("li");
                 const link = document.createElement("a");

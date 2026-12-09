@@ -34,9 +34,6 @@
     width: 16px;
     height: 16px;
   }
-  .ol-save[data-saved] svg {
-    color: var(--primary);
-  }
   .ol-save[data-variant="module"] {
     justify-content: center;
     width: 36px;
@@ -258,6 +255,11 @@
   }
   .ol-item .site-btn {
     min-height: 40px;
+  }
+
+  /* After the other icons: a saved button's tick in the accent. */
+  .ol-save[data-saved] svg {
+    color: var(--primary);
   }
 
   @media (max-width: 767px) {
