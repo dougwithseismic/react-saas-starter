@@ -47,6 +47,9 @@
 - They're ordinary pages on your site: edit, translate or delete them in the editor. They're
   in the sitemap and llms.txt. The footer's Compare column lists the same ten platforms as
   before.
+- The four starter-kit comparisons (ShipFast, MakerKit, supastarter and Open SaaS) compare the
+  licence and who keeps the code up to date, since both sides give you code you own. In the
+  editor, the **Own vs rent** block's column labels can now be changed too.
 - Try it: open **/compare**, scroll to **Alternatives**, pick Teachable and move the slider.
 
 ### Short links and QR codes you can change after printing (PRD 148) · New

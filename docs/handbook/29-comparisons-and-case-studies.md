@@ -30,7 +30,9 @@ has seven blocks for those pages, each in the page editor's Insert tab:
   Without a photograph it keeps the older look.
 - **Own vs rent** (`OwnVsRent`): what you rent on their platform against what you own here,
   topic by topic (code, members, payments, domain, roadmap, design, leaving), a row each with
-  the topic's icon. Each item has an optional `label` that replaces the topic's name.
+  the topic's icon. Each item has an optional `label` that replaces the topic's name, and
+  `themLabel` and `usLabel` replace the columns' labels ("On <them> you rent…", "Here you
+  own…").
 - **Cost curve** (`CostCurve`): what each platform costs a month at your sales. A slider moves a
   bar per platform, cheapest first with ours in the accent colour, and a sentence says the
   yearly difference ("At $10,000 a month in sales, you'd pay $1,476 a year less here than on
@@ -193,11 +195,19 @@ the tests and the server before it can reach a page:
 - The alternatives page has what the platform is best for, two to four reasons with a heading
   and a sentence each, and three to six other platforms, each in the list once and none of them
   the platform itself.
+- Another starter kit's code is owned too, so neither of a kits entry's pages says "rent". Its
+  ownership grid is headed "Licence and upkeep", "What comes with <kit>, and what comes with
+  WithSeismic Starter.", with the columns "On <kit>…" and "Here…", and the row-by-row line
+  ends "The rest is what comes built here." instead of "where owning it pays".
 
 **Template point 83** (part B). The new comparisons, every alternatives page and the hub's new
 groups and Alternatives list came in at the point after 82. The footer didn't change. Substack's
 and Ghost's pages moved to the newsletters group with the same photograph, so their pages read
 as before.
+
+**Template point 84.** The four starter kits' comparisons stopped saying "rent": their
+ownership grid compares the licence and the upkeep instead. The site patch updates the four
+pages where an admin hasn't edited them.
 
 **Template point 48.** The comparison pages came in at template point 48 (see
 [Site editor](site-editor), the site patch). The site patch adds `/compare` and every

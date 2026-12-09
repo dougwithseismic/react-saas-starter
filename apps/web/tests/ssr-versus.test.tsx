@@ -131,6 +131,19 @@ describe("comparison pages on the server", () => {
     expect(html).toContain("https://kajabi.com/pricing");
     expect(html).not.toContain("The starter");
   });
+
+  it("compares another starter kit's licence and upkeep, without the word rent", async () => {
+    const { html, status } = await page("compare/starter-vs-open-saas");
+    expect(status).toBe(200);
+    // What a reader sees, without the page's scripts and styles.
+    const text = html
+      .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/g, " ")
+      .replace(/<[^>]+>/g, " ");
+    expect(text).toContain("What comes with Open SaaS");
+    expect(text).toContain("On Open SaaS…");
+    expect(text).toContain("Here…");
+    expect(text).not.toMatch(/\brent/i);
+  });
 });
 
 describe("the cost chart's slider", () => {
