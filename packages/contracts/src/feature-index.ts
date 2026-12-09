@@ -312,6 +312,16 @@ export const featureIndex: FeatureSummary[] = [
     docs: "the-affiliate-program",
     clip: "affiliates",
   },
+  {
+    key: "short-links",
+    name: "Short links and QR codes",
+    short: "Change where they go after printing",
+    group: "grow",
+    status: "building",
+    icon: "qr",
+    docs: "short-links-and-qr-codes",
+    clip: "short-links",
+  },
   // ----------------------------------------------------------------- Sell
   {
     key: "store",

@@ -868,6 +868,37 @@ const featureCopy: Record<string, FeatureCopy> = {
     },
     related: ["billing", "webhooks", "admin-panel"],
   },
+  "short-links": {
+    pitch:
+      "Short links on your own domain, with QR codes, that you can send somewhere else after they're printed.",
+    pages: [],
+    points: [
+      "Change where a link goes at any time, or on a schedule; every printed code keeps working.",
+      "QR codes in your colours with your icon, as SVG, PNG or a print-ready PDF.",
+      "Clicks, scans and the sign-ups, subscriptions and orders each link brought in.",
+      "A daily check flags a link that goes somewhere broken.",
+    ],
+    steps: [
+      {
+        title: "Make a link",
+        text: "Pick a page or paste an address, and get a short link and its QR code.",
+      },
+      {
+        title: "Print it",
+        text: "Design the code in your colours and download it for a poster, a table card or a box.",
+      },
+      {
+        title: "Change it later",
+        text: "Send it somewhere else whenever you like, and see what each link brings in.",
+      },
+    ],
+    tryIt: {
+      label: "Open Admin → Links",
+      href: "/admin/links",
+      demo: true,
+    },
+    related: ["affiliates", "analytics", "store"],
+  },
   // ----------------------------------------------------------------- Sell
   store: {
     pitch:
