@@ -86,14 +86,18 @@ async function stub(page: Page, role: "admin" | "viewer") {
 
 test("an admin exports everything from Site settings and downloads it", async ({
   page,
-}) => {
+}, testInfo) => {
   const { asked, state } = await stub(page, "admin");
-  await page.goto("/admin/site");
-  await page
-    .getByRole("link", { name: "Export", exact: true })
-    .filter({ visible: true })
-    .first()
-    .click();
+  // A phone keeps site settings' pages behind a menu: open it by address.
+  if (testInfo.project.name === "mobile") await page.goto("/admin/site/export");
+  else {
+    await page.goto("/admin/site");
+    await page
+      .getByRole("link", { name: "Export", exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
+  }
   await expect(page).toHaveURL(/\/admin\/site\/export$/);
 
   const card = page.getByRole("region", { name: "Everything" });
