@@ -51,7 +51,7 @@ Keep `server` and Postgres private. Only `web` gets a public domain. The app and
 
 > Passkeys belong to the host in `APP_ORIGIN`. Ones added on the Railway domain stop working on your own domain, so move to your domain before people add passkeys.
 
-Separate `api.` and `mcp.` hosts are optional. Add them to `web` the same way, set `API_HOST` and `MCP_HOST` on `web` and `MCP_URL=https://mcp.<domain>` on `server`, then redeploy both. The `api.` host sends `/` to the API reference; the `mcp.` host is the address agents connect to. See [Agents and the API](/docs/agents-and-the-api).
+Separate `api.` and `mcp.` hosts are optional. Add them to `web` the same way, set `API_HOST` and `MCP_HOST` on `web` and `MCP_URL=https://mcp.<domain>` on `server`, then redeploy both. The `api.` host sends `/` to the API reference; the `mcp.` host is the address agents connect to. See [Agents and the API](/docs/agents-and-the-api). For your own short domain for links (`go.<domain>`), set `SHORT_HOST` on `web` and add it in Admin → Links; see [Short links and QR codes](/docs/short-links-and-qr-codes).
 
 ## Switch on the extras
 

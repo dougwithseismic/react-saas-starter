@@ -3,8 +3,9 @@
  * last 30 days (clicks, scans, revenue), searched and filtered by tag and
  * archived in the address. Shown as the Pages list's table or its grid,
  * where each card is the link's QR code. New link asks where it goes and
- * opens the link; Import makes many from a CSV, and Export downloads every
- * link with its numbers (part B2).
+ * opens the link; Import makes many from a CSV or another link tool, and
+ * Export downloads every link with its numbers (part B2). Short domain sets
+ * the site's own domain for links (part C).
  */
 import {
   type LinkDetail,
@@ -56,10 +57,12 @@ import { ClickableRow, EmptyRow, ListToolbar } from "../admin/list";
 import { GridCard, GridSection } from "../admin/pages-grid";
 import { count } from "../experiments/queries";
 import { DestinationPicker } from "./destination";
+import { ShortDomainButton } from "./domain";
 import { ImportLinksDialog } from "./import";
 import { linkListOptions, linkOptions, qrFile, refreshLinks } from "./queries";
 import {
   CopyIcon,
+  keyPrefix,
   LinkState,
   linkName,
   moneyText,
@@ -70,9 +73,11 @@ import {
 function NewLinkDialog({
   open,
   onOpenChange,
+  shortDomain,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  shortDomain?: string | null;
 }) {
   const navigate = useNavigate();
   const ids = { destination: useId(), key: useId(), title: useId() };
@@ -166,7 +171,7 @@ function NewLinkDialog({
           >
             <PrefixedInput
               id={ids.key}
-              prefix="/go/"
+              prefix={keyPrefix(shortDomain)}
               value={key}
               placeholder="spring-menu"
               autoCapitalize="none"
@@ -393,6 +398,12 @@ export default function AdminLinksPage() {
               : `${stalePins} links' variant tests ended`}
           </span>
         )}
+        <ShortDomainButton
+          className={cn(
+            "min-w-0 max-w-full",
+            broken === 0 && stalePins === 0 && "ml-auto",
+          )}
+        />
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {list.isError ? (
@@ -421,7 +432,11 @@ export default function AdminLinksPage() {
                   <GridCard
                     key={link.id}
                     title={linkName(link)}
-                    detail={`/go/${link.key}`}
+                    detail={
+                      list.data?.shortDomain
+                        ? `${list.data.shortDomain}/${link.key}`
+                        : `/go/${link.key}`
+                    }
                     status={<LinkState link={link} />}
                     label={`Open ${linkName(link)}`}
                     onOpen={() => open(link)}
@@ -540,7 +555,11 @@ export default function AdminLinksPage() {
           </p>
         )}
       </div>
-      <NewLinkDialog open={creating} onOpenChange={setCreating} />
+      <NewLinkDialog
+        open={creating}
+        onOpenChange={setCreating}
+        shortDomain={list.data?.shortDomain}
+      />
       <ImportLinksDialog open={importing} onOpenChange={setImporting} />
     </div>
   );

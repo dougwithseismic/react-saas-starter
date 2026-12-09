@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "e4330647a1",
-    "date": "2026-12-09T21:34:19.000Z"
+    "commit": "d096a1e2b5",
+    "date": "2026-12-09T21:47:21.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -16,9 +16,9 @@
       "commit": "64319c035e"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "1e92c242bf733ad64eed1a79bf0d37d50118a492",
-      "date": "2026-12-09T05:55:54.000Z",
-      "commit": "c48480018a"
+      "hash": "0d8cdc989aff4cb3d544ac4f1a27bf26639c6762",
+      "date": "2026-12-09T22:33:30.619Z",
+      "commit": null
     },
     "docs/public/04-take-new-features.md": {
       "hash": "b8e1b6fa99ef00953bcae5953809f88dbfb5895e",
@@ -242,8 +242,8 @@
     },
     "docs/public/63-events.md": {
       "hash": "efc0e95b708550193d9a38029d0819b72e1d43b1",
-      "date": "2026-12-09T21:24:11.000Z",
-      "commit": null
+      "date": "2026-12-09T21:39:31.000Z",
+      "commit": "4026aebc09"
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -281,12 +281,33 @@
       "commit": "9d05153858"
     },
     "docs/public/71-short-links-and-qr-codes.md": {
-      "hash": "739f9984377cc357a72f8bc2dc8ac1c4fd0e7695",
-      "date": "2026-12-09T21:26:15.000Z",
-      "commit": "b2aee0ee29"
+      "hash": "2803f22065d564208d366c0878086c0b17d32003",
+      "date": "2026-12-09T22:33:30.619Z",
+      "commit": null
     }
   },
   "changes": [
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-09T22:33:30.619Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/71-short-links-and-qr-codes.md",
+      "date": "2026-12-09T22:33:30.619Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-09T21:39:31.000Z",
+      "commit": "4026aebc09",
+      "line": "Event tickets: codes, group discounts, a booking fee, questions, and changing, passing on or cancelling a ticket",
+      "added": false
+    },
     {
       "file": "docs/public/40-ab-and-bandit-tests.md",
       "date": "2026-12-09T21:26:15.000Z",
@@ -299,13 +320,6 @@
       "date": "2026-12-09T21:26:15.000Z",
       "commit": "b2aee0ee29",
       "line": "A link and QR code for each variant of a running test, and bandits that learn per link",
-      "added": false
-    },
-    {
-      "file": "docs/public/63-events.md",
-      "date": "2026-12-09T21:24:11.000Z",
-      "commit": null,
-      "line": "Ticket options review fixes: a code's limit counts checkouts being paid for, a ticket passed on gets a new code and leaves its buyer's order page, holders' changes are rate-limited, and a cancel never refunds an order in full under its other tickets",
       "added": false
     },
     {
@@ -3030,22 +3044,6 @@
         "more": 0
       }
     ],
-    "docs/public/03-deploy-to-railway.md": [
-      {
-        "commit": "316b2ec136",
-        "date": "2026-12-09T15:58:32.000Z",
-        "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
-        "files": ["apps/server/src/modules/pages/template-patch.ts"],
-        "more": 0
-      },
-      {
-        "commit": "9e22987102",
-        "date": "2026-12-09T14:40:53.000Z",
-        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
-        "files": ["apps/server/src/site-patch.ts"],
-        "more": 0
-      }
-    ],
     "docs/public/04-take-new-features.md": [
       {
         "commit": "140f3846ac",
@@ -3061,6 +3059,13 @@
       }
     ],
     "docs/public/10-sign-in-and-accounts.md": [
+      {
+        "commit": "4026aebc09",
+        "date": "2026-12-09T21:39:31.000Z",
+        "line": "Event tickets: codes, group discounts, a booking fee, questions, and changing, passing on or cancelling a ticket",
+        "files": ["apps/web/src/features/account/orders.tsx"],
+        "more": 0
+      },
       {
         "commit": "a74b1b0655",
         "date": "2026-12-09T19:27:52.000Z",
@@ -3246,6 +3251,17 @@
       }
     ],
     "docs/public/25-the-community.md": [
+      {
+        "commit": "4026aebc09",
+        "date": "2026-12-09T21:39:31.000Z",
+        "line": "Event tickets: codes, group discounts, a booking fee, questions, and changing, passing on or cancelling a ticket",
+        "files": [
+          "apps/server/src/modules/community/events.ts",
+          "apps/server/src/modules/community/privacy.ts",
+          "packages/contracts/src/community-events.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "a74b1b0655",
         "date": "2026-12-09T19:27:52.000Z",
@@ -3547,6 +3563,13 @@
     ],
     "docs/public/47-the-media-library.md": [
       {
+        "commit": "4026aebc09",
+        "date": "2026-12-09T21:39:31.000Z",
+        "line": "Event tickets: codes, group discounts, a booking fee, questions, and changing, passing on or cancelling a ticket",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
         "commit": "c25f733854",
         "date": "2026-12-09T20:22:20.000Z",
         "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
@@ -3732,6 +3755,13 @@
       }
     ],
     "docs/public/50-the-admin-panel.md": [
+      {
+        "commit": "4026aebc09",
+        "date": "2026-12-09T21:39:31.000Z",
+        "line": "Event tickets: codes, group discounts, a booking fee, questions, and changing, passing on or cancelling a ticket",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
       {
         "commit": "49ff76408c",
         "date": "2026-12-09T18:22:30.000Z",
@@ -3993,6 +4023,21 @@
     ],
     "docs/public/59-the-store.md": [
       {
+        "commit": "4026aebc09",
+        "date": "2026-12-09T21:39:31.000Z",
+        "line": "Event tickets: codes, group discounts, a booking fee, questions, and changing, passing on or cancelling a ticket",
+        "files": [
+          "apps/server/src/modules/store/cart.ts",
+          "apps/server/src/modules/store/checkout.ts",
+          "apps/server/src/modules/store/orders.ts",
+          "apps/server/src/modules/store/promos.ts",
+          "apps/web/src/features/store/admin/discounts.tsx",
+          "apps/web/src/features/store/cart/complete-page.tsx",
+          "packages/contracts/src/store-checkout.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "a74b1b0655",
         "date": "2026-12-09T19:27:52.000Z",
         "line": "Tickets for events: kinds, checkout, the ticket email and page",
@@ -4088,6 +4133,15 @@
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/admin/site-members.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/63-events.md": [
+      {
+        "commit": "c2a533b6de",
+        "date": "2026-12-09T21:43:35.000Z",
+        "line": "A ticket's change limits are kept per link, so an old holder's link can't use up the new holder's, and an address can name a group booking's tickets",
+        "files": ["apps/server/src/modules/events/routes.ts"],
         "more": 0
       }
     ],

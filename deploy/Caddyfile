@@ -17,6 +17,12 @@
 #   reference at /docs/api.
 # - MCP_HOST (mcp.example.com): the MCP endpoint at /, so agents connect to
 #   https://mcp.example.com. Set MCP_URL on the server to match.
+# - SHORT_HOST (go.example.com): the short links' own domain (PRD 148, part
+#   C), set in Admin -> Links. Every path goes to the server, which sends
+#   /<key> on to the link on the site's own domain, so no file of the web
+#   build answers there. Without it the server still answers that host's
+#   addresses (it marks them X-Render: on), but a key named like a built
+#   file (/favicon.ico) would get the file.
 # Unset, they match nothing.
 {
 	http_port {$PORT:80}
@@ -77,6 +83,11 @@
 	@api host {$API_HOST:api.invalid}
 	handle @api {
 		redir / /docs/api
+		import api
+	}
+
+	@short host {$SHORT_HOST:short.invalid}
+	handle @short {
 		import api
 	}
 

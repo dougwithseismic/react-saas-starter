@@ -58,12 +58,24 @@ export const shortLinkKeySchema = z
     "Use 3 to 32 lowercase letters, digits or -, starting and ending with a letter or digit",
   );
 
-/** The short link for a key on a site. */
-export const shortLinkUrl = (origin: string, key: string) =>
-  `${origin}${goPrefix}${encodeURIComponent(key)}`;
+/**
+ * The short link for a key: `https://<short domain>/<key>` once the site's
+ * own short domain is live (part C), else `/go/<key>` on the site.
+ */
+export const shortLinkUrl = (
+  origin: string,
+  key: string,
+  shortHost?: string | null,
+) =>
+  shortHost
+    ? `https://${shortHost}/${encodeURIComponent(key)}`
+    : `${origin}${goPrefix}${encodeURIComponent(key)}`;
 /** What a link's QR code holds: the short link with the scan marker. */
-export const qrContent = (origin: string, key: string) =>
-  `${shortLinkUrl(origin, key)}?${qrMarker}`;
+export const qrContent = (
+  origin: string,
+  key: string,
+  shortHost?: string | null,
+) => `${shortLinkUrl(origin, key, shortHost)}?${qrMarker}`;
 
 /* Destinations -------------------------------------------------------- */
 
@@ -713,6 +725,8 @@ export const shortLinkSchema = z.object({
   pinProblem: z.enum(linkPinProblems).nullable(),
   /** The page, post, product, course or event it follows, if it was shared from one. */
   follows: linkFollowsSchema.nullable(),
+  /** Its address in the tool it was imported from ("bit.ly/AbC12"), part C. */
+  importedFrom: z.string().nullable().optional(),
   health: linkHealthSchema,
   /** Clicks and scans ever; the key is fixed once there's one. */
   total: z.number().int(),
@@ -730,6 +744,8 @@ export const shortLinkListSchema = z.object({
   tags: z.array(z.string()),
   /** Live and archived links, for the filter's counts. */
   counts: z.object({ live: z.number().int(), archived: z.number().int() }),
+  /** The live short domain new links go on (part C); null for /go/ on the site. */
+  shortDomain: z.string().nullable().optional(),
 });
 export type ShortLinkList = z.infer<typeof shortLinkListSchema>;
 

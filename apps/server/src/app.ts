@@ -142,7 +142,14 @@ import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
 import { appRoutes } from "./modules/hooks/app-routes.js";
 import { type AppEvents, createAppEvents } from "./modules/hooks/service.js";
+import {
+  createShortDomain,
+  type ShortDomainAdapters,
+  shortDomainAdaptersFromEnv,
+  shortDomainRouter,
+} from "./modules/links/domain.js";
 import { createLinks, type Links } from "./modules/links/service.js";
+import { createLinkSwitch } from "./modules/links/switch.js";
 import type { McpAnalytics } from "./modules/mcp-analytics/index.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { createMedia } from "./modules/media/service.js";
@@ -319,6 +326,14 @@ export function createApp(
   // minute and checks destinations daily; without one, the app makes its
   // own, which nothing ticks.
   givenLinks?: Links,
+  // The short domain's host and probe, and the fetch links are read from
+  // other tools with (PRD 148, part C). Tests give fakes: nothing calls
+  // Railway, DNS or a link tool from a test. Without them, the
+  // environment's (Railway's API when it's set, else added by hand).
+  linkAdapters: {
+    domain?: ShortDomainAdapters;
+    fetch?: typeof globalThis.fetch;
+  } = {},
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -413,6 +428,14 @@ export function createApp(
   const app = new OpenAPIHono<AppEnv>();
   app.use("*", requestId());
   app.use("*", requestLog(logger));
+  // The short domain (PRD 148, part C): on it, /<key> goes on to the link
+  // on the site's own domain before anything else answers.
+  const shortDomain = createShortDomain(db, {
+    origin: env.APP_ORIGIN,
+    secret: env.BETTER_AUTH_SECRET,
+    adapters: linkAdapters.domain ?? shortDomainAdaptersFromEnv(env),
+  });
+  app.use("*", shortDomainRouter(shortDomain, env.APP_ORIGIN));
   // The admin's response headers (PRD 80, part E) on the site's pages and
   // files: before the secure defaults below, so it runs after them and a
   // rule can replace one. Read when a request comes, once settings exist.
@@ -849,6 +872,8 @@ export function createApp(
   links.readsSite(siteSources, (path) =>
     siteRedirects.resolve(path).then(Boolean),
   );
+  // Links show and encode the short domain once it's live (part C).
+  links.usesShortDomain(shortDomain.live);
   // Password-protected pages (PRD 80, part C): who may see one.
   const access = pageAccess({
     auth,
@@ -905,6 +930,8 @@ export function createApp(
       support: givenSupport,
       publicEvents,
       links,
+      shortDomain,
+      linkSwitch: createLinkSwitch({ fetch: linkAdapters.fetch }),
       siteFacts,
       onSiteChange: (clear) => siteCaches.push(clear),
     }),

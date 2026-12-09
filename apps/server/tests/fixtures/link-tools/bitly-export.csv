@@ -1,0 +1,5 @@
+Title,Bitlink,Custom bitlink,Long URL,Tags,Created
+Spring sale,https://bit.ly/3AbCdEf,,https://acme-shop.example/spring?ref=print,"print, spring",2025-03-01 09:12:00
+Menu card,https://bit.ly/MenuCard,https://go.acme-shop.example/Menu,http://acme-shop.example/menu,print,2025-04-11 17:40:00
+Old launch,https://bit.ly/launch24,,https://acme-shop.example/launch,,2024-06-02 08:00:00
+No destination,https://bit.ly/broken1,,,,2024-06-02 08:00:00

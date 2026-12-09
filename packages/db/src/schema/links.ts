@@ -75,6 +75,10 @@ export const shortLinks = pgTable(
       .$type<Record<string, { experimentId: string; variantKey: string }>>()
       .default({})
       .notNull(),
+    // Part C: the link's address in the tool it was imported from
+    // ("bit.ly/AbC12"), shown on the link so nobody wonders where the old
+    // one went. Null for a link made here.
+    importedFrom: text("imported_from"),
     // Clicks and scans ever, counted on the redirect: expiry by click count
     // reads it without counting rows.
     total: integer("total").default(0).notNull(),
@@ -218,3 +222,28 @@ export const shortLinkDays = pgTable(
     index("short_link_days_day_idx").on(t.day, t.linkId),
   ],
 );
+
+// The short domain (part C): one host of the buyer's, such as
+// go.example.com, that serves the same links at /<key>. The buyer adds it at
+// their host and in DNS (or the host's API adds it, when one is connected);
+// it's live once it answers as this site over HTTPS. One row at most.
+export const shortLinkDomains = pgTable("short_link_domains", {
+  host: text("host").primaryKey(),
+  // waiting: saved, not answering as this site yet; live: answering.
+  state: text("state").$type<"waiting" | "live">().default("waiting").notNull(),
+  // The DNS records to add, as the host gave them, with what it last saw.
+  records: jsonb("records")
+    .$type<Record<string, unknown>[]>()
+    .default([])
+    .notNull(),
+  // Why the last check didn't pass, in words; null once it's live.
+  reason: text("reason"),
+  // The host's own id for the domain (Railway's), to check or remove it.
+  providerRef: text("provider_ref"),
+  checkedAt: at("checked_at"),
+  liveAt: at("live_at"),
+  createdBy: text("created_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  createdAt: at("created_at").defaultNow().notNull(),
+});

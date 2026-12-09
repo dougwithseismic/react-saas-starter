@@ -1,0 +1,180 @@
+{
+  "_about": "Answers in the shape each tool's public API documents, for the switching kit's tests (PRD 148, part C). Nothing calls the tools themselves: the tests' fake fetch answers with these.",
+  "bitly": {
+    "user": {
+      "login": "acme",
+      "name": "Acme",
+      "default_group_guid": "Bk7aQ1xyz"
+    },
+    "pages": [
+      {
+        "links": [
+          {
+            "created_at": "2025-03-01T09:12:00+0000",
+            "id": "bit.ly/3AbCdEf",
+            "link": "https://bit.ly/3AbCdEf",
+            "custom_bitlinks": [],
+            "long_url": "https://acme-shop.example/spring?ref=print",
+            "title": "Spring sale",
+            "archived": false,
+            "tags": ["print", "spring"]
+          },
+          {
+            "created_at": "2025-04-11T17:40:00+0000",
+            "id": "bit.ly/MenuCard",
+            "link": "https://bit.ly/MenuCard",
+            "custom_bitlinks": ["https://go.acme-shop.example/Menu"],
+            "long_url": "http://acme-shop.example/menu",
+            "title": "Menu card",
+            "archived": false,
+            "tags": ["print"]
+          }
+        ],
+        "pagination": {
+          "prev": "",
+          "next": "https://api-ssl.bitly.com/v4/groups/Bk7aQ1xyz/bitlinks?size=50&search_after=MenuCard",
+          "size": 50,
+          "page": 1,
+          "total": 3,
+          "search_after": "MenuCard"
+        }
+      },
+      {
+        "links": [
+          {
+            "created_at": "2024-06-02T08:00:00+0000",
+            "id": "bit.ly/launch24",
+            "link": "https://bit.ly/launch24",
+            "custom_bitlinks": null,
+            "long_url": "https://acme-shop.example/launch",
+            "title": null,
+            "archived": true,
+            "tags": []
+          }
+        ],
+        "pagination": {
+          "prev": "",
+          "next": "",
+          "size": 50,
+          "page": 2,
+          "total": 3,
+          "search_after": ""
+        }
+      }
+    ]
+  },
+  "rebrandly": {
+    "pages": [
+      [
+        {
+          "id": "a1b2c3",
+          "title": "Summer",
+          "slashtag": "summer",
+          "destination": "https://acme-shop.example/summer",
+          "shortUrl": "rebrand.ly/summer",
+          "domain": { "fullName": "rebrand.ly" },
+          "status": "active",
+          "clicks": 4
+        },
+        {
+          "id": "d4e5f6",
+          "title": "FAQ",
+          "slashtag": "faq",
+          "destination": "https://acme-shop.example/help",
+          "shortUrl": "links.acme-shop.example/faq",
+          "domain": { "fullName": "links.acme-shop.example" },
+          "status": "active",
+          "clicks": 9
+        },
+        {
+          "id": "g7h8i9",
+          "title": "Gone",
+          "slashtag": "gone",
+          "destination": "https://acme-shop.example/gone",
+          "shortUrl": "rebrand.ly/gone",
+          "domain": { "fullName": "rebrand.ly" },
+          "status": "deleted",
+          "clicks": 0
+        }
+      ]
+    ],
+    "tags": {
+      "a1b2c3": [{ "id": "t1", "name": "social", "color": "#ff0000" }],
+      "d4e5f6": [
+        { "id": "t2", "name": "help", "color": "#00ff00" },
+        { "id": "t3", "name": "support", "color": "#0000ff" }
+      ]
+    }
+  },
+  "shortio": {
+    "domains": [
+      { "id": 101, "hostname": "short.gy" },
+      { "id": 202, "hostname": "go.acme-shop.example" }
+    ],
+    "links": {
+      "101": [
+        {
+          "count": 1,
+          "links": [
+            {
+              "idString": "lnk_1",
+              "path": "gift",
+              "originalURL": "https://acme-shop.example/gift",
+              "title": "Gift cards",
+              "tags": [],
+              "shortURL": "http://short.gy/gift",
+              "secureShortURL": "https://short.gy/gift"
+            }
+          ],
+          "nextPageToken": null
+        }
+      ],
+      "202": [
+        {
+          "count": 1,
+          "links": [
+            {
+              "idString": "lnk_2",
+              "path": "team",
+              "originalURL": "https://acme-shop.example/team",
+              "title": "Team",
+              "tags": ["about"],
+              "shortURL": "http://go.acme-shop.example/team",
+              "secureShortURL": "https://go.acme-shop.example/team"
+            }
+          ],
+          "nextPageToken": null
+        }
+      ]
+    }
+  },
+  "dub": {
+    "pages": [
+      [
+        {
+          "id": "link_1",
+          "domain": "dub.sh",
+          "key": "acme-docs",
+          "url": "https://acme-shop.example/docs",
+          "shortLink": "https://dub.sh/acme-docs",
+          "title": "Docs",
+          "tags": [{ "id": "tag_1", "name": "docs", "color": "blue" }],
+          "clicks": 12
+        },
+        {
+          "id": "link_2",
+          "domain": "acme.link",
+          "key": "pricing",
+          "url": "https://acme-shop.example/pricing",
+          "shortLink": "https://acme.link/pricing",
+          "title": "Pricing",
+          "tags": [
+            { "id": "tag_2", "name": "sales", "color": "green" },
+            { "id": "tag_3", "name": "web", "color": "red" }
+          ],
+          "clicks": 40
+        }
+      ]
+    ]
+  }
+}

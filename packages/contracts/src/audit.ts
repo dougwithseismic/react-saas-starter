@@ -589,6 +589,11 @@ export const auditActions = {
     "Made a short link for each variant of an A/B test",
   "link.winner_picked": "Sent everyone to a short link's winning destination",
   "link.imported": "Made short links from a CSV",
+  // Part C: the short domain, and links read from another tool's API.
+  "link.domain_set": "Set the short links' own domain",
+  "link.domain_checked": "Checked the short links' own domain",
+  "link.domain_removed": "Stopped using the short links' own domain",
+  "link.import_fetched": "Read links from another link tool to import",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",

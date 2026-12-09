@@ -334,6 +334,26 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.url().optional(),
   ),
+  // The short domain (PRD 148, part C): with a Railway token and the web
+  // service's id, Admin → Links adds the domain to the web service itself;
+  // unset, the buyer adds it there by hand. Railway sets the project and
+  // environment ids on every service.
+  RAILWAY_API_TOKEN: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  RAILWAY_WEB_SERVICE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  RAILWAY_PROJECT_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  RAILWAY_ENVIRONMENT_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   // A shared demo login shown on the sign-in page. It's offered only while
   // that account's role is "viewer", so an admin's password is never shown.
   DEMO_EMAIL: z.preprocess(

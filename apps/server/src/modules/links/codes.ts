@@ -8,6 +8,7 @@ import {
   type QrDesign,
   qrContent,
   type SiteStyles,
+  shortLinkUrl,
 } from "@repo/contracts";
 import { siteColor } from "../seo/manifest.js";
 import { type DrawnQr, drawQr, type QrArt, scanProblems } from "./qr.js";
@@ -22,7 +23,13 @@ export type QrBrand = {
 /** How long a logo, made a PNG, is kept before it's read again. */
 const logoTtl = 60_000;
 
-export function createQrCodes(origin: string, { brand, image }: QrBrand) {
+export function createQrCodes(
+  origin: string,
+  { brand, image }: QrBrand,
+  /** The live short domain (part C): codes encode it once there is one. */
+  shortHost: () => Promise<string | null> = async () => null,
+) {
+  const shortNow = () => shortHost().catch(() => null);
   const logos = new Map<
     string,
     { at: number; value: Promise<string | null> }
@@ -72,11 +79,15 @@ export function createQrCodes(origin: string, { brand, image }: QrBrand) {
       key: string,
       design: QrDesign,
     ): Promise<{ drawn: DrawnQr; problems: string[]; color: string }> {
-      const content = qrContent(origin, key);
+      const content = qrContent(origin, key, await shortNow());
       const art = await artOf(design);
       const drawn = await drawQr(content, design, art);
       const problems = await scanProblems(drawn, content, design, art.ink);
       return { drawn, problems, color: art.color };
+    },
+    /** A key's short link as its code and print sheet show it. */
+    async url(key: string) {
+      return shortLinkUrl(origin, key, await shortNow());
     },
   };
 }

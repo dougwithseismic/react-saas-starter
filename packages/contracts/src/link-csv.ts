@@ -1,8 +1,15 @@
 import { z } from "zod";
-import { cellOf, columns, parseCsv } from "./csv.js";
+import { cellOf, columns, headerKey, parseCsv } from "./csv.js";
+import {
+  keptKey,
+  type LinkMove,
+  linkOrigin,
+  movedTags,
+} from "./link-switch.js";
 import {
   createShortLinkSchema,
   type LinkUtmKey,
+  linkLimits,
   linkUtmKeys,
   linkUtmLabels,
 } from "./links.js";
@@ -60,6 +67,39 @@ export const linkCsvColumns: Record<Field, readonly string[]> = {
   content: ["utmcontent", "content"],
 };
 
+/**
+ * Another tool's export (part C) has no Key column: each row's old short
+ * link says where it was, and its key comes from there. A branded link
+ * (Bitly's "Custom link") is read before the tool's own. Never the column
+ * the destination came from.
+ */
+export const linkCsvOriginColumns = {
+  custom: ["customlink", "custombitlink"],
+  short: [
+    "oldshortlink",
+    "shortlink",
+    "shorturl",
+    "bitlink",
+    "secureshorturl",
+    "shortenedurl",
+    "link",
+  ],
+} as const;
+
+function originColumns(header: string[], destination: number) {
+  const keys = header.map(headerKey);
+  const find = (names: readonly string[]) => {
+    for (const name of names) {
+      const at = keys.indexOf(name);
+      if (at >= 0 && at !== destination) return at;
+    }
+    return -1;
+  };
+  const custom = find(linkCsvOriginColumns.custom);
+  const short = find(linkCsvOriginColumns.short);
+  return custom < 0 && short < 0 ? null : { custom, short };
+}
+
 /** The import's columns, in the order the export writes them. */
 export const linkCsvHeader = [
   "Key",
@@ -88,6 +128,8 @@ export type LinkImportRow = {
   /** The row as the refusal list shows it. */
   text: string;
   input: z.output<typeof createShortLinkSchema>;
+  /** Where it was, for a link from another tool (part C); else null. */
+  move: LinkMove | null;
 };
 export type LinkImportRefusal = { line: number; text: string; reason: string };
 
@@ -122,6 +164,11 @@ const rowText = (cells: string[]) => {
  * Rows that can't be links are refused with their line and why; a key two
  * rows share goes to the first. Whether a key is taken is the server's to
  * say.
+ *
+ * Another tool's export (no Key column, an old short link column) moves
+ * links: each keeps its old key where it fits (lowercased), else gets a
+ * random one, as does a key another row already took; an http://
+ * destination opens over https://; tags are cleaned to fit and titles cut.
  */
 export function parseLinkCsv(text: string): LinkCsv {
   if (text.length > linkImportLimits.csv)
@@ -130,19 +177,29 @@ export function parseLinkCsv(text: string): LinkCsv {
   const at = columns(header, linkCsvColumns);
   if (at.destination < 0)
     return { ok: false, message: linkImportNoDestination };
+  const origins = at.key < 0 ? originColumns(header, at.destination) : null;
   const kept: LinkImportRow[] = [];
   const refused: LinkImportRefusal[] = [];
   const keys = new Map<string, number>();
   for (const row of rows) {
     const cell = (field: Field) => unguarded(cellOf(row, at[field]));
+    const origin = origins
+      ? linkOrigin(cellOf(row, origins.custom) || cellOf(row, origins.short))
+      : null;
+    const tags = cell("tags")
+      .split(/[,;|]/)
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+    let destination = cell("destination");
+    const upgraded = origin !== null && /^http:\/\//i.test(destination);
+    if (upgraded) destination = `https://${destination.slice(7)}`;
+    let movedKey = origin ? keptKey(origin) : "";
+    if (keys.has(movedKey)) movedKey = "";
     const parsed = createShortLinkSchema.safeParse({
-      key: cell("key"),
-      destination: cell("destination"),
-      title: cell("title"),
-      tags: cell("tags")
-        .split(/[,;|]/)
-        .map((tag) => tag.trim())
-        .filter(Boolean),
+      key: origin ? movedKey : cell("key"),
+      destination,
+      title: origin ? cell("title").slice(0, linkLimits.title) : cell("title"),
+      tags: origin ? movedTags(tags) : tags,
       utm: Object.fromEntries(linkUtmKeys.map((key) => [key, cell(key)])),
     });
     const text = rowText(row.cells);
@@ -161,7 +218,12 @@ export function parseLinkCsv(text: string): LinkCsv {
       continue;
     }
     if (key) keys.set(key, row.line);
-    kept.push({ line: row.line, text, input: parsed.data });
+    kept.push({
+      line: row.line,
+      text,
+      input: parsed.data,
+      move: origin ? { origin, keyKept: key !== "", upgraded } : null,
+    });
   }
   return { ok: true, rows: kept, refused };
 }
@@ -176,6 +238,11 @@ export const linkImportResultSchema = z.object({
   refused: z.array(
     z.object({ line: z.number().int(), text: z.string(), reason: z.string() }),
   ),
+  /**
+   * Links moved from another tool (part C) that got a new key because
+   * theirs was taken here.
+   */
+  newKeys: z.number().int().optional(),
 });
 export type LinkImportResult = z.infer<typeof linkImportResultSchema>;
 

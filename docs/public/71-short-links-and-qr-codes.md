@@ -5,7 +5,8 @@ section: Growth
 covers-screens: /admin/links, /admin/links/$linkId, /admin/links/$linkId/stats
 covers-api: Short links, Short links admin
 covers-tools: list_links, get_link_stats, create_link, set_link_destination, get_link_qr_code
-sources: apps/server/src/modules/links/**, apps/server/src/modules/agent-tools/link-tools.ts, packages/contracts/src/links.ts, packages/contracts/src/link-csv.ts, packages/db/src/schema/links.ts, apps/web/src/features/links/**, apps/web/src/features/admin/links-report.tsx
+covers-env: RAILWAY_API_TOKEN, RAILWAY_WEB_SERVICE_ID, RAILWAY_PROJECT_ID, RAILWAY_ENVIRONMENT_ID
+sources: apps/server/src/modules/links/**, apps/server/src/modules/agent-tools/link-tools.ts, packages/contracts/src/links.ts, packages/contracts/src/link-csv.ts, packages/contracts/src/link-domains.ts, packages/contracts/src/link-switch.ts, packages/db/src/schema/links.ts, apps/web/src/features/links/**, apps/web/src/features/admin/links-report.tsx, deploy/Caddyfile
 ---
 
 A short link is an address on your own domain, like `yoursite.com/go/spring-menu`, that sends people wherever you choose. Each one has a QR code. Print it on a table card, a flyer or a slide, and change where it goes later: the printed code keeps working, because it holds the short link, not the page.
@@ -45,6 +46,29 @@ Press **Import** in Admin → Links and choose a CSV file, or paste its rows. St
 | **UTM source**, **UTM medium**, **UTM campaign**, **UTM term**, **UTM content** | Tags added to the address people land on. |
 
 The dialog counts the links as you paste and lists any row that can't be one, with its line and why. Press **Import** and up to 1,000 links are made at once. A key another link already has is listed too, and that row is skipped. **Template** downloads a file with just the header row.
+
+## Move from Bitly, Rebrandly, Short.io or Dub
+
+Bring your links with you. In **Import**, choose the CSV your old tool exports and it's read as it is: each link's destination, title and tags, and its old short link. Or press **With an API key**, pick the tool and paste a key from its settings: your links are read into the box (up to 1,000 at a time), ready to check and import. The key is used for that one read and isn't kept.
+
+Each link keeps its old key where it can, so `bit.ly/spring-menu` becomes `/go/spring-menu` here. A key that's taken here, or used twice in the file, gets a new one, and the dialog says how many. A destination starting `http://` opens over `https://`. The link's page shows where it came from.
+
+Whether the old addresses keep working depends on whose domain they're on, and the dialog says so for each domain in the file:
+
+- **Links on bit.ly, rebrand.ly, short.gy, dub.sh or another shared domain can't keep working after the move.** That domain belongs to the old tool, so those addresses keep going wherever it sends them, and printed codes holding them do too. Share the new addresses from now on.
+- **Links on your own branded domain can.** Make that domain your short domain here (below) and point its DNS at this site: the old addresses, keys and all, open the same links. Codes already printed with them keep working.
+
+## Your own short domain
+
+Links can use a domain of your own, like `go.yoursite.com/spring-menu`, instead of `yoursite.com/go/spring-menu`. Press **Short domain** above the list, type the domain and save. It's waiting until it reaches this site:
+
+1. If you deployed to Railway and the server has `RAILWAY_API_TOKEN` and `RAILWAY_WEB_SERVICE_ID` set, the domain is added to your web service for you. Otherwise add it there yourself: on Railway, the `web` service, **Settings**, **Networking**, **Custom domain**.
+2. Add the DNS record the dialog shows at your domain's DNS provider. If your host shows a different record, use the host's.
+3. Press **Check again**. Once `https://` on the domain answers as this site it's **Live**.
+
+From then on new links, copies, QR codes, print sheets and share cards use the short domain. On it, `/<key>` opens the link, and an affiliate's referral key opens their link with their attribution, the same as `/r/`. Addresses with `/go/` on your site keep working, so codes printed before still open. **Remove** goes back to `/go/`; codes printed with the domain stop working once its DNS record goes.
+
+On Railway, set `SHORT_HOST` to the domain on the `web` service too, so the web build's own files (like `/favicon.ico`) never answer there. Railway sets `RAILWAY_PROJECT_ID` and `RAILWAY_ENVIRONMENT_ID` on every service; `RAILWAY_API_TOKEN` is an account or team token from your Railway account settings, and `RAILWAY_WEB_SERVICE_ID` is the `web` service's id from its settings.
 
 ## Export your links
 
@@ -157,7 +181,7 @@ Connected agents can work with your links too. `list_links` lists them with thei
 
 ## Who can do what
 
-Admins make and change links, make them with Share and import them. Viewers, like the public demo's account, can open every link, its QR code, its stats and its rotation's results, see a thing's link in its Share dialog and export the list, but can't make or change anything.
+Admins make and change links, make them with Share and import them, and set the short domain. Viewers, like the public demo's account, can open every link, its QR code, its stats and its rotation's results, see a thing's link in its Share dialog, see the short domain and export the list, but can't make or change anything.
 
 A link's key can't be one an affiliate's referral link already uses, and the other way round.
 

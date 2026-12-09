@@ -55,15 +55,27 @@ the connection from idling out. Each API instance keeps one extra Postgres conne
 With `SITE_ADDRESS` set, Caddy obtains certificates for that host. Unset, it serves plain HTTP on
 `PORT`.
 
-Two optional hosts get their own routes, matched before the rest:
+Three optional hosts get their own routes, matched before the rest:
 
 - `API_HOST` (for example `api.example.com`) sends every path to the API and redirects `/` to the
   API reference at `/docs/api`.
 - `MCP_HOST` (for example `mcp.example.com`) rewrites `/` and `/mcp` to `/api/mcp`, so agents
   connect to `https://mcp.example.com`. Set `MCP_URL` on the server to the same address and Admin
   → Agents shows it.
+- `SHORT_HOST` (for example `go.example.com`) sends every path to the server, which sends
+  `/<key>` on to the short link on the site's own domain. It's the short domain set in Admin →
+  Links (see [Short links](53-short-links.md)); the server answers that host without it too,
+  but then a key named like a built file (`/favicon.ico`) would get the file.
 
-Unset, they match nothing. Both hosts are served by `web`, so `server` keeps no public domain.
+Unset, they match nothing. All three hosts are served by `web`, so `server` keeps no public
+domain. With `SITE_ADDRESS` set (Compose), add the short domain to it too
+(`example.com, go.example.com`) so Caddy gets its certificate.
+
+The server can add the short domain to `web` itself through Railway's API when it has
+`RAILWAY_API_TOKEN` (an account or team token) and `RAILWAY_WEB_SERVICE_ID` (the `web`
+service's id); Railway sets `RAILWAY_PROJECT_ID` and `RAILWAY_ENVIRONMENT_ID` on every service.
+Without them the admin adds the domain to `web` by hand and Admin → Links shows the record to
+add.
 
 ### Migrations
 
@@ -141,7 +153,10 @@ makes pages load files from the bucket's public address or a CDN instead of thro
 2. Set `BETTER_AUTH_URL` and `APP_ORIGIN` on `server` to `https://<custom domain>` and redeploy
    `server`.
 3. Optional: add `api.<domain>` and `mcp.<domain>` to `web` the same way, set `API_HOST` and
-   `MCP_HOST` on `web` and `MCP_URL=https://mcp.<domain>` on `server`, and redeploy both.
+   `MCP_HOST` on `web` and `MCP_URL=https://mcp.<domain>` on `server`, and redeploy both. For a
+   short domain, set `SHORT_HOST=go.<domain>` on `web` and save it in Admin → Links → Short
+   domain (with `RAILWAY_API_TOKEN` and `RAILWAY_WEB_SERVICE_ID` on `server` it's added to
+   `web` for you).
 
 The starter's own demo runs this way at `starter.withseismic.com`, `api.starter.withseismic.com`
 and `mcp.starter.withseismic.com`.
