@@ -183,4 +183,5 @@ function oneLine(value: string) {
   return value.replace(/\s+/g, " ").trim().slice(0, 300);
 }
 
+export { variableValues } from "./edited.js";
 export { renderNewsletterEmail } from "./newsletter.js";

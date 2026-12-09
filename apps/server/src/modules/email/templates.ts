@@ -14,6 +14,7 @@ import {
   type EmailTemplateDoc,
   type EmailTemplateDraft,
   type EmailTemplateSummary,
+  type EmailTree,
   emailKindLabels,
   emailKinds,
   emailTemplateProblem,
@@ -21,7 +22,12 @@ import {
   emailVariables,
 } from "@repo/contracts";
 import { and, type Database, desc, eq, schema, sql } from "@repo/db";
-import { renderEmail, sampleData, templateDefault } from "@repo/emails";
+import {
+  type EmailEdit,
+  renderEmail,
+  sampleData,
+  templateDefault,
+} from "@repo/emails";
 import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../config/env.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
@@ -39,7 +45,7 @@ const columns = {
   subject: emailTemplates.subject,
   preview: emailTemplates.preview,
   /** False for a Reset. The words themselves are read only when needed. */
-  edited: sql<boolean>`${emailTemplates.content} is not null`,
+  edited: sql<boolean>`(${emailTemplates.content} is not null or ${emailTemplates.design} is not null)`,
   createdAt: emailTemplates.createdAt,
   author: user.name,
 };
@@ -57,22 +63,35 @@ const words = {
   subject: emailTemplates.subject,
   preview: emailTemplates.preview,
   content: emailTemplates.content,
+  design: emailTemplates.design,
 };
 
 type Words = {
   subject: string | null;
   preview: string | null;
   content: Record<string, unknown> | null;
+  design: Record<string, unknown> | null;
 };
 
-/** The edit a row holds, or null for a Reset. */
-function asEdit(row: Words | undefined): EmailTemplateDraft | null {
-  if (!row?.content) return null;
+/**
+ * The edit a row holds, or null for a Reset: written words, a design built
+ * on the canvas (PRD 146, part C), or both, the design winning.
+ */
+function asEdit(row: Words | undefined): EmailEdit | null {
+  if (!row?.content && !row?.design) return null;
   return {
     subject: row.subject ?? "",
     preview: row.preview ?? "",
-    content: row.content as EmailTemplateDoc,
+    content: (row.content as EmailTemplateDoc | null) ?? null,
+    design: (row.design as EmailTree | null) ?? null,
   };
+}
+
+/** The written words of an edit, for the words' own routes; null without. */
+function asWords(edit: EmailEdit | null): EmailTemplateDraft | null {
+  return edit?.content
+    ? { subject: edit.subject, preview: edit.preview, content: edit.content }
+    : null;
 }
 
 function summary(kind: EmailKind, latest: Row | undefined) {
@@ -132,7 +151,7 @@ export function createEmailTemplates(db: Database, env: TemplatesEnv) {
    */
   async function preview(
     kind: EmailKind,
-    edit: EmailTemplateDraft | null,
+    edit: EmailEdit | null,
     design?: EmailDesign,
   ): Promise<EmailRendered> {
     const email = await renderEmail(
@@ -182,7 +201,7 @@ export function createEmailTemplates(db: Database, env: TemplatesEnv) {
       })),
       default: start,
       sample,
-      current: edit,
+      current: asWords(edit),
       versions: rows.map((row) => ({
         version: row.version,
         reset: !row.edited,
@@ -207,13 +226,13 @@ export function createEmailTemplates(db: Database, env: TemplatesEnv) {
       throw new HTTPException(404, {
         message: "There's no such version of this email",
       });
-    return { version: number, edit: asEdit(row) };
+    return { version: number, edit: asWords(asEdit(row)) };
   }
 
   /** A new version of the kind, numbered after the last; a race retries once. */
   async function addVersion(
     kind: EmailKind,
-    edit: EmailTemplateDraft | null,
+    edit: EmailEdit | null,
     authorId: string,
   ) {
     for (let attempt = 0; ; attempt++) {
@@ -225,6 +244,7 @@ export function createEmailTemplates(db: Database, env: TemplatesEnv) {
           subject: edit?.subject ?? null,
           preview: edit?.preview ?? null,
           content: edit?.content ?? null,
+          design: edit?.design ?? null,
           authorId,
         });
         return;
@@ -265,7 +285,41 @@ export function createEmailTemplates(db: Database, env: TemplatesEnv) {
     await send({ kind, email: to, ...sampleData(kind, site.origin) }, { edit });
   }
 
-  return { current, preview, list, detail, version, save, reset, sendTest };
+  /** The latest version's row: what sends, when and by whom. */
+  async function latest(kind: EmailKind) {
+    const [row] = await db
+      .select({
+        ...words,
+        createdAt: emailTemplates.createdAt,
+        author: user.name,
+      })
+      .from(emailTemplates)
+      .leftJoin(user, eq(user.id, emailTemplates.authorId))
+      .where(eq(emailTemplates.kind, kind))
+      .orderBy(desc(emailTemplates.version))
+      .limit(1);
+    return row
+      ? {
+          edit: asEdit(row),
+          createdAt: row.createdAt.toISOString(),
+          author: row.author ?? null,
+        }
+      : null;
+  }
+
+  return {
+    current,
+    latest,
+    start: startOf,
+    addVersion,
+    preview,
+    list,
+    detail,
+    version,
+    save,
+    reset,
+    sendTest,
+  };
 }
 
 export type EmailTemplates = ReturnType<typeof createEmailTemplates>;

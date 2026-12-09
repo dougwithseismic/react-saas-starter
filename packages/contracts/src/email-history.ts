@@ -148,7 +148,8 @@ export const emailVersionRestoredSchema = z.object({ updatedAt: z.string() });
 export const editableEmailSchema = z.object({
   key: emailKeySchema,
   name: z.string(),
-  design: emailTreeSchema,
+  /** Its blocks; null for a post written in Markdown. */
+  design: emailTreeSchema.nullable(),
   subject: z.string(),
   preheader: z.string(),
   updatedAt: z.string(),

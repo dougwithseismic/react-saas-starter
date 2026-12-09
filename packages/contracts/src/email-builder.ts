@@ -949,6 +949,29 @@ const canvases = new Set<EmailBlockName>([
   "EmailColumn",
 ]);
 
+/**
+ * A new block of a kind, as Craft keeps it, under `parent`: what the agent
+ * tools add (PRD 146, part C). The parent's list of children is the
+ * caller's to change.
+ */
+export function newEmailNode<N extends EmailBlockName>(
+  name: N,
+  parent: string,
+  props: Partial<EmailBlockProps<N>> = {},
+): EmailTreeNode {
+  return {
+    type: { resolvedName: name },
+    isCanvas: canvases.has(name),
+    props: { ...emailBlockDefaults[name], ...props },
+    displayName: blockDisplayNames[name],
+    custom: {},
+    hidden: false,
+    nodes: [],
+    linkedNodes: {},
+    parent,
+  };
+}
+
 /** Builds a tree in Craft's format, with ids in order: n1, n2… */
 export function emailTreeBuilder() {
   const tree: EmailTree = {};

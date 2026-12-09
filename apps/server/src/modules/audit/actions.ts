@@ -970,6 +970,93 @@ export const auditRules: AuditRule[] = [
     action: "email.template_test_sent",
     target: { type: "email_template", param: "kind" },
   },
+  // Emails built on the canvas (PRD 146, part C): an account email's draft,
+  // by kind, and any email's history, share links and comments, by its key
+  // (`account:<kind>`, `post:<id>`…). The token is never recorded.
+  {
+    method: "PUT",
+    path: "/api/admin/email/templates/{kind}/design",
+    action: "email.account_draft_saved",
+    target: { type: "email_template", param: "kind" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/email/templates/{kind}/design/publish",
+    action: "email.account_published",
+    target: { type: "email_template", param: "kind" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/email/templates/{kind}/design/discard",
+    action: "email.account_draft_discarded",
+    target: { type: "email_template", param: "kind" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/email/templates/{kind}/design/reset",
+    action: "email.account_reset",
+    target: { type: "email_template", param: "kind" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/email/templates/{kind}/design/test",
+    action: "email.account_test_sent",
+    target: { type: "email_template", param: "kind" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/emails/{key}/versions/{versionId}/restore",
+    action: "email.version_restored",
+    target: { type: "email", param: "key" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/emails/{key}/preview-links",
+    action: "email.preview_link_created",
+    target: { type: "email", param: "key" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/emails/{key}/preview-links/{linkId}",
+    action: "email.preview_link_revoked",
+    target: { type: "email", param: "key" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/emails/{key}/comments",
+    action: "email.comment_added",
+    target: { type: "email", param: "key" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/emails/{key}/comments/{threadId}/replies",
+    action: "email.comment_replied",
+    target: { type: "email", param: "key" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/emails/{key}/comments/{threadId}/comments/{commentId}",
+    action: "email.comment_edited",
+    target: { type: "email", param: "key" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/emails/{key}/comments/{threadId}/comments/{commentId}",
+    action: "email.comment_deleted",
+    target: { type: "email", param: "key" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/emails/{key}/comments/{threadId}/resolve",
+    action: "email.comment_resolved",
+    target: { type: "email", param: "key" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/emails/{key}/comments/{threadId}/reopen",
+    action: "email.comment_reopened",
+    target: { type: "email", param: "key" },
+  },
   // The email brand and Admin → Emails' test sends (PRD 145, part A).
   {
     method: "PUT",
@@ -2707,6 +2794,10 @@ export const notChanges = [
   /^\/api\/admin\/automations\/email-preview$/,
   // The email editor's cards (PRD 146), looked up to draw them.
   /^\/api\/admin\/email\/cards$/,
+  // An account email's draft drawn, and unread marks on an email's
+  // comments (PRD 146, part C).
+  /^\/api\/admin\/email\/templates\/[^/]+\/design\/preview$/,
+  /^\/api\/admin\/emails\/[^/]+\/comments\/read$/,
   // A newsletter import's dry run (PRD 100, part C1) writes nothing.
   /^\/api\/admin\/newsletter\/imports\/check$/,
   // A glossary import's preview (PRD 96, part B) writes nothing.

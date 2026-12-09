@@ -102,6 +102,7 @@ import type { Design } from "../design/service.js";
 import type { DesignTasks } from "../design-tasks/service.js";
 import type { DocsCoverageService } from "../docs/coverage.js";
 import type { PublicDocs } from "../docs/service.js";
+import type { EmailDesigns } from "../email/designs.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
 import type { MetaEventsService } from "../feeds/events.js";
@@ -139,6 +140,7 @@ import { checkPlacedInstances, componentTools } from "./component-tools.js";
 import { courseTools } from "./course-tools.js";
 import { designTaskTools } from "./design-task-tools.js";
 import { designTools } from "./design-tools.js";
+import { emailDesignTools } from "./email-design-tools.js";
 import { feedTools } from "./feed-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
 import { hookTools } from "./hook-tools.js";
@@ -182,6 +184,9 @@ export type AgentToolServices = {
   automations?: Pick<Automations, "latestAudit">;
   // Automations for people (PRD 123, part A): agents read them and write drafts.
   automationFlows?: AutomationFlows;
+  // Emails on the canvas (PRD 146, part C): agents read, change and check
+  // any email's blocks, and send themselves a test.
+  emailDesigns?: EmailDesigns;
   // Segments of people (part B): agents read them for conditions and branches.
   peopleSegments?: PeopleSegments;
   // The answers library, which agents research and draft (PRD 59).
@@ -1863,6 +1868,8 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       community: services.community,
       events: services.communityEvents,
     }),
+    // Emails on the canvas (PRD 146, part C).
+    ...emailDesignTools({ designs: services.emailDesigns }),
     // Automations for people (PRD 123, part A): drafts only.
     ...automationTools({
       flows: services.automationFlows,

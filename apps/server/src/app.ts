@@ -97,12 +97,14 @@ import { createEmailBrand, setEmailDesign } from "./modules/email/brand.js";
 import { setEmailCards } from "./modules/email/cards.js";
 import { createEmailCatalog } from "./modules/email/catalog.js";
 import { emailCatalogRoutes } from "./modules/email/catalog-routes.js";
+import { emailDesignPaths } from "./modules/email/design-routes.js";
 import { setTemplateEdits } from "./modules/email/edits.js";
 import { emailFontRoutes, isEmailFont } from "./modules/email/fonts.js";
 import { createEmailLibrary } from "./modules/email/library.js";
 import { emailLibraryRoutes } from "./modules/email/library-routes.js";
 import { emailTemplateRoutes } from "./modules/email/routes.js";
 import { createEmailTemplates } from "./modules/email/templates.js";
+import { createEmailVersions, emailHistory } from "./modules/email/versions.js";
 import {
   createExperiments,
   type Experiments,
@@ -687,6 +689,7 @@ export function createApp(
     // Comments and presence (PRD 83), notes (PRD 111) and review boards
     // (PRD 112) change nothing visitors see; Ship's publish does.
     commentPaths.test(c.req.path) ||
+    emailDesignPaths.test(c.req.path) ||
     componentPresencePaths.test(c.req.path) ||
     annotationPaths.test(c.req.path) ||
     reviewBoardPaths.test(c.req.path)
@@ -932,6 +935,7 @@ export function createApp(
     emailLibraryRoutes(
       auth,
       createEmailLibrary({ db, siteName: env.APP_NAME, newsletter }),
+      emailHistory(createEmailVersions(db)),
     ),
   );
   app.route(
