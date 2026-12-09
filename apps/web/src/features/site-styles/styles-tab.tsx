@@ -59,13 +59,15 @@ import {
   toast,
 } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, CloudOff, Moon, Sun, Trash2 } from "lucide-react";
+import { ChevronRight, Moon, Sun, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { problemOf } from "../../lib/api";
 import { useUiStore } from "../../stores/ui-store";
+import { ChangedElsewhere } from "../editor/autosave";
 import { NumberInput } from "../editor/effects-panel";
 import { Pick, Toggle } from "../editor/overlay-fields";
 import { MediaPicker } from "../media/picker";
+import { UsageList } from "../media/usage";
 import {
   addGoogleFont,
   siteStylesKey,
@@ -138,28 +140,17 @@ export function StylesTab() {
     <div className="pb-5">
       <div className="flex flex-col gap-2 px-2.5 pt-1 pb-3">
         {conflict ? (
-          <div
-            role="alert"
-            className="flex flex-col items-start gap-2 text-[11px] text-destructive leading-snug"
-          >
-            <p className="flex gap-1.5">
-              <CloudOff className="mt-px size-3.5 shrink-0" aria-hidden />
-              Someone else changed the site's styles, so your latest changes
-              weren't saved. Reload to carry on from their version.
-            </p>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={reload.isPending}
-              onClick={() =>
-                reload.mutate(undefined, {
-                  onError: (error) => toast.error(problemOf(error)),
-                })
-              }
-            >
-              {reload.isPending ? "Reloading…" : "Reload styles"}
-            </Button>
-          </div>
+          <ChangedElsewhere
+            wrap
+            className="text-[11px]"
+            message="Someone else changed the site's styles, so your latest changes weren't saved. Reload to carry on from their version."
+            reload={() =>
+              reload.mutateAsync().then(
+                () => undefined,
+                (error) => void toast.error(problemOf(error)),
+              )
+            }
+          />
         ) : (
           <>
             <p className="text-(--fr-text-muted) text-[11px] leading-snug">
@@ -542,24 +533,16 @@ function RemoveUsedColor({
           it, in a draft or on the live site. Layers that use it lose the
           colour.
         </AlertDialogDescription>
-        <ul
-          aria-label={`Where ${name} is used`}
-          className="-mx-1 flex max-h-56 flex-col gap-0.5 overflow-y-auto text-[12px]"
-        >
-          {places.map((place) => (
-            <li
-              key={`${place.kind}:${place.id}`}
-              className="flex min-w-0 items-baseline justify-between gap-3 rounded px-1 py-0.5"
-            >
-              <span className="truncate text-foreground">{place.title}</span>
-              {place.path && (
-                <span className="shrink-0 font-mono text-(--fr-text-muted) text-[11px]">
-                  {place.path}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+        {/* As the media library's "Used on": each a link to its editor. */}
+        <div className="max-h-56 overflow-y-auto text-[12px]">
+          <UsageList
+            label={`Where ${name} is used`}
+            usages={places.map(({ kind, ...place }) => ({
+              ...place,
+              type: kind === "page" || kind === "form" ? kind : "other",
+            }))}
+          />
+        </div>
         <div className="flex justify-end gap-2.5">
           <AlertDialogCancel>Keep it</AlertDialogCancel>
           <AlertDialogAction

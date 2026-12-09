@@ -363,13 +363,11 @@ export async function markStale(
   db: Pick<Database, "execute">,
   ids: readonly (string | null | undefined)[],
 ) {
-  const wanted = [...new Set(ids.filter((id): id is string => !!id))];
-  if (!wanted.length) return;
-  await db.execute(sql`
-    insert into community_point_totals as t (user_id)
-    select u.id from "user" u where u.id = any(${sql.param(wanted)}::text[])
-    order by u.id
-    on conflict (user_id) do update set stale = true, version = t.version + 1`);
+  await markFrom(
+    db,
+    ids,
+    (wanted) => sql`select u.id from "user" u where u.id = any(${wanted})`,
+  );
 }
 
 /**
@@ -381,14 +379,27 @@ export async function markPostsStale(
   db: Pick<Database, "execute">,
   postIds: readonly (string | null | undefined)[],
 ) {
-  const wanted = [...new Set(postIds.filter((id): id is string => !!id))];
+  await markFrom(
+    db,
+    postIds,
+    (ids) => sql`
+      select distinct p.author_id from community_posts p
+      where (p.id = any(${ids}) or p.parent_id = any(${ids}))
+        and p.author_id is not null`,
+  );
+}
+
+/** Marks the people `select` picks from these ids, in a steady order. */
+async function markFrom(
+  db: Pick<Database, "execute">,
+  ids: readonly (string | null | undefined)[],
+  select: (ids: SQL) => SQL,
+) {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))];
   if (!wanted.length) return;
-  const ids = sql`${sql.param(wanted)}::text[]`;
   await db.execute(sql`
     insert into community_point_totals as t (user_id)
-    select distinct p.author_id from community_posts p
-    where (p.id = any(${ids}) or p.parent_id = any(${ids}))
-      and p.author_id is not null
+    select id from (${select(sql`${sql.param(wanted)}::text[]`)}) as picked (id)
     order by 1
     on conflict (user_id) do update set stale = true, version = t.version + 1`);
 }

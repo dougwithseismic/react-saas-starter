@@ -12,6 +12,7 @@ import {
   resolveSiteStyles,
   type SiteStyles,
   type SiteStylesState,
+  siteStylesConflictMessage,
   stylesEdited,
 } from "@repo/contracts";
 import { type Database, eq, schema, type Transaction } from "@repo/db";
@@ -56,8 +57,7 @@ export function sameDraftVersion(
 /** A save made on a draft someone else has changed since. */
 export const staleStyles = () =>
   new HTTPException(409, {
-    message:
-      "Someone else changed the site's styles. Reload to see their version.",
+    message: siteStylesConflictMessage,
     cause: { code: "CONFLICT" },
   });
 

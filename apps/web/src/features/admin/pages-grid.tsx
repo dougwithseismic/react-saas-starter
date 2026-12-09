@@ -149,6 +149,7 @@ export function PagesGrid({
   closed,
   onToggle,
   onFolder,
+  opens = false,
   selected,
   marked,
   onOpen,
@@ -164,11 +165,12 @@ export function PagesGrid({
   /** Shows one folder alone. */
   onFolder: (folder: string) => void;
   /**
-   * The page selected, where a click selects one (for the inspector). Left
-   * out where a click opens the page (Design, a content editor): then no
-   * card is a toggle.
+   * A click opens the page (Design, a content editor) rather than selecting
+   * it for the inspector: then no card is a toggle.
    */
-  selected?: string | null;
+  opens?: boolean;
+  /** The page selected, where a click selects one. */
+  selected?: string;
   /** Pages being looked for ("Show usage"); the others fade. */
   marked?: ReadonlySet<string>;
   onOpen: (page: PageSummary) => void;
@@ -225,9 +227,7 @@ export function PagesGrid({
                     : pagePath(page.slug)
                 }
                 status={status(page)}
-                selected={
-                  selected === undefined ? undefined : selected === page.id
-                }
+                selected={opens ? undefined : selected === page.id}
                 dimmed={marked ? !marked.has(page.id) : false}
                 label={openLabel(page)}
                 onOpen={() => onOpen(page)}

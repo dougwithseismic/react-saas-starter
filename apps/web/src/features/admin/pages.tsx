@@ -925,9 +925,8 @@ export function PagesList({
                   closed={closed}
                   onToggle={(folder) => toggle(folder)}
                   onFolder={(folder) => onView({ folder })}
-                  // Where the click opens the page there's no selection,
-                  // so no card is pressed.
-                  selected={opens ? undefined : (selected?.id ?? null)}
+                  opens={!!opens}
+                  selected={selected?.id}
                   marked={marked?.ids}
                   onOpen={open}
                   // As the list's rows: where the click opens the page, a

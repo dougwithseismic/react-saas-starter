@@ -37,13 +37,14 @@ const kindTone: Record<ChangelogKind, string> = {
   Fixed: "var(--lemon)",
 };
 
+const dayFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
 const longDate = (date: string) =>
-  new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${date}T00:00:00Z`));
+  dayFormat.format(new Date(`${date}T00:00:00Z`));
 
 // Bullets are one line of Markdown: code, emphasis and links, no blocks.
 function Inline({ text }: { text: string }) {
@@ -93,12 +94,13 @@ export function changelogMonths<Day extends { date: string }>(days: Day[]) {
   return months;
 }
 
+const monthFormat = new Intl.DateTimeFormat("en-GB", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
 const monthName = (month: string) =>
-  new Intl.DateTimeFormat("en-GB", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${month}-01T00:00:00Z`));
+  monthFormat.format(new Date(`${month}-01T00:00:00Z`));
 
 /**
  * The page shown: the address's ?page=, else the page of the day the

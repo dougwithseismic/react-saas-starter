@@ -420,9 +420,13 @@ test("removing a colour a page uses says where, and asks first", async ({
   await expect(dialog).toContainText("2 places use it");
   const places = dialog.getByRole("list", { name: "Where Brand is used" });
   await expect(places.getByRole("listitem")).toHaveText([
-    /About\s*\/about/,
+    "About",
     "Card (component)",
   ]);
+  await expect(places.getByRole("link", { name: "About" })).toHaveAttribute(
+    "href",
+    "/admin/pages/page_about/edit",
+  );
   await dialog.getByRole("button", { name: "Keep it" }).click();
   await expect(dialog).toBeHidden();
   await expect(brand).toBeVisible();
@@ -474,7 +478,7 @@ test("a change made after someone else's is refused, and Reload carries on from 
   });
   await hex.fill("#0077ff");
   await hex.press("Enter");
-  const alert = page.getByRole("alert").filter({
+  const alert = page.getByRole("status").filter({
     hasText: "Someone else changed the site's styles",
   });
   await expect(alert).toBeVisible();
@@ -484,7 +488,7 @@ test("a change made after someone else's is refused, and Reload carries on from 
   ).toHaveCount(0);
 
   // Reload: their version, on the canvas and in the tab, and saving again.
-  await alert.getByRole("button", { name: "Reload styles" }).click();
+  await page.getByRole("button", { name: "Reload", exact: true }).click();
   await expect(alert).toBeHidden();
   await expect(hex).toHaveValue(/aa0000/i);
   await hex.fill("#0088ff");

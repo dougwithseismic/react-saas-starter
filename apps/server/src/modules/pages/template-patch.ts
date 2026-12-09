@@ -147,21 +147,19 @@ export const sitePatchActor = {
   actorEmail: "Site patch",
 } as const;
 
-/** The section blocks a page can gain from the template as new sections. */
-const newSectionBlocks = new Set([
-  "FeatureClip",
-  "FeatureBand",
-  "FeatureSections",
-  "FeatureGroup",
-]);
-
 /**
  * The blocks that hold a group of features on /features: FeatureSections
  * before the Operator Stack look, FeatureGroup since (PRD 133). They are
  * the same section in two looks, so a page with a group in one isn't
  * offered that group again in the other.
  */
-const featureGroupBlocks = new Set(["FeatureSections", "FeatureGroup"]);
+const featureGroupBlocks = ["FeatureSections", "FeatureGroup"];
+
+/** Blocks whose cards are features, each feature's card once on a page. */
+const featureCardBlocks = new Set(["FeatureBand", ...featureGroupBlocks]);
+
+/** The section blocks a page can gain from the template as new sections. */
+const newSectionBlocks = new Set(["FeatureClip", ...featureCardBlocks]);
 
 /**
  * The section blocks whose words a release can rewrite on an edited page
@@ -208,13 +206,6 @@ export const sectionFingerprint = (node: { props?: Record<string, unknown> }) =>
 
 /** Every released copy of each refreshed block's props, by block. */
 export type SectionPrints = Record<string, string[]>;
-
-/** Blocks whose cards are features, each feature's card once on a page. */
-const featureCardBlocks = new Set([
-  "FeatureBand",
-  "FeatureSections",
-  "FeatureGroup",
-]);
 
 /** A feature's card in a FeatureBand or FeatureSections, known by its clip. */
 type Card = { name?: unknown; text?: unknown; demo?: unknown };
@@ -368,7 +359,8 @@ export const newSectionKeys = (content: PageContent): string[] =>
 
 /** A group's anchor whichever look holds it (featureGroupBlocks), else null. */
 const groupAnchor = (node: Node) =>
-  featureGroupBlocks.has(node.type?.resolvedName ?? "") && node.props?.anchor
+  featureGroupBlocks.includes(node.type?.resolvedName ?? "") &&
+  node.props?.anchor
     ? String(node.props.anchor)
     : null;
 
@@ -451,9 +443,10 @@ export function withNewSections(
   const storedRoot = stored.ROOT as Node | undefined;
   const templateRoot = template.ROOT as Node | undefined;
   if (!storedRoot?.nodes || !templateRoot?.nodes) return null;
-  const skip = new Set([...newSectionKeys(stored), ...offered]);
+  const sections = newSectionNodes(stored);
+  const skip = new Set([...sections.map(sectionKey), ...offered]);
   // The groups the page has, in either look.
-  const groups = new Set(newSectionNodes(stored).map(groupAnchor));
+  const groups = new Set(sections.map(groupAnchor));
   const content = structuredClone(stored) as Record<string, Node>;
   const root = content.ROOT as Node & { nodes: string[] };
   const order = templateRoot.nodes;

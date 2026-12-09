@@ -16,6 +16,7 @@ import {
   type SiteStylesSave,
   type SiteStylesState,
   siteFontSchema,
+  siteStylesConflictMessage,
   siteStylesStateSchema,
   siteStylesUsageSchema,
 } from "@repo/contracts";
@@ -57,9 +58,6 @@ export const siteStylesUsageOptions = queryOptions({
 
 /** How long the draft waits for more changes before it's saved. */
 const saveDelay = 400;
-
-export const stylesConflictMessage =
-  "Someone else changed the site's styles. Reload to see their version.";
 
 /**
  * What every editor of the draft in a tab shares (the Styles tab, the
@@ -133,13 +131,6 @@ export function useSiteStylesDraft() {
     () => saves.conflict,
     () => false,
   );
-  // Reloaded, here or by another editor of the draft: saving goes on.
-  useEffect(() => {
-    if (conflict || failed.current !== stylesConflictMessage) return;
-    failed.current = null;
-    setSaveError(null);
-  }, [conflict]);
-
   // The version moves with the tab's own saves, from their answers. A
   // different one fetched from the server (a refetch, another tab) is shown
   // now, so with nothing waiting the next change builds on it; with a
@@ -188,8 +179,6 @@ export function useSiteStylesDraft() {
         if (reason instanceof ApiError && reason.status === 409) {
           // Someone else's save came first: theirs stays, and nothing more
           // is sent until the admin reloads it.
-          failed.current = stylesConflictMessage;
-          setSaveError(stylesConflictMessage);
           setConflict(saves, true);
           return;
         }
@@ -236,15 +225,19 @@ export function useSiteStylesDraft() {
   /** Saves what's waiting, or says why it couldn't. */
   const saved = useCallback(async () => {
     await flush();
-    if (saves.conflict) throw new Error(stylesConflictMessage);
+    if (saves.conflict) throw new Error(siteStylesConflictMessage);
     if (failed.current) throw new Error(failed.current);
   }, [flush, saves]);
 
-  /** What a publish, discard or reload brings back: the stored draft. */
+  /**
+   * What a publish, discard or reload brings back: the stored draft, which
+   * the next save builds on, so a conflict is over.
+   */
   const settle = useCallback(
     (state: SiteStylesState) => {
       saves.base = state.updatedAt;
       client.setQueryData(siteStylesKey, state);
+      setConflict(saves, false);
     },
     [client, saves],
   );
@@ -271,10 +264,7 @@ export function useSiteStylesDraft() {
       await forget();
       return post(`${siteStylesPath}/discard`, siteStylesStateSchema);
     },
-    onSuccess: (state) => {
-      settle(state);
-      setConflict(saves, false);
-    },
+    onSuccess: settle,
   });
   /**
    * After a conflict: the stored draft, someone else's, to carry on from.
@@ -285,17 +275,15 @@ export function useSiteStylesDraft() {
       await forget();
       return client.fetchQuery({ ...siteStylesOptions, staleTime: 0 });
     },
-    onSuccess: (state) => {
-      settle(state);
-      setConflict(saves, false);
-    },
+    onSuccess: settle,
   });
   return {
     state: data,
     loadError: error,
     update,
     saving,
-    saveError,
+    // Every editor of the draft says so, whichever one's save was refused.
+    saveError: conflict ? siteStylesConflictMessage : saveError,
     conflict,
     reload,
     publish,

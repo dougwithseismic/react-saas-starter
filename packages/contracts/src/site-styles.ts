@@ -663,6 +663,9 @@ export const siteStylesSaveSchema = siteStylesSchema.safeExtend({
   baseUpdatedAt: z.string().datetime({ offset: true }).nullable().optional(),
 });
 export type SiteStylesSave = z.infer<typeof siteStylesSaveSchema>;
+/** What a refused save (409) says, on the server and in the Styles tab. */
+export const siteStylesConflictMessage =
+  "Someone else changed the site's styles. Reload to see their version.";
 
 /** The kinds of place a layer using a colour style can be in. */
 export const siteStyleUsageKinds = [

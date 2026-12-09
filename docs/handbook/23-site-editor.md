@@ -3258,9 +3258,11 @@ the stored one, so the version only moves forward. A discard is a new version; a
 (the draft doesn't change), so an admin still editing carries on. `useSiteStylesDraft` sends
 one save at a time per tab and builds each on the last one's answer, so its own debounced saves
 never refuse each other; a version fetched from the server is taken up only while nothing is
-waiting. After a 409 it stops saving and the Styles tab says someone else changed the styles,
-hides Publish and Discard, and offers Reload styles, which fetches the stored draft (their
-version) to carry on from; the canvas keeps showing the refused change until then.
+waiting. After a 409 it stops saving and the Styles tab says someone else changed the styles
+(`ChangedElsewhere`, as the other editors say it), hides Publish and Discard, and offers Reload,
+which fetches the stored draft (their version) to carry on from; the canvas keeps showing the
+refused change until then. Every editor of the draft in the tab shows the conflict as its
+`saveError`, whichever one's save was refused, and the message is `siteStylesConflictMessage`.
 
 Removing one of the site's own colours asks `GET /api/admin/site/styles/usage` first
 (`createStyleUsage` in `modules/site-styles/usage.ts`, admins only like the other styles
@@ -3270,8 +3272,8 @@ published copy and head code), their translations, split test variants and audie
 (named as their page), components (draft and published; deleted ones left out), forms (draft,
 published, screens and layout) and saved page templates. Old page versions aren't included,
 so restoring one can bring a removed colour's reference back, as it does for a removed block.
-A colour something uses opens "Remove <name>?" with the count and each place's title and
-address, and Keep it or Remove anyway; a colour nothing uses goes at once. Link styles that use
+A colour something uses opens "Remove <name>?" with the count and each place as a link to its
+editor (the media library's `UsageList`), and Keep it or Remove anyway; a colour nothing uses goes at once. Link styles that use
 it still block the removal outright. The editor's colour
 pickers list the site's colour styles (`useSitePalette`), Text and Heading layers list its text
 styles by name in Preset, and a section's Style panel gains "Layout on <breakpoint>": Show or
@@ -3967,7 +3969,7 @@ Use this when a section is plain layout, so editors can select and restyle its p
 5. A section's look on one screen size: select it, switch the canvas to Tablet or Phone, and use
    "Layout on Phone" in its Style panel.
 6. If the tab says someone else changed the styles, your last change wasn't saved: press
-   Reload styles to see their version, then make it again. A preview link shows the draft
+   Reload to see their version, then make it again. A preview link shows the draft
    styles, so you can send one round before publishing.
 7. To add a property a style can set: add it to the schema in `site-styles.ts`, emit it in
    `siteStylesCss`, give it a field in `styles-tab.tsx`, and a case to

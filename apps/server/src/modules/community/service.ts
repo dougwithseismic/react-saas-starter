@@ -3255,12 +3255,7 @@ export function createCommunity(
         .where(eq(communityPosts.id, post.id));
       // Part C: a post taken down or brought back takes or gives back what
       // it (and, for a thread, its replies) earned.
-      if (
-        action === "delete" ||
-        action === "restore" ||
-        action === "hide" ||
-        action === "unhide"
-      )
+      if ("deletedAt" in set || "hiddenAt" in set)
         await markPostsStale(db, [post.id]);
       const asModerator = space.moderator && !(action === "delete" && author);
       // A moderator taking someone's post down settles its reports, and

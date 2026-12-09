@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "2ed5662b73",
-    "date": "2026-12-09T13:17:21.000Z"
+    "commit": "8f3574aa62",
+    "date": "2026-12-09T13:56:59.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -37,8 +37,8 @@
     },
     "docs/public/12-email.md": {
       "hash": "d94189fb020bdf0a144ea24b6f21c5189b58950e",
-      "date": "2026-12-09T14:04:55.590Z",
-      "commit": null
+      "date": "2026-12-09T13:54:27.000Z",
+      "commit": "8118718e23"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -76,8 +76,8 @@
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
-      "hash": "ba31f90141694603aeabeccf073afc71beea80f7",
-      "date": "2026-12-09T13:57:00.000Z",
+      "hash": "c37e86bc32d03e9cbe015640c493a68b3f25bc6c",
+      "date": "2026-12-09T14:16:28.713Z",
       "commit": null
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
@@ -283,8 +283,8 @@
   },
   "changes": [
     {
-      "file": "docs/public/12-email.md",
-      "date": "2026-12-09T14:04:55.590Z",
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-09T14:16:28.713Z",
       "commit": null,
       "line": "Updated",
       "added": false
@@ -304,17 +304,17 @@
       "added": false
     },
     {
-      "file": "docs/public/30-edit-pages-in-place.md",
+      "file": "docs/public/45-preview-links-and-scheduling.md",
       "date": "2026-12-09T13:57:00.000Z",
       "commit": null,
       "line": "Check a colour's uses before removing it, refuse stale style saves, and preview draft styles",
       "added": false
     },
     {
-      "file": "docs/public/45-preview-links-and-scheduling.md",
-      "date": "2026-12-09T13:57:00.000Z",
-      "commit": null,
-      "line": "Check a colour's uses before removing it, refuse stale style saves, and preview draft styles",
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-09T13:54:27.000Z",
+      "commit": "8118718e23",
+      "line": "Every email in one list, grouped and opened in the editor",
       "added": false
     },
     {
@@ -3383,6 +3383,13 @@
       }
     ],
     "docs/public/50-the-admin-panel.md": [
+      {
+        "commit": "8118718e23",
+        "date": "2026-12-09T13:54:27.000Z",
+        "line": "Every email in one list, grouped and opened in the editor",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
       {
         "commit": "bde953eb25",
         "date": "2026-12-09T12:47:26.000Z",
