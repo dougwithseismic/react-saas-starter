@@ -133,6 +133,7 @@ const {
   courseWords,
   courses,
   downloads,
+  emailAccountDrafts,
   emailBrand,
   emailSavedTemplates,
   emailTemplates,
@@ -634,6 +635,18 @@ const elsewhere: MediaSource[] = [
       edit: `/admin/email/templates/${encodeURIComponent(row.kind)}`,
     }),
   }),
+  // An account email's draft on the canvas (PRD 146, part C): its image
+  // blocks take library images, and it's published as it is.
+  source(emailAccountDrafts, {
+    label: "The draft of an account email",
+    edit: "/admin/email",
+    describe: (row) => ({
+      type: "email",
+      id: `draft:${row.kind}`,
+      title: `The draft of an account email (${row.kind})`,
+      edit: `/admin/email/templates/${encodeURIComponent(row.kind)}`,
+    }),
+  }),
   // A saved template's words (PRD 145, part B) take library images too.
   source(emailSavedTemplates, {
     label: "A saved email template",
@@ -850,6 +863,8 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
     why: "History and copies of what was sent or shipped. Nothing renders from them until someone restores or resends, and searching them would keep a file for ever. A page's or a component's old version is put through the replacements made since when it's restored, and the restore says which of its files have been deleted.",
     tables: [
       [schema.pageVersions, ["slug", "snapshot", "changes"]],
+      // Every email's history (PRD 146, part C), as a page's.
+      [schema.emailVersions, ["email", "event", "snapshot", "changes"]],
       [schema.siteComponentVersions, ["name", "snapshot"]],
       [schema.communityPostVersions, ["title", "body", "link"]],
       [
@@ -946,7 +961,7 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       [schema.pageComments, ["body"]],
       [
         schema.pageCommentThreads,
-        ["component", "variant", "pin", "node_id", "breakpoint"],
+        ["component", "email", "variant", "pin", "node_id", "breakpoint"],
       ],
       [schema.communityEventMessages, ["kind", "body"]],
       [schema.communityReports, ["reason", "note", "status", "outcome"]],
@@ -1461,7 +1476,7 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
 
       [
         schema.pagePreviewLinks,
-        ["token_hash", "compare_before", "compare_after"],
+        ["token_hash", "email", "compare_before", "compare_after"],
       ],
       [schema.pageSchedules, ["action", "failure", "components"]],
 

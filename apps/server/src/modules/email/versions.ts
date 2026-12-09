@@ -8,6 +8,7 @@
  * newest versions up to the limit.
  */
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   type EmailTree,
   type EmailVersion,
@@ -41,8 +42,16 @@ export function snapshotOf(
   };
 }
 
+/**
+ * Whether two copies say the same. A copy read back from the database has
+ * its keys in jsonb's order, not the order they were saved in, so they're
+ * compared as values, as JSON keeps them (no undefined keys).
+ */
 const same = (a: EmailVersionSnapshot, b: EmailVersionSnapshot) =>
-  JSON.stringify(a) === JSON.stringify(b);
+  isDeepStrictEqual(
+    JSON.parse(JSON.stringify(a)),
+    JSON.parse(JSON.stringify(b)),
+  );
 
 export function createEmailVersions(
   db: Database,

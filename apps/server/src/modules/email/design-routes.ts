@@ -104,10 +104,18 @@ export function emailDesignRoutes(
       commentsShown(list, privacy),
     ),
   );
-  app.use(
+  // Who made each link, saved each version and published the design, as
+  // on a page's history.
+  for (const path of [
     "/admin/emails/:key/preview-links",
-    maskedJson((body, privacy) => privacy.who(body)),
-  );
+    "/admin/emails/:key/versions",
+    "/admin/emails/:key/versions/:versionId",
+    "/admin/email/templates/:kind/design",
+  ])
+    app.use(
+      path,
+      maskedJson((body, privacy) => privacy.who(body)),
+    );
   const user = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user;
   const actor = (c: {
