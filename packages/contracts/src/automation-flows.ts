@@ -1,5 +1,16 @@
 import { z } from "zod";
-import { paidPlanIdSchema, planIdSchema } from "./billing.js";
+import {
+  type AnalyticsEventName,
+  analyticsEvents,
+  isGoalEvent,
+} from "./analytics.js";
+import {
+  paidPlanIdSchema,
+  paidPlanIds,
+  planIdSchema,
+  plans,
+} from "./billing.js";
+import { planLines } from "./plan-facts.js";
 import {
   type PersonCondition,
   personConditionLabels,
@@ -128,6 +139,23 @@ export const flowTriggerLabels: Record<FlowTriggerType, string> = {
 
 /* Conditions --------------------------------------------------------- */
 
+/**
+ * What a "they've done" condition can ask about: the events the product
+ * records that Analytics can use as a goal (analytics.ts), each kept with
+ * the account that did it.
+ */
+export const flowEventNames = (
+  Object.keys(analyticsEvents) as AnalyticsEventName[]
+).filter(isGoalEvent) as [AnalyticsEventName, ...AnalyticsEventName[]];
+
+/** "They've finished onboarding": an event's label as something they did. */
+export function flowEventText(event: AnalyticsEventName) {
+  return `They've ${lowerFirst(analyticsEvents[event].label)}`;
+}
+
+const lowerFirst = (text: string) =>
+  `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+
 const flowConditionOptions = [
   ...personConditionOptions,
   /** Enrolled and not finished: this course, or the one that set it off. */
@@ -145,6 +173,13 @@ const flowConditionOptions = [
    * Stripe couldn't charge (past due or unpaid).
    */
   z.object({ type: z.literal("payment_overdue") }),
+  /**
+   * Their account did this, as the product's events record it (kept 400 days; PRD
+   * 145, part C): the site's key action. Events a browser sends are only
+   * recorded while analytics is allowed, so someone who said no to it
+   * hasn't done it as far as this knows.
+   */
+  z.object({ type: z.literal("did"), event: z.enum(flowEventNames) }),
 ] as const;
 
 export const flowConditionSchema = z.discriminatedUnion(
@@ -174,6 +209,7 @@ export const flowConditionLabels: Record<FlowBranchConditionType, string> = {
   course_unfinished: "They haven't finished the course",
   in_segment: "They're in the segment",
   payment_overdue: "Their payment is overdue",
+  did: "They've done something",
   opened: "They opened the email",
 };
 
@@ -213,6 +249,12 @@ const flowLeafStepOptions = [
     preheader: z.string().trim().max(flowLimits.preheaderMax),
     /** Markdown. `{{first_name}}` is their first name, or "there". */
     body: z.string().max(flowLimits.bodyMax),
+    /**
+     * It markets something (a plan, an offer), so it goes only to people
+     * who agreed to marketing email: confirmed newsletter subscribers (PRD
+     * 145, part C). Anyone else is passed over and moves on.
+     */
+    marketing: z.boolean().optional(),
   }),
   z.object({
     id: stepId,
@@ -663,13 +705,103 @@ export type FlowList = z.infer<typeof flowListSchema>;
 /* The starters ------------------------------------------------------- */
 
 /**
- * Ready-made automations, made as drafts to read and change before
- * turning on: a welcome for everyone who signs up (which any site can
- * use, with no billing or courses), a welcome for each paid plan, a
- * win-back after a cancellation, a nudge for a course left unfinished and
- * a failed payment's reminders.
+ * A ready-made automation. `billingSteps` go on the end only on a site
+ * with billing on (`starterInput`).
  */
-export const flowStarters: readonly (FlowInput & { id: string })[] = [
+export type FlowStarter = FlowInput & {
+  id: string;
+  billingSteps?: readonly FlowStep[];
+};
+
+/** Each paid plan in a line: what it's for, its price and its trial. */
+const paidPlansText = paidPlanIds
+  .map((id) => {
+    const plan = plans[id];
+    const forWhom = lowerFirst(plan.description).replace(/\.$/, "");
+    const trial = planLines(plan).trial;
+    return `- **${plan.name}**, ${forWhom}: ${plan.price}${trial ? `, with a ${trial}` : ""}.`;
+  })
+  .join("\n");
+
+/**
+ * Ready-made automations, made as drafts to read and change before
+ * turning on: onboarding and a welcome for everyone who signs up (which
+ * any site can use, with no billing or courses), a welcome for each paid
+ * plan, a win-back after a cancellation, a nudge for a course left
+ * unfinished and a failed payment's reminders.
+ */
+export const flowStarters: readonly FlowStarter[] = [
+  {
+    id: "onboarding",
+    name: "Onboarding",
+    description:
+      "A week for everyone who signs up: a welcome, getting started on day 1, a nudge on day 3 if they haven't done the key action, a check-in on day 7, and with billing on, a plan reminder on day 10 for anyone on Free. Works on any site.",
+    trigger: { type: "signed_up" },
+    conditions: [],
+    repeat: false,
+    steps: [
+      {
+        id: "welcome",
+        type: "email",
+        subject: "Welcome, {{first_name}}",
+        preheader: "Your account is ready.",
+        body: "Hi {{first_name}},\n\nThanks for signing up. Your account is ready, and you can sign in any time to pick up where you left off.\n\nTomorrow we'll send a short note on getting started. Until then, have a look around.\n\nReply to this email if you get stuck: a person reads every one.",
+      },
+      { id: "wait-1-day", type: "wait", amount: 1, unit: "days" },
+      {
+        id: "getting-started",
+        type: "email",
+        subject: "Getting started",
+        preheader: "Three things worth doing first.",
+        body: "Hi {{first_name}},\n\nHere's how most people get going:\n\n1. Finish setting up your account, so it's yours.\n2. Try the thing you came here to do, once, start to finish.\n3. Invite someone who'd find it useful.\n\nEach takes a few minutes. Reply if you'd like a hand with any of them.",
+      },
+      { id: "wait-2-days", type: "wait", amount: 2, unit: "days" },
+      {
+        id: "key-action",
+        type: "branch",
+        condition: { type: "did", event: "onboarding_completed" },
+        yes: [],
+        no: [
+          {
+            id: "nudge",
+            type: "email",
+            subject: "You're one step from getting going",
+            preheader: "Pick up where you left off.",
+            body: "Hi {{first_name}},\n\nYou signed up a few days ago but haven't finished setting up yet. It takes a couple of minutes, and it's where everything else starts.\n\nSign in to pick up where you left off, or reply and tell us what got in the way.",
+          },
+        ],
+      },
+      { id: "wait-4-days", type: "wait", amount: 4, unit: "days" },
+      {
+        id: "check-in",
+        type: "email",
+        subject: "How's your first week going?",
+        preheader: "One line is plenty.",
+        body: "Hi {{first_name}},\n\nYou've had your account for a week, so this is a quick check-in.\n\nIs there something you were hoping to do and couldn't? Reply and tell us. One line is plenty, and a person reads every reply.",
+      },
+    ],
+    billingSteps: [
+      { id: "wait-3-days", type: "wait", amount: 3, unit: "days" },
+      {
+        id: "on-free",
+        type: "branch",
+        condition: { type: "plan", plans: ["free"] },
+        yes: [
+          {
+            id: "plans",
+            type: "email",
+            subject: plans.pro.trialDays
+              ? `Try ${plans.pro.name} free for ${plans.pro.trialDays} days`
+              : `When you're ready for more than ${plans.free.name}`,
+            preheader: "What each plan adds, and what it costs.",
+            body: `Hi {{first_name}},\n\nYou've been on the ${plans.free.name} plan for ten days. When you're ready for more:\n\n${paidPlansText}\n\nCompare them on your billing page, or reply with any questions.`,
+            marketing: true,
+          },
+        ],
+        no: [],
+      },
+    ],
+  },
   {
     id: "welcome-member",
     name: "Welcome a new member",
@@ -858,6 +990,18 @@ export const flowStarters: readonly (FlowInput & { id: string })[] = [
 
 export function flowStarter(id: string) {
   return flowStarters.find((starter) => starter.id === id) ?? null;
+}
+
+/** A starter as a site's draft: its billing steps only with billing on. */
+export function starterInput(
+  starter: FlowStarter,
+  site: { billing: boolean },
+): FlowInput {
+  const { id: _id, billingSteps = [], ...input } = starter;
+  return {
+    ...input,
+    steps: site.billing ? [...input.steps, ...billingSteps] : input.steps,
+  };
 }
 
 /* The one-click unsubscribe ------------------------------------------ */

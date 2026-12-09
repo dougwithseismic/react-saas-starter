@@ -189,6 +189,7 @@ test("automations for people: admins change them, read-only accounts read them m
     assert.deepEqual(
       empty.starters.map((starter) => [starter.id, starter.usedBy]),
       [
+        ["onboarding", null],
         ["welcome-member", null],
         ["welcome-pro", null],
         ["welcome-team", null],

@@ -41,6 +41,7 @@ import {
   flowStarters,
   planIds,
   plans,
+  starterInput,
   waitMs,
 } from "@repo/contracts";
 import {
@@ -575,7 +576,9 @@ export function createAutomationFlows(
       const starter = "starter" in input ? flowStarter(input.starter) : null;
       if ("starter" in input && !starter)
         throw invalid("There's no starter automation by that name");
-      const fields = validInput(starter ?? input);
+      const fields = validInput(
+        starter ? starterInput(starter, { billing: billingOn() }) : input,
+      );
       const id = randomUUID();
       const at = now();
       await db.transaction(async (tx) => {

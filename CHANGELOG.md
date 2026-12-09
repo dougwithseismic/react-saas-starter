@@ -2,6 +2,20 @@
 
 ## 2026-12-09
 
+### An onboarding sequence any site can turn on (PRD 145) · New
+- **Admin → Automations → For people** has a new **Onboarding** starter for everyone who signs
+  up: a welcome, getting started the next day, a nudge on day 3 for anyone who hasn't done your
+  site's key action yet, and a check-in on day 7.
+- With billing on, it ends with a plan reminder on day 10 for anyone still on Free, with the
+  free trial when your plans have one.
+- A branch or condition can now ask **They've done something**: whether someone's account has
+  finished onboarding, used a free tool, created a workspace or done anything else your product
+  records. Pick your site's key action there.
+- Tick **It markets something** on an automation's email about a plan or an offer. It then goes
+  only to people who agreed to marketing email by subscribing to the newsletter. The plan
+  reminder comes ticked.
+- Try it: open **Admin → Automations → For people** and choose **Use this** on **Onboarding**.
+
 ### Bring your support history in, take it with you, and forget a customer who leaves (PRD 143) · New
 - **Download all conversations**, under **Admin → Support → Reports**, builds a zip of every
   conversation since the first: contacts, messages with your team's notes, and ratings, as

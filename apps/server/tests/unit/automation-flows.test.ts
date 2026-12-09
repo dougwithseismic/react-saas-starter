@@ -2,7 +2,8 @@
  * Automations that branch (PRD 123, part B), as the contract reads them:
  * where each step is and what comes after it, what stops one being turned
  * on, the limits across a whole automation, and a newsletter email's open
- * pixel only where an automation asks for it.
+ * pixel only where an automation asks for it. And the key action (PRD 145,
+ * part C): a condition on an event the product records.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -12,12 +13,30 @@ import {
   type FlowInput,
   type FlowStep,
   flowAllSteps,
+  flowConditionSchema,
+  flowEventNames,
   flowInputSchema,
   flowPlaces,
   flowProblem,
   flowStarters,
 } from "@repo/contracts";
 import { renderNewsletterEmail } from "@repo/emails";
+import { conditionText } from "../../src/modules/automations/flow-engine.js";
+
+test("a key action is an event Analytics can use as a goal, said as something they did", () => {
+  assert.ok(flowEventNames.includes("onboarding_completed"));
+  const did = flowConditionSchema.parse({
+    type: "did",
+    event: "onboarding_completed",
+  });
+  assert.equal(conditionText(did), "They've finished onboarding");
+  for (const event of ["made_up", "engagement", ""])
+    assert.equal(
+      flowConditionSchema.safeParse({ type: "did", event }).success,
+      false,
+      event,
+    );
+});
 
 const email = (id: string) =>
   ({ id, type: "email", subject: "Hi", preheader: "", body: "Hello" }) as const;
