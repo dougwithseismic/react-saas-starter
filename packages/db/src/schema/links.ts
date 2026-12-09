@@ -10,6 +10,7 @@ import {
   smallint,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 
@@ -38,6 +39,32 @@ export const shortLinks = pgTable(
     fallback: text("fallback"),
     // How its QR code looks (contracts' qrDesignSchema).
     qr: jsonb("qr").$type<Record<string, unknown>>().default({}).notNull(),
+    // Part B. The page, post, product, course or event the Share button
+    // made it for: while it follows one, a new address for the thing is
+    // followed on the next visit.
+    subjectKind: text("subject_kind"),
+    subjectId: text("subject_id"),
+    // Its share card for social apps and chats (contracts'
+    // linkPreviewSchema); empty fields are the destination's own.
+    preview: jsonb("preview")
+      .$type<Record<string, unknown>>()
+      .default({})
+      .notNull(),
+    // A destination per device: ios, android, desktop.
+    targets: jsonb("targets")
+      .$type<Record<string, string>>()
+      .default({})
+      .notNull(),
+    // Traffic split between destinations (contracts' linkRotationSchema),
+    // and when this run of it started.
+    rotation: jsonb("rotation")
+      .$type<Record<string, unknown>>()
+      .default({})
+      .notNull(),
+    rotationStartedAt: at("rotation_started_at"),
+    // A bandit's shares of new visitors by arm, worked out by the minute
+    // tick; null while the weights decide.
+    rotationShares: jsonb("rotation_shares").$type<Record<string, number>>(),
     // Clicks and scans ever, counted on the redirect: expiry by click count
     // reads it without counting rows.
     total: integer("total").default(0).notNull(),
@@ -60,7 +87,13 @@ export const shortLinks = pgTable(
       .notNull()
       .$onUpdate(() => new Date()),
   },
-  (t) => [index("short_links_created_idx").on(t.createdAt)],
+  (t) => [
+    index("short_links_created_idx").on(t.createdAt),
+    // One live link per shared thing: the Share button reuses it.
+    uniqueIndex("short_links_subject_idx")
+      .on(t.subjectKind, t.subjectId)
+      .where(sql`subject_id is not null and archived_at is null`),
+  ],
 );
 
 // Every change of where a link goes: who, when, from and to. Restoring one
@@ -75,9 +108,12 @@ export const shortLinkChanges = pgTable(
     // Null for the first destination.
     fromDestination: text("from_destination"),
     toDestination: text("to_destination").notNull(),
-    // created, edit, restore or schedule.
+    // created, edit, restore or schedule; follow when its page moved and
+    // winner when a rotation's winner took all the traffic (part B).
     source: text("source")
-      .$type<"created" | "edit" | "restore" | "schedule">()
+      .$type<
+        "created" | "edit" | "restore" | "schedule" | "follow" | "winner"
+      >()
       .notNull(),
     changedBy: text("changed_by").references(() => user.id, {
       onDelete: "set null",
@@ -138,6 +174,9 @@ export const shortLinkClicks = pgTable(
     }),
     // Their first time through this link: unique visitors add these up.
     first: boolean("first").default(false).notNull(),
+    // Which of a rotating link's destinations it went to (a to e); null
+    // when it wasn't rotating or a device's destination took it.
+    arm: text("arm"),
   },
   (t) => [
     index("short_link_clicks_link_idx").on(t.linkId, t.at),

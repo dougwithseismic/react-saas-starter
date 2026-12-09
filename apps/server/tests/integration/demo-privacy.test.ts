@@ -874,12 +874,15 @@ test("the read-only demo login never shows a real person", {
       status: "sent",
     });
 
-    // A short link they made and pointed elsewhere, with a swap they set.
+    // A short link they made and pointed elsewhere, with a swap they set,
+    // made with the course's Share button.
     await db.insert(schema.shortLinks).values({
       id: ids.link,
       key: `privacy-${tag}`.toLowerCase(),
       destination: "/pricing",
       createdBy: real.id,
+      subjectKind: "course",
+      subjectId: ids.course,
     });
     await db.insert(schema.shortLinkChanges).values([
       {
@@ -2007,6 +2010,19 @@ test("the read-only demo login never shows a real person", {
         );
         sweep(`GET ${path}?q=${q} (${response.status})`, await response.text());
       }
+    // The Share button's read of the course their link was made for.
+    {
+      const response = await call(
+        "GET",
+        `/api/admin/links/share?kind=course&id=${ids.course}`,
+        viewer.cookie,
+      );
+      assert.equal(response.status, 200, "the viewer reads the course's link");
+      sweep(
+        `GET /api/admin/links/share (${response.status})`,
+        await response.text(),
+      );
+    }
     // Their agent's calls from every side: each tool it called, its
     // sessions by tool, and the usage filtered to its own name, which
     // matches nothing for a viewer (it would confirm the caller).

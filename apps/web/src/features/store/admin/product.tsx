@@ -69,6 +69,7 @@ import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
+import { ShareButton } from "../../links/share";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { MediaPicker } from "../../media/picker";
 import { categoryTree } from "../pick-field";
@@ -828,6 +829,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
             <span className="sr-only">(opens in a new tab)</span>
           </a>
         </Button>
+        <ShareButton kind="product" id={saved.id} title={saved.title} />
         {/* A page's own product stays while the page does: its buyers
             own the page through it. */}
         {!readOnly && !saved.page && (

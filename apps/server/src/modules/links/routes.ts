@@ -5,17 +5,25 @@ import {
   createShortLinkSchema,
   createSwapSchema,
   deviceClass,
+  hasOwnPreview,
+  isOnSite,
   linkDestinationListSchema,
   linkDetailSchema,
+  linkDeviceOf,
   linkLimits,
   linkStatRanges,
   linkStatsSchema,
+  linkSubjectSchema,
   linksReportSchema,
+  pickWinnerSchema,
   qrDesignSchema,
   qrPngSizes,
   qrPreviewSchema,
   qrSheetSizeIds,
   randomLinkKey,
+  rotationResultsSchema,
+  shareCardPath,
+  shareLinkSchema,
   shortLinkKeySchema,
   shortLinkListSchema,
   shortLinkUrl,
@@ -44,7 +52,15 @@ import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import { ensureVisitor } from "../experiments/visitor.js";
 import type { QrCodes } from "./codes.js";
 import { qrPng, qrSheet, sized } from "./qr.js";
-import { isScan, locationFor, visitorKey } from "./redirect.js";
+import {
+  isPreviewBot,
+  isScan,
+  locationOf,
+  previewPage,
+  type ResolvedLink,
+  routeFor,
+  visitorKey,
+} from "./redirect.js";
 import type { Links } from "./service.js";
 
 const tags = ["Short links"];
@@ -80,7 +96,39 @@ export type GoOptions = {
   countryHeader?: CountryHeader;
   /** Clicks one address can record a window; the redirect never waits. */
   recordLimit?: { limit: number; windowMs: number };
+  /** The site's name, for share cards. */
+  siteName?: () => Promise<string>;
 };
+
+/**
+ * A link's share card for social apps: its own fields, and for the empty
+ * ones the destination's own when it's a page of the site (its title,
+ * description and share card image). An address elsewhere has no defaults
+ * here, so its card falls back to the link's name.
+ */
+async function cardFor(
+  link: ResolvedLink & { title?: string },
+  links: Links,
+  options: GoOptions,
+  destination: string,
+  location: string,
+) {
+  const preview = link.preview ?? { title: "", description: "", image: "" };
+  const onSite = isOnSite(destination);
+  const entry = onSite ? await links.siteEntry(destination) : null;
+  const absolute = (value: string) =>
+    value ? new URL(value, options.origin).toString() : "";
+  const path = new URL(destination, options.origin).pathname;
+  const siteName = (await options.siteName?.().catch(() => "")) ?? "";
+  return previewPage({
+    title: preview.title || entry?.title || siteName || `/go/${link.key}`,
+    description: preview.description || entry?.description || "",
+    image: absolute(preview.image || (onSite ? shareCardPath(path) : "")),
+    url: shortLinkUrl(options.origin, link.key),
+    location: new URL(location, options.origin).toString(),
+    siteName,
+  });
+}
 
 /**
  * /go/<key>: a 302 (never a 301, which browsers keep) with no-store, so a
@@ -113,9 +161,13 @@ export function goRoutes(auth: Auth, links: Links, options: GoOptions) {
         }),
       },
       responses: {
+        200: {
+          description:
+            "For a social app or chat drawing a card (Facebook, X, LinkedIn, Slack, Discord, WhatsApp and the like) when the link has a share card of its own: a page of Open Graph tags that refreshes on to the destination. Search engines get the redirect.",
+        },
         302: {
           description:
-            "Sent on to the link's destination with its UTM tags (a page of the site also gets the link as its source), or to its fallback once it has expired. `Cache-Control: no-store`. Public.",
+            "Sent on to the link's destination with its UTM tags (a page of the site also gets the link as its source): a device's own destination (iPhone and iPad, Android, computers) if it has one, else a rotating link's destination for this visitor (by weight, or a bandit's shares), or its fallback once it has expired. A link made with the Share button follows its page, post, product, course or event to a new address. `Cache-Control: no-store`. Public.",
         },
         404: { description: "No link has this key: a page saying so." },
       },
@@ -126,12 +178,47 @@ export function goRoutes(auth: Auth, links: Links, options: GoOptions) {
       const link = await links.resolve(c.req.valid("param").key);
       if (!link) return c.html(missingPage, 404);
       const kind = isScan(c.req.query()) ? "scan" : "click";
-      const location = locationFor(link, kind, options.origin, now);
       const headers = c.req.raw.headers;
       const userAgent = headers.get("user-agent") ?? undefined;
-      if (!isBot(userAgent)) {
-        const visitor = ensureVisitor(c, options.secure);
-        const ip = headers.get(CLIENT_IP_HEADER);
+      const bot = isBot(userAgent);
+      const ip = headers.get(CLIENT_IP_HEADER);
+      const visitor = bot ? null : ensureVisitor(c, options.secure);
+      const key = visitorKey({
+        visitorId: visitor?.id ?? null,
+        ip,
+        userAgent,
+        secret: options.secret,
+        now,
+      });
+      // A device's own destination, a rotation's arm (the same one for the
+      // same visitor), or where the link goes.
+      const route = routeFor(
+        link,
+        { device: linkDeviceOf(userAgent), seed: key },
+        now,
+      );
+      const location = locationOf(
+        link,
+        route.destination,
+        kind,
+        options.origin,
+      );
+      // The thing it follows moved: the link goes there from now on.
+      if (link.movedFrom)
+        void links
+          .follow(link.id, link.movedFrom, link.destination)
+          .catch(() => undefined);
+      // Social apps drawing a card get the link's own, if it has one.
+      if (
+        isPreviewBot(userAgent) &&
+        link.preview &&
+        hasOwnPreview(link.preview)
+      )
+        return c.html(
+          await cardFor(link, links, options, route.destination, location),
+          200,
+        );
+      if (!bot && visitor) {
         const untracked = Boolean(c.get("untracked"));
         if (records.take(ip ?? "unknown").ok)
           void (async () => {
@@ -158,14 +245,9 @@ export function goRoutes(auth: Auth, links: Links, options: GoOptions) {
               system: systemOf(userAgent),
               browser: browserOf(userAgent),
               visitorId: visitor.id,
-              visitorKey: visitorKey({
-                visitorId: visitor.id,
-                ip,
-                userAgent,
-                secret: options.secret,
-                now,
-              }),
+              visitorKey: key,
               userId: session?.user.id ?? null,
+              arm: route.arm,
             });
           })().catch((error) =>
             links.logger?.warn(
@@ -281,6 +363,52 @@ export function linkAdminRoutes(
         },
       }),
       async (c) => c.json(await links.destinations(), 200),
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/share"),
+        request: { query: linkSubjectSchema },
+        responses: {
+          200: {
+            description:
+              "The Share button's read: the page, post, product, course or event, and the live short link that follows it, or null when it has none yet.",
+            content: json(shareLinkSchema),
+          },
+          422: errorResponse("It has no address of its own"),
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await links.shareFor(c.req.valid("query")), 200),
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("post", "/admin/links/share"),
+        request: {
+          body: { required: true, content: json(linkSubjectSchema) },
+        },
+        responses: {
+          200: {
+            description: "The thing's short link, which it already had.",
+            content: json(shareLinkSchema),
+          },
+          201: {
+            description:
+              "A short link made for the thing: its slug as the key when that's free (else a random one), its title as the name and its slug as the campaign tag. The link follows the thing to a new address until it's sent somewhere else.",
+            content: json(shareLinkSchema),
+          },
+          422: errorResponse("It has no address of its own"),
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { made, ...shared } = await links.share(
+          c.req.valid("json"),
+          actor(c),
+        );
+        return made ? c.json(shared, 201) : c.json(shared, 200);
+      },
     )
     .openapi(
       createRoute({
@@ -462,6 +590,51 @@ export function linkAdminRoutes(
           await links.stats(
             c.req.valid("param").linkId,
             c.req.valid("query").range,
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/{linkId}/rotation"),
+        request: { params: linkParam },
+        responses: {
+          200: {
+            description:
+              "A rotating link's destinations in this run: the people each sent, those who reached the goal afterwards (registered events), the sales and revenue each led to (last click, net of tax and refunds, in the currency most of it came in), each one's chance to be best by the goal or by revenue, its share of new visitors, and the winner once one is clearly best with enough people through every destination.",
+            content: json(rotationResultsSchema),
+          },
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(await links.rotation(c.req.valid("param").linkId), 200),
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("post", "/admin/links/{linkId}/rotation/winner"),
+        request: {
+          params: linkParam,
+          body: { required: true, content: json(pickWinnerSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Everyone sent to one destination of the rotation: the link goes there (kept in its history) and stops rotating.",
+            content: json(linkDetailSchema),
+          },
+          422: errorResponse("It isn't rotating, or has no such destination"),
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await links.pickWinner(
+            c.req.valid("param").linkId,
+            c.req.valid("json").arm,
+            actor(c),
           ),
           200,
         ),

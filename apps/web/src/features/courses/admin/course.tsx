@@ -98,6 +98,7 @@ import {
 import { Loading, QueryError } from "../../../components/query-state";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
+import { ShareButton } from "../../links/share";
 import {
   finalSlug,
   GroupField,
@@ -213,6 +214,7 @@ function CourseScreen({ course }: { course: AdminCourse }) {
             <span className="sr-only">(opens in a new tab)</span>
           </a>
         </Button>
+        <ShareButton kind="course" id={course.id} title={course.title} />
         {!readOnly && (
           <>
             <Button

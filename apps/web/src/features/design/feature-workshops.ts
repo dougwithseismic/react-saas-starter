@@ -24,6 +24,7 @@ import audienceEmailForm from "../audience/email-form.workshop";
 import audienceFields from "../audience/fields.workshop";
 import audienceLandingKit from "../audience/landing-kit.workshop";
 import communityBody from "../community/body.workshop";
+import linksShare from "../links/share.workshop";
 import mediaPicker from "../media/picker.workshop";
 import mediaTiles from "../media/tiles.workshop";
 import newsletterAdminShared from "../newsletter/admin/shared.workshop";
@@ -46,6 +47,7 @@ export const featureWorkshopFiles: Record<string, Record<string, Workshop>> = {
   "audience/fields": audienceFields,
   "audience/landing-kit": audienceLandingKit,
   "community/body": communityBody,
+  "links/share": linksShare,
   "media/picker": mediaPicker,
   "media/tiles": mediaTiles,
   "newsletter/admin/shared": newsletterAdminShared,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type EventGoal, eventGoalSchema } from "./analytics.js";
 import { contrastRatio } from "./email-design.js";
 import { moneyTotalsSchema } from "./newsletter.js";
 import { hexColorPattern } from "./site-styles.js";
@@ -280,6 +281,270 @@ export const qrSheetSizeIds = Object.keys(qrSheetSizes) as [
   ...QrSheetSize[],
 ];
 
+/* Sharing (part B) ---------------------------------------------------- */
+
+/**
+ * The things the Share button makes links for. A link made for one follows
+ * it: when its address changes, the link goes to the new one.
+ */
+export const linkSubjectKinds = [
+  "page",
+  "post",
+  "product",
+  "course",
+  "event",
+] as const;
+export type LinkSubjectKind = (typeof linkSubjectKinds)[number];
+export const linkSubjectLabels: Record<LinkSubjectKind, string> = {
+  page: "page",
+  post: "post",
+  product: "product",
+  course: "course",
+  event: "event",
+};
+export const linkSubjectSchema = z.object({
+  kind: z.enum(linkSubjectKinds),
+  id: z.string().min(1).max(200),
+});
+export type LinkSubject = z.infer<typeof linkSubjectSchema>;
+
+/**
+ * A thing's public address from its slug. A product with a page of its own
+ * is that page, so the caller passes "page" for it.
+ */
+export function linkSubjectPath(kind: LinkSubjectKind, slug: string) {
+  switch (kind) {
+    case "page":
+      return slug === "home" ? "/" : `/${slug}`;
+    case "post":
+      return `/newsletter/${slug}`;
+    case "product":
+      return `/products/${slug}`;
+    case "course":
+      return `/courses/${slug}`;
+    case "event":
+      return `/events/${slug}`;
+  }
+}
+
+/** A thing a link follows, as the editor names it. */
+export const linkFollowsSchema = z.object({
+  kind: z.enum(linkSubjectKinds),
+  id: z.string(),
+  title: z.string(),
+  /** Its address now; null once it's gone. */
+  path: z.string().nullable(),
+});
+export type LinkFollows = z.infer<typeof linkFollowsSchema>;
+
+/**
+ * The tags a shared link starts with: the campaign named after the thing,
+ * so Analytics reads "spring-menu" rather than a random key. Source and
+ * medium stay empty, so a click and a scan still say which they were.
+ */
+export const shareUtm = (slug: string): LinkUtm => ({
+  campaign: slug.slice(0, linkLimits.utm),
+});
+
+/**
+ * A shared thing's key: its slug when that's a free, valid key (a long
+ * one is cut at a dash), else none and a random one is made.
+ */
+export function shareKey(slug: string) {
+  const last = slug.split("/").pop() ?? "";
+  let key = last.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+  if (key.length > 32) key = key.slice(0, 32).replace(/-[^-]*$/, "");
+  key = key.replace(/^-+|-+$/g, "");
+  return shortLinkKeySchema.safeParse(key).success ? key : "";
+}
+
+/** A link's share card: what social apps and chats show for it. */
+export const linkPreviewLimits = { title: 100, description: 300 } as const;
+const previewImage = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (value) =>
+      value === "" ||
+      /^\/(?![/\\])\S*$/.test(value) ||
+      /^https:\/\/\S+$/.test(value),
+    "Use an image from the library or an https:// address",
+  );
+/**
+ * Empty fields are the destination's own: for a page of the site its
+ * title, description and share card; elsewhere, whatever it says.
+ */
+export const linkPreviewSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .max(linkPreviewLimits.title, "Keep it under 100 characters")
+    .default(""),
+  description: z
+    .string()
+    .trim()
+    .max(linkPreviewLimits.description, "Keep it under 300 characters")
+    .default(""),
+  image: previewImage.default(""),
+});
+export type LinkPreview = z.infer<typeof linkPreviewSchema>;
+export const emptyLinkPreview: LinkPreview = linkPreviewSchema.parse({});
+/** Whether a link has a card of its own (any field set). */
+export const hasOwnPreview = (preview: LinkPreview) =>
+  Boolean(preview.title || preview.description || preview.image);
+
+/** Devices a link can send somewhere else. */
+export const linkDevices = ["ios", "android", "desktop"] as const;
+export type LinkDevice = (typeof linkDevices)[number];
+export const linkDeviceLabels: Record<LinkDevice, string> = {
+  ios: "iPhone and iPad",
+  android: "Android",
+  desktop: "Computers",
+};
+/** iPhone and iPad, Android, a computer, or none of those (another phone). */
+export function linkDeviceOf(userAgent: string | null | undefined) {
+  const ua = userAgent ?? "";
+  if (/iphone|ipad|ipod/i.test(ua)) return "ios" as const;
+  if (/android/i.test(ua)) return "android" as const;
+  if (
+    /mobi|tablet|kindle|silk|playbook|blackberry|opera mini|iemobile/i.test(ua)
+  )
+    return null;
+  return "desktop" as const;
+}
+/** A destination per device; empty ones go where the link goes. */
+export const linkTargetsSchema = z
+  .object({
+    ios: z.union([linkDestinationSchema, z.literal("")]).optional(),
+    android: z.union([linkDestinationSchema, z.literal("")]).optional(),
+    desktop: z.union([linkDestinationSchema, z.literal("")]).optional(),
+  })
+  .transform((targets) => {
+    const kept: Partial<Record<LinkDevice, string>> = {};
+    for (const device of linkDevices)
+      if (targets[device]) kept[device] = targets[device];
+    return kept;
+  });
+export type LinkTargets = Partial<Record<LinkDevice, string>>;
+
+/**
+ * Rotation: people split between destinations by weight. The link's own
+ * destination is arm "a"; up to four more are "b" to "e". A fixed split
+ * keeps the weights; a bandit sends more people to the best arm as it
+ * learns, by the goal (PRD 32's registered events) or by revenue.
+ */
+export const rotationArmKeys = ["b", "c", "d", "e"] as const;
+export type RotationArmKey = "a" | (typeof rotationArmKeys)[number];
+export const rotationAllocations = ["split", "bandit"] as const;
+export const rotationRewards = ["conversions", "revenue"] as const;
+export type RotationReward = (typeof rotationRewards)[number];
+const weight = z.number().int().min(0).max(100);
+export const defaultRotationGoal: EventGoal = {
+  match: "any",
+  events: [{ name: "account.created" }],
+};
+export const linkRotationSchema = z
+  .object({
+    on: z.boolean().default(false),
+    allocation: z.enum(rotationAllocations).default("split"),
+    /** The link's own destination's weight. */
+    weight: weight.default(50),
+    arms: z
+      .array(
+        z.object({
+          key: z.enum(rotationArmKeys),
+          destination: linkDestinationSchema,
+          weight,
+        }),
+      )
+      .max(rotationArmKeys.length, "Use up to five destinations")
+      .default([]),
+    reward: z.enum(rotationRewards).default("conversions"),
+    goal: eventGoalSchema.default(defaultRotationGoal),
+    /** Send everyone to the winner once one is clearly best. */
+    autoPick: z.boolean().default(false),
+  })
+  .superRefine((rotation, context) => {
+    const keys = new Set(rotation.arms.map((arm) => arm.key));
+    if (keys.size !== rotation.arms.length)
+      context.addIssue({
+        code: "custom",
+        path: ["arms"],
+        message: "Each destination needs its own letter",
+      });
+    if (!rotation.on) return;
+    if (rotation.arms.length === 0)
+      context.addIssue({
+        code: "custom",
+        path: ["arms"],
+        message: "Add a second destination to split people between",
+      });
+    else if (
+      rotation.weight +
+        rotation.arms.reduce((sum, arm) => sum + arm.weight, 0) <=
+      0
+    )
+      context.addIssue({
+        code: "custom",
+        path: ["weight"],
+        message: "Give at least one destination some of the traffic",
+      });
+  });
+export type LinkRotation = z.infer<typeof linkRotationSchema>;
+export const defaultLinkRotation: LinkRotation = linkRotationSchema.parse({});
+
+/** A rotating link's arms with their weights, its own destination first. */
+export const rotationArms = (
+  rotation: Pick<LinkRotation, "weight" | "arms">,
+  destination: string,
+) => [
+  { key: "a" as RotationArmKey, destination, weight: rotation.weight },
+  ...rotation.arms.map((arm) => ({
+    key: arm.key as RotationArmKey,
+    destination: arm.destination,
+    weight: arm.weight,
+  })),
+];
+
+/** How each destination of a rotating link is doing. */
+export const rotationResultsSchema = z.object({
+  on: z.boolean(),
+  allocation: z.enum(rotationAllocations),
+  reward: z.enum(rotationRewards),
+  /** When this run of the rotation started; null when it's never run. */
+  startedAt: z.string().nullable(),
+  /** The currency revenue is compared in: the one most of it came in. */
+  currency: z.string().nullable(),
+  arms: z.array(
+    z.object({
+      key: z.string(),
+      destination: z.string(),
+      weight: z.number(),
+      /** People who went there in this run. */
+      visitors: z.number().int(),
+      /** Of them, those who reached the goal afterwards. */
+      conversions: z.number().int(),
+      rate: z.number(),
+      /** Sales (orders and subscriptions) it led to, last click winning. */
+      payers: z.number().int(),
+      /** In minor units of `currency`, net of tax and refunds. */
+      revenue: z.number().int(),
+      revenuePerVisitor: z.number(),
+      /** The chance it's the best, by the reward. */
+      best: z.number(),
+      /** The share of new visitors it gets now. */
+      share: z.number(),
+    }),
+  ),
+  /** An arm clearly best with enough people through every arm. */
+  winner: z.string().nullable(),
+  /** People each arm needs before a winner is named. */
+  minVisitors: z.number().int(),
+});
+export type RotationResults = z.infer<typeof rotationResultsSchema>;
+export const pickWinnerSchema = z.object({ arm: z.string().regex(/^[a-e]$/) });
+
 /* Links --------------------------------------------------------------- */
 
 export const linkHealthStates = ["unchecked", "ok", "broken"] as const;
@@ -313,6 +578,9 @@ const linkFieldsSchema = z.object({
   /** Where an expired link goes; null for the home page. */
   fallback: linkDestinationSchema.nullable().default(null),
   qr: qrDesignSchema.default(defaultQrDesign),
+  preview: linkPreviewSchema.default(emptyLinkPreview),
+  targets: linkTargetsSchema.default({}),
+  rotation: linkRotationSchema.default(defaultLinkRotation),
 });
 
 /** A new link. Without a key, a random one is made. */
@@ -333,6 +601,9 @@ export const updateShortLinkSchema = z
     maxClicks: z.number().int().min(1).max(1_000_000_000).nullable(),
     fallback: linkDestinationSchema.nullable(),
     qr: qrDesignSchema,
+    preview: linkPreviewSchema,
+    targets: linkTargetsSchema,
+    rotation: linkRotationSchema,
     archived: z.boolean(),
   })
   .partial();
@@ -365,6 +636,12 @@ export const shortLinkSchema = z.object({
   expired: z.boolean(),
   archived: z.boolean(),
   qr: qrDesignSchema,
+  /** Its share card; empty fields are the destination's own. */
+  preview: linkPreviewSchema,
+  targets: z.partialRecord(z.enum(linkDevices), z.string()),
+  rotation: linkRotationSchema,
+  /** The page, post, product, course or event it follows, if it was shared from one. */
+  follows: linkFollowsSchema.nullable(),
   health: linkHealthSchema,
   /** Clicks and scans ever; the key is fixed once there's one. */
   total: z.number().int(),
@@ -394,6 +671,10 @@ export const linkChangeSources = [
   "edit",
   "restore",
   "schedule",
+  // Its page moved and the link followed (part B).
+  "follow",
+  // A rotation's winner took all the traffic (part B).
+  "winner",
 ] as const;
 /** One change of where a link goes. */
 export const linkChangeSchema = z.object({
@@ -529,11 +810,20 @@ export const linkDestinationListSchema = z.object({
     z.object({
       path: z.string(),
       title: z.string(),
+      /** What its share card says, the default for a link's own. */
+      description: z.string().default(""),
       kind: z.enum(linkDestinationKinds),
     }),
   ),
 });
 export type LinkDestinationList = z.infer<typeof linkDestinationListSchema>;
+
+/** What the Share button finds or makes for a thing: its link, if it has one. */
+export const shareLinkSchema = z.object({
+  subject: linkFollowsSchema,
+  link: shortLinkSchema.nullable(),
+});
+export type ShareLink = z.infer<typeof shareLinkSchema>;
 
 /** The QR designer's live preview: the code, and why it won't scan if it won't. */
 export const qrPreviewSchema = z.object({

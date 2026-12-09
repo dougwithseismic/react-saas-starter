@@ -1,7 +1,7 @@
 /*
  * Short links' remote data (PRD 148): Admin → Links' list, a link with its
- * history and swaps, its stats, the destination picker's pages, the QR
- * designer's preview and Analytics → Links.
+ * history and swaps, its stats, a rotation's results, the destination
+ * picker's pages, the QR designer's preview and Analytics → Links.
  */
 import {
   type AnalyticsWindow,
@@ -12,6 +12,7 @@ import {
   linksReportSchema,
   type QrDesign,
   qrPreviewSchema,
+  rotationResultsSchema,
   shortLinkListSchema,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
@@ -49,6 +50,19 @@ export const linkStatsOptions = (linkId: string, range: LinkStatRange) =>
       api(
         `/api/admin/links/${encodeURIComponent(linkId)}/stats?range=${range}`,
         linkStatsSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+/** How a rotating link's destinations are doing (part B). */
+export const linkRotationOptions = (linkId: string) =>
+  queryOptions({
+    queryKey: [...linksKey, "rotation", linkId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/links/${encodeURIComponent(linkId)}/rotation`,
+        rotationResultsSchema,
         signal,
       ),
     placeholderData: keepPreviousData,

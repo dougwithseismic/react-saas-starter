@@ -129,6 +129,7 @@ import { comparePath } from "../design/compare/search";
 import { TestWithAgent } from "../experiments/test-with-agent";
 import { formsQueryKey } from "../forms/api";
 import { GlossaryTerms } from "../glossary/links";
+import { ShareButton } from "../links/share";
 import { EditorMedia } from "../media/editor-media";
 import { PageAccess } from "../paywalls/access";
 import { CanvasEditorsProvider } from "../site/kit/canvas-text";
@@ -2143,6 +2144,14 @@ function EditorChrome({
             {!variant && !language && !overlay && !writer && (
               <EditorCompare page={page} save={autosave.save} />
             )}
+            {!variant &&
+              !language &&
+              !overlay &&
+              !writer &&
+              !isPartSlug(page.slug) &&
+              !isModePageSlug(page.slug) && (
+                <ShareButton kind="page" id={page.id} title={page.title} />
+              )}
             <Tooltip content={preview ? "Back to editing (Esc)" : "Preview"}>
               <Button
                 variant="ghost"

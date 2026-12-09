@@ -1141,6 +1141,7 @@ export function apiRoutes(
         secure: env.NODE_ENV === "production",
         tracking,
         countryHeader,
+        siteName: () => site.identity().then((identity) => identity.name),
       }),
     )
     .route(

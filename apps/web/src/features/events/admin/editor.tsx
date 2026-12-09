@@ -78,6 +78,7 @@ import {
   adminEvents,
   adminEventsOptions,
 } from "../../community/queries";
+import { ShareButton } from "../../links/share";
 import {
   finalSlug,
   ImageField,
@@ -423,6 +424,9 @@ function EventEditor({
               <span className="sr-only">(opens in a new tab)</span>
             </a>
           </Button>
+        )}
+        {event && isPublicAudience(event.audience) && event.slug && (
+          <ShareButton kind="event" id={event.id} title={event.title} />
         )}
         {event && !readOnly && !over && event.published && (
           <Button

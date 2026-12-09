@@ -1,6 +1,6 @@
 ---
 title: Short links and QR codes
-summary: Admin → Links (PRD 148, part A) makes /go/<key> links that send people to a page of the site or an https:// address that can change while the printed QR code stays the same; history with restore, scheduled swaps, expiry with a fallback; clicks and scans recorded in the background with daily counts, unique visitors, referrers, countries and devices; sign-ups, subscriptions and orders within 30 days credited to the last link followed, net of refunds; QR codes in SVG, PNG and print-sheet PDF, checked to scan; a daily health check with an alert and a line in the weekly report; Analytics → Links.
+summary: Admin → Links (PRD 148, parts A and B) makes /go/<key> links that send people to a page of the site or an https:// address that can change while the printed QR code stays the same; history with restore, scheduled swaps, expiry with a fallback; clicks and scans recorded in the background with daily counts, unique visitors, referrers, countries and devices; sign-ups, subscriptions and orders within 30 days credited to the last link followed, net of refunds; QR codes in SVG, PNG and print-sheet PDF, checked to scan; a daily health check with an alert and a line in the weekly report; Analytics → Links. Part B adds a Share button on pages, posts, products, courses and events that makes (or reuses) a link that follows the thing to a new address, share cards for social apps, a destination per device, and rotation between destinations by weight or by a bandit on a PRD 32 goal or revenue, with the winner picked by hand or automatically.
 area: Product
 order: 52
 ---
@@ -41,6 +41,34 @@ including the demo account, read everything and change nothing.
   the list and on its page, raises the `link.broken` alert when it newly breaks, and is listed
   in the weekly report.
 
+Part B:
+
+- **Share.** A Share button in the page and post editor's top bar and in a product, course or
+  event's admin header makes a link for that thing on its first press and reuses it after:
+  the slug as the key when it's free (else a random one), the title as the name, the slug as
+  the campaign tag. The dialog shows the QR code, the address to copy (and the system share
+  sheet where there is one), SVG, PNG and print-sheet downloads, and a way into the link. A
+  viewer sees the link if there is one and makes nothing. Parts, overlays and mode pages have
+  no address and get no button; an event only gets one when it's public with a slug.
+- **Following.** A link made with Share stores its subject (`subject_kind`, `subject_id`). If
+  the thing's address changes (a new slug, a product moved onto its own page), the next visit
+  goes to the new address and the link's destination is updated with a `follow` change.
+  Sending the link anywhere else stops it following.
+- **Share cards.** A title, description and image for the card social apps and chats draw.
+  Empty fields are the destination's own: for a page of the site its title, description and
+  `/og/<path>.png` share card. Only when the link has a field of its own do social apps get a
+  card page; search engines always get the redirect.
+- **Devices.** A destination for iPhones and iPads, one for Android and one for computers.
+  An empty one goes where the link goes; other phones always do. An expired link goes to its
+  fallback whatever the device. An address elsewhere gets only the link's own tags.
+- **Rotation.** The link's destination is arm A; up to four more (B to E) split new people by
+  weight, each person kept on theirs. "Shift to the best" makes it a bandit: once every arm
+  has had 100 people it sends more to the one most likely best, by people reaching a goal
+  (registered events, as experiments use) or by revenue per person. Results show visitors,
+  the goal or revenue per visitor, the chance each is best and its share now. **Send
+  everyone** moves the link to an arm and stops the rotation (a `winner` change); with "Send
+  everyone to the winner" on, the tick does it once one is 95% likely best.
+
 ## How it works
 
 ### The redirect
@@ -61,6 +89,17 @@ a 404 page with `noindex`. Recording happens after the response, in the backgrou
    device, system, browser) and `short_link_days` is upserted with the day's counts, unique
    clicks and scans included; `short_links.total` is incremented for expiry by count.
 
+In part B the resolve query also reads the link's subject's current address (one lateral
+union over pages, posts, products, courses and events), and `routeFor` picks the target in
+this order: the fallback if expired, the visitor's device's destination (`linkDeviceOf`), a
+rotating link's arm (`pickArm` on `unitOf(link id | visitor key)`, by weight or by the
+bandit's stored `rotation_shares`), else the destination. The click row keeps its `arm`. A
+social app's request (`isPreviewBot`: Facebook, X, LinkedIn, Slack, Discord, WhatsApp,
+Telegram and the like, not search engines) for a link with a card of its own gets
+`previewPage` (Open Graph and Twitter tags, `noindex`, a meta refresh to the target) with 200
+and isn't counted. A followed thing that moved is written back in the background
+(`service.follow`, conditional on the old destination).
+
 Caddy (`deploy/Caddyfile`) and the Vite dev server proxy `/go/*` to the API; `/go` is in
 `reservedPaths` and `backendPath` in `packages/contracts/src/site.ts`, so no site page can take
 it.
@@ -75,6 +114,17 @@ visitor and once by account, so each lookup uses its own index. The list's 30-da
 (`countsByLink`) and Analytics → Links (`linksReport`) use the same queries; the list and a
 link's stats pass their link ids, so only those links' days and visitors are read.
 
+### Rotation results
+
+`rotationResults` (`stats.ts`) counts each arm's distinct visitors since the rotation was
+turned on (`rotation_started_at`), the goal reached after each visitor's first click on the
+arm (PRD 32's `stepCondition` over `analytics_events`, by visitor or account), and payers and
+revenue from the same conversions query as the stats, in the currency most of it came in.
+It hands them to the experiments' `armResults` (Thompson sampling, `minVisitors` 100,
+`winnerChance` 0.95). Every ten minutes the tick's `updateRotations` stores a bandit's shares
+(null while any arm is short of 100 people, so the weights decide) or, with auto-pick on,
+calls `pickWinner`.
+
 ### QR codes
 
 `qr.ts` encodes with `qr` (`ecc: "high"` when there's a mark, a one-module border), draws the
@@ -87,7 +137,7 @@ media library). The preview route draws an unsaved design; the file routes draw 
 ### Jobs
 
 `health.ts` exports `createLinkJobs(db, links, deps)`, ticked every minute from
-`apps/server/src/index.ts`: due swaps first, then once a day (claimed in `job_runs` as
+`apps/server/src/index.ts`: due swaps first, rotations every tenth minute, then once a day (claimed in `job_runs` as
 `links.daily`, so one server runs it) `checkLinkHealth`. A site path must be published, an app
 screen or a redirect; an address elsewhere goes through the site audit's probe
 (`automations/links.ts`: public addresses only, no redirects followed), broken on 404, 410, 5xx
@@ -102,6 +152,10 @@ field with the saved link, saved with ⌘S as one PATCH; swaps, restores and arc
 own calls and apply at once. `qr-designer.tsx` previews through
 `/api/admin/links/qr-preview` with the draft debounced. `stats.tsx` is the stats page
 (`range` in the URL). `features/admin/links-report.tsx` is Analytics → Links (`view=links`).
+Part B's cards in the editor are `preview-card.tsx` (Share card), `devices.tsx` and
+`rotation.tsx` (with its results and Send everyone), all part of the same draft and PATCH.
+`share.tsx` is the Share button: it reads `GET /api/admin/links/share` and, for an admin with
+no link yet, makes one with one `POST`.
 
 ## Where it lives
 
@@ -109,20 +163,23 @@ own calls and apply at once. `qr-designer.tsx` previews through
 | --- | --- |
 | `packages/db/src/schema/links.ts` | `short_links`, `short_link_changes`, `short_link_swaps`, `short_link_clicks`, `short_link_days`. |
 | `packages/db/drizzle/0158_short-links.sql` | The migration. |
-| `packages/contracts/src/links.ts` | DTOs, limits, keys, UTM, QR design and its checks, stat ranges, `linkVisitTags`, `linkFinalUrl`. |
-| `apps/server/src/modules/links/service.ts` | Create, update, restore, swaps, list, detail, resolve, record a visit. |
-| `apps/server/src/modules/links/redirect.ts` | Pure: where a visit goes, expiry, the visitor key, scan or click, referrer host, stored UTM. |
-| `apps/server/src/modules/links/stats.ts` | Series, uniques, top lists, conversions, Analytics → Links. |
+| `packages/db/drizzle/0161_share-links.sql` | Part B: subject, preview, targets, rotation, shares, the click's arm. |
+| `packages/contracts/src/links.ts` | DTOs, limits, keys, UTM, QR design and its checks, stat ranges, `linkVisitTags`, `linkFinalUrl`; part B's subjects, `shareKey`, previews, devices, rotation and its results. |
+| `apps/server/src/modules/links/service.ts` | Create, update, restore, swaps, list, detail, resolve, record a visit; share, follow, rotation results, pick a winner, the tick's rotations. |
+| `apps/server/src/modules/links/redirect.ts` | Pure: where a visit goes (`routeFor`: device, arm), expiry, the visitor key, scan or click, stored UTM and targets, share-card bots and page. |
+| `apps/server/src/modules/links/stats.ts` | Series, uniques, top lists, conversions, Analytics → Links, `rotationResults`. |
 | `apps/server/src/modules/links/qr.ts` | Drawing, contrast and read-back checks, PNG, the PDF sheet. |
 | `apps/server/src/modules/links/codes.ts` | QR codes with the site's brand; `siteQrBrand`. |
-| `apps/server/src/modules/links/health.ts` | The minute tick: swaps, and the daily health check. |
+| `apps/server/src/modules/links/health.ts` | The minute tick: swaps, rotations every ten minutes, and the daily health check. |
 | `apps/server/src/modules/links/routes.ts` | `/go/{key}` and `/api/admin/links/**`, `/api/admin/analytics/links`. |
 | `apps/server/src/modules/affiliates/links.ts` | `keyTaken` also reads `short_links`. |
 | `apps/server/src/modules/automations/report.ts` | Broken links in the weekly report. |
 | `packages/contracts/src/alerts.ts` | The `link.broken` alert. |
-| `apps/web/src/features/links/` | List, editor, destination picker, QR designer, stats, queries. |
+| `apps/web/src/features/links/` | List, editor, destination picker, QR designer, stats, queries; the Share button, share card, devices and rotation. |
+| `apps/web/src/features/{editor,newsletter/admin,store/admin,courses/admin,events/admin}` | Where the Share button sits. |
 | `apps/web/src/features/admin/links-report.tsx` | Analytics → Links. |
 | `apps/server/tests/unit/short-links.test.ts`, `apps/server/tests/integration/short-links.test.ts` | Pure rules, QR decoding, the redirect, attribution, swaps, health. |
+| `apps/server/tests/unit/short-links-share.test.ts`, `apps/server/tests/integration/short-links-share.test.ts` | Part B: keys, devices, arms, cards; share, follow, targets, cards, rotation, the bandit and the winner. |
 
 ## Change it
 
@@ -140,6 +197,13 @@ own calls and apply at once. `qr-designer.tsx` previews through
 2. Add the count to `linkConversionsSchema` and show it in `stats.tsx` and `links-report.tsx`.
 3. Cover it in `tests/integration/short-links.test.ts`.
 
+### Share another kind of thing
+
+1. Add it to `linkSubjectKinds`, its label and `linkSubjectPath` in contracts.
+2. Add a `union all` for its table to `subjectsSql` and to the lateral in `resolve`
+   (`service.ts`), both returning its title or slug and path kind.
+3. Put `<ShareButton kind="…" id={…} title={…} />` in its admin header.
+
 ### Add a QR style
 
 1. Add the id and label to `qrDotStyles` or `qrEyeStyles` in contracts.
@@ -155,14 +219,21 @@ own calls and apply at once. `qr-designer.tsx` previews through
 - Don't count bots, link previews, admins or impersonations.
 - Downloads draw the saved design. Only the preview draws a draft.
 - Viewers read; only admins write. The demo account is a viewer.
-- Part B (Share button, link previews, device targeting, rotation, bulk, agent tools) and part
-  C (a short domain, affiliates on this system, imports) build on these tables: keep the
-  redirect in `routes.ts` and the target in `redirect.ts` so they can extend them.
+- Share cards go to social apps only, never to search engines: they get the redirect like
+  everyone else.
+- Keep the redirect to one query: the subject's address is read in `resolve`, and a bandit's
+  shares are worked out by the tick, never on a visit.
+- A rotation keeps each person on one arm (the seeded hash). Don't pick at random per visit.
+- Picking a winner changes the destination through history (`winner`), like any change, so
+  it can be restored.
+- Part B's bulk CSV, agent tools and public API, and part C (a short domain, affiliates on
+  this system, imports) build on these tables: keep the redirect in `routes.ts` and the
+  target in `redirect.ts` so they can extend them.
 
 ## Check it
 
 ```bash
-cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/integration/short-links.test.ts
+cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/unit/short-links-share.test.ts tests/integration/short-links.test.ts tests/integration/short-links-share.test.ts
 ```
 
 ```bash
@@ -170,4 +241,5 @@ cd apps/web && pnpm exec playwright test tests/e2e/links.spec.ts
 ```
 
 Then open Admin → Links, make a link to `/pricing`, open `/go/<key>` in a private window and
-see the click in its stats; add `?qr` and see a scan.
+see the click in its stats; add `?qr` and see a scan. Press Share on a course, change the
+course's address and open the link again: it follows.

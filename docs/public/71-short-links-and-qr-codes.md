@@ -1,6 +1,6 @@
 ---
 title: Short links and QR codes
-summary: Make a short link and a QR code for any page, post, product, course or address, change where it goes whenever you like without reprinting anything, and see the clicks, scans, sign-ups and revenue each one brings in.
+summary: Make a short link and a QR code for any page, post, product, course or address, or press Share on the thing itself, change where it goes whenever you like without reprinting anything, send phones to their app store, split people between pages until one wins, and see the clicks, scans, sign-ups and revenue each one brings in.
 section: Growth
 covers-screens: /admin/links, /admin/links/$linkId, /admin/links/$linkId/stats
 covers-api: Short links, Short links admin
@@ -21,6 +21,16 @@ Press **New link**, choose where it goes and press **Make link**.
 
 The link opens straight away, ready to edit.
 
+## Share from where you work
+
+Pages and posts have a **Share** button in the editor's top bar, and products, courses and events have one in their header. The first press makes a short link for it, named after it, with its address as the link (`/go/spring-menu`) when that's free and as the campaign tag. Every press after that shows the same link.
+
+The dialog has the QR code, the short link with **Copy** (and **Share…** on a phone), downloads of the code as SVG, PNG or a print sheet, and **Edit link** for everything else.
+
+A link made with Share follows what it was made for: change the page's address, or move a product onto a page of its own, and the link goes to the new address by itself. Send the link somewhere else and it stops following.
+
+Events get the button once they're public with an address of their own. A space's event is shared in its space.
+
 ## Change where it goes
 
 Pick a new destination and press **Save** (or ⌘S). Everyone who follows the link or scans the code from then on lands on the new page. Changing where it goes never changes the printed code.
@@ -39,6 +49,26 @@ Send a link somewhere new at a set time: a lunch menu that becomes the dinner me
 ### Expiry
 
 Turn on **Stop sending people to its page** to end a link on a date, after a number of clicks and scans, or both. After that it goes to the page you choose under **Then it goes to**, or your home page.
+
+### Share card
+
+What Facebook, X, LinkedIn, Slack, WhatsApp and other apps show when someone pastes the link: a title, a description and an image. Leave a field empty to use the destination's own; for a page of your site, that's its title, description and share image. The card beside the fields is how it will look.
+
+Search engines aren't shown the card: they're sent on to the page like everyone else.
+
+### Devices
+
+Send iPhones and iPads, Android phones and computers somewhere of their own: the App Store, Google Play and your web page, from one link and one QR code. Leave one empty and that device goes where the link goes. Other phones always do.
+
+### Rotation
+
+Turn on **Split people between destinations** to send people to up to five pages or addresses. The link's own destination is A; add B to E and give each a weight. Each person keeps going to the same one.
+
+- **Keep the weights** splits people as you set it until you change it.
+- **Shift to the best** keeps your weights until every destination has had 100 people, then sends more people to the one doing best, and keeps checking.
+- **Best is the one with the most** people reaching a goal (any events you choose, like signing up or buying, as in Experiments) or revenue per person.
+
+The results show each destination's visitors, how many reached the goal (or revenue per visitor), its chance of being best and its share of new people now. Press **Send everyone** on one to make it where the link goes and stop rotating; the change shows in the history, so you can put it back. Turn on **Send everyone to the winner once one is clearly best** and it happens by itself once one is 95% likely to be best.
 
 ### Archive
 
@@ -88,7 +118,7 @@ Once a day, every live link's destination is checked. A page of your site must b
 
 ## Who can do what
 
-Admins make and change links. Viewers, like the public demo's account, can open every link, its QR code and its stats, but can't change anything.
+Admins make and change links, and make them with Share. Viewers, like the public demo's account, can open every link, its QR code, its stats and its rotation's results, and see a thing's link in its Share dialog, but can't make or change anything.
 
 A link's key can't be one an affiliate's referral link already uses, and the other way round.
 
