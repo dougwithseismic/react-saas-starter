@@ -168,7 +168,7 @@ Queued 2026-12-08, after the support wave (PRD 140 C, 143, 141 B).
   newsletter subscribers. On production the starters list offers Onboarding first. The Digest
   preview now draws post cards (the newsletter has issues since #302). Open: a `(user_id, name)`
   index on `analytics_events`; recording `onboarding_completed` on the server; `did` as a segment
-  rule. C2 (Campaigns to a segment, migration 0154) is building. Open for C2: a campaign's reach
+  rule. C2 (Campaigns to a segment) is live from 2026-12-09, cd8ec2fdf (#309), migration 0154: Admin → Emails → Campaigns lists them and opens each in the newsletter's editor in campaign mode (email only, a segment, its reach and who's left out by reason). A review before merge fixed the campaign's name showing as the email's headline, made the scheduler run the pre-send check (a send that fails it waits, saying why), added a database check that a campaign is email only, and rate-limited the reach. On production the read-only demo's list answers empty and the public newsletter is unchanged. Open for C2: a campaign's reach
   reads the whole subscriber list and every account on each count (rate limited per person, and
   kept 5 minutes in the editor); cache it per segment, or count who's left out in the send's own
   pass, before lists get large.
