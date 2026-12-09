@@ -131,8 +131,12 @@ export const sendEnquiry = (input: ContactInput) =>
 export const requestDownload = (input: DownloadRequestInput) =>
   post("/api/audience/downloads/request", okSchema, input);
 
+/** A free tool's result; its consent box signs up, credited as `subscribe`. */
 export const emailToolResult = (input: ToolResultEmailInput) =>
-  post("/api/audience/tools/email", okSchema, input);
+  post("/api/audience/tools/email", okSchema, {
+    ...input,
+    referral: input.referral ?? friendCode(),
+  });
 
 export const confirmSubscription = (token: string, open?: string) =>
   post("/api/audience/confirm", subscriptionStateSchema, {

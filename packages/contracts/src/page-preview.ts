@@ -9,6 +9,7 @@ import { linkTermSchema } from "./link-term.js";
 import { mediaManifestSchema } from "./media.js";
 import { isPartSlug } from "./overlays.js";
 import { publicPageSchema, sitePaywallSchema } from "./pages.js";
+import { siteStylesSchema } from "./site-styles.js";
 
 export const previewLinkLimits = {
   /** How long a new link lasts, in days. */
@@ -112,6 +113,9 @@ export const pagePreviewSchema = z.object({
   paywalls: z.array(sitePaywallSchema).optional(),
   // The glossary terms the draft mentions or links (PRD 96).
   terms: z.array(linkTermSchema).optional(),
+  // The draft site styles (PRD 77), the canvas's own, left out while they
+  // are the template's. Visitors' pages carry the published ones only.
+  styles: siteStylesSchema.optional(),
 });
 export type PagePreview = z.infer<typeof pagePreviewSchema>;
 

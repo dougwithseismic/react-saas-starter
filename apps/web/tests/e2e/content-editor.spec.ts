@@ -277,6 +277,8 @@ test("in the pages grid a content editor's card says it opens the page, and open
   await expect(card).toHaveCount(1);
   const open = card.getByRole("button", { name: "Open About us", exact: true });
   await expect(open).toBeVisible();
+  // Not a toggle: nothing is selected where a click opens the page.
+  await expect(open).not.toHaveAttribute("aria-pressed");
   await expect(
     page.getByRole("button", { name: "Select About us" }),
   ).toHaveCount(0);

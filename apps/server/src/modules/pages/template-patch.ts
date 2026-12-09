@@ -147,12 +147,19 @@ export const sitePatchActor = {
   actorEmail: "Site patch",
 } as const;
 
+/**
+ * The blocks that hold a group of features on /features: FeatureSections
+ * before the Operator Stack look, FeatureGroup since (PRD 133). They are
+ * the same section in two looks, so a page with a group in one isn't
+ * offered that group again in the other.
+ */
+const featureGroupBlocks = ["FeatureSections", "FeatureGroup"];
+
+/** Blocks whose cards are features, each feature's card once on a page. */
+const featureCardBlocks = new Set(["FeatureBand", ...featureGroupBlocks]);
+
 /** The section blocks a page can gain from the template as new sections. */
-const newSectionBlocks = new Set([
-  "FeatureClip",
-  "FeatureBand",
-  "FeatureSections",
-]);
+const newSectionBlocks = new Set(["FeatureClip", ...featureCardBlocks]);
 
 /**
  * The section blocks whose words a release can rewrite on an edited page
@@ -199,9 +206,6 @@ export const sectionFingerprint = (node: { props?: Record<string, unknown> }) =>
 
 /** Every released copy of each refreshed block's props, by block. */
 export type SectionPrints = Record<string, string[]>;
-
-/** Blocks whose cards are features, each feature's card once on a page. */
-const featureCardBlocks = new Set(["FeatureBand", "FeatureSections"]);
 
 /** A feature's card in a FeatureBand or FeatureSections, known by its clip. */
 type Card = { name?: unknown; text?: unknown; demo?: unknown };
@@ -334,20 +338,31 @@ const sectionKey = (node: Node) =>
 const isNewSection = (node: Node | undefined): node is Node =>
   newSectionBlocks.has(node?.type?.resolvedName ?? "");
 
-/** The keys of the new-section blocks on a page, at any depth. */
-export function newSectionKeys(content: PageContent): string[] {
-  const keys: string[] = [];
+/** The new-section blocks on a page, at any depth. */
+function newSectionNodes(content: PageContent): Node[] {
+  const found: Node[] = [];
   const seen = new Set<string>();
   const visit = (id: string) => {
     const node = content[id] as Node | undefined;
     if (!node || seen.has(id)) return;
     seen.add(id);
-    if (isNewSection(node)) keys.push(sectionKey(node));
+    if (isNewSection(node)) found.push(node);
     for (const child of node.nodes ?? []) visit(child);
   };
   visit("ROOT");
-  return keys;
+  return found;
 }
+
+/** The keys of the new-section blocks on a page, at any depth. */
+export const newSectionKeys = (content: PageContent): string[] =>
+  newSectionNodes(content).map(sectionKey);
+
+/** A group's anchor whichever look holds it (featureGroupBlocks), else null. */
+const groupAnchor = (node: Node) =>
+  featureGroupBlocks.includes(node.type?.resolvedName ?? "") &&
+  node.props?.anchor
+    ? String(node.props.anchor)
+    : null;
 
 /**
  * Which of the page's top-level sections is each of the template's, by
@@ -428,7 +443,10 @@ export function withNewSections(
   const storedRoot = stored.ROOT as Node | undefined;
   const templateRoot = template.ROOT as Node | undefined;
   if (!storedRoot?.nodes || !templateRoot?.nodes) return null;
-  const skip = new Set([...newSectionKeys(stored), ...offered]);
+  const sections = newSectionNodes(stored);
+  const skip = new Set([...sections.map(sectionKey), ...offered]);
+  // The groups the page has, in either look.
+  const groups = new Set(sections.map(groupAnchor));
   const content = structuredClone(stored) as Record<string, Node>;
   const root = content.ROOT as Node & { nodes: string[] };
   const order = templateRoot.nodes;
@@ -439,6 +457,8 @@ export function withNewSections(
   order.forEach((id, index) => {
     const node = template[id] as Node | undefined;
     if (!isNewSection(node) || skip.has(sectionKey(node))) return;
+    const group = groupAnchor(node);
+    if (group && groups.has(group)) return;
     const after = order
       .slice(0, index)
       .reverse()

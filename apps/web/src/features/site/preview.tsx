@@ -1,9 +1,10 @@
 /*
  * A preview link (PRD 81, part B): a page's draft, between the header's and
  * footer's drafts, for anyone who has the link, signed out. It renders as
- * the site does, marked "Preview — not live", and records nothing: no
- * analytics, no test assignment, no overlays, no cookie banner, no custom
- * code, and forms send nothing. An expired, revoked or wrong link says so.
+ * the site does, in the draft site styles (PRD 77), marked "Preview — not
+ * live", and records nothing: no analytics, no test assignment, no
+ * overlays, no cookie banner, no custom code, and forms send nothing. An
+ * expired, revoked or wrong link says so.
  */
 import {
   type NavMode,
@@ -21,6 +22,7 @@ import { PageLoading } from "../../components/query-state";
 import { ApiError } from "../../lib/auth-client";
 import { ExperimentContext } from "../experiments/split-test";
 import { GlossaryTerms } from "../glossary/links";
+import { SiteStylesContext, SiteStylesSheet } from "../site-styles/sheet";
 import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
 import { Content } from "./page";
@@ -181,44 +183,51 @@ export default function PreviewView({
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
   return (
     <MediaContext.Provider value={media}>
-      <PagePaywallsContext.Provider value={paywalls}>
-        {/* Split tests show their first variant; no one is assigned. */}
-        <ExperimentContext.Provider value={noTests}>
-          {/* The terms the draft mentions (PRD 96). */}
-          <GlossaryTerms terms={data.terms}>
-            <div onSubmitCapture={holdSubmit} className="contents">
-              {data.header && (
+      {/* The draft site styles (PRD 77): the preview shows the draft's
+          look, and the template's while the styles are untouched. */}
+      <SiteStylesSheet styles={data.styles} />
+      <SiteStylesContext.Provider value={data.styles ?? null}>
+        <PagePaywallsContext.Provider value={paywalls}>
+          {/* Split tests show their first variant; no one is assigned. */}
+          <ExperimentContext.Provider value={noTests}>
+            {/* The terms the draft mentions (PRD 96). */}
+            <GlossaryTerms terms={data.terms}>
+              <div onSubmitCapture={holdSubmit} className="contents">
+                {data.header && (
+                  <SiteContext.Provider
+                    value={{ nav, part: true, preview: true }}
+                  >
+                    <Content
+                      key={`header-${data.header.publishedAt}`}
+                      content={data.header.content}
+                    />
+                  </SiteContext.Provider>
+                )}
                 <SiteContext.Provider
-                  value={{ nav, part: true, preview: true }}
+                  value={{ nav, part: false, preview: true }}
                 >
-                  <Content
-                    key={`header-${data.header.publishedAt}`}
-                    content={data.header.content}
-                  />
+                  <main id="main-content">
+                    <Content
+                      key={`${data.page.slug}-${data.page.publishedAt}`}
+                      content={withoutSitePartBlocks(data.page.content)}
+                    />
+                  </main>
                 </SiteContext.Provider>
-              )}
-              <SiteContext.Provider value={{ nav, part: false, preview: true }}>
-                <main id="main-content">
-                  <Content
-                    key={`${data.page.slug}-${data.page.publishedAt}`}
-                    content={withoutSitePartBlocks(data.page.content)}
-                  />
-                </main>
-              </SiteContext.Provider>
-              {data.footer && (
-                <SiteContext.Provider
-                  value={{ nav, part: true, preview: true }}
-                >
-                  <Content
-                    key={`footer-${data.footer.publishedAt}`}
-                    content={data.footer.content}
-                  />
-                </SiteContext.Provider>
-              )}
-            </div>
-          </GlossaryTerms>
-        </ExperimentContext.Provider>
-      </PagePaywallsContext.Provider>
+                {data.footer && (
+                  <SiteContext.Provider
+                    value={{ nav, part: true, preview: true }}
+                  >
+                    <Content
+                      key={`footer-${data.footer.publishedAt}`}
+                      content={data.footer.content}
+                    />
+                  </SiteContext.Provider>
+                )}
+              </div>
+            </GlossaryTerms>
+          </ExperimentContext.Provider>
+        </PagePaywallsContext.Provider>
+      </SiteStylesContext.Provider>
       <PreviewMark expiresAt={data.expiresAt} />
     </MediaContext.Provider>
   );

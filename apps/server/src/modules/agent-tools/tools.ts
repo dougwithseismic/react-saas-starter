@@ -91,6 +91,7 @@ import type { PeopleSegments } from "../automations/segments.js";
 import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
 import type { CommentsService } from "../comments/service.js";
+import type { CommunityBelonging } from "../community/belong.js";
 import type { CommunityEventsService } from "../community/events.js";
 import type { Community } from "../community/service.js";
 import type { Components } from "../components/service.js";
@@ -230,6 +231,9 @@ export type AgentToolServices = {
   memberComments?: CommentsService;
   // Events (PRD 102, part B): an agent drafts one for an admin to publish.
   communityEvents?: Pick<CommunityEventsService, "create">;
+  // Levels and points (PRD 102, part C): read and set the levels, read a
+  // member's points and correct them.
+  communityBelonging?: CommunityBelonging;
   // Direct messages (PRD 118, part A): a member reads their own.
   messages?: Pick<Messages, "inbox" | "conversation">;
   // Hooks (PRD 105): read the events, the hooks and their runs.
@@ -1867,6 +1871,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...communityTools({
       community: services.community,
       events: services.communityEvents,
+      belonging: services.communityBelonging,
     }),
     // Emails on the canvas (PRD 146, part C).
     ...emailDesignTools({ designs: services.emailDesigns }),

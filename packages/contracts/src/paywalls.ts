@@ -1281,6 +1281,9 @@ export const paywallEmailInputSchema = z.strictObject({
     .max(300)
     .regex(/^\/(?!\/)[^\s\\]*$/, "Choose a page of the site"),
   paywall: z.string().min(1).max(200).nullish(),
+  // A newsletter referral code the visit came with (`?friend=`, PRD 100
+  // part B), credited as a signup's is. Nothing the visitor types.
+  referral: z.string().trim().max(40).optional(),
   referrer: z.string().trim().max(300).optional(),
   utm: z
     .object({

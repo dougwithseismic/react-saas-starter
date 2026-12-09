@@ -563,6 +563,22 @@ Live in #207 (c0eacdbe); server and web deployed.
   every request and the leaderboard, directory and levels page aren't cached (worth a stored total
   past hundreds of members); there are no agent tools for levels or corrections.
 
+### Part C follow-ups (2026-12-09)
+
+- **Stored counts** (migration `0161_community-point-totals`): what posts earned (reactions and
+  answers) is kept per member in `community_point_totals` as counts, with the cap they were
+  counted with. The community's own writes mark the people they touch stale (an account deleted
+  marks whoever it reacted to); `standingsOf` and the all-time leaderboard, the directory and
+  Admin's points search recount what's due first, and a row a day old is due anyway. Courses,
+  events and corrections are still counted on each read; the 7- and 30-day leaderboards still
+  count their window. The backfill only adds a stale row for every author, so the first read
+  counts them with the code every recount uses.
+- **Agent tools**: `community_levels` (read), `community_set_levels` and
+  `community_correct_points` (writes, off until turned on), admins' only, audited as Admin's
+  `community.levels_updated` and `community.points_adjusted`.
+- **Left open**: the demo's sample removal and scripts don't mark, so they're right within a day;
+  windowed leaderboards still count per request.
+
 ### Part D (install: the PWA, the phone tab bar, offline and web push)
 
 Built 2026-12-04 on `autopilot/102d-install`. Migration `0119_community-push` (numbered at

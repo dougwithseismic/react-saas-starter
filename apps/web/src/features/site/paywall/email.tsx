@@ -2,7 +2,8 @@
  * "Free with your email" on a paywall (PRD 94, part B): what the Plans
  * block offers for a lock whose rule is the email. The address joins the
  * audience through its double opt-in, with the consent line shown here
- * stored as proof, and the page opens for this browser session at once.
+ * stored as proof (and the visit's newsletter referral code, as any signup
+ * carries), and the page opens for this browser session at once.
  * Signed out, it stays open in this browser once a link emailed for it is
  * clicked (the confirmation, or for an address confirmed before, a link
  * that opens this browser), and the page says so only when one went.
@@ -17,7 +18,7 @@ import { useId, useRef, useState } from "react";
 import { analytics } from "../../../lib/analytics";
 import { post } from "../../../lib/api";
 import { ApiError, authClient, unwrap } from "../../../lib/auth-client";
-import { visitContext } from "../../audience/api";
+import { friendCode, visitContext } from "../../audience/api";
 import { Honeypot } from "../../audience/fields";
 import { sessionOptions } from "../../auth/queries";
 import { trackClicked } from "./actions";
@@ -87,6 +88,7 @@ export function PaywallEmailForm({
       const answer = await post("/api/site/paywall-email", paywallEmailSchema, {
         ...(user ? {} : { email }),
         consent: paywallConsent,
+        referral: friendCode(),
         path: lock.path,
         paywall: lock.paywall || null,
         nickname,

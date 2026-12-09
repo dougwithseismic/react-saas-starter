@@ -644,6 +644,7 @@ export function createReaders(
           source: paywallAudienceSource,
           consent: input.consent,
           page,
+          referral: input.referral,
           referrer: input.referrer,
           utm: input.utm,
           nickname: input.nickname,

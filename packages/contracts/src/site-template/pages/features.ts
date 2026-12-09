@@ -89,7 +89,7 @@ export const featuresPage: TemplatePage = {
  * The features page before the Operator Stack look: the tour's clip and a
  * section per group, as installed sites may still have it (one a person
  * edited keeps it, and the site patch drafts a new group's section into
- * it). The site patch's tests of new sections use it; today's page has none.
+ * it). The site patch's tests of FeatureSections use it; today's groups are FeatureGroup.
  */
 export const formerFeatures: TemplatePage = {
   slug: featuresPage.slug,
@@ -101,7 +101,7 @@ export const formerFeatures: TemplatePage = {
       block: "PageHero",
       props: {
         title: "What you get\nwhen you clone",
-        text: `Every feature in the starter, all ${liveFeatures.length} of them: the site you sell from, the tools that grow it, what you sell and teach, and the business underneath, in one repo you own.`,
+        text: `Every feature in WithSeismic Starter, all ${liveFeatures.length} of them: the site you sell from, the tools that grow it, what you sell and teach, and the business underneath, in one repo you own.`,
         cta: { label: "Start for free", href: sitemap.signUp },
         cta2: { label: "Watch the demos", href: sitemap.demos },
       },

@@ -56,6 +56,7 @@ import { GlossaryTerms } from "../glossary/links";
 import { rememberLesson } from "../install/device";
 import { useFetchedMedia } from "../media/editor-media";
 import { breakOpened, newsletterBreakLock } from "../newsletter/blocks/data";
+import { siteStylesOptions } from "../site-styles/queries";
 import { SiteStylesContext, SiteStylesSheet } from "../site-styles/sheet";
 import { VideoInsightsFor } from "../video/measured";
 import { useSiteCode } from "./code";
@@ -217,6 +218,12 @@ export default function SiteView(): ReactNode {
   const media = useFetchedMedia(data?.media, admin && !!preview);
   // Overlays draw in the browser only, so the server's HTML is the page.
   const hydrated = useHydrated();
+  // Editing in place draws the page in the draft styles, as the full
+  // editor's canvas does (PRD 77, part B); visitors get the published ones.
+  const draftStyles = useQuery({
+    ...siteStylesOptions,
+    enabled: hydrated && editing && editor,
+  });
   const previewOverlay = admin
     ? new URLSearchParams(search).get(overlayPreviewParam)
     : null;
@@ -478,11 +485,14 @@ export default function SiteView(): ReactNode {
   // render beside it, never around it. Wrapping it once the session, the
   // tools' code or the page list arrived moved it, so React drew the whole
   // page again each time and every entrance played over.
+  const styles =
+    (editing && tools && draftStyles.data?.draft) || data.site?.styles;
   return (
-    // The published styles (PRD 77, part B), and for the editing tools'
-    // pickers. Always here, so the page's place in the tree never moves.
-    <SiteStylesContext.Provider value={data.site?.styles ?? null}>
-      <SiteStylesSheet styles={data.site?.styles} />
+    // The published styles (PRD 77, part B), or the draft while the page is
+    // edited in place, and for the editing tools' pickers. Always here, so
+    // the page's place in the tree never moves.
+    <SiteStylesContext.Provider value={styles ?? null}>
+      <SiteStylesSheet styles={styles} />
       {room && <BannerRoom key={pathname} overlay={room} nav={nav} />}
       {editing && tools ? null : site}
       {!editing && <ConsentBanner consent={data.site?.consent} />}

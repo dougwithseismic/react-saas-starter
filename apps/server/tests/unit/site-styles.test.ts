@@ -11,15 +11,28 @@ import {
   type SiteStyles,
   sectionLayoutIssue,
   siteStylesCss,
+  siteStylesSaveSchema,
   siteStylesSchema,
   stylesEdited,
 } from "@repo/contracts";
+import { Hono } from "hono";
+import type { AppEnv } from "../../src/lib/context.js";
+import type { Logger } from "../../src/lib/logger.js";
+import { errorHandler } from "../../src/middleware/error-handler.js";
+import type { Auth } from "../../src/modules/auth/auth.js";
 import { sniff } from "../../src/modules/media/sniff.js";
+import type { PreviewLinks } from "../../src/modules/pages/preview-links.js";
+import { previewRoutes } from "../../src/modules/pages/preview-routes.js";
 import {
   createGoogleFonts,
   googleCssUrl,
   parseGoogleCss,
 } from "../../src/modules/site-styles/google-fonts.js";
+import {
+  sameDraftVersion,
+  staleStyles,
+} from "../../src/modules/site-styles/service.js";
+import { colorRefsIn } from "../../src/modules/site-styles/usage.js";
 
 // Site styles (PRD 77, part B): the CSS a set of styles makes, how stored
 // styles meet the template's, the section props they add, and Google fonts
@@ -421,4 +434,104 @@ test("adding a Google font copies its files into the library's Fonts folder", as
     }),
     (error: { status?: number }) => error.status === 404,
   );
+});
+
+test("a layer's colour styles are read from anywhere in what it stores", () => {
+  const content = {
+    ROOT: { type: "div", props: {}, nodes: ["a"] },
+    a: {
+      type: { resolvedName: "Text" },
+      props: {
+        color: colorRef("c-1a2b3c"),
+        styles: { base: { background: "var( --c-zz9900 )" } },
+        // The template's own colours aren't the site's to remove.
+        border: colorRef("primary"),
+      },
+    },
+  };
+  assert.deepEqual([...colorRefsIn(content, null, undefined)].sort(), [
+    "c-1a2b3c",
+    "c-zz9900",
+  ]);
+  // In custom code, as text, too.
+  assert.deepEqual(
+    [...colorRefsIn("a { color: var(--c-abcdef, #000) }")],
+    ["c-abcdef"],
+  );
+  // Not a longer name that starts alike, or one too short.
+  assert.equal(
+    colorRefsIn("var(--c-abcdefg) var(--c-abcdef-2) var(--c-abc)").size,
+    0,
+  );
+});
+
+test("a styles save is written only on the version it was made on", () => {
+  const stored = { updatedAt: new Date("2026-12-09T10:00:00.123Z") };
+  // Saying nothing is as before: no check.
+  assert.equal(sameDraftVersion(stored, undefined), true);
+  assert.equal(sameDraftVersion(undefined, undefined), true);
+  // The same moment, however it's written.
+  assert.equal(sameDraftVersion(stored, "2026-12-09T10:00:00.123Z"), true);
+  assert.equal(sameDraftVersion(stored, "2026-12-09T11:00:00.123+01:00"), true);
+  assert.equal(sameDraftVersion(stored, "2026-12-09T10:00:00.122Z"), false);
+  // Made before there were any: only while there still aren't.
+  assert.equal(sameDraftVersion(undefined, null), true);
+  assert.equal(sameDraftVersion(stored, null), false);
+  assert.equal(sameDraftVersion(undefined, "2026-12-09T10:00:00.123Z"), false);
+  const refused = staleStyles();
+  assert.equal(refused.status, 409);
+  assert.deepEqual(refused.cause, { code: "CONFLICT" });
+
+  // The body is a set of styles with the version beside it, and the
+  // styles' own checks still apply.
+  const styles = structuredClone(defaultSiteStyles);
+  const parsed = siteStylesSaveSchema.parse({
+    ...styles,
+    baseUpdatedAt: "2026-12-09T10:00:00.123Z",
+  });
+  assert.equal(parsed.baseUpdatedAt, "2026-12-09T10:00:00.123Z");
+  assert.equal(siteStylesSaveSchema.parse(styles).baseUpdatedAt, undefined);
+  assert.equal(
+    siteStylesSaveSchema.parse({ ...styles, baseUpdatedAt: null })
+      .baseUpdatedAt,
+    null,
+  );
+  assert.equal(
+    siteStylesSaveSchema.safeParse({ ...styles, baseUpdatedAt: "yesterday" })
+      .success,
+    false,
+  );
+  assert.equal(
+    siteStylesSaveSchema.safeParse({
+      ...styles,
+      roles: { ...styles.roles, display: "f-nofont" },
+    }).success,
+    false,
+  );
+});
+
+test("a preview link's page carries the draft styles, and none while they're the template's", async () => {
+  const opened = {
+    page: {
+      slug: "about",
+      title: "About",
+      content: { ROOT: { type: "div", props: {}, nodes: [] } },
+      publishedAt: null,
+    },
+    header: null,
+    footer: null,
+    expiresAt: "2026-12-16T10:00:00.000Z",
+  };
+  const links = { open: async () => opened } as unknown as PreviewLinks;
+  const draft = recolor("primary", "#ff0055");
+  const answer = async (styles: () => Promise<SiteStyles | null>) => {
+    const root = new Hono<AppEnv>();
+    root.onError(errorHandler({ error() {} } as unknown as Logger));
+    root.route("/api", previewRoutes({} as Auth, links, { styles }));
+    const response = await root.request(`/api/preview/${"b".repeat(43)}`);
+    assert.equal(response.status, 200);
+    return (await response.json()) as { styles?: SiteStyles };
+  };
+  assert.deepEqual((await answer(async () => draft)).styles, draft);
+  assert.equal("styles" in (await answer(async () => null)), false);
 });

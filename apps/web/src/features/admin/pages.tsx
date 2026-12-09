@@ -925,6 +925,7 @@ export function PagesList({
                   closed={closed}
                   onToggle={(folder) => toggle(folder)}
                   onFolder={(folder) => onView({ folder })}
+                  opens={!!opens}
                   selected={selected?.id}
                   marked={marked?.ids}
                   onOpen={open}

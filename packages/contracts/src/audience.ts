@@ -123,12 +123,15 @@ export const downloadRequestInputSchema = visitContextSchema.extend({
 export type DownloadRequestInput = z.input<typeof downloadRequestInputSchema>;
 
 // "Email me this" on a free tool (PRD 42): the tool and its inputs as they
-// are in the address. Ticking the consent box also signs the address up.
+// are in the address. Ticking the consent box also signs the address up,
+// crediting the newsletter referral code the visit came with, as a signup
+// does.
 export const toolResultEmailInputSchema = visitContextSchema.extend({
   slug: z.enum(toolSlugs),
   query: z.string().max(600).default(""),
   email,
   consent: text(500).optional(),
+  referral: text(40).optional(),
   ...botChecks,
 });
 export type ToolResultEmailInput = z.input<typeof toolResultEmailInputSchema>;
@@ -205,7 +208,7 @@ export const templateDownload = {
   slug: "launch-checklist",
   title: "The launch checklist",
   description:
-    "The checks we run before a product built on the starter goes live: auth, billing, email, analytics, the site and the deploy.",
+    "The checks we run before a product built on WithSeismic Starter goes live: auth, billing, email, analytics, the site and the deploy.",
   url: "/downloads/launch-checklist.html",
 } as const satisfies DownloadInput;
 

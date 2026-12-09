@@ -20,6 +20,7 @@ import type { BillingGateway } from "../../src/modules/billing/stripe.js";
 import { fakeTransport } from "../../src/modules/email/transport.js";
 import type { DnsResolver } from "../../src/modules/newsletter/dns.js";
 import { createNewsletter } from "../../src/modules/newsletter/index.js";
+import { pruneVisits } from "../../src/modules/newsletter/revenue.js";
 import { paidWelcomeHooks } from "../../src/modules/newsletter/welcome.js";
 import { testIp } from "./client-ip.js";
 
@@ -665,6 +666,56 @@ test("growing the newsletter: welcome emails, referrals, subject tests and reven
       ).length,
       0,
     );
+    // A paywall's email box and a free tool's consent box carry the code
+    // too, and count as a signup through the form does.
+    const referredBy = async (email: string) => {
+      const [row] = await db
+        .select({ id: schema.subscribers.id })
+        .from(schema.subscribers)
+        .where(eq(schema.subscribers.email, email));
+      assert.ok(row, `${email} subscribed`);
+      if (!subscriberIds.includes(row.id)) subscriberIds.push(row.id);
+      const [referral] = await db
+        .select()
+        .from(schema.newsletterReferrals)
+        .where(eq(schema.newsletterReferrals.referredId, row.id));
+      return referral;
+    };
+    const reader = `grow-paywall-${suffix}@example.com`;
+    await ok(
+      await call("POST", "/api/site/paywall-email", undefined, {
+        email: reader,
+        consent: "Send me email from this site.",
+        path: "/newsletter",
+        referral: code,
+        elapsedMs: 5000,
+      }),
+    );
+    assert.equal((await referredBy(reader))?.referrerId, referrer.id);
+    const toolUser = `grow-tool-${suffix}@example.com`;
+    await ok(
+      await call("POST", "/api/audience/tools/email", undefined, {
+        slug: "saas-revenue-calculator",
+        query: "price=49",
+        email: toolUser,
+        consent: "Also send me new tools.",
+        referral: code,
+        elapsedMs: 5000,
+      }),
+    );
+    assert.equal((await referredBy(toolUser))?.status, "pending");
+    // Without the consent box ticked, the result goes and nothing counts.
+    const resultOnly = `grow-tool-only-${suffix}@example.com`;
+    await ok(
+      await call("POST", "/api/audience/tools/email", undefined, {
+        slug: "saas-revenue-calculator",
+        query: "price=49",
+        email: resultOnly,
+        referral: code,
+        elapsedMs: 5000,
+      }),
+    );
+    assert.equal(await referredBy(resultOnly), undefined);
     // While referrals are off, a link counts nothing and shows no link.
     await ok(
       await call("PUT", "/api/admin/newsletter/referrals", admin.cookie, {
@@ -952,6 +1003,23 @@ test("growing the newsletter: welcome emails, referrals, subject tests and reven
     assert.equal(row.postId, created.id);
     assert.equal(row.lastTouch.paid, 1);
     assert.ok(!JSON.stringify(report).includes("@"));
+
+    // The daily prune keeps visits as long as Analytics keeps page views:
+    // the post's visit stays, one older than that goes.
+    const oldVisit = crypto.randomUUID();
+    await db.insert(schema.newsletterVisits).values({
+      id: oldVisit,
+      campaign,
+      visitorId: visitor,
+      at: new Date(Date.now() - 401 * 24 * 60 * 60 * 1000),
+    });
+    assert.ok((await pruneVisits(db)) >= 1);
+    const keptVisits = await db
+      .select({ id: schema.newsletterVisits.id })
+      .from(schema.newsletterVisits)
+      .where(eq(schema.newsletterVisits.campaign, campaign));
+    assert.equal(keptVisits.length, 1);
+    assert.notEqual(keptVisits[0]?.id, oldVisit);
 
     // Every change is in the audit log; a grant names the subscriber by id.
     const logged = await db

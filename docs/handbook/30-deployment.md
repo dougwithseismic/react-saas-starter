@@ -207,6 +207,10 @@ point 76's fixes left them. A page a person edited keeps its words, the old name
 dry run lists each as left alone, and `--replace <slug>` takes the template's copy. Three things
 no patch reaches are the site's name in Admin → Site settings, `APP_NAME` on the server where it
 was set by hand, and anything typed into a page, a post or an email in the admin.
+Template point 80 (the follow-ups of 2026-12-09) finishes the name where "the starter" was
+left: the "Why build on the WithSeismic Starter" section on `/pricing` and the `/features`
+intro, and, as content fixes, the launch checklist's guide popup line and download
+description, and the montage clip's description in the library.
 Sample content comes the same way, each only once and only where there's none: the sample
 course, the store's sample products, the community's sample spaces and events, the newsletter's first issue and two sample issues (on the web only, never
 emailed), the sample polls, a sample chat space (Lounge, beside the sample spaces), the sample

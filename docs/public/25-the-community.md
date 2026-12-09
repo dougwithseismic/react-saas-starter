@@ -6,7 +6,7 @@ covers-features: community
 covers-screens: /admin/community, /admin/site/community
 covers-settings: community, community-email, direct, join
 covers-env: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
-covers-tools: draft_community_post, create_community_event, community_digest, community_moderation_queue, community_moderate, community_poll_results, my_messages, read_my_conversation
+covers-tools: draft_community_post, create_community_event, community_digest, community_moderation_queue, community_moderate, community_poll_results, community_levels, community_set_levels, community_correct_points, my_messages, read_my_conversation
 covers-api: Community, Messages
 sources: apps/server/src/modules/community/**, apps/server/src/modules/polls/**, packages/contracts/src/community.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-join.ts, packages/contracts/src/polls.ts, apps/web/src/features/community/**/*.tsx, apps/web/src/features/polls/**/*.tsx, apps/server/src/modules/messages/**, apps/server/src/modules/realtime/**, packages/contracts/src/messages.ts, packages/contracts/src/realtime.ts
 ---
@@ -141,7 +141,7 @@ Every moderation action is in the audit log.
 
 ## Agent drafts
 
-Your connected agent can draft a post in a space with `draft_community_post`, a poll included. Nothing goes up until an admin publishes it under **Drafts from agents** in Admin → Community, as their own post: agents never post as members. An agent can draft an event the same way with `create_community_event`: it waits unpublished under **Events** until you publish it. Agents can also read the week's activity (`community_digest`), a poll's results (`community_poll_results`) and the moderation queue, and admins' agents can act on it (`community_moderate`). A member's own agent can read their direct messages (`my_messages` lists their conversations, `read_my_conversation` opens one), never anyone else's, and reading doesn't mark them read. Turn them on in **Admin → Agents** first.
+Your connected agent can draft a post in a space with `draft_community_post`, a poll included. Nothing goes up until an admin publishes it under **Drafts from agents** in Admin → Community, as their own post: agents never post as members. An agent can draft an event the same way with `create_community_event`: it waits unpublished under **Events** until you publish it. Agents can also read the week's activity (`community_digest`), a poll's results (`community_poll_results`) and the moderation queue, and admins' agents can act on it (`community_moderate`). Admins' agents can read the community's levels and a member's points (`community_levels`), change the level names, starting points, what each contribution earns, the daily reaction limit and whether members see the leaderboard (`community_set_levels`), and add or take away a member's points with a reason (`community_correct_points`), checked and recorded in the audit log just as if you'd done it in Admin → Community. A member's own agent can read their direct messages (`my_messages` lists their conversations, `read_my_conversation` opens one), never anyone else's, and reading doesn't mark them read. Turn them on in **Admin → Agents** first.
 
 ## Analytics
 

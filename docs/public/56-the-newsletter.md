@@ -138,7 +138,7 @@ Each email's row shows how many it went to, how many are waiting for their day, 
 
 Switch on **Turn on referrals** and every email's footer gets **Refer a friend**. It opens the subscriber's own page, with no sign-in: their link to share (`/newsletter?friend=<code>`) with **Copy link**, how many friends subscribed through it, how many are waiting to confirm, and what they can unlock. Only they see it; nobody sees anyone else's count.
 
-A referral counts once the friend confirms their address. Signing up again with your own address (a +tag or Gmail's dots included), or with a throwaway inbox, is refused. Referrals never earn affiliate commission. The card counts **Referrers** (with a confirmed referral), **Confirmed**, **Waiting**, **Refused** and **Rewards granted**. While referrals are off, links count nothing, and subscribers keep their count and what they unlocked.
+A friend who arrives through the link counts whichever way they sign up: the newsletter form, an overlay, a paywall's **Free with your email** box, or a free tool's "send me new tools" box. A referral counts once the friend confirms their address. Signing up again with your own address (a +tag or Gmail's dots included), or with a throwaway inbox, is refused. Referrals never earn affiliate commission. The card counts **Referrers** (with a confirmed referral), **Confirmed**, **Waiting**, **Refused** and **Rewards granted**. While referrals are off, links count nothing, and subscribers keep their count and what they unlocked.
 
 **Milestones** are what a subscriber unlocks at a number of confirmed referrals, up to 10 of them. Choose **Add a milestone**, set **Referrals** (1 to 1,000) and pick the **Reward**:
 

@@ -68,6 +68,7 @@ export { templatePolls } from "./polls.js";
 export { presets } from "./presets/index.js";
 export {
   freeLessonPath,
+  launchChecklistLine,
   type ShowcaseForm,
   showcaseFormIds,
   showcaseForms,

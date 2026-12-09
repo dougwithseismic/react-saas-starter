@@ -81,6 +81,8 @@ export const featureWorkshopsLeftOut: Record<string, string> = {
     "A public page's chrome: it reads the published site from the server and sets the document's language.",
   "glossary/links#GlossaryTerms":
     "A context provider: it draws only its children.",
+  "site-styles/sheet#SiteStylesSheet":
+    "Draws nothing: it puts the site's styles in a <style> in the document's head, which the canvas and every workshop already show.",
   "media/editor-media#EditorMedia":
     "A context provider that fetches the media library's manifest for the files it shows.",
   "markdown/markdown-editor#MarkdownEditor":

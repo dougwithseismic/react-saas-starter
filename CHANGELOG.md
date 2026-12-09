@@ -316,6 +316,37 @@
   buyer reached and no names or email addresses, so the read-only demo can download it too.
 - Try it: open a course in **Admin → Courses**, then **Analytics**, and choose **Download CSV**.
 
+### Smaller fixes across styles, levels, referrals and the site · Fixed
+- When an update to the site template adds a group of features, a /features page you edited
+  gets the new group in its draft, ready to look over and publish, as it already did in the
+  site's earlier look.
+- In Admin → Pages' grid, a card that opens the page (for a content editor, and in Admin →
+  Design) no longer tells screen readers it's a toggle switched off. A card that selects the
+  page still says whether it's selected.
+- The changelog comes ten changes at a time on a computer too, not as one very long page, with
+  **Newer** and **Older** under them. Above them the days are listed by month: pick one to go
+  straight to it.
+- On /pricing the plans start right under the opening section, without the empty band there
+  was between them, and on a phone the first plan's price is on the first screen: each card
+  now shows its price right under the plan's name.
+- The last pages and files that called the product "the starter" now call it WithSeismic
+  Starter: the "Why build on" section on /pricing, the /features introduction, the launch
+  checklist (its popup on the guides, the download and the checklist itself) and the
+  description of the tour clip. A page or popup you edited keeps your words.
+- Removing a colour that's still used on a page, component, form or saved template now shows
+  where it's used and asks before it goes.
+- If another admin changes the site's styles while you're editing them, your change no longer
+  overwrites theirs: the Styles tab tells you and lets you reload their version.
+- Preview links, and editing a page on the live site, now show your draft styles, so you can
+  share a new look before publishing it.
+- Your agent can now read and change your community's levels and correct a member's points,
+  recorded in the audit log just like changes made in Admin.
+- The levels page, the leaderboard and the member directory load faster in a busy community:
+  points from reactions and answers are kept, not counted again on every visit.
+- Someone who arrives through a subscriber's referral link and gives their email to read past a
+  paywall, or ticks "send me new tools" on a free tool, now counts as that subscriber's referral.
+- Newsletter visits older than 400 days are now deleted, as old analytics events already are.
+
 ## 2026-12-08
 
 ### Every email you send looks like your site (PRD 145) · New

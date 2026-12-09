@@ -135,7 +135,7 @@ import {
 import type { Realtime } from "../realtime/hub.js";
 import { communityAnalytics } from "./analytics.js";
 import { createLinkPreviewer, type LinkPreviewer } from "./link-preview.js";
-import { standingsOf } from "./points.js";
+import { markPostsStale, markStale, standingsOf } from "./points.js";
 
 const {
   communitySettings,
@@ -3114,7 +3114,11 @@ export function createCommunity(
             });
         }
       }
-      if (changed) await chatChanged(space, thread.id);
+      if (changed) {
+        // Part C: what the author's posts earned is counted again.
+        await markStale(db, [post.authorId]);
+        await chatChanged(space, thread.id);
+      }
       return (await reactionsOf(scope, [post.id])).get(post.id) ?? [];
     },
 
@@ -3139,11 +3143,14 @@ export function createCommunity(
       }
       // Marking the same reply again keeps when it was first marked, the
       // date its points count from (part C).
-      if (replyId !== post.answerId)
+      if (replyId !== post.answerId) {
         await db
           .update(communityPosts)
           .set({ answerId: replyId, answeredAt: replyId ? now() : null })
           .where(eq(communityPosts.id, post.id));
+        // The old answer's author and the new one's are counted again.
+        await markPostsStale(db, [post.answerId, replyId]);
+      }
       return { answerId: replyId };
     },
 
@@ -3246,6 +3253,10 @@ export function createCommunity(
         .update(communityPosts)
         .set({ ...set, updatedAt: at })
         .where(eq(communityPosts.id, post.id));
+      // Part C: a post taken down or brought back takes or gives back what
+      // it (and, for a thread, its replies) earned.
+      if ("deletedAt" in set || "hiddenAt" in set)
+        await markPostsStale(db, [post.id]);
       const asModerator = space.moderator && !(action === "delete" && author);
       // A moderator taking someone's post down settles its reports, and
       // tells its author and the people who reported it.
@@ -3338,6 +3349,7 @@ export function createCommunity(
         )
         .returning();
       if (!live) return { asModerator: true };
+      await markPostsStale(db, [post.id]);
       if (post.parentId)
         await db
           .update(communityPosts)
@@ -3375,6 +3387,7 @@ export function createCommunity(
         .update(communityPosts)
         .set({ deletedAt: at, deletedBy: me.id, updatedAt: at })
         .where(eq(communityPosts.id, post.id));
+      await markPostsStale(db, [post.id]);
       await settleReports(post, thread, "deleted", me.id);
       await tellOutcome(post.authorId, post, thread, "declined", me.id);
       await chatChanged(space, thread.id);

@@ -32,6 +32,7 @@ import { attributionPlugin } from "../analytics/plugin.js";
 import { forgetFlowAccount } from "../automations/forget.js";
 import type { Claims } from "../billing/claims.js";
 import type { Seats } from "../billing/seats.js";
+import { pointsOnAccountDeletion } from "../community/points.js";
 import { experimentPlugin } from "../experiments/plugin.js";
 import { createExperiments } from "../experiments/service.js";
 import type { AppEvents } from "../hooks/service.js";
@@ -109,6 +110,9 @@ export function createAuth(
 ) {
   const sendEmail = options.sendEmail ?? createEmailSender(env);
   const now = () => new Date();
+  // The community's stored points (PRD 102, part C): an account's reactions
+  // go with it, so whoever it reacted to is counted again.
+  const communityPoints = pointsOnAccountDeletion(db);
   const referrals = createReferrals(db, {
     analytics,
     logger,
@@ -287,6 +291,7 @@ export function createAuth(
           // deletion and an admin's removal come through here.
           before: async (user) => {
             await forgetPaywallAccount(db, user.id);
+            await communityPoints.before(user.id);
             await forgetMcpCaller(db, user.id);
             await forgetFlowAccount(db, user.id);
             // Support keeps its figures and forgets them (PRD 143).
@@ -298,6 +303,7 @@ export function createAuth(
           },
           after: async (user) => {
             analytics.capture("account.deleted", user.id);
+            await communityPoints.after(user.id);
           },
         },
       },

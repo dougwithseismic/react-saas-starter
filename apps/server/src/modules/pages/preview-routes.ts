@@ -9,6 +9,7 @@ import {
   pagePreviewLinkListSchema,
   pagePreviewSchema,
   type SitePage,
+  type SiteStyles,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -65,6 +66,7 @@ export function previewRoutes(
     media,
     seal,
     terms,
+    styles,
   }: {
     // The library assets the draft shows (PRD 75), for srcset and alt text.
     media?: (site: SitePage) => Promise<MediaManifest>;
@@ -73,6 +75,9 @@ export function previewRoutes(
     seal?: (c: Context<AppEnv>, preview: PagePreview) => Promise<PagePreview>;
     // The glossary terms the draft mentions or links (PRD 96).
     terms?: (content: PageContent) => Promise<LinkTerm[]>;
+    // The draft site styles (PRD 77), or null while they're the
+    // template's: a preview shows the draft's look, not the live one.
+    styles?: () => Promise<SiteStyles | null>;
   } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -96,7 +101,7 @@ export function previewRoutes(
         responses: {
           200: {
             description:
-              "A page's draft, with the header's and footer's, for a preview link. Public; never cached or indexed.",
+              "A page's draft, with the header's and footer's and the draft site styles, for a preview link. Public; never cached or indexed.",
             content: json(pagePreviewSchema),
           },
           404: errorResponse("No such link (PREVIEW_NOT_FOUND)"),
@@ -109,7 +114,7 @@ export function previewRoutes(
       async (c) => {
         const opened = await links.open(c.req.valid("param").token);
         const preview = seal ? await seal(c, opened) : opened;
-        const [assets, mentioned] = await Promise.all([
+        const [assets, mentioned, look] = await Promise.all([
           media
             ? media({
                 page: preview.page,
@@ -118,12 +123,14 @@ export function previewRoutes(
               })
             : {},
           terms ? terms(preview.page.content) : undefined,
+          styles ? styles() : null,
         ]);
         return c.json(
           {
             ...preview,
             ...(Object.keys(assets).length ? { media: assets } : {}),
             ...(mentioned?.length ? { terms: mentioned } : {}),
+            ...(look ? { styles: look } : {}),
           },
           200,
         );

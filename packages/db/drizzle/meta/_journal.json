@@ -1121,6 +1121,13 @@
       "when": 1796831373729,
       "tag": "0159_email-history",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1796831591822,
+      "tag": "0160_community-point-totals",
+      "breakpoints": true
     }
   ]
 }

@@ -189,6 +189,9 @@ const building: [value: string, label: string][] = [
   ["clients", "Sites for clients"],
 ];
 
+/** The launch checklist overlay's line: the download, then what to do. */
+export const launchChecklistLine = `${templateDownload.description} Leave your email and we'll send you the link.`;
+
 /**
  * Where the answers end (PRD 106). The starter is free and its code is on
  * GitHub (DECISIONS, 2026-12-07), so the code is the usual end (the form's
@@ -393,7 +396,7 @@ const showcases: Showcase[] = [
       formBlock(showcaseFormIds.launchChecklist, {
         kicker: "Free download",
         title: `Get ${templateDownload.title}`,
-        text: "The checks we run before a product built on the starter goes live: auth, billing, email, analytics, the site and the deploy. Leave your email and we'll send you the link.",
+        text: launchChecklistLine,
       }),
       below("Built with", [builtWith("overlays")]),
     ],

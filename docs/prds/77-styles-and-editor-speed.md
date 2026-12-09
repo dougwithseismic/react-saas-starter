@@ -162,7 +162,6 @@ CSS presets and only ⌘Z/⌘S. Make the editor quick to drive, and the look edi
   criteria were also checked by hand on the dev server.
 - Open:
   - styles publish with their own button, not the page's Publish;
-  - page preview links and the in-place live editor show the published styles, not the draft;
   - a Google import that fails partway leaves the files it already copied in the library;
   - only latin and latin-ext are copied, so a site in another script falls back to the stack;
   - removing a custom text style leaves its class on the layers that used it (they fall back
@@ -170,8 +169,6 @@ CSS presets and only ⌘Z/⌘S. Make the editor quick to drive, and the look edi
   - the template's hover shades (`--primary-hover` and the like) are their own colour styles
     and don't follow Primary;
   - two admins adding the same Google family at once get two copies;
-  - removing a custom colour checks only link styles, so layers that used it lose that colour
-    (the fix is a usage check over page content, like the media library's Used on);
   - an uploaded font is always declared as variable (`100 900`), so a static file's bold
     headings render at its own weight;
   - when Google lacks a chosen weight the import falls back to the regular style without
@@ -179,8 +176,16 @@ CSS presets and only ⌘Z/⌘S. Make the editor quick to drive, and the look edi
   - a published styles copy is cached 10 s per server, so with several instances one may
     render the old styles for that long;
   - a change made less than 400 ms before closing the tab isn't saved;
-  - the draft is saved whole with no version check, so two admins editing styles at once
-    overwrite each other (forms' `updatedAt` check would fit).
+  - the usage check before removing a colour doesn't look in old page versions, so restoring
+    one can bring back a reference to a removed colour; Reload after a conflict drops the
+    refused change rather than offering to reapply it.
+- Follow-ups (built 2026-12-09, no migration): removing a custom colour that a page (draft or
+  published, translations, split test variants and audiences included), component, form or
+  saved page template uses lists where and asks first (`GET /api/admin/site/styles/usage`);
+  a styles save sends the draft's version (`baseUpdatedAt`) and a stale one is refused with
+  409, the Styles tab offering Reload; preview links (`styles` in the preview answer) and the
+  in-place live editor show the draft styles. Tests: `tests/unit/site-styles.test.ts`,
+  `tests/integration/site-styles.test.ts` and `tests/e2e/site-styles.spec.ts`.
 
 **In production (part A, 2026-12-01)**: merged as 78c5ab7 (#113); server and web deployed at 12:59Z with no migration. Checked as the demo viewer on a live page: the zoom menu offers in, out, fit, 100%, 50% and 200%, and Ctrl+K opens the quick-actions palette with blocks, layers and actions.
 

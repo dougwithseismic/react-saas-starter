@@ -3,9 +3,10 @@
  * through /api/changelog, in the reference's card language: each day is the
  * date in Tanker (sticky on wide screens) beside its entries, each a pastel
  * card by kind (4px corners) with a dark kind tag, a Tanker headline, its
- * bullets and where to try it; a dashed rule between days. The entries
- * aren't editable here: they're written with each change, so the page can't
- * drift from what shipped. The labels around them are.
+ * bullets and where to try it; a dashed rule between days. Above them, the
+ * days by month, each a link to its page. The entries aren't editable here:
+ * they're written with each change, so the page can't drift from what
+ * shipped. The labels around them are.
  */
 import type { ChangelogEntry, ChangelogKind } from "@repo/contracts";
 import { latestChangelogDate } from "@repo/contracts";
@@ -25,7 +26,7 @@ export type ChangelogFeedProps = {
   tryLabel?: string;
   empty?: string;
   error?: string;
-  /** The phone's pager: "Newer" and "Older" unless they're set. */
+  /** The pager: "Newer" and "Older" unless they're set. */
   newer?: string;
   older?: string;
 };
@@ -36,13 +37,14 @@ const kindTone: Record<ChangelogKind, string> = {
   Fixed: "var(--lemon)",
 };
 
+const dayFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
 const longDate = (date: string) =>
-  new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${date}T00:00:00Z`));
+  dayFormat.format(new Date(`${date}T00:00:00Z`));
 
 // Bullets are one line of Markdown: code, emphasis and links, no blocks.
 function Inline({ text }: { text: string }) {
@@ -63,27 +65,48 @@ function Inline({ text }: { text: string }) {
 }
 
 /**
- * On a phone the feed is paged (PRD 133, part B): the whole changelog was
- * one page about 225,000px long. Wider screens list every entry, so the
- * pager and the paging show only at a phone's width; the page is in the
- * address (?page=2), and every entry is still in the page for search
- * engines and link previews.
+ * The feed is paged (PRD 133, part B, on a phone; on every screen since the
+ * follow-ups of 2026-12-09): the whole changelog was one page about
+ * 225,000px long on a phone and over 150,000px on a desktop. The page is in the
+ * address (?page=2), the same on every screen, so a link shared from a
+ * phone opens the same entries on a desktop; and every entry is still in
+ * the page, the others hidden, for search engines and link previews.
  */
-export const changelogPhonePage = 10;
+export const changelogPageSize = 10;
 
-/** Which page of the phone's pages each entry is on, from 1, by day. */
+/** Which page each entry is on, from 1, by day. */
 export function changelogPages(days: { entries: unknown[] }[]) {
   let seen = 0;
   return days.map((day) =>
-    day.entries.map(() => Math.floor(seen++ / changelogPhonePage) + 1),
+    day.entries.map(() => Math.floor(seen++ / changelogPageSize) + 1),
   );
 }
 
+/** The days by month, newest first, for the index above the feed. */
+export function changelogMonths<Day extends { date: string }>(days: Day[]) {
+  const months: { month: string; days: { day: Day; index: number }[] }[] = [];
+  days.forEach((day, index) => {
+    const month = day.date.slice(0, 7);
+    const last = months.at(-1);
+    if (last?.month === month) last.days.push({ day, index });
+    else months.push({ month, days: [{ day, index }] });
+  });
+  return months;
+}
+
+const monthFormat = new Intl.DateTimeFormat("en-GB", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const monthName = (month: string) =>
+  monthFormat.format(new Date(`${month}-01T00:00:00Z`));
+
 /**
- * The phone's page: the address's ?page=, else the page of the day the
+ * The page shown: the address's ?page=, else the page of the day the
  * address's #date names (What's new links to a day), else the first.
  */
-function usePhonePage(pages: number[][], days: { date: string }[]) {
+function useFeedPage(pages: number[][], days: { date: string }[]) {
   const search = useRouterState({ select: (s) => s.location.searchStr });
   const hash = useRouterState({ select: (s) => s.location.hash });
   const id = hash.replace(/^#/, "");
@@ -119,7 +142,7 @@ function Entry({
 }: {
   entry: ChangelogEntry;
   index: number;
-  /** On the phone's current page. */
+  /** On the page shown. */
   shown: boolean;
 }) {
   return (
@@ -128,7 +151,7 @@ function Entry({
       delay={Math.min(index, 3) * 0.2}
       className={cx(
         "info-entry flex flex-col items-start gap-4 rounded-[4px] p-(--info-card-pad)",
-        !shown && "@max-[768px]/page:hidden",
+        !shown && "hidden",
       )}
       style={{ background: kindTone[entry.kind], color: "var(--neutral)" }}
     >
@@ -164,10 +187,11 @@ function ChangelogFeedView({ newer, older }: ChangelogFeedProps) {
   useMarkChangelogSeen(editing ? null : latest);
   const days = useMemo(() => data?.days ?? [], [data]);
   const pages = useMemo(() => changelogPages(days), [days]);
-  const { page, count } = usePhonePage(pages, days);
+  const { page, count } = useFeedPage(pages, days);
+  const months = useMemo(() => changelogMonths(days), [days]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const pageHref = (n: number) =>
-    `${pathname}${n > 1 ? `?page=${n}` : ""}#releases`;
+  const pageHref = (n: number, at = "releases") =>
+    `${pathname}${n > 1 ? `?page=${n}` : ""}#${at}`;
 
   return (
     <Section className={cx("bg-white", PAD_Y)}>
@@ -182,6 +206,44 @@ function ChangelogFeedView({ newer, older }: ChangelogFeedProps) {
           />
         ) : (
           <>
+            {count > 1 && (
+              <nav
+                aria-label="Releases by day"
+                className="t-body mb-(--info-day-gap) flex flex-col gap-3"
+              >
+                {months.map(({ month, days: inMonth }) => (
+                  <div
+                    key={month}
+                    className="flex items-start gap-x-3 max-[480px]:flex-col"
+                  >
+                    {/* Days that wrap line up under the first, not the month. */}
+                    <span className="flex min-h-11 shrink-0 items-center font-semibold">
+                      {monthName(month)}
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {inMonth.map(({ day, index }) => {
+                        const at = pages[index]?.[0] ?? 1;
+                        const here = pages[index]?.includes(page) ?? false;
+                        return (
+                          <SiteLink
+                            key={day.date}
+                            href={pageHref(at, day.date)}
+                            aria-label={longDate(day.date)}
+                            aria-current={here ? "true" : undefined}
+                            className={cx(
+                              "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[4px] tabular-nums underline-offset-4 hover:underline",
+                              here && "bg-(--neutral) text-(--off-white)",
+                            )}
+                          >
+                            {Number(day.date.slice(8))}
+                          </SiteLink>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </nav>
+            )}
             <ol
               id="releases"
               className="flex scroll-mt-[calc(var(--nav-space)+24px)] flex-col"
@@ -189,7 +251,7 @@ function ChangelogFeedView({ newer, older }: ChangelogFeedProps) {
             >
               {days.map((day, i) => {
                 const onPage = pages[i]?.includes(page) ?? false;
-                // The first day shown on a phone's page draws no rule over it.
+                // The first day shown on a page draws no rule over it.
                 const firstOnPage =
                   i === 0 || !(pages[i - 1]?.includes(page) ?? false);
                 return (
@@ -199,12 +261,9 @@ function ChangelogFeedView({ newer, older }: ChangelogFeedProps) {
                     id={day.date}
                     className={cx(
                       "grid grid-cols-(--info-day-cols) gap-x-10 gap-y-5",
-                      i > 0 &&
+                      !firstOnPage &&
                         "mt-(--info-day-gap) border-t border-dashed pt-(--info-day-gap)",
-                      !onPage && "@max-[768px]/page:hidden",
-                      onPage &&
-                        firstOnPage &&
-                        "@max-[768px]/page:mt-0 @max-[768px]/page:border-t-0 @max-[768px]/page:pt-0",
+                      !onPage && "hidden",
                     )}
                     style={{ borderColor: "#11111133" }}
                   >
@@ -234,7 +293,7 @@ function ChangelogFeedView({ newer, older }: ChangelogFeedProps) {
             {count > 1 && (
               <nav
                 aria-label={`Changelog pages, page ${page} of ${count}`}
-                className="t-body mt-12 hidden items-center justify-between gap-4 @max-[768px]/page:flex"
+                className="t-body mt-12 flex items-center justify-between gap-4"
               >
                 {page > 1 ? (
                   <SiteLink href={pageHref(page - 1)} className={pagerLink}>
@@ -268,7 +327,7 @@ export const ChangelogFeed = defineBlock(ChangelogFeedView, {
     { type: "text", key: "tryLabel", label: "Before where to try it" },
     { type: "text", key: "empty", label: "When there's nothing yet" },
     { type: "text", key: "error", label: "When it can't load" },
-    { type: "text", key: "newer", label: "On a phone, the newer page" },
-    { type: "text", key: "older", label: "On a phone, the older page" },
+    { type: "text", key: "newer", label: "The newer page" },
+    { type: "text", key: "older", label: "The older page" },
   ],
 });

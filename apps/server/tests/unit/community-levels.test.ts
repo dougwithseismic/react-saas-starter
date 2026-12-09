@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   type AccessViewer,
+  type CommunityLevels,
   communityAddress,
   communityDirectoryQuerySchema,
   communityHref,
@@ -21,6 +22,14 @@ import {
   spaceLockText,
   spaceOpens,
 } from "@repo/contracts";
+import type { AuditAlso, Session } from "../../src/lib/context.js";
+import { communityTools } from "../../src/modules/agent-tools/community-tools.js";
+import {
+  type AgentTool,
+  AgentToolFailure,
+  admit,
+  inputJsonSchema,
+} from "../../src/modules/agent-tools/registry.js";
 
 /* Belonging (PRD 102, part C): levels from points, and what they open. */
 
@@ -194,4 +203,167 @@ test("the directory and the leaderboard have their own addresses", () => {
   );
   assert.equal(communityHref.members("/club"), "/club/members");
   assert.equal(communityHref.leaderboard("/club"), "/club/leaderboard");
+});
+
+/* The levels' agent tools ------------------------------------------------ */
+
+/** The tools over levels kept in memory, and what they saved and audited. */
+function levelTools(start: CommunityLevels = defaultCommunityLevels) {
+  let saved = start;
+  const audits: AuditAlso[] = [];
+  const corrections: { actorId: string; userId: string; points: number }[] = [];
+  const people: Record<string, string> = {
+    "ana@example.com": "ana",
+    ana: "ana",
+  };
+  const standing = (userId: string) => ({
+    person: { id: userId, name: "Ana", email: "ana@example.com" },
+    points: 7,
+    level: 2,
+    name: "Level 2",
+    breakdown: { reaction: 7, answer: 0, course: 0, event: 0, adjustment: 0 },
+    adjustments: [],
+  });
+  const tools = communityTools({
+    belonging: {
+      adminLevels: async () => saved,
+      saveLevels: async (levels) => {
+        saved = levels;
+        return levels;
+      },
+      findMember: async (key) => people[key] ?? null,
+      memberPoints: async (userId) => standing(userId),
+      adjust: async (actorId, userId, input) => {
+        corrections.push({ actorId, userId, points: input.points });
+        return standing(userId);
+      },
+    },
+  });
+  const tool = (name: string) => {
+    const found = tools.find((each) => each.name === name);
+    assert.ok(found, name);
+    return found as AgentTool;
+  };
+  const as = (role: string) =>
+    ({
+      user: { id: `${role}-1`, name: role, email: `${role}@example.com`, role },
+    }) as unknown as Session;
+  const call = (name: string, input: unknown, role = "admin") => {
+    const admitted = admit(tool(name), as(role), input);
+    if (!admitted.ok) return Promise.reject(admitted);
+    return tool(name).handler(admitted.input, {
+      session: as(role),
+      headers: new Headers(),
+      auditAlso: (entry) => audits.push(entry),
+    });
+  };
+  return { tool, call, as, audits, corrections, saved: () => saved };
+}
+
+test("the levels' tools are admins'; the demo reads but never writes", () => {
+  const { tool, as } = levelTools();
+  const read = tool("community_levels");
+  const set = tool("community_set_levels");
+  const correct = tool("community_correct_points");
+  assert.equal(read.annotations.readOnlyHint, true);
+  for (const each of [read, set, correct]) {
+    assert.equal(each.audience, "admin");
+    assert.equal(inputJsonSchema(each.input).type, "object");
+    // A member who isn't an admin, and nobody signed out.
+    const member = admit(each, as("user"), {});
+    assert.equal(!member.ok && member.status, 403, each.name);
+    const nobody = admit(each, null, {});
+    assert.equal(!nobody.ok && nobody.status, 401, each.name);
+  }
+  assert.equal(admit(read, as("viewer"), {}).ok, true);
+  for (const each of [set, correct]) {
+    const demo = admit(each, as("viewer"), {
+      reactionCap: 3,
+      member: "ana",
+      points: 1,
+      reason: "Thanks",
+    });
+    assert.equal(!demo.ok && demo.status, 403, each.name);
+  }
+});
+
+test("community_set_levels changes what it's given, checked like Admin's form", async () => {
+  const { call, audits, saved, tool } = levelTools();
+  const input = tool("community_set_levels").input;
+  assert.equal(input.safeParse({}).success, false, "nothing to change");
+  assert.equal(input.safeParse({ extra: true }).success, false);
+  assert.equal(
+    input.safeParse({ points: { reaction: 2, likes: 1 } }).success,
+    false,
+  );
+  assert.equal(input.safeParse({ reactionCap: 0 }).success, false);
+  assert.equal(
+    input.safeParse({ thresholds: [1, 5, 20, 65, 155, 515, 2015, 8015, 33015] })
+      .success,
+    false,
+  );
+  const result = (await call("community_set_levels", {
+    points: { reaction: 2 },
+    reactionCap: 3,
+  })) as CommunityLevels & { changed: string[] };
+  assert.deepEqual(saved().points, {
+    ...defaultCommunityLevels.points,
+    reaction: 2,
+  });
+  assert.equal(saved().reactionCap, 3);
+  assert.deepEqual(saved().names, defaultCommunityLevels.names);
+  assert.deepEqual(result.changed, ["points", "reactionCap"]);
+  assert.deepEqual(audits, [
+    {
+      action: "community.levels_updated",
+      targetType: null,
+      targetId: null,
+      details: { changed: ["points", "reactionCap"] },
+    },
+  ]);
+  // Nine names, and all of them.
+  await assert.rejects(
+    call("community_set_levels", { names: ["Newcomer"] }),
+    (error: { status: number }) => error.status === 400,
+  );
+  // Thresholds that climb from 0 are taken whole.
+  await call("community_set_levels", {
+    thresholds: [0, 10, 30, 90, 200, 600, 2500, 9000, 40000],
+  });
+  assert.equal(saved().thresholds[1], 10);
+});
+
+test("community_levels reads the settings and a member; corrections name one", async () => {
+  const { call, corrections, audits } = levelTools();
+  const read = (await call("community_levels", {})) as CommunityLevels & {
+    standing: unknown;
+  };
+  assert.deepEqual(read.names, defaultCommunityLevels.names);
+  assert.equal(read.standing, null);
+  const withMember = (await call("community_levels", {
+    member: "ana@example.com",
+  })) as { standing: { points: number; level: number } };
+  assert.equal(withMember.standing.points, 7);
+  await assert.rejects(
+    call("community_levels", { member: "nobody@example.com" }),
+    (error) => error instanceof AgentToolFailure && error.status === 404,
+  );
+  await call("community_correct_points", {
+    member: "ana",
+    points: -2,
+    reason: "Traded reactions",
+  });
+  assert.deepEqual(corrections, [
+    { actorId: "admin-1", userId: "ana", points: -2 },
+  ]);
+  assert.deepEqual(audits.at(-1), {
+    action: "community.points_adjusted",
+    targetType: "user",
+    targetId: "ana",
+    details: { points: -2 },
+  });
+  await assert.rejects(
+    call("community_correct_points", { member: "ana", points: 0, reason: "x" }),
+    (error: { status: number }) => error.status === 400,
+  );
 });

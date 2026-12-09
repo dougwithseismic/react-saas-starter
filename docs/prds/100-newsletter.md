@@ -408,11 +408,13 @@ of the site is measured.
   - A plan granted by a store bundle doesn't start the paid welcome.
   - There's no top-referrers list. Admin shows totals, and a list would need PRD 114's
     masking.
-  - `newsletter_visits` has no retention pruning yet.
+  - `newsletter_visits` has no retention pruning yet. (Closed: the daily prune deletes visits
+    older than Analytics' 400 days.)
   - A welcome test goes only to the admin and the test list.
   - The referral code also reaches the creator's own form webhooks, in the context.
   - A paywall's email box and a tool's consent signup don't carry the referral code yet, so
-    those signups aren't credited to a friend.
+    those signups aren't credited to a friend. (Closed: both send it, and the tool's consent
+    signup tells the audience's signup listeners as a signup does.)
   - The revenue view reads billing's `paid_invoices` by organisation without an index on it.
     That's fine at a creator's scale, but it's billing's table to index.
 - **Needs you.**

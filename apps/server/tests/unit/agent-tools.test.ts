@@ -180,6 +180,9 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "create_community_event",
     "community_moderation_queue",
     "community_moderate",
+    "community_levels",
+    "community_set_levels",
+    "community_correct_points",
     "list_comments",
     "comment_moderation_queue",
     "moderate_comment",
@@ -235,7 +238,9 @@ test("the starting tools are valid, and only the writers are off by default", ()
     .map((entry) => entry.name);
   assert.deepEqual(writers.sort(), [
     "add_lesson",
+    "community_correct_points",
     "community_moderate",
+    "community_set_levels",
     "create_bundle",
     "create_community_event",
     "create_course",

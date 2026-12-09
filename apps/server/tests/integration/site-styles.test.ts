@@ -17,11 +17,13 @@ import { diskStorage } from "../../src/modules/media/storage.js";
 import { createGoogleFonts } from "../../src/modules/site-styles/google-fonts.js";
 
 // Site styles (PRD 77, part B), against a database: only admins change
-// them, the draft stays off the live site until it's published, and a
-// Google font's files land in the media library.
-test("admins edit the site's styles as a draft, publish them to every page and add Google fonts", {
-  skip: !process.env.TEST_DATABASE_URL,
-}, async () => {
+// them, the draft stays off the live site until it's published, a Google
+// font's files land in the media library, a save made on an older draft is
+// refused, the Styles tab can ask where a colour is used, and a preview
+// link shows the draft styles.
+
+/** An app on the test database, with an admin and a member to call it. */
+async function harness() {
   const env = readEnvironment({
     DATABASE_URL: process.env.TEST_DATABASE_URL,
     BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
@@ -37,8 +39,6 @@ test("admins edit the site's styles as a draft, publish them to every page and a
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const users: string[] = [];
   const pageIds: string[] = [];
-  const assets: string[] = [];
-  const dir = await mkdtemp(join(tmpdir(), "site-styles-"));
   // The site's one row: put back as it was.
   const [before] = await db.select().from(schema.siteStyles);
 
@@ -92,9 +92,7 @@ test("admins edit the site's styles as a draft, publish them to every page and a
       .limit(1);
     return row;
   }
-
-  try {
-    await db.delete(schema.siteStyles);
+  async function admins() {
     const admin = await signup("styles-admin");
     const member = await signup("styles-member");
     await db
@@ -105,9 +103,57 @@ test("admins edit the site's styles as a draft, publish them to every page and a
       .update(schema.session)
       .set({ passkeyVerifiedAt: new Date() })
       .where(eq(schema.session.userId, admin.id));
+    return { admin, member };
+  }
+  /** A new page, published, for the styles to show on. */
+  async function newPage(cookie: string, title: string) {
+    const slug = `${title.toLowerCase()}-${suffix}`;
+    const page = await ok<{ id: string }>(
+      await call("POST", "/api/admin/pages", cookie, { title, slug }),
+      201,
+    );
+    pageIds.push(page.id);
+    await ok(await call("POST", `/api/admin/pages/${page.id}/publish`, cookie));
+    return { id: page.id, slug };
+  }
+  async function cleanUp() {
+    await db.delete(schema.siteStyles);
+    if (before) await db.insert(schema.siteStyles).values(before);
+    await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
+    if (users.length)
+      await db.delete(schema.user).where(inArray(schema.user.id, users));
+    await pool.end();
+  }
+  return {
+    env,
+    db,
+    auth,
+    suffix,
+    call,
+    ok,
+    lastAudit,
+    admins,
+    newPage,
+    pageIds,
+    cleanUp,
+  };
+}
+
+test("admins edit the site's styles as a draft, publish them to every page and add Google fonts", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { env, db, suffix, call, ok, lastAudit, admins, pageIds, cleanUp } =
+    await harness();
+  const assets: string[] = [];
+  const dir = await mkdtemp(join(tmpdir(), "site-styles-"));
+
+  try {
+    await db.delete(schema.siteStyles);
+    const { admin, member } = await admins();
 
     for (const [method, path] of [
       ["GET", "/api/admin/site/styles"],
+      ["GET", "/api/admin/site/styles/usage"],
       ["PUT", "/api/admin/site/styles"],
       ["POST", "/api/admin/site/styles/publish"],
       ["POST", "/api/admin/site/styles/discard"],
@@ -288,16 +334,212 @@ test("admins edit the site's styles as a draft, publish them to every page and a
       409,
     );
   } finally {
-    await db.delete(schema.siteStyles);
-    if (before) await db.insert(schema.siteStyles).values(before);
-    await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
     if (assets.length)
       await db
         .delete(schema.mediaAssets)
         .where(inArray(schema.mediaAssets.id, assets));
-    if (users.length)
-      await db.delete(schema.user).where(inArray(schema.user.id, users));
-    await pool.end();
+    await cleanUp();
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a save made on an older draft is refused, a colour's uses are found before it goes, and a preview link shows the draft styles", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { db, suffix, call, ok, admins, newPage, cleanUp } = await harness();
+  const componentIds: string[] = [];
+  try {
+    await db.delete(schema.siteStyles);
+    const { admin } = await admins();
+    const fresh = await ok<SiteStylesState>(
+      await call("GET", "/api/admin/site/styles", admin.cookie),
+    );
+    assert.equal(fresh.updatedAt, null);
+
+    // Two colours of the site's own, one used and one not.
+    const used = `c-${suffix.slice(0, 6)}`;
+    const unused = `c-${suffix.slice(6, 12)}`;
+    const draft: SiteStyles = {
+      ...fresh.draft,
+      colors: [
+        ...fresh.draft.colors.map((color) =>
+          color.id === "primary" ? { ...color, light: "#ff0055" } : color,
+        ),
+        { id: used, name: "Used", light: "#112233", dark: "" },
+        { id: unused, name: "Unused", light: "#445566", dark: "" },
+      ],
+    };
+
+    // The first save, made before there were any styles.
+    const first = await ok<SiteStylesState>(
+      await call("PUT", "/api/admin/site/styles", admin.cookie, {
+        ...draft,
+        baseUpdatedAt: null,
+      }),
+    );
+    assert.ok(first.updatedAt);
+    // Another admin's, made on the same nothing, comes second.
+    const late = await call("PUT", "/api/admin/site/styles", admin.cookie, {
+      ...fresh.draft,
+      baseUpdatedAt: null,
+    });
+    assert.equal(late.status, 409);
+    assert.equal(
+      ((await late.json()) as { error: { code: string } }).error.code,
+      "CONFLICT",
+    );
+
+    // Saves one after another, each on the last one's version.
+    const second = await ok<SiteStylesState>(
+      await call("PUT", "/api/admin/site/styles", admin.cookie, {
+        ...draft,
+        dark: true,
+        baseUpdatedAt: first.updatedAt,
+      }),
+    );
+    assert.ok(
+      new Date(second.updatedAt ?? 0).getTime() >
+        new Date(first.updatedAt).getTime(),
+    );
+    // One made on the first version is refused, and the draft kept.
+    const stale = await call("PUT", "/api/admin/site/styles", admin.cookie, {
+      ...draft,
+      baseUpdatedAt: first.updatedAt,
+    });
+    assert.equal(stale.status, 409);
+    const kept = await ok<SiteStylesState>(
+      await call("GET", "/api/admin/site/styles", admin.cookie),
+    );
+    assert.equal(kept.draft.dark, true);
+    assert.equal(kept.updatedAt, second.updatedAt);
+    // A save that names no version is written, as before.
+    const unchecked = await ok<SiteStylesState>(
+      await call("PUT", "/api/admin/site/styles", admin.cookie, draft),
+    );
+    assert.equal(unchecked.draft.dark, false);
+    assert.notEqual(unchecked.updatedAt, second.updatedAt);
+
+    // Removing a colour: where each is used, drafts and live pages both.
+    const drafted = await newPage(admin.cookie, "Drafted");
+    const live = await newPage(admin.cookie, "Live");
+    const withRef = (content: Record<string, unknown>, id: string) => ({
+      ...content,
+      ROOT: {
+        ...(content.ROOT as Record<string, unknown>),
+        props: {
+          ...((content.ROOT as { props?: object }).props ?? {}),
+          background: `var(--${id})`,
+        },
+      },
+    });
+    const [draftedRow] = await db
+      .select()
+      .from(schema.pages)
+      .where(eq(schema.pages.id, drafted.id));
+    assert.ok(draftedRow);
+    await db
+      .update(schema.pages)
+      .set({ content: withRef(draftedRow.content, used) })
+      .where(eq(schema.pages.id, drafted.id));
+    const [liveRow] = await db
+      .select()
+      .from(schema.pages)
+      .where(eq(schema.pages.id, live.id));
+    assert.ok(liveRow?.published);
+    await db
+      .update(schema.pages)
+      .set({
+        published: {
+          ...liveRow.published,
+          content: withRef(liveRow.published.content, used),
+        },
+      })
+      .where(eq(schema.pages.id, live.id));
+    // A component uses it too; a deleted one isn't anywhere.
+    const component = `cmp_${suffix}`;
+    const gone = `cmp_${suffix}_gone`;
+    componentIds.push(component, gone);
+    const componentData = withRef(
+      { ROOT: { type: "div", props: {}, nodes: [] } },
+      used,
+    ) as never;
+    await db.insert(schema.siteComponents).values([
+      { id: component, name: `Card ${suffix}`, draft: componentData },
+      {
+        id: gone,
+        name: `Old card ${suffix}`,
+        draft: componentData,
+        deletedAt: new Date(),
+      },
+    ]);
+    const usage = await ok<{
+      colors: Record<string, { kind: string; id: string; path: string }[]>;
+    }>(await call("GET", "/api/admin/site/styles/usage", admin.cookie));
+    assert.deepEqual(
+      usage.colors[used]?.map((place) => [place.kind, place.id, place.path]),
+      [
+        ["page", drafted.id, `/${drafted.slug}`],
+        ["page", live.id, `/${live.slug}`],
+        ["component", component, ""],
+      ],
+    );
+    assert.equal(usage.colors[unused], undefined);
+
+    // A preview link shows the draft styles; visitors still get none, as
+    // nothing has been published.
+    const link = await ok<{ token: string }>(
+      await call(
+        "POST",
+        `/api/admin/pages/${drafted.id}/preview-links`,
+        admin.cookie,
+        {},
+      ),
+      201,
+    );
+    const preview = await ok<{ styles?: SiteStyles }>(
+      await call("GET", `/api/preview/${link.token}`),
+    );
+    assert.equal(
+      preview.styles?.colors.find((color) => color.id === "primary")?.light,
+      "#ff0055",
+    );
+    assert.ok(preview.styles?.colors.some((color) => color.id === used));
+    const visitors = await ok<{ site?: { styles?: SiteStyles } }>(
+      await call("GET", `/api/pages?path=/${drafted.slug}`),
+    );
+    assert.equal(visitors.site?.styles, undefined);
+
+    // Publishing leaves the draft's version where it was, so an admin
+    // still editing carries on; discarding moves it.
+    const published = await ok<SiteStylesState>(
+      await call("POST", "/api/admin/site/styles/publish", admin.cookie),
+    );
+    assert.equal(published.updatedAt, unchecked.updatedAt);
+    const afterPublish = await ok<SiteStylesState>(
+      await call("PUT", "/api/admin/site/styles", admin.cookie, {
+        ...draft,
+        dark: true,
+        baseUpdatedAt: published.updatedAt,
+      }),
+    );
+    const discarded = await ok<SiteStylesState>(
+      await call("POST", "/api/admin/site/styles/discard", admin.cookie),
+    );
+    assert.notEqual(discarded.updatedAt, afterPublish.updatedAt);
+    assert.equal(
+      (
+        await call("PUT", "/api/admin/site/styles", admin.cookie, {
+          ...draft,
+          baseUpdatedAt: afterPublish.updatedAt,
+        })
+      ).status,
+      409,
+    );
+  } finally {
+    if (componentIds.length)
+      await db
+        .delete(schema.siteComponents)
+        .where(inArray(schema.siteComponents.id, componentIds));
+    await cleanUp();
   }
 });
