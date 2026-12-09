@@ -129,10 +129,14 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
       subject: found.subject,
       preheader: found.preheader,
       updatedAt: found.updatedAt,
+      // As the editor has it: a scheduled or sent post keeps its email; a
+      // published one that was never emailed can still change (on the web).
       readOnly:
-        found.status === "draft"
-          ? null
-          : "It's scheduled or has gone out, so its email can't change.",
+        found.status === "scheduled"
+          ? "It's scheduled, so its email can't change. Unschedule it to edit."
+          : found.send
+            ? "It's been sent, so its email stays as it went."
+            : null,
       link: campaign
         ? `/admin/email/campaigns/${id}`
         : `/admin/newsletter/${id}/design`,

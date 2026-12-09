@@ -11,6 +11,7 @@ import {
   type EmailTree,
   emailKey,
   emailSavedTemplateSchema,
+  emailTemplateLibrarySchema,
   emailTreeBuilder,
   emailTreeFromMarkdown,
   emailTreeRoot,
@@ -665,6 +666,30 @@ function TemplateEditor({
       save: async (patch) => {
         await put(patch);
       },
+      // The template as the server has it now (after a restore, say).
+      reload: saved
+        ? async () => {
+            const fresh = (
+              await api(emailLibraryApi, emailTemplateLibrarySchema)
+            ).saved.find((each) => each.id === saved.id);
+            if (!fresh) throw new Error("This template was deleted.");
+            latest.current = {
+              ...latest.current,
+              subject: fresh.subject,
+              preheader: fresh.preheader,
+              body: fresh.body,
+              design: fresh.design ?? undefined,
+            };
+            return {
+              design:
+                (fresh.design as EmailTree | null) ??
+                emailTreeFromMarkdown(fresh.body),
+              subject: fresh.subject,
+              preheader: fresh.preheader,
+              updatedAt: fresh.updatedAt,
+            };
+          }
+        : undefined,
       preview: campaignPreview(name),
       limits: {
         subject: newsletterLimits.subject,
@@ -851,6 +876,26 @@ function AutomationEmailEditor({
           );
           latest.current = next;
         }),
+      // The email as the server has it now (after a restore, say).
+      reload: async () => {
+        const fresh = (await api(flowPath(flow.id), flowDetailSchema)).flow;
+        latest.current = fresh;
+        const now = flowAllSteps(fresh.steps).find(
+          (each) => each.id === step.id,
+        );
+        if (now?.type !== "email")
+          throw new Error(
+            "This email was taken out of the automation elsewhere.",
+          );
+        return {
+          design:
+            (now.design as EmailTree | null | undefined) ??
+            emailTreeFromMarkdown(now.body),
+          subject: now.subject,
+          preheader: now.preheader,
+          updatedAt: fresh.updatedAt,
+        };
+      },
       preview: (draft) =>
         post(
           "/api/admin/automations/email-preview",

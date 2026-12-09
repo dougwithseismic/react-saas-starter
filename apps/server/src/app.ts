@@ -691,7 +691,9 @@ export function createApp(
     // Comments and presence (PRD 83), notes (PRD 111) and review boards
     // (PRD 112) change nothing visitors see; Ship's publish does.
     commentPaths.test(c.req.path) ||
-    emailDesignPaths.test(c.req.path) ||
+    // An email's history and comments change nothing visitors see, but
+    // restoring a published post's version changes its page.
+    (emailDesignPaths.test(c.req.path) && !/\/restore$/.test(c.req.path)) ||
     componentPresencePaths.test(c.req.path) ||
     annotationPaths.test(c.req.path) ||
     reviewBoardPaths.test(c.req.path)
@@ -704,6 +706,9 @@ export function createApp(
   app.use("/api/agent/tools/set_page_access", clearRendered);
   app.use("/api/agent/tools/set_answer_access", clearRendered);
   app.use("/api/agent/tools/set_free_reads", clearRendered);
+  // An agent changing a published post's design changes its page.
+  for (const tool of ["insert", "update", "remove"])
+    app.use(`/api/agent/tools/${tool}_email_block`, clearRendered);
   // The RSS feeds are the site's while it isn't live (PRD 92), not the API's.
   app.use(answersFeedPath, gate.feed);
   app.use(changelogFeedPath, gate.feed);

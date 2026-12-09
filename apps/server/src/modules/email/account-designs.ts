@@ -223,19 +223,31 @@ export function createAccountDesigns(
     };
     const problem = refusal(draft, kind);
     if (problem) throw new HTTPException(400, { message: problem });
-    await templates.addVersion(
-      kind,
-      {
-        subject: draft.subject.trim(),
-        preview: draft.preheader.trim(),
-        content: null,
-        design: draft.design,
-      },
-      actorId,
-    );
-    await db
+    // Taken only if it's still the draft read: a save landing meanwhile is
+    // a clash, not a change dropped unpublished.
+    const taken = await db
       .delete(emailAccountDrafts)
-      .where(eq(emailAccountDrafts.kind, kind));
+      .where(
+        sql`${emailAccountDrafts.kind} = ${kind} and ${emailAccountDrafts.updatedAt} = ${row.updatedAt.toISOString()}`,
+      )
+      .returning({ kind: emailAccountDrafts.kind });
+    if (!taken.length) throw clash();
+    try {
+      await templates.addVersion(
+        kind,
+        {
+          subject: draft.subject.trim(),
+          preview: draft.preheader.trim(),
+          content: null,
+          design: draft.design,
+        },
+        actorId,
+      );
+    } catch (error) {
+      // Not published: the draft goes back as it was.
+      await db.insert(emailAccountDrafts).values(row).onConflictDoNothing();
+      throw error;
+    }
     await versions.record(keyOf(kind), snapshot(draft), actorId, "published");
     return read(kind);
   }

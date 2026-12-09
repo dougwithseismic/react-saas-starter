@@ -356,6 +356,25 @@ test("email history: coalesced saves, sealed publishes, drawn versions, restore,
     assert.equal(asItIs.key, postKey);
     assert.equal(asItIs.name, `History campaign ${suffix}`);
     assert.equal(asItIs.readOnly, null);
+    // As the editor has it: published but never emailed still changes;
+    // scheduled doesn't.
+    const readOnlyAs = async (status: "published" | "scheduled") => {
+      await db
+        .update(schema.newsletterPosts)
+        .set({ status })
+        .where(eq(schema.newsletterPosts.id, campaign.id));
+      return (
+        await ok<{ readOnly: string | null }>(
+          await call(ada.cookie, "GET", `/admin/emails/${postKey}`),
+        )
+      ).readOnly;
+    };
+    assert.equal(await readOnlyAs("published"), null);
+    assert.match((await readOnlyAs("scheduled")) ?? "", /scheduled/);
+    await db
+      .update(schema.newsletterPosts)
+      .set({ status: "draft" })
+      .where(eq(schema.newsletterPosts.id, campaign.id));
 
     /* A saved template's saves are its history ------------------------- */
 

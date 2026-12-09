@@ -56,6 +56,7 @@ const same = (a: EmailVersionSnapshot, b: EmailVersionSnapshot) =>
 export function createEmailVersions(
   db: Database,
   now: () => Date = () => new Date(),
+  warn: (message: string) => void = (message) => console.warn(message),
 ) {
   const window = emailVersionLimits.coalesceMinutes * 60_000;
 
@@ -136,6 +137,10 @@ export function createEmailVersions(
       } catch (error) {
         // Two saves at once took the same number: the second tries again.
         if (attempt === 0 && isUniqueViolation(error)) continue;
+        // History is a record, not a gate: say so, without the email's words.
+        warn(
+          `An email's history wasn't kept (${email}, ${event}): ${error instanceof Error ? error.message : String(error)}`,
+        );
         return;
       }
     }

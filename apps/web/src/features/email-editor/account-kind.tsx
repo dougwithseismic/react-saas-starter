@@ -315,12 +315,15 @@ function AccountPrimary({
       {undoable && (
         <Button
           variant="ghost"
-          className="max-md:hidden"
           disabled={undo.isPending}
+          title={changed ? "Discard changes" : "Start over"}
           onClick={() => setConfirm(changed ? "discard" : "reset")}
         >
           <RotateCcw />
-          {changed ? "Discard changes" : "Start over"}
+          {/* Just the icon on a phone, where the bar is narrow. */}
+          <span className="max-md:sr-only">
+            {changed ? "Discard changes" : "Start over"}
+          </span>
         </Button>
       )}
       <Button
