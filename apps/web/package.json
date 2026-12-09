@@ -45,6 +45,7 @@
     "@hookform/resolvers": "^5.9.1",
     "@react-email/editor": "^1.8.14",
     "@repo/contracts": "workspace:*",
+    "@repo/emails": "workspace:*",
     "@repo/ui": "workspace:*",
     "@stripe/stripe-js": "^10.4.0",
     "@tanstack/react-query": "^5.104.0",

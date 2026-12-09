@@ -187,7 +187,7 @@ export function automationTools({
       name: "update_automation",
       title: "Edit an automation",
       description:
-        "Saves changes to an automation for people that isn't on and has nobody in it (a draft, or one an admin turned off once everyone in it finished or was taken out), with the updatedAt get_automation or the last save returned. Send the whole automation. One that's on, or that people are still going through, is refused with CONFLICT: only an admin changes it, and only an admin turns any automation on.",
+        "Saves changes to an automation for people that isn't on and has nobody in it (a draft, or one an admin turned off once everyone in it finished or was taken out), with the updatedAt get_automation or the last save returned. Send the whole automation: it replaces what's saved, so an email step's `design` (its layout from the email editor, on the steps get_automation returns) is kept only if you send it back unchanged; leave it out and that email goes back to its Markdown body. One that's on, or that people are still going through, is refused with CONFLICT: only an admin changes it, and only an admin turns any automation on.",
       audience: "admin",
       input: updateInputSchema,
       annotations: writes,

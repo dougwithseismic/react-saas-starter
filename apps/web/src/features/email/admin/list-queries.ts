@@ -67,7 +67,8 @@ export const emailListPreviewOptions = (email: EmailListItem) =>
 
 /**
  * Where an email is edited: its own editor, or the page that owns it. A
- * template opens in the email builder (PRD 146, part A).
+ * campaign, a template and an automation's email open in the email builder
+ * (PRD 146, part A).
  */
 export function emailHref(ref: EmailListRef) {
   const id = (value: string) => encodeURIComponent(value);
@@ -83,7 +84,7 @@ export function emailHref(ref: EmailListRef) {
     case "campaign":
       return `/admin/email/campaigns/${id(ref.campaignId)}`;
     case "flow":
-      return `/admin/automations/people/${id(ref.flowId)}`;
+      return `/admin/automations/people/${id(ref.flowId)}/emails/${id(ref.stepId)}`;
     case "starter":
       return `/admin/email/library/${id(ref.key)}`;
     case "saved":
@@ -98,7 +99,7 @@ export const openLabels: Record<EmailListRef["kind"], string> = {
   post: "Open the post",
   welcome: "Open welcome emails",
   campaign: "Open the campaign",
-  flow: "Open the automation",
+  flow: "Open the email",
   starter: "Open the template",
   saved: "Open the template",
 };

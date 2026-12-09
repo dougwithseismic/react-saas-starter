@@ -18,6 +18,9 @@ const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 const adminWrite = /^\/api\/(auth\/)?admin\//;
 const notAdminChanges = [
   /^\/api\/admin\/analytics\/conversion$/,
+  // The email editor's cards (PRD 146), a read sent as POST: the canvas
+  // looks them up as it opens.
+  /^\/api\/admin\/email\/cards$/,
   // A course import's dry run (PRD 99, part C2) writes nothing.
   /^\/api\/admin\/course-imports\/check$/,
   /^\/api\/auth\/admin\/stop-impersonating$/,

@@ -1,46 +1,15 @@
 /*
- * What Admin → Emails' screens share (PRD 145): the tabs between the list
- * and the design, and a live render that draws only once it scrolls near
- * the screen. Campaigns and Templates are views of the list (PRD 146,
- * part B), so their tabs open it on them.
+ * What Admin → Emails' screens share (PRD 145): a live render that draws
+ * only once it scrolls near the screen.
  */
-import { cn, tabTriggerClass } from "@repo/ui";
+
+import { cn } from "@repo/ui";
 import {
   type QueryKey,
   type UseQueryOptions,
   useQuery,
 } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-
-const tabs = [
-  { to: "/admin/email", label: "Emails" },
-  { to: "/admin/email", view: "campaigns", label: "Campaigns" },
-  { to: "/admin/email", view: "templates", label: "Templates" },
-  { to: "/admin/email/design", label: "Design" },
-] as const;
-export type EmailTab = (typeof tabs)[number]["to"];
-
-/** Emails, Campaigns, Templates and Design, as links. */
-export function EmailTabs({ current }: { current: EmailTab }) {
-  return (
-    <nav aria-label="Emails" className="flex min-w-0 items-center gap-0.5">
-      {tabs.map((tab) => (
-        <Link
-          key={tab.label}
-          to={tab.to}
-          search={"view" in tab ? { view: tab.view } : {}}
-          aria-current={
-            tab.to === current && !("view" in tab) ? "page" : undefined
-          }
-          className={cn(tabTriggerClass, "shrink-0")}
-        >
-          {tab.label}
-        </Link>
-      ))}
-    </nav>
-  );
-}
 
 /** Whether an element has come near the screen; it stays true after. */
 export function useSeenOnce<T extends Element>(margin = 300) {

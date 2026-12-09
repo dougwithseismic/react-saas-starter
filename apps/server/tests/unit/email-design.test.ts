@@ -70,6 +70,12 @@ test("the template's design and one drawn from the site's styles pass contrast",
   assert.deepEqual(emailDesignProblems(fromSite), []);
   assert.equal(fromSite.logo.src, "/media/icon.png");
   assert.equal(fromSite.footer.postalAddress, "1 Street");
+  // As the site: yellow pill buttons with ink words, links in its blue.
+  assert.equal(fromSite.colors.accent, "#ffe270");
+  assert.equal(fromSite.colors.link, "#2f6bff");
+  assert.equal(fromSite.button, "pill");
+  assert.equal(emailPalette(fromSite).label, "#141b33");
+  assert.equal(emailPalette(fromSite).link, "#2f6bff");
   assert.deepEqual(emailDesignProblems(branded), []);
   // Dark mode's own colours read, as do the quiet ones worked out.
   const palette = emailPalette(branded);
@@ -191,6 +197,10 @@ test("every account email is drawn in the brand", async () => {
     assert.match(email.html, /alt="Fieldnotes"/, `${at} the logo's alt`);
     assert.ok(email.html.includes('width="140"'), `${at} the logo's width`);
     assert.ok(email.html.includes("Georgia"), `${at} the heading's stack`);
+    assert.ok(
+      email.html.includes("Helvetica, Arial"),
+      `${at} the body's stack`,
+    );
     assert.ok(email.html.includes("#f3efe6"), `${at} the background`);
     assert.ok(email.html.includes("1 Harbour Row"), `${at} the address`);
     assert.ok(
@@ -225,6 +235,46 @@ test("a sign-in link's button takes the accent and the shape", async () => {
     },
   );
   assert.match(square.html, /border-radius:0px/);
+});
+
+test("a button is a pill in Outlook on Windows too, and the frame 600 px there", async () => {
+  const email = await renderEmail(
+    "magicLink",
+    sampleData("magicLink", origin),
+    brand,
+  );
+  const outlook = (
+    email.html.match(/<!--\[if mso\]>[\s\S]*?<!\[endif\]-->/g) ?? []
+  ).join("");
+  assert.match(
+    outlook,
+    /<v:roundrect [^>]*arcsize="50%"[^>]*fillcolor="#0b6e4f"/,
+  );
+  assert.match(
+    outlook,
+    /<table role="presentation" align="center" width="600"/,
+  );
+  // The others get the link, which Outlook skips.
+  assert.match(email.html, /<!--\[if !mso\]><!-->/);
+  assert.doesNotMatch(email.html, /data-outlook=/);
+});
+
+test("the site's own faces are linked from its origin, not inlined", async () => {
+  const email = await renderEmail(
+    "resetPassword",
+    sampleData("resetPassword", origin),
+    { name: "Fieldnotes", origin, design: defaultEmailDesign },
+  );
+  assert.ok(
+    email.html.includes(
+      `src:url('${origin}/api/email/fonts/tanker-400.woff2') format('woff2')`,
+    ),
+  );
+  assert.ok(email.html.includes(`${origin}/api/email/fonts/geist-500.woff2`));
+  // Tanker has capitals only: headings are set in capitals, so a fallback
+  // face reads the same.
+  assert.match(email.html, /<h1[^>]*text-transform:uppercase/);
+  assert.ok(Buffer.byteLength(email.html) < 40_000);
 });
 
 test("without a logo the site's name heads the email, and no image stands in", async () => {
@@ -305,7 +355,16 @@ const post: EmailPost = {
   },
 };
 
-const slots = (value: string) => (value.match(/%%[A-Z_0-9]+%%/g) ?? []).sort();
+/**
+ * The slots a reader's copy has, Outlook's own drawing of a button left
+ * out: it repeats the button's link, and fillEmail fills every one.
+ */
+const slots = (value: string) =>
+  (
+    value
+      .replace(/<!--\[if mso\]>[\s\S]*?<!\[endif\]-->/g, "")
+      .match(/%%[A-Z_0-9]+%%/g) ?? []
+  ).sort();
 
 const cases: [string, EmailPost, "free" | "full", EmailFrame][] = [
   ["the full copy", post, "full", frame],

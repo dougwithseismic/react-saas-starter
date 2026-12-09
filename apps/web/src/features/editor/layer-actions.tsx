@@ -155,6 +155,8 @@ export type LayerTools = {
    * variant), answering true; false where they can.
    */
   refuseFixed: () => boolean;
+  /** Why a layer stays where it is and as it is (an email's footer), or null. */
+  kept: (id: string) => string | null;
   /** Moves the selection; answers the layer it moved to. */
   select: (to: "previous" | "next" | "child" | "parent") => string | undefined;
   move: (direction: -1 | 1, from?: From) => void;
@@ -284,6 +286,8 @@ export function useLayerToolsFor({
   instances,
   canHold,
   fixed,
+  noGroup,
+  kept,
   onRename,
 }: {
   pageId: string;
@@ -306,6 +310,13 @@ export function useLayerToolsFor({
    * changes settings only): said instead of renaming or locking.
    */
   fixed?: string;
+  /** Why layers can't be grouped here (an email's): said when it's tried. */
+  noGroup?: string;
+  /**
+   * Why a layer stays where it is and as it is (an email's footer), or
+   * null: said when it's deleted, cut or hidden.
+   */
+  kept?: (id: string) => string | null;
   /**
    * Starts a rename: shows Layers and calls `start` there, or (with Layers
    * out of sight, on a phone) asks for the name some other way.
@@ -324,6 +335,8 @@ export function useLayerToolsFor({
     instances,
     canHold,
     fixed,
+    noGroup,
+    kept,
     onRename,
   });
   latest.current = {
@@ -333,6 +346,8 @@ export function useLayerToolsFor({
     instances,
     canHold,
     fixed,
+    noGroup,
+    kept,
     onRename,
   };
 
@@ -377,6 +392,15 @@ export function useLayerToolsFor({
           .map((node) => node.data.props.experimentId)
           .filter((id): id is string => typeof id === "string" && id !== ""),
       );
+    // A layer that stays (an email's footer): said, when it's all there is.
+    const keptReason = (ids: string[]) =>
+      ids.map((id) => latest.current.kept?.(id) ?? null).find(Boolean) ?? null;
+    const refuseKept = (ids: string[], others: string[]) => {
+      const reason = keptReason(ids);
+      if (!reason || others.length > 0) return false;
+      say(reason);
+      return true;
+    };
     const refuseLocked = (
       ids: string[],
       from: From | undefined,
@@ -427,9 +451,14 @@ export function useLayerToolsFor({
 
     const remove = (from?: From) => {
       const tree = treeNow();
-      const ids = selection(tree).filter(
-        (id) => id !== ROOT_NODE && query.node(id).isDeletable(),
+      const picked = selection(tree);
+      const ids = picked.filter(
+        (id) =>
+          id !== ROOT_NODE &&
+          query.node(id).isDeletable() &&
+          !latest.current.kept?.(id),
       );
+      if (refuseKept(picked, ids)) return false;
       if (ids.length === 0) return false;
       if (refuseLocked(ids, from, "deleted")) return false;
       actions.delete(ids);
@@ -438,9 +467,14 @@ export function useLayerToolsFor({
 
     const cut = (from?: From) => {
       const tree = treeNow();
-      const ids = selection(tree).filter(
-        (id) => id !== ROOT_NODE && query.node(id).isDeletable(),
+      const picked = selection(tree);
+      const ids = picked.filter(
+        (id) =>
+          id !== ROOT_NODE &&
+          query.node(id).isDeletable() &&
+          !latest.current.kept?.(id),
       );
+      if (refuseKept(picked, ids)) return null;
       if (ids.length === 0) return null;
       if (refuseLocked(ids, from, "cut")) return null;
       const layers = withPlain(
@@ -570,10 +604,13 @@ export function useLayerToolsFor({
     const duplicate = () => {
       const tree = treeNow();
       // The page itself isn't duplicated; a variant's arm stands for its layers.
-      const ids = expanded(
+      const all = expanded(
         tree,
         selection(tree).filter((id) => id !== ROOT_NODE),
       ).filter((id) => tree[id]?.parent);
+      // A layer that stays one of a kind (an email's footer) isn't copied.
+      const ids = all.filter((id) => !latest.current.kept?.(id));
+      if (refuseKept(all, ids)) return;
       if (ids.length === 0) return;
       // The copies go beside their originals: not inside a locked layer.
       const shut = ids
@@ -603,6 +640,21 @@ export function useLayerToolsFor({
         say("These layers can't be duplicated.");
         return;
       }
+      // Each copy must be allowed where its original is: a row of columns
+      // takes no extra column, a container only its own kind of item.
+      const refused = ids.findIndex((original, index) => {
+        const each = trees[index];
+        const incoming = each?.nodes[each.rootNodeId];
+        const parent = tree[original]?.parent;
+        return !incoming || !parent || !droppable(parent, [incoming]);
+      });
+      if (refused !== -1) {
+        const original = ids[refused] as string;
+        say(
+          `${name(original)} can't be duplicated where it is: ${name(tree[original]?.parent ?? ROOT_NODE)} can't take another.`,
+        );
+        return;
+      }
       actions.setState((state, add) => {
         ids.forEach((original, index) => {
           const parent = state.nodes[original]?.data.parent;
@@ -620,6 +672,10 @@ export function useLayerToolsFor({
       const tree = treeNow();
       const ids = selection(tree);
       if (ids.length === 0) return;
+      if (latest.current.noGroup) {
+        say(latest.current.noGroup);
+        return;
+      }
       if (ids.some((id) => id === ROOT_NODE || isLinked(tree, id))) {
         say("The page and a split test's variants can't be grouped.");
         return;
@@ -802,7 +858,9 @@ export function useLayerToolsFor({
     };
 
     const toggleHidden = (from?: From) => {
-      const ids = selection().filter((id) => id !== ROOT_NODE);
+      const picked = selection().filter((id) => id !== ROOT_NODE);
+      const ids = picked.filter((id) => !latest.current.kept?.(id));
+      if (refuseKept(picked, ids)) return;
       if (ids.length === 0 || refuseLocked(ids, from, "hidden")) return;
       const all = nodes();
       const hide = !ids.every((id) => all[id]?.data.hidden);
@@ -894,16 +952,20 @@ export function useLayerToolsFor({
       const all = nodes();
       const ids = selection(tree);
       const real = ids.filter((id) => id !== ROOT_NODE);
-      const deletable = real.filter((id) => query.node(id).isDeletable());
+      const deletable = real.filter(
+        (id) => query.node(id).isDeletable() && !latest.current.kept?.(id),
+      );
       const free = from?.inLayers || !real.some(lockedIn);
       const parents = new Set(real.map((id) => tree[id]?.parent));
       return {
         count: real.length,
         copy: expanded(tree, ids).length > 0,
-        cut: deletable.length > 0 && free,
+        // A kept layer's items stay offered, so choosing one says why not.
+        cut: (deletable.length > 0 || !!keptReason(real)) && free,
         duplicate: expanded(tree, real).some((id) => tree[id]?.parent),
-        remove: deletable.length > 0 && free,
+        remove: (deletable.length > 0 || !!keptReason(real)) && free,
         group:
+          !latest.current.noGroup &&
           real.length > 0 &&
           parents.size === 1 &&
           free &&
@@ -1001,6 +1063,7 @@ export function useLayerToolsFor({
       copyStyle,
       pasteStyle,
       refuseFixed,
+      kept: (id: string) => latest.current.kept?.(id) ?? null,
       select,
       move,
       can,

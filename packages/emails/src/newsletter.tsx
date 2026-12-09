@@ -11,11 +11,15 @@
  * automations' emails all render through here, so what's checked is what's
  * sent. Email blocks (PRD 145, part B) sit between the Markdown on lines of
  * their own: a button in the brand, a card for a post or a product (looked
- * up before drawing, in `post.cards`), and two columns.
+ * up before drawing, in `post.cards`), and two columns. A designed email
+ * (PRD 146) draws its blocks (`designed.tsx`) in place of the words, in the
+ * same frame with the same slots.
  */
 import {
   breakCallToAction,
+  defaultEmailDesign,
   type EmailCardData,
+  type EmailCardKind,
   type EmailCopy,
   type EmailFrame,
   type EmailPart,
@@ -23,6 +27,9 @@ import {
   emailCardKey,
   emailPartsOf,
   emailSlots,
+  emailTreeFooter,
+  emailTreePlain,
+  emailTreeView,
   episodeLength,
   hasPaidPart,
   markdownText,
@@ -37,17 +44,30 @@ import type { Nodes } from "mdast";
 import { Fragment, type ReactNode } from "react";
 import { Heading, Img, Link, render, Text } from "react-email";
 import {
+  DesignedCard,
+  type DesignKit,
+  designedFooterNote,
+  designedFooterText,
+  designedParts,
+  designedText,
+} from "./designed.js";
+import {
   BrandButton,
   columnClass,
   Divider,
   dark,
+  displayType,
+  frameSide,
+  frameWidth,
   Layout,
   Panel,
   Paragraph,
+  padClass,
   Quote,
   TextLink,
   textStyle,
   useLook,
+  withOutlook,
 } from "./layout.js";
 
 /** A site path made absolute; anything else as it is. */
@@ -76,7 +96,11 @@ function treeOf(ctx: Ctx, markdown: string) {
 }
 
 /** An image's width in the card, or in a column. */
-const imageWidth = (ctx: Ctx) => (ctx.narrow ? "256" : "536");
+/** The words' width in the card, and a column's in a row of two. */
+const wordsWidth = frameWidth - frameSide * 2;
+const columnGap = 24;
+const imageWidth = (ctx: Ctx) =>
+  String(ctx.narrow ? (wordsWidth - columnGap) / 2 : wordsWidth);
 
 /** The slot for a link, registering it the first time it's seen. */
 function linkSlot(ctx: Ctx, raw: string) {
@@ -102,18 +126,31 @@ function PostHeading({
   children: ReactNode;
 }) {
   const look = useLook();
-  const size = depth <= 2 ? 22 : depth === 3 ? 19 : 17;
+  // In the body's face at 500 when the heading's has capitals only, as the
+  // site's posts set theirs (32 px across a 720 px column there, 26 here).
+  const [size, line] = look.caps
+    ? depth <= 2
+      ? [26, 34]
+      : depth === 3
+        ? [20, 28]
+        : [17, 26]
+    : depth <= 2
+      ? [22, 30]
+      : depth === 3
+        ? [18, 26]
+        : [16, 24];
   return (
     <Heading
       as={`h${Math.min(Math.max(depth, 1), 6)}` as "h2"}
       className="eb-text"
       style={{
         color: look.palette.text,
-        fontFamily: look.heading,
+        fontFamily: look.caps ? look.body : look.heading,
         fontSize: `${size}px`,
-        fontWeight: 700,
-        lineHeight: "1.3",
-        margin: "28px 0 12px",
+        fontWeight: look.caps ? 500 : 700,
+        letterSpacing: look.caps ? "-0.015em" : undefined,
+        lineHeight: `${line}px`,
+        margin: "36px 0 12px",
       }}
     >
       {children}
@@ -127,12 +164,13 @@ function InlineCode({ children }: { children: string }) {
     <code
       className={dark.code}
       style={{
-        backgroundColor: look.palette.border,
+        backgroundColor: look.palette.tint,
+        border: `1px solid ${look.palette.border}`,
+        borderRadius: "6px",
         color: look.palette.text,
-        borderRadius: "3px",
         fontFamily: mono,
         fontSize: "14px",
-        padding: "1px 4px",
+        padding: "1px 6px",
       }}
     >
       {children}
@@ -144,17 +182,17 @@ function CodeBlock({ children }: { children: string }) {
   const look = useLook();
   return (
     <pre
-      className={dark.code}
+      className={dark.pre}
       style={{
-        backgroundColor: look.palette.border,
-        borderRadius: "6px",
-        color: look.palette.text,
+        backgroundColor: look.palette.text,
+        borderRadius: "12px",
+        color: look.palette.card,
         fontFamily: mono,
         fontSize: "13px",
-        lineHeight: "1.5",
-        margin: "0 0 16px",
+        lineHeight: "21px",
+        margin: "8px 0 24px",
         overflow: "auto",
-        padding: "12px",
+        padding: "16px 20px",
         whiteSpace: "pre-wrap",
       }}
     >
@@ -188,9 +226,10 @@ function List({
 function Cell({ head, children }: { head: boolean; children: ReactNode }) {
   const look = useLook();
   const style = {
-    border: `1px solid ${look.palette.border}`,
+    borderBottom: `1px solid ${look.palette.border}`,
     color: look.palette.text,
-    padding: "6px 8px",
+    fontWeight: head ? 600 : 400,
+    padding: "10px 16px 10px 0",
     textAlign: "left" as const,
   };
   const className = `${dark.text} ${dark.border}`;
@@ -292,9 +331,10 @@ function element(node: Nodes, ctx: Ctx, key: number | string): ReactNode {
           width={imageWidth(ctx)}
           style={{
             border: 0,
+            borderRadius: "12px",
             display: "block",
             height: "auto",
-            margin: "0 0 16px",
+            margin: "8px 0 24px",
             maxWidth: "100%",
           }}
         />
@@ -307,7 +347,9 @@ function element(node: Nodes, ctx: Ctx, key: number | string): ReactNode {
           style={{
             borderCollapse: "collapse",
             fontSize: "14px",
-            margin: "0 0 16px",
+            lineHeight: "22px",
+            margin: "8px 0 24px",
+            width: "100%",
           }}
         >
           <tbody>
@@ -333,86 +375,43 @@ function element(node: Nodes, ctx: Ctx, key: number | string): ReactNode {
   }
 }
 
-/** A post or a product, as a card that links to it. */
-function Card({
-  data,
-  href,
-  image,
-  narrow,
-}: {
-  data: EmailCardData;
-  href: string;
-  image: { src: string; alt: string } | null;
-  narrow: boolean;
-}) {
-  const look = useLook();
-  return (
-    <table
-      role="presentation"
-      width="100%"
-      className={dark.border}
-      style={{
-        border: `1px solid ${look.palette.border}`,
-        borderCollapse: "separate",
-        borderRadius: "8px",
-        margin: "0 0 16px",
-      }}
-    >
-      <tbody>
-        <tr>
-          <td style={{ padding: "16px" }}>
-            {image ? (
-              <a href={href}>
-                <Img
-                  src={image.src}
-                  alt={image.alt}
-                  width={narrow ? "222" : "502"}
-                  style={{
-                    border: 0,
-                    borderRadius: "4px",
-                    display: "block",
-                    height: "auto",
-                    margin: "0 0 12px",
-                    maxWidth: "100%",
-                  }}
-                />
-              </a>
-            ) : null}
-            <a
-              href={href}
-              className={dark.text}
-              style={{
-                color: look.palette.text,
-                fontFamily: look.heading,
-                fontSize: "18px",
-                fontWeight: 700,
-                lineHeight: "24px",
-                textDecoration: "none",
-              }}
-            >
-              {data.title}
-            </a>
-            {data.detail ? (
-              <p
-                className={dark.muted}
-                style={{
-                  color: look.palette.muted,
-                  fontSize: "15px",
-                  lineHeight: "22px",
-                  margin: "4px 0 0",
-                }}
-              >
-                {data.detail}
-              </p>
-            ) : null}
-            <p style={{ margin: "10px 0 0" }}>
-              <TextLink href={href}>{data.action}</TextLink>
-            </p>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  );
+/** A card's look-up, its link and picture registered as met. */
+function cardParts(ctx: Ctx, kind: EmailCardKind, ref: string) {
+  const data = ctx.cards[emailCardKey({ kind, ref })];
+  if (!data) return null;
+  // Registered here, in reading order, as the text part meets them.
+  const href = linkSlot(ctx, data.path);
+  const image = data.image
+    ? { ...data.image, src: absolute(ctx.origin, data.image.src) }
+    : null;
+  if (image) ctx.images.push(image);
+  return { data, href, image };
+}
+
+/** A card's lines in the text part. */
+function cardText(ctx: Ctx, kind: EmailCardKind, ref: string) {
+  const data = ctx.cards[emailCardKey({ kind, ref })];
+  if (!data) return "";
+  const detail = data.detail ? `\n${data.detail}` : "";
+  return `${data.title}${detail}\n${data.action}: ${linkSlot(ctx, data.path)}\n\n`;
+}
+
+/** What a design's blocks (PRD 146) need from this email. */
+function designKit(ctx: Ctx, frame: EmailFrame): DesignKit {
+  return {
+    link: (raw) => linkSlot(ctx, raw),
+    image: (src, alt) => {
+      const url = absolute(ctx.origin, src);
+      ctx.images.push({ src: url, alt });
+      return url;
+    },
+    card: (kind, ref, narrow) => {
+      const found = cardParts(ctx, kind, ref);
+      return found ? <DesignedCard {...found} narrow={narrow} /> : null;
+    },
+    cardText: (kind, ref) => cardText(ctx, kind, ref),
+    socials: (frame.design ?? defaultEmailDesign).footer.socials,
+  };
 }
 
 /** A post's parts: its Markdown, and the email blocks between it. */
@@ -428,30 +427,19 @@ function blocks(
         return element(treeOf(ctx, part.markdown), ctx, at);
       case "button":
         return (
-          <div key={at} style={{ margin: "8px 0 24px" }}>
-            <BrandButton href={linkSlot(ctx, part.href)}>
+          <div key={at} style={{ margin: "12px 0 28px" }}>
+            <BrandButton
+              href={linkSlot(ctx, part.href)}
+              width={ctx.narrow ? (wordsWidth - columnGap) / 2 : wordsWidth}
+            >
               {part.label}
             </BrandButton>
           </div>
         );
       case "card": {
-        const data = ctx.cards[emailCardKey(part)];
-        if (!data) return null;
-        // Registered here, in reading order, as the text part meets them.
-        const href = linkSlot(ctx, data.path);
-        const image = data.image
-          ? { ...data.image, src: absolute(ctx.origin, data.image.src) }
-          : null;
-        if (image) ctx.images.push(image);
-        return (
-          <Card
-            key={at}
-            data={data}
-            href={href}
-            image={image}
-            narrow={!!ctx.narrow}
-          />
-        );
+        const found = cardParts(ctx, part.kind, part.ref);
+        if (!found) return null;
+        return <DesignedCard key={at} {...found} narrow={!!ctx.narrow} />;
       }
       case "columns": {
         const narrow = { ...ctx, narrow: true };
@@ -461,7 +449,7 @@ function blocks(
             width="50%"
             valign="top"
             style={{
-              [side ? "paddingLeft" : "paddingRight"]: "12px",
+              [side ? "paddingLeft" : "paddingRight"]: `${columnGap / 2}px`,
               verticalAlign: "top",
               width: "50%",
             }}
@@ -502,12 +490,8 @@ function blocksText(parts: readonly EmailPart[], ctx: Ctx): string {
           return text(treeOf(ctx, part.markdown), ctx, "");
         case "button":
           return `${part.label}: ${linkSlot(ctx, part.href)}\n\n`;
-        case "card": {
-          const data = ctx.cards[emailCardKey(part)];
-          if (!data) return "";
-          const detail = data.detail ? `\n${data.detail}` : "";
-          return `${data.title}${detail}\n${data.action}: ${linkSlot(ctx, data.path)}\n\n`;
-        }
+        case "card":
+          return cardText(ctx, part.kind, part.ref);
         case "columns":
           return part.columns.map((side) => blocksText(side, ctx)).join("");
         default:
@@ -614,18 +598,27 @@ function PollPanel({
   };
   return (
     <Panel>
-      <Text className="eb-muted" style={{ ...small, margin: "0 0 4px" }}>
+      <Text
+        className="eb-muted"
+        style={{
+          ...small,
+          fontWeight: 600,
+          letterSpacing: "0.08em",
+          margin: "0 0 6px",
+          textTransform: "uppercase",
+        }}
+      >
         Poll
       </Text>
       <Text
         className="eb-text"
         style={{
           ...textStyle(look),
-          fontFamily: look.heading,
-          fontSize: "18px",
-          fontWeight: 700,
-          lineHeight: "1.35",
-          margin: "0 0 12px",
+          ...displayType(look),
+          color: look.palette.text,
+          fontSize: look.caps ? "26px" : "20px",
+          lineHeight: look.caps ? "30px" : "28px",
+          margin: "0 0 16px",
         }}
       >
         {poll.question}
@@ -634,23 +627,26 @@ function PollPanel({
         <Link
           key={answer.id ?? index}
           href={emailSlots.vote(index)}
-          className="eb-text eb-border"
+          className="eb-text eb-card"
           style={{
+            backgroundColor: look.palette.card,
             border: `1px solid ${look.palette.border}`,
-            borderRadius: "6px",
+            borderRadius: "999px",
             color: look.palette.text,
             display: "block",
             fontFamily: look.body,
-            fontWeight: 600,
+            fontSize: "15px",
+            fontWeight: 500,
+            lineHeight: "20px",
             margin: "0 0 8px",
-            padding: "10px 14px",
+            padding: "13px 22px",
             textDecoration: "none",
           }}
         >
           {answer.label}
         </Link>
       ))}
-      <Text className="eb-muted" style={{ ...small, margin: "4px 0 0" }}>
+      <Text className="eb-muted" style={{ ...small, margin: "8px 0 0" }}>
         {note}
       </Text>
     </Panel>
@@ -666,15 +662,17 @@ function BreakPanel({ href, action }: { href: string; action: string }) {
         style={{
           ...textStyle(look),
           color: look.palette.muted,
-          fontSize: "14px",
-          lineHeight: "22px",
-          margin: "0 0 12px",
+          fontSize: "15px",
+          lineHeight: "24px",
+          margin: "0 0 16px",
           textAlign: "center",
         }}
       >
         {paywallBreakLine}
       </Text>
-      <BrandButton href={href}>{action}</BrandButton>
+      <BrandButton href={href} width={wordsWidth - 48}>
+        {action}
+      </BrandButton>
     </Panel>
   );
 }
@@ -685,27 +683,25 @@ function PostHead({ post, byline }: { post: EmailPost; byline: string }) {
     <>
       <Heading
         as="h1"
-        className="eb-text"
+        className="eb-text eb-h1"
         style={{
+          ...displayType(look),
           color: look.palette.text,
-          fontFamily: look.heading,
-          fontSize: "28px",
-          fontWeight: 700,
-          lineHeight: "1.25",
-          margin: "0 0 8px",
+          fontSize: look.caps ? "40px" : "32px",
+          lineHeight: look.caps ? "44px" : "40px",
+          margin: "0 0 12px",
         }}
       >
         {post.title}
       </Heading>
       {post.subtitle ? (
         <Text
-          className="eb-muted"
+          className="eb-body"
           style={{
             ...textStyle(look),
-            color: look.palette.muted,
             fontSize: "18px",
-            lineHeight: "26px",
-            margin: "0 0 8px",
+            lineHeight: "28px",
+            margin: "0 0 12px",
           }}
         >
           {post.subtitle}
@@ -719,7 +715,7 @@ function PostHead({ post, byline }: { post: EmailPost; byline: string }) {
             color: look.palette.muted,
             fontSize: "14px",
             lineHeight: "20px",
-            margin: "0 0 24px",
+            margin: "0 0 28px",
           }}
         >
           {byline}
@@ -749,21 +745,31 @@ export async function renderNewsletterEmail(
     cards: post.cards ?? {},
     trees: new Map(),
   };
-  const sealed = copy === "free" && hasPaidPart(post);
-  const parts: EmailPart[][] = [emailPartsOf(post.body).parts];
-  if (hasPaidPart(post) && !sealed)
+  // A design (PRD 146) is the whole email: no headline, cover or break.
+  const design = post.design ? emailTreeView(post.design) : null;
+  const sealed = !design && copy === "free" && hasPaidPart(post);
+  const parts: EmailPart[][] = design ? [] : [emailPartsOf(post.body).parts];
+  if (!design && hasPaidPart(post) && !sealed)
     parts.push(emailPartsOf(post.paidBody).parts);
+  const kit = design ? designKit(ctx, frame) : null;
 
   // Links are numbered as met: the web link, the words, then the upgrade.
   const webLink = frame.webUrl ? linkSlot(ctx, frame.webUrl) : null;
   const listen =
-    post.episode && webLink
+    post.episode && webLink && !design
       ? `Listen to the episode (${episodeLength(post.episode.duration)})`
       : "";
-  const coverSrc = post.cover ? absolute(frame.origin, post.cover.src) : null;
-  if (post.cover && coverSrc)
-    ctx.images.push({ src: coverSrc, alt: post.cover.alt });
-  const words = parts.map((each, index) => blocks(each, ctx, `part-${index}`));
+  const cover = design ? null : post.cover;
+  const coverSrc = cover ? absolute(frame.origin, cover.src) : null;
+  if (cover && coverSrc) ctx.images.push({ src: coverSrc, alt: cover.alt });
+  const words =
+    design && kit
+      ? designedParts(design, kit)
+      : parts.map((each, index) => blocks(each, ctx, `part-${index}`));
+  // A design's footer (PRD 146): its note's links come after the words'.
+  const footer = post.design && kit ? emailTreeFooter(post.design) : null;
+  const footerNote =
+    footer && kit ? designedFooterNote(footer.text, kit) : null;
   const upgrade = sealed ? linkSlot(ctx, frame.upgradeUrl) : null;
   const action =
     sealed && post.access ? breakCallToAction(post.access.rule) : "";
@@ -774,7 +780,7 @@ export async function renderNewsletterEmail(
   const pollNote = poll ? emailPollNote(poll) : "";
   const lifecycle = frame.lifecycle ?? null;
   // An automation's email, or a campaign, has no headline: the words open.
-  const headless = !!lifecycle || !!post.campaign;
+  const headless = !!lifecycle || !!post.campaign || !!design;
   const reason =
     lifecycle?.reason ??
     `You're getting this because you subscribed to ${frame.siteName}.`;
@@ -788,59 +794,77 @@ export async function renderNewsletterEmail(
         { href: emailSlots.unsubscribe, label: "Unsubscribe" },
       ];
 
-  const html = await render(
-    <Layout
-      brand={{
-        name: frame.siteName,
-        origin: frame.origin,
-        design: frame.design,
-      }}
-      preview={preheader}
-      reason={reason}
-      reasonLink={false}
-      footerLinks={footerLinks}
-      topLink={
-        webLink ? { href: webLink, label: "Read it on the web" } : undefined
-      }
-      postalAddress={frame.postalAddress}
-      title={post.campaign ? post.subject || post.title : post.title}
-      after={
-        lifecycle && !lifecycle.pixel ? null : (
-          <img
-            src={emailSlots.pixel}
-            width="1"
-            height="1"
-            alt=""
-            style={{ border: 0, display: "block" }}
+  const html = withOutlook(
+    await render(
+      <Layout
+        brand={{
+          name: frame.siteName,
+          origin: frame.origin,
+          design: frame.design,
+        }}
+        preview={preheader}
+        reason={reason}
+        reasonLink={false}
+        footerLinks={footerLinks}
+        topLink={
+          webLink ? { href: webLink, label: "Read it on the web" } : undefined
+        }
+        postalAddress={frame.postalAddress}
+        designed={!!design}
+        footer={footer ? { note: footerNote, align: footer.align } : undefined}
+        title={post.campaign ? post.subject || post.title : post.title}
+        after={
+          lifecycle && !lifecycle.pixel ? null : (
+            <img
+              src={emailSlots.pixel}
+              width="1"
+              height="1"
+              alt=""
+              style={{ border: 0, display: "block" }}
+            />
+          )
+        }
+      >
+        {cover && coverSrc ? (
+          <Img
+            src={coverSrc}
+            alt={cover.alt}
+            width={String(wordsWidth)}
+            style={{
+              border: 0,
+              borderRadius: "12px",
+              display: "block",
+              height: "auto",
+              margin: "0 0 28px",
+              maxWidth: "100%",
+            }}
           />
-        )
-      }
-    >
-      {post.cover && coverSrc ? (
-        <Img
-          src={coverSrc}
-          alt={post.cover.alt}
-          width="536"
-          style={{
-            border: 0,
-            borderRadius: "6px",
-            display: "block",
-            height: "auto",
-            margin: "0 0 24px",
-            maxWidth: "100%",
-          }}
-        />
-      ) : null}
-      {headless ? null : <PostHead post={post} byline={byline} />}
-      {listen && webLink ? (
-        <Text style={{ margin: "0 0 24px" }}>
-          <BrandButton href={webLink}>&#9654; {listen}</BrandButton>
-        </Text>
-      ) : null}
-      {words}
-      {poll ? <PollPanel poll={poll} note={pollNote} /> : null}
-      {sealed && upgrade ? <BreakPanel href={upgrade} action={action} /> : null}
-    </Layout>,
+        ) : null}
+        {headless ? null : <PostHead post={post} byline={byline} />}
+        {listen && webLink ? (
+          <Text style={{ margin: "0 0 28px" }}>
+            <BrandButton href={webLink}>&#9654; {listen}</BrandButton>
+          </Text>
+        ) : null}
+        {words}
+        {poll ? (
+          design ? (
+            // A designed card has no padding of its own.
+            <div
+              className={padClass}
+              style={{ padding: `0 ${frameSide}px 16px` }}
+            >
+              <PollPanel poll={poll} note={pollNote} />
+            </div>
+          ) : (
+            <PollPanel poll={poll} note={pollNote} />
+          )
+        ) : null}
+        {sealed && upgrade ? (
+          <BreakPanel href={upgrade} action={action} />
+        ) : null}
+      </Layout>,
+    ),
   );
 
   const textParts = [
@@ -849,10 +873,10 @@ export async function renderNewsletterEmail(
     frame.webUrl ? `Read it on the web: ${webLink}` : "",
     listen ? `${listen}: ${webLink}` : "",
     "",
-    parts
-      .map((each) => blocksText(each, ctx))
-      .join("")
-      .trim(),
+    (design && kit
+      ? designedText(design, kit)
+      : parts.map((each) => blocksText(each, ctx)).join("")
+    ).trim(),
     poll
       ? `\n---- Poll ----\n\n${poll.question}\n\n${poll.answers
           .map((answer, index) => `${answer.label}: ${emailSlots.vote(index)}`)
@@ -861,6 +885,10 @@ export async function renderNewsletterEmail(
     sealed ? `\n---- ${paywallBreakLine} ----\n\n${action}: ${upgrade}` : "",
     "",
     "----",
+    // A design's footer note, when it has one: no blank line otherwise.
+    ...(footer && kit
+      ? [designedFooterText(footer.text, kit)].filter(Boolean)
+      : []),
     reason,
     frame.postalAddress,
     ...(frame.referrals && !lifecycle
@@ -875,8 +903,14 @@ export async function renderNewsletterEmail(
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-  const count = markdownText(
-    plainEmailMarkdown([post.body, sealed ? "" : post.paidBody].join("\n\n")),
+  const count = (
+    post.design
+      ? emailTreePlain(post.design)
+      : markdownText(
+          plainEmailMarkdown(
+            [post.body, sealed ? "" : post.paidBody].join("\n\n"),
+          ),
+        )
   )
     .split(/\s+/)
     .filter(Boolean).length;

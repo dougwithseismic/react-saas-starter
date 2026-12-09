@@ -531,7 +531,7 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - [x] (LIVE 2026-12-09: part A 11e6231c2 (#308); part B, the owner zip, 30d26f119 (#311), migration 0155) PRD 134 — Export what you own: CSVs of orders and customers, course students and community members, and one owner zip of the whole business; owners only, never content editors or the read-only demo (after 83 B). M.
 - [x] (live 2026-12-09, #300, no migration; open follow-ups in the PRD's notes) PRD 135 — Course revenue you can trust: the course funnel matches lessons by id (renamed slugs, `/<lang>/` paths), leaves out admins' test checkouts, and shows refunds and renewals beside the lesson where students drop off, with a Revenue CSV (PRD 99 B2, PRD 127 open item). M.
 - [x] (LIVE 2026-12-07 cab3a917 (#284, no migration, no site patch), verified from a clean checkout of main: `pnpm starter:take --upstream origin --base f53dd2248` lists PRDs 129, 83, 138, 136 and 139 oldest first with their migrations; copies made before 7 December bring the command across by hand, as public doc 04 says) PRD 136 — `pnpm starter:take <PRD>`: list what's new upstream by PRD and bring one feature across (commits in order, migrations renumbered through `db:generate`, then `pnpm verify`), tested on a fixture repo. M.
-- [~] (part A1 building since 2026-12-09, a builder for the lead, branch `autopilot/146a-email-builder`, migration 0156 reserved, db prefix `_b146`, port 4372; part B1 building since 2026-12-09 in the side session emails-list-146b, branch `claude/146b1-emails-list-67663f`, no migration, db prefix `_b146b`, port 4390) PRD 146 — Emails in the page editor: campaigns, automation emails and templates open in the site editor (same Framer-style canvas, Insert and Layers, inspector, Styles tab as the email brand) with email tools: subject and preview text in the top bar, inbox preview, Personalise and From-your-site inserts, a Checks panel, Desktop/Phone/Dark/Images-off; the old email Design form goes; Admin → Emails on the Pages list; nothing in Admin → Design (the user, 2026-12-09: "same wysiwyg page editor experience fro emails. MAXIMUZE UX AND UI"). Jumps the queue. L.
+- [~] (part A1 and the email look LIVE 2026-12-09 bde953eb2 (#313, migration 0156_email-designs), verified in production as the demo viewer: account emails, starting templates and the Styles view draw in the site's look (Tanker headings, yellow pill buttons, the logo mark, blue links), the editor opens read-only, `/api/email/fonts/<file>` serves the fonts and refuses anything off its list; part B1 PR #312 next, rebasing on A1; part C open) PRD 146 — Emails in the page editor: campaigns, automation emails and templates open in the site editor (same Framer-style canvas, Insert and Layers, inspector, Styles tab as the email brand) with email tools: subject and preview text in the top bar, inbox preview, Personalise and From-your-site inserts, a Checks panel, Desktop/Phone/Dark/Images-off; the old email Design form goes; Admin → Emails on the Pages list; nothing in Admin → Design (the user, 2026-12-09: "same wysiwyg page editor experience fro emails. MAXIMUZE UX AND UI"). Jumps the queue. L.
 - [ ] PRD 137 — Save a module or a whole course for offline on a phone (after 128; PRD 102 D saves one lesson). M–L.
 - [x] (LIVE 2026-12-07 cab3a917 (#281, migration 0144_affiliate-caps, no site patch), verified in production: migrations up to date, the default group's settings show **Cap per referred customer** and **Cap per month** in GBP, blank for none) PRD 138 — An affiliate commission cap, per referral or per month, set in the program's settings and applied by billing's invoice listeners. S–M.
 - [x] (LIVE 2026-12-07 cab3a917 (#283, no migration, no site patch), verified in production as the demo viewer: ⌘K in Admin → Affiliates opens the bar, "cookie" finds the Cookie banner screen, three of its settings and the Cookie banner page; content editors get Pages and Media only) PRD 139 — Find anything in the admin with ⌘K: every screen, tab and setting from the code's registries (with synonyms, landing on the exact field), records by name or email through one server-authorised search, actions, recent places (user ask 2026-12-07: "we should be able to find all of the settings super fucking easily, surely"). M.
@@ -579,6 +579,48 @@ Next wave, email (user ask 2026-12-08; after the support wave):
   an Onboarding starter that follows what a new member has done, plus one-off campaigns to a
   segment with results (part C). Checked locally and by test sends until the Resend settings in
   Needs you are set
+
+### Wave: events you can sell (planned 2026-12-09, the user's brief: "do more of a Ticket Tailor/Eventbrite thing instead of it being in community... enable a real events business to be able to run with tickets and whatnot, with ticketing tiers, discounting, etc.")
+
+One events system in place of community-only events: Admin → Events and `/events`, each event
+for anyone, unlisted or a space's members, tickets sold as store products through the existing
+checkout with no platform fee. Spec in `docs/prds/147-events-and-tickets.md`; market notes in
+`docs/MARKET.md`, "Events and ticketing".
+
+- [~] (part A building since 2026-12-09, a side session for the lead, branch from `claude/147a-events`, migration 0157 reserved, db prefix `_b147`, ports 4400/4401) PRD 147 — Events and tickets: part A, events of their own (the event model with its
+  audience, venue/online/hybrid, Admin → Events on the Pages list, `/events` and
+  `/events/<slug>` in the site's design with editor blocks and Event structured data, free
+  registration without an account, community events moved over unchanged); part B, tickets
+  (tiers with capacity, sale windows, access codes, pay what you want, members' tiers, approval
+  tickets, the booking fee, checkout holds, QR tickets, waitlist offers, discount codes by event
+  and tier, group discounts, transfers, refund everyone); part C, running it (offline QR
+  check-in and door sales, attendees, messages, reminders, after-event email, automation
+  triggers, VAT invoices, reports, agent tools). L.
+
+Lanes: part A owns a new `events` module (server, contracts, web feature) and the community
+events code it absorbs; it touches the store only to register the `ticket` kind in part B. It
+can run beside PRD 146 (emails), which owns `packages/emails` and the editor's email mode; event
+emails go in after 146's look lands.
+
+### Wave: short links and QR codes (planned 2026-12-09, the user's brief: "Shareable short links & QR sharing with link tracking, hotswappable.")
+
+Short links on the site's own domain to anywhere, a brand QR code for each, destinations that can
+be swapped at any time without reprinting, and every click and scan traced to the signups, orders
+and revenue it brought. Spec in `docs/prds/148-short-links-and-qr-codes.md`; market notes in
+`docs/MARKET.md`, "Short links and QR codes".
+
+- [~] (part A building since 2026-12-09, a side session for the lead, migration 0158 reserved, db prefix `_b148`, ports 4404/4405) PRD 148 — Short links and QR codes: part A, links and QR codes (Admin → Links, `/go/<key>`
+  with hot-swap, history, scheduled swaps and expiry with a fallback, the UTM builder, the brand
+  QR designer with downloads and a print sheet, click and scan tracking without bots, link
+  health, attribution of signups, orders and revenue, the link's page and Analytics → Links);
+  part B, share everywhere (a Share button across the editor and admin, link previews, device
+  targeting, rotation won by revenue, bulk CSV, agent tools and the API); part C, your own short
+  domain (needs DNS), affiliates' links on the same system, import from Bitly, Rebrandly,
+  Short.io and Dub. M–L.
+
+Lanes: part A owns a new `links` module (server, contracts, db, web feature and Admin → Links);
+it reads analytics' sessions and the affiliates' key space but doesn't change them. It runs beside
+PRD 147 (events) and PRD 146 (emails).
 
 ## UX
 

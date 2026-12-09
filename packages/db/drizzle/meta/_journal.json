@@ -1093,6 +1093,13 @@
       "when": 1796800112109,
       "tag": "0155_site-export",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1796803833824,
+      "tag": "0156_email-designs",
+      "breakpoints": true
     }
   ]
 }

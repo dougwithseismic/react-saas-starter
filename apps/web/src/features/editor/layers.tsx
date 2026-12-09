@@ -189,6 +189,7 @@ function LayerRow({
   within?: boolean;
 }) {
   const contentOnly = useContentOnly();
+  const tools = useLayerTools();
   // Only what the row shows, so typing in another layer doesn't re-render it.
   const { actions, connectors, query, node, selected, enabled } = useEditor(
     (state) => {
@@ -210,8 +211,11 @@ function LayerRow({
           hidden: data.hidden,
           isCanvas: data.isCanvas,
           parent: data.parent,
-          // Linked canvases (a Split test's arms) come first, then the children.
-          nodes: [...Object.values(data.linkedNodes ?? {}), ...data.nodes],
+          // Linked canvases (a Split test's arms) come first, then the
+          // children; an email's footer, linked too, comes last.
+          nodes: (data.type as { linkedLast?: true }).linkedLast
+            ? [...data.nodes, ...Object.values(data.linkedNodes ?? {})]
+            : [...Object.values(data.linkedNodes ?? {}), ...data.nodes],
           childCount: data.nodes.length,
           // Marks the block's namer gives, from its props.
           badges,
@@ -465,10 +469,21 @@ function LayerRow({
           aria-pressed={selected}
           // Read-only (a viewer), the tree is for finding layers, not moving
           // them: Craft's own check ignores whether the editor is enabled.
-          draggable={enabled && !root && query.node(id).isDraggable()}
+          draggable={
+            enabled &&
+            !root &&
+            (query.node(id).isDraggable() || !!tools?.kept(id))
+          }
           onDragStart={(event) => {
             if (!enabled) {
               event.preventDefault();
+              return;
+            }
+            // A layer that stays (an email's footer) says why.
+            const kept = tools?.kept(id);
+            if (kept) {
+              event.preventDefault();
+              toast.error(kept, { id: "layers" });
               return;
             }
             // A selected row carries the whole selection; locked layers (and

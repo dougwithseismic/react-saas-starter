@@ -105,6 +105,7 @@ const monthly: EmailSavedTemplate = {
   subject: "What's new this month",
   preheader: "Three changes",
   body: "Hello.\n\n::button[See them](/changelog)",
+  design: null,
   updatedBy: "Grace",
   updatedAt: now,
 };
@@ -162,6 +163,16 @@ const emails: EmailListItem[] = [
     to: "The admins the recipe picks",
     state: "off",
     note: "The recipe is off",
+  }),
+  row({
+    id: "flow:flow_welcome:step_hello",
+    stream: "automations",
+    ref: { kind: "flow", flowId: "flow_welcome", stepId: "step_hello" },
+    name: "Welcome series, email 1 of 2",
+    subject: "Welcome to Acme",
+    context: "An automation",
+    to: "People who sign up",
+    state: "on",
   }),
   row({
     id: "starter:announcement",
@@ -278,11 +289,11 @@ test("Admin → Emails lists every email by stream, tests one and opens each whe
   await expect(
     page.getByRole("navigation", { name: "Streams" }).getByRole("link"),
   ).toHaveText([
-    "All6",
+    "All7",
     "Account mail1",
     "Newsletter1",
     "Campaigns1",
-    "Automations1",
+    "Automations2",
     "Templates2",
   ]);
 
@@ -326,8 +337,18 @@ test("Admin → Emails lists every email by stream, tests one and opens each whe
   await emailRow(page, "Notes from renewal season").click();
   await expect(page).toHaveURL(/\/admin\/newsletter\/post_renewal$/);
   await page.goBack();
+  // A campaign, an automation's email and a template open in the email
+  // builder (PRD 146, part A).
   await emailRow(page, "Launch week").click();
   await expect(page).toHaveURL(/\/admin\/email\/campaigns\/camp_launch$/);
+  await page.goBack();
+  await emailRow(page, "Welcome series").click();
+  await expect(page).toHaveURL(
+    /\/admin\/automations\/people\/flow_welcome\/emails\/step_hello$/,
+  );
+  await page.goBack();
+  await emailRow(page, monthly.name).click();
+  await expect(page).toHaveURL(/\/admin\/email\/library\/tpl_monthly$/);
 });
 
 test("Campaigns and Templates are views of the list, in its address; the grid draws each email", async ({
@@ -395,26 +416,12 @@ test("Campaigns and Templates are views of the list, in its address; the grid dr
   await expect(page).toHaveURL(/\/admin\/email\?view=templates$/);
 });
 
-test("an admin designs every email: contrast is checked, the preview follows, Save saves", async ({
+test("an admin designs every email in the editor's Styles: contrast is checked, the canvas follows, Save saves", async ({
   page,
+  isMobile,
 }) => {
   await signedIn(page, "admin");
-  const previews: { design: EmailDesign; sample?: string }[] = [];
   const saves: EmailDesignSave[] = [];
-  await page.route("**/api/admin/email/design/preview", (route) => {
-    const body = route.request().postDataJSON() as {
-      design: EmailDesign;
-      sample?: string;
-    };
-    previews.push(body);
-    return route.fulfill({
-      json: {
-        subject: "Sign in",
-        html: `<html><head></head><body><p>Accent ${body.design.colors.accent} on ${body.sample}</p></body></html>`,
-        bytes: 90,
-      },
-    });
-  });
   let current = state;
   await page.route("**/api/admin/email/design", (route) => {
     if (route.request().method() !== "PUT")
@@ -441,19 +448,18 @@ test("an admin designs every email: contrast is checked, the preview follows, Sa
   await page.getByRole("link", { name: "Email design" }).click();
   await expect(page).toHaveURL(/\/admin\/email\/design$/);
 
-  // It starts from the site's styles, drawn by the server.
-  const preview = page.frameLocator(
-    "iframe[title='The email in this design, with sample values']",
+  // The editor, on a sample email, open on Styles (PRD 146).
+  const canvas = page.locator("[data-email-root]");
+  await expect(canvas).toContainText("This is how your emails look");
+  await expect(page.getByRole("tab", { name: "Styles" })).toHaveAttribute(
+    "data-state",
+    "active",
   );
-  await expect(
-    preview.getByText(
-      `Accent ${defaultEmailDesign.colors.accent} on account.magicLink`,
-    ),
-  ).toBeVisible();
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  const save = page.getByRole("button", { name: "Save styles" });
   await expect(save).toBeDisabled();
 
   // Text too close to the card is refused, with the reason.
+  await page.getByRole("button", { name: /^Text/ }).click();
   const text = page.getByLabel("Text", { exact: true });
   await text.fill("#dddddd");
   await text.press("Enter");
@@ -463,25 +469,14 @@ test("an admin designs every email: contrast is checked, the preview follows, Sa
   await text.press("Enter");
   await expect(page.getByText(/Text on the card is/)).toHaveCount(0);
 
-  // A new accent redraws the preview, on whichever email is picked.
+  // A new accent redraws the canvas as it's typed.
+  await page.getByRole("button", { name: /^Accent/ }).click();
   const accent = page.getByLabel("Accent", { exact: true });
   await accent.fill("#0b6e4f");
   await accent.press("Enter");
   await expect(
-    preview.getByText("Accent #0b6e4f on account.magicLink"),
-  ).toBeVisible();
-  await page.getByRole("combobox", { name: "Which email" }).click();
-  await page.getByRole("option", { name: "Newsletter post" }).click();
-  await expect(
-    preview.getByText("Accent #0b6e4f on newsletter.post"),
-  ).toBeVisible();
-  // Dark mode is the frame's colour scheme, which the email answers to.
-  await page.getByRole("radio", { name: "Dark" }).click();
-  await expect(
-    page.locator(
-      "iframe[title='The email in this design, with sample values']",
-    ),
-  ).toHaveCSS("color-scheme", "dark");
+    canvas.locator('[style*="rgb(11, 110, 79)"]').first(),
+  ).toBeAttached();
 
   // The button's shape and a social link, then Save.
   await page.getByRole("radio", { name: "Pill" }).click();
@@ -503,23 +498,32 @@ test("an admin designs every email: contrast is checked, the preview follows, Sa
   ]);
   // The address wasn't changed here, so it isn't sent: the newsletter's stays.
   expect(saves[0]?.footer).not.toHaveProperty("postalAddress");
-  await expect(page.getByText(/Changed .* by Grace/)).toBeVisible();
   await expect(save).toBeDisabled();
+
+  // Dark redraws the sample as a mail app's dark mode would.
+  if (isMobile) await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await expect(canvas).toHaveAttribute("data-email-view", "dark");
+
+  // A change not saved asks before leaving.
+  if (isMobile) await page.getByRole("button", { name: "Insert" }).click();
+  await page.getByRole("tab", { name: "Styles" }).click();
+  await page.getByRole("radio", { name: "Square" }).click();
+  if (isMobile) await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Back to Emails" }).click();
+  const leave = page.getByRole("alertdialog", {
+    name: "Leave without saving your styles?",
+  });
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "Stay" }).click();
+  await expect(page).toHaveURL(/\/admin\/email\/design$/);
+  expect(saves).toHaveLength(1);
 });
 
 test("the demo login reads every email and the design but changes nothing", async ({
   page,
 }) => {
   await signedIn(page, "viewer");
-  await page.route("**/api/admin/email/design/preview", (route) =>
-    route.fulfill({
-      json: {
-        subject: "Sign in",
-        html: "<p>Drawn for the demo</p>",
-        bytes: 20,
-      },
-    }),
-  );
   await page.goto("/admin/email");
   await expect(emailRow(page, "Sign-in link")).toBeVisible();
   await expect(emailRow(page, monthly.name)).toBeVisible();
@@ -532,15 +536,16 @@ test("the demo login reads every email and the design but changes nothing", asyn
   );
 
   await page.goto("/admin/email/design");
-  await expect(
-    page
-      .frameLocator(
-        "iframe[title='The email in this design, with sample values']",
-      )
-      .getByText("Drawn for the demo"),
-  ).toBeVisible();
-  await expect(page.getByLabel("Accent", { exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(page.locator("[data-email-root]")).toContainText(
+    "This is how your emails look",
+  );
+  // The styles read, and nothing opens to change them.
+  const accent = page.getByRole("button", { name: /^Accent/ });
+  await expect(accent).toContainText(defaultEmailDesign.colors.accent);
+  await expect(accent).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save styles" })).toHaveCount(
+    0,
+  );
 });
 
 /* Templates ------------------------------------------------------------- */

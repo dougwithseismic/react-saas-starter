@@ -91,6 +91,7 @@ export * from "./doc-video.js";
 export * from "./docs.js";
 export * from "./docs-coverage.js";
 export * from "./email-blocks.js";
+export * from "./email-builder.js";
 export * from "./email-cards.js";
 export * from "./email-design.js";
 export * from "./email-list.js";

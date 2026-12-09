@@ -10,6 +10,7 @@ import {
   planIdSchema,
   plans,
 } from "./billing.js";
+import { emailTreeProblems, emailTreeSchema } from "./email-builder.js";
 import { planLines } from "./plan-facts.js";
 import {
   type PersonCondition,
@@ -255,6 +256,11 @@ const flowLeafStepOptions = [
      * 145, part C). Anyone else is passed over and moves on.
      */
     marketing: z.boolean().optional(),
+    /**
+     * Built in Design (PRD 146): its blocks are sent in place of the body,
+     * and `{{first_name}}` in them is filled as in the body.
+     */
+    design: emailTreeSchema.nullable().optional(),
   }),
   z.object({
     id: stepId,
@@ -481,7 +487,13 @@ export function flowProblem(flow: Pick<FlowInput, "steps">): string | null {
   )
     return "Add a step that does something: an email, a tag, access or a note to the admins.";
   for (const { step, name, order } of places) {
-    if (step.type === "email" && (!step.subject || !step.body.trim()))
+    if (step.type === "email" && step.design) {
+      if (!step.subject) return `${name}'s email needs a subject.`;
+      const problem = emailTreeProblems(step.design).find(
+        (each) => each.level === "error",
+      );
+      if (problem) return `${name}'s email: ${problem.message}`;
+    } else if (step.type === "email" && (!step.subject || !step.body.trim()))
       return `${name}'s email needs a subject and words.`;
     if (step.type === "notify" && !step.subject)
       return `${name}'s note to the admins needs a subject.`;
@@ -663,6 +675,17 @@ export const flowTurnSchema = z.discriminatedUnion("on", [
 export type FlowTurn = z.infer<typeof flowTurnSchema>;
 
 export const flowTestSchema = z.object({ stepId: z.string() });
+
+/** An email step as the editor has it, to draw (PRD 146): saves nothing. */
+export const flowEmailPreviewSchema = z.object({
+  step: z.object({
+    subject: z.string().max(flowLimits.subjectMax),
+    preheader: z.string().max(flowLimits.preheaderMax),
+    body: z.string().max(flowLimits.bodyMax),
+    design: emailTreeSchema.nullable().optional(),
+  }),
+});
+export type FlowEmailPreview = z.infer<typeof flowEmailPreviewSchema>;
 export const flowTestResultSchema = z.object({ sentTo: z.string() });
 
 export const flowCreateSchema = z.union([

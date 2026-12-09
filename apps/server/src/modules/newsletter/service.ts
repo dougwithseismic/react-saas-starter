@@ -17,6 +17,7 @@ import {
   dnsBlock,
   dnsCheckSchema,
   type EmailCardData,
+  type EmailTree,
   type Episode,
   episodeAudioPath,
   episodeSchema,
@@ -128,10 +129,21 @@ const slugTaken = (error: unknown) => {
 };
 /** A scheduled post's send that waits because the post failed its check. */
 export const scheduleCheckFailed = "It was due to send, but it isn't ready:";
+export const unreadableDesign =
+  "Its design couldn't be read: open it, check it and save it again.";
 export const refused = (message: string, code = "INVALID") =>
   new HTTPException(400, { message, cause: { code } });
 
 /** The post as it went out, which a send renders from. */
+/** A campaign's design (PRD 146) as saved; only a campaign has one. */
+export const designOf = (found: {
+  kind: string;
+  design: Record<string, unknown> | null;
+}): EmailTree | null =>
+  found.kind === "campaign" && found.design
+    ? (found.design as EmailTree)
+    : null;
+
 export type SendContent = {
   slug: string;
   subject: string;
@@ -158,6 +170,8 @@ export type SendContent = {
    * copy of one send shows the same; looked up when drawn if missing.
    */
   cards?: Record<string, EmailCardData>;
+  /** A campaign built in Design (PRD 146): drawn in place of the body. */
+  design?: EmailTree | null;
 };
 
 /**
@@ -475,6 +489,7 @@ export function createNewsletterPosts(
       comments: found.comments,
       episode: episodeOf(found),
       poll: readPoll(found.poll),
+      design: designOf(found),
       agentDrafted: !!found.agentDraftedAt,
       scheduleRequest: found.scheduleRequestedAt
         ? { at: found.scheduleRequestedAt.toISOString() }
@@ -545,7 +560,21 @@ export function createNewsletterPosts(
         found.kind === "campaign"
           ? { segmentId: segmentOf(found.segment).segmentId }
           : undefined,
+      design: designOf(found),
     });
+  }
+
+  /**
+   * A due post's check, for the scheduler: one that can't even be checked
+   * (a saved design that can't be read) is held, saying so, rather than
+   * stopping every post queued behind it.
+   */
+  function dueIssue(found: PostRow) {
+    try {
+      return issueOf(found);
+    } catch {
+      return unreadableDesign;
+    }
   }
 
   /** The post's content as a send keeps it. */
@@ -574,10 +603,11 @@ export function createNewsletterPosts(
         : {}),
       poll: readPoll(found.poll),
       ...(found.kind === "campaign" && { campaign: true }),
-      cards: await emailCardsFor([
-        found.body,
-        hasPaidPart(found) ? found.paidBody : "",
-      ]),
+      ...(designOf(found) && { design: designOf(found) }),
+      cards: await emailCardsFor(
+        [found.body, hasPaidPart(found) ? found.paidBody : ""],
+        designOf(found),
+      ),
     };
   }
 
@@ -781,6 +811,9 @@ export function createNewsletterPosts(
                 slug,
                 title: input.title,
                 ...input.start,
+                // Only a campaign is built in Design (PRD 146); a post
+                // started from a designed template takes its words.
+                design: (campaign && input.start?.design) || null,
                 ...(campaign && {
                   kind: "campaign",
                   delivery: "email",
@@ -858,6 +891,10 @@ export function createNewsletterPosts(
         // the site, no paywall, episode or poll, and once it's scheduled
         // it can't be widened to every subscriber.
         const campaign = found.kind === "campaign";
+        if (!campaign && given.design)
+          throw refused(
+            "Only a campaign can be built in Design for now. Write the post instead.",
+          );
         const savedSegment = segmentOf(found.segment).segmentId;
         if (campaign && given.segment) {
           if (found.publishedAt && given.segment.segmentId !== savedSegment)
@@ -1072,7 +1109,7 @@ export function createNewsletterPosts(
           // Send runs (an emptied body): its send waits, saying why.
           const emails =
             !due.publishedAt && sendsEmail(due.delivery as PostDelivery);
-          const issue = emails ? issueOf(due) : null;
+          const issue = emails ? dueIssue(due) : null;
           const blocked = issue
             ? `${scheduleCheckFailed} ${issue}`
             : emails
