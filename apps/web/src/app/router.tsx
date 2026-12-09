@@ -93,6 +93,7 @@ const DesignCompareFrame = lazy(
   () => import("../features/design/compare/frame"),
 );
 const SharedCompare = lazy(() => import("../features/design/compare/shared"));
+const SharedEmail = lazy(() => import("../features/email-editor/shared"));
 const SharedCompareFrame = lazy(() =>
   import("../features/design/compare/frame").then((module) => ({
     default: module.SharedCompareFramePage,
@@ -182,6 +183,11 @@ const CampaignEmailPage = lazyRouteComponent(
   () => import("../features/email-editor/kinds"),
   "CampaignEmailPage",
 );
+// A newsletter post designed on the canvas (PRD 146, part C).
+const PostEmailPage = lazyRouteComponent(
+  () => import("../features/email-editor/post-kind"),
+  "PostEmailPage",
+);
 const TemplateEmailPage = lazyRouteComponent(
   () => import("../features/email-editor/kinds"),
   "TemplateEmailPage",
@@ -194,9 +200,10 @@ const EmailStylesPage = lazyRouteComponent(
   () => import("../features/email-editor/kinds"),
   "EmailStylesPage",
 );
-// Account emails edited in the admin (PRD 116, part B)
-const AdminEmailTemplatePage = lazy(
-  () => import("../features/email/admin/template"),
+// An account email on the canvas (PRD 146, part C).
+const AccountEmailPage = lazyRouteComponent(
+  () => import("../features/email-editor/account-kind"),
+  "AccountEmailPage",
 );
 // Welcome emails and referrals (PRD 100, part B)
 const AdminNewsletterGrowPage = lazy(
@@ -871,6 +878,16 @@ const previewPage = createRoute({
       .ensureQueryData(previewOptions(params.token, deps.viewing))
       .catch(() => null),
   head: ({ loaderData }) => previewHead(loaderData),
+});
+// A shared email (PRD 146, part C): an email as it would arrive, for
+// anyone with the link.
+const sharedEmail = createRoute({
+  getParentRoute: () => root,
+  path: "/preview/email/$token",
+  component: function Shared() {
+    return <SharedEmail token={sharedEmail.useParams().token} />;
+  },
+  head: () => previewHead(null),
 });
 // A shared compare (PRD 110, part B): two sides of a page for anyone with
 // the link, and the frame that draws each. Public: the server reads which
@@ -1850,12 +1867,6 @@ const adminEmailTemplates = createRoute({
     throw redirect({ to: "/admin/email", replace: true });
   },
 });
-// One account email's words (PRD 116, part B): the kind is in the URL.
-const adminEmailTemplate = createRoute({
-  getParentRoute: () => adminRoute,
-  path: "email/templates/$kind",
-  component: AdminEmailTemplatePage,
-});
 // The landing pages of the audience's email links: never indexed.
 const landing = (page: "ConfirmPage" | "UnsubscribePage" | "DownloadPage") =>
   lazyRouteComponent(() => import("../features/audience/landing"), page);
@@ -2162,6 +2173,31 @@ const campaignEmail = createRoute({
     await requireSession(location);
   },
 });
+const postEmail = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/newsletter/$postId/design",
+  component: () => (
+    <AdminGate search>
+      <PostEmailPage />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
+// One account email (PRD 146, part C): the kind is in the URL.
+const accountEmail = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/email/templates/$kind",
+  component: () => (
+    <AdminGate search>
+      <AccountEmailPage />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
 const templateEmail = createRoute({
   getParentRoute: () => root,
   path: "/admin/email/library/$id",
@@ -2316,6 +2352,7 @@ const routeTree = root.addChildren([
   siteHome,
   sitePage,
   previewPage,
+  sharedEmail,
   sharedCompare,
   sharedCompareFrame,
   toolsIndex,
@@ -2446,7 +2483,6 @@ const routeTree = root.addChildren([
     adminEmailLibrary,
     adminCampaigns,
     adminEmailTemplates,
-    adminEmailTemplate,
     adminCommunity,
     adminComments,
     adminReviews,
@@ -2462,6 +2498,8 @@ const routeTree = root.addChildren([
   formEditor,
   variantEditor,
   campaignEmail,
+  postEmail,
+  accountEmail,
   templateEmail,
   automationEmail,
   emailStyles,

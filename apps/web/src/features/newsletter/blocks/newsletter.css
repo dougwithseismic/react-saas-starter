@@ -782,6 +782,288 @@
     font-size: 16px;
   }
 
+  /* --- A post designed on the canvas (PRD 146, part C) ------------------
+     The email's design in the site's language: the grey and yellow panels
+     on the 16px corners, the reading column's words and links, the site's
+     pills and the archive's card. */
+  .nl-design {
+    display: grid;
+    gap: 24px;
+    min-width: 0;
+  }
+  .nl-design-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    min-width: 0;
+  }
+  .nl-design-section:not([data-ground="card"]) {
+    overflow: hidden;
+    border-radius: var(--radius-m);
+    padding: 32px;
+  }
+  .nl-design-section:not([data-ground="card"])[data-padding="none"] {
+    padding: 0;
+  }
+  .nl-design-section:not([data-ground="card"])[data-padding="small"] {
+    padding: 16px;
+  }
+  .nl-design-section:not([data-ground="card"])[data-padding="large"] {
+    padding: 48px;
+  }
+  .nl-design-section[data-ground="background"] {
+    background: var(--card);
+  }
+  .nl-design-section[data-ground="accent"] {
+    background: var(--accent);
+    color: var(--neutral);
+  }
+  .nl-design [data-align="center"] {
+    text-align: center;
+  }
+  .nl-design [data-align="right"] {
+    text-align: right;
+  }
+  .nl-design-heading {
+    margin: 0;
+    color: var(--ink-2);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .nl-design-section[data-ground="accent"] .nl-design-heading {
+    color: var(--neutral);
+  }
+  /* Words: the post body's 18 on 30, line breaks as typed. */
+  .nl-design-text,
+  .nl-design-quote {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .nl-design-text {
+    color: var(--dark-text);
+    font-size: 18px;
+    line-height: 30px;
+  }
+  .nl-design-text[data-style="large"] {
+    color: var(--ink);
+    font-size: 21px;
+    line-height: 32px;
+  }
+  .nl-design-text[data-style="small"] {
+    color: var(--grey);
+    font-size: 14px;
+    line-height: 22px;
+  }
+  .nl-design-section[data-ground="accent"] .nl-design-text {
+    color: var(--neutral);
+  }
+  .nl-design-quote {
+    border-radius: var(--radius);
+    padding: 24px 32px;
+    background: var(--card);
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: 26px;
+    line-height: 35.1px;
+  }
+  .nl-design-section:not([data-ground="card"]) .nl-design-quote {
+    background: var(--off-white);
+  }
+  .nl-design :is(.nl-design-text, .nl-design-quote) strong {
+    color: var(--secondary);
+    font-weight: 600;
+  }
+  .nl-design-text code {
+    border-radius: 4px;
+    padding: 2px 6px;
+    background: var(--card);
+    color: var(--neutral);
+    font-size: 0.875em;
+  }
+  .site .nl-design :is(.nl-design-text, .nl-design-quote) a {
+    color: var(--secondary);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--stroke);
+    text-underline-offset: 3px;
+    transition: text-decoration-color 0.3s var(--ease-out-quad);
+  }
+  .site .nl-design :is(.nl-design-text, .nl-design-quote) a:hover {
+    text-decoration-color: var(--primary);
+  }
+  .site .nl-design-section[data-ground="accent"] .nl-design-text a {
+    text-decoration-color: currentColor;
+  }
+  /* Pictures: across the column, or two thirds or two fifths of it. */
+  .nl-design-image {
+    display: flex;
+    margin: 0;
+  }
+  .nl-design-image[data-align="center"] {
+    justify-content: center;
+  }
+  .nl-design-image[data-align="right"] {
+    justify-content: flex-end;
+  }
+  .nl-design-image > * {
+    display: block;
+    width: 100%;
+  }
+  .nl-design-image[data-size="medium"] > * {
+    width: 66%;
+  }
+  .nl-design-image[data-size="small"] > * {
+    width: 40%;
+  }
+  .nl-design-image img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--nl-design-image-radius, var(--radius));
+  }
+  /* Edge to edge on a panel with no padding: square, like the email. */
+  .nl-design-section:not([data-ground="card"])[data-padding="none"]
+  .nl-design-image[data-size="full"] {
+    --nl-design-image-radius: 0;
+  }
+  .nl-design-action[data-width="full"] .site-btn {
+    width: 100%;
+  }
+  .nl-design-divider {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-top: 1px dashed var(--stroke);
+  }
+  .nl-design-section[data-ground="accent"] .nl-design-divider {
+    border-top-color: color-mix(in srgb, var(--neutral) 30%, transparent);
+  }
+  .nl-design-spacer[data-size="small"] {
+    height: 16px;
+  }
+  .nl-design-spacer[data-size="medium"] {
+    height: 32px;
+  }
+  .nl-design-spacer[data-size="large"] {
+    height: 48px;
+  }
+  .nl-design-social {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .nl-design-social[data-align="center"] {
+    justify-content: center;
+  }
+  .nl-design-social[data-align="right"] {
+    justify-content: flex-end;
+  }
+  .nl-design-section[data-ground="accent"] .nl-design-social .site-btn {
+    --btn-border: var(--neutral);
+  }
+  /* A row: its columns side by side, stacked on a phone. */
+  .nl-design-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .nl-design-columns[data-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nl-design-columns[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .nl-design-column {
+    display: grid;
+    min-width: 0;
+    align-content: start;
+    gap: 20px;
+  }
+  /* A card: the picture beside the words, across the top in a column. */
+  .nl-design-card {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    overflow: hidden;
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius-m);
+    background: var(--off-white);
+    text-align: left;
+  }
+  .nl-design-card[data-image]:not([data-narrow]) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 20px;
+    padding: 12px;
+  }
+  .nl-design-card-image {
+    overflow: hidden;
+    background: var(--card);
+    aspect-ratio: 3 / 2;
+  }
+  .nl-design-card:not([data-narrow]) .nl-design-card-image {
+    border-radius: var(--radius);
+  }
+  .nl-design-card-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transition: transform 0.6s var(--ease-out-expo);
+  }
+  .nl-design-card-text {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    padding: 18px 20px 20px;
+  }
+  .nl-design-card[data-image]:not([data-narrow]) .nl-design-card-text {
+    padding: 8px 12px 8px 0;
+  }
+  .nl-design-card-title {
+    margin: 0;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .site .nl-design-card-link {
+    color: inherit;
+    transition: color 0.3s;
+  }
+  /* The title's link covers the card, so the picture opens it too. */
+  .nl-design-card-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-m);
+  }
+  .nl-design-card-link:focus-visible {
+    outline: none;
+  }
+  .nl-design-card-link:focus-visible::after {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .nl-design-card-detail {
+    margin: 0;
+    color: var(--dark-text);
+  }
+  .nl-design-card-action {
+    margin: 6px 0 0;
+    color: var(--primary);
+    font-weight: 600;
+  }
+  @media (hover: hover) {
+    .nl-design-card:hover .nl-design-card-image img {
+      transform: scale(1.03);
+    }
+    .nl-design-card:hover .nl-design-card-link {
+      color: var(--primary-2);
+    }
+  }
+
   @container page (max-width: 809.98px) {
     .nl-recs {
       grid-template-columns: minmax(0, 1fr);
@@ -792,6 +1074,14 @@
     }
     .nl-post {
       gap: 24px;
+    }
+    .nl-design-columns[data-count="3"] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .nl-design-quote {
+      padding: 20px;
+      font-size: 22px;
+      line-height: 29.7px;
     }
     .nl-post-signup,
     .nl-archive-signup {
@@ -806,6 +1096,27 @@
     .site .nl-body .answer-body {
       font-size: 17px;
       line-height: 28px;
+    }
+    .nl-design-text {
+      font-size: 17px;
+      line-height: 28px;
+    }
+    .nl-design-columns[data-count="2"] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .nl-design-section:not([data-ground="card"]):not([data-padding="none"]) {
+      padding: 20px;
+    }
+    .nl-design-card[data-image]:not([data-narrow]) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+      padding: 0;
+    }
+    .nl-design-card[data-image]:not([data-narrow]) .nl-design-card-image {
+      border-radius: 0;
+    }
+    .nl-design-card[data-image]:not([data-narrow]) .nl-design-card-text {
+      padding: 18px 20px 20px;
     }
     .nl-empty {
       padding: 24px;

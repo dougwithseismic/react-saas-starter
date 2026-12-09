@@ -131,6 +131,9 @@ export function translatePost(
     seoTitle: pick("seoTitle", post.seoTitle),
     seoDescription: pick("seoDescription", post.seoDescription),
     path: localisedPostPath(language, post.slug),
+    // A designed post's (PRD 146, part C) translated words are Markdown:
+    // its translation reads them rather than the design's own language.
+    ...(post.design && fields.body?.trim() ? { design: null } : {}),
   };
 }
 

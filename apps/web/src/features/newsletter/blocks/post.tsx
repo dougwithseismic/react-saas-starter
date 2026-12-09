@@ -9,7 +9,9 @@
  * it, the signup.
  *
  * A podcast episode (PRD 122, part A) has its player under the cover, locked
- * when the reader doesn't pass a paid episode's lock.
+ * when the reader doesn't pass a paid episode's lock. A post designed on the
+ * canvas (PRD 146, part C) draws its design in place of the body, in the
+ * site's styles (designed-post.tsx); it has no break.
  *
  * Glossary terms link in the body (PRD 96) from the terms the page sent;
  * the paid part skips the ones the body already linked. A post's poll
@@ -41,6 +43,7 @@ import { useMediaImage } from "../../site/kit/media";
 import { defineBlock } from "../../site/kit/ui";
 import { useEditorViewing, usePagePaywalls } from "../../site/paywall/context";
 import { FallbackPaywall, PaywallView } from "../../site/paywall/view";
+import { DesignedPost } from "../designed-post";
 import { NewsletterPostPoll } from "../poll";
 import { newsletterBreakNode } from "./data";
 import { EpisodeCard } from "./episode";
@@ -252,9 +255,17 @@ function NewsletterPostView({
               editing={editing}
             />
           )}
-          <div className="nl-body">
-            <AnswerMarkdown body={body} termLinks={bodyLinks} />
-          </div>
+          {post.design ? (
+            <DesignedPost
+              design={post.design}
+              cards={post.cards}
+              socials={post.socials}
+            />
+          ) : (
+            <div className="nl-body">
+              <AnswerMarkdown body={body} termLinks={bodyLinks} />
+            </div>
+          )}
           {paidBody !== null && (
             <>
               <BreakLine />

@@ -208,8 +208,9 @@ export const postInputSchema = z.strictObject({
   /** A poll after the free part (PRD 120); null for none. */
   poll: pollInputSchema.nullable().default(null),
   /**
-   * A campaign built in Design (PRD 146): the email's blocks, sent in place
-   * of the body; null for one that's written.
+   * A campaign or post built on the canvas (PRD 146): the email's blocks,
+   * sent and shown in place of the body; null for one that's written. A
+   * post with a paywall break can't have one yet.
    */
   design: emailTreeSchema.nullable().default(null),
 });
@@ -231,6 +232,13 @@ export const hasPaidPart = (post: {
   paidBody: string;
   episode?: unknown;
 }): boolean => (!!post.access && !!post.paidBody.trim()) || paidEpisode(post);
+
+/** Why a post with a paywall break can't be designed on the canvas yet (PRD 146, part C). */
+export const designedWithBreak =
+  "A post with a paywall break can't be designed on the canvas yet. Remove the break first, or keep writing it.";
+/** Why a post designed on the canvas can't take a paywall break yet. */
+export const breakInDesigned =
+  "A post designed on the canvas can't have a paywall break yet. Write it in Markdown again to add one.";
 
 export const postCreateSchema = z.strictObject({
   title: postInputSchema.shape.title,
@@ -292,25 +300,23 @@ export function postIssues(post: {
   episode?: { paid: boolean } | null;
   /** A campaign needs the segment it goes to. */
   campaign?: { segmentId: string | null };
-  /** A campaign built in Design (PRD 146), sent in place of the body. */
+  /** A campaign or post built on the canvas (PRD 146), sent in place of the body. */
   design?: unknown;
 }): string | null {
   if (post.campaign) {
     if (!post.title.trim()) return "Name the campaign before sending it.";
     if (post.design) {
-      // A design's errors hold it as the pre-send check's do (PRD 146).
-      const design = emailTreeSchema.safeParse(post.design);
-      if (!design.success)
-        return "The design can't be read. Reload the editor and save it again.";
-      const problem = emailTreeProblems(design.data).find(
-        (each) => each.level === "error",
-      );
-      if (problem) return problem.message;
+      const problem = designIssue(post.design);
+      if (problem) return problem;
     } else if (!post.body.trim()) return "Write the email before sending it.";
     if (!post.campaign.segmentId)
       return "Pick the segment it goes to before sending it.";
   }
   if (!post.title.trim()) return "Give the post a title before publishing.";
+  if (post.design && !post.campaign) {
+    const problem = designIssue(post.design);
+    if (problem) return problem;
+  }
   // An episode's audio is the post: its words may be a line of notes.
   if (
     !post.design &&
@@ -332,6 +338,17 @@ export function postIssues(post: {
       return "The two subject lines are the same. Change one, or turn off the subject test.";
   }
   return null;
+}
+
+/** A design's first error, which holds it as the pre-send check's do (PRD 146). */
+function designIssue(given: unknown): string | null {
+  const design = emailTreeSchema.safeParse(given);
+  if (!design.success)
+    return "The design can't be read. Reload the editor and save it again.";
+  return (
+    emailTreeProblems(design.data).find((each) => each.level === "error")
+      ?.message ?? null
+  );
 }
 
 /** The subject an email goes out with. */

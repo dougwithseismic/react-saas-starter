@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { emailCardDataSchema, emailTreeSchema } from "./email-builder.js";
 import { isMarkdownImageSrc } from "./markdown.js";
 import { accessRuleSchema } from "./paywalls.js";
 import { siteEpisodeSchema } from "./podcast.js";
@@ -122,6 +123,24 @@ export const publicPostSchema = postCardSchema.extend({
   episode: siteEpisodeSchema.nullable().optional(),
   /** Its poll, after the free part (PRD 120); counts come from its own route. */
   poll: pollSchema.nullable(),
+  /**
+   * Designed on the canvas (PRD 146, part C): the site draws it in place
+   * of the body, in its own styles. Lazy, as email-builder.ts reaches this
+   * file through email-cards.ts.
+   */
+  design: z
+    .lazy(() => emailTreeSchema)
+    .nullable()
+    .optional(),
+  /** What the design's cards show, by their key; one that's gone is left out. */
+  cards: z
+    .record(
+      z.string(),
+      z.lazy(() => emailCardDataSchema),
+    )
+    .optional(),
+  /** The email brand's social links, for the design's social block. */
+  socials: z.array(z.object({ label: z.string(), url: z.string() })).optional(),
 });
 export type PublicPost = z.infer<typeof publicPostSchema>;
 

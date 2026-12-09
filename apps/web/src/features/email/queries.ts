@@ -1,8 +1,8 @@
 /*
  * Emails in the admin: every email the product sends with a live render,
  * and the brand they're drawn in (PRD 145, part A); account emails'
- * templates, one kind with its default, what sends now and its history
- * (PRD 116, part B). Under the admin key, so admin-wide invalidation
+ * templates (PRD 116, part B), each now opened on the canvas (PRD 146,
+ * part C). Under the admin key, so admin-wide invalidation
  * refreshes them too.
  */
 import {
@@ -11,10 +11,8 @@ import {
   emailCatalogSchema,
   emailDesignStateSchema,
   emailRenderedSchema,
-  emailTemplateDetailSchema,
   emailTemplateLibrarySchema,
   emailTemplateListSchema,
-  emailTemplateVersionWordsSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -98,23 +96,3 @@ export const emailTemplatesOptions = queryOptions({
   queryFn: ({ signal }) =>
     api(emailTemplatesApi, emailTemplateListSchema, signal),
 });
-
-export const emailTemplateOptions = (kind: EmailKind) =>
-  queryOptions({
-    queryKey: [...emailTemplatesKey, kind],
-    queryFn: ({ signal }) =>
-      api(templateApi(kind), emailTemplateDetailSchema, signal),
-  });
-
-/** One saved version's words, read when it's loaded into the editor. */
-export const emailTemplateVersionOptions = (kind: EmailKind, version: number) =>
-  queryOptions({
-    queryKey: [...emailTemplatesKey, kind, "version", version],
-    queryFn: ({ signal }) =>
-      api(
-        `${templateApi(kind)}/versions/${version}`,
-        emailTemplateVersionWordsSchema,
-        signal,
-      ),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
