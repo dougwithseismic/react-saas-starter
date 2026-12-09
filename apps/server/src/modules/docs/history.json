@@ -242,7 +242,7 @@
     },
     "docs/public/63-events.md": {
       "hash": "d86ff78d2c500c3352e0f08a4cfd9f1f79286611",
-      "date": "2026-12-09T19:01:42.000Z",
+      "date": "2026-12-09T19:01:50.000Z",
       "commit": null
     },
     "docs/public/64-comments.md": {
@@ -289,7 +289,7 @@
   "changes": [
     {
       "file": "docs/public/63-events.md",
-      "date": "2026-12-09T19:01:42.000Z",
+      "date": "2026-12-09T19:01:50.000Z",
       "commit": null,
       "line": "Tickets for events: tiers in Admin → Events, sold on the event's page through the store's checkout, with a ticket email and page with QR",
       "added": false

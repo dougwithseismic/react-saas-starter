@@ -2,6 +2,16 @@
 
 ## 2026-12-09
 
+### Admin → Emails is easier to read and safer to edit · Improved
+- Each group of emails says under its heading what it is, and why it's off when it is. Click
+  anywhere on a row or card to open the email; folded groups stay folded while you work.
+- An account email open in the editor says when it's off and why, shows the real sender, and keeps
+  your words if saving the subject fails. Back to emails returns to the list as you left it.
+- Styles reads like the page editor's, and says what to fix when a value isn't right.
+- Keyboard fixes: closing a panel or sheet puts you back where you were, and pressing Enter twice
+  on a phone no longer deletes the selected block.
+- Try it: **Admin → Emails**, then open **Reset password**.
+
 ### Tickets for your events, free or paid by card (PRD 147, part B1) · New
 - An event for anyone can sell tickets instead of free registration. Open it in
   **Admin → Events**, choose **Tickets** and add each kind you sell, like Early bird, Standard
