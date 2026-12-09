@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { showcaseFormIds, showcaseForms, starterCode } from "@repo/contracts";
+import {
+  launchChecklistLine,
+  montageClip,
+  overlayFolder,
+  showcaseFormIds,
+  showcaseForms,
+  starterCode,
+  templateDownload,
+} from "@repo/contracts";
 import {
   asFormerName,
   asReleased,
@@ -63,10 +72,59 @@ test("the Get started form's ends are the template's, and were the old feature p
       assert.notEqual(fix.was, fix.now);
       assert.ok(fix.now.includes(productName));
       assert.ok(!fix.now.includes(formerName));
-      // What PRD 133 wrote there, under the former name, changes too.
-      assert.equal(fix.interim?.length, 1);
-      assert.ok(fix.interim?.[0]?.includes(formerName));
+      // What PRD 133 wrote there, under the former name, changes too;
+      // words it never reached still said "the starter".
+      if (fix.interim) {
+        assert.equal(fix.interim.length, 1);
+        assert.ok(fix.interim[0]?.includes(formerName));
+      } else assert.match(fix.was, /\bthe starter\b/);
     }
+});
+
+// The follow-ups of 2026-12-09: words that said "the starter" get the
+// template's today, which differ only in the name.
+test("the launch checklist's and the montage's fixes write the template's words, with the product's name", () => {
+  const line = contentFixes.find(
+    (fix) => fix.kind === "page-text" && fix.node === "form-1",
+  );
+  const download = contentFixes.find((fix) => fix.kind === "download-text");
+  const montage = contentFixes.find((fix) => fix.kind === "media-alt");
+  assert.ok(line?.kind === "page-text");
+  assert.ok(download?.kind === "download-text");
+  assert.ok(montage?.kind === "media-alt");
+  assert.equal(line.slug, `${overlayFolder}/launch-checklist`);
+  assert.equal(line.now, launchChecklistLine);
+  assert.equal(download.slug, templateDownload.slug);
+  assert.equal(download.now, templateDownload.description);
+  for (const fix of [line, download, montage]) {
+    assert.ok(fix.now.includes(productName));
+    assert.doesNotMatch(fix.now, /\b[Tt]he starter\b/);
+    assert.equal(
+      fix.now
+        .replace(
+          `a product built on ${productName}`,
+          "a product built on the starter",
+        )
+        .replace(`${productName} in quick cuts`, "The starter in quick cuts"),
+      fix.was,
+    );
+  }
+  // The montage's four files, as production's record lists them.
+  const published = JSON.parse(
+    readFileSync(
+      new URL("../../../../demos/published.json", import.meta.url),
+      "utf8",
+    ),
+  ) as Record<string, { alt: string; files: Record<string, { id: string }> }>;
+  const clip = published[montageClip.key];
+  assert.ok(clip);
+  assert.deepEqual(
+    [...montage.ids].sort(),
+    Object.values(clip.files)
+      .map((file) => file.id)
+      .sort(),
+  );
+  assert.equal(clip.alt, montage.now);
 });
 
 test("the report lists each fix, and each copy a person changed, which it leaves", () => {

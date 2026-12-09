@@ -488,3 +488,174 @@ test("the content fixes rename words PRD 133 wrote, and leave a person's edits",
     await made.drop();
   }
 });
+
+// Words that said "the starter" until the follow-ups of 2026-12-09: the
+// launch checklist's overlay line and download, and the montage clip's
+// description on its files. Each copy still as it was gets the product's
+// name; a file a person described since keeps their words.
+test("the content fixes name the product in the launch checklist and the montage's description", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([`content_fixes_name_${suffix}`]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const site = createDatabase(made.urls[0] as string);
+  try {
+    const { db } = site;
+    const at = new Date("2000-01-02T00:00:00Z");
+    const line = contentFixes.find(
+      (item) => item.kind === "page-text" && item.node === "form-1",
+    ) as Extract<(typeof contentFixes)[number], { kind: "page-text" }>;
+    const download = fix("download-text");
+    const montage = fix("media-alt");
+    assert.ok(line && download && montage);
+
+    const layers = {
+      ROOT: {
+        type: { resolvedName: "Page" },
+        isCanvas: true,
+        props: {},
+        nodes: [line.node],
+        linkedNodes: {},
+        hidden: false,
+        displayName: "Page",
+        custom: {},
+      },
+      [line.node]: {
+        type: { resolvedName: "Form" },
+        isCanvas: false,
+        props: { title: "Get The launch checklist", text: line.was },
+        nodes: [],
+        linkedNodes: {},
+        hidden: false,
+        displayName: "Form",
+        custom: {},
+        parent: "ROOT",
+      },
+    };
+    await db.insert(schema.pages).values({
+      id: `overlay_${suffix}`,
+      slug: line.slug,
+      title: "The launch checklist, after a guide",
+      content: layers,
+      published: {
+        title: "The launch checklist, after a guide",
+        description: "",
+        content: layers,
+      },
+      publishedAt: at,
+      createdAt: at,
+      updatedAt: at,
+    });
+    await db.insert(schema.downloads).values({
+      id: `download_${suffix}`,
+      slug: download.slug,
+      title: "The launch checklist",
+      description: download.was,
+      url: "/downloads/launch-checklist.html",
+      createdAt: at,
+      updatedAt: at,
+    });
+    // The video and its poster as published; a person described the
+    // captions since.
+    const [video, webm, poster, captions] = montage.ids as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const own = "Our own description of the tour.";
+    await db.insert(schema.mediaAssets).values(
+      [
+        [video, "montage.mp4", "video", "video/mp4", montage.was],
+        [poster, "montage.jpg", "image", "image/jpeg", montage.was],
+        [captions, "montage.vtt", "captions", "text/vtt", own],
+      ].map(([id, filename, kind, mime, alt]) => ({
+        id: id as string,
+        kind: kind as string,
+        filename: filename as string,
+        mime: mime as string,
+        bytes: 1,
+        alt: alt as string,
+        folder: "Demos",
+        revision: "aaaaaaaa",
+        createdAt: at,
+        updatedAt: at,
+      })),
+    );
+    assert.ok(webm);
+
+    const run = (apply: boolean) =>
+      db.transaction((tx) =>
+        runContentFixes(tx, {
+          apply,
+          at,
+          actor: sitePatchActor,
+          details: { sitePatch: true, templatePoint: 80 },
+        }),
+      );
+
+    const report = describeContentFixes(await run(false), false);
+    assert.match(
+      report,
+      /^Content fixes: 3 to make, 1 left alone where a person changed the words\./,
+    );
+    assert.match(
+      report,
+      /fix {6}Media → Demos: the montage clip's description names WithSeismic Starter \(montage\.mp4 and montage\.jpg\)/,
+    );
+    assert.match(report, /leave {4}Media → Demos: .*\(montage\.vtt\)/);
+    assert.match(
+      report,
+      /fix {6}Audience → Downloads → launch-checklist: its description names WithSeismic Starter/,
+    );
+    assert.match(
+      report,
+      /fix {6}\/overlays\/launch-checklist: its line names WithSeismic Starter \(draft and live\)/,
+    );
+
+    await run(true);
+    const files = await db
+      .select({ id: schema.mediaAssets.id, alt: schema.mediaAssets.alt })
+      .from(schema.mediaAssets);
+    const alts = new Map(files.map((file) => [file.id, file.alt]));
+    assert.equal(alts.get(video), montage.now);
+    assert.equal(alts.get(poster), montage.now);
+    assert.equal(alts.get(captions), own);
+    assert.match(montage.now, /^WithSeismic Starter in quick cuts: /);
+    const [stored] = await db
+      .select({ description: schema.downloads.description })
+      .from(schema.downloads);
+    assert.equal(stored?.description, download.now);
+    assert.match(download.now, /built on WithSeismic Starter/);
+    const [page] = await db
+      .select()
+      .from(schema.pages)
+      .where(eq(schema.pages.slug, line.slug));
+    const text = (content: unknown) =>
+      (content as typeof layers)[line.node]?.props.text;
+    assert.equal(text(page?.content), line.now);
+    assert.equal(text(page?.published?.content), line.now);
+    const entries = await db
+      .select({
+        action: schema.auditLog.action,
+        targetId: schema.auditLog.targetId,
+      })
+      .from(schema.auditLog);
+    assert.deepEqual(entries.map((entry) => entry.action).sort(), [
+      "download.updated",
+      "media.updated",
+      "media.updated",
+      "page.updated",
+    ]);
+
+    // Nothing left to do but leave the person's words.
+    assert.match(
+      describeContentFixes(await run(false), false),
+      /^Content fixes: 0 to make, 1 left alone where a person changed the words\./,
+    );
+  } finally {
+    await site.pool.end();
+    await made.drop();
+  }
+});

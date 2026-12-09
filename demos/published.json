@@ -871,8 +871,8 @@
   },
   "montage": {
     "site": "starter.withseismic.com",
-    "title": "A tour of the starter",
-    "alt": "The starter in quick cuts: its home page, pricing and contact form as a visitor sees them, the home page in the editor, a finished test's results, the affiliate programme and an agent's proposal waiting for approval.",
+    "title": "A tour of WithSeismic Starter",
+    "alt": "WithSeismic Starter in quick cuts: its home page, pricing and contact form as a visitor sees them, the home page in the editor, a finished test's results, the affiliate programme and an agent's proposal waiting for approval.",
     "docs": "whats-in-the-starter",
     "duration": 23.921,
     "files": {

@@ -19,20 +19,31 @@
  * words, typed in the admin, then PRD 133's (`interim`), and the form's
  * ends were the template's before the launch small ones (PRD 136, #282)
  * sent its answers to the code, the demo or an account.
+ *
+ * Words that said "the starter" until the follow-ups of 2026-12-09: the
+ * launch checklist's line in its overlay and its download's description,
+ * and the montage clip's description in the library (its four files' alt).
+ * The clip's own recording still has to be published again for its new
+ * pictures; the description is fixed here so it names the product now.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
   answerPath,
+  demoRoles,
   glossaryTermPath,
+  launchChecklistLine,
+  montageClip,
   overlayFolder,
   pagePath,
   showcaseFormIds,
   showcaseForms,
   templateAnswers,
+  templateDownload,
   templateGlossary,
 } from "@repo/contracts";
-import { eq, schema, type Transaction } from "@repo/db";
+import { eq, inArray, schema, type Transaction } from "@repo/db";
+import { demoMediaId } from "../demo/clips.js";
 import { recordVersion } from "./versions.js";
 
 /** An answer's or glossary term's field the template wrote. */
@@ -80,6 +91,24 @@ export type ContentFix =
       was: string;
       /** Words an earlier fix wrote in their place, changed like `was`. */
       interim?: string[];
+      now: string;
+    }
+  | {
+      kind: "download-text";
+      /** The download's slug. */
+      slug: string;
+      label: string;
+      was: string;
+      now: string;
+    }
+  | {
+      kind: "media-alt";
+      /** The library files that share the words: a clip's and its companions'. */
+      ids: string[];
+      /** Where an admin finds them. */
+      where: string;
+      label: string;
+      was: string;
       now: string;
     };
 
@@ -208,6 +237,29 @@ export const contentFixes: ContentFix[] = [
       "This popup is an Operator Stack overlay. On your own site you choose what it says, when it opens and who sees it.",
     ],
     now: "This popup is a WithSeismic Starter overlay. On your own site you choose what it says, when it opens and who sees it.",
+  },
+  {
+    kind: "page-text",
+    slug: `${overlayFolder}/launch-checklist`,
+    node: "form-1",
+    label: `its line names ${productName}`,
+    was: "The checks we run before a product built on the starter goes live: auth, billing, email, analytics, the site and the deploy. Leave your email and we'll send you the link.",
+    now: launchChecklistLine,
+  },
+  {
+    kind: "download-text",
+    slug: templateDownload.slug,
+    label: `its description names ${productName}`,
+    was: "The checks we run before a product built on the starter goes live: auth, billing, email, analytics, the site and the deploy.",
+    now: templateDownload.description,
+  },
+  {
+    kind: "media-alt",
+    ids: demoRoles.map((role) => demoMediaId(montageClip.key, role)),
+    where: "Media → Demos",
+    label: `the montage clip's description names ${productName}`,
+    was: "The starter in quick cuts: its home page, pricing and contact form as a visitor sees them, the home page in the editor, a finished test's results, the affiliate programme and an agent's proposal waiting for approval.",
+    now: `${productName} in quick cuts: its home page, pricing and contact form as a visitor sees them, the home page in the editor, a finished test's results, the affiliate programme and an agent's proposal waiting for approval.`,
   },
   answer(
     "how-to-ab-test-a-landing-page",
@@ -467,7 +519,9 @@ type AuditTarget = {
     | "answer.updated"
     | "glossary.updated"
     | "form.updated"
-    | "page.updated";
+    | "page.updated"
+    | "download.updated"
+    | "media.updated";
   type: string;
   id: string;
   label: string;
@@ -540,6 +594,77 @@ export async function runContentFixes(
         label: form.name,
         fields: [fix.kind === "form-field" ? fix.field : "routes"],
       });
+      continue;
+    }
+    if (fix.kind === "download-text") {
+      const [row] = await tx
+        .select({
+          id: schema.downloads.id,
+          description: schema.downloads.description,
+        })
+        .from(schema.downloads)
+        .where(eq(schema.downloads.slug, fix.slug))
+        .for("update");
+      if (!row || row.description === fix.now) continue;
+      const where = `Audience → Downloads → ${fix.slug}`;
+      if (row.description !== fix.was) {
+        results.push({ label: fix.label, where, fixed: [], edited: [one] });
+        continue;
+      }
+      results.push({ label: fix.label, where, fixed: [one], edited: [] });
+      if (!apply) continue;
+      await tx
+        .update(schema.downloads)
+        .set({ description: fix.now, updatedAt: at })
+        .where(eq(schema.downloads.id, row.id));
+      targets.push({
+        action: "download.updated",
+        type: "download",
+        id: row.id,
+        label: fix.slug,
+        fields: ["description"],
+      });
+      continue;
+    }
+    if (fix.kind === "media-alt") {
+      const files = await tx
+        .select({
+          id: schema.mediaAssets.id,
+          filename: schema.mediaAssets.filename,
+          alt: schema.mediaAssets.alt,
+        })
+        .from(schema.mediaAssets)
+        .where(inArray(schema.mediaAssets.id, fix.ids))
+        .for("update");
+      const due = files.filter((file) => file.alt === fix.was);
+      const edited = files.filter(
+        (file) => file.alt !== fix.was && file.alt !== fix.now,
+      );
+      if (!due.length && !edited.length) continue;
+      results.push({
+        label: fix.label,
+        where: fix.where,
+        fixed: due.map((file) => file.filename),
+        edited: edited.map((file) => file.filename),
+      });
+      if (!apply || !due.length) continue;
+      await tx
+        .update(schema.mediaAssets)
+        .set({ alt: fix.now, updatedAt: at })
+        .where(
+          inArray(
+            schema.mediaAssets.id,
+            due.map((file) => file.id),
+          ),
+        );
+      for (const file of due)
+        targets.push({
+          action: "media.updated",
+          type: "media",
+          id: file.id,
+          label: file.filename,
+          fields: ["alt"],
+        });
       continue;
     }
     const [page] = await tx

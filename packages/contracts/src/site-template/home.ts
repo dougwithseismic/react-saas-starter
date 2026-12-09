@@ -187,7 +187,7 @@ const formerSections: BlockSpec[] = [
     block: "ProcessSteps",
     props: {
       title: "From a fresh clone\nto a live product",
-      text: "How a fresh copy of the starter becomes a product taking payments.",
+      text: "How a fresh copy of WithSeismic Starter becomes a product taking payments.",
       stepLabel: "Step",
       steps: [
         {
@@ -220,7 +220,7 @@ const formerSections: BlockSpec[] = [
   {
     block: "ValueMosaic",
     props: {
-      title: "Why build\non the starter",
+      title: "Why build\non the WithSeismic Starter",
       cards: [
         {
           icon: "shield",
@@ -271,7 +271,7 @@ const formerSections: BlockSpec[] = [
   {
     block: "PostCards",
     props: {
-      title: "Notes from\nbuilding the starter",
+      title: "Notes from building\nWithSeismic Starter",
       explore: { label: "Explore", href: sitemap.blog },
       posts: [
         {

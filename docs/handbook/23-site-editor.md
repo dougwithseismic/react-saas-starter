@@ -2710,7 +2710,13 @@ a form's or overlay's fix, and for an answer or term today's words under that na
 (`asFormerName`, its hash pinned as `formerly`). A copy at either wording gets today's. Each fix made is a
 "Site patch" audit entry (`contentFix` in its details), an overlay's old live copy goes into
 its history, and a copy a person changed is listed as left alone;
-`--skip content-fixes` leaves them all out.
+`--skip content-fixes` leaves them all out. Two kinds reach rows outside pages and forms
+(the follow-ups of 2026-12-09): `download-text`, a download's description by its slug (the
+launch checklist's, `templateDownload`), and `media-alt`, the description shared by a clip's
+library files (the montage's four, by `demoMediaId`), each file compared on its own. With them,
+the launch checklist overlay's line (`launchChecklistLine`, node `form-1`) and that download say
+"built on WithSeismic Starter", and the montage's files "WithSeismic Starter in quick cuts", where
+they said "the starter". The montage's pictures still need the clip recorded and published again.
 
 In production it runs in the server's container: see [Deployment](deployment).
 

@@ -205,7 +205,7 @@ export const templateDownload = {
   slug: "launch-checklist",
   title: "The launch checklist",
   description:
-    "The checks we run before a product built on the starter goes live: auth, billing, email, analytics, the site and the deploy.",
+    "The checks we run before a product built on WithSeismic Starter goes live: auth, billing, email, analytics, the site and the deploy.",
   url: "/downloads/launch-checklist.html",
 } as const satisfies DownloadInput;
 

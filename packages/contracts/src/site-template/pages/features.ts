@@ -101,7 +101,7 @@ export const formerFeatures: TemplatePage = {
       block: "PageHero",
       props: {
         title: "What you get\nwhen you clone",
-        text: `Every feature in the starter, all ${liveFeatures.length} of them: the site you sell from, the tools that grow it, what you sell and teach, and the business underneath, in one repo you own.`,
+        text: `Every feature in WithSeismic Starter, all ${liveFeatures.length} of them: the site you sell from, the tools that grow it, what you sell and teach, and the business underneath, in one repo you own.`,
         cta: { label: "Start for free", href: sitemap.signUp },
         cta2: { label: "Watch the demos", href: sitemap.demos },
       },

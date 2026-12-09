@@ -237,6 +237,10 @@
 - On /pricing the plans start right under the opening section, without the empty band there
   was between them, and on a phone the first plan's price is on the first screen: each card
   now shows its price right under the plan's name.
+- The last pages and files that called the product "the starter" now call it WithSeismic
+  Starter: the "Why build on" section on /pricing, the /features introduction, the launch
+  checklist (its popup on the guides, the download and the checklist itself) and the
+  description of the tour clip. A page or popup you edited keeps your words.
 
 ## 2026-12-08
 
