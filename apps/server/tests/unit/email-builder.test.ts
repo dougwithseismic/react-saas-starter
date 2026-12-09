@@ -23,6 +23,7 @@ import {
   emailTreeFooter,
   emailTreeFromMarkdown,
   emailTreeHasContent,
+  emailTreeMarkdown,
   emailTreePlain,
   emailTreeProblems,
   emailTreeRoot,
@@ -542,6 +543,74 @@ test("an automation email converted from words still fills the first name", asyn
     text?.name === "EmailText" && text.props.text,
     "A literal \\*star\\* and {{first_name}}",
   );
+});
+
+test("a design written back as Markdown keeps every block's words and kind", () => {
+  const { tree, add, footer } = emailTreeBuilder();
+  const section = add("EmailSection", emailTreeRoot);
+  add("EmailHeading", section, { text: "Spring *is* here", level: "h1" });
+  add("EmailText", section, {
+    text: "Hi {{first_name}}, read the **notes** on [the plans](/pricing).",
+  });
+  add("EmailText", section, { text: "Wise words\nsaid twice", style: "quote" });
+  add("EmailImage", section, {
+    src: "/media/a.png",
+    alt: "A [bracketed] view",
+    href: "https://example.com/view",
+  });
+  add("EmailImage", section, { src: "", alt: "No picture yet" });
+  add("EmailButton", section, { label: "See the plans", href: "/pricing" });
+  add("EmailButton", section, { label: "Nowhere yet", href: "" });
+  add("EmailDivider", section);
+  add("EmailSpacer", section);
+  add("EmailCard", section, {
+    kind: "post",
+    ref: "spring-notes",
+    label: "Spring notes",
+  });
+  const row = add("EmailColumns", section);
+  add("EmailText", add("EmailColumn", row), { text: "Left words" });
+  add("EmailText", add("EmailColumn", row), { text: "Right words" });
+  const three = add("EmailColumns", section);
+  for (const side of ["One", "Two", "Three"])
+    add("EmailText", add("EmailColumn", three), { text: side });
+  footer({ text: "The footer is the email's own." });
+
+  const markdown = emailTreeMarkdown(tree);
+  assert.equal(
+    markdown,
+    [
+      "# Spring \\*is\\* here",
+      "Hi {{first_name}}, read the **notes** on [the plans](/pricing).",
+      "> Wise words\\\n> said twice",
+      "[![A bracketed view](/media/a.png)](https://example.com/view)",
+      "::button[See the plans](/pricing)",
+      "Nowhere yet",
+      "---",
+      '::card[Spring notes]{post="spring-notes"}',
+      ":::columns\nLeft words\n+++\nRight words\n:::",
+      "One\n\nTwo\n\nThree",
+    ].join("\n\n"),
+  );
+  // Read back, the words are the same.
+  const back = emailTreeFromMarkdown(markdown);
+  assert.ok(emailTreeSchema.safeParse(back).success);
+  for (const words of [
+    "Spring *is* here",
+    "Hi {{first_name}}",
+    "Wise words",
+    "said twice",
+    "See the plans",
+    "Nowhere yet",
+    "Spring notes",
+    "Left words",
+    "Right words",
+    "Three",
+  ])
+    assert.ok(emailTreePlain(back).includes(words), words);
+  // Whole blocks, up to a length.
+  assert.equal(emailTreeMarkdown(tree, 30), "# Spring \\*is\\* here");
+  assert.equal(emailTreeMarkdown(null), "");
 });
 
 test("long writing converts whole, into sections a design can hold", () => {

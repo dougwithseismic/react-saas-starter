@@ -22,6 +22,8 @@ import type { EmailCard, EmailCardKind, EmailPart } from "./email-blocks.js";
 import {
   emailBlockLimits,
   emailButtonHref,
+  emailButtonLine,
+  emailCardLine,
   emailPartsOf,
 } from "./email-blocks.js";
 import { emailCardKey } from "./email-cards.js";
@@ -1190,6 +1192,85 @@ export function emailTreeFromMarkdown(markdown: string): EmailTree {
   for (const item of items) put(item, place());
   footer();
   return tree;
+}
+
+/**
+ * A design written back as the newsletter's Markdown, block by block: what
+ * a post started from a designed template reads, so its words are the
+ * design's. Headings, words, quotes, pictures, buttons, cards and dividers
+ * keep their kind; two columns stay columns, three are written one under
+ * the other; spacers, social links and the footer are the email's own and
+ * left out. Whole blocks are written up to `max` characters.
+ */
+export function emailTreeMarkdown(
+  tree: EmailTree | null | undefined,
+  max = Number.POSITIVE_INFINITY,
+): string {
+  const alt = (text: string) =>
+    text.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim();
+  const leaf = (block: EmailLeafView): string => {
+    switch (block.name) {
+      case "EmailHeading": {
+        const text = block.props.text.replace(/\s+/g, " ").trim();
+        const marks = { h1: "#", h2: "##", h3: "###" }[block.props.level];
+        return text ? `${marks} ${escapeWords(text)}` : "";
+      }
+      case "EmailText": {
+        // A line break inside a text stays one.
+        const text = block.props.text.trim().replace(/\n/g, "\\\n");
+        if (!text) return "";
+        return block.props.style === "quote"
+          ? text
+              .split("\n")
+              .map((line) => `> ${line}`)
+              .join("\n")
+          : text;
+      }
+      case "EmailImage": {
+        const src = emailImageSrc(block.props.src);
+        if (!src) return "";
+        const picture = `![${alt(block.props.alt)}](${src})`;
+        const href = emailButtonHref(block.props.href);
+        return href ? `[${picture}](${href})` : picture;
+      }
+      case "EmailButton": {
+        const href = emailButtonHref(block.props.href);
+        const label = block.props.label.trim();
+        if (!label) return "";
+        return href ? emailButtonLine({ label, href }) : escapeWords(label);
+      }
+      case "EmailCard":
+        return block.props.ref.trim()
+          ? emailCardLine({
+              kind: block.props.kind,
+              ref: block.props.ref.trim(),
+              label: block.props.label,
+            })
+          : "";
+      case "EmailDivider":
+        return "---";
+      default:
+        return "";
+    }
+  };
+  const run = (blocks: EmailLeafView[]) =>
+    blocks.map(leaf).filter(Boolean).join("\n\n");
+  const out: string[] = [];
+  let size = 0;
+  for (const section of emailTreeView(tree))
+    for (const block of section.blocks) {
+      const text =
+        block.name !== "EmailColumns"
+          ? leaf(block)
+          : block.columns.length === 2
+            ? `:::columns\n${run(block.columns[0] ?? [])}\n+++\n${run(block.columns[1] ?? [])}\n:::`
+            : run(block.columns.flat());
+      if (!text) continue;
+      if (size + text.length + 2 > max) return out.join("\n\n");
+      size += text.length + 2;
+      out.push(text);
+    }
+  return out.join("\n\n");
 }
 
 /** Where a card in a design is looked up, by its key. */

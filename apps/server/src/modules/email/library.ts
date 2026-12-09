@@ -15,6 +15,7 @@ import {
   emailStarterKeys,
   emailStarters,
   emailTemplateLimits,
+  emailTreeMarkdown,
 } from "@repo/contracts";
 import { type Database, desc, eq, schema, sql } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
@@ -31,6 +32,14 @@ export type EmailLibraryDeps = {
     sending: Pick<Newsletter["sending"], "previewHtml">;
   };
 };
+
+/**
+ * A template built with blocks has the blocks' words as its Markdown, so a
+ * newsletter post started from it (written, not built) reads what the
+ * design says, never older words saved beside it.
+ */
+const wordsOf = (design: EmailTree | null | undefined, body: string) =>
+  design ? emailTreeMarkdown(design, emailTemplateLimits.body) : body;
 
 const notFound = () =>
   new HTTPException(404, { message: "That template isn't there any more" });
@@ -92,6 +101,7 @@ export function createEmailLibrary({
       : query.orderBy(desc(emailSavedTemplates.updatedAt)));
     return rows.map((row) => ({
       ...row,
+      body: wordsOf(row.design as EmailTree | null, row.body),
       design: (row.design as EmailTree | null) ?? null,
       updatedBy: row.updatedBy ?? null,
       updatedAt: row.updatedAt.toISOString(),
@@ -128,6 +138,7 @@ export function createEmailLibrary({
         await tx.insert(emailSavedTemplates).values({
           id,
           ...input,
+          body: wordsOf(input.design, input.body),
           createdBy: actorId,
           updatedBy: actorId,
         });
@@ -147,7 +158,16 @@ export function createEmailLibrary({
     ): Promise<EmailSavedTemplate> {
       const [changed] = await db
         .update(emailSavedTemplates)
-        .set({ ...input, updatedBy: actorId, updatedAt: new Date() })
+        .set({
+          ...input,
+          // Sent with blocks, the words are theirs; sent without, a design
+          // already kept still gives them when read.
+          ...(input.design !== undefined && {
+            body: wordsOf(input.design, input.body),
+          }),
+          updatedBy: actorId,
+          updatedAt: new Date(),
+        })
         .where(eq(emailSavedTemplates.id, id))
         .returning({ id: emailSavedTemplates.id });
       if (!changed) throw notFound();

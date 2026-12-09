@@ -221,6 +221,18 @@ test("emails built in Design: templates, campaigns, previews and sends", {
     );
     templateIds.push(template.id);
     assert.deepEqual(template.design, built);
+    // Its Markdown is the design's words, so a post written from it reads
+    // what the design says.
+    assert.match(template.body, new RegExp(`^# Spring is here ${suffix}`));
+    assert.match(
+      template.body,
+      /Read the \*\*notes\*\* on \[the plans\]\(\/pricing\)\./,
+    );
+    assert.match(template.body, /::button\[See the plans\]\(\/pricing\)/);
+    assert.match(
+      template.body,
+      /:::columns\nLeft words\n\+\+\+\nRight words\n:::/,
+    );
     const library = await ok(
       await call("GET", "/api/admin/email/library", admin.cookie),
     );
@@ -288,6 +300,23 @@ test("emails built in Design: templates, campaigns, previews and sends", {
       201,
     );
     assert.equal(aPost.design, null);
+    // A post (written, not built) started from the designed template gets
+    // the design's words as its Markdown, not older ones.
+    const fromTemplate = await ok(
+      await call("POST", "/api/admin/newsletter/posts", admin.cookie, {
+        title: `From the template ${suffix}`,
+        start: {
+          subject: renamed.subject,
+          preheader: renamed.preheader,
+          body: renamed.body,
+          design: renamed.design,
+        },
+      }),
+      201,
+    );
+    assert.equal(fromTemplate.design, null);
+    assert.match(fromTemplate.body, new RegExp(`Spring is here ${suffix}`));
+    assert.match(fromTemplate.body, /Right words/);
     const postDesign = await call(
       "PUT",
       `/api/admin/newsletter/posts/${aPost.id}`,
