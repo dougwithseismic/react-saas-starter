@@ -55,6 +55,7 @@ import { dataExportsFromEnv } from "./modules/data-export/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { createDesignTasks } from "./modules/design-tasks/service.js";
 import { createPublicDocs } from "./modules/docs/service.js";
+import { createEvents } from "./modules/events/service.js";
 import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
@@ -425,6 +426,35 @@ const supportFileSweep = setInterval(
   60 * 60 * 1000,
 );
 supportFileSweep.unref();
+// Events for anyone (PRD 147): registrations' emails (reminders, a
+// waitlist place, a cancellation, a new time) every minute. The community
+// mail tick below claims the reminders; this sends them.
+const publicEvents = createEvents(db, {
+  origin: env.APP_ORIGIN,
+  siteName: env.APP_NAME,
+  secret: env.BETTER_AUTH_SECRET,
+  sendEmail: createEmailSender(env),
+  emailReady: emailConfigured(env),
+  subscribe: (input) => audience.subscribe(input),
+  logger,
+});
+let eventMailTicking = false;
+async function tickEventMail() {
+  if (eventMailTicking) return;
+  eventMailTicking = true;
+  try {
+    await publicEvents.tick();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Sending events' emails failed; the next run retries",
+    );
+  } finally {
+    eventMailTicking = false;
+  }
+}
+const eventMailTicks = setInterval(() => void tickEventMail(), 60 * 1000);
+eventMailTicks.unref();
 const app = createApp(
   db,
   auth,
@@ -455,6 +485,7 @@ const app = createApp(
   realtime,
   automationFlows,
   support,
+  publicEvents,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -1302,6 +1333,7 @@ async function shutdown() {
   clearInterval(courseMailTicks);
   clearInterval(reviewMailTicks);
   clearInterval(communityMailTicks);
+  clearInterval(eventMailTicks);
   clearInterval(automationFlowTicks);
   clearInterval(communityPushTicks);
   clearInterval(messagePushTicks);

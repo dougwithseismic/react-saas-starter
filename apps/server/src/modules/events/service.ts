@@ -1,0 +1,854 @@
+/*
+ * Events' public side (PRD 147, part A). An event for anyone is listed on
+ * /events; an unlisted one is reached by its link. Both have a page at
+ * /events/<slug> that the site's `events/event` system page draws, and
+ * take free registrations: a name and an email, no account. The event
+ * itself (its fields, series, reminders and admin) is the community's
+ * events service; this reads it and keeps the registrations.
+ *
+ * A registration's page is the event's with its signed token
+ * (`?registration=`): the token is its id and an HMAC of it with the
+ * server's secret, so nothing to look up is stored and every email ever
+ * sent keeps working. The online link shows there, from 15 minutes before
+ * until the end, and never on the event's page or in a calendar file.
+ *
+ * Registering again with the same email doesn't make a second one, and
+ * doesn't hand its page to whoever asked: its link goes to that email
+ * again (at most once in ten minutes). A signed-in member registering
+ * with their account's email is linked, so points, automations and their
+ * calendar feed count it.
+ *
+ * Every email (the confirmation, reminders, a waitlist place, a
+ * cancellation, a new time) is a row in event_registration_notices,
+ * claimed on a unique (registration, key) and marked when sent. The
+ * confirmation goes straight after registering; the tick sends the rest
+ * and retries any that failed.
+ */
+import {
+  calendarFile,
+  communityEventLimits,
+  courseImageSchema,
+  type EmailBlock,
+  type EventAudience,
+  type EventCard,
+  type EventPlace,
+  type EventRegisterResult,
+  type EventRegistration,
+  type EventRepeat,
+  type EventsList,
+  type EventsQuery,
+  eventCalendar,
+  eventMonth,
+  eventPageSlugList,
+  eventPath,
+  eventRegistrationInputSchema,
+  eventStatus,
+  eventsQuerySchema,
+  eventWhenWords,
+  isPublicAudience,
+  joinOpensAt,
+  type PublicEvent,
+  pagePath,
+  placeHasVenue,
+  placeIsOnline,
+  registrationHref,
+  type SiteEvents,
+  seriesLabel,
+} from "@repo/contracts";
+import {
+  and,
+  asc,
+  count,
+  type Database,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  schema,
+  sql,
+} from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import type { SendEmail } from "../auth/email.js";
+import {
+  goingCount,
+  locationOf,
+  partsOf,
+  promoteGuests,
+  venueOf,
+} from "../community/events.js";
+import { signatureMatches, signatureOf } from "../community/signature.js";
+
+const {
+  communityEvents: events,
+  communityEventSeries: seriesTable,
+  eventRegistrations: registrations,
+  eventRegistrationNotices: notices,
+  courseLessons,
+  pages,
+} = schema;
+
+type EventRow = typeof events.$inferSelect;
+type RegistrationRow = typeof registrations.$inferSelect;
+type Viewer = { id: string; email: string } | null;
+export type EventsLogger = {
+  warn: (details: Record<string, unknown>, message: string) => void;
+};
+
+const fail = (status: 400 | 404 | 409, message: string) =>
+  new HTTPException(status, { message });
+const goneMessage = "That event isn't here any more";
+const day = 24 * 60 * 60_000;
+/** Registering again sends its link at most this often. */
+const resendEvery = 10 * 60_000;
+/** A notice older than this isn't sent late. */
+const noticeFresh = 2 * day;
+const noticeBatch = 50;
+const publicAudiences: EventAudience[] = ["anyone", "unlisted"];
+const statusOf = (row: EventRow, at: Date) =>
+  eventStatus(
+    {
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+      cancelled: !!row.cancelledAt,
+    },
+    at,
+  );
+const coverOf = (row: EventRow) =>
+  courseImageSchema.safeParse(row.cover).data ?? null;
+const placeOf = (row: EventRow) => row.place as EventPlace;
+
+/** Why it can't be registered for now, if it can't. */
+function closedReason(row: EventRow, at: Date) {
+  if (!row.publishedAt) return "This event isn't published yet";
+  const status = statusOf(row, at);
+  if (status === "cancelled") return "This event is cancelled";
+  if (status === "ended") return "This event is over";
+  return null;
+}
+
+export function createEvents(
+  db: Database,
+  {
+    origin: givenOrigin,
+    siteName = "",
+    secret,
+    sendEmail,
+    emailReady = false,
+    subscribe,
+    logger,
+    now = () => new Date(),
+  }: {
+    /** The site's address, for links in emails and calendars. */
+    origin: string;
+    siteName?: string;
+    /** Signs registrations' links (BETTER_AUTH_SECRET). */
+    secret: string;
+    sendEmail?: SendEmail;
+    /** Whether email is set up; without it notices wait unsent. */
+    emailReady?: boolean;
+    /** The newsletter's double opt-in, for a ticked box. */
+    subscribe?: (input: {
+      email: string;
+      consent: string;
+      source: string;
+    }) => Promise<unknown>;
+    logger?: EventsLogger;
+    now?: () => Date;
+  },
+) {
+  const origin = givenOrigin.replace(/\/+$/, "");
+
+  /* Tokens ---------------------------------------------------------------- */
+
+  const tokenOf = (id: string) =>
+    `${id}.${signatureOf(secret, "event-registration", id)}`;
+  /** The registration a token is for, checked against its signature. */
+  function idOf(token: string) {
+    const [id, given, extra] = token.split(".");
+    if (!id || !given || extra !== undefined) return null;
+    return signatureMatches(
+      given,
+      signatureOf(secret, "event-registration", id),
+    )
+      ? id
+      : null;
+  }
+
+  /* Reading --------------------------------------------------------------- */
+
+  /** An event for anyone (or unlisted) by its address; a draft for an admin. */
+  async function publicRow(slug: string, { admin = false } = {}) {
+    const [row] = await db
+      .select()
+      .from(events)
+      .where(
+        and(eq(events.slug, slug), inArray(events.audience, publicAudiences)),
+      );
+    if (!row || (!row.publishedAt && !admin)) throw fail(404, goneMessage);
+    return row;
+  }
+
+  async function goingOf(ids: string[]) {
+    const out = new Map<string, number>();
+    if (!ids.length) return out;
+    const rows = await db
+      .select({ eventId: registrations.eventId, n: count() })
+      .from(registrations)
+      .where(
+        and(
+          inArray(registrations.eventId, ids),
+          eq(registrations.status, "going"),
+        ),
+      )
+      .groupBy(registrations.eventId);
+    for (const row of rows) out.set(row.eventId, Number(row.n));
+    return out;
+  }
+
+  function cardOf(row: EventRow, going: number, at: Date): EventCard {
+    const slug = row.slug ?? "";
+    const venue = placeHasVenue(placeOf(row));
+    return {
+      id: row.id,
+      slug,
+      title: row.title,
+      summary: row.summary,
+      cover: coverOf(row),
+      startsAt: row.startsAt.toISOString(),
+      endsAt: row.endsAt.toISOString(),
+      timeZone: row.timeZone,
+      status: statusOf(row, at),
+      place: placeOf(row),
+      where: venue ? row.venueName || row.address : "",
+      category: row.category,
+      tags: partsOf(row).tags,
+      full: row.capacity !== null && going >= row.capacity,
+      href: eventPath(slug),
+    };
+  }
+
+  async function viewOf(row: EventRow): Promise<PublicEvent> {
+    const at = now();
+    const slug = row.slug ?? "";
+    const [going, replay, series] = await Promise.all([
+      goingCount(db, row.id),
+      row.replayLessonId
+        ? db
+            .select({ title: pages.title, slug: pages.slug })
+            .from(courseLessons)
+            .innerJoin(pages, eq(pages.id, courseLessons.pageId))
+            .where(eq(courseLessons.id, row.replayLessonId))
+            .then(([found]) =>
+              found ? { title: found.title, href: pagePath(found.slug) } : null,
+            )
+        : null,
+      row.seriesId
+        ? db
+            .select()
+            .from(seriesTable)
+            .where(eq(seriesTable.id, row.seriesId))
+            .then(([found]) => found ?? null)
+        : null,
+    ]);
+    const place = placeOf(row);
+    const url = `${origin}${eventPath(slug)}`;
+    const reason = closedReason(row, at);
+    const { hosts, agenda, faqs } = partsOf(row);
+    return {
+      ...cardOf(row, going, at),
+      audience: row.audience as EventAudience,
+      description: row.description,
+      doorsOpenAt: row.doorsOpenAt?.toISOString() ?? null,
+      venue: venueOf(row),
+      online: placeIsOnline(place)
+        ? {
+            opensAt: joinOpensAt(row.startsAt).toISOString(),
+            link: !!row.meetingUrl,
+            stream: !!row.streamUrl,
+          }
+        : null,
+      hosts,
+      agenda,
+      faqs,
+      refundPolicy: row.refundPolicy,
+      capacity: row.capacity,
+      going,
+      placesLeft:
+        row.capacity === null ? null : Math.max(0, row.capacity - going),
+      registration: { open: !reason, reason },
+      replay,
+      repeats: series
+        ? seriesLabel({
+            every: series.every as EventRepeat,
+            anchorAt: series.anchorAt,
+            timeZone: series.timeZone,
+          })
+        : null,
+      calendar: eventCalendar(origin, {
+        id: row.id,
+        slug,
+        title: row.title,
+        description: row.summary || row.description,
+        startsAt: row.startsAt,
+        endsAt: row.endsAt,
+        location: locationOf(row, url),
+      }),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  /** Filters the list's rows by the address's month (in each one's zone). */
+  const inMonth = (query: EventsQuery) => (row: EventRow) =>
+    !query.month || eventMonth(row.startsAt, row.timeZone) === query.month;
+
+  async function registrationRow(id: string) {
+    const [row] = await db
+      .select({ registration: registrations, event: events })
+      .from(registrations)
+      .innerJoin(events, eq(events.id, registrations.eventId))
+      .where(eq(registrations.id, id));
+    if (!row || !isPublicAudience(row.event.audience as EventAudience))
+      throw fail(404, "That registration isn't here any more");
+    return row;
+  }
+
+  async function positionOf(row: RegistrationRow) {
+    if (row.status !== "waitlist") return null;
+    const [ahead] = await db
+      .select({ n: count() })
+      .from(registrations)
+      .where(
+        and(
+          eq(registrations.eventId, row.eventId),
+          eq(registrations.status, "waitlist"),
+          sql`(${registrations.updatedAt}, ${registrations.id}) <= (${row.updatedAt.toISOString()}::timestamptz, ${row.id})`,
+        ),
+      );
+    return Number(ahead?.n ?? 1);
+  }
+
+  async function registrationView(id: string): Promise<EventRegistration> {
+    const { registration: row, event } = await registrationRow(id);
+    const at = now();
+    const status = statusOf(event, at);
+    const going = row.status === "going";
+    const online = placeIsOnline(placeOf(event));
+    const joinable =
+      (status === "upcoming" || status === "live") &&
+      at.getTime() >= joinOpensAt(event.startsAt).getTime();
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      status: row.status as EventRegistration["status"],
+      position: await positionOf(row),
+      join:
+        going && online && joinable && event.meetingUrl
+          ? event.meetingUrl
+          : null,
+      stream: going && online && event.streamUrl ? event.streamUrl : null,
+      event: await viewOf(event),
+      canCancel:
+        row.status !== "cancelled" &&
+        (status === "upcoming" || status === "live"),
+      href: registrationHref(event.slug ?? "", tokenOf(row.id)),
+    };
+  }
+
+  /* Emails ---------------------------------------------------------------- */
+
+  const words = (
+    kind: string,
+    row: RegistrationRow,
+    event: EventRow,
+  ): { subject: string; body: string } => {
+    const title = event.title;
+    const when = eventWhenWords(event);
+    const online = placeIsOnline(placeOf(event))
+      ? " The link to join shows there 15 minutes before it starts."
+      : "";
+    switch (kind) {
+      case "confirmed":
+        return row.status === "waitlist"
+          ? {
+              subject: `You're on the waitlist for ${title}`,
+              body: `${title} is full, so you're on the waitlist. If a place opens up, it's yours and we'll email you.`,
+            }
+          : {
+              subject: `You're going to ${title}`,
+              body: `You're registered for ${title}. Your registration's page has everything.${online} If your plans change, cancel there so someone else can have your place.`,
+            };
+      case "day":
+        return {
+          subject: `Reminder: ${title}, ${when}`,
+          body: `${title} starts within a day.${online}`,
+        };
+      case "hour":
+        return {
+          subject: `Starting soon: ${title}`,
+          body: `${title} starts within the hour.${online}`,
+        };
+      case "promoted":
+        return {
+          subject: `You're going to ${title}`,
+          body: `A place opened up at ${title}, and it's yours: you're going.${online}`,
+        };
+      case "cancelled":
+        return {
+          subject: `Cancelled: ${title}`,
+          body: `${title} is cancelled. Sorry for the change of plans.`,
+        };
+      default:
+        return {
+          subject: `New time for ${title}`,
+          body: `${title} has a new time: ${when}.`,
+        };
+    }
+  };
+
+  function blocksOf(kind: string, event: EventRow): EmailBlock[] {
+    const url = `${origin}${eventPath(event.slug ?? "")}`;
+    const where = placeHasVenue(placeOf(event))
+      ? [event.venueName, event.address].filter(Boolean).join(", ")
+      : "Online";
+    const rows = [
+      ["When", eventWhenWords(event)],
+      [
+        "Where",
+        placeOf(event) === "hybrid" ? `${where}, or online` : where || "Online",
+      ],
+    ];
+    if (kind === "cancelled") return [{ type: "table", rows, strong: 0 }];
+    const calendar = eventCalendar(origin, {
+      id: event.id,
+      slug: event.slug ?? "",
+      title: event.title,
+      description: event.summary || event.description,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      location: locationOf(event, url),
+    });
+    return [
+      { type: "table", rows, strong: 0 },
+      ...(event.directions && placeHasVenue(placeOf(event))
+        ? [{ type: "paragraph" as const, text: event.directions, quiet: true }]
+        : []),
+      {
+        type: "link",
+        href: `${origin}${calendar.ics}`,
+        label: "Add to your calendar",
+      },
+      { type: "link", href: calendar.google, label: "Add to Google Calendar" },
+    ];
+  }
+
+  /**
+   * Sends the notices due (or only one registration's, straight after it
+   * registered). Each is claimed first, so two servers never send one; a
+   * failure puts it back for the next tick. Answers how many went.
+   */
+  async function mailDue({ only }: { only?: string } = {}) {
+    if (!sendEmail || !emailReady) return { sent: 0, failed: 0 };
+    const at = now();
+    const due = await db
+      .select({ notice: notices, registration: registrations, event: events })
+      .from(notices)
+      .innerJoin(registrations, eq(registrations.id, notices.registrationId))
+      .innerJoin(events, eq(events.id, registrations.eventId))
+      .where(
+        and(
+          isNull(notices.emailedAt),
+          gt(notices.createdAt, new Date(at.getTime() - noticeFresh)),
+          only ? eq(notices.registrationId, only) : undefined,
+        ),
+      )
+      .orderBy(asc(notices.createdAt))
+      .limit(noticeBatch);
+    let sent = 0;
+    let failed = 0;
+    for (const { notice, registration, event } of due) {
+      const [claimed] = await db
+        .update(notices)
+        .set({ emailedAt: now() })
+        .where(and(eq(notices.id, notice.id), isNull(notices.emailedAt)))
+        .returning({ id: notices.id });
+      if (!claimed) continue;
+      const started = event.startsAt.getTime() <= at.getTime();
+      // A reminder or new time is old news once it's started or cancelled,
+      // and nothing goes to someone who cancelled.
+      const stale =
+        registration.status === "cancelled" ||
+        !event.publishedAt ||
+        (notice.kind !== "cancelled" &&
+          (!!event.cancelledAt ||
+            (["day", "hour", "moved"].includes(notice.kind) && started)));
+      if (stale) continue;
+      const { subject, body } = words(notice.kind, registration, event);
+      try {
+        await sendEmail(
+          {
+            kind: "event",
+            email: registration.email,
+            name: registration.name,
+            subject,
+            body,
+            title: event.title,
+            blocks: blocksOf(notice.kind, event),
+            url: `${origin}${registrationHref(event.slug ?? "", tokenOf(registration.id))}`,
+          },
+          { idempotencyKey: `event-notice-${notice.id}` },
+        );
+        sent += 1;
+      } catch (error) {
+        failed += 1;
+        logger?.warn(
+          { errorName: error instanceof Error ? error.name : "Error" },
+          "An event email failed; the next run retries",
+        );
+        await db
+          .update(notices)
+          .set({ emailedAt: null })
+          .where(eq(notices.id, notice.id));
+      }
+    }
+    return { sent, failed };
+  }
+
+  return {
+    tokenOf,
+
+    /** /events: what's coming up and what's past, filtered by the address. */
+    async list(raw: unknown = {}): Promise<EventsList> {
+      const query = eventsQuerySchema.parse(raw);
+      const at = now();
+      const where = and(
+        eq(events.audience, "anyone"),
+        isNotNull(events.publishedAt),
+        isNotNull(events.slug),
+        query.category ? eq(events.category, query.category) : undefined,
+        query.format
+          ? inArray(events.place, [query.format, "hybrid"])
+          : undefined,
+      );
+      const [upcoming, past, categories] = await Promise.all([
+        db
+          .select()
+          .from(events)
+          .where(and(where, gt(events.endsAt, at)))
+          .orderBy(asc(events.startsAt), asc(events.id))
+          .limit(communityEventLimits.upcoming),
+        db
+          .select()
+          .from(events)
+          .where(and(where, lte(events.endsAt, at), isNull(events.cancelledAt)))
+          .orderBy(desc(events.startsAt), asc(events.id))
+          .limit(24),
+        db
+          .selectDistinct({ category: events.category })
+          .from(events)
+          .where(
+            and(
+              eq(events.audience, "anyone"),
+              isNotNull(events.publishedAt),
+              gt(events.endsAt, at),
+              sql`${events.category} <> ''`,
+            ),
+          )
+          .orderBy(asc(events.category)),
+      ]);
+      const shown = [...upcoming, ...past].filter(inMonth(query));
+      const going = await goingOf(shown.map((row) => row.id));
+      const card = (row: EventRow) => cardOf(row, going.get(row.id) ?? 0, at);
+      return {
+        upcoming: upcoming.filter(inMonth(query)).map(card),
+        past: past.filter(inMonth(query)).map(card),
+        categories: categories.map((row) => row.category),
+      };
+    },
+
+    /** An event's page, as its system page shows it; a draft for an admin. */
+    async page(
+      slug: string,
+      { admin = false } = {},
+    ): Promise<Extract<SiteEvents, { kind: "event" }>> {
+      const row = await publicRow(slug, { admin });
+      return {
+        kind: "event",
+        event: await viewOf(row),
+        preview: !row.publishedAt,
+      };
+    },
+
+    /** Whether a draft is at this address (an admin's preview, not kept). */
+    async hidden(slug: string) {
+      const [row] = await db
+        .select({ publishedAt: events.publishedAt })
+        .from(events)
+        .where(
+          and(eq(events.slug, slug), inArray(events.audience, publicAudiences)),
+        );
+      return !!row && !row.publishedAt;
+    },
+
+    /**
+     * Registers someone. Their place is worked out where the event's row is
+     * held, so two people can't take the last one at once.
+     */
+    async register(
+      slug: string,
+      raw: unknown,
+      viewer: Viewer = null,
+    ): Promise<EventRegisterResult> {
+      const input = eventRegistrationInputSchema.parse(raw);
+      // A form bots fill in: answered like any, and nothing kept.
+      if (input.nickname || (input.elapsedMs ?? 10_000) < 1_500)
+        return { result: "already", registration: null };
+      const at = now();
+      const done = await db.transaction(async (tx) => {
+        const [held] = await tx
+          .select()
+          .from(events)
+          .where(
+            and(
+              eq(events.slug, slug),
+              inArray(events.audience, publicAudiences),
+            ),
+          )
+          .for("update");
+        if (!held?.publishedAt) throw fail(404, goneMessage);
+        const reason = closedReason(held, at);
+        if (reason) throw fail(409, reason);
+        const [own] = await tx
+          .select()
+          .from(registrations)
+          .where(
+            and(
+              eq(registrations.eventId, held.id),
+              eq(registrations.email, input.email),
+            ),
+          );
+        const mine =
+          viewer && viewer.email.toLowerCase() === input.email
+            ? viewer.id
+            : null;
+        if (own && own.status !== "cancelled") {
+          if (mine && !own.userId)
+            await tx
+              .update(registrations)
+              .set({ userId: mine })
+              .where(eq(registrations.id, own.id));
+          await tx
+            .insert(notices)
+            .values({
+              id: crypto.randomUUID(),
+              registrationId: own.id,
+              kind: "confirmed",
+              key: `confirmed@${Math.floor(at.getTime() / resendEvery)}`,
+              createdAt: at,
+            })
+            .onConflictDoNothing();
+          return { result: "already" as const, id: own.id };
+        }
+        const status =
+          held.capacity !== null &&
+          (await goingCount(tx, held.id)) >= held.capacity
+            ? "waitlist"
+            : "going";
+        const id = own?.id ?? crypto.randomUUID();
+        await tx
+          .insert(registrations)
+          .values({
+            id,
+            eventId: held.id,
+            userId: mine,
+            name: input.name,
+            email: input.email,
+            status,
+            newsletter: input.newsletter,
+            createdAt: at,
+            updatedAt: at,
+          })
+          .onConflictDoUpdate({
+            target: [registrations.eventId, registrations.email],
+            set: {
+              name: input.name,
+              status,
+              newsletter: input.newsletter,
+              userId: mine ?? own?.userId ?? null,
+              updatedAt: at,
+              cancelledAt: null,
+            },
+          });
+        await tx
+          .insert(notices)
+          .values({
+            id: crypto.randomUUID(),
+            registrationId: id,
+            kind: "confirmed",
+            key: `confirmed@${at.getTime()}`,
+            createdAt: at,
+          })
+          .onConflictDoNothing();
+        return { result: "registered" as const, id };
+      });
+      if (input.newsletter && subscribe)
+        await subscribe({
+          email: input.email,
+          consent:
+            input.consent || "Send me the newsletter (ticked when registering)",
+          source: "event",
+        }).catch((error: unknown) =>
+          logger?.warn(
+            { errorName: error instanceof Error ? error.name : "Error" },
+            "Signing an event's registrant up for the newsletter failed",
+          ),
+        );
+      await mailDue({ only: done.id }).catch(() => undefined);
+      return {
+        result: done.result,
+        registration:
+          done.result === "registered" ? await registrationView(done.id) : null,
+      };
+    },
+
+    /** A registration by its signed token; null for a token that isn't one. */
+    async registration(token: string) {
+      const id = idOf(token);
+      return id ? registrationView(id) : null;
+    },
+
+    /** A signed-in member's own registration, matched by their email. */
+    async mine(slug: string, viewer: Viewer) {
+      if (!viewer) return null;
+      const row = await publicRow(slug);
+      const [own] = await db
+        .select({ id: registrations.id })
+        .from(registrations)
+        .where(
+          and(
+            eq(registrations.eventId, row.id),
+            or(
+              eq(registrations.userId, viewer.id),
+              eq(registrations.email, viewer.email.toLowerCase()),
+            ),
+          ),
+        )
+        .orderBy(desc(registrations.updatedAt))
+        .limit(1);
+      return own ? registrationView(own.id) : null;
+    },
+
+    /**
+     * Cancels a registration by its token: its place goes to the next on
+     * the waitlist, who's told. Null for a token that isn't one.
+     */
+    async cancel(token: string) {
+      const id = idOf(token);
+      if (!id) return null;
+      const at = now();
+      await db.transaction(async (tx) => {
+        const [found] = await tx
+          .select({ eventId: registrations.eventId })
+          .from(registrations)
+          .where(eq(registrations.id, id));
+        if (!found) throw fail(404, "That registration isn't here any more");
+        // The event's row first, then the registration, as registering does.
+        const [held] = await tx
+          .select()
+          .from(events)
+          .where(eq(events.id, found.eventId))
+          .for("update");
+        const [row] = await tx
+          .select()
+          .from(registrations)
+          .where(eq(registrations.id, id))
+          .for("update");
+        if (!held || !row)
+          throw fail(404, "That registration isn't here any more");
+        if (row.status === "cancelled") return;
+        const status = statusOf(held, at);
+        if (status === "ended") throw fail(409, "This event is over");
+        await tx
+          .update(registrations)
+          .set({ status: "cancelled", cancelledAt: at, updatedAt: at })
+          .where(eq(registrations.id, id));
+        if (row.status === "going" && !held.cancelledAt)
+          await promoteGuests(
+            tx,
+            held.id,
+            held.capacity === null
+              ? null
+              : held.capacity - (await goingCount(tx, held.id)),
+            at,
+          );
+      });
+      void mailDue().catch(() => undefined);
+      return registrationView(id);
+    },
+
+    /** An event as a calendar file: never its online link. */
+    async ics(slug: string) {
+      const row = await publicRow(slug);
+      const url = `${origin}${eventPath(slug)}`;
+      return calendarFile(
+        [
+          {
+            id: row.id,
+            title: row.title,
+            description: row.summary || row.description,
+            startsAt: row.startsAt,
+            endsAt: row.endsAt,
+            location: locationOf(row, url),
+            url,
+            cancelled: !!row.cancelledAt,
+            updatedAt: row.updatedAt,
+          },
+        ],
+        {
+          name: [siteName, row.title].filter(Boolean).join(" · "),
+          host: new URL(origin || "https://example.com").host,
+          now: now(),
+        },
+      );
+    },
+
+    /** The system pages that are published, for the sitemap and search. */
+    async livePages() {
+      const rows = await db
+        .select({ slug: pages.slug })
+        .from(pages)
+        .where(
+          and(
+            inArray(pages.slug, eventPageSlugList),
+            isNotNull(pages.publishedAt),
+          ),
+        );
+      return new Set(rows.map((row) => row.slug));
+    },
+
+    /** Every published event for anyone, for the sitemap and search. */
+    async catalogue() {
+      return db
+        .select()
+        .from(events)
+        .where(
+          and(
+            eq(events.audience, "anyone"),
+            isNotNull(events.publishedAt),
+            isNotNull(events.slug),
+          ),
+        )
+        .orderBy(desc(events.startsAt))
+        .limit(1_000);
+    },
+
+    /** Emails the registrations' notices that are due (the email tick). */
+    tick: () => mailDue(),
+  };
+}
+
+export type Events = ReturnType<typeof createEvents>;

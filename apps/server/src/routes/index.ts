@@ -150,6 +150,9 @@ import {
 import { docsAdminRoutes } from "../modules/docs/admin-routes.js";
 import { createDocsCoverage } from "../modules/docs/coverage.js";
 import type { PublicDocs } from "../modules/docs/service.js";
+import { eventPages, eventRoutes } from "../modules/events/routes.js";
+import { createEvents, type Events } from "../modules/events/service.js";
+import { eventSources } from "../modules/events/sources.js";
 import { createOpportunities } from "../modules/experiments/opportunities.js";
 import { experimentRoutes } from "../modules/experiments/routes.js";
 import {
@@ -472,6 +475,7 @@ export function apiRoutes(
     }),
     googleFonts = createGoogleFonts({ media }),
     newsletter: givenNewsletter,
+    publicEvents: givenPublicEvents,
     automationFlows: givenAutomationFlows,
     support: givenSupport,
     appEvents = createAppEvents(db, { events }),
@@ -666,6 +670,8 @@ export function apiRoutes(
     community?: Community;
     memberComments?: CommentsService;
     communityEvents?: CommunityEventsService;
+    // Events for anyone (PRD 147); tests give one with their own sender.
+    publicEvents?: Events;
     communityPush?: CommunityPush;
     realtime?: Realtime;
     messages?: Messages;
@@ -715,6 +721,19 @@ export function apiRoutes(
     events: communityEvents,
     realtime,
   });
+  // Events for anyone (PRD 147): /events, free registration and its
+  // emails (the server's ticker sends the reminders).
+  const publicEvents =
+    givenPublicEvents ??
+    createEvents(db, {
+      origin: env.APP_ORIGIN,
+      siteName: env.APP_NAME,
+      secret: env.BETTER_AUTH_SECRET,
+      sendEmail: createEmailSender(env),
+      emailReady: emailConfigured(env),
+      subscribe: (input) => audience.subscribe(input),
+      logger: createLogger(env),
+    });
 
   // Automations for people (PRD 123, part A) send through it too.
   const automationFlows =
@@ -772,6 +791,7 @@ export function apiRoutes(
     glossarySource(glossary),
     ...courseSources(courses),
     ...newsletterSources(newsletter.posts, postTranslations),
+    ...eventSources(publicEvents),
     ...seoSources,
   ];
   const siteAddresses = async (): Promise<Set<string>> =>
@@ -1171,6 +1191,7 @@ export function apiRoutes(
         members: membersHomePages(siteSettings, () => membersHomeReady(db)),
         profile: memberProfilePage,
         community: communityPages(community),
+        events: eventPages(publicEvents, auth),
         viewer: (c, needs) => viewers.of(c, needs),
         meter: (c, target) => readers.meter(c, target, { use: true }),
         reader: (c) => readers.holds(c),
@@ -1263,6 +1284,7 @@ export function apiRoutes(
       }),
     )
     .route("/api", communityEventRoutes(auth, community, communityEvents))
+    .route("/api", eventRoutes(auth, publicEvents))
     .route("/api", eventRoomRoutes(auth, community, eventRoom))
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))
     .route("/api", communityPushRoutes(auth, community, communityPush))

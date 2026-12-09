@@ -222,6 +222,11 @@ export const eventRegistrationInputSchema = z.strictObject({
     .toLowerCase()
     .max(eventRegistrationLimits.email),
   newsletter: z.boolean().default(false),
+  /** The consent line beside the newsletter's box, kept as proof when ticked. */
+  consent: z.string().trim().max(500).optional(),
+  /** A field people never see (bots fill it in), and how long the form took. */
+  nickname: z.string().max(200).optional(),
+  elapsedMs: z.number().int().min(0).max(86_400_000).optional(),
 });
 export type EventRegistrationInput = z.input<
   typeof eventRegistrationInputSchema
@@ -263,6 +268,17 @@ export const eventRegistrationSchema = z.object({
   href: z.string(),
 });
 export type EventRegistration = z.infer<typeof eventRegistrationSchema>;
+
+/**
+ * Registering's answer. `registered`: made now, with its page. `already`:
+ * that email had registered, so its link went to that email again (the page
+ * is only ever shown to whoever holds the email).
+ */
+export const eventRegisterResultSchema = z.object({
+  result: z.enum(["registered", "already"]),
+  registration: eventRegistrationSchema.nullable(),
+});
+export type EventRegisterResult = z.infer<typeof eventRegisterResultSchema>;
 
 /** A signed-in member's own registration for an event, matched by email. */
 export const eventRegisteredSchema = z.object({

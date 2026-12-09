@@ -25,6 +25,7 @@ import {
   pageUpdateSchema,
   type SiteCommunity,
   type SiteCourse,
+  type SiteEvents,
   type SiteNewsletter,
   type SitePage,
   type SitePaywall,
@@ -101,6 +102,7 @@ export function pageRoutes(
     course,
     reviews,
     newsletter,
+    events,
     members,
     profile,
     community,
@@ -205,6 +207,17 @@ export function pageRoutes(
       slug: string;
       community: SiteCommunity;
       path: string;
+    } | null>;
+    // Events for anyone (PRD 147): /events and an event's page, with what
+    // they show. A draft is an admin's preview. Null for any other address.
+    events?: (
+      path: string,
+      c: Context<AppEnv>,
+    ) => Promise<{
+      slug: string;
+      events: SiteEvents;
+      path: string;
+      private: boolean;
     } | null>;
     // Who's looking, for members-only content (PRD 94), with whether a
     // lock asks for an email. Without it, every visitor is seen as signed
@@ -324,6 +337,12 @@ export function pageRoutes(
             home || shop || learn || letter
               ? null
               : ((await community?.(path)) ?? null);
+          // /events and an event's page (PRD 147): /events is reserved, so
+          // no page has the address.
+          const happening =
+            address || home || shop || learn || letter || talk
+              ? null
+              : ((await events?.(path, c)) ?? null);
           // A member's profile (PRD 101, part A2): /members/ is the app's,
           // so no page or other system page has the address.
           const member = address ? null : (profile?.(path) ?? null);
@@ -333,6 +352,7 @@ export function pageRoutes(
             (address ? null : learn) ??
             letter ??
             talk ??
+            happening ??
             member;
           // No page can have this address (the coming soon and maintenance
           // pages among them: no address reaches site-status/).
@@ -360,6 +380,7 @@ export function pageRoutes(
             !!shop?.private ||
             !!learn?.private ||
             !!letter?.private ||
+            !!happening?.private ||
             !!talk;
           const [shown, info] = await Promise.all([
             pages.site(at.slug, {
@@ -417,13 +438,19 @@ export function pageRoutes(
                     }
                   : talk
                     ? { ...shown, community: talk.community, path: talk.path }
-                    : member
+                    : happening
                       ? {
                           ...shown,
-                          memberProfile: { handle: member.handle },
-                          path: member.path,
+                          events: happening.events,
+                          path: happening.path,
                         }
-                      : shown;
+                      : member
+                        ? {
+                            ...shown,
+                            memberProfile: { handle: member.handle },
+                            path: member.path,
+                          }
+                        : shown;
           // A product's or a course's rating (PRD 129), when a block shows it.
           const rated =
             reviews && (shop || learn) ? await reviews(composed, c) : null;
@@ -463,6 +490,7 @@ export function pageRoutes(
             shop?.private ||
             learn?.private ||
             letter?.private ||
+            happening?.private ||
             talk ||
             member
           )

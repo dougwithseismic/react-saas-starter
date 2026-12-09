@@ -102,6 +102,9 @@ import { createEmailLibrary } from "./modules/email/library.js";
 import { emailLibraryRoutes } from "./modules/email/library-routes.js";
 import { emailTemplateRoutes } from "./modules/email/routes.js";
 import { createEmailTemplates } from "./modules/email/templates.js";
+import { eventOpens } from "./modules/events/routes.js";
+import { createEvents, type Events } from "./modules/events/service.js";
+import { eventSources } from "./modules/events/sources.js";
 import {
   createExperiments,
   type Experiments,
@@ -301,6 +304,9 @@ export function createApp(
   // Support chat (PRD 140). The server's emails unread replies every
   // minute; without one, the routes make their own.
   givenSupport?: Support,
+  // Events for anyone (PRD 147). The server's emails registrations'
+  // reminders every minute; without one, the app makes its own.
+  givenPublicEvents?: Events,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -760,6 +766,19 @@ export function createApp(
   const openStore = storeOpens(store, auth);
   const openCourse = courseOpens(courses, auth);
   const openPost = newsletterOpens(newsletter.posts, auth);
+  // Events for anyone (PRD 147): /events, registration and its emails.
+  const publicEvents =
+    givenPublicEvents ??
+    createEvents(db, {
+      origin: env.APP_ORIGIN,
+      siteName: env.APP_NAME,
+      secret: env.BETTER_AUTH_SECRET,
+      sendEmail: createEmailSender(env),
+      emailReady: emailConfigured(env),
+      subscribe: (input) => audience.subscribe(input),
+      logger,
+    });
+  const openEvent = eventOpens(publicEvents, auth);
   // Every public address, which an admin's redirect never shadows.
   const siteSources = [
     pagesSource(published),
@@ -770,6 +789,7 @@ export function createApp(
     ...storeSources(store),
     ...courseSources(courses),
     ...newsletterSources(newsletter.posts, postTranslations),
+    ...eventSources(publicEvents),
   ];
   // Redirects admins add (PRD 80), then renamed pages'; hits are saved
   // once a minute.
@@ -839,6 +859,7 @@ export function createApp(
       realtime: givenRealtime,
       automationFlows: givenAutomationFlows,
       support: givenSupport,
+      publicEvents,
       siteFacts,
       onSiteChange: (clear) => siteCaches.push(clear),
     }),
@@ -1021,6 +1042,8 @@ export function createApp(
         if (await openCourse(path, c)) return true;
         // A newsletter post not on the web yet, for an admin (PRD 100).
         if (await openPost(path, c)) return true;
+        // An event not published yet, for an admin (PRD 147).
+        if (await openEvent(path, c)) return true;
         if (!access.mayAllow(c)) return false;
         // Most pages ask for nothing: the cached list says so without a
         // query, and only a protected one reads its password's hash.

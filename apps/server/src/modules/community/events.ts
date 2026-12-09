@@ -461,6 +461,45 @@ export async function goingCount(
   return Number(members[0]?.n ?? 0) + Number(guests[0]?.n ?? 0);
 }
 
+/** Registrants on the waitlist given the `free` places, oldest first. */
+export async function promoteGuests(
+  tx: Tx,
+  eventId: string,
+  free: number | null,
+  at: Date,
+) {
+  if (free !== null && free <= 0) return;
+  const waiting = tx
+    .select({ id: registrations.id })
+    .from(registrations)
+    .where(
+      and(
+        eq(registrations.eventId, eventId),
+        eq(registrations.status, "waitlist"),
+      ),
+    )
+    .orderBy(asc(registrations.updatedAt), asc(registrations.id));
+  const next = free === null ? await waiting : await waiting.limit(free);
+  if (!next.length) return;
+  const ids = next.map((row) => row.id);
+  await tx
+    .update(registrations)
+    .set({ status: "going", updatedAt: at })
+    .where(inArray(registrations.id, ids));
+  await tx
+    .insert(guestNotices)
+    .values(
+      ids.map((registrationId) => ({
+        id: crypto.randomUUID(),
+        registrationId,
+        kind: "promoted",
+        key: `promoted@${at.getTime()}`,
+        createdAt: at,
+      })),
+    )
+    .onConflictDoNothing();
+}
+
 export function createCommunityEvents(
   db: Database,
   {
@@ -896,45 +935,6 @@ export function createCommunityEvents(
       free === null ? null : free - next.length,
       at,
     );
-  }
-
-  /** Registrants on the waitlist given the `free` places, oldest first. */
-  async function promoteGuests(
-    tx: Tx,
-    eventId: string,
-    free: number | null,
-    at: Date,
-  ) {
-    if (free !== null && free <= 0) return;
-    const waiting = tx
-      .select({ id: registrations.id })
-      .from(registrations)
-      .where(
-        and(
-          eq(registrations.eventId, eventId),
-          eq(registrations.status, "waitlist"),
-        ),
-      )
-      .orderBy(asc(registrations.updatedAt), asc(registrations.id));
-    const next = free === null ? await waiting : await waiting.limit(free);
-    if (!next.length) return;
-    const ids = next.map((row) => row.id);
-    await tx
-      .update(registrations)
-      .set({ status: "going", updatedAt: at })
-      .where(inArray(registrations.id, ids));
-    await tx
-      .insert(guestNotices)
-      .values(
-        ids.map((registrationId) => ({
-          id: crypto.randomUUID(),
-          registrationId,
-          kind: "promoted",
-          key: `promoted@${at.getTime()}`,
-          createdAt: at,
-        })),
-      )
-      .onConflictDoNothing();
   }
 
   /**

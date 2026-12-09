@@ -1,0 +1,65 @@
+/*
+ * Events in the sitemap, llms files and the site's own search (PRD 147):
+ * /events and every published event for anyone, only while the system page
+ * that shows them is published. Unlisted events and a space's events are
+ * never here.
+ */
+import {
+  eventPageSlugs,
+  eventPath,
+  eventsPath,
+  eventWhenWords,
+  plainText,
+} from "@repo/contracts";
+import type { SeoEntry, SeoSource } from "../seo/files.js";
+import type { Events } from "./service.js";
+
+export function eventSources(
+  events: Pick<Events, "catalogue" | "livePages">,
+): SeoSource[] {
+  return [
+    {
+      name: "events",
+      async entries(): Promise<SeoEntry[]> {
+        const [live, catalogue] = await Promise.all([
+          events.livePages(),
+          events.catalogue(),
+        ]);
+        const entries: SeoEntry[] = [];
+        if (live.has(eventPageSlugs.list))
+          entries.push({
+            path: eventsPath,
+            title: "Events",
+            description:
+              "What's coming up: meetups, workshops and talks, online and in person.",
+            lastmod: (catalogue[0]?.updatedAt ?? new Date(0)).toISOString(),
+            hub: true,
+          });
+        if (!live.has(eventPageSlugs.event)) return entries;
+        for (const row of catalogue) {
+          if (!row.slug) continue;
+          const when = eventWhenWords(row);
+          entries.push({
+            path: eventPath(row.slug),
+            title: row.title,
+            description:
+              row.summary ||
+              plainText(row.description).slice(0, 160) ||
+              `${row.title}, ${when}`,
+            lastmod: row.updatedAt.toISOString(),
+            text: [
+              when,
+              row.summary,
+              plainText(row.description),
+              [row.venueName, row.address].filter(Boolean).join(", "),
+              row.category,
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          });
+        }
+        return entries;
+      },
+    },
+  ];
+}

@@ -77,6 +77,10 @@ import {
 } from "./modules/courses/samples.js";
 import { installSampleCourse } from "./modules/courses/service.js";
 import {
+  describePublicEventSamples,
+  installPublicEventSamples,
+} from "./modules/events/samples.js";
+import {
   installShowcaseForms,
   showcasePagesHeld,
 } from "./modules/forms/showcases.js";
@@ -136,7 +140,8 @@ for (let index = 0; index < args.length; index++) {
 // `--skip glossary` leaves the template's glossary out (PRD 96),
 // `--skip store-samples` the store's sample products (PRD 98),
 // `--skip community-samples` the community's sample spaces (PRD 102),
-// `--skip event-samples` its sample events (PRD 102, part E),
+// `--skip event-samples` its sample events (PRD 102, part E) and the
+// sample events for anyone on /events (PRD 147),
 // `--skip newsletter-samples` the newsletter's sample issues (PRD 106, part B),
 // `--skip poll-samples` the sample polls (PRD 120, part B),
 // `--skip chat-samples` the sample chat space,
@@ -289,6 +294,14 @@ try {
                     }),
                     apply,
                   ),
+              ...(skipEvents
+                ? []
+                : [
+                    describePublicEventSamples(
+                      await installPublicEventSamples(tx, { apply, at }),
+                      apply,
+                    ),
+                  ]),
               skipPolls
                 ? "Polls: the sample community poll left out, as --skip poll-samples asks."
                 : describeCommunityPollSample(
