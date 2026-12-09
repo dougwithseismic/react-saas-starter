@@ -32,10 +32,9 @@ rest are all on together. Account mail never adds anyone to a marketing list.
 **One design for every email (PRD 145, part A).** Every email the product sends is drawn in one
 frame: the 17 account kinds, newsletter posts and welcome emails, automations' emails, and the
 reports and audits that go to admins. **Admin → Emails → Design** sets it for the site: a logo,
-an accent colour for buttons (links take the site's primary colour, or the accent where it
-reads), background and card colours, text colour, heading and body fonts (each with an
-email-safe fallback stack), the buttons' shape (square, rounded or pill), and a footer with the
-postal address and up to eight social links. Until an admin saves
+an accent colour for buttons and links, background and card colours, text colour, heading and
+body fonts (each with an email-safe fallback stack), the buttons' shape (square, rounded or
+pill), and a footer with the postal address and up to eight social links. Until an admin saves
 one, it's made from the site's own published styles and app icon, so a new site's emails already
 look like it; **Use the site's styles** goes back to that. A colour that wouldn't read is
 refused with the reason ("Text on the card is 1.58:1; it needs 4.5:1 to read…"). The preview
