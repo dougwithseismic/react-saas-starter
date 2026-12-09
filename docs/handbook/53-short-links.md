@@ -364,7 +364,7 @@ when it's under 64 KB).
 | `packages/db/drizzle/0158_short-links.sql` | The migration. |
 | `packages/db/drizzle/0161_share-links.sql` | Part B: subject, preview, targets, rotation, shares, the click's arm. |
 | `packages/db/drizzle/0163_variant-links.sql` | PRD 149: link, device, arm and swap pins; the assignment's link and `pinned`. |
-| `packages/db/drizzle/0166_short-domain.sql` | Part C1: `short_link_domains`, `short_links.imported_from`. |
+| `packages/db/drizzle/0165_short-domain.sql` | Part C1: `short_link_domains`, `short_links.imported_from`. |
 | `packages/contracts/src/link-domains.ts` | Part C1: the short domain's host rules, states, DNS records, status, `recordName`. |
 | `packages/contracts/src/link-switch.ts` | Part C1: the tools, shared domains, old addresses, the move summary and its words, the API read's request and result. |
 | `apps/server/src/modules/links/domain.ts` | Part C1: the short domain (store, Railway and manual hosts, the HTTPS probe, the request router). |

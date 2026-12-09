@@ -227,10 +227,10 @@ working, no meters, and revenue attribution with no pixel.
   their old address (`short_links.imported_from`). The dialog says per domain that links on a
   shared domain can't keep working and links on the buyer's own domain can once it's the short
   domain. Tests use recorded fixtures (`apps/server/tests/fixtures/link-tools`).
-- Migration `0166_short-domain.sql` (0165 is PRD 147 B2b's). Its journal entry has idx 165, its
-  place in the journal, until 0165 lands: then 0165 goes before it, this one becomes idx 166
-  with a `when` later than 0165's, and its snapshot's `prevId` follows 0165's.
-- Link-in-bio: not built, by the user's decision (2026-12-09).
+- Migration `0165_short-domain.sql`: built as 0166 while 0165 was reserved for PRD 147 B2b, and
+  renumbered by the lead at the merge since this part landed first (B2b takes 0166).
+- Link-in-bio: not built; left for the user to decide (the spec made it optional, to be decided
+  after part B).
 - Left for part C2: affiliates' links on the same system, shown and tracked in Admin → Links.
   Today their `/r/` links keep working as they are and open on the short domain too.
 - Needs you: adding the short domain's DNS record at the buyer's DNS provider, and setting
