@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "9dcc2af953",
-    "date": "2026-12-09T13:28:14.000Z"
+    "commit": "8f3574aa62",
+    "date": "2026-12-09T13:56:59.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -37,8 +37,8 @@
     },
     "docs/public/12-email.md": {
       "hash": "d94189fb020bdf0a144ea24b6f21c5189b58950e",
-      "date": "2026-12-09T13:34:53.000Z",
-      "commit": null
+      "date": "2026-12-09T13:54:27.000Z",
+      "commit": "8118718e23"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -241,9 +241,9 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "b56391386b858a628d0334b83bbfc7b54ebb9311",
-      "date": "2026-12-07T13:15:53.000Z",
-      "commit": "8a22d9d515"
+      "hash": "379cbfff2165353b4446fcbda92ad10cd0b10911",
+      "date": "2026-12-09T13:12:06.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -284,9 +284,16 @@
   "changes": [
     {
       "file": "docs/public/12-email.md",
-      "date": "2026-12-09T13:34:53.000Z",
+      "date": "2026-12-09T13:54:27.000Z",
+      "commit": "8118718e23",
+      "line": "Every email in one list, grouped and opened in the editor",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-09T13:12:06.000Z",
       "commit": null,
-      "line": "Admin → Emails' group lines, opening an email, and styles in each email's editor",
+      "line": "Docs: a registration matches a member's verified email",
       "added": false
     },
     {
@@ -3511,6 +3518,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "8118718e23",
+        "date": "2026-12-09T13:54:27.000Z",
+        "line": "Every email in one list, grouped and opened in the editor",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
         "commit": "bde953eb25",
         "date": "2026-12-09T12:47:26.000Z",
         "line": "Build emails in the page editor, in the site's look",
@@ -3727,6 +3741,13 @@
       }
     ],
     "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "8118718e23",
+        "date": "2026-12-09T13:54:27.000Z",
+        "line": "Every email in one list, grouped and opened in the editor",
+        "files": ["apps/server/src/modules/newsletter/welcome.ts"],
+        "more": 0
+      },
       {
         "commit": "bde953eb25",
         "date": "2026-12-09T12:47:26.000Z",

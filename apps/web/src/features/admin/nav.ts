@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   Building2,
+  CalendarDays,
   ChartLine,
   ClipboardList,
   CodeXml,
@@ -86,6 +87,13 @@ export const adminGroups = [
         to: "/admin/courses",
         label: "Courses",
         icon: GraduationCap,
+        count: null,
+      },
+      // Events, for anyone or a space (PRD 147)
+      {
+        to: "/admin/events",
+        label: "Events",
+        icon: CalendarDays,
         count: null,
       },
       // Community (PRD 102)

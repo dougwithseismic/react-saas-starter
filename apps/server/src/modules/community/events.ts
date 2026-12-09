@@ -27,6 +27,13 @@
  * a row of its own that each new date starts with. Where a change takes
  * the series' row and its dates, the series' row is held first and its
  * dates in order, so two changes can't wait on each other.
+ *
+ * PRD 147: an event has an audience. A space's event is all of the above;
+ * one for anyone (listed on /events) or unlisted (by its link) has no
+ * space, and its answers are free registrations by email
+ * (`event_registrations`, the events module). The counts, the waitlist,
+ * reminders, cancellations and new times here take both: a registrant's
+ * notices go to `event_registration_notices`, which that module emails.
  */
 import { randomBytes } from "node:crypto";
 import {
@@ -47,20 +54,29 @@ import {
   type EventChangeScope,
   type EventRepeat,
   type EventSeriesTemplate,
+  eventAgendaItemSchema,
+  eventFaqSchema,
+  eventHostSchema,
+  eventPath,
   eventReminderMinutes,
   eventReplayInputSchema,
   eventScopeInputSchema,
   eventSeriesTemplateSchema,
+  eventSlugFrom,
   eventStatus,
   eventWhen,
+  isPublicAudience,
   joinOpensAt,
   pagePath,
+  placeHasVenue,
+  placeIsOnline,
   type RsvpChoice,
   type RsvpState,
   recordingPlays,
   replayMarkdown,
   rsvpInputSchema,
   seriesDateAt,
+  seriesDateSlug,
   seriesLabel,
   seriesUntilAt,
   seriesUntilDay,
@@ -78,15 +94,18 @@ import {
   inArray,
   isNotNull,
   isNull,
+  like,
   lte,
+  ne,
   or,
   schema,
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
 import { privacyFor } from "../../lib/demo-privacy.js";
 import { importedLessonContent } from "../courses/imports.js";
-import type { Courses } from "../courses/service.js";
+import { type Courses, freeSlug } from "../courses/service.js";
 import type { Pages } from "../pages/service.js";
 import { communityEventsView } from "./privacy.js";
 import { roomSummaryOf } from "./room.js";
@@ -105,6 +124,8 @@ const {
   communityEventSeriesRsvps: seriesRsvps,
   communityEventNotices: notices,
   communityEventPresence: presence,
+  eventRegistrations: registrations,
+  eventRegistrationNotices: guestNotices,
   communityMemberSettings,
   communityModerators,
   courses,
@@ -115,6 +136,8 @@ const {
 } = schema;
 
 type EventRow = typeof events.$inferSelect;
+/** A space's event, as `readable` answers it. */
+type SpaceEventRow = EventRow & { spaceId: string };
 type SeriesRow = typeof seriesTable.$inferSelect;
 type Counts = { going: number; maybe: number; waitlist: number };
 type Mine = { status: RsvpState; position: number | null };
@@ -137,7 +160,7 @@ type Shown = {
 
 const fail = (status: 400 | 401 | 403 | 404 | 409, message: string) =>
   new HTTPException(status, { message });
-const goneMessage = "That event isn't here any more";
+export const goneMessage = "That event isn't here any more";
 const day = 24 * 60 * 60_000;
 // A day's reminder goes only while more than this is left; nearer the
 // start, the hour's reminder is the one.
@@ -146,7 +169,7 @@ const none: Counts = { going: 0, maybe: 0, waitlist: 0 };
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 /** The answers that count: who's going, maybe, or waiting for a place. */
 const answered = ["going", "maybe", "waitlist"] as const;
-const statusOf = (row: EventRow, at: Date) =>
+export const statusOf = (row: EventRow, at: Date) =>
   eventStatus(
     {
       startsAt: row.startsAt,
@@ -155,37 +178,92 @@ const statusOf = (row: EventRow, at: Date) =>
     },
     at,
   );
-const coverOf = (row: EventRow) =>
+export const coverOf = (row: EventRow) =>
   courseImageSchema.safeParse(row.cover).data ?? null;
-/** What an event's form sets on its row; a place keeps only its own fields. */
-const columnsOf = (
-  input: ReturnType<typeof communityEventInputSchema.parse>,
-) => ({
-  spaceId: input.spaceId,
-  title: input.title,
-  description: input.description,
-  cover: input.cover,
-  startsAt: new Date(input.startsAt),
-  endsAt: new Date(input.endsAt),
-  timeZone: input.timeZone,
-  place: input.place,
-  meetingUrl: input.place === "online" ? input.meetingUrl : "",
-  streamUrl: input.place === "online" ? input.streamUrl : "",
-  address: input.place === "in_person" ? input.address : "",
-  hostId: input.hostId,
-  capacity: input.capacity,
-  notes: input.notes,
-  chatSummary: input.chatSummary,
-  recording: input.recording,
+const hostsSchema = z.array(eventHostSchema);
+const agendaSchema = z.array(eventAgendaItemSchema);
+const faqsSchema = z.array(eventFaqSchema);
+const tagsSchema = z.array(z.string());
+/** Its page's parts, as saved (anything that no longer reads is left out). */
+export const partsOf = (row: EventRow) => ({
+  hosts: hostsSchema.safeParse(row.hosts).data ?? [],
+  agenda: agendaSchema.safeParse(row.agenda).data ?? [],
+  faqs: faqsSchema.safeParse(row.faqs).data ?? [],
+  tags: tagsSchema.safeParse(row.tags).data ?? [],
 });
+/** In person or hybrid: the venue; else null. */
+export const venueOf = (row: EventRow) =>
+  placeHasVenue(row.place as CommunityEvent["place"])
+    ? {
+        name: row.venueName,
+        address: row.address,
+        mapUrl: row.mapUrl,
+        directions: row.directions,
+        accessibility: row.accessibility,
+      }
+    : null;
+/** Where a calendar says it is: the venue, or its page's address. */
+export const locationOf = (row: EventRow, url: string) =>
+  placeHasVenue(row.place as CommunityEvent["place"])
+    ? [row.venueName, row.address].filter(Boolean).join(", ")
+    : url;
+/** Minutes the doors open before it starts; null when it doesn't say. */
+const doorsMinutesOf = (startsAt: Date, doorsOpenAt: Date | null) =>
+  doorsOpenAt
+    ? Math.round((startsAt.getTime() - doorsOpenAt.getTime()) / 60_000)
+    : null;
+/**
+ * What an event's form sets on its row; a place keeps only its own fields
+ * (a venue in person, links online, both when hybrid), and only a space's
+ * event keeps its space.
+ */
+const columnsOf = (input: ParsedEvent) => {
+  const online = placeIsOnline(input.place);
+  const venue = placeHasVenue(input.place);
+  return {
+    audience: input.audience,
+    spaceId: input.audience === "space" ? input.spaceId : null,
+    slug: input.slug,
+    title: input.title,
+    summary: input.summary,
+    description: input.description,
+    cover: input.cover,
+    startsAt: new Date(input.startsAt),
+    endsAt: new Date(input.endsAt),
+    doorsOpenAt: input.doorsOpenAt ? new Date(input.doorsOpenAt) : null,
+    timeZone: input.timeZone,
+    place: input.place,
+    meetingUrl: online ? input.meetingUrl : "",
+    streamUrl: online ? input.streamUrl : "",
+    venueName: venue ? input.venueName : "",
+    address: venue ? input.address : "",
+    mapUrl: venue ? input.mapUrl : "",
+    directions: venue ? input.directions : "",
+    accessibility: venue ? input.accessibility : "",
+    hostId: input.hostId,
+    hosts: input.hosts,
+    agenda: input.agenda,
+    faqs: input.faqs,
+    refundPolicy: input.refundPolicy,
+    category: input.category,
+    tags: input.tags,
+    capacity: input.capacity,
+    notes: input.notes,
+    chatSummary: input.chatSummary,
+    recording: input.recording,
+  };
+};
 type Tx = Pick<Database, "select" | "update" | "insert">;
 type ParsedEvent = ReturnType<typeof communityEventInputSchema.parse>;
 /** What a series' new dates start as: an event's form, less its time. */
-const templateOf = (input: ParsedEvent): EventSeriesTemplate =>
-  eventSeriesTemplateSchema.parse({
-    ...columnsOf(input),
+const templateOf = (input: ParsedEvent): EventSeriesTemplate => {
+  const columns = columnsOf(input);
+  return eventSeriesTemplateSchema.parse({
+    ...columns,
     published: input.published,
+    doorsMinutes: doorsMinutesOf(columns.startsAt, columns.doorsOpenAt),
   });
+};
 const ruleOf = (
   one: Pick<SeriesRow, "every" | "anchorAt" | "anchorIndex" | "timeZone">,
 ) => ({
@@ -200,7 +278,7 @@ const ruleOf = (
  */
 function dateRow(
   one: SeriesRow,
-  { published, ...fields }: EventSeriesTemplate,
+  { published, doorsMinutes, slug, ...fields }: EventSeriesTemplate,
   index: number,
   at: Date,
 ) {
@@ -208,7 +286,13 @@ function dateRow(
   return {
     ...fields,
     id: crypto.randomUUID(),
-    spaceId: one.spaceId,
+    spaceId: fields.audience === "space" ? one.spaceId : null,
+    // Each date has its own address: the series' and its day.
+    slug: slug ? seriesDateSlug(slug, startsAt, one.timeZone) : null,
+    doorsOpenAt:
+      doorsMinutes === null
+        ? null
+        : new Date(startsAt.getTime() - doorsMinutes * 60_000),
     seriesId: one.id,
     seriesIndex: index,
     startsAt,
@@ -300,6 +384,7 @@ export async function extendSeriesIn(tx: Tx, seriesId: string, at: Date) {
   }
   if (last === one.lastIndex) return 0;
   if (made.length) {
+    await freeDateSlugs(tx, made);
     // Two ticks can't make the same date: the series' row is held, and
     // (series, number) is unique besides.
     const kept = await tx
@@ -320,6 +405,29 @@ export async function extendSeriesIn(tx: Tx, seriesId: string, at: Date) {
     .where(eq(seriesTable.id, one.id));
   return made.length;
 }
+/**
+ * New dates whose address another event has already take one of their own
+ * (a date's address is its series' and its day, so this is rare).
+ */
+async function freeDateSlugs(
+  tx: Pick<Database, "select">,
+  made: { id: string; slug: string | null }[],
+) {
+  const wanted = made.flatMap((row) => (row.slug ? [row.slug] : []));
+  if (!wanted.length) return;
+  const taken = new Set(
+    (
+      await tx
+        .select({ slug: events.slug })
+        .from(events)
+        .where(inArray(events.slug, wanted))
+    ).map((row) => row.slug),
+  );
+  for (const row of made)
+    if (row.slug && taken.has(row.slug))
+      row.slug = `${row.slug}-${row.id.slice(0, 6)}`;
+}
+
 /** The event's row, held (`for update`) until the transaction ends. */
 async function heldRow(tx: Pick<Database, "select">, id: string) {
   const [row] = await tx
@@ -330,12 +438,66 @@ async function heldRow(tx: Pick<Database, "select">, id: string) {
   if (!row) throw fail(404, goneMessage);
   return row;
 }
-async function goingCount(tx: Pick<Database, "select">, eventId: string) {
-  const [going] = await tx
-    .select({ n: count() })
-    .from(rsvps)
-    .where(and(eq(rsvps.eventId, eventId), eq(rsvps.status, "going")));
-  return Number(going?.n ?? 0);
+/** Who's going: members' answers and, for an event anyone can come to, registrations. */
+export async function goingCount(
+  tx: Pick<Database, "select">,
+  eventId: string,
+) {
+  const [members, guests] = await Promise.all([
+    tx
+      .select({ n: count() })
+      .from(rsvps)
+      .where(and(eq(rsvps.eventId, eventId), eq(rsvps.status, "going"))),
+    tx
+      .select({ n: count() })
+      .from(registrations)
+      .where(
+        and(
+          eq(registrations.eventId, eventId),
+          eq(registrations.status, "going"),
+        ),
+      ),
+  ]);
+  return Number(members[0]?.n ?? 0) + Number(guests[0]?.n ?? 0);
+}
+
+/** Registrants on the waitlist given the `free` places, oldest first. */
+export async function promoteGuests(
+  tx: Tx,
+  eventId: string,
+  free: number | null,
+  at: Date,
+) {
+  if (free !== null && free <= 0) return;
+  const waiting = tx
+    .select({ id: registrations.id })
+    .from(registrations)
+    .where(
+      and(
+        eq(registrations.eventId, eventId),
+        eq(registrations.status, "waitlist"),
+      ),
+    )
+    .orderBy(asc(registrations.updatedAt), asc(registrations.id));
+  const next = free === null ? await waiting : await waiting.limit(free);
+  if (!next.length) return;
+  const ids = next.map((row) => row.id);
+  await tx
+    .update(registrations)
+    .set({ status: "going", updatedAt: at })
+    .where(inArray(registrations.id, ids));
+  await tx
+    .insert(guestNotices)
+    .values(
+      ids.map((registrationId) => ({
+        id: crypto.randomUUID(),
+        registrationId,
+        kind: "promoted",
+        key: `promoted@${at.getTime()}`,
+        createdAt: at,
+      })),
+    )
+    .onConflictDoNothing();
 }
 
 export function createCommunityEvents(
@@ -368,28 +530,52 @@ export function createCommunityEvents(
 
   /* Reading --------------------------------------------------------------- */
 
-  /** The event, if this person can see it; else why not. */
-  async function readable(scope: CommunityScope, id: string) {
+  /**
+   * A space's event, if this person can see it; else why not. An event
+   * for anyone isn't the community's: /events shows it.
+   */
+  async function readable(
+    scope: CommunityScope,
+    id: string,
+  ): Promise<SpaceEventRow> {
     const [row] = await db.select().from(events).where(eq(events.id, id));
-    const space = row && scope.byId.get(row.spaceId);
+    const space = row?.spaceId ? scope.byId.get(row.spaceId) : undefined;
     // A draft shows to admins only, as a preview.
-    if (!row || !space || (!row.publishedAt && !scope.viewer.staff))
+    if (!row?.spaceId || !space || (!row.publishedAt && !scope.viewer.staff))
       throw fail(404, goneMessage);
     if (!space.open) throw fail(scope.person ? 403 : 401, lockOf(scope, space));
-    return row;
+    return { ...row, spaceId: row.spaceId };
   }
 
   async function countsOf(ids: string[]) {
     const out = new Map<string, Counts>();
     if (!ids.length) return out;
-    const rows = await db
-      .select({ eventId: rsvps.eventId, status: rsvps.status, n: count() })
-      .from(rsvps)
-      .where(and(inArray(rsvps.eventId, ids), inArray(rsvps.status, answered)))
-      .groupBy(rsvps.eventId, rsvps.status);
-    for (const row of rows) {
+    const [rows, guests] = await Promise.all([
+      db
+        .select({ eventId: rsvps.eventId, status: rsvps.status, n: count() })
+        .from(rsvps)
+        .where(
+          and(inArray(rsvps.eventId, ids), inArray(rsvps.status, answered)),
+        )
+        .groupBy(rsvps.eventId, rsvps.status),
+      db
+        .select({
+          eventId: registrations.eventId,
+          status: registrations.status,
+          n: count(),
+        })
+        .from(registrations)
+        .where(
+          and(
+            inArray(registrations.eventId, ids),
+            inArray(registrations.status, ["going", "waitlist"]),
+          ),
+        )
+        .groupBy(registrations.eventId, registrations.status),
+    ]);
+    for (const row of [...rows, ...guests]) {
       const counted = out.get(row.eventId) ?? { ...none };
-      counted[row.status as keyof Counts] = Number(row.n);
+      counted[row.status as keyof Counts] += Number(row.n);
       out.set(row.eventId, counted);
     }
     return out;
@@ -537,7 +723,8 @@ export function createCommunityEvents(
 
   function memberView(row: EventRow, shown: Shown): CommunityEvent {
     const { scope, at } = shown;
-    const space = scope.byId.get(row.spaceId);
+    const space = row.spaceId ? scope.byId.get(row.spaceId) : undefined;
+    const place = row.place as CommunityEvent["place"];
     const status = statusOf(row, at);
     const mine = shown.mine.get(row.id);
     const me = scope.person?.id;
@@ -554,39 +741,49 @@ export function createCommunityEvents(
     const host = row.hostId ? shown.hosts.get(row.hostId) : undefined;
     return {
       id: row.id,
-      space: {
-        id: row.spaceId,
-        slug: space?.row.slug ?? "",
-        name: space?.row.name ?? "",
-        emoji: space?.row.emoji ?? "",
-      },
+      audience: row.audience as CommunityEvent["audience"],
+      space: row.spaceId
+        ? {
+            id: row.spaceId,
+            slug: space?.row.slug ?? "",
+            name: space?.row.name ?? "",
+            emoji: space?.row.emoji ?? "",
+          }
+        : null,
+      slug: row.slug,
       title: row.title,
+      summary: row.summary,
       description: row.description,
       cover: coverOf(row),
       startsAt: row.startsAt.toISOString(),
       endsAt: row.endsAt.toISOString(),
+      doorsOpenAt: iso(row.doorsOpenAt),
       timeZone: row.timeZone,
       status,
-      place: row.place as CommunityEvent["place"],
-      address: row.place === "in_person" ? row.address : null,
-      online:
-        row.place === "online"
-          ? {
-              opensAt: opens.toISOString(),
-              meeting: !!row.meetingUrl,
-              join:
-                insider && joinable && row.meetingUrl ? row.meetingUrl : null,
-              stream: row.streamUrl || null,
-            }
-          : null,
+      place,
+      address: placeHasVenue(place) ? row.address : null,
+      venue: venueOf(row),
+      ...partsOf(row),
+      refundPolicy: row.refundPolicy,
+      category: row.category,
+      online: placeIsOnline(place)
+        ? {
+            opensAt: opens.toISOString(),
+            meeting: !!row.meetingUrl,
+            join: insider && joinable && row.meetingUrl ? row.meetingUrl : null,
+            stream: row.streamUrl || null,
+          }
+        : null,
       host: host ?? null,
       capacity: row.capacity,
       ...(shown.counts.get(row.id) ?? none),
       rsvp: mine?.status ?? null,
       position: mine?.position ?? null,
+      // An event for anyone is answered by registering on its page.
       canRsvp:
         !!me &&
         !scope.readOnly &&
+        !!row.spaceId &&
         !!row.publishedAt &&
         (status === "upcoming" || status === "live"),
       replay: row.replayLessonId
@@ -597,8 +794,16 @@ export function createCommunityEvents(
           ? { notes: row.notes, chatSummary: row.chatSummary }
           : null,
       series: seriesView(row, shown),
-      href: communityHref.event(shown.path, row.id),
+      href: hrefOf(row, shown.path),
     };
+  }
+
+  /** Its page: in the community for a space's event, else at /events. */
+  function hrefOf(row: EventRow, path: string) {
+    return isPublicAudience(row.audience as CommunityEvent["audience"]) &&
+      row.slug
+      ? eventPath(row.slug)
+      : communityHref.event(path, row.id);
   }
 
   function adminView(row: EventRow, shown: Shown): AdminCommunityEvent {
@@ -628,7 +833,7 @@ export function createCommunityEvents(
     row: EventRow,
     path: string,
   ): CalendarEvent {
-    const url = `${origin}${communityHref.event(path, row.id)}`;
+    const url = `${origin}${hrefOf(row, path)}`;
     return communityEventsView(privacyFor(scope.person)).calendar(
       {
         id: row.id,
@@ -636,7 +841,7 @@ export function createCommunityEvents(
         description: row.description,
         startsAt: row.startsAt,
         endsAt: row.endsAt,
-        location: row.place === "in_person" ? row.address : url,
+        location: locationOf(row, url),
         url,
         cancelled: !!row.cancelledAt,
         updatedAt: row.updatedAt,
@@ -677,6 +882,14 @@ export function createCommunityEvents(
       where ${rsvps.eventId} = ${eventId}
         and ${inArray(rsvps.status, answered)}
       on conflict do nothing`);
+    await tx.execute(sql`
+      insert into ${guestNotices} (id, registration_id, kind, key, created_at)
+      select gen_random_uuid()::text, ${registrations.id}, ${kind}, ${key},
+        ${at.toISOString()}::timestamptz
+      from ${registrations}
+      where ${registrations.eventId} = ${eventId}
+        and ${registrations.status} in ('going', 'waitlist')
+      on conflict do nothing`);
   }
 
   /**
@@ -698,25 +911,34 @@ export function createCommunityEvents(
       .where(and(eq(rsvps.eventId, eventId), eq(rsvps.status, "waitlist")))
       .orderBy(asc(rsvps.updatedAt), asc(rsvps.userId));
     const next = free === null ? await waiting : await waiting.limit(free);
-    if (!next.length) return;
-    const ids = next.map((row) => row.userId);
-    await tx
-      .update(rsvps)
-      .set({ status: "going", updatedAt: at })
-      .where(and(eq(rsvps.eventId, eventId), inArray(rsvps.userId, ids)));
-    await tx
-      .insert(notices)
-      .values(
-        ids.map((userId) => ({
-          id: crypto.randomUUID(),
-          userId,
-          eventId,
-          kind: "promoted",
-          key: `${eventId}:promoted@${at.getTime()}`,
-          createdAt: at,
-        })),
-      )
-      .onConflictDoNothing();
+    if (next.length) {
+      const ids = next.map((row) => row.userId);
+      await tx
+        .update(rsvps)
+        .set({ status: "going", updatedAt: at })
+        .where(and(eq(rsvps.eventId, eventId), inArray(rsvps.userId, ids)));
+      await tx
+        .insert(notices)
+        .values(
+          ids.map((userId) => ({
+            id: crypto.randomUUID(),
+            userId,
+            eventId,
+            kind: "promoted",
+            key: `${eventId}:promoted@${at.getTime()}`,
+            createdAt: at,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+    // An event for anyone fills from its registrations' waitlist instead
+    // (an event has one or the other).
+    await promoteGuests(
+      tx,
+      eventId,
+      free === null ? null : free - next.length,
+      at,
+    );
   }
 
   /**
@@ -807,6 +1029,17 @@ export function createCommunityEvents(
   ) {
     const columns = columnsOf(input);
     const { startsAt } = columns;
+    // Members' answers and registrations don't turn into each other.
+    if (
+      (held.audience === "space") !== (input.audience === "space") &&
+      (await anyAnswered(tx, [held.id]))
+    )
+      throw fail(
+        409,
+        held.audience === "space"
+          ? "Members already answered this event, so it stays theirs. Make a new event for anyone."
+          : "People already registered for this event, so it stays open to anyone. Make a new event for a space.",
+      );
     // A new time to the minute: the form holds minutes, so seconds an
     // agent gave aren't a move.
     const moved =
@@ -892,11 +1125,24 @@ export function createCommunityEvents(
   /** Whether anyone answered going, maybe or the waitlist to these dates. */
   async function anyAnswered(tx: Pick<Database, "select">, ids: string[]) {
     if (!ids.length) return false;
-    const [told] = await tx
-      .select({ n: count() })
-      .from(rsvps)
-      .where(and(inArray(rsvps.eventId, ids), inArray(rsvps.status, answered)));
-    return Number(told?.n ?? 0) > 0;
+    const [members, guests] = await Promise.all([
+      tx
+        .select({ n: count() })
+        .from(rsvps)
+        .where(
+          and(inArray(rsvps.eventId, ids), inArray(rsvps.status, answered)),
+        ),
+      tx
+        .select({ n: count() })
+        .from(registrations)
+        .where(
+          and(
+            inArray(registrations.eventId, ids),
+            inArray(registrations.status, ["going", "waitlist"]),
+          ),
+        ),
+    ]);
+    return Number(members[0]?.n ?? 0) + Number(guests[0]?.n ?? 0) > 0;
   }
   /** Published, not cancelled and not over: deleting it would tell nobody. */
   const ahead = (row: EventRow, at: Date) =>
@@ -945,7 +1191,7 @@ export function createCommunityEvents(
   }
 
   async function checkRefs(input: {
-    spaceId?: string;
+    spaceId?: string | null;
     hostId?: string | null;
   }) {
     const [space, hostRow] = await Promise.all([
@@ -966,20 +1212,60 @@ export function createCommunityEvents(
     if (!hostRow.length) throw fail(400, "That host isn't a member here");
   }
 
+  /**
+   * The address an event takes: the one asked for, refused when another
+   * event has it, or (for an event for anyone, left out) one made from its
+   * title, numbered past any taken. A space's event needn't have one.
+   */
+  async function slugFor(
+    input: Pick<ParsedEvent, "audience" | "slug" | "title">,
+    exceptId?: string,
+  ) {
+    if (!input.slug && input.audience === "space") return null;
+    const base = input.slug ?? eventSlugFrom(input.title);
+    const taken = new Set(
+      (
+        await db
+          .select({ slug: events.slug })
+          .from(events)
+          .where(
+            and(
+              or(eq(events.slug, base), like(events.slug, `${base}-%`)),
+              exceptId ? ne(events.id, exceptId) : undefined,
+            ),
+          )
+      ).flatMap((row) => (row.slug ? [row.slug] : [])),
+    );
+    if (input.slug && taken.has(base))
+      throw fail(409, "Another event has that address");
+    return freeSlug(base, taken);
+  }
+
   /** An event's fields as its form holds them, for a change to merge into. */
   const fieldsOf = (row: EventRow): CommunityEventInput => ({
+    audience: row.audience as CommunityEventInput["audience"],
     spaceId: row.spaceId,
+    slug: row.slug,
     title: row.title,
+    summary: row.summary,
     description: row.description,
     cover: coverOf(row),
     startsAt: row.startsAt.toISOString(),
     endsAt: row.endsAt.toISOString(),
+    doorsOpenAt: iso(row.doorsOpenAt),
     timeZone: row.timeZone,
     place: row.place as CommunityEventInput["place"],
     meetingUrl: row.meetingUrl,
     streamUrl: row.streamUrl,
+    venueName: row.venueName,
     address: row.address,
+    mapUrl: row.mapUrl,
+    directions: row.directions,
+    accessibility: row.accessibility,
     hostId: row.hostId,
+    ...partsOf(row),
+    refundPolicy: row.refundPolicy,
+    category: row.category,
     capacity: row.capacity,
     published: !!row.publishedAt,
     notes: row.notes,
@@ -1035,7 +1321,16 @@ export function createCommunityEvents(
       keys.map((key) => [
         key,
         key in changed ||
-        (placed && ["meetingUrl", "streamUrl", "address"].includes(key))
+        (key === "doorsMinutes" && "doorsOpenAt" in changed) ||
+        (placed &&
+          [
+            "meetingUrl",
+            "streamUrl",
+            "venueName",
+            "address",
+            "mapUrl",
+            "directions",
+          ].includes(key))
           ? given[key]
           : template[key],
       ]),
@@ -1227,8 +1522,35 @@ export function createCommunityEvents(
             .orderBy(desc(events.startsAt))
             .limit(communityEventLimits.upcoming)
         : [];
+      // Events for anyone they registered for with their account's email.
+      const registered = await db
+        .select({ event: events })
+        .from(events)
+        .innerJoin(
+          registrations,
+          and(
+            eq(registrations.eventId, events.id),
+            eq(registrations.userId, person.id),
+          ),
+        )
+        .where(
+          and(
+            isNull(events.spaceId),
+            isNotNull(events.publishedAt),
+            inArray(registrations.status, ["going", "waitlist"]),
+            gt(
+              events.endsAt,
+              new Date(now().getTime() - communityEventLimits.feedDays * day),
+            ),
+          ),
+        )
+        .orderBy(desc(events.startsAt))
+        .limit(communityEventLimits.upcoming);
+      const all = [...rows, ...registered]
+        .sort((a, b) => b.event.startsAt.getTime() - a.event.startsAt.getTime())
+        .slice(0, communityEventLimits.upcoming);
       return calendarFile(
-        rows.reverse().map((row) => calendarOf(scope, row.event, path)),
+        all.reverse().map((row) => calendarOf(scope, row.event, path)),
         { name: calendarName("Events"), host: calendarHost, now: now() },
       );
     },
@@ -1262,7 +1584,21 @@ export function createCommunityEvents(
             and ${events.startsAt} > ${after.toISOString()}::timestamptz
             and ${events.startsAt} <= ${until.toISOString()}::timestamptz
           on conflict do nothing`);
-        made += result.rowCount ?? 0;
+        // Registrants who are going, by email (the events module sends).
+        const guests = await db.execute(sql`
+          insert into ${guestNotices} (id, registration_id, kind, key, created_at)
+          select gen_random_uuid()::text, ${registrations.id}, ${kind},
+            ${`${kind}@`} || (extract(epoch from ${events.startsAt}) * 1000)::bigint,
+            ${at.toISOString()}::timestamptz
+          from ${events}
+          join ${registrations} on ${registrations.eventId} = ${events.id}
+            and ${registrations.status} = 'going'
+          where ${events.publishedAt} is not null
+            and ${events.cancelledAt} is null
+            and ${events.startsAt} > ${after.toISOString()}::timestamptz
+            and ${events.startsAt} <= ${until.toISOString()}::timestamptz
+          on conflict do nothing`);
+        made += (result.rowCount ?? 0) + (guests.rowCount ?? 0);
       }
       return { made };
     },
@@ -1279,7 +1615,9 @@ export function createCommunityEvents(
         .where(
           and(
             isNull(events.roomSummarisedAt),
-            eq(events.place, "online"),
+            // A space's event with a room: online or hybrid.
+            isNotNull(events.spaceId),
+            inArray(events.place, ["online", "hybrid"]),
             lte(events.endsAt, at),
             gt(events.endsAt, new Date(at.getTime() - 30 * day)),
           ),
@@ -1383,8 +1721,9 @@ export function createCommunityEvents(
       actorId: string,
       raw: CommunityEventInput,
     ): Promise<AdminCommunityEvent> {
-      const input = communityEventInputSchema.parse(raw);
-      await checkRefs(input);
+      const parsed = communityEventInputSchema.parse(raw);
+      await checkRefs(parsed);
+      const input = { ...parsed, slug: await slugFor(parsed) };
       const at = now();
       const columns = columnsOf(input);
       const values = {
@@ -1406,7 +1745,7 @@ export function createCommunityEvents(
       await db.transaction(async (tx) => {
         await tx.insert(seriesTable).values({
           id: seriesId,
-          spaceId: input.spaceId,
+          spaceId: columns.spaceId,
           every: repeat.every,
           timeZone: input.timeZone,
           anchorAt: columns.startsAt,
@@ -1424,9 +1763,22 @@ export function createCommunityEvents(
           createdAt: at,
           updatedAt: at,
         });
-        await tx
-          .insert(events)
-          .values({ id, ...values, seriesId, seriesIndex: 0 });
+        // Each date's address is the series' and its day (another
+        // series' date may have it already).
+        const first = {
+          id,
+          slug:
+            values.slug &&
+            seriesDateSlug(values.slug, columns.startsAt, input.timeZone),
+        };
+        await freeDateSlugs(tx, [first]);
+        await tx.insert(events).values({
+          id,
+          ...values,
+          slug: first.slug,
+          seriesId,
+          seriesIndex: 0,
+        });
         await extendSeriesIn(tx, seriesId, at);
       });
       return adminOne(scope, id);
@@ -1463,8 +1815,16 @@ export function createCommunityEvents(
       // The whole event checked again, so a change can't leave it wrong
       // (an in-person event with no address, an end before its start, a
       // date that runs into the next).
-      const input = mergedInput(row, edit, one);
+      const merged = mergedInput(row, edit, one);
       await checkRefs({ spaceId: edit.spaceId, hostId: edit.hostId });
+      const input = {
+        ...merged,
+        slug:
+          merged.slug === row.slug &&
+          (merged.slug || merged.audience === "space")
+            ? merged.slug
+            : await slugFor(merged, id),
+      };
       const at = now();
       if (applyTo === "this" || !one) {
         await db.transaction(async (tx) =>
@@ -1488,6 +1848,8 @@ export function createCommunityEvents(
         // What the following dates take: what changed on this one, not its
         // time, which moves them by the rule below, nor its own notes,
         // summary and recording.
+        // Nor its address, which is its own, nor its doors' time, which
+        // each date takes as the same minutes before its start.
         const {
           startsAt: _starts,
           endsAt: _ends,
@@ -1495,6 +1857,8 @@ export function createCommunityEvents(
           notes: _notes,
           chatSummary: _chat,
           recording: _recording,
+          slug: _slug,
+          doorsOpenAt: _doors,
           ...shared
         } = edit;
         const current = fieldsOf(first);
@@ -1547,6 +1911,11 @@ export function createCommunityEvents(
             continue;
           }
           const moved = rule ? startOf(date) : null;
+          const doors =
+            "doorsOpenAt" in edit
+              ? doorsMinutesOf(starts, columnsOf(input).doorsOpenAt)
+              : doorsMinutesOf(date.startsAt, date.doorsOpenAt);
+          const startsAt = moved ?? date.startsAt;
           const next = mergedInput(
             date,
             {
@@ -1557,6 +1926,14 @@ export function createCommunityEvents(
                   moved.getTime() + minutes * 60_000,
                 ).toISOString(),
                 timeZone: input.timeZone,
+              }),
+              ...((moved || "doorsOpenAt" in edit) && {
+                doorsOpenAt:
+                  doors === null
+                    ? null
+                    : new Date(
+                        startsAt.getTime() - doors * 60_000,
+                      ).toISOString(),
               }),
             },
             held,
@@ -1702,25 +2079,52 @@ export function createCommunityEvents(
           .where(eq(presence.eventId, id))
           .orderBy(asc(presence.firstSeenAt)),
       ]);
+      // Registrations for an event anyone can come to (PRD 147): going,
+      // then the waitlist, then the ones who cancelled.
+      const registered = await db
+        .select()
+        .from(registrations)
+        .where(eq(registrations.eventId, id))
+        .orderBy(
+          sql`array_position(array['going','waitlist','cancelled'], ${registrations.status})`,
+          asc(registrations.updatedAt),
+        );
       const cameAt = new Map(came.map((row) => [row.userId, row.at] as const));
       const answered = new Set(rows.map((row) => row.userId));
       return {
         attendees: [
           ...rows.map((row) => ({
             userId: row.userId,
+            registrationId: null,
             name: row.name,
             email: row.email,
             rsvp: row.status as RsvpState,
+            newsletter: false,
             at: row.at.toISOString(),
             came: iso(cameAt.get(row.userId) ?? null),
+          })),
+          ...registered.map((row) => ({
+            userId: row.userId,
+            registrationId: row.id,
+            name: row.name,
+            email: row.email,
+            rsvp:
+              row.status === "cancelled"
+                ? ("not" as const)
+                : (row.status as RsvpState),
+            newsletter: row.newsletter,
+            at: row.updatedAt.toISOString(),
+            came: row.userId ? iso(cameAt.get(row.userId) ?? null) : null,
           })),
           ...came
             .filter((row) => !answered.has(row.userId))
             .map((row) => ({
               userId: row.userId,
+              registrationId: null,
               name: row.name,
               email: row.email,
               rsvp: null,
+              newsletter: false,
               at: row.at.toISOString(),
               came: row.at.toISOString(),
             })),
@@ -1776,7 +2180,9 @@ export function createCommunityEvents(
   ) {
     if (row.roomSummarisedAt) return null;
     const summary =
-      row.chatSummary || row.place !== "online"
+      row.chatSummary ||
+      !row.spaceId ||
+      !placeIsOnline(row.place as CommunityEvent["place"])
         ? ""
         : await roomSummaryOf(tx, row);
     await tx

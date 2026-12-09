@@ -20,6 +20,7 @@ import { ssrContext } from "../../lib/ssr";
 import { billingPlansOptions } from "../billing/queries";
 import { changelogOptions } from "../changelog/queries";
 import { LessonPlayer } from "../courses/lesson-player";
+import { prefetchEvents } from "../events/prefetch";
 import {
   assignOptions,
   experimentIdsFor,
@@ -278,6 +279,8 @@ export async function loadSite(
       ? LessonPlayer.preload?.()
       : undefined,
     ...prefetchStore(content, data?.store, search),
+    // A filtered events list, or a featured event (PRD 147).
+    ...prefetchEvents(content, data?.events, search),
     ...prefetchNewsletter(
       content,
       data?.newsletter,

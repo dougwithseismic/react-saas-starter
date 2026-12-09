@@ -16,6 +16,7 @@
 import { randomUUID } from "node:crypto";
 import {
   type EventSeriesTemplate,
+  eventSeriesTemplateSchema,
   templateCommunity,
   zonedPickerMoment,
   zonedPickerValue,
@@ -53,7 +54,7 @@ export type EventSamples =
 const day = 24 * 60 * 60_000;
 
 /** A moment `days` from `at`'s date, at a wall-clock time in a zone. */
-function dayAt(at: Date, days: number, time: string, zone: string) {
+export function dayAt(at: Date, days: number, time: string, zone: string) {
   const date = zonedPickerValue(new Date(at.getTime() + days * day), zone);
   const moment = zonedPickerMoment(`${date.slice(0, 10)}T${time}`, zone);
   return new Date(moment ?? at);
@@ -179,7 +180,7 @@ export async function installEventSamples(
         lastIndex: -1,
         until: null,
         hostId: host.id,
-        template: {
+        template: eventSeriesTemplateSchema.parse({
           title: series.title,
           description: series.description,
           cover: null,
@@ -189,7 +190,7 @@ export async function installEventSamples(
           address: "",
           capacity: null,
           published: true,
-        } satisfies EventSeriesTemplate,
+        } satisfies Partial<EventSeriesTemplate>),
         createdBy: host.id,
         createdAt: at,
         updatedAt: at,
@@ -248,5 +249,5 @@ export function describeEventSamples(
   ]
     .filter(Boolean)
     .join(" and ");
-  return `Events: ${verb} ${what}, hosted by ${result.host}, online with no meeting link yet. Add yours in Admin → Community → Events.`;
+  return `Events: ${verb} ${what}, hosted by ${result.host}, online with no meeting link yet. Add yours in Admin → Events.`;
 }

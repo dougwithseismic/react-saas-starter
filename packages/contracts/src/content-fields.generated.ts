@@ -249,6 +249,9 @@ export const siteBlockContent: Readonly<Record<string, readonly string[]>> = {
     "consent",
     "successTitle",
   ],
+  EventCard: ["event"],
+  EventDetails: ["registerHeading", "registerText", "newsletterLabel"],
+  EventList: ["heading", "intro", "category"],
   FaqList: [
     "title",
     "cta.label",

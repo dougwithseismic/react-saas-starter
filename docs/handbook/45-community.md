@@ -124,7 +124,9 @@ hidden, never a meeting's or stream's link, and can't answer or subscribe. Sampl
 their words while they're still the sample's; anything the owner changed or added, any link and
 the host stay hidden.
 
-**Admins**, in Admin → Community → **Events** (`#events`): New event (a title, a space, start
+**Admins**, in **Admin → Events** (PRD 147 moved them there from Admin → Community, whose card
+now links to `/admin/events?audience=space`, and `/admin/community#events` redirects; see
+[Events](events)): New event (who it's for, a space, start
 and end in a time zone, which defaults to the site's, online with a meeting link or a stream, or
 in person with an address, a host, a limit on places, a description and a cover), Published or a
 draft, **Edit**, **Who answered** (going, then the waitlist, then maybe, with Copy who's going;
@@ -134,7 +136,7 @@ that people answered must be cancelled first, so they're told), and after it end
 the recording (a video from the media library or a link), notes and the chat's summary, then
 **Replay as a lesson**, which adds a published lesson at the end of a course's module with the
 video, the notes and the chat's summary. An agent's events (`create_community_event`) arrive as
-drafts here.
+drafts there.
 
 A new event can **Repeat** every week, every two weeks or every month (the same weekday of the
 month, such as the second Thursday or the last Friday), with an optional **Last date**. The form

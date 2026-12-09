@@ -4,7 +4,8 @@
 // and integrations, the changelog, the status page (PRD 72), the UI kit
 // (PRD 108), contact, legal, the not-found page, the coming soon and
 // maintenance pages shown while the site isn't live (PRD 92), the store's,
-// courses' and newsletter's system pages, and the showcases (PRD 106).
+// courses', newsletter's and events' system pages, and the showcases
+// (PRD 106).
 import type { TemplatePage } from "./build.js";
 import { aboutPage } from "./pages/about.js";
 import { articleGuidePages } from "./pages/articles.js";
@@ -23,6 +24,7 @@ import {
   termsPage,
 } from "./pages/contact.js";
 import { courseListPage, coursePage } from "./pages/courses.js";
+import { eventPage, eventsListPage } from "./pages/events.js";
 import { demosPage, featurePages, featuresPage } from "./pages/features.js";
 import { guidePages, guidesPage } from "./pages/guides.js";
 import { memberProfilePage, membersHomePage } from "./pages/members.js";
@@ -90,6 +92,9 @@ export const innerPages: TemplatePage[] = [
   memberProfilePage,
   // The community system page (PRD 102, part A1).
   communityPage,
+  // Events' system pages (PRD 147, part A).
+  eventPage,
+  eventsListPage,
   // The site showing itself off (PRD 106): its overlays, Get started and
   // the members' guide.
   ...showcasePages,

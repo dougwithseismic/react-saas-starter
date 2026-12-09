@@ -98,6 +98,7 @@ export * from "./email-list.js";
 export * from "./email-starters.js";
 export * from "./emails.js";
 export * from "./embeds.js";
+export * from "./events.js";
 export * from "./experiment-templates.js";
 export * from "./experiments.js";
 export * from "./feature-catalogue.js";

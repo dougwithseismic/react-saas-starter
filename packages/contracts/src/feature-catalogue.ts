@@ -1079,7 +1079,7 @@ const featureCopy: Record<string, FeatureCopy> = {
     steps: [
       {
         title: "Plan it",
-        text: "Add it in Admin → Community → Events: the space it's in, when, online or in person, any limit on places, and whether it repeats.",
+        text: "Add it in Admin → Events: who it's for (anyone, by link or a space), when, online or in person, any limit on places, and whether it repeats.",
       },
       {
         title: "Members answer",

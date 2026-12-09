@@ -38,6 +38,10 @@ import {
 import { describeSampleComponents } from "../src/modules/components/samples.js";
 import { installSampleCourse } from "../src/modules/courses/service.js";
 import {
+  describePublicEventSamples,
+  installPublicEventSamples,
+} from "../src/modules/events/samples.js";
+import {
   installShowcaseForms,
   showcasePagesHeld,
 } from "../src/modules/forms/showcases.js";
@@ -72,6 +76,7 @@ const {
   components,
   community,
   events,
+  publicEvents,
   newsletter,
   polls,
   chat,
@@ -96,6 +101,7 @@ const {
     components,
     community: await installCommunitySamples(tx),
     events: await installEventSamples(tx),
+    publicEvents: await installPublicEventSamples(tx),
     newsletter: await installNewsletterSamples(tx),
     polls: {
       community: await installCommunityPollSample(tx),
@@ -111,6 +117,7 @@ console.log(describeSampleComponents(components, true));
 console.log(samples.describe(await samples.install(sitePatchActor), true));
 console.log(describeCommunitySamples(community, true));
 console.log(describeEventSamples(events, true));
+console.log(describePublicEventSamples(publicEvents, true));
 console.log(describeNewsletterSamples(newsletter, true));
 console.log(describeCommunityPollSample(polls.community, true));
 console.log(describeNewsletterPollSample(polls.newsletter, true));

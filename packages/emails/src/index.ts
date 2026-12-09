@@ -25,6 +25,7 @@ import ConfirmSubscription, {
 import Course, { subject as course } from "./templates/course.js";
 import Download, { subject as download } from "./templates/download.js";
 import Enquiry, { subject as enquiry } from "./templates/enquiry.js";
+import Event, { subject as event } from "./templates/event.js";
 import FormNotification, {
   subject as formNotification,
 } from "./templates/form-notification.js";
@@ -72,6 +73,7 @@ export const templates: Record<EmailKind, Template> = {
   course: { component: Course, subject: course },
   gift: { component: Gift, subject: gift },
   review: { component: Review, subject: review },
+  event: { component: Event, subject: event },
 };
 
 /** An admin's edit of a kind (PRD 116, part B), sent in place of its template. */

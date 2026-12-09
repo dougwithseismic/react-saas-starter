@@ -1,16 +1,58 @@
 ---
 title: Events
-summary: Run calls, workshops and meetups for your members in your community, once or every week, every two weeks or every month, with Going, Maybe and Can't go, a waitlist, reminders in the bell and by email, calendar files and a feed, a live room with the stream, a chat and a Q&A, notes and the chat's summary after it ends, and the recording made a course lesson.
+summary: Run meetups, workshops and talks for anyone at /events, with free registration by name and email, or calls for your community's members, once or every week, every two weeks or every month. Pages you design in the editor, a waitlist, a confirmation with the calendar file, a link that cancels, reminders, a live room with the stream, a chat and a Q&A, and the recording made a course lesson.
 section: Growth
 covers-features: events
-sources: apps/server/src/modules/community/event*.ts, apps/server/src/modules/community/room*.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-room.ts, apps/web/src/features/community/events.tsx, apps/web/src/features/community/room.tsx, apps/web/src/features/community/admin/events.tsx
+covers-screens: /admin/events, /admin/events/$eventId
+covers-api: Events
+sources: apps/server/src/modules/events/*.ts, apps/server/src/modules/community/event*.ts, apps/server/src/modules/community/room*.ts, packages/contracts/src/events.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-room.ts, apps/web/src/features/events/**, apps/web/src/features/community/events.tsx, apps/web/src/features/community/room.tsx
 ---
 
-Events are the calls, workshops and meetups you run for your members, inside your [community](/docs/the-community) on your own site. Each one sits in a space and opens to whoever reads that space, so the plans that decide who reads also decide who comes. Members answer, get reminded and put it in their calendar, and once it's over the recording can become a course lesson.
+Events are the meetups, workshops, talks and calls you run on your own site. Each one is for one of three audiences:
+
+- **Anyone**: listed at `/events` with its own page at `/events/<its address>`, and anyone can register for free with their name and email, no account needed.
+- **Unlisted**: for anyone with the link. The same page and registration, but it isn't listed, isn't in search engines and isn't in your site's search. Share the link with who you want.
+- **Members of a space**: inside your [community](/docs/the-community), for whoever reads that space, so the plans that decide who reads also decide who comes. Members answer Going, Maybe or Can't go.
+
+Everyone gets reminded and can put it in their calendar, and once it's over the recording can become a course lesson.
 
 ::video{demo="events" title="Events"}
 
-## What members see
+## Events for anyone
+
+### The events page
+
+`/events` lists what's coming up, soonest first, as cards with the date, title, when and where, and past events below. Visitors filter by category, online or in person, and month, and the filters stay in the address, so a filtered list can be shared. An event that's on now is marked **On now**, a full one **Waitlist**, a cancelled one **Cancelled**.
+
+### An event's page
+
+Each event's page shows its cover, title and summary, then:
+
+- **when**, in the event's own time zone, with the visitor's own time beside it when it's different, and when the doors open;
+- **where**: the venue's name, address and a link to the map, or **Online** (or both, for a hybrid event). The online link is never on the page: who registers gets it;
+- the description, the **hosts and speakers** with their photos, the **agenda**, **getting there** and **accessibility**, **questions** and your **refund policy**;
+- **registration** and **Add to calendar** (a calendar file, Google and Outlook) beside it, or under the details on a phone, with a **Register** button at the top that jumps to it.
+
+Search engines read each page as an event (date, place, organiser, speakers, and whether places are left), and it's in your sitemap and your site's search. A shared link previews with the event's title, summary and cover.
+
+### Design the pages
+
+The events page and every event's page are designed once, in the site editor, like the store's product page. **Admin → Events** offers **Add the pages** if your site doesn't have them yet. Open **Events** or **Event** in **Admin → Pages** to change their design: the **Event list** and **Event details** blocks draw the events, and anything you put around them shows on every event. Before you have events, the editor shows two samples. The **Event card** block features one event, by its address, on any page.
+
+### Registering
+
+Registration asks for a name and an email, and offers a box to get your newsletter as well (they confirm it by email first). Then:
+
+- **a confirmation email** with the calendar file and a link to their registration. For an online event, the link to join is on their registration and emailed from 15 minutes before;
+- **their registration's page** shows their place, the link to join once it opens, and **Cancel my registration**. Cancelling gives the place to the first on the waitlist, who's emailed;
+- **a waitlist**: once an event with a limit on places is full, registering joins the waitlist, and each place that frees up goes to the next in line;
+- **reminders** a day and an hour before, and an email if you cancel the event or change its time.
+
+Registering again with the same email sends that registration's link again, and nothing else, so nobody sees someone else's registration. A member who's signed in with a verified email sees their own registration on the page, and their registration is linked to their account.
+
+## Events for members of a space
+
+### What members see
 
 Members open `/community/events`, the **Events** link under All posts. It follows the community's address, which you set in **Admin → Site settings → Community**. They see:
 
@@ -24,15 +66,16 @@ Members open `/community/events`, the **Events** link under All posts. It follow
 
 Nobody signed out sees an event, and a space a member can't read keeps its events from them too. A cancelled event stays on the calendar, marked.
 
-## Places and the waitlist
+### Places and the waitlist
 
 Give an event a limit on places and, once it's full, **Going** becomes **Join the waitlist**. Members on the waitlist see their place in line. When someone going changes their answer, or you add places, the first in line gets the place and is told in the bell and by email. Two members can't both take the last place.
 
-## Online or in person
+## Online, in person or both
 
 - **A meeting**: add your video call's link. **Join the meeting** shows on the event's page to the members going, the host and the space's moderators, from 15 minutes before the start until the end. Until then, the page says when it will appear. A member who turns up once it's on presses **Join in**, which answers Going, and gets the link.
 - **A stream**: **Watch the stream** shows to everyone who can see the event, and while the event is on, the stream plays in its [live room](#the-live-room).
-- **In person**: an address.
+- **In person**: the venue's name and address, a map link, how to get there and what access is like.
+- **Hybrid**: both. The page shows the venue and says it's online too.
 
 A meeting's or a stream's link is never in an email, a calendar file or a calendar feed, so it doesn't get passed around. An online event with neither yet says so on its page, so nobody waits for a link that isn't there.
 
@@ -72,27 +115,29 @@ Event emails go out through your newsletter's sending, like the rest of the comm
 
 ## Set up an event
 
-1. Go to **Admin → Community → Events** and choose **New event**.
-2. Give it a title and the space it's in. Whoever reads the space sees the event: put it in a space for everyone signed in, or in one for the plans you choose.
-3. Set when it starts and ends, and in which time zone (your site's, unless you pick another). To repeat it, choose **Every week**, **Every two weeks** or **Every month** under **Repeats**, and a **Last date** if it ends.
-4. Choose where: online, with a meeting's link or a stream's link, or in person, with an address.
-5. Add a host, a limit on places, a description and a cover if you like.
-6. Leave **Published** on to show it now, or turn it off to keep it as a draft that only admins see.
+1. Go to **Admin → Events** and choose **New event**.
+2. Choose who it's for: **Anyone**, **Unlisted** or **Members of a space**, and which space. For anyone or unlisted, its address at `/events/…` is made from the title unless you type one.
+3. Give it a title, a summary for its card, a description and a cover, and a category (such as Meetup or Workshop) to filter by.
+4. Set when it starts and ends, in which time zone (your site's, unless you pick another), and when the doors open. To repeat it, choose **Every week**, **Every two weeks** or **Every month** under **Repeats**, and a **Last date** if it ends.
+5. Choose where: online, with a meeting's link or a stream's link, in person, with the venue, or both.
+6. Add the hosts and speakers, the agenda, questions, a limit on places and your refund policy if you like.
+7. **Publish** shows it now; **Save as draft** keeps it for admins only. A draft's page shows to admins, marked, and to nobody else.
 
 ## Run it
 
-The list in **Admin → Community → Events** shows each event's status, space, time and answers. For each one:
+**Admin → Events** lists every event, in a list or a grid, with **Upcoming**, **Past** and **Drafts**, a search and a filter by who it's for. Open one to:
 
-- **Edit** changes it. Moving the start keeps its length, and everyone who answered hears about the new time.
-- **Who answered** lists who's going, then the waitlist, then who said maybe, with **Copy who's going**. For an online event it also shows who came to the live room.
-- **Cancel event** keeps it on the calendar, marked cancelled, and tells everyone who answered.
-- **Delete** takes it away. An event still to come that people answered has to be cancelled first, so they're told.
+- **edit** it. Moving the start keeps its length, and everyone registered or who answered hears about the new time;
+- see **People**: who registered or answered, then the waitlist and who said maybe, marked **No account**, **Newsletter** or **Came** (to the live room), with **Copy who's going**;
+- **Unpublish** it, back to a draft;
+- **Cancel event**: it stays listed, marked cancelled, and everyone registered or who answered is told;
+- **Delete** it. An event still to come that people registered for has to be cancelled first, so they're told.
 
-Cancel and Delete each ask first, and every change is in the audit log. For a date in a series, Edit, Cancel and Delete ask whether it's for this date or for this date and the ones after it.
+Cancel and Delete each ask first, and every change is in the audit log. For a date in a series, saving, cancelling and deleting ask whether it's for this date or for this date and the ones after it. Space events are still linked from **Admin → Community**.
 
 ## Sample events
 
-A new site comes with two sample events, so its calendar isn't empty: **Office hours** every Thursday at 17:00 in your site's time zone, in the Questions space, and a **Live lesson** from last week in Announcements, with its notes, a summary of the chat and the sample course's first lesson as its replay. Both are online and hosted by your first admin, and neither has a meeting link: add yours in **Admin → Community → Events**, or change them or delete them. They're only added to a calendar with no events, once.
+A new site comes with sample events, so nothing starts empty. On `/events`: an evening **meetup** in person (its venue marked as a sample, so change it to yours) and an online **workshop**. In the community: **Office hours** every Thursday at 17:00 in your site's time zone, in the Questions space, and a **Live lesson** from last week in Announcements, with its notes, a summary of the chat and the sample course's first lesson as its replay. They're hosted by your first admin, and none of the online ones has a meeting link: add yours in **Admin → Events**, or change them or delete them. Each set is only added once, to a site with none of its kind.
 
 ## Replays
 
@@ -100,4 +145,4 @@ After an event ends, edit it to add the recording (a video from your [media libr
 
 ## Agents
 
-Your connected agent can draft an event in a space with `create_community_event`. It waits unpublished under **Events** until an admin publishes it. Turn the tool on in **Admin → Agents** first, and see [Agents and the API](/docs/agents-and-the-api).
+Your connected agent can draft an event in a space with `create_community_event`. It waits unpublished in **Admin → Events** until an admin publishes it. Turn the tool on in **Admin → Agents** first, and see [Agents and the API](/docs/agents-and-the-api).

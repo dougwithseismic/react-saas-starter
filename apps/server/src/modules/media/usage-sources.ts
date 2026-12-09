@@ -867,6 +867,10 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       ],
       [schema.courseEmails, ["kind", "key", "status", "message"]],
       [schema.communityEmails, ["kind", "key", "status", "error"]],
+      // A public event's registrations (PRD 147) and the notices they're
+      // sent: who registered, and what went to them.
+      [schema.eventRegistrations, ["name", "email", "status"]],
+      [schema.eventRegistrationNotices, ["kind", "key"]],
       [
         schema.reviewBoards,
         ["title", "brief", "changes", "shots", "code", "notes", "published"],

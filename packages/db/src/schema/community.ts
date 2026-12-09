@@ -563,9 +563,10 @@ export const communityEventSeries = pgTable(
   "community_event_series",
   {
     id: text("id").primaryKey(),
-    spaceId: text("space_id")
-      .notNull()
-      .references(() => communitySpaces.id, { onDelete: "cascade" }),
+    // PRD 147: a public series has no space.
+    spaceId: text("space_id").references(() => communitySpaces.id, {
+      onDelete: "cascade",
+    }),
     every: text("every").notNull(),
     timeZone: text("time_zone").notNull(),
     anchorAt: at("anchor_at").notNull(),
@@ -610,30 +611,55 @@ export const communityEventSeriesRsvps = pgTable(
   ],
 );
 
-// An event in a space, seen by whoever reads the space. Its times are
-// instants; `time_zone` is the one it's written in. Online events keep the
-// meeting's link here, shown to who's going 15 minutes before; nothing is
-// deleted when it's cancelled (`cancelled_at`).
+// An event. Its times are instants; `time_zone` is the one it's written
+// in. Online events keep the meeting's link here, shown to who's going 15
+// minutes before; nothing is deleted when it's cancelled (`cancelled_at`).
+//
+// PRD 147: every event has an audience. A space's event (`space`, as every
+// event was before) is seen by whoever reads its space; `anyone` is listed
+// on /events and `unlisted` is reached by its link, both with free
+// registration (`event_registrations`). Only a space's event has a space.
 export const communityEvents = pgTable(
   "community_events",
   {
     id: text("id").primaryKey(),
-    spaceId: text("space_id")
-      .notNull()
-      .references(() => communitySpaces.id, { onDelete: "cascade" }),
+    audience: text("audience").notNull().default("space"),
+    spaceId: text("space_id").references(() => communitySpaces.id, {
+      onDelete: "cascade",
+    }),
+    // Its address at /events/<slug>; a space's event made before PRD 147
+    // has none until it's given one.
+    slug: text("slug"),
     title: text("title").notNull(),
+    summary: text("summary").notNull().default(""),
     description: text("description").notNull().default(""),
     cover: jsonb("cover"),
     startsAt: at("starts_at").notNull(),
     endsAt: at("ends_at").notNull(),
     timeZone: text("time_zone").notNull(),
+    doorsOpenAt: at("doors_open_at"),
     place: text("place").notNull(),
     meetingUrl: text("meeting_url").notNull().default(""),
     streamUrl: text("stream_url").notNull().default(""),
+    // In person or hybrid: the venue (PRD 147 adds its name, a map link,
+    // directions and accessibility notes beside the address).
+    venueName: text("venue_name").notNull().default(""),
     address: text("address").notNull().default(""),
+    mapUrl: text("map_url").notNull().default(""),
+    directions: text("directions").notNull().default(""),
+    accessibility: text("accessibility").notNull().default(""),
     hostId: text("host_id").references(() => user.id, {
       onDelete: "set null",
     }),
+    // PRD 147: its page's parts. Hosts and speakers (a name, a line and a
+    // photo), the agenda, questions and answers (contracts' schemas), a
+    // refund policy in plain words, a category and tags.
+    hosts: jsonb("hosts").notNull().default([]),
+    agenda: jsonb("agenda").notNull().default([]),
+    faqs: jsonb("faqs").notNull().default([]),
+    refundPolicy: text("refund_policy").notNull().default(""),
+    category: text("category").notNull().default(""),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
     capacity: integer("capacity"),
     publishedAt: at("published_at"),
     cancelledAt: at("cancelled_at"),
@@ -668,6 +694,21 @@ export const communityEvents = pgTable(
     index("community_events_starts_idx").on(t.startsAt),
     index("community_events_space_idx").on(t.spaceId),
     uniqueIndex("community_events_series_idx").on(t.seriesId, t.seriesIndex),
+    uniqueIndex("community_events_slug_idx").on(t.slug),
+    index("community_events_audience_idx").on(t.audience, t.startsAt),
+    check(
+      "community_events_audience",
+      sql`${t.audience} in ('anyone', 'unlisted', 'space')`,
+    ),
+    // A space's event has its space; the others have none, and an address.
+    check(
+      "community_events_audience_space",
+      sql`(${t.audience} = 'space') = (${t.spaceId} is not null)`,
+    ),
+    check(
+      "community_events_public_slug",
+      sql`${t.audience} = 'space' or ${t.slug} is not null`,
+    ),
   ],
 );
 

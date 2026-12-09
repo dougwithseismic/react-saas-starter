@@ -31,7 +31,8 @@ import { stubShell } from "./shell";
 //
 // Part E: a member answers every date of a weekly series and reads a past
 // event's notes; an admin adds a series, changes a date and the ones after
-// it (sending only what changed) and cancels the rest of a series.
+// it (sending only what changed) and cancels the rest of a series, all
+// in Admin → Events (PRD 147), where community events moved.
 const base = "/community";
 const hour = 3_600_000;
 const day = 24 * hour;
@@ -197,6 +198,17 @@ class FakeEvents {
     return {
       id: plan.id,
       space: general,
+      audience: "space",
+      slug: null,
+      summary: "",
+      doorsOpenAt: null,
+      venue: null,
+      hosts: [],
+      agenda: [],
+      faqs: [],
+      refundPolicy: "",
+      category: "",
+      tags: [],
       title: plan.title,
       description: plan.description,
       cover: null,
@@ -816,6 +828,8 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
           attendees: [
             {
               userId: "u_ana",
+              registrationId: null,
+              newsletter: false,
               name: "Ana Reyes",
               email: "ana@example.com",
               rsvp: "going",
@@ -824,6 +838,8 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
             },
             {
               userId: "u_bo",
+              registrationId: null,
+              newsletter: false,
               name: "Bo Lind",
               email: "bo@example.com",
               rsvp: "maybe",
@@ -833,6 +849,8 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
             // Came to the live room without answering (PRD 118, part C).
             {
               userId: "u_cy",
+              registrationId: null,
+              newsletter: false,
               name: "Cy Okafor",
               email: "cy@example.com",
               rsvp: null,
@@ -860,46 +878,53 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
     },
   );
 
-  await page.goto("/admin/community#events");
-  const card = page.locator("#events");
-  await expect(card.getByText(ended.title)).toBeVisible();
-  await expect(card.getByText("Ended")).toBeVisible();
+  // Admin → Events lists it under Past; its page has who answered.
+  await page.goto("/admin/events?show=past");
+  await page.getByRole("link", { name: ended.title }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/admin/events/${ended.id}`));
+  await expect(page.getByRole("heading", { name: ended.title })).toBeVisible();
 
   // Who answered: names, emails and answers.
-  await card.getByRole("button", { name: "Who answered" }).click();
-  const who = page.getByRole("dialog", { name: "Who answered" });
-  await expect(who.getByText("ana@example.com")).toBeVisible();
-  await expect(who.getByText("Maybe")).toBeVisible();
-  await expect(who.getByText("2 members came to the live room.")).toBeVisible();
-  const cy = who.getByRole("listitem").filter({ hasText: "Cy Okafor" });
+  await page.getByRole("radio", { name: /^People/ }).click();
+  await expect(page).toHaveURL(/tab=people/);
+  await expect(page.getByText("ana@example.com")).toBeVisible();
+  await expect(page.getByText("Maybe", { exact: true })).toBeVisible();
+  await expect(page.getByText(/2 came to the live room/)).toBeVisible();
+  const cy = page.getByRole("listitem").filter({ hasText: "Cy Okafor" });
   await expect(cy.getByText("Came", { exact: true })).toBeVisible();
   await expect(cy.getByText("No answer", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page.getByRole("radio", { name: "Details" }).click();
 
   // The replay goes to a chosen module.
-  await card.getByRole("button", { name: "Replay as a lesson" }).click();
+  await page.getByRole("button", { name: "Make the replay a lesson" }).click();
   const replay = page.getByRole("dialog", { name: "Make the replay a lesson" });
   await replay.getByLabel("Module").selectOption("mod_calls");
   await replay.getByRole("button", { name: "Make the lesson" }).click();
   await expect
     .poll(() => replays)
     .toEqual([{ courseId: "course_growth", moduleId: "mod_calls" }]);
-  await expect(card.getByText(/Replay: Launch week retro/)).toBeVisible();
   await expect(
-    card.getByRole("button", { name: "Replay as a lesson" }),
+    page.getByRole("link", { name: ended.title, exact: true }),
+  ).toHaveAttribute("href", "/courses/growth/launch-week-retro");
+  await expect(
+    page.getByRole("button", { name: "Make the replay a lesson" }),
   ).toHaveCount(0);
 
-  // A new event: tomorrow at six in the site's time zone, online.
-  await card.getByRole("button", { name: "New event" }).click();
-  const dialog = page.getByRole("dialog", { name: "New event" });
-  await dialog.getByLabel("Title").fill("Office hours");
-  await expect(dialog.getByLabel("Time zone")).toHaveValue("Europe/London");
-  await dialog.getByLabel("Meeting link").fill("https://meet.example.test/oh");
-  await dialog.getByLabel("Places").fill("20");
-  await dialog.getByRole("button", { name: "Add event" }).click();
+  // A new event for a space's members: tomorrow at six in the site's time
+  // zone, online.
+  await page.getByRole("link", { name: "All events" }).click();
+  await page.getByRole("link", { name: "New event" }).first().click();
+  await expect(page).toHaveURL(/\/admin\/events\/new/);
+  await page.getByRole("radio", { name: /^Members of a space/ }).check();
+  await page.getByLabel("Title", { exact: true }).fill("Office hours");
+  await expect(page.getByLabel("Time zone")).toHaveValue("Europe/London");
+  await page.getByLabel("Meeting link").fill("https://meet.example.test/oh");
+  await page.getByRole("spinbutton", { name: /^Places/ }).fill("20");
+  await page.getByRole("button", { name: "Publish" }).click();
   await expect.poll(() => made.length).toBe(1);
   const input = made[0] as CommunityEventInput;
   expect(input).toMatchObject({
+    audience: "space",
     spaceId: general.id,
     title: "Office hours",
     timeZone: "Europe/London",
@@ -909,7 +934,10 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
     published: true,
   });
   expect(Date.parse(input.endsAt) - Date.parse(input.startsAt)).toBe(hour);
-  await expect(card.getByText("Office hours")).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/events\/0b7c2f4e-[\w-]+0004/);
+  await expect(
+    page.getByRole("heading", { name: "Office hours" }),
+  ).toBeVisible();
   expect(await overflowsSideways(page)).toBe(false);
 });
 
@@ -989,40 +1017,38 @@ test("an admin adds a weekly series, changes a date and the ones after it, and c
     },
   );
 
-  await page.goto("/admin/community#events");
-  const card = page.locator("#events");
-  await expect(card.getByText(/Every week on Thursday/)).toBeVisible();
+  // A date of a series says which series it's in.
+  await page.goto(`/admin/events/${date.id}`);
+  await expect(
+    page.getByText(
+      "Every week on Thursday. Each date keeps its own registrations and reminders.",
+    ),
+  ).toBeVisible();
 
   // A new series: every week from tomorrow, until a last date.
   const until = new Date(Date.now() + 90 * day).toISOString().slice(0, 10);
-  await card.getByRole("button", { name: "New event" }).click();
-  const dialog = page.getByRole("dialog", { name: "New event" });
-  await dialog.getByLabel("Title").fill("Weekly office hours");
-  await expect(dialog.getByLabel("Last date")).toHaveCount(0);
-  await dialog.getByLabel("Repeats").selectOption("weekly");
+  await page.getByRole("link", { name: "All events" }).click();
+  await page.getByRole("link", { name: "New event" }).first().click();
+  await page.getByLabel("Title", { exact: true }).fill("Weekly office hours");
+  await expect(page.getByLabel("Last date")).toHaveCount(0);
+  await page.getByLabel("Repeats").selectOption("weekly");
   await expect(
-    dialog.getByText(/^Every week on \w+day\. Dates are added 8 ahead/),
+    page.getByText(/^Every week on \w+day\. Dates are added 8 ahead/),
   ).toBeVisible();
-  await dialog.getByLabel("Last date").fill(until);
-  await dialog.getByRole("button", { name: "Add event" }).click();
+  await page.getByLabel("Last date").fill(until);
+  await page.getByRole("button", { name: "Publish" }).click();
   await expect.poll(() => made.length).toBe(1);
   expect(made[0]?.repeat).toEqual({ every: "weekly", until });
-  await expect(page.getByText("Added the series")).toBeVisible();
+  await expect(page.getByText("Published the event")).toBeVisible();
 
   // A meeting link for this date and the ones after it: only that is sent.
-  await card.getByRole("button", { name: "Edit" }).first().click();
-  const edit = page.getByRole("dialog", { name: "Edit event" });
-  await expect(
-    edit.getByText(
-      "Every week on Thursday. Each date keeps its own answers and reminders.",
-    ),
-  ).toBeVisible();
-  const change = edit.getByRole("group", { name: "Change" });
+  await page.goto(`/admin/events/${date.id}`);
+  await page.getByLabel("Meeting link").fill("https://meet.example.test/oh");
+  const change = page.getByRole("group", { name: "Change" });
   await expect(change.getByLabel("This date", { exact: true })).toBeChecked();
   await change.getByLabel("This date and the ones after it").check();
-  await expect(edit.getByLabel("Last date")).toHaveValue("");
-  await edit.getByLabel("Meeting link").fill("https://meet.example.test/oh");
-  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByLabel("Last date")).toHaveValue("");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect
     .poll(() => edits)
     .toEqual([
@@ -1033,7 +1059,7 @@ test("an admin adds a weekly series, changes a date and the ones after it, and c
   ).toBeVisible();
 
   // Cancelling the rest of the series asks which dates.
-  await card.getByRole("button", { name: "Cancel event" }).first().click();
+  await page.getByRole("button", { name: "Cancel event" }).click();
   const confirm = page.getByRole("alertdialog");
   await confirm
     .getByRole("group", { name: "Cancel" })

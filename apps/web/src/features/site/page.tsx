@@ -414,6 +414,7 @@ export default function SiteView(): ReactNode {
                         course: data.course,
                         community: data.community,
                         newsletter: data.newsletter,
+                        events: data.events,
                       }}
                     >
                       <main id="main-content">

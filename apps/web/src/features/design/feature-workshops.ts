@@ -27,6 +27,7 @@ import communityBody from "../community/body.workshop";
 import mediaPicker from "../media/picker.workshop";
 import mediaTiles from "../media/tiles.workshop";
 import newsletterAdminShared from "../newsletter/admin/shared.workshop";
+import storeAdminProducts from "../store/admin/products.workshop";
 import storeAdminShared from "../store/admin/shared.workshop";
 import storeCartLink from "../store/cart/link.workshop";
 import storeCartPreviewLabel from "../store/cart/preview-label.workshop";
@@ -48,6 +49,7 @@ export const featureWorkshopFiles: Record<string, Record<string, Workshop>> = {
   "media/picker": mediaPicker,
   "media/tiles": mediaTiles,
   "newsletter/admin/shared": newsletterAdminShared,
+  "store/admin/products": storeAdminProducts,
   "store/admin/shared": storeAdminShared,
   "store/cart/link": storeCartLink,
   "store/cart/preview-label": storeCartPreviewLabel,
@@ -71,6 +73,8 @@ export const featureWorkshopSkip: readonly string[] = [
 
 /** Components over the threshold without a workshop, by `<path>#<name>`, and why. */
 export const featureWorkshopsLeftOut: Record<string, string> = {
+  "audience/fields#Honeypot":
+    "A field only bots fill in: it's kept off screen and out of the tab order, so there is nothing to see.",
   "store/cart/frame#StoreFrame":
     "A public page's chrome: it reads the published site's header and footer from the server and wraps the cart, checkout and gift pages in them.",
   "answers/site-frame#AnswersFrame":

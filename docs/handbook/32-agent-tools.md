@@ -601,10 +601,10 @@ the queue. It's for admins only, since an agent's writes act as an admin.
 `create_community_event` (part B; admins, writes, off until turned on) makes an unpublished
 event in a space by its address: a title, start and end with an offset, an IANA time zone, a
 place (online with a meeting or stream link, or in person with an address), and optionally a
-Markdown description, a capacity and a host's user id. It's checked like Admin → Community's
+Markdown description, a capacity and a host's user id. It's checked like Admin → Events'
 form (`communityEventDraftSchema`, which has no `published`), audited as
 `community.event_created`, and answers with the event and `review:
-"/admin/community#events"`, where an admin publishes it. The read-only demo
+"/admin/events/<id>"`, the event's page in Admin → Events, where an admin publishes it. The read-only demo
 account gets the digest and queue masked like the community (`communityView`). See
 [Community](community).
 

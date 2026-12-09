@@ -4276,7 +4276,8 @@ export function createCommunity(
           id: note.id,
           kind: "event",
           detail: note.kind as CommunityEventNotice,
-          space: scope.byId.get(event.spaceId)?.row.name ?? "",
+          space:
+            (event.spaceId && scope.byId.get(event.spaceId)?.row.name) || "",
           actors: [],
           count: 1,
           title: event.title,

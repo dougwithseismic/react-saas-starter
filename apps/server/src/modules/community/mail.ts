@@ -828,10 +828,14 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
           moved: [`New time for ${title}`, `${title} has a new time: ${when}.`],
         };
         const [subject, intro] = words[kind] ?? words.day;
+        const online =
+          "Online: the link to join shows on the event's page 15 minutes before it starts.";
         const where =
-          row.event.place === "in_person"
-            ? row.event.address
-            : "Online: the link to join shows on the event's page 15 minutes before it starts.";
+          row.event.place === "online"
+            ? online
+            : row.event.place === "hybrid"
+              ? `${row.event.address}, or ${online[0]?.toLowerCase()}${online.slice(1)}`
+              : row.event.address;
         const email = render(
           person,
           from,

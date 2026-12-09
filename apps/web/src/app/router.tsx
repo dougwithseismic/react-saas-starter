@@ -116,6 +116,8 @@ const AdminStoreProductPage = lazy(
 );
 // Courses (PRD 99, part A)
 const AdminCoursesPage = lazy(() => import("../features/courses/admin/list"));
+const AdminEventsPage = lazy(() => import("../features/events/admin/list"));
+const AdminEventPage = lazy(() => import("../features/events/admin/editor"));
 // Community (PRD 102, part A1)
 const AdminCommunityPage = lazy(
   () => import("../features/community/admin/page"),
@@ -359,6 +361,8 @@ import { Optional } from "../components/optional";
 import { PageLoading } from "../components/query-state";
 import { AdminGate } from "../features/admin/gate";
 import {
+  adminEventSearch,
+  adminEventsSearch,
   adminListSearch,
   affiliateAdminSearch,
   agentAnalyticsSearch,
@@ -1738,6 +1742,20 @@ const adminCourseImport = createRoute({
   component: AdminCourseImportPage,
   validateSearch: (search) => courseImportSearch.parse(search),
 });
+// Events (PRD 147, part A): every event, whoever it's for, and each on
+// its own page ("new" for a new one).
+const adminEvents = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "events",
+  component: AdminEventsPage,
+  validateSearch: (search) => adminEventsSearch.parse(search),
+});
+const adminEvent = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "events/$eventId",
+  component: AdminEventPage,
+  validateSearch: (search) => adminEventSearch.parse(search),
+});
 // Community (PRD 102, part A1): spaces, groups and moderators.
 const adminCommunity = createRoute({
   getParentRoute: () => adminRoute,
@@ -2457,6 +2475,8 @@ const routeTree = root.addChildren([
     adminCampaigns,
     adminEmailTemplates,
     adminEmailTemplate,
+    adminEvents,
+    adminEvent,
     adminCommunity,
     adminComments,
     adminReviews,

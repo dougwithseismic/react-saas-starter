@@ -189,7 +189,7 @@ export function communityTools({
       name: "create_community_event",
       title: "Draft a community event",
       description:
-        "Drafts an event in a space (by its address, e.g. general) for an admin to check and publish from Admin → Community → Events. Nobody sees it until they do. Give a title, start and end (ISO 8601 with an offset), the IANA time zone it's in, and a place: online (a meeting link, shown to who's going 15 minutes before, or a stream's link) or in person (an address). Optional: a Markdown description, a capacity (going past it joins a waitlist) and a host's user id.",
+        "Drafts an event in a space (by its address, e.g. general) for an admin to check and publish from Admin → Events. Nobody sees it until they do. Give a title, start and end (ISO 8601 with an offset), the IANA time zone it's in, and a place: online (a meeting link, shown to who's going 15 minutes before, or a stream's link) or in person (an address). Optional: a Markdown description, a capacity (going past it joins a waitlist) and a host's user id.",
       audience: "admin",
       input: communityEventDraftSchema,
       annotations: drafts,
@@ -225,9 +225,9 @@ export function communityTools({
           title: made.title,
           startsAt: made.startsAt,
           endsAt: made.endsAt,
-          space: made.space.slug,
+          space: made.space?.slug ?? "",
           status: "draft",
-          review: "/admin/community#events",
+          review: `/admin/events/${made.id}`,
         };
       },
     }),

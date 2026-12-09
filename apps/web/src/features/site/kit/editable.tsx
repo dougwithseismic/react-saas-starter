@@ -20,6 +20,7 @@ import {
   type ShownSiteStatus,
   type SiteCommunity,
   type SiteCourse,
+  type SiteEvents,
   type SiteNewsletter,
   type SiteStore,
   shownWords,
@@ -136,6 +137,11 @@ export const SiteContext = createContext<{
    * page. The newsletter's blocks read it; elsewhere they fetch the archive.
    */
   newsletter?: SiteNewsletter;
+  /**
+   * On an events address (PRD 147): the event or the list. The event
+   * blocks read it; elsewhere they fetch the list.
+   */
+  events?: SiteEvents;
   /**
    * A component's main on its own canvas (PRD 78), when it isn't a
    * section: drawn centred at the width it had where it was made (or its

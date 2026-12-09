@@ -25,6 +25,7 @@ export const emailKinds = [
   "course",
   "gift",
   "review",
+  "event",
 ] as const;
 
 export type EmailKind = (typeof emailKinds)[number];
@@ -133,6 +134,8 @@ export const emailTemplateVariables: Record<EmailKind, KindVariables> = {
   },
   // Verified reviews (PRD 129): the ask, and a moderator's reason.
   review: messageKind("name"),
+  // Events (PRD 147): a registration's confirmation, reminders and changes.
+  event: messageKind("name"),
 };
 
 /** Each kind as the admin lists it. */
@@ -209,6 +212,11 @@ export const emailKindLabels: Record<
     label: "Review",
     description:
       "The ask for a review after an order or a finished course, and the note when a moderator hides one.",
+  },
+  event: {
+    label: "Event",
+    description:
+      "A registration's confirmation, its reminders, a waitlist place, a cancellation or a new time.",
   },
 };
 
@@ -455,6 +463,10 @@ export const emailKindSenders: Record<
   review: {
     to: "A buyer or a student",
     sentBy: "The ask for a review, and a moderator's note",
+  },
+  event: {
+    to: "Whoever registered",
+    sentBy: "Registering for an event, its reminders and changes",
   },
 };
 

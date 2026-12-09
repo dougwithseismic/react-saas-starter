@@ -249,6 +249,17 @@ export const screens: Record<string, Info> = {
     label: "Import a course",
     words: ["teachable", "kajabi", "thinkific", "upload course"],
   },
+  "/admin/events": {
+    label: "Events",
+    words: [
+      "meetups",
+      "workshops",
+      "registrations",
+      "rsvp",
+      "calendar",
+      "tickets",
+    ],
+  },
   "/admin/community": {
     label: "Community",
     words: ["forum", "spaces", "discussions", "groups", "moderation"],
@@ -374,6 +385,7 @@ export const recordRoutes: Record<string, string> = {
   "/admin/store/orders/$orderId": "Orders in the records search",
   "/admin/store/feeds/$feedId": "A feed, from Product feeds",
   "/admin/courses/$courseId": "Courses in the records search",
+  "/admin/events/$eventId": "An event, from Events",
   "/admin/newsletter/$postId": "Newsletter posts in the records search",
   "/admin/email/campaigns/$campaignId": "Campaigns in the records search",
   "/admin/email/library/$id": "A saved or starting template, from Templates",

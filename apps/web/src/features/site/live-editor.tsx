@@ -17,6 +17,7 @@ import {
   type Page,
   pageSchema,
   type SiteCourse,
+  type SiteEvents,
   type SiteNewsletter,
   type SiteStore,
 } from "@repo/contracts";
@@ -140,6 +141,7 @@ export default function LiveSite({
                 store={data.store}
                 course={data.course}
                 newsletter={data.newsletter}
+                events={data.events}
                 onDone={() => onEditing(false)}
               />
             </CanvasEditorsProvider>
@@ -194,6 +196,7 @@ function EditSession({
   store,
   course,
   newsletter,
+  events,
   onDone,
 }: {
   /** The page as visitors see it, kept up while the drafts load. */
@@ -206,6 +209,8 @@ function EditSession({
   course?: SiteCourse;
   /** On a newsletter address (PRD 100), the post or the archive. */
   newsletter?: SiteNewsletter;
+  /** On an events address (PRD 147), the event or the list. */
+  events?: SiteEvents;
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -351,6 +356,7 @@ function EditSession({
                 store={region.part ? undefined : store}
                 course={region.part ? undefined : course}
                 newsletter={region.part ? undefined : newsletter}
+                events={region.part ? undefined : events}
                 active={active === region.key}
                 onActivate={setActive}
                 onState={onState}
@@ -454,6 +460,7 @@ function EditableRegion({
   store,
   course,
   newsletter,
+  events,
   ...rest
 }: {
   region: Region;
@@ -465,6 +472,8 @@ function EditableRegion({
   course?: SiteCourse;
   /** On a newsletter address (PRD 100), the post or the archive. */
   newsletter?: SiteNewsletter;
+  /** On an events address (PRD 147), the event or the list. */
+  events?: SiteEvents;
   active: boolean;
   onActivate: (key: RegionKey) => void;
   onState: (key: RegionKey, state: SaveState) => void;
@@ -474,7 +483,15 @@ function EditableRegion({
   const changes = useRef<Changes | null>(null);
   return (
     <SiteContext.Provider
-      value={{ nav, part: region.part, live: true, store, course, newsletter }}
+      value={{
+        nav,
+        part: region.part,
+        live: true,
+        store,
+        course,
+        newsletter,
+        events,
+      }}
     >
       {/* Any edit may mention any term. */}
       <GlossaryTerms terms="all">

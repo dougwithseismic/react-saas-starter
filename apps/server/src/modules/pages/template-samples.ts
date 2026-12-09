@@ -13,6 +13,7 @@ import { type Database, eq, schema } from "@repo/db";
 import { installCommunityChatSample } from "../community/chat-sample.js";
 import { installEventSamples } from "../community/event-samples.js";
 import { installCommunitySamples } from "../community/samples.js";
+import { installPublicEventSamples } from "../events/samples.js";
 import { installNewsletterSamples } from "../newsletter/samples.js";
 import {
   installCommunityPollSample,
@@ -31,6 +32,7 @@ export async function installTemplateCommunity(db: Database, userId: string) {
   await db.transaction(async (tx) => {
     await installCommunitySamples(tx, { actor, authorId: by });
     await installEventSamples(tx, { actor, hostId: by });
+    await installPublicEventSamples(tx, { actor, hostId: by });
     await installCommunityPollSample(tx);
     await installCommunityChatSample(tx, { actor, authorId: by });
   });

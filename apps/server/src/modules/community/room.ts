@@ -38,6 +38,7 @@
  * hides a message instead.
  */
 import {
+  type EventPlace,
   type EventRoom,
   type EventRoomMessage,
   eventRoomLimits,
@@ -47,6 +48,7 @@ import {
   eventRoomSummary,
   eventStatus,
   joinOpensAt,
+  placeIsOnline,
   realtimeTopic,
   slowModeLabel,
 } from "@repo/contracts";
@@ -115,7 +117,8 @@ export function createEventRoom(
     const scope = await community.hearingScope(person.id);
     if (!scope) return false;
     return eventService.readable(scope, eventId).then(
-      (row) => row.place === "online",
+      // A space's event with a room: online or hybrid.
+      (row) => placeIsOnline(row.place as EventPlace),
       () => false,
     );
   });
@@ -123,7 +126,7 @@ export function createEventRoom(
   /** The event, where the viewer stands in its room, and what they can do. */
   async function placed(scope: CommunityScope, eventId: string) {
     const row = await eventService.readable(scope, eventId);
-    if (row.place !== "online") throw fail(404, noRoom);
+    if (!placeIsOnline(row.place as EventPlace)) throw fail(404, noRoom);
     // `readable` lets no one in whose space is closed.
     const space = scope.byId.get(row.spaceId);
     if (!space) throw fail(404, noRoom);
