@@ -1274,7 +1274,7 @@ export function apiRoutes(
       supportAgentRoutes(auth, support, supportAgent, supportCookies),
     )
     .route("/api", supportFileRoutes(auth, supportFiles, supportCookies))
-    .route("/api", supportTeamRoutes(auth, support, supportCookies))
+    .route("/api", supportTeamRoutes(auth, support, supportCookies, db))
     .route(
       "/api",
       realtimeRoutes(auth, realtime, {

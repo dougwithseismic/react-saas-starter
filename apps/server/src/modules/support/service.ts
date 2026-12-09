@@ -47,6 +47,7 @@ import {
   type SupportWidget,
   supportCustomerStatus,
   supportDefaultGreeting,
+  supportErasedName,
   supportFilesText,
   supportHiddenText,
   supportHoursSchema,
@@ -347,11 +348,16 @@ export function createSupport(
     return row ?? null;
   }
 
-  /** A visitor's contact, if their cookie still names one. */
+  /**
+   * A visitor's contact, if their cookie still names one. One whose account
+   * was deleted (PRD 143) is nobody's: the cookie starts a fresh contact.
+   */
   async function visitorContact(visitorId: string | null) {
     if (!visitorId) return null;
     const row = await contactById(visitorId);
-    return row && !row.userId && !row.mergedIntoId ? row : null;
+    return row && !row.userId && !row.mergedIntoId && !row.deletedAt
+      ? row
+      : null;
   }
 
   async function accountContact(userId: string) {
@@ -371,7 +377,8 @@ export function createSupport(
     if (!who.userId || !who.visitorId) return false;
     const visitor = await contactById(who.visitorId);
     if (!visitor) return true;
-    if (visitor.userId || visitor.mergedIntoId) return true;
+    if (visitor.userId || visitor.mergedIntoId || visitor.deletedAt)
+      return true;
     try {
       await moveVisitor(who.userId, visitor);
     } catch (error) {
@@ -901,6 +908,7 @@ export function createSupport(
     contactEmail: contacts.email,
     contactUserId: contacts.userId,
     contactBlockedAt: contacts.blockedAt,
+    contactDeletedAt: contacts.deletedAt,
     accountName: user.name,
     accountEmail: user.email,
   };
@@ -915,16 +923,19 @@ export function createSupport(
     const account = row.contactUserId ? row : null;
     return {
       contactId: row.contactId,
-      name: privacy.name(
-        account?.accountName ?? row.contactName,
-        row.contactUserId,
-      ),
+      name: row.contactDeletedAt
+        ? supportErasedName
+        : privacy.name(
+            account?.accountName ?? row.contactName,
+            row.contactUserId,
+          ),
       email: privacy.email(
         account?.accountEmail ?? row.contactEmail,
         row.contactUserId,
       ),
       userId: row.contactUserId,
       blocked: !!row.contactBlockedAt,
+      deleted: !!row.contactDeletedAt,
     };
   }
 

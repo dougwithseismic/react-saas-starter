@@ -1,22 +1,26 @@
 import { randomUUID } from "node:crypto";
 import {
   type DataExport,
+  type DataExportKind,
   type DataExportState,
   type DataExportStatus,
+  dataExportBuilding,
   dataExportLimits,
   hasFeature,
   isOwnerRole,
+  templateSupport,
 } from "@repo/contracts";
 import {
   and,
   asc,
+  count,
   type Database,
   desc,
   eq,
   gt,
   inArray,
-  isNull,
   lt,
+  ne,
   or,
   schema,
 } from "@repo/db";
@@ -32,11 +36,25 @@ import {
 } from "../auth/email.js";
 import { organizationEntitlements } from "../billing/queries.js";
 import type { Billing } from "../billing/service.js";
-import { collectAccount, collectOrganization } from "./collect.js";
+import {
+  collectAccount,
+  collectOrganization,
+  collectSupport,
+} from "./collect.js";
 import { zipExport } from "./zip.js";
 
-/** Whose data: a person's own (no organisation), or an organisation's. */
-type ExportSubject = { userId: string; organizationId: string | null };
+/**
+ * Whose data: a person's own (no organisation), an organisation's, or
+ * (`kind: "support"`, PRD 143) every support conversation, for the admin
+ * who asked.
+ */
+type ExportSubject = {
+  userId: string;
+  organizationId: string | null;
+  kind?: "support";
+};
+const kindOf = (subject: ExportSubject): DataExportKind =>
+  subject.kind ?? (subject.organizationId ? "organization" : "account");
 
 const exportsTable = schema.dataExports;
 const hourMs = 60 * 60 * 1000;
@@ -46,6 +64,7 @@ const view = {
   id: exportsTable.id,
   userId: exportsTable.userId,
   organizationId: exportsTable.organizationId,
+  kind: exportsTable.kind,
   status: exportsTable.status,
   createdAt: exportsTable.createdAt,
   readyAt: exportsTable.readyAt,
@@ -60,14 +79,26 @@ type Names = {
   appOrigin: string;
   person: { email: string; verified: boolean };
   organization?: { id: string; name: string; slug: string };
+  support?: boolean;
 };
 
 /** The README at the top of the zip: whose it is and what's left out. */
 function readmeFor(
-  { appName, person, organization }: Names,
+  { appName, person, organization, support }: Names,
   at: Date,
   notes: string[],
 ) {
+  if (support)
+    return [
+      `Every support conversation on ${appName}, exported ${at.toUTCString()} by ${person.email}.`,
+      "",
+      "Each table is in json/ and csv/, named as it is in the database. manifest.json lists every table that was read, with how many rows it had; tables with none have no file.",
+      "",
+      "It holds the customers' contacts, every conversation, every message (the team's notes and the events too) and the ratings. Files are listed by name, kind and size, without their contents. The sample conversation is left out.",
+      "",
+      "It's personal data about your customers: keep it somewhere only your team can read, and delete it when you're done.",
+      ...notes.flatMap((note) => ["", note]),
+    ].join("\n");
   return [
     organization
       ? `${organization.name}'s records from ${appName}, exported ${at.toUTCString()} by ${person.email}.`
@@ -90,7 +121,13 @@ function readmeFor(
 }
 
 /** The "ready" email's subject, words and link. */
-function readyEmail({ appName, appOrigin, organization }: Names) {
+function readyEmail({ appName, appOrigin, organization, support }: Names) {
+  if (support)
+    return {
+      subject: "Your support export is ready",
+      body: `The zip of every support conversation you asked for is ready.\nDownload it from Admin → Support → Reports while you're signed in, within ${dataExportLimits.hours} hours; after that it's deleted.`,
+      url: `${appOrigin}/admin/support/reports`,
+    };
   return {
     subject: organization
       ? `${organization.name}'s export is ready`
@@ -137,13 +174,21 @@ export function createDataExports(
   const audit = options.audit ?? createAudit(db);
 
   const whose = (subject: ExportSubject) =>
-    subject.organizationId
-      ? eq(exportsTable.organizationId, subject.organizationId)
-      : and(
-          eq(exportsTable.userId, subject.userId),
-          isNull(exportsTable.organizationId),
-        );
+    and(
+      eq(exportsTable.kind, kindOf(subject)),
+      subject.organizationId
+        ? eq(exportsTable.organizationId, subject.organizationId)
+        : eq(exportsTable.userId, subject.userId),
+    );
   const live = () => gt(exportsTable.expiresAt, now());
+  /** Whether the person is an admin now (a support export is theirs). */
+  async function isAdmin(userId: string) {
+    const [person] = await db
+      .select({ role: schema.user.role })
+      .from(schema.user)
+      .where(eq(schema.user.id, userId));
+    return person?.role === "admin";
+  }
 
   function shown(row: Row): DataExport {
     return {
@@ -222,6 +267,7 @@ export function createDataExports(
     const release = { claimToken: null, leaseUntil: null };
     try {
       const organizationId = row.organizationId;
+      const support = row.kind === "support";
       const readInvoices = options.invoices;
       // Null when the plan has no audit log, or Stripe couldn't be read.
       const [{ person, organization }, auditRows, invoices] = await Promise.all(
@@ -250,37 +296,42 @@ export function createDataExports(
         notes.push(
           "Invoices aren't included: they're kept by Stripe, which couldn't be read (billing may be off).",
         );
-      const tables = organizationId
-        ? await collectOrganization(db, organizationId, {
-            auditLog: auditRows ?? undefined,
-            invoices: invoices ?? undefined,
-          })
-        : await collectAccount(db, {
-            userId: row.userId,
-            // Records kept under an address (newsletter, forms, guest
-            // orders) are only theirs once they've proved it's theirs.
-            email: person.verified ? person.email : null,
-          });
+      const tables = support
+        ? await collectSupport(db)
+        : organizationId
+          ? await collectOrganization(db, organizationId, {
+              auditLog: auditRows ?? undefined,
+              invoices: invoices ?? undefined,
+            })
+          : await collectAccount(db, {
+              userId: row.userId,
+              // Records kept under an address (newsletter, forms, guest
+              // orders) are only theirs once they've proved it's theirs.
+              email: person.verified ? person.email : null,
+            });
       const at = now();
       const day = at.toISOString().slice(0, 10);
-      const fileName = organization
-        ? `${organization.slug}-export-${day}.zip`
-        : `my-data-${day}.zip`;
+      const fileName = support
+        ? `support-export-${day}.zip`
+        : organization
+          ? `${organization.slug}-export-${day}.zip`
+          : `my-data-${day}.zip`;
       const about: Names = {
         appName: options.appName,
         appOrigin: options.appOrigin,
         person,
         organization,
+        support,
       };
       const zipped = zipExport({
         tables,
         readme: readmeFor(about, at, notes),
         at,
         manifest: {
-          kind: organization ? "organization" : "account",
+          kind: row.kind,
           exportedAt: at.toISOString(),
           expiresAt: row.expiresAt.toISOString(),
-          subject: organizationId ?? row.userId,
+          subject: support ? "support" : (organizationId ?? row.userId),
           notes,
         },
       });
@@ -388,7 +439,8 @@ export function createDataExports(
      * while another is being built.
      */
     async request(subject: ExportSubject) {
-      if ((await this.state(subject)).remaining === 0)
+      const before = await this.state(subject);
+      if (before.remaining === 0)
         throw new HTTPException(429, {
           message: `That's ${dataExportLimits.perDay} exports today. Try again tomorrow.`,
         });
@@ -398,14 +450,20 @@ export function createDataExports(
           id: randomUUID(),
           userId: subject.userId,
           organizationId: subject.organizationId,
+          kind: kindOf(subject),
           status: "pending",
           createdAt: at,
           expiresAt: new Date(at.getTime() + dataExportLimits.hours * hourMs),
         });
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
+        // The support export builds one at a time for the whole site, and
+        // each admin sees only their own: the one building may be another's.
         throw new HTTPException(409, {
-          message: "An export is already being built. It'll be ready soon.",
+          message:
+            kindOf(subject) === "support" && !dataExportBuilding(before.export)
+              ? "Another admin's export of every conversation is being built. Ask again once it's done."
+              : "An export is already being built. It'll be ready soon.",
         });
       }
       void kick();
@@ -414,7 +472,8 @@ export function createDataExports(
 
     /**
      * A ready, live export's zip, for the person who asked for their own
-     * data, or any owner of the organisation exported. Null otherwise.
+     * data, any owner of the organisation exported, or the admin who asked
+     * for a support export while they're still an admin. Null otherwise.
      */
     async download(id: string, userId: string) {
       const found = and(
@@ -427,14 +486,18 @@ export function createDataExports(
         .select({
           userId: exportsTable.userId,
           organizationId: exportsTable.organizationId,
+          kind: exportsTable.kind,
           fileName: exportsTable.fileName,
         })
         .from(exportsTable)
         .where(found);
       if (!row) return null;
-      const allowed = row.organizationId
-        ? await this.owns(row.organizationId, userId)
-        : row.userId === userId;
+      const allowed =
+        row.kind === "support"
+          ? row.userId === userId && (await isAdmin(userId))
+          : row.organizationId
+            ? await this.owns(row.organizationId, userId)
+            : row.userId === userId;
       if (!allowed) return null;
       const [kept] = await db
         .select({ file: exportsTable.file })
@@ -457,6 +520,17 @@ export function createDataExports(
           ),
         );
       return isOwnerRole(membership?.role);
+    },
+
+    /** How many conversations a support export holds, for its audit row. */
+    async supportConversations() {
+      const [row] = await db
+        .select({ n: count() })
+        .from(schema.supportConversations)
+        .where(
+          ne(schema.supportConversations.id, templateSupport.conversation.id),
+        );
+      return row?.n ?? 0;
     },
 
     /** Deletes every export past its 24 hours; returns how many. */

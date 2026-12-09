@@ -5,8 +5,10 @@
  * chart and each person in a table, the agent included; Download CSV gets
  * the same figures. The range is in the address (`?days=30`). The figures
  * all come from the server, and the read-only demo reads them too.
+ * Under them, admins ask for a zip of every conversation (part B2).
  */
 import {
+  isReadOnly,
   type SupportReport,
   type SupportReportDays,
   type SupportReportRatings,
@@ -35,10 +37,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Bot, ChevronLeft, Download } from "lucide-react";
 import { Loading, QueryError } from "../../../components/query-state";
+import { sessionOptions } from "../../auth/queries";
+import { DataExportCard } from "../../data-export/card";
 import { count, shortDay } from "../../experiments/queries";
 import { ExportLink } from "../export-link";
 import { EmptyRow } from "../list";
-import { supportReportCsvHref, supportReportOptions } from "./reports-queries";
+import {
+  supportExportPath,
+  supportReportCsvHref,
+  supportReportOptions,
+} from "./reports-queries";
 
 const rated = (ratings: SupportReportRatings) =>
   ratings.good + ratings.okay + ratings.bad;
@@ -248,6 +256,9 @@ export default function AdminSupportReportsPage() {
   const { days } = useSearch({ from: "/admin/support/reports" });
   const navigate = useNavigate({ from: "/admin/support/reports" });
   const report = useQuery(supportReportOptions(days));
+  // Who's asking decides whether the export's state is read at all.
+  const session = useQuery(sessionOptions);
+  const readOnly = isReadOnly(session.data?.user.role);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-12.75 shrink-0 items-center gap-1 border-border border-b px-2.5">
@@ -300,6 +311,18 @@ export default function AdminSupportReportsPage() {
           ) : (
             <Loading />
           )}
+          {/* Leaving with it (PRD 143): every conversation, not the range. */}
+          <DataExportCard
+            path={supportExportPath}
+            title="Download all conversations"
+            description={
+              readOnly
+                ? "Only admins can download every conversation."
+                : "A zip of every conversation, from the first: contacts, messages with notes, ratings, and files listed by name. We email you when it's ready."
+            }
+            askLabel="Download all conversations"
+            refused={!session.data || readOnly}
+          />
         </div>
       </div>
     </div>

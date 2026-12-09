@@ -52,6 +52,7 @@ import { sessionOptions } from "../../auth/queries";
 import { ownZone } from "../../community/event-time";
 import { TimeZonePicker } from "../time-zone-picker";
 import { AgentSettings } from "./agent-settings";
+import { SupportImport } from "./import";
 import {
   saveSupportSettings,
   settingsKey,
@@ -744,6 +745,7 @@ export default function AdminSupportSettingsPage() {
           <AgentSettings readOnly={readOnly} />
           <TeamSettings readOnly={readOnly} />
           <SavedReplies readOnly={readOnly} />
+          <SupportImport readOnly={readOnly} />
         </div>
       </div>
     </div>

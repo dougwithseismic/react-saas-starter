@@ -195,6 +195,7 @@ import { checkoutOn, createStore } from "./modules/store/service.js";
 import { storeSources } from "./modules/store/sources.js";
 import { isSupportUpload } from "./modules/support/files.js";
 import { type Support, supportSettingsOf } from "./modules/support/service.js";
+import { isSupportImportUpload } from "./modules/support/team-routes.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks, type Webhooks } from "./modules/webhooks/service.js";
 import { apiRoutes } from "./routes/index.js";
@@ -452,7 +453,8 @@ export function createApp(
     isDesignTaskUpload(c.req.method, c.req.path) ||
     isReviewShotsUpload(c.req.method, c.req.path) ||
     isGlossaryImportUpload(c.req.method, c.req.path) ||
-    isSupportUpload(c.req.method, c.req.path)
+    isSupportUpload(c.req.method, c.req.path) ||
+    isSupportImportUpload(c.req.method, c.req.path)
       ? next()
       : smallBodies(c, next),
   );

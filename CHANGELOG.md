@@ -2,6 +2,22 @@
 
 ## 2026-12-09
 
+### Bring your support history in, take it with you, and forget a customer who leaves (PRD 143) · New
+- **Download all conversations**, under **Admin → Support → Reports**, builds a zip of every
+  conversation since the first: contacts, messages with your team's notes, and ratings, as
+  JSON and CSV. Files are listed by name and size. Only admins can ask, and only the admin who
+  asked can download it, within 24 hours.
+- A customer's **Download my data** now holds their chats as they saw them: their messages,
+  your replies and their ratings, never your notes or who had the conversation.
+- When someone deletes their account, support forgets them: their name, address, words and
+  files go, and Reports read the same as before. The inbox shows them as **Deleted account**,
+  and if they come back on the same browser they start as a new visitor.
+- **Import past conversations** from your old help desk, in **Admin → Support → Settings**: a
+  CSV with a row per message, checked first so you see what it adds and which rows can't be
+  used. The same file twice adds nothing twice.
+- Try it: **Admin → Support**, the chart button, then **Download all conversations**; or
+  **Settings → Import** with the sample file.
+
 ### A newsletter with issues to read, and a demo with traffic to look at · Improved
 - A new site's newsletter now has three issues: a tour of what's on the site and two sample
   issues, on pricing and on a member's first month. Each sample says it's one, and none is ever

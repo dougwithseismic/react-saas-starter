@@ -50,20 +50,23 @@ export function DataExportCard({
   description,
   askLabel,
   disabled = false,
+  refused = false,
 }: {
   path: string;
   title: string;
   description: ReactNode;
   askLabel: string;
   disabled?: boolean;
+  /** The server refuses this account even the state: nothing is read. */
+  refused?: boolean;
 }) {
-  const state = useQuery(dataExportOptions(path));
+  const state = useQuery({ ...dataExportOptions(path), enabled: !refused });
   const request = useRequestDataExport(path);
   const current = state.data?.export ?? null;
   const building = dataExportBuilding(current);
   const ready = current?.status === "ready" ? current : null;
   const remaining = state.data?.remaining ?? 0;
-  const status = state.isPending ? (
+  const status = refused ? null : state.isPending ? (
     <Skeleton className="h-9" />
   ) : state.isError ? (
     <QueryError error={state.error} retry={() => state.refetch()} />

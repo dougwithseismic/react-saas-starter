@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "5ed26b9f24",
-    "date": "2026-12-09T01:58:56.000Z"
+    "commit": "17c70d4fb8",
+    "date": "2026-12-09T02:58:20.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -26,9 +26,9 @@
       "commit": "75fd3c07c9"
     },
     "docs/public/10-sign-in-and-accounts.md": {
-      "hash": "cd869b38bcf9b0bb55ae7141df8ec5efdd0b5efd",
-      "date": "2026-12-08T15:47:58.000Z",
-      "commit": "7de468e208"
+      "hash": "3458a3f53233cc7b97106d7eaa9e38c0552b60d6",
+      "date": "2026-12-09T02:59:26.000Z",
+      "commit": null
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "6935f386a2a0f61cc690d55161a8cf8b7901f6a6",
@@ -37,8 +37,8 @@
     },
     "docs/public/12-email.md": {
       "hash": "9e0c1a4ae50c0ec5f6716eec8410fcfd394de3c2",
-      "date": "2026-12-09T02:04:53.123Z",
-      "commit": null
+      "date": "2026-12-09T02:58:20.000Z",
+      "commit": "17c70d4fb8"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -207,8 +207,8 @@
     },
     "docs/public/56-the-newsletter.md": {
       "hash": "130aabc22b28f2b2a87f270ac819313c462de2dc",
-      "date": "2026-12-09T02:04:53.123Z",
-      "commit": null
+      "date": "2026-12-09T02:58:20.000Z",
+      "commit": "17c70d4fb8"
     },
     "docs/public/57-hooks.md": {
       "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
@@ -276,24 +276,38 @@
       "commit": "f1e94882bc"
     },
     "docs/public/70-support-chat.md": {
-      "hash": "5d4ccf0f2cfa5cb70e8083719a0bcf2f3d83e1e2",
-      "date": "2026-12-09T01:37:00.000Z",
-      "commit": "81c9c96588"
+      "hash": "2fd178f71f3aab3a70b73d16e1f21c46c51be2ed",
+      "date": "2026-12-09T02:59:26.000Z",
+      "commit": null
     }
   },
   "changes": [
     {
-      "file": "docs/public/12-email.md",
-      "date": "2026-12-09T02:04:53.123Z",
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-09T02:59:26.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "Support data: export every conversation, forget a deleted account, import past conversations from a CSV",
+      "added": false
+    },
+    {
+      "file": "docs/public/70-support-chat.md",
+      "date": "2026-12-09T02:59:26.000Z",
+      "commit": null,
+      "line": "Support data: export every conversation, forget a deleted account, import past conversations from a CSV",
+      "added": false
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-09T02:58:20.000Z",
+      "commit": "17c70d4fb8",
+      "line": "Saved email templates and email blocks",
       "added": false
     },
     {
       "file": "docs/public/56-the-newsletter.md",
-      "date": "2026-12-09T02:04:53.123Z",
-      "commit": null,
-      "line": "Updated",
+      "date": "2026-12-09T02:58:20.000Z",
+      "commit": "17c70d4fb8",
+      "line": "Saved email templates and email blocks",
       "added": false
     },
     {
@@ -2829,25 +2843,6 @@
         "more": 0
       }
     ],
-    "docs/public/10-sign-in-and-accounts.md": [
-      {
-        "commit": "456eb2cedd",
-        "date": "2026-12-09T00:32:06.000Z",
-        "line": "On-brand email: one design for every email",
-        "files": ["apps/server/src/modules/auth/email.ts"],
-        "more": 0
-      },
-      {
-        "commit": "676a0bc741",
-        "date": "2026-12-08T18:31:23.000Z",
-        "line": "Support settings, office hours, typing and Seen, and the app's Support page",
-        "files": [
-          "apps/web/src/features/auth/forms.tsx",
-          "apps/web/src/features/auth/hooks.ts"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/20-plans-and-billing.md": [
       {
         "commit": "140f3846ac",
@@ -3159,6 +3154,13 @@
     ],
     "docs/public/36-cookie-banner.md": [
       {
+        "commit": "f686228fca",
+        "date": "2026-12-09T02:54:39.000Z",
+        "line": "Support chat on a phone: Enter, the install card and toasts",
+        "files": ["apps/web/src/features/site/consent/banner.tsx"],
+        "more": 0
+      },
+      {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
@@ -3223,6 +3225,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "17c70d4fb8",
+        "date": "2026-12-09T02:58:20.000Z",
+        "line": "Saved email templates and email blocks",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "456eb2cedd",
         "date": "2026-12-09T00:32:06.000Z",
@@ -3340,6 +3349,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "17c70d4fb8",
+        "date": "2026-12-09T02:58:20.000Z",
+        "line": "Saved email templates and email blocks",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
         "commit": "81c9c96588",
         "date": "2026-12-09T01:37:00.000Z",
         "line": "Support reports, the emailed transcript, and the reply link opening its own chat",
@@ -3430,6 +3446,17 @@
     ],
     "docs/public/52-automations.md": [
       {
+        "commit": "17c70d4fb8",
+        "date": "2026-12-09T02:58:20.000Z",
+        "line": "Saved email templates and email blocks",
+        "files": [
+          "apps/server/src/modules/automations/flow-engine.ts",
+          "apps/server/src/modules/automations/flow-mail.ts",
+          "apps/web/src/features/automations/fields.tsx"
+        ],
+        "more": 0
+      },
+      {
         "commit": "456eb2cedd",
         "date": "2026-12-09T00:32:06.000Z",
         "line": "On-brand email: one design for every email",
@@ -3468,6 +3495,18 @@
         "files": [
           "apps/web/src/features/glossary/glossary.css",
           "apps/web/src/features/glossary/links.css"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/55-writing-formatted-text.md": [
+      {
+        "commit": "17c70d4fb8",
+        "date": "2026-12-09T02:58:20.000Z",
+        "line": "Saved email templates and email blocks",
+        "files": [
+          "apps/web/src/features/markdown/markdown-editor.tsx",
+          "packages/contracts/src/markdown.ts"
         ],
         "more": 0
       }

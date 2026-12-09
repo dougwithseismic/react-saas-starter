@@ -255,7 +255,8 @@ per person, so a third kind needs a migration, and B1 has none. B2 adds `data_ex
   A conversation's rows are sorted by time, not refused for their order.
 - Writing:
   - Everything goes in one transaction under an advisory lock.
-  - The contact is matched by email (an account's or a contact's), or else created.
+  - The contact is matched by email (an account's whose address is confirmed, or one an
+    earlier import made; never a visitor's, whose address isn't checked), or else created.
   - Each conversation keeps a new `import_key`, a hash of the file's conversation value and the
     customer's email, with a unique partial index. A second import skips it, and the check lists
     it as "already imported".
@@ -364,3 +365,11 @@ The PRD 140 follow-up from the backlog, folded in on 2026-12-08.
 - Gate on 879f76fd6: server 1570/1571 (the docs history, regenerated in that commit), web unit 1544, build, styles and coverage passed; full e2e 1893 passed, 137 skipped, 2 failed (mobile WebKit logging a navigation-cancelled `GET /api/support/me`), which passed alone.
 - Production, 2026-12-08 (the read-only demo): the inbox lists Open 2, Waiting, Snoozed, Resolved and Unassigned 2; `GET /api/admin/support/replies` answers 200 with none saved; `GET /api/admin/support/team` answers `assignment: none` with one admin; signed out, the admin routes answer 401. Not tried in production: assigning, snoozing or rating, which are writes the demo can't make and the owner's account needs a passkey for; the integration and e2e tests cover them.
 - Open: a greeted open chat (141 B) that's later snoozed and woken doesn't start a new wait, since the hello counts as the team's last word.
+
+### Part B2 — in review (branch `autopilot/143b2-support-data`, migration `0153_support-data`)
+
+- The support export is `data_exports.kind = 'support'`, one building at a time site-wide (a partial unique index per kind; the migration fills `kind` from `organization_id`). The route is `GET|POST /api/admin/support/export` in the data export module, listed in `csvExports.people`, so the read-only demo is refused its state as well as asking, and the card doesn't read it for the demo. The download also checks the asker is still an admin.
+- Account deletion runs from Better Auth's user delete hook (`databaseHooks.user.delete.before`) rather than `deleteUser.beforeDelete`, so an admin's removal (the admin plugin's `remove-user`) forgets support data too. The plan's "messages lose their words" is stored as `supportErasedText`; an event keeps its wording without a name (`eventText(event, null)`), and the conversation's subject is replaced, since it's the customer's first words. The agent's waiting draft goes too. Files' bytes are removed after the transaction commits; on a storage failure the rows stay unsent for the hourly sweep.
+- Found while testing a person's own export: before this part, a teammate's own export carried every conversation and rating assigned to them in full, the customer's subject and comment included, because `assignee_id` read as "theirs". `assignee_id` is now an actor column, so those rows keep only ids, dates and the teammate's own column.
+- `SupportCustomer.deleted` is optional, so existing fixtures and older clients read as before.
+- Import: matched by email only to an account whose address is confirmed, or to a contact an earlier import made, never to a visitor's contact (the bubble's address is typed, not checked, so matching it would show someone's history to whoever typed their address). An unconfirmed account gets a contact of its own, which doesn't follow the account if it's confirmed later. A team or note row with no teammate is the importing admin's; the surface is `site` (there's no "imported" one). The CSV reader moved from the course import to `packages/contracts/src/csv.ts`.
