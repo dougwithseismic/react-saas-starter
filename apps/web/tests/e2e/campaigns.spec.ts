@@ -6,8 +6,11 @@ import {
   defaultEmailDesign,
   type EmailDesignState,
   type EmailList,
+  type EmailSavedTemplate,
   type EmailTemplateLibrary,
   emailStarters,
+  emailTreeBuilder,
+  emailTreeRoot,
   type PeopleSegment,
   type PresendCheck,
   type SendingOverview,
@@ -372,6 +375,51 @@ test("an admin sees a campaign's results and starts one to a segment from a temp
         body: offer?.body,
         design: null,
       },
+    },
+  ]);
+});
+
+test("a campaign started from a template built with blocks starts with them", async ({
+  page,
+}) => {
+  const { created } = await signedIn(page, "admin");
+  const { tree, add, footer } = emailTreeBuilder();
+  const section = add("EmailSection", emailTreeRoot, {
+    ground: "card",
+    padding: "medium",
+  });
+  add("EmailHeading", section, {
+    text: "Spring is here",
+    level: "h1",
+    align: "left",
+  });
+  footer({ text: "", align: "center" });
+  const designed: EmailSavedTemplate = {
+    id: "tpl_spring",
+    name: "Spring",
+    subject: "Spring is here",
+    preheader: "",
+    body: "# Spring is here",
+    design: tree,
+    updatedBy: "Grace",
+    updatedAt: now,
+  };
+  await page.route("**/api/admin/email/library", (route) =>
+    route.fulfill({ json: { ...library, saved: [designed] } }),
+  );
+  await page.goto("/admin/email?view=campaigns");
+  await page.getByRole("button", { name: "New campaign" }).click();
+  const dialog = page.getByRole("dialog", { name: "New campaign" });
+  await dialog.getByLabel("Name").fill("Spring");
+  await dialog.getByRole("radio", { name: "Spring" }).click();
+  await dialog.getByRole("button", { name: "Create campaign" }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/admin/email/campaigns/${campaign.id}$`),
+  );
+  expect(created).toMatchObject([
+    {
+      title: "Spring",
+      start: { subject: "Spring is here", design: tree },
     },
   ]);
 });
