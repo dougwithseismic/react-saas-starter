@@ -70,6 +70,10 @@ generated client; it parses responses with the same contract schemas.
 
 The query client (`apps/web/src/lib/query-client.ts`) sends the browser to `/sign-in` on any
 401 outside the sign-in pages, except wrong-code and wrong-password answers, which the form shows.
+Its queries use `networkMode: "offlineFirst"`: a query is asked once even when the browser says it's
+offline, so the service worker can answer from a course saved for offline (PRD 137); only retries
+wait for the connection. `useOnline()` (`apps/web/src/lib/online.ts`) is the app's one hook for
+whether there's a connection.
 
 ### Styling
 
