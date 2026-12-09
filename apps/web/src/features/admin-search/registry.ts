@@ -301,7 +301,7 @@ export const screens: Record<string, Info> = {
   },
   "/admin/newsletter": {
     label: "Newsletter",
-    words: ["posts", "email newsletter", "broadcasts", "campaigns", "issues"],
+    words: ["posts", "email newsletter", "broadcasts", "issues"],
   },
   "/admin/newsletter/sending": {
     label: "Newsletter sending",
@@ -341,6 +341,17 @@ export const screens: Record<string, Info> = {
       "product update",
       "digest",
       "event invite",
+    ],
+  },
+  "/admin/email/campaigns": {
+    label: "Campaigns",
+    words: [
+      "email campaigns",
+      "send to a segment",
+      "one-off email",
+      "promotion email",
+      "marketing email",
+      "email blast",
     ],
   },
   "/admin/email/design": {
@@ -386,6 +397,7 @@ export const recordRoutes: Record<string, string> = {
   "/admin/store/feeds/$feedId": "A feed, from Product feeds",
   "/admin/courses/$courseId": "Courses in the records search",
   "/admin/newsletter/$postId": "Newsletter posts in the records search",
+  "/admin/email/campaigns/$campaignId": "Campaigns in the records search",
   "/admin/email/templates/$kind": "Each email, in `emails` below",
   "/admin/email/templates": "The list's old address, sent on to Emails",
   "/admin/forms/$formId": "Forms in the records search",
