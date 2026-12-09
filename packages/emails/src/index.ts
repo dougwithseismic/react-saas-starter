@@ -9,12 +9,14 @@ import {
   type EmailBrand,
   type EmailData,
   type EmailKind,
-  type EmailTemplateDraft,
+  type EmailTemplateDoc,
+  type EmailTree,
   emailVariables,
 } from "@repo/contracts";
 import type { ComponentType, ReactElement } from "react";
 import { createElement } from "react";
 import { render, toPlainText } from "react-email";
+import { designedAccountWords } from "./account-design.js";
 import { editedWords, fill, variableValues } from "./edited.js";
 import { LayoutContext, type LayoutMode, withOutlook } from "./layout.js";
 import { previewBrand, type TemplateProps } from "./template.js";
@@ -74,8 +76,17 @@ export const templates: Record<EmailKind, Template> = {
   review: { component: Review, subject: review },
 };
 
-/** An admin's edit of a kind (PRD 116, part B), sent in place of its template. */
-export type EmailEdit = EmailTemplateDraft;
+/**
+ * An admin's edit of a kind, sent in place of its template: the words they
+ * wrote (PRD 116, part B), or the design they built on the canvas (PRD 146,
+ * part C), which wins when it has both.
+ */
+export type EmailEdit = {
+  subject: string;
+  preview: string;
+  content?: EmailTemplateDoc | null;
+  design?: EmailTree | null;
+};
 
 function inMode(mode: LayoutMode, element: ReactElement) {
   return createElement(LayoutContext.Provider, { value: mode }, element);
@@ -103,18 +114,19 @@ export async function renderEmail(
     };
   }
   const values = variableValues(data, brand);
-  const html = withOutlook(
-    await render(
-      inMode(
-        {
-          mode: "edited",
-          words: editedWords(edit.content, data, brand),
-          preview: oneLine(fill(edit.preview, values)),
-        },
-        element,
-      ),
-    ),
-  );
+  const preview = oneLine(fill(edit.preview, values));
+  const mode: LayoutMode = edit.design
+    ? {
+        mode: "designed",
+        preview,
+        ...designedAccountWords(edit.design, data, brand),
+      }
+    : {
+        mode: "edited",
+        words: edit.content ? editedWords(edit.content, data, brand) : null,
+        preview,
+      };
+  const html = withOutlook(await render(inMode(mode, element)));
   return {
     subject:
       oneLine(fill(edit.subject, values)) || oneLine(template.subject(props)),
@@ -138,7 +150,7 @@ export async function templateDefault(kind: EmailKind, origin: string) {
     data: variableData,
     brand: { name: "{{siteName}}", origin },
   };
-  const seen: { preview?: string } = {};
+  const seen: Extract<LayoutMode, { mode: "words" }>["seen"] = {};
   const html = await render(
     inMode({ mode: "words", seen }, createElement(template.component, props)),
   );
@@ -146,6 +158,12 @@ export async function templateDefault(kind: EmailKind, origin: string) {
     subject: oneLine(template.subject(props)),
     preview: oneLine(seen.preview ?? ""),
     html: html.replace(/^<!DOCTYPE[^>]*>/i, "").trim(),
+    /** Why the reader gets it and the footer's links, as the frame draws them. */
+    footer: {
+      reason: seen.reason ?? "",
+      reasonLink: seen.reasonLink ?? true,
+      links: seen.links ?? [],
+    },
   };
 }
 

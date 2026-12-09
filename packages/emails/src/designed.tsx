@@ -65,6 +65,11 @@ export type DesignKit = {
     network: keyof typeof emailSocialNetworks;
     url: string;
   }[];
+  /**
+   * An account email's message (PRD 146, part C), for the message block:
+   * the words the server writes for each one. Without it, there's none.
+   */
+  message?: () => ReactNode;
 };
 
 /** The card is 600 px; a section's sides are 40 px each, as the frame's words. */
@@ -550,6 +555,10 @@ export function designedLeaf(
           {kit.card(block.props.kind, block.props.ref.trim(), width < 400)}
         </Fragment>
       );
+    case "EmailMessage":
+      return kit.message ? (
+        <Fragment key={key}>{kit.message()}</Fragment>
+      ) : null;
     default:
       return null;
   }
