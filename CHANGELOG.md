@@ -2,6 +2,27 @@
 
 ## 2026-12-09
 
+### Events anyone can register for, at /events (PRD 147) · New
+- An event can now be for **anyone** (listed at `/events`), for **anyone with the link**, or for
+  a community space's members as before. Your existing events stay in their spaces.
+- `/events` lists what's coming up as cards, filtered by category, online or in person, and
+  month, with past events below. Each event has its own page with its cover, when (in its own
+  time zone and the visitor's), where with a map link, hosts and speakers, an agenda, questions,
+  a refund policy and Add to calendar. Search engines read it as an event.
+- Anyone can register for free with their name and email, no account needed, and tick a box for
+  your newsletter. They get a confirmation with the calendar file and a link to their
+  registration, where they can cancel. A full event takes a waitlist, and reminders go out a
+  day and an hour before.
+- **Admin → Events** is new in the menu: every event in a list or a grid, each edited on its
+  own page with who it's for, the venue and directions, hosts, agenda, questions, places,
+  Publish, Unpublish and Cancel. **People** shows who registered. Community events moved here
+  from Admin → Community.
+- The events page and every event's page are designed in the site editor, with **Event list**,
+  **Event details** and **Event card** blocks in Insert.
+- A new site comes with a sample meetup and an online workshop on `/events`.
+- Try it: open **Admin → Events**, choose **New event**, pick **Anyone** and publish it, then
+  register for it at `/events`.
+
 ### Export everything your site owns as one zip (PRD 134) · New
 - **Export everything** builds one zip of your whole business: the orders, customers, students
   and members spreadsheets, your products, your courses with every lesson's words, your pages,
