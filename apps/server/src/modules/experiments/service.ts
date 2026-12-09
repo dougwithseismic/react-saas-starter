@@ -1552,12 +1552,14 @@ export function createExperiments(
           .from(payments)
           .where(eq(payments.invoiceId, key))
           .limit(1);
+        // One the test counts before a short link's pin (PRD 149), as
+        // creditRevenue does, so a pinned device doesn't take the order.
         const found = await executor.execute(sql`
           select a.id, a.experiment_id, a.assigned_at, a.revenue
           from experiment_assignments a
           join experiments e on e.id = a.experiment_id
           where e.status = 'running' and e.reward = 'revenue' and (${who})
-          order by a.experiment_id, a.assigned_at, a.id`);
+          order by a.experiment_id, a.pinned, a.assigned_at, a.id`);
         const rows = found.rows as {
           id: string;
           experiment_id: string;
