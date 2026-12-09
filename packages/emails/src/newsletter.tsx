@@ -126,22 +126,31 @@ function PostHeading({
   children: ReactNode;
 }) {
   const look = useLook();
-  const [size, line] =
-    depth <= 2 ? [22, 30] : depth === 3 ? [18, 26] : [16, 24];
+  // In the body's face at 500 when the heading's has capitals only, as the
+  // site's posts set theirs (32 px across a 720 px column there, 26 here).
+  const [size, line] = look.caps
+    ? depth <= 2
+      ? [26, 34]
+      : depth === 3
+        ? [20, 28]
+        : [17, 26]
+    : depth <= 2
+      ? [22, 30]
+      : depth === 3
+        ? [18, 26]
+        : [16, 24];
   return (
     <Heading
       as={`h${Math.min(Math.max(depth, 1), 6)}` as "h2"}
       className="eb-text"
       style={{
-        // In the body's face when the heading's has capitals only, as the
-        // site's posts set theirs.
         color: look.palette.text,
         fontFamily: look.caps ? look.body : look.heading,
         fontSize: `${size}px`,
-        fontWeight: look.caps ? 600 : 700,
-        letterSpacing: look.caps ? "-0.01em" : undefined,
+        fontWeight: look.caps ? 500 : 700,
+        letterSpacing: look.caps ? "-0.015em" : undefined,
         lineHeight: `${line}px`,
-        margin: "32px 0 12px",
+        margin: "36px 0 12px",
       }}
     >
       {children}
