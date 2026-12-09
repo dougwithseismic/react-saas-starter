@@ -52,8 +52,8 @@ export const emailBrand = pgTable("email_brand", {
 
 /**
  * Templates an admin saved from a newsletter post or an automation email
- * (PRD 145, part B): its subject, preview line and words, for either to
- * start from. The starting templates are in code (`emailStarters`).
+ * (PRD 145, part B): its subject, preview line and words (or design, PRD
+ * 146), for either to start from. The starting templates are in code (`emailStarters`).
  */
 export const emailSavedTemplates = pgTable("email_saved_templates", {
   id: text("id").primaryKey(),
@@ -61,6 +61,9 @@ export const emailSavedTemplates = pgTable("email_saved_templates", {
   subject: text("subject").notNull().default(""),
   preheader: text("preheader").notNull().default(""),
   body: text("body").notNull(),
+  // Built in Design (PRD 146): the blocks a campaign or an automation
+  // email starting from it copies. Null: it's written.
+  design: jsonb("design").$type<Record<string, unknown> | null>(),
   createdBy: text("created_by").references(() => user.id, {
     onDelete: "set null",
   }),

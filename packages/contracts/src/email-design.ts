@@ -34,6 +34,16 @@ export const emailFontFallbacks = {
     label: "Arial Black",
     stack: "'Arial Black', 'Helvetica Neue', Arial, sans-serif",
   },
+  /**
+   * Heavy and narrow, the nearest the inboxes have to a condensed display
+   * face such as Tanker: Impact on Windows and Macs, Avenir Next Condensed
+   * Heavy on iPhones, Roboto Condensed on Android.
+   */
+  condensed: {
+    label: "Impact (condensed)",
+    stack:
+      "Impact, 'AvenirNextCondensed-Heavy', 'Avenir Next Condensed', 'sans-serif-condensed', 'Arial Black', sans-serif",
+  },
   wide: { label: "Verdana", stack: "Verdana, Geneva, Tahoma, sans-serif" },
   serif: {
     label: "Georgia",
@@ -83,6 +93,39 @@ export function emailFontStack(font: EmailFont) {
   const fallback = emailFontFallbacks[font.fallback].stack;
   return font.family ? `'${font.family}', ${fallback}` : fallback;
 }
+
+/**
+ * The site template's own faces, which the server serves for emails at
+ * `emailFontPath(file)` on the site's origin (Tanker under its FFL, Geist
+ * under the OFL): a design naming one without a file of its own gets
+ * these, so Apple Mail and the others that load web fonts show the site's
+ * type. One file per weight; Latin only, the stack covering the rest.
+ */
+export const emailTemplateFaces: Record<
+  string,
+  readonly { weight: number; file: string }[]
+> = {
+  Tanker: [{ weight: 400, file: "tanker-400.woff2" }],
+  Geist: [
+    { weight: 400, file: "geist-400.woff2" },
+    { weight: 500, file: "geist-500.woff2" },
+    { weight: 600, file: "geist-600.woff2" },
+  ],
+};
+/** Where the server serves a template face's file, on the site's origin. */
+export const emailFontPath = (file: string) => `/api/email/fonts/${file}`;
+/** A template face's file name, as the route accepts it. */
+export const emailFontFiles = Object.values(emailTemplateFaces).flatMap(
+  (faces) => faces.map((face) => face.file),
+);
+
+/**
+ * Faces with capitals only, such as Tanker: headings set in one are set in
+ * capitals, so the fallback an inbox shows in its place reads as capitals
+ * too, and the smaller headings inside the words take the body's font, as
+ * the site's posts do.
+ */
+export const emailCapsFamilies: readonly string[] = ["Tanker"];
 
 /* The design --------------------------------------------------------- */
 
@@ -138,8 +181,13 @@ export const emailDesignSchema = z.object({
       .max(emailDesignLimits.logoWidth.max),
   }),
   colors: z.object({
-    /** Buttons, and links where it reads on the card. */
+    /** Buttons, and links where it reads on the card and no link colour is set. */
     accent: solidColor,
+    /**
+     * Links (the site's primary colour); unset, the accent where it reads
+     * on the card, else the text colour, as designs saved before it.
+     */
+    link: solidColor.optional(),
     /** Around the card, and under the footer. */
     background: solidColor,
     /** Behind the words. */
@@ -262,6 +310,26 @@ function quieter(text: string, ground: string) {
   return text;
 }
 
+/** `text` part of the way toward `ground`, or less while it wouldn't read. */
+function softer(text: string, ground: string, amount: number) {
+  for (let at = amount; at > 0; at -= 0.04) {
+    const color = mix(text, ground, at);
+    if (contrastRatio(color, ground) >= textContrast + 0.3) return color;
+  }
+  return text;
+}
+
+/** A colour as it is where it reads on `ground`, else lighter or darker until it does. */
+function readableOn(color: string, ground: string) {
+  if (contrastRatio(color, ground) >= textContrast) return color;
+  const toward = luminance(ground) < 0.2 ? "#ffffff" : "#000000";
+  for (let at = 0.1; at < 1; at += 0.1) {
+    const next = mix(color, toward, at);
+    if (contrastRatio(next, ground) >= textContrast) return next;
+  }
+  return toward;
+}
+
 /** Whichever of white or the text colour reads better on the accent. */
 function labelOn(accent: string, text: string) {
   return contrastRatio("#ffffff", accent) >= contrastRatio(text, accent)
@@ -270,21 +338,30 @@ function labelOn(accent: string, text: string) {
 }
 
 /**
- * Dark mode's colours: clients that follow the reader's setting get these.
- * The accent and its label stay, so buttons look the same.
+ * Dark mode's colours, the site's own night: clients that follow the
+ * reader's setting get these. The accent and its label stay, so buttons
+ * look the same.
  */
 const dark = {
-  background: "#111318",
-  card: "#1c1f26",
-  text: "#eceef2",
-  border: "#2e333d",
+  /** Night, around the card. */
+  background: "#0b1226",
+  /** Deep ink, behind the words. */
+  card: "#1c2440",
+  text: "#ffffff",
+  /** Slate, for rules. */
+  border: "#2a3350",
 } as const;
 
-/** Every colour an email uses, worked out from the design's four. */
+/** Every colour an email uses, worked out from the design's own. */
 export function emailPalette(design: EmailDesign) {
   const { accent, background, card, text } = design.colors;
-  const darkLink =
-    contrastRatio(accent, dark.card) >= textContrast ? accent : dark.text;
+  const own = design.colors.link;
+  const link =
+    own && contrastRatio(own, card) >= textContrast
+      ? own
+      : contrastRatio(accent, card) >= textContrast
+        ? accent
+        : text;
   return {
     accent,
     background,
@@ -292,18 +369,30 @@ export function emailPalette(design: EmailDesign) {
     text,
     /** The words on a button. */
     label: labelOn(accent, text),
-    /** Links: the accent where it reads on the card, else the text's colour. */
-    link: contrastRatio(accent, card) >= textContrast ? accent : text,
+    /**
+     * Links: the design's link colour, else the accent where it reads on
+     * the card, else the text's colour.
+     */
+    link,
+    /** Links on the background's ground: the link colour, made to read there. */
+    backgroundLink: link === text ? text : readableOn(link, background),
+    /** Paragraphs: the text a little quieter, as the site's body copy is its ink at 72%. */
+    body: softer(text, card, 0.28),
     /** Notes and captions on the card. */
     muted: quieter(text, card),
     /** The footer, on the background. */
     footer: quieter(text, background),
-    border: mix(text, card, 0.85),
+    /** Hairlines: the site's stroke on its ink and white. */
+    border: mix(text, card, 0.875),
+    /** A tint of the text on the card: quotes, code and boxes set off. */
+    tint: mix(text, card, 0.955),
     dark: {
       ...dark,
+      body: softer(dark.text, dark.card, 0.2),
       muted: quieter(dark.text, dark.card),
       footer: quieter(dark.text, dark.background),
-      link: darkLink,
+      link: link === text ? dark.text : readableOn(link, dark.card),
+      tint: dark.background,
     },
   };
 }
@@ -335,6 +424,14 @@ export function emailDesignProblems(design: EmailDesign): EmailDesignProblem[] {
       field: "background",
       message: `The footer's text on the background is ${ratio(onBackground)}; it needs 4.5:1. Pick a background further from the text colour.`,
     });
+  if (design.colors.link) {
+    const onLink = contrastRatio(design.colors.link, card);
+    if (onLink < textContrast)
+      problems.push({
+        field: "link",
+        message: `Links on the card are ${ratio(onLink)}; they need 4.5:1. Pick a link colour further from the card's.`,
+      });
+  }
   const label = labelOn(accent, text);
   const onAccent = contrastRatio(label, accent);
   if (onAccent < textContrast)
@@ -347,6 +444,14 @@ export function emailDesignProblems(design: EmailDesign): EmailDesignProblem[] {
 
 /* From the site's styles --------------------------------------------- */
 
+/**
+ * A logo this wide or narrower is a mark (an app icon), drawn with the
+ * site's name beside it as the site's header draws its own; a wider one is
+ * a wordmark, drawn alone.
+ */
+export const emailLogoMarkWidth = 28;
+export const emailLogoMarkMax = 48;
+
 const categoryFallback: Record<FontCategory, EmailFontFallback> = {
   "sans-serif": "system",
   serif: "serif",
@@ -355,9 +460,14 @@ const categoryFallback: Record<FontCategory, EmailFontFallback> = {
   monospace: "mono",
 };
 
-/** The template's colours (kit/site.css), which pass. */
+/**
+ * The template's colours (kit/site.css), which pass: the yellow accent its
+ * main buttons are filled with, the primary blue that marks its links, its
+ * card grey around a white page, and its ink.
+ */
 const templateColors = {
-  accent: "#2f6bff",
+  accent: "#ffe270",
+  link: "#2f6bff",
   background: "#f5f6f8",
   card: "#ffffff",
   text: "#141b33",
@@ -365,7 +475,7 @@ const templateColors = {
 
 /** The template's own faces when a role has no font: Tanker and Geist. */
 const templateFonts = {
-  heading: { family: "Tanker", fallback: "heavy", src: "" },
+  heading: { family: "Tanker", fallback: "condensed", src: "" },
   body: { family: "Geist", fallback: "system", src: "" },
 } satisfies Record<"heading" | "body", EmailFont>;
 
@@ -391,10 +501,11 @@ function fontOf(
 }
 
 /**
- * The design a site's styles make: its primary colour for buttons, its ink
- * for text, its page and card colours, its heading and body fonts. Colours
- * that wouldn't read fall back to the template's, so the starting point
- * always passes.
+ * The design a site's styles make: its accent for buttons (pills, as the
+ * site's are), its primary colour for links, its ink for text, its page and
+ * card colours, its heading and body fonts, and its icon as a mark beside
+ * its name. Colours that wouldn't read fall back to the template's, so the
+ * starting point always passes.
  */
 export function emailDesignFromSite(
   styles: SiteStyles,
@@ -405,19 +516,20 @@ export function emailDesignFromSite(
     return solidHex(found?.light ?? fallback);
   };
   const colors = {
-    accent: color("primary", templateColors.accent),
+    accent: color("accent", templateColors.accent),
+    link: color("primary", templateColors.link),
     background: color("card", templateColors.background),
     card: color("page", templateColors.card),
     text: color("neutral", templateColors.text),
   };
   const design: EmailDesign = {
-    logo: { src: site.logo ?? "", width: 120 },
+    logo: { src: site.logo ?? "", width: emailLogoMarkWidth },
     colors,
     fonts: {
       heading: fontOf(styles, "display", templateFonts.heading),
       body: fontOf(styles, "body", templateFonts.body),
     },
-    button: "rounded",
+    button: "pill",
     footer: { postalAddress: site.postalAddress ?? "", socials: [] },
   };
   return emailDesignProblems(design).length
@@ -454,15 +566,24 @@ export function resolveEmailDesign(
   if (whole.success) return whole.data;
   const value = fieldsOf(stored);
   const colors = fieldsOf(value.colors);
+  // Colours that are there but don't name a link colour were saved before
+  // there was one, and keep drawing links as they did.
+  const link =
+    value.colors && typeof value.colors === "object"
+      ? Object.hasOwn(colors, "link")
+        ? partOf(solidColor, colors.link, defaults.colors.link ?? "")
+        : undefined
+      : defaults.colors.link;
   const fonts = fieldsOf(value.fonts);
   const footer = fieldsOf(value.footer);
   const shape = emailDesignSchema.shape;
-  const color = (name: keyof EmailDesign["colors"]) =>
+  const color = (name: "accent" | "background" | "card" | "text") =>
     partOf(solidColor, colors[name], defaults.colors[name]);
   const design: EmailDesign = {
     logo: partOf(shape.logo, value.logo, defaults.logo),
     colors: {
       accent: color("accent"),
+      ...(link ? { link } : {}),
       background: color("background"),
       card: color("card"),
       text: color("text"),

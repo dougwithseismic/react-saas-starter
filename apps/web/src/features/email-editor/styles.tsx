@@ -1,0 +1,608 @@
+/*
+ * The email editor's Styles tab (PRD 146): the email brand every email is
+ * drawn in (logo, colours, fonts, button shape, footer), with the controls
+ * the site's Styles tab has. The canvas redraws as each one changes; Save
+ * puts it on every email from then on.
+ */
+import {
+  type EmailButtonShape,
+  type EmailDesign,
+  type EmailDesignSave,
+  type EmailDesignState,
+  type EmailFontFallback,
+  type EmailSocialNetwork,
+  emailButtonShapeLabels,
+  emailButtonShapes,
+  emailDesignLimits,
+  emailDesignProblems,
+  emailDesignSchema,
+  emailDesignStateSchema,
+  emailFontFallbacks,
+  emailSocialNetworks,
+  solidHex,
+} from "@repo/contracts";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Button,
+  Input,
+  PanelSection,
+  PropertyRow,
+  Segmented,
+  SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Textarea,
+  toast,
+} from "@repo/ui";
+import { useMutation } from "@tanstack/react-query";
+import { useBlocker } from "@tanstack/react-router";
+import { ImageIcon, Plus, RotateCcw, X } from "lucide-react";
+import { createContext, useContext, useId, useState } from "react";
+import { post } from "../../lib/api";
+import { queryClient } from "../../lib/query-client";
+import {
+  emailDesignApi,
+  emailDesignOptions,
+  refreshEmailRenders,
+} from "../email/queries";
+import { MediaPicker } from "../media/picker";
+import { HexRow, StyleListRow, Swatch } from "../site-styles/styles-tab";
+
+/** The brand as it's being styled, shared by the canvas and this tab. */
+export type EmailBrand = {
+  state: EmailDesignState;
+  draft: EmailDesign;
+  setDraft: (next: (design: EmailDesign) => EmailDesign) => void;
+  readOnly: boolean;
+};
+export const EmailBrandContext = createContext<EmailBrand | null>(null);
+const useBrand = () => useContext(EmailBrandContext) as EmailBrand;
+
+const same = (a: EmailDesign, b: EmailDesign) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Styles changed and not saved: leaving the email, or the page, asks
+ * first. It's mounted with the editor, so it holds on any tab.
+ */
+export function EmailStylesGuard() {
+  const { state, draft, readOnly } = useBrand();
+  const dirty = !readOnly && !same(draft, state.design);
+  const blocker = useBlocker({
+    shouldBlockFn: ({ current, next }) =>
+      dirty && current.pathname !== next.pathname,
+    enableBeforeUnload: () => dirty,
+    withResolver: true,
+  });
+  return (
+    <AlertDialog
+      open={blocker.status === "blocked"}
+      onOpenChange={(open) => !open && blocker.reset?.()}
+    >
+      <AlertDialogContent>
+        <AlertDialogTitle>Leave without saving your styles?</AlertDialogTitle>
+        <AlertDialogDescription>
+          Your changes to the email styles haven't been saved. Save styles puts
+          them on every email.
+        </AlertDialogDescription>
+        <div className="flex justify-end gap-2">
+          <AlertDialogCancel onClick={() => blocker.reset?.()}>
+            Stay
+          </AlertDialogCancel>
+          <AlertDialogAction onClick={() => blocker.proceed?.()}>
+            Leave
+          </AlertDialogAction>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+const colours = [
+  ["accent", "Accent", "Buttons, and links where it reads"],
+  ["background", "Background", "Around the card, and the footer"],
+  ["card", "Card", "Behind the words"],
+  ["text", "Text", "The words; dark mode uses its own"],
+] as const;
+
+const fallbackIds = Object.keys(emailFontFallbacks) as EmailFontFallback[];
+const networks = Object.keys(emailSocialNetworks) as EmailSocialNetwork[];
+
+export function EmailStylesTab() {
+  const { state, draft, setDraft, readOnly } = useBrand();
+  const [open, setOpen] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const ids = { width: useId(), address: useId() };
+  const toggle = (key: string) => setOpen(open === key ? null : key);
+  const dirty = !same(draft, state.design);
+  const problems = emailDesignProblems(draft);
+  const parsed = emailDesignSchema.safeParse(draft);
+
+  const adopt = (next: EmailDesignState) => {
+    queryClient.setQueryData(emailDesignOptions.queryKey, next);
+    setDraft(() => next.design);
+    refreshEmailRenders();
+  };
+  const save = useMutation({
+    // The postal address is the newsletter's too: sent only when changed.
+    mutationFn: ({ footer, ...design }: EmailDesign) => {
+      const { postalAddress, ...rest } = footer;
+      const body: EmailDesignSave = {
+        ...design,
+        footer:
+          postalAddress === state.design.footer.postalAddress ? rest : footer,
+      };
+      return post(emailDesignApi, emailDesignStateSchema, body, "PUT");
+    },
+    onSuccess: (next) => {
+      adopt(next);
+      toast.success("Saved: every email from now on is drawn in it");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const reset = useMutation({
+    mutationFn: () => post(`${emailDesignApi}/reset`, emailDesignStateSchema),
+    onSuccess: (next) => {
+      adopt(next);
+      toast.success("Back to your site's styles");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const busy = save.isPending || reset.isPending;
+  const set = (next: (design: EmailDesign) => EmailDesign) => {
+    if (!readOnly) setDraft(next);
+  };
+
+  return (
+    <fieldset disabled={readOnly} className="min-w-0">
+      <legend className="sr-only">Email styles</legend>
+      <p className="px-2.5 pt-3 pb-1 text-(--fr-text-muted) leading-[1.6]">
+        Every email is drawn in these: account emails, newsletter posts,
+        automations and campaigns.
+        {state.saved ? "" : " They follow your site's styles until you save."}
+      </p>
+
+      <PanelSection title="Colours">
+        {colours.map(([field, label, hint]) => {
+          return (
+            <StyleListRow
+              key={field}
+              label={label}
+              leading={<Swatch color={draft.colors[field]} />}
+              trailing={draft.colors[field]}
+              open={open === field}
+              onToggle={() => toggle(field)}
+            >
+              <HexRow
+                label={label}
+                value={draft.colors[field]}
+                onChange={(value) =>
+                  set((design) => ({
+                    ...design,
+                    colors: { ...design.colors, [field]: solidHex(value) },
+                  }))
+                }
+              />
+              <p className="px-2.5 pb-1 text-(--fr-text-muted) text-[11px]">
+                {hint}
+              </p>
+            </StyleListRow>
+          );
+        })}
+        {problems.map((problem) => (
+          <p
+            key={problem.field}
+            role="status"
+            className="px-2.5 pt-1.5 text-[#d58a00] text-[11px] leading-[1.5]"
+          >
+            {problem.message}
+          </p>
+        ))}
+      </PanelSection>
+
+      <PanelSection title="Fonts">
+        {(
+          [
+            ["heading", "Headings"],
+            ["body", "Body text"],
+          ] as const
+        ).map(([role, label]) => {
+          const font = draft.fonts[role];
+          return (
+            <StyleListRow
+              key={role}
+              label={label}
+              trailing={font.family || emailFontFallbacks[font.fallback].label}
+              open={open === role}
+              onToggle={() => toggle(role)}
+            >
+              <PropertyRow label="Font">
+                <Input
+                  aria-label={`${label}: web font`}
+                  value={font.family}
+                  placeholder="None"
+                  onChange={(event) => {
+                    const family = event.target.value;
+                    const site = state.fromSite.fonts[role];
+                    set((design) => ({
+                      ...design,
+                      fonts: {
+                        ...design.fonts,
+                        // The site's file belongs to the site's family only.
+                        [role]: {
+                          ...font,
+                          family,
+                          src: family === site.family ? site.src : "",
+                        },
+                      },
+                    }));
+                  }}
+                />
+              </PropertyRow>
+              <PropertyRow label="Otherwise">
+                <Select
+                  value={font.fallback}
+                  disabled={readOnly}
+                  onValueChange={(fallback) =>
+                    set((design) => ({
+                      ...design,
+                      fonts: {
+                        ...design.fonts,
+                        [role]: {
+                          ...font,
+                          fallback: fallback as EmailFontFallback,
+                        },
+                      },
+                    }))
+                  }
+                >
+                  <SelectTrigger aria-label={`${label}: otherwise`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {fallbackIds.map((id) => (
+                      <SelectItem key={id} value={id}>
+                        <span
+                          style={{ fontFamily: emailFontFallbacks[id].stack }}
+                        >
+                          {emailFontFallbacks[id].label}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </PropertyRow>
+              <p className="px-2.5 pb-1 text-(--fr-text-muted) text-[11px]">
+                The font shows where the mail app loads web fonts; the rest show
+                the one after it.
+              </p>
+            </StyleListRow>
+          );
+        })}
+      </PanelSection>
+
+      <PanelSection title="Logo">
+        <PropertyRow label="Logo">
+          <div className="flex w-full min-w-0 gap-1">
+            <button
+              type="button"
+              aria-label={
+                draft.logo.src ? "Logo: choose another" : "Choose a logo"
+              }
+              onClick={() => setPicking(true)}
+              className="flex h-7.5 min-w-0 flex-1 items-center gap-1.5 rounded-md bg-input pr-2 pl-1 text-left text-(--fr-input-text) outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span
+                aria-hidden
+                className="flex size-5.5 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-[repeating-conic-gradient(#9993_0_25%,transparent_0_50%)] bg-[length:8px_8px]"
+              >
+                {draft.logo.src ? (
+                  <img
+                    src={draft.logo.src}
+                    alt=""
+                    className="size-full object-contain"
+                  />
+                ) : (
+                  <ImageIcon className="size-3 text-muted-foreground" />
+                )}
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                {draft.logo.src ? "From the library" : "Your site's name"}
+              </span>
+            </button>
+            {draft.logo.src && (
+              <button
+                type="button"
+                aria-label="Remove the logo"
+                onClick={() =>
+                  set((design) => ({
+                    ...design,
+                    logo: { ...design.logo, src: "" },
+                  }))
+                }
+                className="flex size-7.5 shrink-0 items-center justify-center rounded-lg bg-button text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+        </PropertyRow>
+        <PropertyRow label="Width" htmlFor={ids.width}>
+          <Input
+            id={ids.width}
+            type="number"
+            inputMode="numeric"
+            min={emailDesignLimits.logoWidth.min}
+            max={emailDesignLimits.logoWidth.max}
+            value={draft.logo.width}
+            onChange={(event) => {
+              const width = Number(event.target.value);
+              if (
+                Number.isInteger(width) &&
+                width >= emailDesignLimits.logoWidth.min &&
+                width <= emailDesignLimits.logoWidth.max
+              )
+                set((design) => ({
+                  ...design,
+                  logo: { ...design.logo, width },
+                }));
+            }}
+          />
+        </PropertyRow>
+        <MediaPicker
+          open={picking}
+          onOpenChange={setPicking}
+          onPick={(asset) =>
+            set((design) => ({
+              ...design,
+              logo: { ...design.logo, src: asset.url },
+            }))
+          }
+        />
+      </PanelSection>
+
+      <PanelSection title="Buttons">
+        <PropertyRow label="Shape">
+          <Segmented
+            type="single"
+            aria-label="Button shape"
+            value={draft.button}
+            disabled={readOnly}
+            onValueChange={(value) =>
+              value &&
+              set((design) => ({
+                ...design,
+                button: value as EmailButtonShape,
+              }))
+            }
+          >
+            {emailButtonShapes.map((shape) => (
+              <SegmentedItem key={shape} value={shape}>
+                {emailButtonShapeLabels[shape]}
+              </SegmentedItem>
+            ))}
+          </Segmented>
+        </PropertyRow>
+      </PanelSection>
+
+      <PanelSection title="Footer">
+        <PropertyRow label="Address" htmlFor={ids.address}>
+          <Textarea
+            id={ids.address}
+            rows={2}
+            value={draft.footer.postalAddress}
+            maxLength={emailDesignLimits.postalAddress}
+            placeholder="Your postal address"
+            onChange={(event) =>
+              set((design) => ({
+                ...design,
+                footer: { ...design.footer, postalAddress: event.target.value },
+              }))
+            }
+          />
+        </PropertyRow>
+        <p className="px-2.5 pb-1 text-(--fr-text-muted) text-[11px] leading-[1.5]">
+          Under every email; the law asks for one in marketing email. The
+          newsletter's Sending page shows the same.
+        </p>
+        <h4 className="px-2.5 pt-2 pb-1 font-[550] text-foreground">
+          Social links
+        </h4>
+        {draft.footer.socials.map((social, index) => {
+          const bad = social.url !== "" && !/^https:\/\/\S+$/.test(social.url);
+          const change = (next: typeof social) =>
+            set((design) => ({
+              ...design,
+              footer: {
+                ...design.footer,
+                socials: design.footer.socials.map((item, at) =>
+                  at === index ? next : item,
+                ),
+              },
+            }));
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: rows have no ids, and change only at the user's hand
+            <div key={index} className="grid gap-1 px-2.5 pb-1.5">
+              <div className="flex items-center gap-1">
+                <Select
+                  value={social.network}
+                  disabled={readOnly}
+                  onValueChange={(network) =>
+                    change({
+                      ...social,
+                      network: network as EmailSocialNetwork,
+                    })
+                  }
+                >
+                  <SelectTrigger
+                    aria-label={`Link ${index + 1}: network`}
+                    className="w-26 shrink-0"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {networks.map((network) => (
+                      <SelectItem key={network} value={network}>
+                        {emailSocialNetworks[network]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  aria-label={`Link ${index + 1}: address`}
+                  value={social.url}
+                  placeholder="https://"
+                  aria-invalid={bad || undefined}
+                  onChange={(event) =>
+                    change({ ...social, url: event.target.value })
+                  }
+                />
+                {!readOnly && (
+                  <button
+                    type="button"
+                    aria-label={`Remove link ${index + 1}`}
+                    onClick={() =>
+                      set((design) => ({
+                        ...design,
+                        footer: {
+                          ...design.footer,
+                          socials: design.footer.socials.filter(
+                            (_, at) => at !== index,
+                          ),
+                        },
+                      }))
+                    }
+                    className="flex size-7.5 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+              {bad && (
+                <p className="text-destructive text-[11px]">
+                  Use an https:// address
+                </p>
+              )}
+            </div>
+          );
+        })}
+        {!readOnly &&
+          draft.footer.socials.length < emailDesignLimits.socials && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="ml-1"
+              onClick={() =>
+                set((design) => ({
+                  ...design,
+                  footer: {
+                    ...design.footer,
+                    socials: [
+                      ...design.footer.socials,
+                      {
+                        network:
+                          networks.find(
+                            (network) =>
+                              !design.footer.socials.some(
+                                (item) => item.network === network,
+                              ),
+                          ) ?? "website",
+                        url: "",
+                      },
+                    ],
+                  },
+                }))
+              }
+            >
+              <Plus />
+              Add a link
+            </Button>
+          )}
+      </PanelSection>
+
+      {!readOnly && (
+        <div className="sticky bottom-0 grid gap-2 border-border border-t bg-panel px-2.5 py-2.5">
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              disabled={
+                !dirty || busy || problems.length > 0 || !parsed.success
+              }
+              onClick={() => {
+                if (!parsed.success) {
+                  toast.error(
+                    parsed.error.issues[0]?.message ?? "Check the styles",
+                  );
+                  return;
+                }
+                save.mutate(parsed.data);
+              }}
+            >
+              Save styles
+            </Button>
+            {dirty && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setDraft(() => state.design)}
+              >
+                Discard
+              </Button>
+            )}
+            <div className="flex-1" />
+            {(state.saved || !same(draft, state.fromSite)) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                aria-label="Use the site's styles"
+                onClick={() =>
+                  state.saved
+                    ? setResetting(true)
+                    : setDraft(() => state.fromSite)
+                }
+              >
+                <RotateCcw />
+                Site's
+              </Button>
+            )}
+          </div>
+          <p className="text-(--fr-text-muted) text-[11px] leading-[1.5]">
+            {problems.length
+              ? "Fix the colours above to save."
+              : dirty
+                ? "Saving changes every email, not only this one."
+                : "Saved."}
+          </p>
+        </div>
+      )}
+
+      <AlertDialog open={resetting} onOpenChange={setResetting}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Go back to the site's styles?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Every email will be drawn from your site's logo, colours and fonts
+            again, and follow them when they change. The postal address stays.
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => reset.mutate()}>
+              Use the site's styles
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </fieldset>
+  );
+}

@@ -344,7 +344,7 @@ function Editor({
       return "Save it first: a test sends the saved email.";
     if (!detail.email.ready)
       return `Emails can't be sent yet${emailReason ? `: ${emailReason}` : ""}.`;
-    if (!step.subject || !step.body.trim())
+    if (!step.subject || (!step.body.trim() && !step.design))
       return "Write a subject and words, and save, before testing.";
     return null;
   };
@@ -534,6 +534,22 @@ function Editor({
             issue={issue}
             test={{
               blocked: blockedTest,
+              edit: {
+                // The editor saves the automation: changes here go first.
+                blocked: (stepId) =>
+                  dirty
+                    ? "Save your changes first: the editor saves the automation."
+                    : !flowAllSteps(flow.steps).some(
+                          (each) => each.id === stepId,
+                        )
+                      ? "Save the automation first, then build this email."
+                      : null,
+                open: (stepId) =>
+                  void navigate({
+                    to: "/admin/automations/people/$flowId/emails/$stepId",
+                    params: { flowId: flow.id, stepId },
+                  }),
+              },
               pendingId: test.isPending ? (test.variables ?? null) : null,
               sent,
               run: (stepId) => test.mutate(stepId),

@@ -1138,7 +1138,7 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     }
     // A failed card lookup waits and tries again, rather than sending
     // without its cards.
-    const cards = await emailCardsFor([step.body]);
+    const cards = await emailCardsFor([step.body], step.design);
     if (!cards) return tryAgain(row, "Its cards couldn't be looked up", true);
     const message = await renderFlowEmail({
       step,

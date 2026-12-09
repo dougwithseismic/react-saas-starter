@@ -9,6 +9,7 @@ import {
   flowActivityListSchema,
   flowCreateSchema,
   flowDetailSchema,
+  flowEmailPreviewSchema,
   flowInputSchema,
   flowListSchema,
   flowPeopleQuerySchema,
@@ -19,6 +20,7 @@ import {
   flowTurnSchema,
   flowUnsubscribeResultSchema,
   flowUnsubscribeSchema,
+  newsletterEmailHtmlSchema,
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -33,6 +35,7 @@ import {
 import { pixelResponse, visitorOf } from "../../lib/tracking-pixel.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
+import { spendEmailPreview } from "../email/preview-limit.js";
 import type { AutomationFlows } from "./flows.js";
 
 const adminErrors = {
@@ -54,8 +57,40 @@ export function automationFlowRoutes(auth: Auth, flows: AutomationFlows) {
   });
   app.use("/admin/automations/flows", requireAdmin(auth));
   app.use("/admin/automations/flows/*", requireAdmin(auth));
+  app.use("/admin/automations/email-preview", requireAdmin(auth));
   const actor = (id: string) => ({ id, agent: false });
   return app
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/automations/email-preview",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(flowEmailPreviewSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "An email step as the editor has it, drawn as its test is, in the email brand (PRD 146). Saves and sends nothing.",
+            content: json(newsletterEmailHtmlSchema),
+          },
+          429: errorResponse("Too many previews in a minute"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { user } = c.get("session");
+        spendEmailPreview(c, user.id);
+        return c.json(
+          await flows.preview(c.req.valid("json").step, {
+            email: user.email,
+            name: user.name,
+          }),
+          200,
+        );
+      },
+    )
     .openapi(
       createRoute({
         method: "get",

@@ -1,0 +1,167 @@
+# PRD 148: Short links and QR codes
+
+## Goal
+
+The user, 2026-12-09: "Feature wave: Shareable short links & QR sharing with link tracking,
+hotswappable."
+
+Where things stand on 2026-12-09:
+
+- **Affiliates have short links** (PRD 30, [Affiliates](../handbook/21-affiliates.md)):
+  - `/r/<key>` goes to a path on the site and counts under the key as the campaign tag;
+  - only an affiliate's own links work this way, and only to the site's own pages.
+- **Site settings have redirects** (PRD 80): fixed from-to paths, with no tracking.
+- **Emails track their links** through `/l/<token>`, per send.
+- **First-party analytics** ([Analytics](../handbook/13-analytics.md)) already keeps:
+  - sessions, with their source, device and country;
+  - goals;
+  - revenue by campaign (Analytics → Ads, Revenue).
+- **Nothing makes a QR code.** No one can make a short link to anywhere, change where a printed
+  code goes, or see what a shared link brought in.
+
+Done means anyone running the site can:
+- make a short link on their own domain to any page or address;
+- get a QR code in their brand;
+- share either anywhere;
+- see every click and scan and the signups, orders and revenue they led to;
+- change where the link or code goes at any time, so a printed flyer never goes stale.
+
+Links never expire and never stop working because a bill went unpaid, and there are no click
+limits. Those are the lines against Bitly and the QR generators.
+
+## Locked decisions
+
+### The link
+- **Admin → Links**, in the Growth group:
+  - built on the Pages list and grid like the other lists, with search, tags and archived;
+  - each link shows its clicks and scans over the last 30 days, and what it brought in.
+- **A short link** is `/go/<key>` on the site's own domain.
+  - The key is random (6 letters and digits, no look-alikes) or one the admin types.
+  - Keys are unique across short links and affiliates' `/r/` keys.
+  - An archived link keeps its key, so it can't be reused for something else.
+- **Where it goes:** a page on the site (picked from the site's pages, posts, products, courses
+  and events) or any `https://` address.
+  - The UTM builder adds source, medium, campaign, term and content, and shows the final address.
+- **Hot-swappable.** The destination can be changed at any time and takes effect on the next
+  click.
+  - The redirect is a 302 with `Cache-Control: no-store`, never a 301, so browsers and printed
+    codes always come back to ask.
+  - Every change is kept in the link's history (who, when, from, to), and an earlier destination
+    can be restored in one click.
+  - **Scheduled swaps** change the destination at a set time (in the site's time zone), for
+    example to the replay after a webinar ends.
+- **Expiry is optional.** After a date or a number of clicks, the link goes to a fallback (the
+  site's home page by default) instead of dying.
+- **Link health.** Each destination is checked daily; one that answers 404 or 5xx, or whose
+  page was unpublished, is flagged on the list, in Admin's alerts and in the weekly email.
+- **Bots don't count.** Crawlers and link previews follow the link but aren't counted. The same
+  rule as affiliate links applies.
+
+### The QR code
+- **Every link has a QR code**, made on the server as SVG and PNG. A code encodes the short link
+  with a marker that says it was scanned, so scans and clicks are counted apart.
+- **In the brand:**
+  - the dots and eyes in the site's ink, or any colour that passes a contrast check against the
+    background;
+  - the site's logo or mark in the middle (error correction high when there is one);
+  - dot styles (square, rounded, dots) and eye styles;
+  - an optional frame with a call to action ("Scan to book").
+  - The designer previews the code live and refuses a design a phone can't read.
+- **Downloads:** SVG for print, PNG at 512, 1024 and 2048 px, and a print sheet (PDF) with the code
+  at A6, A5 and A4 sizes with its short link written under it.
+- **Changing the destination never changes the code.** That's the point of hot-swapping. The
+  editor says so beside the destination.
+
+### Tracking
+- **Each click or scan records:**
+  - when;
+  - click or scan;
+  - the referrer;
+  - the country (as analytics gets it);
+  - device, OS and browser;
+  - whether it's the visitor's first time through this link (unique).
+- **It starts the visit's attribution:**
+  - the session is tagged with the link (and its UTM tags) as analytics' source;
+  - signups, subscriptions, orders, ticket and course sales in that visit or within 30 days
+    (last click wins, as affiliates do) count for the link.
+  - Revenue is net of refunds, from Stripe's webhook data the site already keeps.
+- **A link's page** shows:
+  - clicks and scans over time (7 days, 30 days, 12 months, all time);
+  - unique visitors;
+  - top referrers, countries and devices;
+  - QR vs link;
+  - the conversions and revenue it brought.
+- Across all links, Admin → Analytics gets a **Links** view: the top links by clicks and by
+  revenue.
+- **Kept for as long as the site exists.** Totals are rolled up by day; raw clicks are kept for
+  13 months, like analytics events.
+
+### Sharing (part B)
+- **A Share button** on the things people share: pages and posts in the editor's top bar, and
+  products, courses and events in their admin screens.
+  - It makes (or reuses) a short link for that thing with the right UTM tags.
+  - It shows the QR code, Copy and Download.
+  - Changing the thing's address later keeps the link working.
+- **Link previews per link:** a title, description and image for social cards, served to
+  crawlers. Defaults to the destination's own.
+- **Device targeting:** a different destination for iPhone, Android or desktop (for example the
+  App Store, Play Store and the site).
+- **Rotation:** split traffic between destinations by weight. It can be an experiment, with the
+  conversion goals PRD 32 already measures, and it can pick the winner by revenue rather than
+  clicks.
+- **Bulk:** create links from a CSV (key, destination, tags, UTM), and export links with their
+  numbers.
+- **Agents** get link tools: create, swap the destination, read stats, make a QR code. The admin
+  API gets the same.
+
+### Your own short domain (part C)
+- **A short domain** such as `go.yourbrand.com` can serve the same links. It is added as a custom
+  domain on the host, with the DNS record shown. Adding it is Needs you, since it means DNS.
+- **Affiliates' links** move onto the same system, with `/r/` kept working forever.
+- **Switching kit:** import links from Bitly, Rebrandly, Short.io or Dub (CSV or their APIs)
+  with their keys, destinations and tags. Only links on the buyer's own branded domain can keep
+  working after the move; `bit.ly` links can't, and the import says so.
+- **Link-in-bio page:** a page of links for a social profile, built in the editor, with each link
+  tracked. This is optional and will be decided after part B.
+
+### Not now (parked)
+- Password-protected links.
+- Geo targeting by country.
+- NFC tags.
+- Third-party pixels fired on the redirect: first-party only, consent rules as today.
+
+## Parts
+
+- **Part A: links and QR codes.**
+  - Admin → Links, and `/go/<key>` with hot-swap, history, scheduled swaps and expiry with a
+    fallback.
+  - The UTM builder.
+  - The brand QR designer with downloads and the print sheet.
+  - Click and scan tracking with bots left out, and daily link health checks.
+  - Attribution of signups, orders and revenue.
+  - The link's page and Analytics → Links.
+  - The handbook, the public doc and the changelog.
+- **Part B: share everywhere.**
+  - The Share button across the editor and admin.
+  - Link previews per link.
+  - Device targeting and rotation.
+  - Bulk CSV and export.
+  - Agent tools and the API.
+- **Part C: your own short domain.**
+  - The short domain.
+  - Affiliates' links on the same system.
+  - Import from Bitly, Rebrandly, Short.io and Dub.
+  - The link-in-bio decision.
+
+## Market
+
+See `docs/MARKET.md`, "Short links and QR codes (scanned 2026-12-09)". In short: the QR
+specialists switch dynamic codes off when payment stops (QR Code Generator Pro sends printed codes
+to a service page after a trial; Uniqode's stop when the account is cancelled), Bitly puts an ad
+page on free links, and everyone meters edits, tracked clicks, codes and retention. The closest
+plan with conversion tracking costs $972 a year at Dub. Our headline: codes that never stop
+working, no meters, and revenue attribution with no pixel.
+
+## Implementation notes
+
+(Filled in as parts ship.)

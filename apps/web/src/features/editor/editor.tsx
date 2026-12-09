@@ -2,6 +2,7 @@ import {
   Editor,
   Frame,
   NodeProvider,
+  type Resolver,
   ROOT_NODE,
   useEditor,
 } from "@craftjs/core";
@@ -83,10 +84,12 @@ import {
   MousePointer2,
   Plus,
   Redo2,
+  SlidersHorizontal,
   Trash2,
   Undo2,
 } from "lucide-react";
 import {
+  type ComponentType,
   createContext,
   createElement,
   lazy,
@@ -291,6 +294,49 @@ export type VariantMode = {
    * part B), which the bar and the Style panel then share.
    */
   componentStates?: true;
+  /**
+   * The blocks this canvas is built from, in place of the site's: an
+   * email's (PRD 146). Their Style panels come with them.
+   */
+  resolver?: Resolver;
+  /**
+   * The canvas's own frame (an email's): its width and the toolbar's
+   * sizes and views, in place of the breakpoints and "viewing as".
+   */
+  canvas?: {
+    viewport: CanvasFrame;
+    toolbar: ReactNode;
+    /** The frame's label, for the page's title. */
+    title?: string;
+    note?: ReactNode;
+  };
+  /** The top bar's middle, in place of the title. */
+  center?: ReactNode;
+  /** Styles' panel, in place of the site's styles. */
+  styles?: ReactNode;
+  /** More tabs after Styles (an email's Checks). */
+  tabs?: { value: string; label: ReactNode; content: ReactNode }[];
+  /** The tab it opens on: Layers unless told. */
+  tab?: string;
+  /** No Done: its own actions finish it (an email's Send or Save). */
+  done?: false;
+  /** Blocks that sit on the root, for the site's sections. */
+  pageLevel?: ReadonlySet<string>;
+  /** Why layers can't be grouped here, said when it's tried. */
+  noGroup?: string;
+  /** Why a layer stays as it is (an email's footer), or null. */
+  kept?: (id: string) => string | null;
+  /**
+   * Nothing on the canvas changes (a sent email, or a viewer): it's shut,
+   * and the panels stay to read.
+   */
+  readOnly?: boolean;
+};
+
+/** The frame the canvas draws: its width and the icon by its label. */
+export type CanvasFrame = {
+  width: number;
+  icon: ComponentType<{ className?: string }>;
 };
 
 /** What a variant's own controls reach of the editor around them. */
@@ -301,7 +347,35 @@ export type VariantChrome = {
   reload: () => Promise<void>;
   /** Nothing on the canvas is waiting to be saved. */
   saved: boolean;
+  /** The left panel's tab, and a way to show another. */
+  tab: string;
+  setTab: (tab: string) => void;
+  /**
+   * On a screen too narrow for it, shows a panel as a sheet over the
+   * canvas (`left` below 810px, `right` below 1024px), or closes it.
+   */
+  sheet: (side: PanelSheet) => void;
 };
+
+/** A panel shown as a sheet on a narrow screen. */
+export type PanelSheet = "left" | "right" | null;
+
+/** The keys a read-only canvas still takes: none of them changes it. */
+const shutKeys = new Set<string>([
+  "selectPrevious",
+  "selectNext",
+  "selectChild",
+  "selectParent",
+  "copyStyle",
+]);
+/** Where each panel is hidden for want of room. */
+const sheetQuery = {
+  left: "(max-width: 809px)",
+  right: "(max-width: 1023px)",
+} as const;
+const narrow = (side: Exclude<PanelSheet, null>) =>
+  typeof window !== "undefined" &&
+  !!window.matchMedia?.(sheetQuery[side]).matches;
 
 const VariantChromeContext = createContext<VariantChrome | null>(null);
 export const useVariantChrome = () =>
@@ -348,6 +422,9 @@ export function InsertTab({
     .filter(([, names]) => names.length > 0);
   // A click adds into the selected container (or next to the selected block).
   const insert = useInsertBlock();
+  // On a phone the panel is a sheet over the canvas: out of the way of what
+  // was added.
+  const chrome = useContext(VariantChromeContext);
   // Only "Loading components…" until the site's components are in, so the
   // blocks never move under the pointer as they arrive.
   const listed = useComponentsListed();
@@ -372,7 +449,10 @@ export function InsertTab({
                 iconClassName="text-tint"
                 label={blockLabel(name)}
                 trailing={<Plus className="size-3" />}
-                onClick={() => insert(name)}
+                onClick={() => {
+                  insert(name);
+                  chrome?.sheet(null);
+                }}
               />
             );
           })}
@@ -656,9 +736,12 @@ function StylePanel({
   rootLabel,
   translation,
   saveDraft,
+  kept,
 }: {
   page: Page;
   variant?: boolean;
+  /** Why a layer stays as it is: its Visible switch isn't offered. */
+  kept?: (id: string) => string | null;
   panels?: VariantMode["panels"];
   rootLabel?: string;
   translation?: SiteLanguageCode;
@@ -710,7 +793,7 @@ function StylePanel({
         <span className="font-[550] text-foreground">
           {isPage ? (panels?.title ?? "Page") : selected.name}
         </span>
-        {!isPage && selected.deletable && (
+        {!isPage && selected.deletable && !kept?.(selected.id) && (
           <Tooltip content={`Delete (${shortcutText("delete")})`}>
             <Button
               variant="ghost"
@@ -769,7 +852,7 @@ function StylePanel({
           Select a block to style it.
         </p>
       )}
-      {!isPage && !selected.primitive && (
+      {!isPage && !selected.primitive && !kept?.(selected.id) && (
         <PanelSection title="Visibility">
           <PropertyRow label="Visible">
             <Switch
@@ -823,10 +906,11 @@ export function Canvas({
   menu,
   preview,
   aside,
+  drop = true,
   children,
 }: {
   page: Pick<Page, "title">;
-  viewport: (typeof viewports)[number];
+  viewport: CanvasFrame;
   /**
    * A screen's height (an overlay's stage, PRD 88): the frame is that tall
    * and fits whole, instead of growing with the page.
@@ -843,6 +927,8 @@ export function Canvas({
   preview: boolean;
   /** Floats over the canvas, with the overlay layer to draw on. */
   aside?: ReactNode;
+  /** Image files dropped on it become Image layers (not an email's). */
+  drop?: boolean;
   children: ReactNode;
 }) {
   const width = viewport.width;
@@ -883,7 +969,7 @@ export function Canvas({
   const overlay = useMemo(() => ({ layer, viewport: scroller }), []);
   // A content editor's canvas takes no new layers, dropped files included.
   const contentOnly = useContentOnly();
-  const dropping = useImageDrop(scroller, !preview && !contentOnly);
+  const dropping = useImageDrop(scroller, drop && !preview && !contentOnly);
   // Clicking the empty canvas clears the selection, as in Framer (⇧ keeps
   // it, to add an area to it).
   useEffect(() => {
@@ -1469,7 +1555,7 @@ function EditorChrome({
     [ownSettings, pageSettings],
   );
   const pages = useQuery({ ...pagesOptions, enabled: overlay });
-  const [tab, setTab] = useState("layers");
+  const [tab, setTab] = useState(variant?.tab ?? "layers");
   const [viewportId, setViewportId] = useState<ViewportId>("desktop");
   // Opens at the `?node=` block once it's drawn: selected, on the first
   // breakpoint that shows it and its parents, and scrolled into view.
@@ -1610,11 +1696,18 @@ function EditorChrome({
   );
   const backLabel =
     variant?.backLabel ?? (overlay ? "Back to overlays" : "Back to pages");
-  const preview = !enabled;
-  const setPreview = (on: boolean) =>
-    actions.setOptions((options) => {
-      options.enabled = !on;
-    });
+  // A read-only canvas (a sent email, a viewer's) stays shut with its panels
+  // open, to read; Preview then only hides the panels, never opens it.
+  const readOnly = !!variant?.readOnly;
+  const [readingPreview, setReadingPreview] = useState(false);
+  const preview = readOnly ? readingPreview : !enabled;
+  const setPreview = (on: boolean) => {
+    if (readOnly) setReadingPreview(on);
+    else
+      actions.setOptions((options) => {
+        options.enabled = !on;
+      });
+  };
 
   const translationSave = useTranslationSave(page.id, language ?? "");
   // A newer draft from elsewhere (an agent) replaces the canvas once this
@@ -1719,6 +1812,22 @@ function EditorChrome({
   const view = useRef<CanvasView | null>(null);
   const [palette, setPalette] = useState(false);
   const [sheet, setSheet] = useState(false);
+  // A phone has no room for the panels beside the canvas: one at a time
+  // comes up over it as a sheet.
+  const [panelSheet, setPanelSheet] = useState<PanelSheet>(null);
+  const showSheet = useCallback((side: PanelSheet) => {
+    setPanelSheet(side && narrow(side) ? side : null);
+  }, []);
+  useEffect(() => {
+    if (!panelSheet) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setPanelSheet(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [panelSheet]);
   const [renaming, setRenaming] = useState<string | null>(null);
   const shortcutsSeen = useUiStore((state) => state.shortcutsSeen);
   // Reusable components (PRD 78): made, placed and detached on a page's own
@@ -1730,10 +1839,12 @@ function EditorChrome({
   const tools = useLayerToolsFor({
     pageId: page.id,
     overlay,
-    pageLevel,
+    pageLevel: variant?.pageLevel ?? pageLevel,
     instances: withInstances,
     canHold: canvasOf && ((id) => !holdIssue(canvasOf.within, [id])),
     fixed: variant?.fixedLayers,
+    noGroup: variant?.noGroup,
+    kept: variant?.kept,
     // Layers renames in its row; a phone, without Layers, in a dialog.
     onRename: (id, start) => {
       if (window.matchMedia?.("(max-width: 809px)").matches) setRenaming(id);
@@ -1802,6 +1913,9 @@ function EditorChrome({
         return;
       }
       if (lock.locked || !id) return;
+      // A shut canvas (a sent email, the demo login) takes no key that
+      // changes it: only moving the selection, and copying a style.
+      if ((readOnly || !enabled) && !shutKeys.has(id)) return;
       if (id === "undo" || id === "redo") {
         event.preventDefault();
         if (id === "redo") actions.history.redo();
@@ -1939,6 +2053,7 @@ function EditorChrome({
                   onClick={() => {
                     setPreview(false);
                     setTab("insert");
+                    showSheet("left");
                   }}
                 >
                   <Plus />
@@ -1948,51 +2063,55 @@ function EditorChrome({
           </>
         }
         center={
-          <span className="flex min-w-0 items-center gap-2 max-md:hidden">
-            {stage && !language ? (
-              <>
-                <OverlayTitle page={page} />
-                <OverlayLinkBadge name={overlayName(page.slug)} />
-                {overlaySettings?.paused && (
-                  <Tooltip content="Nothing opens it by itself on the site until it's resumed in Admin → Overlays">
-                    <Badge variant="warning">Paused</Badge>
-                  </Tooltip>
-                )}
-              </>
-            ) : (
-              <>
-                <span className="truncate">{variant?.title ?? page.title}</span>
-                {variant?.badge !== undefined ? (
-                  variant.badge
-                ) : stage ? (
+          variant?.center ?? (
+            <span className="flex min-w-0 items-center gap-2 max-md:hidden">
+              {stage && !language ? (
+                <>
+                  <OverlayTitle page={page} />
                   <OverlayLinkBadge name={overlayName(page.slug)} />
-                ) : (
-                  <Badge
-                    variant="label"
-                    className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
-                  >
-                    {/* The coming soon and maintenance pages (PRD 92) have no
+                  {overlaySettings?.paused && (
+                    <Tooltip content="Nothing opens it by itself on the site until it's resumed in Admin → Overlays">
+                      <Badge variant="warning">Paused</Badge>
+                    </Tooltip>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="truncate">
+                    {variant?.title ?? page.title}
+                  </span>
+                  {variant?.badge !== undefined ? (
+                    variant.badge
+                  ) : stage ? (
+                    <OverlayLinkBadge name={overlayName(page.slug)} />
+                  ) : (
+                    <Badge
+                      variant="label"
+                      className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
+                    >
+                      {/* The coming soon and maintenance pages (PRD 92) have no
                         address: they show at every one while the site isn't
                         live. */}
-                    {isModePageSlug(page.slug) ? "Every address" : livePath}
-                  </Badge>
-                )}
-              </>
-            )}
-            {!variant &&
-              (page.importedFrom ? (
-                <ImportedBadge from={page.importedFrom} />
-              ) : (
-                page.draftedByAgent && <DraftedByAgent short />
-              ))}
-            {!variant && !writer && (
-              <LanguageMenu
-                page={page}
-                current={language}
-                leave={() => autosave.save().catch(() => undefined)}
-              />
-            )}
-          </span>
+                      {isModePageSlug(page.slug) ? "Every address" : livePath}
+                    </Badge>
+                  )}
+                </>
+              )}
+              {!variant &&
+                (page.importedFrom ? (
+                  <ImportedBadge from={page.importedFrom} />
+                ) : (
+                  page.draftedByAgent && <DraftedByAgent short />
+                ))}
+              {!variant && !writer && (
+                <LanguageMenu
+                  page={page}
+                  current={language}
+                  leave={() => autosave.save().catch(() => undefined)}
+                />
+              )}
+            </span>
+          )
         }
         end={
           <>
@@ -2032,7 +2151,7 @@ function EditorChrome({
               </Button>
             </Tooltip>
             {variant?.actions}
-            {variant && (
+            {variant && variant.done !== false && (
               <Button
                 variant={variant.actions ? "secondary" : undefined}
                 onClick={async () => {
@@ -2147,7 +2266,7 @@ function EditorChrome({
                 // nothing moves as it starts or ends.
                 inert={lock.locked}
                 className={cn(
-                  "max-[809px]:hidden",
+                  panelSheet === "left" ? leftSheet : "max-[809px]:hidden",
                   lock.locked && "opacity-60",
                 )}
               >
@@ -2161,6 +2280,11 @@ function EditorChrome({
                         <TabsTrigger value="styles">Styles</TabsTrigger>
                       </>
                     )}
+                    {variant?.tabs?.map((each) => (
+                      <TabsTrigger key={each.value} value={each.value}>
+                        {each.label}
+                      </TabsTrigger>
+                    ))}
                   </TabsList>
                   <TabsContent value="pages">
                     <PagesTab current={page.id} onOpen={open} />
@@ -2176,10 +2300,15 @@ function EditorChrome({
                         {variant?.insert ?? <InsertTab hide={hidden} images />}
                       </TabsContent>
                       <TabsContent value="styles">
-                        <StylesTab />
+                        {variant?.styles ?? <StylesTab />}
                       </TabsContent>
                     </>
                   )}
+                  {variant?.tabs?.map((each) => (
+                    <TabsContent key={each.value} value={each.value}>
+                      {each.content}
+                    </TabsContent>
+                  ))}
                 </Tabs>
               </SidePanel>
             )}
@@ -2190,16 +2319,20 @@ function EditorChrome({
                 disabled: !editable || touch || writer,
               }}
               page={
-                stage ? { title: behind.page?.title ?? "Plain canvas" } : page
+                stage
+                  ? { title: behind.page?.title ?? "Plain canvas" }
+                  : { title: variant?.canvas?.title ?? page.title }
               }
-              viewport={viewport}
+              viewport={variant?.canvas?.viewport ?? viewport}
+              drop={!variant?.canvas}
               height={stage ? stageHeights[viewportId] : undefined}
               note={
-                stage &&
+                variant?.canvas?.note ??
+                (stage &&
                 viewportId === "phone" &&
                 overlaySettings?.phone === "hidden"
                   ? "Not on phones: only its link opens it here"
-                  : undefined
+                  : undefined)
               }
               preview={preview}
               aside={
@@ -2255,24 +2388,38 @@ function EditorChrome({
               <BreakpointContext.Provider value={viewportId}>
                 <div
                   inert={lock.locked}
-                  className={cn("contents", lock.locked && "[&>*]:opacity-60")}
-                >
-                  {writer ? (
-                    <ContentPanel rootLabel={variant?.rootLabel} />
-                  ) : (
-                    <StylePanel
-                      page={page}
-                      variant={!!variant}
-                      panels={variant?.panels}
-                      rootLabel={variant?.rootLabel}
-                      translation={language}
-                      saveDraft={autosave.save}
-                    />
+                  className={cn(
+                    "contents",
+                    lock.locked && "[&>*]:opacity-60",
+                    panelSheet === "right" && rightSheet,
                   )}
+                >
+                  {/* A read-only canvas's settings read, and don't change. */}
+                  <fieldset disabled={readOnly} className="contents">
+                    {writer ? (
+                      <ContentPanel rootLabel={variant?.rootLabel} />
+                    ) : (
+                      <StylePanel
+                        page={page}
+                        variant={!!variant}
+                        panels={variant?.panels}
+                        rootLabel={variant?.rootLabel}
+                        translation={language}
+                        saveDraft={autosave.save}
+                        kept={variant?.kept}
+                      />
+                    )}
+                  </fieldset>
                 </div>
               </BreakpointContext.Provider>
             )}
           </div>
+          {panelSheet && !preview && (
+            <SheetBackdrop
+              side={panelSheet}
+              onClose={() => setPanelSheet(null)}
+            />
+          )}
         </FormScreenScope.Provider>
       </StyleStateProvider>
       {!preview && (
@@ -2300,7 +2447,7 @@ function EditorChrome({
           </Tooltip>
           <CommentTool state={comments} />
           <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
-          {!stage && <ViewingAsSwitch page={page} />}
+          {!stage && !variant?.canvas && <ViewingAsSwitch page={page} />}
           {stage && (
             <>
               <StageControls
@@ -2310,7 +2457,8 @@ function EditorChrome({
               <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
             </>
           )}
-          {viewports.map((item) => (
+          {variant?.canvas?.toolbar}
+          {(variant?.canvas ? [] : viewports).map((item) => (
             <Tooltip
               key={item.id}
               content={`${item.label} ${item.width}`}
@@ -2336,7 +2484,7 @@ function EditorChrome({
               variant="ghost"
               size="icon"
               aria-label="Undo"
-              disabled={!canUndo || lock.locked}
+              disabled={!canUndo || lock.locked || readOnly}
               onClick={() => actions.history.undo()}
             >
               <Undo2 />
@@ -2347,7 +2495,7 @@ function EditorChrome({
               variant="ghost"
               size="icon"
               aria-label="Redo"
-              disabled={!canRedo || lock.locked}
+              disabled={!canRedo || lock.locked || readOnly}
               onClick={() => actions.history.redo()}
             >
               <Redo2 />
@@ -2364,6 +2512,19 @@ function EditorChrome({
               disabled={!editable}
             />
           )}
+          {/* Nor the Style panel beside it: it comes up as a sheet. */}
+          <Tooltip content={writer ? "Content" : "Style"} side="top">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={writer ? "Content" : "Style"}
+              aria-expanded={panelSheet === "right"}
+              className="min-[1024px]:hidden"
+              onClick={() => showSheet(panelSheet === "right" ? null : "right")}
+            >
+              <SlidersHorizontal />
+            </Button>
+          </Tooltip>
           {/* Phones have no keyboard to speak of. */}
           <span
             aria-hidden
@@ -2433,8 +2594,11 @@ function EditorChrome({
       save: autosave.save,
       reload: reloadDraft,
       saved: autosave.state === "saved",
+      tab,
+      setTab,
+      sheet: showSheet,
     }),
-    [autosave.save, reloadDraft, autosave.state],
+    [autosave.save, reloadDraft, autosave.state, tab, showSheet],
   );
   return (
     <LayerToolsContext.Provider value={tools}>
@@ -2446,6 +2610,46 @@ function EditorChrome({
         )}
       </VariantChromeContext.Provider>
     </LayerToolsContext.Provider>
+  );
+}
+
+// A panel as a sheet: up from the bottom, over the canvas and its toolbar,
+// on the screens that hide it. Wider screens keep it beside the canvas.
+const leftSheet =
+  "max-[809px]:fixed max-[809px]:inset-x-0 max-[809px]:bottom-0 max-[809px]:z-40 max-[809px]:h-[min(70dvh,560px)] max-[809px]:w-auto max-[809px]:animate-in-rise max-[809px]:rounded-t-2xl max-[809px]:border-r-0 max-[809px]:pb-[env(safe-area-inset-bottom)] max-[809px]:shadow-popover";
+const rightSheet =
+  "max-[1023px]:fixed max-[1023px]:inset-x-0 max-[1023px]:bottom-0 max-[1023px]:z-40 max-[1023px]:flex max-[1023px]:h-[min(70dvh,560px)] max-[1023px]:animate-in-rise max-[1023px]:overflow-hidden max-[1023px]:rounded-t-2xl max-[1023px]:shadow-popover max-[1023px]:[&_[data-slot=side-panel]]:flex! max-[1023px]:[&_[data-slot=side-panel]]:w-auto max-[1023px]:[&_[data-slot=side-panel]]:flex-1 max-[1023px]:[&_[data-slot=side-panel]]:border-l-0 max-[1023px]:[&_[data-slot=side-panel]]:pb-[env(safe-area-inset-bottom)]";
+
+/** The canvas behind a panel's sheet: dimmed, and a tap closes the sheet. */
+function SheetBackdrop({
+  side,
+  onClose,
+}: {
+  side: Exclude<PanelSheet, null>;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className={cn(
+        "fixed inset-0 z-30 animate-in-fade bg-black/30",
+        side === "left" ? "min-[810px]:hidden" : "min-[1024px]:hidden",
+      )}
+    >
+      <button
+        type="button"
+        aria-label="Close the panel"
+        className="absolute inset-0 size-full cursor-default"
+        onClick={onClose}
+      />
+      <Button
+        variant="secondary"
+        size="sm"
+        className="absolute right-3 bottom-[calc(min(70dvh,560px)+10px)] shadow-toolbar"
+        onClick={onClose}
+      >
+        Done
+      </Button>
+    </div>
   );
 }
 
@@ -2644,7 +2848,8 @@ export function EditorShell({
                 until PRD 96 part B. */}
                 <GlossaryTerms terms={translation ? null : "all"}>
                   <Editor
-                    resolver={resolver}
+                    resolver={variant?.resolver ?? resolver}
+                    enabled={!variant?.readOnly}
                     onRender={RenderNode}
                     // ⇧-click adds to the selection (PRD 77, part A); a
                     // content editor's layers never drag.

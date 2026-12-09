@@ -1,6 +1,6 @@
 {
-  "id": "79aff0a0-b972-4483-8928-3c70b1bcbc02",
-  "prevId": "27fdc3e1-1170-4ea2-a363-7ed46068b5c8",
+  "id": "b13c52fc-b8fc-43f3-a698-bbdb650d4886",
+  "prevId": "005efbdc-2d87-49ee-8f00-34682daee9a7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -16713,6 +16713,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "design": {
+          "name": "design",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -23008,6 +23014,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
+        },
+        "design": {
+          "name": "design",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "poll": {
           "name": "poll",

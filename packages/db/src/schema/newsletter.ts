@@ -36,6 +36,9 @@ export const newsletterPosts = pgTable(
     // Below the paywall break: only readers who pass `access` get it, on
     // the web and by email. Empty for a post without a break.
     paidBody: text("paid_body").default("").notNull(),
+    // A campaign built in Design (PRD 146): the email's blocks as the
+    // editor's node tree, sent in place of the body. Null: it's written.
+    design: jsonb("design").$type<Record<string, unknown> | null>(),
     // A poll (PRD 120) at the end of what each reader gets; votes are
     // poll_votes.
     poll: jsonb("poll"),
