@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "9dcc2af953",
-    "date": "2026-12-09T13:28:14.000Z"
+    "commit": "8f3574aa62",
+    "date": "2026-12-09T13:56:59.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -37,8 +37,8 @@
     },
     "docs/public/12-email.md": {
       "hash": "d94189fb020bdf0a144ea24b6f21c5189b58950e",
-      "date": "2026-12-09T13:34:53.000Z",
-      "commit": null
+      "date": "2026-12-09T13:54:27.000Z",
+      "commit": "8118718e23"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -66,9 +66,9 @@
       "commit": "64319c035e"
     },
     "docs/public/24-courses.md": {
-      "hash": "435b44f5f43d729ea7391a88b56f594c575565a6",
-      "date": "2026-12-09T05:55:54.000Z",
-      "commit": "c48480018a"
+      "hash": "9ad1764d926d1b709cf549c03904e5bd516dbeb3",
+      "date": "2026-12-09T14:10:42.000Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
       "hash": "dd1f4742ff9860f4478127f085c0380a3c1b18d4",
@@ -283,10 +283,17 @@
   },
   "changes": [
     {
-      "file": "docs/public/12-email.md",
-      "date": "2026-12-09T13:34:53.000Z",
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-09T14:10:42.000Z",
       "commit": null,
-      "line": "Admin → Emails' group lines, opening an email, and styles in each email's editor",
+      "line": "Saving a course for offline",
+      "added": false
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-09T13:54:27.000Z",
+      "commit": "8118718e23",
+      "line": "Every email in one list, grouped and opened in the editor",
       "added": false
     },
     {
@@ -2991,25 +2998,6 @@
         "more": 0
       }
     ],
-    "docs/public/24-courses.md": [
-      {
-        "commit": "f04ae22f8e",
-        "date": "2026-12-09T09:03:48.000Z",
-        "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
-        "files": [
-          "apps/web/src/features/courses/lesson-player.ts",
-          "apps/web/src/features/courses/lesson-quiz.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "11e6231c25",
-        "date": "2026-12-09T06:31:02.000Z",
-        "line": "Owners export their orders, customers, students and members as CSV",
-        "files": ["apps/web/src/features/courses/admin/list.tsx"],
-        "more": 0
-      }
-    ],
     "docs/public/25-the-community.md": [
       {
         "commit": "f04ae22f8e",
@@ -3511,6 +3499,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "8118718e23",
+        "date": "2026-12-09T13:54:27.000Z",
+        "line": "Every email in one list, grouped and opened in the editor",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
         "commit": "bde953eb25",
         "date": "2026-12-09T12:47:26.000Z",
         "line": "Build emails in the page editor, in the site's look",
@@ -3727,6 +3722,13 @@
       }
     ],
     "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "8118718e23",
+        "date": "2026-12-09T13:54:27.000Z",
+        "line": "Every email in one list, grouped and opened in the editor",
+        "files": ["apps/server/src/modules/newsletter/welcome.ts"],
+        "more": 0
+      },
       {
         "commit": "bde953eb25",
         "date": "2026-12-09T12:47:26.000Z",
