@@ -168,9 +168,6 @@ const AdminNewsletterSendingPage = lazy(
 );
 // Every email and the design they're drawn in (PRD 145, part A)
 const AdminEmailsPage = lazy(() => import("../features/email/admin/emails"));
-const AdminEmailDesignPage = lazy(
-  () => import("../features/email/admin/design"),
-);
 // What posts and automation emails start from (PRD 145, part B)
 const AdminEmailLibraryPage = lazy(
   () => import("../features/email/admin/library"),
@@ -179,9 +176,23 @@ const AdminEmailLibraryPage = lazy(
 const AdminCampaignsPage = lazy(
   () => import("../features/email/campaigns/list"),
 );
-const AdminCampaignPage = lazyRouteComponent(
-  () => import("../features/newsletter/admin/editor"),
-  "AdminCampaignPage",
+// Emails in the page editor (PRD 146): a campaign, a template, an
+// automation's email, and the email styles, each full window.
+const CampaignEmailPage = lazyRouteComponent(
+  () => import("../features/email-editor/kinds"),
+  "CampaignEmailPage",
+);
+const TemplateEmailPage = lazyRouteComponent(
+  () => import("../features/email-editor/kinds"),
+  "TemplateEmailPage",
+);
+const AutomationEmailPage = lazyRouteComponent(
+  () => import("../features/email-editor/kinds"),
+  "AutomationEmailPage",
+);
+const EmailStylesPage = lazyRouteComponent(
+  () => import("../features/email-editor/kinds"),
+  "EmailStylesPage",
 );
 // Account emails edited in the admin (PRD 116, part B)
 const AdminEmailTemplatePage = lazy(
@@ -1821,11 +1832,6 @@ const adminEmails = createRoute({
   path: "email",
   component: AdminEmailsPage,
 });
-const adminEmailDesign = createRoute({
-  getParentRoute: () => adminRoute,
-  path: "email/design",
-  component: AdminEmailDesignPage,
-});
 const adminEmailLibrary = createRoute({
   getParentRoute: () => adminRoute,
   path: "email/library",
@@ -1835,12 +1841,6 @@ const adminCampaigns = createRoute({
   getParentRoute: () => adminRoute,
   path: "email/campaigns",
   component: AdminCampaignsPage,
-});
-const adminCampaign = createRoute({
-  getParentRoute: () => adminRoute,
-  path: "email/campaigns/$campaignId",
-  component: AdminCampaignPage,
-  validateSearch: (search) => newsletterPostSearch.parse(search),
 });
 // The list's address before PRD 145, in bookmarks.
 const adminEmailTemplates = createRoute({
@@ -2149,6 +2149,56 @@ const pageEditor = createRoute({
     await requireSession(location);
   },
 });
+// An email in the page editor (PRD 146), full window like it.
+const campaignEmail = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/email/campaigns/$campaignId",
+  component: () => (
+    <AdminGate search>
+      <CampaignEmailPage />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
+const templateEmail = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/email/library/$id",
+  component: () => (
+    <AdminGate search>
+      <TemplateEmailPage />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
+const automationEmail = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/automations/people/$flowId/emails/$stepId",
+  component: () => (
+    <AdminGate search>
+      <AutomationEmailPage />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
+// The email styles, on a sample email in the editor's Styles tab.
+const emailStyles = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/email/design",
+  component: () => (
+    <AdminGate search>
+      <EmailStylesPage />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
 const variantEditor = createRoute({
   getParentRoute: () => root,
   path: "/admin/experiments/$experimentId/variants/$variantId/edit",
@@ -2393,10 +2443,8 @@ const routeTree = root.addChildren([
     adminNewsletterPodcast,
     adminNewsletterPost,
     adminEmails,
-    adminEmailDesign,
     adminEmailLibrary,
     adminCampaigns,
-    adminCampaign,
     adminEmailTemplates,
     adminEmailTemplate,
     adminCommunity,
@@ -2413,6 +2461,10 @@ const routeTree = root.addChildren([
   designCompareFrame,
   formEditor,
   variantEditor,
+  campaignEmail,
+  templateEmail,
+  automationEmail,
+  emailStyles,
   compareVariants,
   answerEditor,
   answerTranslationEditor,

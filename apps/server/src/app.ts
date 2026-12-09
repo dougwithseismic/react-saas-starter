@@ -98,6 +98,7 @@ import { setEmailCards } from "./modules/email/cards.js";
 import { createEmailCatalog } from "./modules/email/catalog.js";
 import { emailCatalogRoutes } from "./modules/email/catalog-routes.js";
 import { setTemplateEdits } from "./modules/email/edits.js";
+import { emailFontRoutes, isEmailFont } from "./modules/email/fonts.js";
 import { createEmailLibrary } from "./modules/email/library.js";
 import { emailLibraryRoutes } from "./modules/email/library-routes.js";
 import { emailTemplateRoutes } from "./modules/email/routes.js";
@@ -394,7 +395,8 @@ export function createApp(
   );
   // Library files (PRD 75) may be shown on other sites (a newsletter, a
   // partner's page), so they allow cross-origin embedding, as do podcast
-  // audio and artwork (PRD 122) for players on other sites.
+  // audio and artwork (PRD 122) for players on other sites, and the
+  // template's faces for emails (PRD 146), which mail clients fetch.
   const pageHeaders = secureHeaders();
   const mediaHeaders = secureHeaders({
     crossOriginResourcePolicy: "cross-origin",
@@ -410,7 +412,9 @@ export function createApp(
   app.use("*", (c, next) =>
     (isGlossaryEmbed(c.req.path)
       ? glossaryEmbedHeaders
-      : isMediaFile(c.req.path) || isPodcastFile(c.req.path)
+      : isMediaFile(c.req.path) ||
+          isPodcastFile(c.req.path) ||
+          isEmailFont(c.req.path)
         ? mediaHeaders
         : pageHeaders)(c, next),
   );
@@ -901,6 +905,8 @@ export function createApp(
     },
     (message) => logger.warn(message),
   );
+  // The template's faces for emails (PRD 146), on the site's origin.
+  app.route("/", emailFontRoutes());
   // The email brand (PRD 145, part A): every email is drawn in it, and
   // Admin → Emails lists them all.
   const emailBrand = createEmailBrand(db);

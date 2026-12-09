@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { answerSlugSchema, topicRefSchema } from "./answers.js";
 import { subscriberStatusSchema } from "./audience.js";
+import { emailTreeProblems, emailTreeSchema } from "./email-builder.js";
 import { postCoverSchema } from "./newsletter-site.js";
 import { type AccessRule, accessRuleSchema } from "./paywalls.js";
 import { episodeSchema, isPaidEpisode } from "./podcast.js";
@@ -206,6 +207,11 @@ export const postInputSchema = z.strictObject({
   episode: episodeSchema.nullable().default(null),
   /** A poll after the free part (PRD 120); null for none. */
   poll: pollInputSchema.nullable().default(null),
+  /**
+   * A campaign built in Design (PRD 146): the email's blocks, sent in place
+   * of the body; null for one that's written.
+   */
+  design: emailTreeSchema.nullable().default(null),
 });
 export type PostInput = z.infer<typeof postInputSchema>;
 
@@ -238,6 +244,8 @@ export const postCreateSchema = z.strictObject({
       subject: postInputSchema.shape.subject,
       preheader: postInputSchema.shape.preheader,
       body: postInputSchema.shape.body,
+      /** A template built in Design (PRD 146) starts its design. */
+      design: emailTreeSchema.nullable().optional(),
     })
     .optional(),
 });
@@ -284,16 +292,32 @@ export function postIssues(post: {
   episode?: { paid: boolean } | null;
   /** A campaign needs the segment it goes to. */
   campaign?: { segmentId: string | null };
+  /** A campaign built in Design (PRD 146), sent in place of the body. */
+  design?: unknown;
 }): string | null {
   if (post.campaign) {
     if (!post.title.trim()) return "Name the campaign before sending it.";
-    if (!post.body.trim()) return "Write the email before sending it.";
+    if (post.design) {
+      // A design's errors hold it as the pre-send check's do (PRD 146).
+      const design = emailTreeSchema.safeParse(post.design);
+      if (!design.success)
+        return "The design can't be read. Reload the editor and save it again.";
+      const problem = emailTreeProblems(design.data).find(
+        (each) => each.level === "error",
+      );
+      if (problem) return problem.message;
+    } else if (!post.body.trim()) return "Write the email before sending it.";
     if (!post.campaign.segmentId)
       return "Pick the segment it goes to before sending it.";
   }
   if (!post.title.trim()) return "Give the post a title before publishing.";
   // An episode's audio is the post: its words may be a line of notes.
-  if (!post.body.trim() && !post.paidBody.trim() && !post.episode)
+  if (
+    !post.design &&
+    !post.body.trim() &&
+    !post.paidBody.trim() &&
+    !post.episode
+  )
     return "Write the post before publishing.";
   if (post.episode?.paid && !post.access)
     return "A paid episode needs a lock: add the paywall break, or make the episode free.";

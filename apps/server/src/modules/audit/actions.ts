@@ -2703,6 +2703,10 @@ export const notChanges = [
   // The email design's preview and the post editor's email (PRD 145).
   /^\/api\/admin\/email\/design\/preview$/,
   /^\/api\/admin\/newsletter\/email-preview$/,
+  // An automation email's preview in Design (PRD 146).
+  /^\/api\/admin\/automations\/email-preview$/,
+  // The email editor's cards (PRD 146), looked up to draw them.
+  /^\/api\/admin\/email\/cards$/,
   // A newsletter import's dry run (PRD 100, part C1) writes nothing.
   /^\/api\/admin\/newsletter\/imports\/check$/,
   // A glossary import's preview (PRD 96, part B) writes nothing.

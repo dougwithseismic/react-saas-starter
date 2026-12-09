@@ -6,9 +6,8 @@
  * never quietly replaces another's. An agent's request to schedule waits
  * here for a person to confirm.
  *
- * A campaign (PRD 145, part C) is a post too, edited here at its own
- * address under Admin → Emails: its name, subject, preview line and words,
- * the segment it goes to with its reach, and nothing that's for the site.
+ * A campaign (PRD 145, part C) is a post too, but it's built in the email
+ * editor (PRD 146): one opened here goes to its own address.
  */
 import {
   type AdminPost,
@@ -86,10 +85,6 @@ import {
   adminAuthorsOptions,
   adminTopicsOptions,
 } from "../../answers/admin/queries";
-import {
-  CampaignReach,
-  CampaignSegmentField,
-} from "../../email/campaigns/reach";
 import { SaveTemplateDialog } from "../../email/templates";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { pollProblem } from "../../polls/draft";
@@ -156,6 +151,7 @@ function fromPost(saved: AdminPost): PostInput {
     comments: saved.comments,
     episode: saved.episode,
     poll: saved.poll && pollSettingsOf(saved.poll),
+    design: saved.design,
   };
 }
 
@@ -182,10 +178,8 @@ type Dialog =
 
 function PostEditor({ initial }: { initial: AdminPost }) {
   const navigate = useNavigate();
-  // A post's address or a campaign's: the same search either way.
   const search: NewsletterPostSearch = useSearch({ strict: false });
-  const campaign = initial.kind === "campaign";
-  const listPath = campaign ? "/admin/email/campaigns" : "/admin/newsletter";
+  const listPath = "/admin/newsletter";
   const readOnly = useReadOnly();
   const ids = {
     title: useId(),
@@ -377,10 +371,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
 
   /** Before it goes out: nothing missing, then saved. */
   const readyToGo = async () => {
-    const problem = postIssues({
-      ...input,
-      campaign: campaign ? { segmentId: input.segment.segmentId } : undefined,
-    });
+    const problem = postIssues(input);
     if (problem) {
       toast.error(problem);
       return null;
@@ -448,7 +439,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
     refreshNewsletter();
     toast.success(
       next.send
-        ? `${campaign ? "Sent" : "Published"}. It's sending to ${people(next.send.recipients)}.`
+        ? `Published. It's sending to ${people(next.send.recipients)}.`
         : "Published",
     );
     if (next.send) setPanel("results");
@@ -468,7 +459,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
       ? "settings"
       : (search.panel ?? (saved.send ? "results" : "settings"));
   const emails = sendsEmail(draft.delivery);
-  const view = campaign ? "email" : (search.view ?? (emails ? "email" : "web"));
+  const view = search.view ?? (emails ? "email" : "web");
 
   const names = useMemo(() => {
     const all = authors.data?.authors ?? [];
@@ -491,12 +482,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
   return (
     <div data-post-editor className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-12.75 shrink-0 items-center gap-2 border-border border-b px-2.5">
-        <Button
-          asChild
-          variant="ghost"
-          size="icon"
-          aria-label={campaign ? "All campaigns" : "All posts"}
-        >
+        <Button asChild variant="ghost" size="icon" aria-label="All posts">
           <Link to={listPath}>
             <ArrowLeft />
           </Link>
@@ -575,11 +561,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                   onClick={() => void startPublish()}
                 >
                   <Send />
-                  {willEmail
-                    ? campaign
-                      ? "Send"
-                      : "Publish and send"
-                    : "Publish"}
+                  {willEmail ? "Publish and send" : "Publish"}
                 </Button>
               </>
             )}
@@ -730,13 +712,9 @@ function PostEditor({ initial }: { initial: AdminPost }) {
               )}
 
               <Field
-                label={campaign ? "Name" : "Title"}
+                label="Title"
                 htmlFor={ids.title}
-                hint={
-                  campaign
-                    ? `${counter(draft.title, newsletterLimits.title)}. For you, and the subject when that's blank.`
-                    : counter(draft.title, newsletterLimits.title)
-                }
+                hint={counter(draft.title, newsletterLimits.title)}
                 error={issue("title")}
               >
                 <Input
@@ -748,63 +726,53 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                   onChange={(event) => set("title", event.target.value)}
                 />
               </Field>
-              {!campaign && (
-                <>
-                  <Field
-                    label="Subtitle"
-                    htmlFor={ids.subtitle}
-                    optional
-                    hint={counter(draft.subtitle, newsletterLimits.subtitle)}
-                    error={issue("subtitle")}
-                  >
-                    <Textarea
-                      id={ids.subtitle}
-                      rows={2}
-                      value={draft.subtitle}
-                      maxLength={newsletterLimits.subtitle}
-                      onChange={(event) => set("subtitle", event.target.value)}
-                    />
-                  </Field>
-                  <CoverField
-                    value={draft.cover}
-                    disabled={readOnly}
-                    error={issue("cover")}
-                    onChange={(cover) => set("cover", cover)}
-                  />
-                  <EpisodeField
-                    value={draft.episode}
-                    locked={!!draft.access}
-                    disabled={readOnly}
-                    error={issue("episode")}
-                    onChange={(episode) => set("episode", episode)}
-                    onMembersOnly={() =>
-                      set("access", {
-                        rule: { ...defaultPostAccess.rule },
-                        paywall: defaultPostAccess.paywall,
-                      })
-                    }
-                  />
-                </>
-              )}
               <Field
-                label={campaign ? "Email" : "Post"}
-                htmlFor={ids.body}
-                error={issue("body")}
+                label="Subtitle"
+                htmlFor={ids.subtitle}
+                optional
+                hint={counter(draft.subtitle, newsletterLimits.subtitle)}
+                error={issue("subtitle")}
               >
+                <Textarea
+                  id={ids.subtitle}
+                  rows={2}
+                  value={draft.subtitle}
+                  maxLength={newsletterLimits.subtitle}
+                  onChange={(event) => set("subtitle", event.target.value)}
+                />
+              </Field>
+              <CoverField
+                value={draft.cover}
+                disabled={readOnly}
+                error={issue("cover")}
+                onChange={(cover) => set("cover", cover)}
+              />
+              <EpisodeField
+                value={draft.episode}
+                locked={!!draft.access}
+                disabled={readOnly}
+                error={issue("episode")}
+                onChange={(episode) => set("episode", episode)}
+                onMembersOnly={() =>
+                  set("access", {
+                    rule: { ...defaultPostAccess.rule },
+                    paywall: defaultPostAccess.paywall,
+                  })
+                }
+              />
+              <Field label="Post" htmlFor={ids.body} error={issue("body")}>
                 <MarkdownEditor
                   id={ids.body}
                   kind="newsletter-body"
                   emailBlocks
-                  label={campaign ? "Email" : "Post"}
+                  label="Post"
                   self={postPath(finalSlug(draft.slug) || saved.slug)}
                   value={draft.body}
                   limit={newsletterLimits.body}
                   outline="article"
                   minHeight={360}
                   readOnly={readOnly}
-                  placeholder={
-                    campaign ? "Write the email…" : "Write the post…"
-                  }
+                  placeholder="Write the post…"
                   onChange={(body) => set("body", body)}
                   hint={
                     hasBreak
@@ -814,7 +782,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                 />
               </Field>
 
-              {campaign ? null : draft.access ? (
+              {draft.access ? (
                 <section
                   aria-labelledby={`${ids.paid}-line`}
                   className="grid gap-4"
@@ -884,7 +852,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                 )
               )}
 
-              {campaign ? null : draft.poll ? (
+              {draft.poll ? (
                 <PollFields
                   value={draft.poll}
                   saved={saved.poll}
@@ -929,9 +897,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
               <TabsList aria-label="Panels">
                 <TabsTrigger value="settings">Settings</TabsTrigger>
                 <TabsTrigger value="preview">Preview</TabsTrigger>
-                {!campaign && (
-                  <TabsTrigger value="translations">Translations</TabsTrigger>
-                )}
+                <TabsTrigger value="translations">Translations</TabsTrigger>
                 {hasResults && (
                   <TabsTrigger value="results">Results</TabsTrigger>
                 )}
@@ -940,115 +906,92 @@ function PostEditor({ initial }: { initial: AdminPost }) {
               <TabsContent value="settings">
                 <fieldset disabled={readOnly} className="grid min-w-0 gap-6">
                   <legend className="sr-only">Settings</legend>
-                  {campaign && (
-                    <div className="grid gap-3">
-                      <CampaignSegmentField
-                        value={draft.segment.segmentId}
-                        disabled={Boolean(saved.send)}
-                        onChange={(segmentId) =>
-                          set("segment", { ...draft.segment, segmentId })
-                        }
-                      />
-                      {!saved.send && (
-                        <CampaignReach
-                          campaignId={saved.id}
-                          segmentId={draft.segment.segmentId}
+                  <Field
+                    label="Address"
+                    htmlFor={ids.slug}
+                    hint={
+                      saved.publishedAt
+                        ? "It can't change now it's been published: links to it would break."
+                        : "Its address on the site. It can change until it's published."
+                    }
+                    error={slugTaken ?? issue("slug")}
+                  >
+                    <PrefixedInput
+                      id={ids.slug}
+                      prefix="/newsletter/"
+                      value={draft.slug}
+                      readOnly={!!saved.publishedAt}
+                      maxLength={100}
+                      aria-invalid={!!(slugTaken ?? issue("slug")) || undefined}
+                      onChange={(event) =>
+                        set("slug", typedSlug(event.target.value))
+                      }
+                      onBlur={() => set("slug", finalSlug(draft.slug))}
+                    />
+                  </Field>
+                  <GroupField
+                    label="Goes to"
+                    hint={
+                      saved.publishedAt && emails
+                        ? "It's been published, so it isn't emailed now, whatever this says."
+                        : emails
+                          ? "Emailed once, when it publishes."
+                          : "It's on the site and in the archive; nobody is emailed."
+                    }
+                  >
+                    <Segmented
+                      type="single"
+                      aria-label="Goes to"
+                      value={draft.delivery}
+                      onValueChange={(value) =>
+                        value && set("delivery", value as PostDelivery)
+                      }
+                    >
+                      {postDeliveries.map((each) => (
+                        <SegmentedItem key={each} value={each}>
+                          {postDeliveryLabels[each]}
+                        </SegmentedItem>
+                      ))}
+                    </Segmented>
+                  </GroupField>
+                  <div className="grid gap-2">
+                    <span className="text-foreground">Topics</span>
+                    <TopicPicker
+                      topics={topics.data?.topics ?? []}
+                      value={draft.topicIds}
+                      onChange={(topicIds) => set("topicIds", topicIds)}
+                    />
+                  </div>
+                  <GroupField
+                    label="Authors"
+                    hint={`Up to ${newsletterLimits.authors}, named under the title.`}
+                  >
+                    <AuthorsPicker
+                      authors={authors.data?.authors}
+                      value={draft.authorIds}
+                      onChange={(authorIds) => set("authorIds", authorIds)}
+                    />
+                  </GroupField>
+                  {showsOnWeb(draft.delivery) && (
+                    <div className="grid gap-1">
+                      <span className="flex items-center gap-2.5">
+                        <Switch
+                          id={ids.comments}
+                          checked={draft.comments}
+                          onCheckedChange={(on) => set("comments", on)}
                         />
-                      )}
-                    </div>
-                  )}
-                  {!campaign && (
-                    <>
-                      <Field
-                        label="Address"
-                        htmlFor={ids.slug}
-                        hint={
-                          saved.publishedAt
-                            ? "It can't change now it's been published: links to it would break."
-                            : "Its address on the site. It can change until it's published."
-                        }
-                        error={slugTaken ?? issue("slug")}
-                      >
-                        <PrefixedInput
-                          id={ids.slug}
-                          prefix="/newsletter/"
-                          value={draft.slug}
-                          readOnly={!!saved.publishedAt}
-                          maxLength={100}
-                          aria-invalid={
-                            !!(slugTaken ?? issue("slug")) || undefined
-                          }
-                          onChange={(event) =>
-                            set("slug", typedSlug(event.target.value))
-                          }
-                          onBlur={() => set("slug", finalSlug(draft.slug))}
-                        />
-                      </Field>
-                      <GroupField
-                        label="Goes to"
-                        hint={
-                          saved.publishedAt && emails
-                            ? "It's been published, so it isn't emailed now, whatever this says."
-                            : emails
-                              ? "Emailed once, when it publishes."
-                              : "It's on the site and in the archive; nobody is emailed."
-                        }
-                      >
-                        <Segmented
-                          type="single"
-                          aria-label="Goes to"
-                          value={draft.delivery}
-                          onValueChange={(value) =>
-                            value && set("delivery", value as PostDelivery)
-                          }
+                        <label
+                          htmlFor={ids.comments}
+                          className="text-foreground"
                         >
-                          {postDeliveries.map((each) => (
-                            <SegmentedItem key={each} value={each}>
-                              {postDeliveryLabels[each]}
-                            </SegmentedItem>
-                          ))}
-                        </Segmented>
-                      </GroupField>
-                      <div className="grid gap-2">
-                        <span className="text-foreground">Topics</span>
-                        <TopicPicker
-                          topics={topics.data?.topics ?? []}
-                          value={draft.topicIds}
-                          onChange={(topicIds) => set("topicIds", topicIds)}
-                        />
-                      </div>
-                      <GroupField
-                        label="Authors"
-                        hint={`Up to ${newsletterLimits.authors}, named under the title.`}
-                      >
-                        <AuthorsPicker
-                          authors={authors.data?.authors}
-                          value={draft.authorIds}
-                          onChange={(authorIds) => set("authorIds", authorIds)}
-                        />
-                      </GroupField>
-                      {showsOnWeb(draft.delivery) && (
-                        <div className="grid gap-1">
-                          <span className="flex items-center gap-2.5">
-                            <Switch
-                              id={ids.comments}
-                              checked={draft.comments}
-                              onCheckedChange={(on) => set("comments", on)}
-                            />
-                            <label
-                              htmlFor={ids.comments}
-                              className="text-foreground"
-                            >
-                              Comments
-                            </label>
-                          </span>
-                          <p className="pl-9.5 text-[12px] text-muted-foreground">
-                            Members comment under it on the site. Who can, and
-                            the moderation, are in Admin → Comments.
-                          </p>
-                        </div>
-                      )}
-                    </>
+                          Comments
+                        </label>
+                      </span>
+                      <p className="pl-9.5 text-[12px] text-muted-foreground">
+                        Members comment under it on the site. Who can, and the
+                        moderation, are in Admin → Comments.
+                      </p>
+                    </div>
                   )}
 
                   {emails && (
@@ -1113,7 +1056,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                           }
                         />
                       </Field>
-                      {!saved.send && !campaign && (
+                      {!saved.send && (
                         <SegmentFields
                           postId={saved.id}
                           segment={draft.segment}
@@ -1182,19 +1125,17 @@ function PostEditor({ initial }: { initial: AdminPost }) {
               </TabsContent>
 
               <TabsContent value="preview" className="grid gap-3">
-                {!campaign && (
-                  <Segmented
-                    type="single"
-                    aria-label="Preview"
-                    value={view}
-                    onValueChange={(value) =>
-                      value && setSearch({ view: value as "email" | "web" })
-                    }
-                  >
-                    <SegmentedItem value="email">Email</SegmentedItem>
-                    <SegmentedItem value="web">Web</SegmentedItem>
-                  </Segmented>
-                )}
+                <Segmented
+                  type="single"
+                  aria-label="Preview"
+                  value={view}
+                  onValueChange={(value) =>
+                    value && setSearch({ view: value as "email" | "web" })
+                  }
+                >
+                  <SegmentedItem value="email">Email</SegmentedItem>
+                  <SegmentedItem value="web">Web</SegmentedItem>
+                </Segmented>
                 {view === "email" ? (
                   emails ? (
                     <EmailPreview
@@ -1221,16 +1162,14 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                 )}
               </TabsContent>
 
-              {!campaign && (
-                <TabsContent value="translations">
-                  <PostTranslations
-                    post={saved}
-                    language={search.language}
-                    readOnly={readOnly}
-                    onLanguage={(language) => setSearch({ language })}
-                  />
-                </TabsContent>
-              )}
+              <TabsContent value="translations">
+                <PostTranslations
+                  post={saved}
+                  language={search.language}
+                  readOnly={readOnly}
+                  onLanguage={(language) => setSearch({ language })}
+                />
+              </TabsContent>
 
               {hasResults && (
                 <TabsContent value="results">
@@ -1342,10 +1281,7 @@ function PostEditor({ initial }: { initial: AdminPost }) {
             {saved.publishedAt && showsOnWeb(saved.delivery)
               ? `, and ${postPath(saved.slug)} stops working`
               : ""}
-            .{" "}
-            {campaign
-              ? "A campaign that was sent stays for its results: archive it instead."
-              : "A post that was emailed stays for its results: archive it instead."}
+            . A post that was emailed stays for its results: archive it instead.
           </AlertDialogDescription>
           {destroy.isError && (
             <p role="alert" className="text-destructive leading-[1.5]">
@@ -1389,8 +1325,8 @@ function PostEditor({ initial }: { initial: AdminPost }) {
   );
 }
 
-/** A post, or a campaign at its own address; each opens at the other's too. */
-function PostPage({ postId, campaign }: { postId: string; campaign: boolean }) {
+/** A post; a campaign opened here goes to the email editor. */
+function PostPage({ postId }: { postId: string }) {
   const query = useQuery({
     ...adminPostOptions(postId),
     // The editor holds its own copy; a refetch mustn't reset unsaved edits.
@@ -1409,28 +1345,18 @@ function PostPage({ postId, campaign }: { postId: string; campaign: boolean }) {
         <Loading />
       </div>
     );
-  if ((query.data.kind === "campaign") !== campaign)
-    return query.data.kind === "campaign" ? (
+  if (query.data.kind === "campaign")
+    return (
       <Navigate
         to="/admin/email/campaigns/$campaignId"
         params={{ campaignId: postId }}
         replace
       />
-    ) : (
-      <Navigate to="/admin/newsletter/$postId" params={{ postId }} replace />
     );
   return <PostEditor key={query.data.id} initial={query.data} />;
 }
 
 export default function AdminNewsletterPostPage() {
   const { postId } = useParams({ from: "/admin/newsletter/$postId" });
-  return <PostPage postId={postId} campaign={false} />;
-}
-
-/** Admin → Emails → a campaign (PRD 145, part C). */
-export function AdminCampaignPage() {
-  const { campaignId } = useParams({
-    from: "/admin/email/campaigns/$campaignId",
-  });
-  return <PostPage postId={campaignId} campaign />;
+  return <PostPage postId={postId} />;
 }

@@ -15,10 +15,12 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  emailTreeHasContent,
   type Flow,
   type FlowActivity,
   type FlowCreate,
   type FlowDetail,
+  type FlowEmailPreview,
   type FlowInput,
   type FlowList,
   type FlowPeople,
@@ -72,6 +74,7 @@ import {
 } from "../auth/email.js";
 import { missingBillingSettings } from "../billing/config.js";
 import type { Transport } from "../email/transport.js";
+import { readSettings } from "../newsletter/service.js";
 import { type FlowSiteState, triggerCantFire } from "./can-fire.js";
 import { createFlowEngine, readFlow } from "./flow-engine.js";
 import {
@@ -753,6 +756,28 @@ export function createAutomationFlows(
       await db.delete(flows).where(eq(flows.id, id));
     },
 
+    /**
+     * An email step as the editor has it, drawn as its test is (PRD 146):
+     * the Design tab's preview. Sends nothing, saves nothing.
+     */
+    async preview(
+      step: FlowEmailPreview["step"],
+      by: { email: string; name: string },
+    ) {
+      const { settings } = await readSettings(db);
+      const message = await renderFlowEmail({
+        step,
+        name: by.name,
+        to: by.email,
+        from: "",
+        siteName: env.APP_NAME,
+        origin,
+        postalAddress: settings.postalAddress,
+        links: null,
+      });
+      return { html: message.html };
+    },
+
     /** Sends an email step, as saved, to the admin asking. */
     async test(
       id: string,
@@ -765,7 +790,10 @@ export function createAutomationFlows(
       );
       if (step?.type !== "email")
         throw invalid("That step isn't one of this automation's emails");
-      if (!step.subject || !step.body.trim())
+      if (
+        !step.subject ||
+        (step.design ? !emailTreeHasContent(step.design) : !step.body.trim())
+      )
         throw invalid("Give the email a subject and words first");
       const state = await engine.emailState();
       if (!state.ready) throw conflict(`Emails can't be sent: ${state.reason}`);

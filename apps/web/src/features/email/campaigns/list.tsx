@@ -76,6 +76,8 @@ function NewCampaignDialog({
               subject: start.subject,
               preheader: start.preheader,
               body: start.body,
+              // A template built with blocks starts it with them (PRD 146).
+              design: start.design ?? null,
             }
           : undefined,
       };

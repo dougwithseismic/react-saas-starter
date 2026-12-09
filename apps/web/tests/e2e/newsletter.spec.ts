@@ -387,6 +387,7 @@ const adminPost: AdminPost = {
   cover: null,
   body: post.body,
   paidBody: paidWords,
+  design: null,
   access: { rule: { paid: true }, paywall: null },
   authorIds: ["author_sam"],
   topicIds: ["topic_retention"],
@@ -746,6 +747,7 @@ test("a new post starts from a template, and a post is saved as one", async ({
         subject: digest?.subject,
         preheader: digest?.preheader,
         body: digest?.body,
+        design: null,
       },
     },
   ]);
@@ -766,6 +768,7 @@ test("a new post starts from a template, and a post is saved as one", async ({
       subject: adminPost.title,
       preheader: adminPost.preheader,
       body: adminPost.body,
+      design: null,
     },
   ]);
 });

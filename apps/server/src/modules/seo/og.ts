@@ -6,28 +6,13 @@
  * are cached by their words, so an edit makes a new one.
  */
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type satori from "satori";
+import { asset } from "../../lib/assets.js";
 import type { SeoEntry, SiteIdentity } from "./files.js";
 
 const require = createRequire(import.meta.url);
-
-/** A file under the server's assets folder, from src or the built dist. */
-function asset(name: string) {
-  let dir = dirname(fileURLToPath(import.meta.url));
-  for (let depth = 0; depth < 6; depth += 1) {
-    const candidate = join(dir, "assets", name);
-    if (existsSync(candidate)) return candidate;
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  throw new Error(`Missing server asset ${name}`);
-}
 
 // Tanker (the site's display face, under the FFL in assets/fonts) and Geist,
 // Latin and Latin Extended, OFL from Fontsource. Satori reads one file per

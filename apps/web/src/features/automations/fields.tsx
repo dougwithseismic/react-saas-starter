@@ -49,6 +49,7 @@ import {
   ArrowUp,
   BookmarkPlus,
   LayoutTemplate,
+  PencilRuler,
   Plus,
   Send,
   Trash2,
@@ -476,6 +477,14 @@ export function newStep<T extends FlowStepType>(
 export type StepTest = {
   /** Why this step's email can't be tested now, or null when it can. */
   blocked: (stepId: string) => string | null;
+  /**
+   * Opens an email in the page editor (PRD 146); why it can't open now
+   * (changes here not saved yet), or null.
+   */
+  edit: {
+    open: (stepId: string) => void;
+    blocked: (stepId: string) => string | null;
+  };
   pendingId: string | null;
   sent: { stepId: string; to: string } | null;
   run: (stepId: string) => void;
@@ -615,9 +624,44 @@ function EmailFields({
   onChange: (step: FlowLeafStep) => void;
 }) {
   const blocked = test.blocked(step.id);
+  const editBlocked = test.edit.blocked(step.id);
   const [templates, setTemplates] = useState<"use" | "save" | null>(null);
+  const designed = !!step.design;
+  const edit = (
+    <Button
+      type="button"
+      size="sm"
+      variant={designed ? "primary" : "secondary"}
+      disabled={editBlocked !== null}
+      title={editBlocked ?? undefined}
+      onClick={() => test.edit.open(step.id)}
+    >
+      <PencilRuler /> {designed ? "Edit email" : "Build it with blocks"}
+    </Button>
+  );
   return (
     <div className="grid gap-3">
+      {designed ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-(--fr-card-border) px-3 py-2.5">
+          <div className="min-w-0">
+            <p className="font-[550] text-foreground">Built in the editor</p>
+            <p className="text-(--fr-text-muted)">
+              {editBlocked ??
+                "Its blocks are what's sent. Open it to change them, its subject line or its preview text."}
+            </p>
+          </div>
+          {edit}
+        </div>
+      ) : (
+        !readOnly && (
+          <div className="flex flex-wrap items-center gap-2">
+            {edit}
+            {editBlocked && (
+              <span className="text-(--fr-text-muted)">{editBlocked}</span>
+            )}
+          </div>
+        )
+      )}
       {!readOnly && (
         <div className="flex flex-wrap gap-2">
           <Button
@@ -632,7 +676,7 @@ function EmailFields({
             type="button"
             size="sm"
             variant="ghost"
-            disabled={!step.body.trim()}
+            disabled={!step.body.trim() && !step.design}
             onClick={() => setTemplates("save")}
           >
             <BookmarkPlus /> Save as a template
@@ -670,30 +714,32 @@ function EmailFields({
           }
         />
       </Field>
-      <Field
-        label="Words"
-        htmlFor={ids.c}
-        error={at("body")}
-        hint={
-          <>
-            <code>{"{{first_name}}"}</code> is their first name, or “there” when
-            we don't know it. Type / for a button, a card or two columns.
-          </>
-        }
-      >
-        <MarkdownEditor
-          id={ids.c}
-          kind="automation-email-body"
+      {!designed && (
+        <Field
           label="Words"
-          value={step.body}
-          limit={flowLimits.bodyMax}
-          minHeight={180}
-          readOnly={readOnly}
-          emailBlocks
-          placeholder="Write the email, or type / for a button, a card or two columns"
-          onChange={(body) => onChange({ ...step, body })}
-        />
-      </Field>
+          htmlFor={ids.c}
+          error={at("body")}
+          hint={
+            <>
+              <code>{"{{first_name}}"}</code> is their first name, or “there”
+              when we don't know it. Type / for a button, a card or two columns.
+            </>
+          }
+        >
+          <MarkdownEditor
+            id={ids.c}
+            kind="automation-email-body"
+            label="Words"
+            value={step.body}
+            limit={flowLimits.bodyMax}
+            minHeight={180}
+            readOnly={readOnly}
+            emailBlocks
+            placeholder="Write the email, or type / for a button, a card or two columns"
+            onChange={(body) => onChange({ ...step, body })}
+          />
+        </Field>
+      )}
       <CheckboxField
         label="It markets something"
         description="A plan, an offer or anything to buy. It goes only to people who agreed to marketing email by subscribing to the newsletter; anyone else is passed over."
@@ -742,6 +788,8 @@ function EmailFields({
           subject: step.subject,
           preheader: step.preheader,
           body: step.body,
+          // Built with blocks, the blocks are the template.
+          design: step.design ?? null,
         }}
       />
     </div>
