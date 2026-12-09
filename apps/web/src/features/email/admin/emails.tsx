@@ -504,13 +504,22 @@ function ViewTabs({
 }) {
   const views = [undefined, ...emailListStreams] as const;
   const nav = useRef<HTMLElement>(null);
-  // On a phone the chosen tab can sit past the edge: bring it in.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: again as the view changes
+  // On a phone the chosen tab can sit past the edge: bring it in, again
+  // once the counts have widened the tabs. Not on every render, or it would
+  // undo the scroll that brings a focused tab into view.
+  const counted = counts !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again as the view changes or the counts arrive
   useEffect(() => {
-    nav.current
-      ?.querySelector('[aria-current="page"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [current]);
+    const strip = nav.current;
+    const tab = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!strip || !tab) return;
+    const edge = strip.getBoundingClientRect();
+    const box = tab.getBoundingClientRect();
+    // Clear of the strip's fade on the right.
+    if (box.right > edge.right - 40)
+      strip.scrollLeft += box.right - edge.right + 40;
+    else if (box.left < edge.left) strip.scrollLeft -= edge.left - box.left;
+  }, [current, counted]);
   return (
     <nav
       ref={nav}
@@ -643,8 +652,9 @@ function EmailRow({
               </Badge>
             )}
           </span>
+          {/* Two lines before it cuts off: a phone has no hover to read the rest. */}
           <span
-            className="truncate text-(--fr-text-muted) text-[12px]"
+            className="line-clamp-2 whitespace-normal text-(--fr-text-muted) text-[12px]"
             title={secondLine(email)}
           >
             {secondLine(email)}
@@ -652,7 +662,7 @@ function EmailRow({
           {/* On a phone, who it goes to sits under its name. */}
           {email.stream !== "templates" && (
             <span
-              className="truncate text-(--fr-text-muted) text-[12px] md:hidden"
+              className="line-clamp-2 whitespace-normal text-(--fr-text-muted) text-[12px] md:hidden"
               title={email.to}
             >
               To: {email.to}
@@ -661,7 +671,7 @@ function EmailRow({
         </span>
       </TableCell>
       <TableCell className="max-w-0 max-md:hidden">
-        <span className="block truncate" title={email.to}>
+        <span className="line-clamp-2 whitespace-normal" title={email.to}>
           {email.to}
         </span>
       </TableCell>
@@ -697,7 +707,8 @@ function EmailRow({
         <span className="grid gap-0.5">
           <span
             className={cn(
-              "whitespace-nowrap",
+              // Below a laptop it wraps rather than squeeze "Goes to".
+              "whitespace-normal lg:whitespace-nowrap",
               (sent === "Never" || sent === "Not tracked") &&
                 "text-(--fr-text-muted)",
             )}
@@ -706,7 +717,7 @@ function EmailRow({
             {sent}
           </span>
           {email.results && (
-            <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px] tabular-nums">
+            <span className="whitespace-normal text-(--fr-text-muted) text-[11px] tabular-nums lg:whitespace-nowrap">
               {count(email.results.recipients)} people ·{" "}
               {count(email.results.opens)} opened ·{" "}
               {count(email.results.clicks)} clicked

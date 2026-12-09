@@ -108,7 +108,7 @@ export function EmailEnvelope() {
   return (
     <div
       data-email-envelope
-      className="grid w-[min(460px,29vw)] gap-0.5 max-lg:hidden"
+      className="grid w-[min(460px,calc(100vw-720px))] gap-0.5 max-lg:hidden xl:w-[min(460px,calc(100vw-910px))]"
     >
       <EnvelopeFields />
     </div>

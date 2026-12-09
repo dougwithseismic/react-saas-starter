@@ -912,6 +912,7 @@ export function Canvas({
   onZoom,
   view,
   menu,
+  inert,
   preview,
   aside,
   drop = true,
@@ -932,6 +933,8 @@ export function Canvas({
   view?: Ref<CanvasView>;
   /** A right-click menu on the canvas. */
   menu?: { content: ReactNode; disabled: boolean };
+  /** Out of reach: under a panel's sheet on a phone. */
+  inert?: boolean;
   preview: boolean;
   /** Floats over the canvas, with the overlay layer to draw on. */
   aside?: ReactNode;
@@ -1097,6 +1100,7 @@ export function Canvas({
   const canvas = (
     <div
       ref={scroller}
+      inert={inert}
       // A field or inline text keeps the browser's own menu.
       onContextMenuCapture={keepTextMenu}
       // Space or the middle button pans (PRD 77): a hand, over the page too.
@@ -2030,6 +2034,8 @@ function EditorChrome({
         // Phones hide the title, so the controls take its room and the
         // start's: a split Publish, History and a Reload don't fit in half.
         className="max-md:grid-cols-[auto_0_1fr]"
+        // Behind a panel's sheet, out of the tab walk until it's closed.
+        inert={!!panelSheet}
         start={
           <>
             <Tooltip content={backLabel}>
@@ -2273,7 +2279,7 @@ function EditorChrome({
                 aria-label="Pages and layers"
                 // In view mode the panels stay, faded and out of reach, so
                 // nothing moves as it starts or ends.
-                inert={lock.locked}
+                inert={lock.locked || panelSheet === "right"}
                 className={cn(
                   panelSheet === "left" ? leftSheet : "max-[809px]:hidden",
                   lock.locked && "opacity-60",
@@ -2323,6 +2329,7 @@ function EditorChrome({
             )}
             <ZoomedCanvas
               view={view}
+              inert={!!panelSheet}
               menu={{
                 content: <LayerMenuContent from={{}} />,
                 disabled: !editable || touch || writer,
@@ -2399,7 +2406,7 @@ function EditorChrome({
             {!preview && !comments.mode && (
               <BreakpointContext.Provider value={viewportId}>
                 <div
-                  inert={lock.locked}
+                  inert={lock.locked || panelSheet === "left"}
                   className={cn(
                     "contents",
                     lock.locked && "[&>*]:opacity-60",
@@ -2437,6 +2444,7 @@ function EditorChrome({
       {!preview && (
         <FloatingToolbar
           aria-label="Canvas"
+          inert={!!panelSheet}
           // A phone's width takes the toolbar with its Layer button when
           // it sits closer; an overlay's stage controls scroll if need be.
           className="bottom-2.5 left-1/2 max-[809px]:max-w-[calc(100vw-16px)] max-[809px]:gap-0.5 max-[809px]:overflow-x-auto max-[809px]:px-1.5"
@@ -2650,6 +2658,8 @@ function SheetBackdrop({
       <button
         type="button"
         aria-label="Close the panel"
+        // A tap anywhere; the keyboard has Done and Escape.
+        tabIndex={-1}
         className="absolute inset-0 size-full cursor-default"
         onClick={onClose}
       />

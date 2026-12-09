@@ -113,7 +113,7 @@ export function EmailStylesGuard() {
 }
 
 const colours = [
-  ["accent", "Accent", "Buttons, and links where it's dark enough to read"],
+  ["accent", "Accent", "Buttons. Links too, where it's dark enough to read"],
   ["background", "Background", "Around the card, and the footer"],
   ["card", "Card", "Behind the words"],
   ["text", "Text", "The words; dark mode uses its own"],
@@ -169,7 +169,11 @@ export function EmailStylesTab() {
   };
 
   return (
-    <fieldset disabled={readOnly} className="min-w-0">
+    <fieldset
+      disabled={readOnly}
+      // What takes focus scrolls clear of the sticky Save footer.
+      className="min-w-0 [&_:is(button,input,textarea):not([data-styles-footer]_*)]:scroll-mb-24"
+    >
       <legend className="sr-only">Email styles</legend>
       <p className="px-2.5 pt-3 pb-1 text-(--fr-text-muted) leading-[1.6]">
         Every email is drawn in these: account emails, newsletter posts,
@@ -538,8 +542,11 @@ export function EmailStylesTab() {
       </PanelSection>
 
       {!readOnly && (
-        <div className="sticky bottom-0 grid gap-2 border-border border-t bg-panel px-2.5 py-2.5">
-          <div className="flex items-center gap-1.5">
+        <div
+          data-styles-footer=""
+          className="sticky bottom-0 grid gap-2 border-border border-t bg-panel px-2.5 py-2.5"
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button
               size="sm"
               disabled={

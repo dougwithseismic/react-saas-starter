@@ -94,7 +94,13 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   subject line, Results and canvas are shut too. A shut canvas takes only the keys that move
   the selection or copy a style.
 - On a phone the panels come up as sheets over the canvas (Insert from the top bar, Style from
-  the canvas toolbar), and the subject line is behind the envelope button.
+  the canvas toolbar), and the subject line is behind the envelope button. Look's **Open
+  Styles** hides while Styles is open beside the canvas, and a control in Styles scrolls clear of
+  the sticky Save footer as it takes focus. The email editors are `React.lazy` chunks, as the page
+  editor is (`lazyRouteComponent` inside `AdminGate` threw React's `use()` error on the first
+  key press).
+- In the list, an email's second line and its recipients show two lines before cutting off, and
+  "Last sent" wraps below 1024px so it can't squeeze "Goes to".
 - **An account email** (part C) opens as itself: its draft, or what it sends now made into
   blocks (`emailTreeFromTemplateHtml`: headings, paragraphs, lists, quotes and dividers; the first
   link to `{{url}}` becomes the **action button**, a paragraph of only `{{body}}` the

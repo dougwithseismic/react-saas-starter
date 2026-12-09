@@ -177,27 +177,32 @@ const AdminNewsletterSendingPage = lazy(
 const AdminEmailsPage = lazy(() => import("../features/email/admin/emails"));
 // Emails in the page editor (PRD 146): a campaign, a template, an
 // automation's email, and the email styles, each full window.
-const CampaignEmailPage = lazyRouteComponent(
-  () => import("../features/email-editor/kinds"),
-  "CampaignEmailPage",
+const CampaignEmailPage = lazy(() =>
+  import("../features/email-editor/kinds").then((module) => ({
+    default: module.CampaignEmailPage,
+  })),
 );
 // A newsletter post designed on the canvas (PRD 146, part C).
-const PostEmailPage = lazyRouteComponent(
-  () => import("../features/email-editor/post-kind"),
-  "PostEmailPage",
+const PostEmailPage = lazy(() =>
+  import("../features/email-editor/post-kind").then((module) => ({
+    default: module.PostEmailPage,
+  })),
 );
-const TemplateEmailPage = lazyRouteComponent(
-  () => import("../features/email-editor/kinds"),
-  "TemplateEmailPage",
+const TemplateEmailPage = lazy(() =>
+  import("../features/email-editor/kinds").then((module) => ({
+    default: module.TemplateEmailPage,
+  })),
 );
-const AutomationEmailPage = lazyRouteComponent(
-  () => import("../features/email-editor/kinds"),
-  "AutomationEmailPage",
+const AutomationEmailPage = lazy(() =>
+  import("../features/email-editor/kinds").then((module) => ({
+    default: module.AutomationEmailPage,
+  })),
 );
 // An account email on the canvas (PRD 146, part C).
-const AccountEmailPage = lazyRouteComponent(
-  () => import("../features/email-editor/account-kind"),
-  "AccountEmailPage",
+const AccountEmailPage = lazy(() =>
+  import("../features/email-editor/account-kind").then((module) => ({
+    default: module.AccountEmailPage,
+  })),
 );
 // Welcome emails and referrals (PRD 100, part B)
 const AdminNewsletterGrowPage = lazy(

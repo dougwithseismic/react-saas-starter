@@ -2309,7 +2309,9 @@ pick them up.
   `EditorShell`). **Insert** in the top bar brings up the left panel on its Insert tab (its other
   tabs are there too), and the canvas toolbar's **Style** button (Content for a content editor,
   under 1024px) the right. A tap on the dimmed canvas behind it, **Done** or Escape puts it
-  away, and a block added from Insert puts it away so the block shows. A variant's own controls
+  away, and a block added from Insert puts it away so the block shows. While one is up, the top
+  bar, canvas, canvas toolbar and the other panel are `inert`, so Tab stays in the sheet; the
+  dimmed backdrop's close button is pointer-only. A variant's own controls
   open one with `sheet("left" | "right" | null)` on `useVariantChrome()`; it does nothing on a
   screen wide enough for the panel.
 - Keys go by the letter typed (`shortcutFor`), so a German keyboard's Ctrl+Y isn't undo; where

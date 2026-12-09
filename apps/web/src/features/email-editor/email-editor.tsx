@@ -20,6 +20,7 @@ import {
 import {
   Badge,
   Button,
+  cn,
   PanelSection,
   PropertyRow,
   Tooltip,
@@ -734,7 +735,7 @@ function ReadOnlyInsert() {
 function EmailPagePanel() {
   const spec = useEmailSpec();
   const { from } = useEmailDraft();
-  const { setTab, sheet } = useVariantChrome();
+  const { tab, setTab, sheet } = useVariantChrome();
   return (
     <>
       {spec.settings}
@@ -759,7 +760,14 @@ function EmailPagePanel() {
           Colours, fonts, the logo and the footer's address are your email
           styles, shared by every email.
         </p>
-        <div className="px-2.5 pt-2">
+        <div
+          className={cn(
+            "px-2.5 pt-2",
+            // Beside the canvas, Styles is already open on the left; a phone
+            // shows one panel at a time, so it keeps the way there.
+            tab === "styles" && "min-[810px]:hidden",
+          )}
+        >
           <Button
             size="sm"
             variant="secondary"

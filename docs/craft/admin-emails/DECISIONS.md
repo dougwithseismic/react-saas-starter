@@ -67,3 +67,47 @@ Why: Admin → Pages shows its total the same way; the chosen tab shows the view
 - The empty right panel: "…to style it; double-click its words to change them." (shared with the
   page editor, true there too).
 - The top bar's status reads "Styles not saved" while Styles has changes.
+
+## D10 (r2) The email editors load the way the page editor does
+Was: `lazyRouteComponent` placed inside `AdminGate`, which calls `use()` on the render that waits
+and not on the retry; React reported "This library called use() to suspend…" on the first key
+press in every email editor. Now: `React.lazy`, as `PageEditor` is. No change on screen.
+Evidence: r1/editor.log (3 page errors) against r2/editor.log.
+
+## D11 (r2) Behind a phone's panel sheet is out of the tab walk; focus clears the Styles footer
+Was: Tab reached 16 controls behind the sheet, and "Add a link" took focus under the sticky Save
+footer. Now: the top bar, canvas, canvas toolbar and the other panel are `inert` while a sheet is
+up (the shared editor, so Pages' phone editor too); the backdrop's full-size close button is
+pointer-only (the keyboard has Done and Escape); controls in Styles scroll 96px clear of the
+footer as they take focus. The footer stays sticky: content scrolls out from under it.
+Evidence: r0/styles-375.json (16 covered) against r2/styles-375.json.
+
+## D12 (r2) "Open Styles" hides while Styles is open beside the canvas
+From 810px, where the left panel shows beside the canvas; a phone shows one panel at a time, so
+the button stays there.
+
+## D13 (r2) The Styles footer wraps
+Was: Save styles, Discard and "Use site's styles" on one row, wider than the 259px panel.
+Now: the row wraps; "Use site's styles" drops to a second line when Discard shows.
+Evidence: browser check at 1440, footer scrollWidth 239 = clientWidth 239.
+
+## D14 (r2) The top bar's subject and preview take the room there is
+Was: `min(460px, 29vw)`, which left about 165px empty at 1440 and cut the preview off.
+Now: `min(460px, 100vw − 720px)`, and `100vw − 910px` from 1280, where the test button gets its
+words; the room the actions and title take at each width.
+Revisit if: share-148b's Share button widens the actions.
+
+## D15 (r2) "Last sent" wraps below a laptop
+Was: never wrapped, so one long "Edited 48 minutes ago" widened its column and squeezed "Goes to".
+Now: wraps below 1024px; column widths at 800 match r0 (320/176/144/120/40).
+
+## D16 (r2) An email's second line and its recipients show two lines before cutting off
+Was: one line with a hover title, which a phone can't reach.
+Now: `line-clamp-2`, title kept.
+
+## D17 (r2) Styles keeps its three label edges (F11, won't fix)
+The colour rows (chevron, swatch, label), font rows (chevron, label) and property rows (label at
+the panel's inset) are `StyleListRow` and `PropertyRow` from `site-styles/styles-tab.tsx`, laid out
+exactly as Pages' site Styles lays out its colours, text styles and Dark mode. One edge would mean
+changing the shared rows in both editors: a redesign of the bar, not this scope.
+Revisit if: Pages' Styles changes its rows.
