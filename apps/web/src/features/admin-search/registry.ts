@@ -330,6 +330,19 @@ export const screens: Record<string, Info> = {
       "every email",
     ],
   },
+  "/admin/email/library": {
+    label: "Email templates",
+    words: [
+      "newsletter templates",
+      "campaign templates",
+      "starting templates",
+      "saved templates",
+      "announcement",
+      "product update",
+      "digest",
+      "event invite",
+    ],
+  },
   "/admin/email/design": {
     label: "Email design",
     words: [

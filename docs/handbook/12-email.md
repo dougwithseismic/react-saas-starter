@@ -1,6 +1,6 @@
 ---
 title: Email
-summary: Every email through one provider, Resend by default or Amazon SES, and every email drawn in one design set in Admin → Emails → Design. Account mail (resets, verification, sign-in links, invitations, orders, forms, courses and the rest) goes from EMAIL_FROM on a mail. subdomain, each kind a React Email template in packages/emails that admins can reword, and the newsletter from news.; bounces for both come back on one webhook. Admin → Emails lists every email the product sends. Also how to change a template or add a kind.
+summary: Every email through one provider, Resend by default or Amazon SES, and every email drawn in one design set in Admin → Emails → Design. Account mail (resets, verification, sign-in links, invitations, orders, forms, courses and the rest) goes from EMAIL_FROM on a mail. subdomain, each kind a React Email template in packages/emails that admins can reword, and the newsletter from news.; bounces for both come back on one webhook. Admin → Emails lists every email the product sends, and its Templates tab the templates newsletter posts and automation emails start from, written with buttons, cards and two columns. Also how to change a template or add a kind.
 area: Platform
 order: 12
 ---
@@ -46,6 +46,18 @@ shows a live render, who it goes to, what sends it and whether it's on (or why i
 isn't set up, the newsletter has no provider, a recipe is off), opens its editor or the page
 that owns it, and has **Send me a test**, which sends it to you with sample values or says
 email isn't set up.
+
+**Templates and email blocks (PRD 145, part B).** A newsletter post or an automation's email can
+start from a template: six starting ones (an announcement, a product update with screenshots, a
+digest of the latest posts, an offer with a code, an event invite and a plain letter), drawn
+from what the site has, and any email an admin saved with **Save as a template** (a post's More
+actions menu, or the button on an automation's email). One list serves both, at **Admin →
+Emails → Templates**, each drawn live in the design, where a saved one is renamed or deleted.
+Changing a template later never changes what started from it. Their words, and any post's or
+automation email's, can hold email blocks beside Markdown's own image, quote and divider: a
+**button**, a **card** for a published post or a product on sale (its picture, name, summary or
+price, and a link), and **two columns** that stack on a phone. Type `/` in the editor to add
+one. On the site a post's blocks read as plain links.
 
 Email is optional. Without a provider or `EMAIL_FROM` the app runs, nothing throws, and each
 feature says email isn't set up: the sign-in page leaves out magic links, Admin → Audience says
@@ -327,6 +339,76 @@ ask once typing settles, well inside it. Saves,
 resets and tests are in the audit log (`email.design_saved`, `email.design_reset`,
 `email.test_sent` with the email's id).
 
+**Email blocks (PRD 145, part B).** The blocks are Markdown lines of their own, read in one
+place (`emailPartsOf` in `packages/contracts/src/email-blocks.ts`) by the renderer, the editor,
+the pre-send check and the site:
+
+```text
+::button[Read the notes](https://example.com/notes)
+::card[Spring pricing notes]{post="spring-pricing"}
+::card[Field notebook]{product="field-notebook"}
+:::columns
+![The editor](/media/editor.png)
++++
+Words beside it.
+:::
+```
+
+A button goes to a page on the site, an `https://` address, `mailto:` or `tel:`
+(`emailButtonHref`). Columns can't hold columns. Lines inside fenced code are left alone. A line
+that starts like a block but isn't right (`::button[Go](ftp://x)`, columns never closed) stays
+in the email as text, and the pre-send check says which line, as a warning. The visual editor
+reads blocks only where a field turns them on (`emailBlocks` on `RichText`: the newsletter's
+body and paid part, and automations' email words); there `::` and a lone `+++` that are meant
+as text are written with a backslash (`\::`, `\+++`), and a block that isn't right opens the
+field as Markdown. `emailMarkdownDifference` lets a blank line move around a block without
+counting as a change.
+
+`renderNewsletterEmail` draws each part in the frame: the button as `BrandButton`, a card as a
+bordered panel with its image, title (`eb-text`), detail (`eb-muted`) and action link, and two
+columns as a table whose cells (`eb-col`) stack under 600px. Their links are tracked in reading
+order, the same order in the plain-text part, which writes a button as `Label: link` and a card
+as its title, detail and action.
+
+A card names a post or product by slug; what it shows is looked up on the server, never written
+into the Markdown. `emailCardsFor` (`apps/server/src/modules/email/cards.ts`) looks every card in
+some Markdown up in one pass: posts among those published on the web (`cardsBySlug`), products
+among those on sale (`store.publicProduct`), set once at startup with `setEmailCards`, as the
+design is. A lookup is kept for 30 seconds by the cards asked for, so an automation step sending
+to many people asks once. A broadcast keeps the cards it was queued with, so every copy shows the
+same; a preview, a test and an automation's email look them up when drawn. One whose post or
+product is gone is left out, and the pre-send check warns. A lookup that fails returns
+`undefined`, never "missing": a broadcast is drawn without cards and asks again on its next
+draw, the pre-send check reports nothing missing, and an automation's email step waits and tries
+again (`Its cards couldn't be looked up`) rather than sending without them. On the site, `plainEmailMarkdown` turns a post's blocks
+into links, columns one under the other, for the post's page, the RSS summary and the admin's
+web preview.
+
+**Templates (PRD 145, part B).** The six starting templates are code (`emailStarters` in
+`packages/contracts/src/email-starters.ts`), built for each request from the site's name, its
+four latest posts on the web (the digest's cards) and its latest product on sale (the offer's
+card); without them those parts are left out. Their screenshots are
+`/email/screenshot-placeholder.png` until replaced. Saved templates are rows in
+`email_saved_templates` (`packages/db/src/schema/email-templates.ts`, migration
+`0152_email-saved-templates`): a name, subject, preview line and words, and who saved it.
+`createEmailLibrary` (`apps/server/src/modules/email/library.ts`) serves both:
+
+| Route | Does |
+| --- | --- |
+| `GET /api/admin/email/library` | the starting templates and the saved ones, newest first |
+| `POST /api/admin/email/library` | saves a template; 409 at 200 saved |
+| `PUT /api/admin/email/library/{templateId}` | renames or rewrites one; 404 when it's gone |
+| `DELETE /api/admin/email/library/{templateId}` | deletes one |
+| `GET /api/admin/email/library/{templateId}/preview` | a starter's key or a saved id, drawn as a post in the design |
+
+All are behind `requireAdmin`; the demo login lists and previews only. Saves, changes and
+deletes are in the audit log (`email.saved_template_created`, `email.saved_template_updated`,
+`email.saved_template_deleted`, target `email_saved_template`). A new post takes a template's
+words as `start` on `POST /api/admin/newsletter/posts`; an automation's email takes them in the
+editor (`templateForFlowEmail` trims the subject and preview line to its limits, and refuses
+words longer than an automation email can be). A saved template's words are a media library
+source, so an image in one is never deleted as unused.
+
 **Bounces and complaints.** The newsletter's webhook serves both streams: Resend's at
 `/api/newsletter/webhooks/resend`, or SES's SNS topic at `/api/newsletter/webhooks/ses`. Each
 event carries the stream its message was tagged with. Newsletter events work as the
@@ -370,7 +452,14 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
   `subject` and preview props.
 - `packages/emails/src/layout.tsx`: the one frame every email is drawn in, and its parts
   (`Layout`, `lookOf`, `Title`, `Paragraph`, `Action`, `BrandButton`, `Note`, `Panel`, `Words`).
-- `packages/emails/src/newsletter.tsx`: `renderNewsletterEmail`, a post as an email in the frame.
+- `packages/emails/src/newsletter.tsx`: `renderNewsletterEmail`, a post as an email in the frame,
+  its blocks and cards included.
+- `packages/contracts/src/email-blocks.ts`: the blocks' syntax and parser (`emailPartsOf`,
+  `emailBlockOf`, `emailCardsIn`, `emailButtonHref`, `emailButtonLine`, `emailCardLine`, and
+  `emailBlockAt` and `emailColumnsAt`, which the visual editor reads blocks with);
+  `email-cards.ts`: `EmailCardData`, `emailCardKey` and `plainEmailMarkdown`;
+  `email-starters.ts`: the starting templates, the saved templates' schemas and limits, and
+  `templateForFlowEmail`.
 - `packages/contracts/src/email-design.ts`: `EmailDesign`, its schema and limits,
   `emailDesignFromSite`, `emailPalette`, `contrastRatio` and `emailDesignProblems`.
 - `packages/emails/src/index.ts`: the `templates` map, `renderEmail`, `templateDefault` and
@@ -379,16 +468,21 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 - `packages/contracts/src/emails.ts`: also `emailTemplateVariables`, `emailTemplateProblem`,
   the clip sizes and the editor API's schemas.
 - `packages/db/src/schema/email-templates.ts`: `email_templates`, every saved version, and
-  `email_brand`, the saved design.
+  `email_brand`, the saved design, and `email_saved_templates`, the saved templates.
 - `apps/server/src/modules/email/templates.ts`: `createEmailTemplates` (list, detail, preview,
   save, reset, test send); `edits.ts`: `setTemplateEdits` and `templateEdit`; `routes.ts`: the
   editor's API; `brand.ts`: `createEmailBrand`, `setEmailDesign` and `currentEmailDesign`;
   `catalog.ts` and `catalog-routes.ts`: Admin → Emails' list, previews, tests and the design's
-  API.
+  API; `cards.ts`: `setEmailCards` and `emailCardsFor`; `library.ts` and `library-routes.ts`:
+  the templates' API.
 - `apps/web/src/features/email/admin/`: the list (`emails.tsx`, at `/admin/email`), the design
   (`design.tsx`, at `/admin/email/design`), the editor (`template.tsx`) and React Email's editor
-  with variable chips (`body-editor.tsx`). `/admin/email/templates`, the list's old address,
-  leads to `/admin/email`.
+  with variable chips (`body-editor.tsx`), and the Templates tab (`library.tsx`, at
+  `/admin/email/library`). `/admin/email/templates`, the list's old address, leads to
+  `/admin/email`. `features/email/templates.tsx` has the template chooser, Use a template and
+  Save as a template; `card-picker.tsx` the card picker.
+- `apps/web/src/components/rich-text/email-blocks.tsx`: the blocks in the visual editor (a
+  button and a card edited in place, two columns), on with `emailBlocks`.
 - `apps/server/src/modules/auth/email.ts`: `TransactionalEmail`, `createEmailSender`,
   `emailConfigured`, `missingEmailSettings`, `emailSetupHint`, `createTemplateEmail`.
 - `apps/server/src/modules/email/transport.ts`: the Resend, SES and fake transports, shared by
@@ -413,6 +507,8 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 - `apps/server/tests/unit/email-design.test.ts`, `tests/integration/email-design.test.ts` and
   `tests/fixtures/newsletter-email-v1.ts` (the newsletter renderer before PRD 145, kept to
   compare against).
+- `apps/server/tests/unit/email-blocks.test.ts`, `tests/integration/email-library.test.ts` and
+  `apps/web/tests/email-blocks-editor.test.ts`: blocks, cards and templates.
 
 ## Change it
 
@@ -424,6 +520,26 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 3. Read the preview: pick an email, then Light, Dark or Images off.
 4. Save. Every email from then on, in every stream, is drawn in it. **Use the site's styles**
    goes back to following the site.
+
+### Add a starting template
+
+1. Add its key to `emailStarterKeys` and its entry to `starters` in
+   `packages/contracts/src/email-starters.ts`: a name, a line on what it's for, and `build`,
+   which gets the site's name, latest posts and product.
+2. Write its words in the dialect: `tests/unit/email-blocks.test.ts` checks every starter has no
+   block problems and opens in the visual editor.
+3. Add it to the e2e specs' expectations where they list the six.
+
+### Add an email block
+
+1. Give it a line syntax and a part in `emailPartsOf` (`email-blocks.ts`); a line that tries to
+   be it and isn't returns a problem.
+2. Draw it in `renderNewsletterEmail`'s `blocks` and `blocksText` (`packages/emails/src/
+   newsletter.tsx`), tracking any link with `linkSlot`, and give every element with a colour of
+   its own an `eb-*` class.
+3. Write it as a link or plain Markdown in `plainEmailMarkdown`, for the site.
+4. Add a node to `email-blocks.tsx` with its tokenizer, `parseMarkdown` and `renderMarkdown`,
+   and an action in `commands.ts`'s `emailActions` for the slash menu.
 
 ### Change how an email looks or reads in code
 
@@ -532,6 +648,12 @@ Easy DKIM, and add the three DKIM records SES shows for it.
 - A design is saved only when its colours read (4.5:1, `emailDesignProblems`); check new colours
   there, not in the form alone.
 - Every image has alt text, and the logo's is the site's name.
+- Email blocks are read only by `emailPartsOf`. Don't parse `::button` or `:::columns`
+  anywhere else.
+- A card's title, picture and price come from the post or product when the email is drawn,
+  never from the Markdown, so a card can't show what the shop doesn't sell. A broadcast keeps
+  the ones it was queued with.
+- The site never shows block syntax: what a visitor reads goes through `plainEmailMarkdown`.
 
 ## Check it
 
@@ -554,15 +676,27 @@ Easy DKIM, and add the three DKIM records SES shows for it.
   a stored design resolved field by field, every kind drawn with the brand (logo, fonts,
   colours, footer, dark mode, alt text), every element with a colour of its own having a
   dark-mode rule (every kind, plain and reworded, a report, and a post's full and free copies
-  with code, lists and tables), buttons' shapes, and newsletter posts rendered against the pre-PRD 145 renderer with the same links,
+  with code, lists, tables and email blocks), buttons' shapes, and newsletter posts rendered against the pre-PRD 145 renderer with the same links,
   images, words and slots, the free copy sealed and the pixel only where asked.
 - `tests/integration/email-design.test.ts` (needs `TEST_DATABASE_URL`): the design's API, a
   refused colour, a save the next email uses, the shared postal address (and a save without it
   leaving it be), the catalog and its statuses, previews (a reworded email's with its words),
   the previews' limit, test sends (and "Email isn't set up"), the newsletter preview, Reset, the
   demo login's access and the audit log.
-- `pnpm --filter @repo/web exec playwright test tests/e2e/email-design.spec.ts`: the list and the
-  Design page against a stubbed API.
+- `pnpm --filter @repo/web exec playwright test tests/e2e/email-design.spec.ts`: the list, the
+  Design page and the Templates tab against a stubbed API.
+- `tests/unit/email-blocks.test.ts`: the blocks parsed (problems by line, code left alone),
+  buttons' addresses, the site's plain links, the dialect, blocks drawn with links in reading
+  order, a missing card left out and warned about, card lookups, an
+  automation's blocks, and the six starters.
+- `tests/integration/email-library.test.ts` (needs `TEST_DATABASE_URL`): the templates' API,
+  the demo login's access, previews, a post started from a template, the pre-send check's
+  missing card, a post's blocks as links on its page, the audit log and the 200 limit.
+- `pnpm --filter @repo/web exec vitest run tests/email-blocks-editor.test.ts`: blocks open in
+  the visual editor and are written back as written.
+- `pnpm --filter @repo/web exec playwright test tests/e2e/newsletter.spec.ts
+  tests/e2e/automation-flows.spec.ts`: a post and an automation's email started from a template
+  and saved as one, and a button and a card added from the slash menu.
 - `pnpm --filter @repo/emails preview`, then open http://localhost:3070 to read every template.
 - Start the server without `RESEND_API_KEY` or `EMAIL_FROM` and look for the warning in the log
   and the Account emails row in Admin → Setup.

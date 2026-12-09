@@ -2,6 +2,24 @@
 
 ## 2026-12-09
 
+### Templates and email blocks for newsletters and automations (PRD 145) · New
+- **New post** now offers six starting templates beside a blank post: an announcement, a product
+  update with screenshots, a digest of your latest posts, an offer with a code, an event invite
+  and a plain letter. Each is drawn in your email design, and the digest and offer use your own
+  posts and products.
+- **Save as a template…** in a post's menu, or **Save as a template** on an automation's email,
+  keeps its subject, preview line and words for later posts and automation emails.
+- An automation's email can **Start from a template** too.
+- **Admin → Emails → Templates** shows every template drawn live. Rename or delete the ones
+  your team saved.
+- Type `/` in a post or an automation's email to add a **button**, a **card** for one of your
+  posts or products (its picture, name, summary or price, and a link) or **two columns** that
+  stack on a phone. On your site, a post's buttons and cards read as plain links.
+- The pre-send check now warns about a block that isn't written right and a card whose post or
+  product is no longer there.
+- Try it: **Admin → Newsletter → New post**, pick **Digest**, then type `/` in the post for a
+  button.
+
 ### Tidier footer, Store tabs and Pages list on a phone · Fixed
 - The footer no longer links to X's or LinkedIn's home page while your social links are still
   the template's placeholders. Each one shows once you set your own profile.

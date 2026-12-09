@@ -5,7 +5,7 @@
  * itself (`./editor`) knows nothing of the media library or the site's
  * pages: each screen passes those in as `providers`.
  */
-import type { MarkdownOutline } from "@repo/contracts";
+import type { EmailCard, MarkdownOutline } from "@repo/contracts";
 import { Button, Skeleton } from "@repo/ui";
 import { AlertTriangle } from "lucide-react";
 import {
@@ -43,6 +43,15 @@ export type VideoPickerProps = {
   onPick: (video: RichTextVideo) => void;
 };
 
+/** A post or product an email's card shows (PRD 145 part B). */
+export type RichTextCard = EmailCard;
+
+export type CardPickerProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onPick: (card: RichTextCard) => void;
+};
+
 export type RichTextProviders = {
   /** Places on the site matching what was typed in the link box. */
   searchLinks?: (
@@ -62,6 +71,8 @@ export type RichTextProviders = {
   VideoPicker?: ComponentType<VideoPickerProps>;
   /** A library video as the page plays it, for the editor's preview. */
   VideoPreview?: ComponentType<RichTextVideo>;
+  /** The newsletter's posts and the store's products (fields with `emailBlocks`). */
+  CardPicker?: ComponentType<CardPickerProps>;
 };
 
 /**
@@ -109,6 +120,11 @@ export type RichTextProps = {
   variant?: RichTextVariant;
   /** Library videos on a line of their own (`::video`): answers and articles. */
   video?: boolean;
+  /**
+   * Email blocks (PRD 145 part B): buttons, post and product cards and two
+   * columns, for newsletter posts and automation emails.
+   */
+  emailBlocks?: boolean;
   /**
    * Writing checks in the footer: a skipped heading level, an image without
    * alt text, a link to a page that isn't published, a very long paragraph,

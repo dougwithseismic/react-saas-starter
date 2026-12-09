@@ -32,6 +32,7 @@ import {
   type PlanId,
   paidPlanIds,
   planIds,
+  templateForFlowEmail,
   waitText,
 } from "@repo/contracts";
 import {
@@ -43,8 +44,18 @@ import {
   Textarea,
 } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Plus, Send, Trash2 } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  BookmarkPlus,
+  LayoutTemplate,
+  Plus,
+  Send,
+  Trash2,
+} from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
+import { SaveTemplateDialog, UseTemplateDialog } from "../email/templates";
+import { MarkdownEditor } from "../markdown/markdown-editor";
 import {
   ConditionFields,
   type EmailChoice,
@@ -581,6 +592,153 @@ function StepStats({
   );
 }
 
+type EmailStep = Extract<FlowLeafStep, { type: "email" }>;
+
+/**
+ * An email step: its subject, preview line and words, written as they look
+ * with the email's blocks (PRD 145 part B), started from a template or
+ * saved as one, and a test to yourself.
+ */
+function EmailFields({
+  step,
+  ids,
+  at,
+  test,
+  readOnly,
+  onChange,
+}: {
+  step: EmailStep;
+  ids: { a: string; b: string; c: string };
+  at: IssueAt;
+  test: StepTest;
+  readOnly: boolean;
+  onChange: (step: FlowLeafStep) => void;
+}) {
+  const blocked = test.blocked(step.id);
+  const [templates, setTemplates] = useState<"use" | "save" | null>(null);
+  return (
+    <div className="grid gap-3">
+      {!readOnly && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setTemplates("use")}
+          >
+            <LayoutTemplate /> Start from a template
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={!step.body.trim()}
+            onClick={() => setTemplates("save")}
+          >
+            <BookmarkPlus /> Save as a template
+          </Button>
+        </div>
+      )}
+      <Field
+        label="Subject"
+        htmlFor={ids.a}
+        error={at("subject")}
+        hint={`${step.subject.length}/${flowLimits.subjectMax}`}
+      >
+        <Input
+          id={ids.a}
+          value={step.subject}
+          maxLength={flowLimits.subjectMax}
+          onChange={(event) =>
+            onChange({ ...step, subject: event.target.value })
+          }
+        />
+      </Field>
+      <Field
+        label="Preview line"
+        htmlFor={ids.b}
+        optional
+        error={at("preheader")}
+        hint="The words inboxes show after the subject."
+      >
+        <Input
+          id={ids.b}
+          value={step.preheader}
+          maxLength={flowLimits.preheaderMax}
+          onChange={(event) =>
+            onChange({ ...step, preheader: event.target.value })
+          }
+        />
+      </Field>
+      <Field
+        label="Words"
+        htmlFor={ids.c}
+        error={at("body")}
+        hint={
+          <>
+            <code>{"{{first_name}}"}</code> is their first name, or “there” when
+            we don't know it. Type / for a button, a card or two columns.
+          </>
+        }
+      >
+        <MarkdownEditor
+          id={ids.c}
+          kind="automation-email-body"
+          label="Words"
+          value={step.body}
+          limit={flowLimits.bodyMax}
+          minHeight={180}
+          readOnly={readOnly}
+          emailBlocks
+          placeholder="Write the email, or type / for a button, a card or two columns"
+          onChange={(body) => onChange({ ...step, body })}
+        />
+      </Field>
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={blocked !== null}
+            loading={test.pendingId === step.id}
+            onClick={() => test.run(step.id)}
+          >
+            <Send /> Send me a test
+          </Button>
+          <span className="min-w-0 text-(--fr-text-muted)">
+            {test.sent?.stepId === step.id
+              ? `Sent to ${test.sent.to}.`
+              : (blocked ?? "Sends the saved email to you, marked as a test.")}
+          </span>
+        </div>
+      )}
+      <UseTemplateDialog
+        open={templates === "use"}
+        onOpenChange={(open) => setTemplates(open ? "use" : null)}
+        fits={(template) => {
+          const fitted = templateForFlowEmail(template);
+          return "problem" in fitted ? fitted.problem : null;
+        }}
+        onUse={(template) => {
+          const fitted = templateForFlowEmail(template);
+          if (!("problem" in fitted)) onChange({ ...step, ...fitted });
+        }}
+      />
+      <SaveTemplateDialog
+        open={templates === "save"}
+        onOpenChange={(open) => setTemplates(open ? "save" : null)}
+        suggestedName={step.subject || "Automation email"}
+        content={{
+          subject: step.subject,
+          preheader: step.preheader,
+          body: step.body,
+        }}
+      />
+    </div>
+  );
+}
+
 function LeafFields({
   step,
   options,
@@ -648,85 +806,17 @@ function LeafFields({
           </p>
         </div>
       );
-    case "email": {
-      const blocked = test.blocked(step.id);
+    case "email":
       return (
-        <div className="grid gap-3">
-          <Field
-            label="Subject"
-            htmlFor={ids.a}
-            error={at("subject")}
-            hint={`${step.subject.length}/${flowLimits.subjectMax}`}
-          >
-            <Input
-              id={ids.a}
-              value={step.subject}
-              maxLength={flowLimits.subjectMax}
-              onChange={(event) =>
-                onChange({ ...step, subject: event.target.value })
-              }
-            />
-          </Field>
-          <Field
-            label="Preview line"
-            htmlFor={ids.b}
-            optional
-            error={at("preheader")}
-            hint="The words inboxes show after the subject."
-          >
-            <Input
-              id={ids.b}
-              value={step.preheader}
-              maxLength={flowLimits.preheaderMax}
-              onChange={(event) =>
-                onChange({ ...step, preheader: event.target.value })
-              }
-            />
-          </Field>
-          <Field
-            label="Words"
-            htmlFor={ids.c}
-            error={at("body")}
-            hint={
-              <>
-                Markdown. <code>{"{{first_name}}"}</code> is their first name,
-                or “there” when we don't know it.
-              </>
-            }
-          >
-            <Textarea
-              id={ids.c}
-              rows={8}
-              value={step.body}
-              maxLength={flowLimits.bodyMax}
-              onChange={(event) =>
-                onChange({ ...step, body: event.target.value })
-              }
-            />
-          </Field>
-          {!readOnly && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={blocked !== null}
-                loading={test.pendingId === step.id}
-                onClick={() => test.run(step.id)}
-              >
-                <Send /> Send me a test
-              </Button>
-              <span className="min-w-0 text-(--fr-text-muted)">
-                {test.sent?.stepId === step.id
-                  ? `Sent to ${test.sent.to}.`
-                  : (blocked ??
-                    "Sends the saved email to you, marked as a test.")}
-              </span>
-            </div>
-          )}
-        </div>
+        <EmailFields
+          step={step}
+          ids={ids}
+          at={at}
+          test={test}
+          readOnly={readOnly}
+          onChange={onChange}
+        />
       );
-    }
     case "tag":
       return (
         <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">

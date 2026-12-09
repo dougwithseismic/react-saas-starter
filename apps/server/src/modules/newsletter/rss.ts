@@ -3,6 +3,7 @@ import {
   newsletterFeedPath,
   newsletterPageSlugs,
   newsletterPath,
+  plainEmailMarkdown,
   plainText,
   postPath,
   escapeHtml as xml,
@@ -24,7 +25,8 @@ export function newsletterFeed(
 ) {
   const entries = posts.map(({ row, authors, topics }) => {
     const url = absoluteUrl(origin, postPath(row.slug));
-    const summary = row.subtitle || plainText(row.body).slice(0, 400);
+    const summary =
+      row.subtitle || plainText(plainEmailMarkdown(row.body)).slice(0, 400);
     return [
       "    <item>",
       `      <title>${xml(row.title)}</title>`,

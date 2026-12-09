@@ -987,6 +987,25 @@ export const auditRules: AuditRule[] = [
     action: "email.test_sent",
     target: { type: "email", param: "id" },
   },
+  // Templates for posts and automation emails (PRD 145, part B).
+  {
+    method: "POST",
+    path: "/api/admin/email/library",
+    action: "email.saved_template_created",
+    target: { type: "email_saved_template", response: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/email/library/{templateId}",
+    action: "email.saved_template_updated",
+    target: { type: "email_saved_template", param: "templateId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/email/library/{templateId}",
+    action: "email.saved_template_deleted",
+    target: { type: "email_saved_template", param: "templateId" },
+  },
   // The newsletter (PRD 100, part A): every post change, send, schedule,
   // cancel and suppression change. A send that starts on publish, or
   // pauses, is recorded by the service as well (`newsletter.send_*`).

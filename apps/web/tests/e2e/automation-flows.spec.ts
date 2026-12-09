@@ -1,5 +1,7 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
 import {
+  type EmailTemplateLibrary,
+  emailStarters,
   type Flow,
   type FlowActivity,
   type FlowDetail,
@@ -644,6 +646,72 @@ test("an admin uses a starter, changes its trigger and steps, and saves", async 
       .getByRole("listitem", { name: "Welcome to Pro" })
       .getByRole("link", { name: "Open the one you made" }),
   ).toHaveAttribute("href", "/admin/automations/people/flow_new_1");
+});
+
+test("an automation's email starts from a template, and is saved as one", async ({
+  page,
+}) => {
+  await stub(page);
+  const library: EmailTemplateLibrary = {
+    starters: emailStarters({ siteName: "Acme", posts: [], products: [] }),
+    saved: [],
+  };
+  const letter = library.starters.find((starter) => starter.key === "letter");
+  const saved: unknown[] = [];
+  await page.route("**/api/admin/email/library", (route) => {
+    if (route.request().method() !== "POST")
+      return route.fulfill({ json: library });
+    const body = route.request().postDataJSON() as Record<string, string>;
+    saved.push(body);
+    return route.fulfill({
+      status: 201,
+      json: { ...body, id: "tpl_new", updatedBy: "Grace", updatedAt: now },
+    });
+  });
+  await page.route("**/api/admin/email/library/*/preview", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
+    return route.fulfill({
+      json: { subject: id, html: `<p>Drawn: ${id}</p>`, bytes: 20 },
+    });
+  });
+  await page.goto("/admin/automations/people/flow_nudge");
+  const email = step(page, "Step 1: Send an email");
+  // An empty email has nothing to save.
+  await expect(
+    email.getByRole("button", { name: "Save as a template" }),
+  ).toBeDisabled();
+
+  await email.getByRole("button", { name: "Start from a template" }).click();
+  const dialog = page.getByRole("dialog", { name: "Start from a template" });
+  const use = dialog.getByRole("button", { name: "Use this template" });
+  await expect(use).toBeDisabled();
+  const choice = dialog.getByRole("radio", { name: "Plain letter" });
+  await expect(
+    choice.frameLocator("iframe").getByText("Drawn: letter"),
+  ).toBeVisible();
+  await choice.click();
+  await use.click();
+  await expect(dialog).toBeHidden();
+  await expect(email.getByLabel("Subject")).toHaveValue(letter?.subject ?? "");
+  await expect(email.getByText("I read every reply.")).toBeVisible();
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+
+  await email.getByRole("button", { name: "Save as a template" }).click();
+  const save = page.getByRole("dialog", { name: "Save as a template" });
+  await expect(save.getByLabel("Template name")).toHaveValue(
+    letter?.subject ?? "",
+  );
+  await save.getByLabel("Template name").fill("Course nudge letter");
+  await save.getByRole("button", { name: "Save template" }).click();
+  await expect(save).toBeHidden();
+  expect(saved).toEqual([
+    {
+      name: "Course nudge letter",
+      subject: letter?.subject,
+      preheader: letter?.preheader,
+      body: letter?.body,
+    },
+  ]);
 });
 
 test("Turn on waits for a complete, saved automation; Turn off asks about the people in it", async ({

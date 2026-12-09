@@ -80,6 +80,7 @@ import { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
 import { emailFailureRetryable, type SendEmail } from "../auth/email.js";
 import { grantPlan, revokePlanGrants } from "../billing/plan-grants.js";
+import { emailCardsFor } from "../email/cards.js";
 import { type Transport, TransportError } from "../email/transport.js";
 import { readSettings } from "../newsletter/service.js";
 import { plansOf } from "../paywalls/access.js";
@@ -1086,8 +1087,13 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
         at: new Date(recent.oldest.getTime() + day + minute),
       };
     }
+    // A failed card lookup waits and tries again, rather than sending
+    // without its cards.
+    const cards = await emailCardsFor([step.body]);
+    if (!cards) return tryAgain(row, "Its cards couldn't be looked up", true);
     const message = await renderFlowEmail({
       step,
+      cards,
       name: run.name,
       to: run.email,
       from: state.from,

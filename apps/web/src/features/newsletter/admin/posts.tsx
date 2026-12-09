@@ -9,6 +9,7 @@ import {
   adminPostSchema,
   newsletterLimits,
   opensLabel,
+  type PostCreate,
   type PostStatus,
   postDeliveryLabels,
   postStatuses,
@@ -45,6 +46,7 @@ import { ApiError } from "../../../lib/auth-client";
 import { relativeTime } from "../../account/shared";
 import { ClickableRow, EmptyRow, ListToolbar, Pager } from "../../admin/list";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
+import { type ChosenTemplate, TemplateChooser } from "../../email/templates";
 import {
   adminPostsOptions,
   newsletterApi,
@@ -60,7 +62,11 @@ import {
   when,
 } from "./shared";
 
-/** A new post: a title. The address and everything else are edited after. */
+/**
+ * A new post: a title, and what it starts from (PRD 145 part B): blank, a
+ * starting template or a saved one. The address and everything else are
+ * edited after.
+ */
 function NewPostDialog({
   open,
   onOpenChange,
@@ -71,14 +77,27 @@ function NewPostDialog({
   const navigate = useNavigate();
   const id = useId();
   const [title, setTitle] = useState("");
+  const [start, setStart] = useState<ChosenTemplate | null>(null);
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({
-    mutationFn: () =>
-      post(`${newsletterApi}/posts`, adminPostSchema, { title: title.trim() }),
+    mutationFn: () => {
+      const input: PostCreate = {
+        title: title.trim(),
+        start: start
+          ? {
+              subject: start.subject,
+              preheader: start.preheader,
+              body: start.body,
+            }
+          : undefined,
+      };
+      return post(`${newsletterApi}/posts`, adminPostSchema, input);
+    },
     onSuccess: (created) => {
       refreshNewsletter();
       onOpenChange(false);
       setTitle("");
+      setStart(null);
       void navigate({
         to: "/admin/newsletter/$postId",
         params: { postId: created.id },
@@ -93,13 +112,14 @@ function NewPostDialog({
   const reset = (next: boolean) => {
     if (!next) {
       setTitle("");
+      setStart(null);
       setError(null);
     }
     onOpenChange(next);
   };
   return (
     <Dialog open={open} onOpenChange={reset}>
-      <DialogContent>
+      <DialogContent className="w-[min(760px,calc(100%-32px))]">
         <form
           className="grid gap-4"
           noValidate
@@ -129,6 +149,12 @@ function NewPostDialog({
               }}
             />
           </Field>
+          <div className="grid gap-2">
+            <p className="font-[550] text-foreground">Start from</p>
+            {open && (
+              <TemplateChooser value={start?.id ?? null} onChange={setStart} />
+            )}
+          </div>
           <DialogFooter>
             <Button
               variant="secondary"

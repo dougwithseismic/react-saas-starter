@@ -27,6 +27,7 @@ import {
   type PostAccess,
   paidEpisode,
   passes,
+  plainEmailMarkdown,
   plainText,
   podcastArtworkPath,
   podcastAudio,
@@ -107,7 +108,7 @@ const opens = (
 
 /** An episode's notes: its subtitle and the words above any break, as plain text. */
 export function episodeNotes(row: Pick<PostRow, "subtitle" | "body">) {
-  const text = [row.subtitle, plainText(row.body)]
+  const text = [row.subtitle, plainText(plainEmailMarkdown(row.body))]
     .map((part) => part.trim())
     .filter(Boolean)
     .join("\n\n");

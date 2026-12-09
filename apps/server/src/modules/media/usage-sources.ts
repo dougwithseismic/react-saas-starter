@@ -134,6 +134,7 @@ const {
   courses,
   downloads,
   emailBrand,
+  emailSavedTemplates,
   emailTemplates,
   experimentVariants,
   experiments,
@@ -631,6 +632,17 @@ const elsewhere: MediaSource[] = [
       id: row.kind,
       title: `An email template (${row.kind})`,
       edit: `/admin/email/templates/${encodeURIComponent(row.kind)}`,
+    }),
+  }),
+  // A saved template's words (PRD 145, part B) take library images too.
+  source(emailSavedTemplates, {
+    label: "A saved email template",
+    edit: "/admin/email/library",
+    describe: (row) => ({
+      type: "email",
+      id: row.id,
+      title: `${row.name} (saved email template)`,
+      edit: "/admin/email/library",
     }),
   }),
   source(formDestinations, {

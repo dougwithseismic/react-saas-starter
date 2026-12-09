@@ -5,6 +5,9 @@ import {
   type EmailDesign,
   type EmailDesignSave,
   type EmailDesignState,
+  type EmailSavedTemplate,
+  type EmailTemplateLibrary,
+  emailStarters,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
@@ -12,8 +15,10 @@ import { stubShell } from "./shell";
 // The list groups every email by stream, draws each, says why one is off
 // and sends a test (or says email isn't set up). Design refuses a colour
 // that fails contrast, redraws the preview as it changes, light or dark,
-// and saves. The demo login reads only. What sends after a save is tested
-// against a database in apps/server.
+// and saves. Templates (part B) draws the six starting templates and the
+// saved ones; an admin renames and deletes a saved one. The demo login reads
+// only. What sends after a save is tested against a database in
+// apps/server.
 const now = "2026-12-08T10:00:00.000Z";
 
 const catalog: EmailCatalog = {
@@ -322,4 +327,136 @@ test("the demo login reads every email and the design but changes nothing", asyn
   ).toBeVisible();
   await expect(page.getByLabel("Accent", { exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+});
+
+/* Templates (part B) ---------------------------------------------------- */
+
+const monthly: EmailSavedTemplate = {
+  id: "tpl_monthly",
+  name: "Monthly update",
+  subject: "What's new this month",
+  preheader: "Three changes",
+  body: "Hello.\n\n::button[See them](/changelog)",
+  updatedBy: "Grace",
+  updatedAt: now,
+};
+const library: EmailTemplateLibrary = {
+  starters: emailStarters({
+    siteName: "Acme",
+    posts: [{ slug: "renewal-notes", title: "Notes from renewal season" }],
+    products: [{ slug: "field-notebook", title: "Field notebook" }],
+  }),
+  saved: [monthly],
+};
+
+/** The template list, each template drawn, and what's written to it. */
+async function withLibrary(page: BrowserPage) {
+  const writes: { method: string; body: unknown }[] = [];
+  let current = library;
+  await page.route("**/api/admin/email/library", (route) =>
+    route.fulfill({ json: current }),
+  );
+  await page.route("**/api/admin/email/library/*/preview", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
+    return route.fulfill({
+      json: { subject: id, html: `<p>Drawn: ${id}</p>`, bytes: 20 },
+    });
+  });
+  await page.route(`**/api/admin/email/library/${monthly.id}`, (route) => {
+    const method = route.request().method();
+    if (method === "DELETE") {
+      writes.push({ method, body: null });
+      current = { ...current, saved: [] };
+      return route.fulfill({ status: 204, body: "" });
+    }
+    const body = route.request().postDataJSON() as Partial<EmailSavedTemplate>;
+    writes.push({ method, body });
+    const saved = {
+      ...monthly,
+      ...body,
+      updatedAt: "2026-12-08T10:05:00.000Z",
+    };
+    current = { ...current, saved: [saved] };
+    return route.fulfill({ json: saved });
+  });
+  return writes;
+}
+
+test("Templates draws every template; an admin renames and deletes a saved one", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const writes = await withLibrary(page);
+  await page.goto("/admin/email");
+  await page
+    .getByRole("navigation", { name: "Emails" })
+    .getByRole("link", { name: "Templates" })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/email\/library$/);
+
+  // The six starting templates, each drawn live in the brand once it
+  // scrolls near.
+  for (const starter of library.starters) {
+    const card = page.getByRole("article", { name: starter.name });
+    await card.scrollIntoViewIfNeeded();
+    await expect(
+      card.frameLocator("iframe").getByText(`Drawn: ${starter.key}`),
+    ).toBeVisible();
+  }
+  const saved = page.getByRole("article", { name: monthly.name });
+  await expect(
+    saved.getByText(/What's new this month · Saved .* by Grace/),
+  ).toBeVisible();
+  // Drawn once it scrolls near.
+  await saved.scrollIntoViewIfNeeded();
+  await expect(
+    saved.frameLocator("iframe").getByText(`Drawn: ${monthly.id}`),
+  ).toBeVisible();
+
+  // Renamed: only its name changes.
+  await saved.getByRole("button", { name: "Rename" }).click();
+  const rename = page.getByRole("dialog", { name: "Rename the template" });
+  await rename.getByLabel("Template name").fill("Monthly news");
+  await rename.getByRole("button", { name: "Rename" }).click();
+  await expect(rename).toBeHidden();
+  await expect(
+    page.getByRole("article", { name: "Monthly news" }),
+  ).toBeVisible();
+  expect(writes[0]).toEqual({
+    method: "PUT",
+    body: {
+      name: "Monthly news",
+      subject: monthly.subject,
+      preheader: monthly.preheader,
+      body: monthly.body,
+    },
+  });
+
+  // Deleted, after asking.
+  await page
+    .getByRole("article", { name: "Monthly news" })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  const confirm = page.getByRole("alertdialog", {
+    name: /Delete .Monthly news.\?/,
+  });
+  await confirm.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText(/^None yet\./)).toBeVisible();
+  expect(writes.map((write) => write.method)).toEqual(["PUT", "DELETE"]);
+});
+
+test("the demo login sees the templates but can't change them", async ({
+  page,
+}) => {
+  await signedIn(page, "viewer");
+  const writes = await withLibrary(page);
+  await page.goto("/admin/email/library");
+  const saved = page.getByRole("article", { name: monthly.name });
+  await saved.scrollIntoViewIfNeeded();
+  await expect(
+    saved.frameLocator("iframe").getByText(`Drawn: ${monthly.id}`),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Rename" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  expect(writes).toEqual([]);
 });

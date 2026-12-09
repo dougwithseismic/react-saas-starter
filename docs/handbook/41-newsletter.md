@@ -22,6 +22,15 @@ Admins can, in Admin → Newsletter (`/admin/newsletter`):
 - write a **post**: a title, address, subtitle, cover, authors (the `/authors` profiles),
   topics (the answers library's), and a body in the formatted text editor (PRD 97), stored as
   Markdown;
+- start a new post from a **template** (PRD 145, part B): **New post** offers Blank, the six
+  starting templates (announcement, product update with screenshots, digest of recent posts,
+  offer with a code, event invite, plain letter) and any saved ones, each drawn in the email
+  design; **Save as a template…** in a post's More actions menu keeps its subject, preview line
+  and words (above the paywall break) for later posts and automation emails. Admin → Emails →
+  Templates lists them all ([Email](email) has how);
+- add **email blocks** to the body: type `/` for a **button**, a **card** for a published post
+  or a product on sale, or **two columns**, beside the editor's images, quotes and dividers. In
+  the email they're drawn in the design; on the post's page they read as plain links;
 - turn a web post's **Comments** off or on (on by default; PRD 101 part B). A post's comments
   show under it and come with its server render as someone signed out reads them; who
   comments (anyone signed in or paid plans), holds and the queue are in
@@ -289,6 +298,14 @@ preview is the server's render (`POST /api/admin/newsletter/email-preview`, whic
 the demo login can use it, at most 60 a minute per person with the Design page's), so it shows
 the design and what will arrive.
 
+**Templates and blocks (PRD 145, part B).** `POST /api/admin/newsletter/posts` takes an optional
+`start` (a template's subject, preview line and words), so a new post begins with them; the
+dialog lists the templates from `GET /api/admin/email/library`. The body's and paid part's
+blocks (`::button`, `::card`, `:::columns`) are drawn by `renderNewsletterEmail`, and a card's
+post or product is looked up when the send is queued, kept with the send's content so every
+copy shows the same. The post's page, the RSS summary and the admin's web preview show the
+blocks as plain links (`plainEmailMarkdown`). [Email](email) has the syntax and the rules.
+
 **Each email** has an HTML and a plain-text part, alt text on images, the postal address, why
 the reader gets it, "Manage what you get", and the headers `List-Unsubscribe` (the audience's
 one-click endpoint, `/api/audience/unsubscribe/one-click?token=…`) and
@@ -359,7 +376,9 @@ newsletter's:
 **The pre-send check** (`presendIssues`) reports errors (no postal address, an empty post)
 and warnings: images without alt text, links to pages that don't exist on the site, the HTML
 against Gmail's ~102 KB clip, fewer than 60 words an image, spam-trigger phrases, and a subject
-in capitals, with repeated `!` or `$`, or longer than inboxes show.
+in capitals, with repeated `!` or `$`, or longer than inboxes show, a block line that isn't
+written right (by line number, as it shows as text), and a card whose post or product isn't
+there any more (it's left out of the email).
 
 **Welcome emails** (`welcome.ts`, part B). The six emails (`welcome-1` to `-3`, `paid-1` to
 `-3`) are rows of `newsletter_welcome_emails`. One that's on has one open send of kind

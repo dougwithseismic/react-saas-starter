@@ -15,6 +15,7 @@ import {
   type PostInput,
   paidEpisode,
   paywallBreakLine,
+  plainEmailMarkdown,
   postPath,
   showsOnWeb,
   subjectOf,
@@ -235,7 +236,7 @@ export function WebPreview({
           </p>
         )}
         <div className="mt-4">
-          <AnswerMarkdown body={settled.body} />
+          <AnswerMarkdown body={plainEmailMarkdown(settled.body)} />
         </div>
         {paid && (
           <>
@@ -243,7 +244,7 @@ export function WebPreview({
               <LockKeyhole className="size-3.5" aria-hidden />
               {paywallBreakLine}
             </p>
-            <AnswerMarkdown body={settled.paidBody} />
+            <AnswerMarkdown body={plainEmailMarkdown(settled.paidBody)} />
           </>
         )}
       </article>

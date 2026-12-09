@@ -1,9 +1,9 @@
 ---
 title: Email
-summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to give every email your design and reword any email in Admin → Emails, or change its template in the repo, and what happens when email isn't set up.
+summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to give every email your design and reword any email in Admin → Emails, start newsletter posts and automation emails from templates with buttons, cards and columns, or change a template in the repo, and what happens when email isn't set up.
 section: Accounts and teams
 covers-features: email
-covers-screens: /admin/email, /admin/email/design, /admin/email/templates/$kind
+covers-screens: /admin/email, /admin/email/design, /admin/email/library, /admin/email/templates/$kind
 covers-api: Email
 covers-env: EMAIL_FROM, EMAIL_PROVIDER, NEWSLETTER_PROVIDER, RESEND_API_KEY, RESEND_WEBHOOK_SECRET, AWS_SES_REGION, AWS_SES_ACCESS_KEY_ID, AWS_SES_SECRET_ACCESS_KEY, AWS_SES_CONFIGURATION_SET, AWS_SES_SNS_TOPIC_ARN
 sources: apps/server/src/modules/email/**, packages/emails/**, packages/contracts/src/emails.ts, apps/web/src/features/email/**
@@ -78,6 +78,27 @@ Set `EMAIL_PROVIDER=ses`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SE
 It starts from your site's own styles and icon, so your emails match the site before you change anything, and **Use the site's styles** goes back to that. The preview beside the form redraws as you type: pick any email, and see it in light mode, dark mode or with images off. Readers whose email app uses dark mode get darker colours; buttons keep your accent.
 
 **Admin → Emails** lists every email the product sends, grouped into account, newsletter, automations and reports. Each shows a live preview, who gets it, what sends it and whether it's on (or why not: email isn't set up, the newsletter has no sending provider yet, a report's recipe is off). **Send me a test** sends it to you with sample values, in your design, or tells you email isn't set up. Each email opens its editor, or the page that owns it.
+
+## Templates, buttons and cards
+
+Newsletter posts and automation emails can start from a template. **New post** in Admin → Newsletter, and **Start from a template** on an automation's email, offer six to start from, each drawn in your design:
+
+- **Announcement**: one piece of news and a button.
+- **Product update**: what's new, with screenshots side by side.
+- **Digest**: your latest posts, each as a card.
+- **Offer**: a code, what it's off and a button, with your latest product as a card.
+- **Event invite**: when, where, and a button to sign up.
+- **Plain letter**: words and nothing else, like a note from a person.
+
+**Save as a template…** in a post's menu, or **Save as a template** on an automation's email, keeps its subject, preview line and words for your team to start from. **Admin → Emails → Templates** shows every template drawn live, and that's where a saved one is renamed or deleted. Changing or deleting a template never changes the emails that started from it.
+
+In a post or an automation's email, type `/` to add:
+
+- a **button**, with its words and where it goes (a page on your site or an `https://` address);
+- a **card** for one of your published posts or a product on sale: its picture, name, summary or price, and a link. It's filled in from the post or product when the email goes, so it's never out of date;
+- **two columns**, side by side, one under the other on a phone.
+
+Images, quotes and dividers work as they always have. On your site, a post's buttons and cards read as plain links. The pre-send check warns about a block that isn't written right and a card whose post or product isn't there any more, which is left out of the email.
 
 ## Change what an email says
 

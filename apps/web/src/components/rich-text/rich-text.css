@@ -580,6 +580,69 @@
     background: var(--fr-button);
   }
 
+  /* Email blocks (PRD 145 part B): a button, a card and two columns, as
+     the email draws them, roughly. */
+  .rich-text-email-block {
+    position: relative;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-block: 8px;
+    cursor: pointer;
+    font-family: var(--font-body);
+    text-transform: none;
+  }
+  .rich-text-email-block[data-selected],
+  .rich-text-email-block.ProseMirror-selectednode {
+    outline: 2px solid var(--fr-tint);
+    outline-offset: 2px;
+    border-radius: var(--radius, 8px);
+  }
+  .rich-text-email-block .rich-text-video-bar {
+    top: calc(100% + 6px);
+    z-index: 2;
+  }
+  .rich-text-email-button-face {
+    display: inline-block;
+    padding: 10px 20px;
+    border-radius: var(--radius, 8px);
+    background: var(--fr-tint);
+    color: var(--fr-on-tint, #fff);
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .rich-text-email-note {
+    display: block;
+    color: var(--fr-text-muted);
+    font-size: 12px;
+  }
+  .rich-text-email-card {
+    padding: 12px 14px;
+    border: 1px solid var(--fr-divider);
+    border-radius: var(--radius, 8px);
+  }
+  .rich-text-email-card-title {
+    display: block;
+    color: var(--fr-title);
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .rich-text-email-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-block: 8px;
+  }
+  .rich-text-email-columns > [data-email-column] {
+    min-width: 0;
+    padding: 4px 10px;
+    border: 1px dashed var(--fr-divider);
+    border-radius: var(--radius, 8px);
+  }
+  .rich-text .rich-text-email-columns > [data-email-column] > :first-child {
+    margin-top: 0;
+  }
+
   /* On the canvas (PRD 97 part B): the text exactly as published. The
      surface has no frame, padding or type of its own; the page's
      .site .answer-body styles the writing area. ProseMirror's own sheet
