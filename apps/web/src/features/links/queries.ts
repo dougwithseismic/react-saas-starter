@@ -1,0 +1,96 @@
+/*
+ * Short links' remote data (PRD 148): Admin → Links' list, a link with its
+ * history and swaps, its stats, the destination picker's pages, the QR
+ * designer's preview and Analytics → Links.
+ */
+import {
+  type AnalyticsWindow,
+  type LinkStatRange,
+  linkDestinationListSchema,
+  linkDetailSchema,
+  linkStatsSchema,
+  linksReportSchema,
+  type QrDesign,
+  qrPreviewSchema,
+  shortLinkListSchema,
+} from "@repo/contracts";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { api } from "../../lib/api";
+import { queryClient } from "../../lib/query-client";
+import { queryString } from "../store/queries";
+
+export const linksKey = ["admin", "links"] as const;
+
+export type LinkListQuery = { q?: string; tag?: string; archived?: boolean };
+
+export const linkListOptions = (query: LinkListQuery) =>
+  queryOptions({
+    queryKey: [...linksKey, "list", query],
+    queryFn: ({ signal }) =>
+      api(`/api/admin/links${queryString(query)}`, shortLinkListSchema, signal),
+    placeholderData: keepPreviousData,
+  });
+
+export const linkOptions = (linkId: string) =>
+  queryOptions({
+    queryKey: [...linksKey, "one", linkId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/links/${encodeURIComponent(linkId)}`,
+        linkDetailSchema,
+        signal,
+      ),
+  });
+
+export const linkStatsOptions = (linkId: string, range: LinkStatRange) =>
+  queryOptions({
+    queryKey: [...linksKey, "stats", linkId, range],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/links/${encodeURIComponent(linkId)}/stats?range=${range}`,
+        linkStatsSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+export const linkDestinationsOptions = queryOptions({
+  queryKey: [...linksKey, "destinations"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/links/destinations", linkDestinationListSchema, signal),
+  staleTime: 60_000,
+});
+
+/** The designer's live preview, drawn by the server as downloads are. */
+export const qrPreviewOptions = (key: string, design: QrDesign) =>
+  queryOptions({
+    queryKey: [...linksKey, "qr-preview", key, design],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/links/qr-preview${queryString({ key, ...design })}`,
+        qrPreviewSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+export const linksReportOptions = (days: AnalyticsWindow) =>
+  queryOptions({
+    queryKey: [...linksKey, "report", days],
+    queryFn: ({ signal }) =>
+      api(`/api/admin/analytics/links?days=${days}`, linksReportSchema, signal),
+    placeholderData: keepPreviousData,
+  });
+
+/** After a change: the list, the link and its stats read again. */
+export const refreshLinks = () =>
+  queryClient.invalidateQueries({ queryKey: linksKey });
+
+/** A link's QR code file, for a download or an <img>. */
+export const qrFile = (
+  linkId: string,
+  file: "qr.svg" | "qr.png" | "qr.pdf",
+  query: Record<string, string | number | boolean | undefined> = {},
+) =>
+  `/api/admin/links/${encodeURIComponent(linkId)}/${file}${queryString(query)}`;

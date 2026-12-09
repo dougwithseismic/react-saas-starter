@@ -3,7 +3,13 @@
  * the routes and the service share it, and the tests call it directly.
  */
 import { createHash } from "node:crypto";
-import { isOnSite, type LinkUtm, linkUtmKeys, withUtm } from "@repo/contracts";
+import {
+  isOnSite,
+  type LinkUtm,
+  linkUtmKeys,
+  linkVisitTags,
+  withUtm,
+} from "@repo/contracts";
 
 export type ResolvedLink = {
   id: string;
@@ -29,26 +35,6 @@ export function isExpired(
   );
 }
 
-/**
- * The tags a visit carries. A page of the site gets the admin's tags and,
- * for the ones left empty, `utm_source` "qr" or "link", `utm_medium` "qr" or
- * "short-link" and `utm_campaign` the key, so Analytics shows the link as
- * where the visit came from. An address elsewhere gets only the admin's.
- */
-export function visitTags(
-  link: Pick<ResolvedLink, "key" | "utm">,
-  destination: string,
-  kind: ClickKind,
-): LinkUtm {
-  if (!isOnSite(destination)) return link.utm;
-  return {
-    source: kind === "scan" ? "qr" : "link",
-    medium: kind === "scan" ? "qr" : "short-link",
-    campaign: link.key,
-    ...link.utm,
-  };
-}
-
 /** The address to send the visitor to: the destination, or the fallback once expired. */
 export function locationFor(
   link: ResolvedLink,
@@ -59,24 +45,16 @@ export function locationFor(
   const destination = isExpired(link, now)
     ? (link.fallback ?? "/")
     : link.destination;
-  const url = withUtm(destination, visitTags(link, destination, kind), origin);
+  const url = withUtm(
+    destination,
+    linkVisitTags(link, destination, kind),
+    origin,
+  );
   // A page of the site is sent as a path, so the visit stays on whichever
   // of the site's addresses the visitor used.
   if (!isOnSite(destination)) return url;
   const parsed = new URL(url);
   return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-}
-
-/** The final address with tags, as the editor shows it (a click's). */
-export function finalUrlOf(
-  link: Pick<ResolvedLink, "key" | "utm" | "destination">,
-  origin: string,
-) {
-  return withUtm(
-    link.destination,
-    visitTags(link, link.destination, "click"),
-    origin,
-  );
 }
 
 /** The referring site's host, never the full address; null for none or this site. */

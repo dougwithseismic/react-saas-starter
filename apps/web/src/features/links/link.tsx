@@ -1,0 +1,838 @@
+/*
+ * Admin → Links → a link (PRD 148): its short address and key, where it
+ * goes with its UTM tags and the address people land on, when it expires
+ * and where it goes then, changes scheduled for later, every change of
+ * where it went (each one restorable) and its QR code. The fields save at
+ * once (⌘S); swaps, restores and archiving apply straight away.
+ */
+import {
+  type LinkChange,
+  type LinkDetail,
+  type LinkUtmKey,
+  linkDestinationSchema,
+  linkDetailSchema,
+  linkFinalUrl,
+  linkLimits,
+  linkUtmKeys,
+  linkUtmLabels,
+  type QrDesign,
+  type UpdateShortLink,
+  updateShortLinkSchema,
+} from "@repo/contracts";
+import {
+  Alert,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Button,
+  Field,
+  Input,
+  PrefixedInput,
+  SettingsCard,
+  Switch,
+  toast,
+} from "@repo/ui";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link, useBlocker, useParams } from "@tanstack/react-router";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  ChartLine,
+  ExternalLink,
+  History,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Loading, QueryError } from "../../components/query-state";
+import { post, remove } from "../../lib/api";
+import { ApiError } from "../../lib/auth-client";
+import { queryClient } from "../../lib/query-client";
+import { count } from "../experiments/queries";
+import { TagInput } from "../store/admin/shared";
+import { DestinationPicker } from "./destination";
+import { QrDesigner } from "./qr-designer";
+import { linkOptions, refreshLinks } from "./queries";
+import {
+  CopyIcon,
+  LinkState,
+  linkName,
+  shortText,
+  useReadOnly,
+} from "./shared";
+
+type Draft = {
+  key: string;
+  title: string;
+  destination: string;
+  utm: Record<LinkUtmKey, string>;
+  tags: string[];
+  /** A datetime-local value, or empty for no end date. */
+  expiresAt: string;
+  /** Typed digits, or empty for no limit. */
+  maxClicks: string;
+  /** Empty for the home page. */
+  fallback: string;
+  qr: QrDesign;
+};
+
+/** An ISO time as a datetime-local field shows it, in the browser's zone. */
+const toLocal = (iso: string | null) => {
+  if (!iso) return "";
+  const date = new Date(iso);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
+};
+const fromLocal = (local: string) =>
+  local ? new Date(local).toISOString() : null;
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+function draftOf(detail: LinkDetail): Draft {
+  const { link } = detail;
+  return {
+    key: link.key,
+    title: link.title,
+    destination: link.destination,
+    utm: Object.fromEntries(
+      linkUtmKeys.map((key) => [key, link.utm[key] ?? ""]),
+    ) as Record<LinkUtmKey, string>,
+    tags: link.tags,
+    expiresAt: toLocal(link.expiresAt),
+    maxClicks: link.maxClicks === null ? "" : String(link.maxClicks),
+    fallback: link.fallback ?? "",
+    qr: link.qr,
+  };
+}
+
+/** The fields that changed, as the API takes them. */
+function changesOf(saved: Draft, draft: Draft): UpdateShortLink {
+  const patch: UpdateShortLink = {};
+  if (draft.key !== saved.key) patch.key = draft.key.trim();
+  if (draft.title !== saved.title) patch.title = draft.title.trim();
+  if (draft.destination !== saved.destination)
+    patch.destination = draft.destination;
+  if (linkUtmKeys.some((key) => draft.utm[key] !== saved.utm[key]))
+    patch.utm = Object.fromEntries(
+      linkUtmKeys.map((key) => [key, draft.utm[key].trim()]),
+    );
+  if (draft.tags.join("\n") !== saved.tags.join("\n")) patch.tags = draft.tags;
+  if (draft.expiresAt !== saved.expiresAt)
+    patch.expiresAt = fromLocal(draft.expiresAt);
+  if (draft.maxClicks !== saved.maxClicks)
+    patch.maxClicks = draft.maxClicks ? Number(draft.maxClicks) : null;
+  if (draft.fallback !== saved.fallback)
+    patch.fallback = draft.fallback || null;
+  if (JSON.stringify(draft.qr) !== JSON.stringify(saved.qr))
+    patch.qr = draft.qr;
+  return patch;
+}
+
+const changeText = (change: LinkChange) =>
+  change.source === "created"
+    ? "Made, going to"
+    : change.source === "restore"
+      ? "Restored to"
+      : change.source === "schedule"
+        ? "Scheduled change to"
+        : "Changed to";
+
+function LinkForm({ saved: detail }: { saved: LinkDetail }) {
+  const readOnly = useReadOnly();
+  const [saved, setSaved] = useState(detail);
+  const [base, setBase] = useState(() => draftOf(detail));
+  const [draft, setDraft] = useState(base);
+  const [attempted, setAttempted] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [swapAt, setSwapAt] = useState("");
+  const [swapTo, setSwapTo] = useState("");
+  const [archiving, setArchiving] = useState(false);
+  const ids = {
+    key: useId(),
+    title: useId(),
+    destination: useId(),
+    destinationHint: useId(),
+    tags: useId(),
+    expiring: useId(),
+    expiresAt: useId(),
+    maxClicks: useId(),
+    fallback: useId(),
+    swapAt: useId(),
+    swapTo: useId(),
+    utm: useId(),
+  };
+  const { link } = saved;
+  const origin = new URL(link.url).origin;
+  const keyLocked = link.total > 0;
+
+  // The server's copy changed (a swap applied, a restore): start from it.
+  useEffect(() => {
+    setSaved(detail);
+  }, [detail]);
+
+  const patch = useMemo(() => changesOf(base, draft), [base, draft]);
+  const dirty = Object.keys(patch).length > 0;
+  const parsed = updateShortLinkSchema.safeParse(patch);
+  const issue = (path: string) =>
+    attempted && !parsed.success
+      ? (parsed.error.issues.find((each) => each.path[0] === path)?.message ??
+        null)
+      : null;
+  const finalUrl = linkFinalUrl(
+    {
+      key: draft.key,
+      destination: linkDestinationSchema.safeParse(draft.destination).success
+        ? draft.destination
+        : link.destination,
+      utm: Object.fromEntries(
+        linkUtmKeys
+          .filter((key) => draft.utm[key].trim())
+          .map((key) => [key, draft.utm[key].trim()]),
+      ),
+    },
+    origin,
+  );
+
+  const apply = (next: LinkDetail, message?: string) => {
+    queryClient.setQueryData(linkOptions(next.link.id).queryKey, next);
+    void refreshLinks();
+    setSaved(next);
+    if (message) toast.success(message);
+  };
+  const save = useMutation({
+    mutationFn: (body: UpdateShortLink) =>
+      post(
+        `/api/admin/links/${encodeURIComponent(link.id)}`,
+        linkDetailSchema,
+        body,
+        "PATCH",
+      ),
+    onSuccess: (next) => {
+      apply(next, "Saved");
+      const fresh = draftOf(next);
+      setBase(fresh);
+      setDraft(fresh);
+      setAttempted(false);
+      setServerError(null);
+    },
+    onError: (error) =>
+      error instanceof ApiError &&
+      (error.status === 409 || error.status === 422)
+        ? setServerError(error.message)
+        : toast.error(error.message),
+  });
+  const submit = () => {
+    if (readOnly || save.isPending || !dirty) return;
+    setAttempted(true);
+    if (!parsed.success) {
+      toast.error("Check the marked fields before saving.");
+      return;
+    }
+    save.mutate(patch);
+  };
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        submitRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const guard = useRef(dirty);
+  guard.current = dirty && !readOnly;
+  const blocker = useBlocker({
+    shouldBlockFn: () => guard.current,
+    enableBeforeUnload: () => guard.current,
+    withResolver: true,
+  });
+
+  const restore = useMutation({
+    mutationFn: (change: LinkChange) =>
+      post(
+        `/api/admin/links/${encodeURIComponent(link.id)}/history/${encodeURIComponent(change.id)}/restore`,
+        linkDetailSchema,
+      ),
+    onSuccess: (next) => {
+      apply(next, `Goes to ${next.link.destination} again`);
+      const fresh = draftOf(next);
+      setBase((current) => ({ ...current, destination: fresh.destination }));
+      setDraft((current) => ({ ...current, destination: fresh.destination }));
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const schedule = useMutation({
+    mutationFn: () =>
+      post(
+        `/api/admin/links/${encodeURIComponent(link.id)}/swaps`,
+        linkDetailSchema,
+        { at: fromLocal(swapAt), destination: swapTo },
+      ),
+    onSuccess: (next) => {
+      apply(next, "Change scheduled");
+      setSwapAt("");
+      setSwapTo("");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const unschedule = useMutation({
+    mutationFn: (swapId: string) =>
+      remove(
+        `/api/admin/links/${encodeURIComponent(link.id)}/swaps/${encodeURIComponent(swapId)}`,
+        linkDetailSchema,
+      ),
+    onSuccess: (next) => apply(next, "Scheduled change removed"),
+    onError: (error) => toast.error(error.message),
+  });
+  const archive = useMutation({
+    mutationFn: (archived: boolean) =>
+      post(
+        `/api/admin/links/${encodeURIComponent(link.id)}`,
+        linkDetailSchema,
+        { archived },
+        "PATCH",
+      ),
+    onSuccess: (next) => {
+      setArchiving(false);
+      apply(
+        next,
+        next.link.archived
+          ? "Archived. It still works for anyone who has it."
+          : "Back in the list",
+      );
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
+    setDraft((current) => ({ ...current, [key]: value }));
+  const swapProblem =
+    swapAt && new Date(swapAt).getTime() <= Date.now()
+      ? "Pick a time in the future."
+      : null;
+  const expiring = draft.expiresAt !== "" || draft.maxClicks !== "";
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex h-12.75 shrink-0 items-center gap-2 border-border border-b px-2.5">
+        <Button asChild variant="ghost" size="icon" aria-label="All links">
+          <Link to="/admin/links">
+            <ArrowLeft />
+          </Link>
+        </Button>
+        <h1 className="truncate font-[550] text-[12px] text-foreground">
+          {linkName(link)}
+        </h1>
+        <LinkState link={link} />
+        <span className="flex-1" />
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/admin/links/$linkId/stats" params={{ linkId: link.id }}>
+            <ChartLine />
+            <span className="max-sm:hidden">Stats</span>
+          </Link>
+        </Button>
+        <Button asChild variant="ghost" size="sm">
+          <a href={link.url} target="_blank" rel="noreferrer">
+            <ExternalLink />
+            <span className="max-sm:hidden">Open</span>
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </Button>
+        {!readOnly && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={link.archived ? "Unarchive link" : "Archive link"}
+            title={link.archived ? "Unarchive" : "Archive"}
+            onClick={() =>
+              link.archived ? archive.mutate(false) : setArchiving(true)
+            }
+          >
+            {link.archived ? <ArchiveRestore /> : <Archive />}
+          </Button>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <form
+          data-link-form
+          noValidate
+          className="mx-auto grid w-full max-w-215 gap-7.5 px-5 pt-8 pb-10 max-sm:px-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          {link.health.state === "broken" && (
+            <Alert tone="danger" title="It goes somewhere broken">
+              {link.health.reason === "Not published"
+                ? "Its page isn't published."
+                : `${link.health.reason}.`}{" "}
+              {link.health.checkedAt
+                ? `Checked ${when(link.health.checkedAt)}. `
+                : ""}
+              Change where it goes; its printed codes follow.
+            </Alert>
+          )}
+          {link.expired && (
+            <Alert tone="warning" title="Expired">
+              It goes to {link.fallback ?? "the home page"} now. Clear or move
+              its end to send people to its page again.
+            </Alert>
+          )}
+          {serverError && (
+            <Alert tone="danger" title="Not saved">
+              {serverError}
+            </Alert>
+          )}
+          <fieldset disabled={readOnly} className="contents">
+            <legend className="sr-only">{linkName(link)}</legend>
+            <SettingsCard title="Link">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-(--fr-input) px-3 py-2.5">
+                <span className="min-w-0 truncate font-[550] font-mono text-[13px] text-foreground">
+                  {shortText(link.url)}
+                </span>
+                <CopyIcon text={link.url} label="Copy the short link" />
+                <span className="ml-auto text-(--fr-text-muted) tabular-nums">
+                  {link.total === 1
+                    ? "1 click or scan ever"
+                    : `${count(link.total)} clicks and scans ever`}
+                </span>
+              </div>
+              <Field
+                label="Short link"
+                htmlFor={ids.key}
+                hint={
+                  keyLocked
+                    ? "Fixed once it's been used: printed codes hold it."
+                    : "Letters, digits and -. It can't change once it's used."
+                }
+                error={issue("key")}
+              >
+                <PrefixedInput
+                  id={ids.key}
+                  prefix="/go/"
+                  value={draft.key}
+                  disabled={keyLocked || readOnly}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  aria-invalid={!!issue("key") || undefined}
+                  onChange={(event) =>
+                    set("key", event.target.value.toLowerCase())
+                  }
+                />
+              </Field>
+              <Field
+                label="Name"
+                htmlFor={ids.title}
+                hint="Only you see it."
+                error={issue("title")}
+              >
+                <Input
+                  id={ids.title}
+                  value={draft.title}
+                  maxLength={linkLimits.title}
+                  placeholder="Table cards, spring"
+                  onChange={(event) => set("title", event.target.value)}
+                />
+              </Field>
+              <Field label="Tags" htmlFor={ids.tags} error={issue("tags")}>
+                <TagInput
+                  id={ids.tags}
+                  values={draft.tags}
+                  onChange={(tags) => set("tags", tags)}
+                  label="tag"
+                  placeholder="Print, Spring"
+                  max={linkLimits.tags}
+                  maxLength={linkLimits.tag}
+                  disabled={readOnly}
+                />
+              </Field>
+            </SettingsCard>
+
+            <SettingsCard
+              title="Where it goes"
+              description="Changing where it goes never changes the printed code."
+            >
+              <Field
+                label="Destination"
+                htmlFor={ids.destination}
+                error={issue("destination")}
+              >
+                <DestinationPicker
+                  id={ids.destination}
+                  value={draft.destination}
+                  invalid={!!issue("destination")}
+                  disabled={readOnly}
+                  onChange={(value) => set("destination", value)}
+                />
+              </Field>
+              <fieldset className="grid gap-2.5">
+                <legend className="mb-1.5 text-foreground">UTM tags</legend>
+                <div className="grid grid-cols-3 gap-2.5 max-md:grid-cols-2 max-sm:grid-cols-1">
+                  {linkUtmKeys.map((key) => (
+                    <Field
+                      key={key}
+                      label={linkUtmLabels[key]}
+                      htmlFor={`${ids.utm}-${key}`}
+                    >
+                      <Input
+                        id={`${ids.utm}-${key}`}
+                        value={draft.utm[key]}
+                        maxLength={linkLimits.utm}
+                        placeholder={
+                          key === "source"
+                            ? "link or qr"
+                            : key === "medium"
+                              ? "short-link or qr"
+                              : key === "campaign"
+                                ? draft.key
+                                : undefined
+                        }
+                        spellCheck={false}
+                        onChange={(event) =>
+                          set("utm", {
+                            ...draft.utm,
+                            [key]: event.target.value,
+                          })
+                        }
+                      />
+                    </Field>
+                  ))}
+                </div>
+                {issue("utm") && (
+                  <p className="text-destructive">{issue("utm")}</p>
+                )}
+              </fieldset>
+              <div className="grid gap-1">
+                <span className="text-foreground">People land on</span>
+                <span className="flex min-w-0 items-start gap-1 rounded-md bg-(--fr-input) px-2.5 py-2">
+                  <span
+                    data-final-url=""
+                    className="min-w-0 flex-1 break-all font-mono text-[11px] text-muted-foreground"
+                  >
+                    {finalUrl}
+                  </span>
+                  <CopyIcon text={finalUrl} label="Copy the address" />
+                </span>
+                <span className="text-(--fr-text-muted)">
+                  On this site, empty tags say the visit came from this link (or
+                  its QR code), so Analytics shows it. Addresses elsewhere get
+                  only the tags you set.
+                </span>
+              </div>
+            </SettingsCard>
+
+            <SettingsCard
+              title="Expiry"
+              description="After a date or a number of clicks and scans, the link sends people somewhere else."
+            >
+              <label
+                htmlFor={ids.expiring}
+                className="flex items-center gap-2.5 text-foreground"
+              >
+                <Switch
+                  id={ids.expiring}
+                  checked={expiring}
+                  disabled={readOnly}
+                  onCheckedChange={(on) =>
+                    setDraft((current) => ({
+                      ...current,
+                      // A month from now to start from; the number is optional.
+                      expiresAt: on
+                        ? toLocal(
+                            new Date(
+                              Date.now() + 30 * 86_400_000,
+                            ).toISOString(),
+                          )
+                        : "",
+                      maxClicks: on ? current.maxClicks : "",
+                    }))
+                  }
+                />
+                Stop sending people to its page
+              </label>
+              {expiring && (
+                <>
+                  <div className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
+                    <Field
+                      label="On"
+                      htmlFor={ids.expiresAt}
+                      optional
+                      error={issue("expiresAt")}
+                    >
+                      <Input
+                        id={ids.expiresAt}
+                        type="datetime-local"
+                        value={draft.expiresAt}
+                        onChange={(event) =>
+                          set("expiresAt", event.target.value)
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label="After"
+                      htmlFor={ids.maxClicks}
+                      optional
+                      hint="Clicks and scans, counting from the first."
+                      error={issue("maxClicks")}
+                    >
+                      <Input
+                        id={ids.maxClicks}
+                        inputMode="numeric"
+                        value={draft.maxClicks}
+                        placeholder="500"
+                        onChange={(event) =>
+                          set(
+                            "maxClicks",
+                            event.target.value.replace(/\D/g, "").slice(0, 10),
+                          )
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <Field
+                    label="Then it goes to"
+                    htmlFor={ids.fallback}
+                    error={issue("fallback")}
+                  >
+                    <DestinationPicker
+                      id={ids.fallback}
+                      value={draft.fallback}
+                      allowEmpty="The home page"
+                      disabled={readOnly}
+                      onChange={(value) => set("fallback", value)}
+                    />
+                  </Field>
+                </>
+              )}
+            </SettingsCard>
+          </fieldset>
+
+          <SettingsCard
+            title="Scheduled changes"
+            description="Send it somewhere new at a set time: a menu that changes at 5pm, a sale that starts on Friday."
+          >
+            {saved.swaps.length > 0 && (
+              <ul className="grid gap-1.5">
+                {saved.swaps.map((swap) => (
+                  <li
+                    key={swap.id}
+                    className="flex min-w-0 items-center gap-2 rounded-md bg-(--fr-input) px-2.5 py-1.5"
+                  >
+                    <span className="shrink-0 tabular-nums">
+                      {when(swap.at)}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+                      → {swap.to}
+                    </span>
+                    {!readOnly && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Remove the change at ${when(swap.at)}`}
+                        onClick={() => unschedule.mutate(swap.id)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!readOnly && (
+              <div className="grid grid-cols-[12rem_minmax(0,1fr)_auto] items-end gap-2.5 max-md:grid-cols-1">
+                <Field label="At" htmlFor={ids.swapAt} error={swapProblem}>
+                  <Input
+                    id={ids.swapAt}
+                    type="datetime-local"
+                    value={swapAt}
+                    onChange={(event) => setSwapAt(event.target.value)}
+                  />
+                </Field>
+                <Field label="Goes to" htmlFor={ids.swapTo}>
+                  <DestinationPicker
+                    id={ids.swapTo}
+                    value={swapTo}
+                    onChange={setSwapTo}
+                  />
+                </Field>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={!swapAt || !swapTo || !!swapProblem}
+                  loading={schedule.isPending}
+                  onClick={() => schedule.mutate()}
+                >
+                  Schedule
+                </Button>
+              </div>
+            )}
+            {readOnly && saved.swaps.length === 0 && (
+              <p className="text-muted-foreground">Nothing scheduled.</p>
+            )}
+          </SettingsCard>
+
+          <SettingsCard
+            title="History"
+            description="Every change of where it goes. Restore one to send people there again."
+          >
+            <ol className="grid gap-1.5" aria-label="History">
+              {saved.history.map((change) => (
+                <li
+                  key={change.id}
+                  className="flex min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5 even:bg-(--fr-input)/50"
+                >
+                  <History
+                    aria-hidden
+                    className="size-3.5 shrink-0 text-(--fr-text-muted)"
+                  />
+                  <span className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="flex min-w-0 items-baseline gap-1.5">
+                      <span className="shrink-0">{changeText(change)}</span>
+                      <span className="min-w-0 truncate font-mono text-[11px] text-foreground">
+                        {change.to}
+                      </span>
+                    </span>
+                    <span className="text-(--fr-text-muted)">
+                      {when(change.at)}
+                      {change.by ? ` · ${change.by.name}` : ""}
+                    </span>
+                  </span>
+                  {!readOnly && change.to !== link.destination && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      loading={
+                        restore.isPending && restore.variables?.id === change.id
+                      }
+                      onClick={() => restore.mutate(change)}
+                    >
+                      Restore
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </SettingsCard>
+
+          <SettingsCard
+            title="QR code"
+            description="It holds the short link, so it keeps working wherever the link goes. Scans are counted apart from clicks."
+          >
+            <QrDesigner
+              linkId={link.id}
+              linkKey={link.key}
+              design={draft.qr}
+              onChange={(qr) => set("qr", qr)}
+              unsaved={JSON.stringify(draft.qr) !== JSON.stringify(base.qr)}
+              readOnly={readOnly}
+            />
+          </SettingsCard>
+
+          {!readOnly && (
+            <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--fr-card-border) bg-card px-3.25 py-2.5 shadow-card">
+              <span className="text-muted-foreground" aria-live="polite">
+                {dirty ? "You have unsaved changes." : "All changes saved."}
+              </span>
+              <span className="flex gap-2">
+                {dirty && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setDraft(base);
+                      setAttempted(false);
+                      setServerError(null);
+                    }}
+                  >
+                    Discard
+                  </Button>
+                )}
+                <Button
+                  type="submit"
+                  loading={save.isPending}
+                  disabled={!dirty}
+                  aria-keyshortcuts="Meta+S"
+                >
+                  Save
+                </Button>
+              </span>
+            </div>
+          )}
+        </form>
+      </div>
+      <AlertDialog open={archiving} onOpenChange={setArchiving}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Archive {linkName(link)}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            It leaves the list but keeps working: printed codes and shared links
+            still go where it goes now. Unarchive it any time.
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2.5">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => archive.mutate(true)}>
+              Archive
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={blocker.status === "blocked"}
+        onOpenChange={(open) => !open && blocker.reset?.()}
+      >
+        <AlertDialogContent>
+          <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Your changes to this link haven't been saved.
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2.5">
+            <AlertDialogCancel onClick={() => blocker.reset?.()}>
+              Stay
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => blocker.proceed?.()}>
+              Leave
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+export default function AdminLinkPage() {
+  const { linkId } = useParams({ from: "/admin/links/$linkId" });
+  const detail = useQuery({
+    ...linkOptions(linkId),
+    // The form holds its own copy; a refetch mustn't reset unsaved edits.
+    refetchOnWindowFocus: false,
+  });
+  if (detail.isError)
+    return (
+      <div className="p-5">
+        <QueryError error={detail.error} retry={() => detail.refetch()} />
+      </div>
+    );
+  if (!detail.data)
+    return (
+      <div className="p-5">
+        <Loading />
+      </div>
+    );
+  return <LinkForm key={detail.data.link.id} saved={detail.data} />;
+}

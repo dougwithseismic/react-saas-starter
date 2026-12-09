@@ -19,6 +19,7 @@ import {
   type LinkDetail,
   type LinkHealth,
   type LinkStatRange,
+  linkFinalUrl,
   linkLimits,
   type QrDesign,
   qrContent,
@@ -49,7 +50,6 @@ import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { SeoSource } from "../seo/files.js";
 import {
   type ClickKind,
-  finalUrlOf,
   isExpired,
   type ResolvedLink,
   storedUtm,
@@ -153,7 +153,7 @@ export function createLinks(db: Database, options: LinksOptions) {
       title: row.title,
       destination: row.destination,
       utm: resolved.utm,
-      finalUrl: finalUrlOf(resolved, origin),
+      finalUrl: linkFinalUrl(resolved, origin),
       tags: row.tags,
       expiresAt: row.expiresAt?.toISOString() ?? null,
       maxClicks: row.maxClicks,

@@ -108,6 +108,10 @@ const AdminAudiencePage = lazy(() => import("../features/audience/admin"));
 // Admin → Paywalls (PRD 94, part B): what's locked and what it earns.
 const AdminPaywallsPage = lazy(() => import("../features/paywalls/overview"));
 const AdminFormsPage = lazy(() => import("../features/forms/admin/list"));
+// Admin → Links (PRD 148): short links, their QR codes and their stats.
+const AdminLinksPage = lazy(() => import("../features/links/list"));
+const AdminLinkPage = lazy(() => import("../features/links/link"));
+const AdminLinkStatsPage = lazy(() => import("../features/links/stats"));
 const NewFormPage = lazy(() => import("../features/forms/admin/new"));
 const FormPage = lazy(() => import("../features/forms/admin/form"));
 const AdminStorePage = lazy(() => import("../features/store/admin/products"));
@@ -368,6 +372,8 @@ import {
   experimentListSearch,
   experimentSearch,
   integrationsSearch,
+  linkStatsSearch,
+  linksSearch,
   mediaSearch,
   newExperimentSearch,
   overlayGallerySearch,
@@ -1626,6 +1632,23 @@ const adminPaywalls = createRoute({
   component: AdminPaywallsPage,
 });
 // Forms (PRD 73). The editor has its own panels, so it opens full screen.
+const adminLinks = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "links",
+  component: AdminLinksPage,
+  validateSearch: (search) => linksSearch.parse(search),
+});
+const adminLink = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "links/$linkId",
+  component: AdminLinkPage,
+});
+const adminLinkStats = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "links/$linkId/stats",
+  component: AdminLinkStatsPage,
+  validateSearch: (search) => linkStatsSearch.parse(search),
+});
 const adminForms = createRoute({
   getParentRoute: () => adminRoute,
   path: "forms",
@@ -2371,6 +2394,9 @@ const routeTree = root.addChildren([
     adminGlossaryImport,
     adminAudience,
     adminPaywalls,
+    adminLinks,
+    adminLink,
+    adminLinkStats,
     adminForms,
     adminNewForm,
     adminStore,

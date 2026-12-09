@@ -141,6 +141,37 @@ export function withUtm(destination: string, utm: LinkUtm, origin: string) {
   return url.toString();
 }
 
+/**
+ * The tags a visit carries. A page of the site gets the admin's tags and,
+ * for the ones left empty, `utm_source` "qr" or "link", `utm_medium` "qr" or
+ * "short-link" and `utm_campaign` the key, so Analytics shows the link as
+ * where the visit came from. An address elsewhere gets only the admin's.
+ */
+export function linkVisitTags(
+  link: { key: string; utm: LinkUtm },
+  destination: string,
+  kind: "click" | "scan",
+): LinkUtm {
+  if (!isOnSite(destination)) return link.utm;
+  return {
+    source: kind === "scan" ? "qr" : "link",
+    medium: kind === "scan" ? "qr" : "short-link",
+    campaign: link.key,
+    ...link.utm,
+  };
+}
+
+/** Where a click lands, tags and all, as the editor shows it. */
+export const linkFinalUrl = (
+  link: { key: string; utm: LinkUtm; destination: string },
+  origin: string,
+) =>
+  withUtm(
+    link.destination,
+    linkVisitTags(link, link.destination, "click"),
+    origin,
+  );
+
 /** A tag on a link: up to 32 letters, digits, spaces or -. */
 export const linkTagSchema = z
   .string()

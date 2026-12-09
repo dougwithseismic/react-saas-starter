@@ -204,6 +204,18 @@ export const screens: Record<string, Info> = {
     label: "Paywalls",
     words: ["locked content", "premium", "members only", "metered"],
   },
+  "/admin/links": {
+    label: "Links",
+    words: [
+      "short links",
+      "qr codes",
+      "qr code generator",
+      "link shortener",
+      "utm",
+      "campaign links",
+      "bitly",
+    ],
+  },
   "/admin/forms": {
     label: "Forms",
     words: ["surveys", "contact form", "quiz", "lead forms", "typeform"],
@@ -401,6 +413,8 @@ export const recordRoutes: Record<string, string> = {
   "/admin/email/templates/$kind": "Each email, in `emails` below",
   "/admin/email/templates": "The list's old address, sent on to Emails",
   "/admin/forms/$formId": "Forms in the records search",
+  "/admin/links/$linkId": "A link, from Links",
+  "/admin/links/$linkId/stats": "A link's stats, from the link",
   "/admin/pages/$pageId/edit": "Pages in the records search",
   "/admin/answers/$answerId/edit": "An answer, from Answers",
   "/admin/answers/$answerId/translations/$language":
@@ -446,6 +460,7 @@ export const tabs: readonly TabInfo[] = [
       ["newsletter", "Newsletter analytics", ["opens", "clicks"]],
       ["community", "Community analytics", ["engagement"]],
       ["videos", "Video analytics", ["plays", "watch time"]],
+      ["links", "Link analytics", ["short links", "qr scans", "utm"]],
     ] as const
   ).map(([view, label, words]) => ({
     screen: "/admin/analytics",
@@ -1438,6 +1453,13 @@ export const actions: readonly ActionInfo[] = [
       "draft",
       "newsletter issue",
     ],
+  },
+  {
+    id: "new-link",
+    label: "New link",
+    href: "/admin/links?find=new.link",
+    section: "/admin/links",
+    words: ["short link", "qr code", "shorten url", "make a qr code"],
   },
   {
     id: "new-form",

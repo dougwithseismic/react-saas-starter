@@ -41,6 +41,7 @@ import { count, percent, shortDay } from "../experiments/queries";
 import { AdsView } from "./ads-report";
 import { CommunityView } from "./community-report";
 import { ContentView } from "./content-report";
+import { LinksView } from "./links-report";
 import { EmptyRow, ListToolbar, Tile } from "./list";
 import { NewsletterView } from "./newsletter-report";
 import { RevenueView } from "./revenue-report";
@@ -423,7 +424,8 @@ export default function AdminAnalyticsPage() {
                     value === "ads" ||
                     value === "newsletter" ||
                     value === "community" ||
-                    value === "videos"
+                    value === "videos" ||
+                    value === "links"
                       ? value
                       : undefined,
                 }),
@@ -456,6 +458,9 @@ export default function AdminAnalyticsPage() {
             </SegmentedItem>
             <SegmentedItem value="videos" className="flex-none px-2.5">
               Videos
+            </SegmentedItem>
+            <SegmentedItem value="links" className="flex-none px-2.5">
+              Links
             </SegmentedItem>
           </Segmented>
         </div>
@@ -502,6 +507,8 @@ export default function AdminAnalyticsPage() {
           />
         ) : view === "store" ? (
           <StoreView days={days} />
+        ) : view === "links" ? (
+          <LinksView days={days} />
         ) : view === "ads" ? (
           <AdsView
             days={days}
