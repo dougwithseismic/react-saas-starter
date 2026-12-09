@@ -1,0 +1,690 @@
+/*
+ * Events for anyone (PRD 147, part A) in the Operator Stack look: Tanker
+ * titles over Geist text in ink, the yellow accent for dates and the main
+ * button (the site's pill), whitesmoke wells on the 8px corners for cards
+ * and facts, and blue for links. The list's cards step from three across
+ * to two at 810 and one at 480; an event's page keeps its registration
+ * beside the details on wide screens and above them on phones.
+ */
+@layer components {
+  .ev-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* --- Notes the editor shows ------------------------------------------ */
+  .ev-note {
+    margin: 0 0 24px;
+    border-radius: 2px;
+    padding: 8px 12px;
+    background: var(--paper);
+    color: var(--muted);
+  }
+  .ev-note[data-warn] {
+    background: #fffaeb;
+    color: #93370d;
+  }
+
+  /* --- Small pieces ----------------------------------------------------- */
+  .ev-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: var(--radius-pill);
+    padding: 2px 10px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .ev-chip[data-tone="accent"] {
+    background: var(--accent);
+  }
+  .ev-chip[data-tone="warn"] {
+    background: #fff4e5;
+    color: #93370d;
+  }
+  .ev-chip[data-tone="muted"] {
+    background: var(--linen);
+    color: var(--grey);
+  }
+  .site .ev-link {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* --- The date badge: day over month on the accent --------------------- */
+  .ev-date {
+    display: grid;
+    place-content: center;
+    min-width: 56px;
+    border-radius: var(--radius);
+    padding: 6px 8px;
+    background: var(--accent);
+    color: var(--ink);
+    text-align: center;
+  }
+  .ev-date-day {
+    font-family: var(--font-display);
+    font-size: 26px;
+    line-height: 1;
+  }
+  .ev-date-month {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* --- A card ----------------------------------------------------------- */
+  .ev-card {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: #fff;
+    transition: border-color 0.3s var(--ease-out-quad);
+  }
+  .ev-card:hover {
+    border-color: var(--ink);
+  }
+  .ev-card[data-past] {
+    opacity: 0.8;
+  }
+  .ev-card-cover {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: var(--paper);
+  }
+  .ev-card-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ev-card-cover .ev-date {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+  }
+  .ev-card-blank {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    place-content: center;
+    background: var(--cream);
+  }
+  .ev-card-blank .ev-date {
+    position: static;
+    min-width: 88px;
+    padding: 12px;
+  }
+  .ev-card-blank .ev-date-day {
+    font-size: 44px;
+  }
+  .ev-card-text {
+    display: grid;
+    flex: 1;
+    align-content: start;
+    gap: 8px;
+    padding: 16px 18px 20px;
+  }
+  .ev-card-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .site .ev-card-title {
+    margin: 0;
+    color: var(--ink);
+  }
+  .site .ev-card-link {
+    color: inherit;
+  }
+  /* The whole card follows its title's link. */
+  .ev-card-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .ev-card-link:focus-visible {
+    outline: none;
+  }
+  .ev-card:has(.ev-card-link:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .ev-card-summary {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    color: var(--muted);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .ev-card-meta {
+    display: grid;
+    gap: 2px;
+    margin: 4px 0 0;
+    color: var(--ink);
+  }
+  .ev-card-meta span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .ev-card-meta svg {
+    flex: none;
+    color: var(--grey);
+  }
+
+  /* --- The list --------------------------------------------------------- */
+  .ev-list-head {
+    display: grid;
+    gap: 12px;
+    max-width: 720px;
+    margin-bottom: 32px;
+  }
+  .site .ev-list-head h1,
+  .site .ev-list-head h2 {
+    margin: 0;
+    color: var(--ink);
+  }
+  .ev-list-intro {
+    margin: 0;
+    color: var(--muted);
+  }
+  .ev-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 24px;
+  }
+  .ev-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .site .ev-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    padding: 0 14px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .site .ev-filter-chip[aria-current="true"] {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: #fff;
+  }
+  .ev-select {
+    min-height: 34px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    padding: 0 30px 0 14px;
+    background: #fff
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23141b33' stroke-width='1.6' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E")
+      no-repeat right 12px center;
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    appearance: none;
+  }
+  .ev-select:focus-visible,
+  .ev-filter-chip:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .ev-count {
+    margin: 0 0 16px;
+    color: var(--grey);
+  }
+  .ev-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ev-past {
+    margin-top: 56px;
+  }
+  .site .ev-past h2 {
+    margin: 0 0 20px;
+    color: var(--ink);
+  }
+  .ev-empty {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+    border-radius: var(--radius-m);
+    padding: 32px;
+    background: var(--paper);
+  }
+  .ev-empty p {
+    margin: 0;
+    color: var(--ink);
+  }
+  .site .ev-clear {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* --- An event's page -------------------------------------------------- */
+  .ev-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 48px;
+    align-items: start;
+  }
+  .ev-crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 20px;
+    color: var(--grey);
+    font-size: 13px;
+  }
+  .site .ev-crumbs a {
+    color: var(--ink);
+  }
+  .ev-cover {
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    margin-bottom: 28px;
+    border-radius: var(--radius-m);
+    background: var(--paper);
+  }
+  .ev-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ev-head {
+    display: grid;
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+  .site .ev-title {
+    margin: 0;
+    color: var(--ink);
+  }
+  .ev-summary {
+    margin: 0;
+    color: var(--muted);
+  }
+  .ev-banner {
+    margin: 0 0 24px;
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    background: #fff4e5;
+    color: #93370d;
+  }
+  .ev-facts {
+    display: grid;
+    gap: 2px;
+    margin: 0 0 32px;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+  }
+  .ev-fact {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px 18px;
+    background: var(--paper);
+  }
+  .ev-fact dt {
+    padding-top: 2px;
+    color: var(--grey);
+  }
+  .ev-fact dd {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    color: var(--ink);
+  }
+  .ev-fact-main {
+    font-weight: 600;
+  }
+  .ev-fact-sub {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .ev-section {
+    margin-top: 40px;
+  }
+  .site .ev-section h2 {
+    margin: 0 0 16px;
+    color: var(--ink);
+  }
+  .ev-prose {
+    color: var(--muted);
+  }
+  .ev-prose > * + * {
+    margin-top: 14px;
+  }
+  .site .ev-prose h3,
+  .site .ev-prose h4 {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .ev-prose ul,
+  .ev-prose ol {
+    padding-left: 20px;
+  }
+  .ev-prose ul {
+    list-style: disc;
+  }
+  .ev-prose ol {
+    list-style: decimal;
+  }
+  .site .ev-prose a {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .ev-hosts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ev-host {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .ev-host-photo {
+    display: grid;
+    flex: none;
+    width: 56px;
+    height: 56px;
+    place-content: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .ev-host-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ev-host-name {
+    margin: 0;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .ev-host-line {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .ev-agenda {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--line);
+  }
+  .ev-agenda li {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .ev-agenda-time {
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 14px;
+  }
+  .ev-agenda-title {
+    margin: 0;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .ev-agenda-details {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .ev-faqs {
+    display: grid;
+    gap: 8px;
+  }
+  .ev-faq {
+    border-radius: var(--radius);
+    background: var(--paper);
+  }
+  .ev-faq summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    color: var(--ink);
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+  }
+  .ev-faq summary::-webkit-details-marker {
+    display: none;
+  }
+  .ev-faq summary svg {
+    flex: none;
+    transition: transform 0.2s var(--ease-out-quad);
+  }
+  .ev-faq[open] summary svg {
+    transform: rotate(45deg);
+  }
+  .ev-faq summary:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .ev-faq p {
+    margin: 0;
+    padding: 0 18px 16px;
+    color: var(--muted);
+    white-space: pre-line;
+  }
+  .ev-plain {
+    margin: 0;
+    color: var(--muted);
+    white-space: pre-line;
+  }
+  .ev-calendar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* --- Registration ----------------------------------------------------- */
+  .site .ev-jump {
+    display: none;
+    justify-self: start;
+  }
+  .ev-aside {
+    position: sticky;
+    top: calc(var(--nav-height, 72px) + 24px);
+    display: grid;
+    gap: 16px;
+  }
+  .ev-register {
+    display: grid;
+    gap: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    padding: 24px;
+    background: #fff;
+  }
+  .site .ev-register h2 {
+    margin: 0;
+    color: var(--ink);
+  }
+  .ev-register-text {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .ev-places {
+    margin: 0;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .ev-form {
+    display: grid;
+    gap: 12px;
+  }
+  .ev-field {
+    display: grid;
+    gap: 6px;
+  }
+  .ev-field label {
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .ev-field input {
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0 12px;
+    background: var(--field);
+    color: var(--ink);
+    font: inherit;
+  }
+  .ev-field input:focus-visible {
+    border-color: var(--primary);
+    outline: 2px solid color-mix(in srgb, var(--primary) 25%, transparent);
+  }
+  .ev-field input[aria-invalid="true"] {
+    border-color: #d92d20;
+  }
+  .ev-error {
+    margin: 0;
+    color: #b42318;
+    font-size: 13px;
+  }
+  .ev-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .ev-check input {
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    accent-color: var(--ink);
+  }
+  .ev-trap {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .site .ev-form .site-btn {
+    width: 100%;
+    min-height: 46px;
+    font-size: 14px;
+  }
+  .ev-fine {
+    margin: 0;
+    color: var(--grey);
+    font-size: 12px;
+  }
+  .ev-ticket {
+    display: grid;
+    gap: 12px;
+  }
+  .ev-ticket-state {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .ev-ticket-icon {
+    flex: none;
+    color: var(--primary);
+  }
+  .site .ev-ticket .site-btn {
+    width: 100%;
+  }
+  .site .ev-cancel {
+    justify-self: start;
+    color: var(--grey);
+    font-size: 13px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* --- Steps --------------------------------------------------------------- */
+  @media (max-width: 1024px) {
+    .ev-page {
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 32px;
+    }
+  }
+  @media (max-width: 810px) {
+    .ev-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .ev-page {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ev-aside {
+      position: static;
+    }
+    /* On a phone the form is below the details: a button jumps to it. */
+    .site .ev-jump {
+      display: inline-flex;
+    }
+  }
+  @media (max-width: 480px) {
+    .ev-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ev-hosts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ev-register {
+      padding: 20px;
+    }
+    .ev-agenda li {
+      grid-template-columns: 56px minmax(0, 1fr);
+      gap: 12px;
+    }
+  }
+}

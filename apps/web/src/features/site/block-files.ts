@@ -163,6 +163,10 @@ export const blockFiles: [names: string[], load: () => Promise<Loaded>][] = [
     ["Community"],
     () => import("../community").then((module) => module.communityBlocks),
   ],
+  [
+    ["EventDetails", "EventList", "EventCard"],
+    () => import("../events/blocks").then((module) => module.eventBlocks),
+  ],
   [["BuiltWith"], () => import("./blocks/built-with")],
   [
     ["VersusHero", "OwnVsRent", "AgentSession"],

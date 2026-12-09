@@ -9,6 +9,8 @@ import {
   changelogFeedPath,
   courseHead,
   courseSiteStructuredData,
+  eventsHead,
+  eventsSiteStructuredData,
   headFor,
   hreflangLinks,
   newsletterFeedPath,
@@ -43,13 +45,17 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
     stand || data.course?.kind === "lesson" ? undefined : data.course;
   // So does a newsletter post or the archive (PRD 100), at its own address.
   const newsletter = stand ? undefined : data.newsletter;
+  // An event or /events (PRD 147) too.
+  const events = stand ? undefined : data.events;
   const shown = store
     ? storeHead(store)
     : course
       ? courseHead(course)
       : newsletter
         ? newsletterHead(newsletter)
-        : null;
+        : events
+          ? eventsHead(events)
+          : null;
   const post = newsletter?.kind === "post" ? newsletter : null;
   const head = headFor({
     origin,
@@ -66,6 +72,9 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
       !!store?.preview ||
       !!data.course?.preview ||
       !!post?.preview ||
+      // A draft, and an unlisted event (by its link only, PRD 147).
+      (events?.kind === "event" &&
+        (events.preview || events.event.audience === "unlisted")) ||
       // The community is members' own (PRD 102), and profiles are kept
       // out of search engines (PRD 101, part A2).
       !!data.community ||
@@ -90,23 +99,29 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
                 siteName: site?.name || siteDefaults.name,
                 site: newsletter,
               })
-            : sitePageStructuredData({
-                origin,
-                slug: page.slug,
-                siteName: site?.name,
-                title: page.title,
-                description: page.description,
-                content: page.content,
-                media: data.media,
-                paywalled: data.paywalled,
-                path: data.path,
-                publishedAt: page.publishedAt,
-                // A lesson's video carries its chapters (PRD 128).
-                lesson:
-                  data.course?.kind === "lesson"
-                    ? { chapters: data.course.lesson?.chapters ?? [] }
-                    : undefined,
-              }),
+            : events
+              ? eventsSiteStructuredData({
+                  origin,
+                  siteName: site?.name || siteDefaults.name,
+                  site: events,
+                })
+              : sitePageStructuredData({
+                  origin,
+                  slug: page.slug,
+                  siteName: site?.name,
+                  title: page.title,
+                  description: page.description,
+                  content: page.content,
+                  media: data.media,
+                  paywalled: data.paywalled,
+                  path: data.path,
+                  publishedAt: page.publishedAt,
+                  // A lesson's video carries its chapters (PRD 128).
+                  lesson:
+                    data.course?.kind === "lesson"
+                      ? { chapters: data.course.lesson?.chapters ?? [] }
+                      : undefined,
+                }),
   });
   // The changelog page points feed readers at its RSS (PRD 41).
   if (!data.missing && page.slug === "changelog")

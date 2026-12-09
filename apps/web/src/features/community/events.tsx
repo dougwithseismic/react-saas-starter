@@ -41,6 +41,13 @@ import {
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { ApiError } from "../../lib/auth-client";
+import {
+  Agenda as EventAgenda,
+  Faqs,
+  Hosts,
+  RefundPolicy,
+  VenueNotes,
+} from "../events/blocks/shared";
 import { SiteLink } from "../site/kit/editable";
 import { signInHref } from "../site/paywall/actions";
 import { Avatar, CommunityMarkdown } from "./body";
@@ -134,10 +141,13 @@ function StatusFlag({ event, at }: { event: CommunityEvent; at?: number }) {
 }
 
 /** Where it is: online, or its address. */
-const placeOf = (event: CommunityEvent) =>
-  event.place === "online"
-    ? eventPlaceLabels.online
-    : (event.address ?? eventPlaceLabels.in_person);
+function placeOf(event: CommunityEvent) {
+  const venue = event.venue?.name || event.address;
+  if (event.place === "online") return eventPlaceLabels.online;
+  if (event.place === "hybrid")
+    return venue ? `${venue} and online` : eventPlaceLabels.hybrid;
+  return venue || eventPlaceLabels.in_person;
+}
 
 /** "12 going · 3 maybe · 2 waiting", from the answers. */
 function counts(event: CommunityEvent) {
@@ -936,6 +946,18 @@ export function EventPage({
             label="Where"
           >
             {placeOf(event)}
+            {event.venue?.mapUrl && (
+              <>
+                {" · "}
+                <a
+                  href={event.venue.mapUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  Map
+                </a>
+              </>
+            )}
           </Fact>
           {event.series && (
             <Fact icon={<Repeat size={16} />} label="Repeats">
@@ -962,6 +984,16 @@ export function EventPage({
         {event.description && (
           <CommunityMarkdown body={event.description} names={{}} />
         )}
+        {/* The same page parts as an event for anyone (PRD 147). */}
+        <Hosts hosts={event.hosts} />
+        <EventAgenda
+          agenda={event.agenda}
+          timeZone={event.timeZone}
+          startsAt={event.startsAt}
+        />
+        {event.venue && <VenueNotes venue={event.venue} />}
+        <Faqs faqs={event.faqs} />
+        <RefundPolicy text={event.refundPolicy} />
         {event.recap && <Recap recap={event.recap} />}
         <Answers event={event} overview={overview} />
         {event.status === "upcoming" && <AddToCalendar event={event} />}

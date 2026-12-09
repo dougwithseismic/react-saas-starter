@@ -136,6 +136,10 @@ export const siteBlockNames = [
   "MemberProfile",
   // The community (PRD 102, part A1)
   "Community",
+  // Events for anyone (PRD 147, part A)
+  "EventDetails",
+  "EventList",
+  "EventCard",
   // The UI kit, live (PRD 108, part C2)
   "UiKit",
   // The site shows itself off (PRD 106): "Built with Overlays →"
