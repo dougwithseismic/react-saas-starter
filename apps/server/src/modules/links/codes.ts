@@ -4,12 +4,12 @@
  * picked image in the middle, made a small PNG so every renderer draws it.
  */
 import {
-  defaultSiteStyles,
   mediaIdOf,
   type QrDesign,
   qrContent,
   type SiteStyles,
 } from "@repo/contracts";
+import { siteColor } from "../seo/manifest.js";
 import { type DrawnQr, drawQr, type QrArt, scanProblems } from "./qr.js";
 
 export type QrBrand = {
@@ -98,10 +98,7 @@ export function siteQrBrand(deps: {
         deps.siteStyles.published().catch(() => null),
         deps.siteSettings.current(),
       ]);
-      const ink =
-        (styles ?? defaultSiteStyles).colors.find(
-          (color) => color.id === "neutral",
-        )?.light || "#141b33";
+      const ink = siteColor(styles, "neutral");
       return { ink, mark: settings.appIcon || settings.favicon };
     },
     async image(src) {

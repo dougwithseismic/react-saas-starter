@@ -51,12 +51,13 @@ tags from `linkVisitTags` in contracts) and answers 302 with `Cache-Control: no-
 a 404 page with `noindex`. Recording happens after the response, in the background:
 
 1. Bots and link previews (`isBot` from the affiliates module) are sent on and not recorded.
-2. A signed-in admin, or an impersonated session, isn't recorded.
+2. A signed-in admin, or an impersonated session, isn't recorded. The session is only looked
+   up when the request carries Better Auth's session cookie.
 3. A `?qr` on the address makes it a scan; otherwise a click.
 4. The visitor (`visitorKey`) is the analytics cookie's `visitor_id` when there is one, else a
    hash of the IP and user agent salted with the day, so untracked visitors count once a day
    with no cookie.
-5. The row goes into `short_link_clicks` (referrer host, country from the proxy header,
+5. The row goes into `short_link_clicks` (referrer host from analytics' `referrerHost`, country from the proxy header,
    device, system, browser) and `short_link_days` is upserted with the day's counts, unique
    clicks and scans included; `short_links.total` is incremented for expiry by count.
 
@@ -69,8 +70,10 @@ it.
 `stats.ts` reads `short_link_days` for the series and totals and `short_link_clicks` for
 uniques and the top lists. `conversionsByLink` joins first touches (sign-ups), paid invoices
 and store orders to the nearest click or scan before each, by visitor or account, within 30
-days, and sums them per currency (`MoneyTotals`). The list's 30-day numbers
-(`countsByLink`) and Analytics → Links (`linksReport`) use the same queries.
+days, and sums them per currency (`MoneyTotals`). The latest click is read twice, once by
+visitor and once by account, so each lookup uses its own index. The list's 30-day numbers
+(`countsByLink`) and Analytics → Links (`linksReport`) use the same queries; the list and a
+link's stats pass their link ids, so only those links' days and visitors are read.
 
 ### QR codes
 

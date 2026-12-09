@@ -20810,7 +20810,29 @@
           "default": 0
         }
       },
-      "indexes": {},
+      "indexes": {
+        "short_link_days_day_idx": {
+          "name": "short_link_days_day_idx",
+          "columns": [
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "link_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "short_link_days_link_id_short_links_id_fk": {
           "name": "short_link_days_link_id_short_links_id_fk",

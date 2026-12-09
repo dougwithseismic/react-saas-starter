@@ -160,5 +160,9 @@ export const shortLinkDays = pgTable(
     uniqueClicks: integer("unique_clicks").default(0).notNull(),
     uniqueScans: integer("unique_scans").default(0).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.linkId, t.day] })],
+  (t) => [
+    primaryKey({ columns: [t.linkId, t.day] }),
+    // Analytics → Links reads every link's days in a window.
+    index("short_link_days_day_idx").on(t.day, t.linkId),
+  ],
 );

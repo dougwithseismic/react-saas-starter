@@ -36,17 +36,8 @@ import { Download, ImageIcon, Printer } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { siteSettingsOptions } from "../admin/queries";
 import { MediaPicker } from "../media/picker";
+import { useSettled } from "../newsletter/admin/shared";
 import { qrFile, qrPreviewOptions } from "./queries";
-
-/** The value after it has stopped changing for a moment. */
-function useSettled<T>(value: T, ms = 250) {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-}
 
 const hex = /^#[0-9a-f]{6}$/i;
 
@@ -126,7 +117,7 @@ export function QrDesigner({
     frame: useId(),
   };
   const [picking, setPicking] = useState(false);
-  const settled = useSettled(design);
+  const settled = useSettled(design, 250);
   const preview = useQuery(qrPreviewOptions(linkKey, settled));
   // The site's mark is its app icon, else its favicon.
   const site = useQuery({

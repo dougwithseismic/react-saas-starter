@@ -57,6 +57,7 @@ import {
 import {
   conversionsByLink,
   countsByLink,
+  dayMs,
   linkStats,
   linksReport,
 } from "./stats.js";
@@ -68,7 +69,6 @@ const {
   shortLinkClicks: clicks,
   user,
 } = schema;
-const dayMs = 24 * 60 * 60 * 1000;
 
 const notFound = () => new HTTPException(404, { message: "Link not found" });
 const conflict = (message: string) => new HTTPException(409, { message });
@@ -112,6 +112,14 @@ const healthOf = (row: Row): LinkHealth => ({
   reason: row.healthReason,
   checkedAt: row.healthCheckedAt?.toISOString() ?? null,
 });
+
+/** A link's health, back to unchecked: its destination is new. */
+const unchecked = {
+  healthState: "unchecked",
+  healthStatus: null,
+  healthReason: null,
+  healthCheckedAt: null,
+} as const;
 
 const designOf = (value: unknown): QrDesign => {
   const parsed = qrDesignSchema.safeParse(value ?? {});
@@ -210,10 +218,11 @@ export function createLinks(db: Database, options: LinksOptions) {
 
   async function recentOf(rows: Row[], now: Date) {
     const since = new Date(now.getTime() - 29 * dayMs);
+    const ids = rows.map((row) => row.id);
     const [counts, converted, waiting] = await Promise.all([
-      countsByLink(db, since),
-      conversionsByLink(db, since),
-      waitingSwaps(rows.map((row) => row.id)),
+      countsByLink(db, since, ids),
+      conversionsByLink(db, since, ids),
+      waitingSwaps(ids),
     ]);
     return (row: Row) => ({
       swaps: waiting.get(row.id) ?? 0,
@@ -242,6 +251,22 @@ export function createLinks(db: Database, options: LinksOptions) {
       changedBy: by,
       at,
     });
+  }
+
+  /** Sends the link somewhere new, kept in its history. */
+  async function moveTo(
+    id: string,
+    from: string,
+    to: string,
+    source: "restore" | "schedule",
+    by: string | null,
+    at = new Date(),
+  ) {
+    await db
+      .update(links)
+      .set({ destination: to, ...unchecked })
+      .where(eq(links.id, id));
+    await recordChange(id, from, to, source, by, at);
   }
 
   async function detail(id: string, now = new Date()): Promise<LinkDetail> {
@@ -317,11 +342,30 @@ export function createLinks(db: Database, options: LinksOptions) {
     /** One indexed lookup, for the redirect. */
     async resolve(key: string): Promise<ResolvedLink | null> {
       const [row] = await db
-        .select()
+        .select({
+          id: links.id,
+          key: links.key,
+          destination: links.destination,
+          utm: links.utm,
+          expiresAt: links.expiresAt,
+          maxClicks: links.maxClicks,
+          fallback: links.fallback,
+          total: links.total,
+        })
         .from(links)
         .where(eq(links.key, key.toLowerCase()))
         .limit(1);
-      return row ? resolvedOf(row) : null;
+      return row ? { ...row, utm: storedUtm(row.utm) } : null;
+    },
+
+    /** What a link's QR code is drawn from, without its history or numbers. */
+    async design(id: string) {
+      const [row] = await db
+        .select({ key: links.key, title: links.title, qr: links.qr })
+        .from(links)
+        .where(eq(links.id, id));
+      if (!row) throw notFound();
+      return { key: row.key, title: row.title, qr: designOf(row.qr) };
     },
 
     /**
@@ -460,13 +504,8 @@ export function createLinks(db: Database, options: LinksOptions) {
       const moved =
         patch.destination !== undefined &&
         patch.destination !== row.destination;
-      if (moved) {
-        // A new destination is checked again by the next health check.
-        set.healthState = "unchecked";
-        set.healthStatus = null;
-        set.healthReason = null;
-        set.healthCheckedAt = null;
-      }
+      // A new destination is checked again by the next health check.
+      if (moved) Object.assign(set, unchecked);
       if (Object.keys(set).length > 0) {
         try {
           await db.update(links).set(set).where(eq(links.id, id));
@@ -488,25 +527,8 @@ export function createLinks(db: Database, options: LinksOptions) {
         .from(changes)
         .where(and(eq(changes.id, changeId), eq(changes.linkId, id)));
       if (!change) throw notFound();
-      if (change.toDestination !== row.destination) {
-        await db
-          .update(links)
-          .set({
-            destination: change.toDestination,
-            healthState: "unchecked",
-            healthStatus: null,
-            healthReason: null,
-            healthCheckedAt: null,
-          })
-          .where(eq(links.id, id));
-        await recordChange(
-          id,
-          row.destination,
-          change.toDestination,
-          "restore",
-          by,
-        );
-      }
+      if (change.toDestination !== row.destination)
+        await moveTo(id, row.destination, change.toDestination, "restore", by);
       return detail(id);
     },
 
@@ -570,17 +592,7 @@ export function createLinks(db: Database, options: LinksOptions) {
           .from(links)
           .where(eq(links.id, swap.linkId));
         if (!row || row.destination === swap.toDestination) continue;
-        await db
-          .update(links)
-          .set({
-            destination: swap.toDestination,
-            healthState: "unchecked",
-            healthStatus: null,
-            healthReason: null,
-            healthCheckedAt: null,
-          })
-          .where(eq(links.id, swap.linkId));
-        await recordChange(
+        await moveTo(
           swap.linkId,
           row.destination,
           swap.toDestination,

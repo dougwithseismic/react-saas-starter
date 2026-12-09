@@ -18,11 +18,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { Loading, QueryError } from "../../components/query-state";
 import { count } from "../experiments/queries";
 import { linksReportOptions } from "../links/queries";
-import { moneyText } from "../links/shared";
+import { moneyText, linkName as name } from "../links/shared";
 import { ClickableRow, EmptyRow, Tile } from "./list";
-
-const name = (row: { key: string; title: string }) =>
-  row.title || `/go/${row.key}`;
 
 function Tables({ data }: { data: LinksReport }) {
   const go = useNavigate();

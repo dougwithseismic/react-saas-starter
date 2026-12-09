@@ -57,20 +57,6 @@ export function locationFor(
   return `${parsed.pathname}${parsed.search}${parsed.hash}`;
 }
 
-/** The referring site's host, never the full address; null for none or this site. */
-export function referrerHost(
-  referrer: string | null | undefined,
-  ownHost: string,
-) {
-  if (!referrer) return null;
-  try {
-    const host = new URL(referrer).hostname.replace(/^www\./, "").slice(0, 200);
-    return host && host !== ownHost ? host : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Who counts as one visitor: the visitor cookie when they allow tracking,
  * else a hash of their address and browser salted with the day, so nothing

@@ -80,6 +80,7 @@ CREATE INDEX "short_link_clicks_link_idx" ON "short_link_clicks" USING btree ("l
 CREATE INDEX "short_link_clicks_visitor_idx" ON "short_link_clicks" USING btree ("visitor_id","at");--> statement-breakpoint
 CREATE INDEX "short_link_clicks_user_idx" ON "short_link_clicks" USING btree ("user_id","at");--> statement-breakpoint
 CREATE INDEX "short_link_clicks_key_idx" ON "short_link_clicks" USING btree ("link_id","visitor_key");--> statement-breakpoint
+CREATE INDEX "short_link_days_day_idx" ON "short_link_days" USING btree ("day","link_id");--> statement-breakpoint
 CREATE INDEX "short_link_swaps_due_idx" ON "short_link_swaps" USING btree ("at") WHERE applied_at is null;--> statement-breakpoint
 CREATE INDEX "short_link_swaps_link_idx" ON "short_link_swaps" USING btree ("link_id","at");--> statement-breakpoint
 CREATE INDEX "short_links_created_idx" ON "short_links" USING btree ("created_at");

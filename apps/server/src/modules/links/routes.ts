@@ -22,7 +22,8 @@ import {
   systemOf,
   updateShortLinkSchema,
 } from "@repo/contracts";
-import type { MiddlewareHandler } from "hono";
+import { getSessionCookie } from "better-auth/cookies";
+import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
@@ -37,12 +38,13 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { fixedWindow } from "../../middleware/rate-limit.js";
 import { isBot } from "../affiliates/links.js";
+import { referrerHost } from "../analytics/store.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import { ensureVisitor } from "../experiments/visitor.js";
 import type { QrCodes } from "./codes.js";
 import { qrPng, qrSheet, sized } from "./qr.js";
-import { isScan, locationFor, referrerHost, visitorKey } from "./redirect.js";
+import { isScan, locationFor, visitorKey } from "./redirect.js";
 import type { Links } from "./service.js";
 
 const tags = ["Short links"];
@@ -55,6 +57,16 @@ const notFound = { 404: errorResponse("Link not found") };
 const linkParam = z.object({ linkId: z.string().min(1).max(200) });
 const binary = (type: string) => ({
   [type]: { schema: z.string().openapi({ format: "binary" }) },
+});
+
+/** Who made the change, for the link's history. */
+const actor = (c: Context<AppEnv>) => c.get("session")?.user.id ?? null;
+
+/** A drawn QR code, never cached: the design can change. */
+const fileHeaders = (type: string, filename: string, attachment = true) => ({
+  "Content-Type": type,
+  "Cache-Control": "private, no-store",
+  "Content-Disposition": `${attachment ? "attachment" : "inline"}; filename="${filename}"`,
 });
 
 const missingPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Link not found</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,sans-serif;color:#141b33;background:#fff}main{padding:24px;text-align:center;max-width:32rem}h1{font-size:1.5rem;margin:0 0 .5rem}a{color:#2f6bff}</style></head><body><main><h1>This link doesn't go anywhere</h1><p>Check the address, or <a href="/">go to the home page</a>.</p></main></body></html>`;
@@ -126,7 +138,7 @@ export function goRoutes(auth: Auth, links: Links, options: GoOptions) {
             // Signed-in admins and impersonations aren't counted, as
             // Analytics doesn't count them; members are, for attribution.
             const session =
-              !untracked && headers.get("cookie")
+              !untracked && getSessionCookie(headers) !== null
                 ? await auth.api.getSession({ headers }).catch(() => null)
                 : null;
             if (
@@ -137,7 +149,10 @@ export function goRoutes(auth: Auth, links: Links, options: GoOptions) {
             await links.record(link.id, {
               kind,
               at: now,
-              referrer: referrerHost(headers.get("referer"), ownHost),
+              referrer: referrerHost(
+                headers.get("referer") ?? undefined,
+                ownHost,
+              ),
               country: await visitorCountry(headers, options.countryHeader),
               device: deviceClass(userAgent),
               system: systemOf(userAgent),
@@ -195,7 +210,7 @@ export function linkAdminRoutes(
   }
 
   async function designed(linkId: string) {
-    const { link } = await links.detail(linkId);
+    const link = await links.design(linkId);
     return { link, ...(await codes.draw(link.key, link.qr)) };
   }
 
@@ -250,10 +265,7 @@ export function linkAdminRoutes(
         const input = c.req.valid("json");
         // A random key is as long as any other, so a stand-in checks it.
         await assertScans(input.key || randomLinkKey(), input.qr ?? {});
-        return c.json(
-          await links.create(input, c.get("session")?.user.id ?? null),
-          201,
-        );
+        return c.json(await links.create(input, actor(c)), 201);
       },
     )
     .openapi(
@@ -348,16 +360,10 @@ export function linkAdminRoutes(
         const patch = c.req.valid("json");
         // A new key makes a denser code, so the design is checked again.
         if (patch.qr || patch.key) {
-          const current = await links.detail(linkId);
-          await assertScans(
-            patch.key ?? current.link.key,
-            patch.qr ?? current.link.qr,
-          );
+          const current = await links.design(linkId);
+          await assertScans(patch.key ?? current.key, patch.qr ?? current.qr);
         }
-        return c.json(
-          await links.update(linkId, patch, c.get("session")?.user.id ?? null),
-          200,
-        );
+        return c.json(await links.update(linkId, patch, actor(c)), 200);
       },
     )
     .openapi(
@@ -381,14 +387,7 @@ export function linkAdminRoutes(
       }),
       async (c) => {
         const { linkId, changeId } = c.req.valid("param");
-        return c.json(
-          await links.restore(
-            linkId,
-            changeId,
-            c.get("session")?.user.id ?? null,
-          ),
-          200,
-        );
+        return c.json(await links.restore(linkId, changeId, actor(c)), 200);
       },
     )
     .openapi(
@@ -414,7 +413,7 @@ export function linkAdminRoutes(
           await links.addSwap(
             c.req.valid("param").linkId,
             c.req.valid("json"),
-            c.get("session")?.user.id ?? null,
+            actor(c),
           ),
           201,
         ),
@@ -486,11 +485,15 @@ export function linkAdminRoutes(
       async (c) => {
         const { link, drawn } = await designed(c.req.valid("param").linkId);
         const download = c.req.valid("query").download !== undefined;
-        return c.body(sized(drawn, 1024), 200, {
-          "Content-Type": "image/svg+xml; charset=utf-8",
-          "Cache-Control": "private, no-store",
-          "Content-Disposition": `${download ? "attachment" : "inline"}; filename="go-${link.key}.svg"`,
-        }) as never;
+        return c.body(
+          sized(drawn, 1024),
+          200,
+          fileHeaders(
+            "image/svg+xml; charset=utf-8",
+            `go-${link.key}.svg`,
+            download,
+          ),
+        ) as never;
       },
     )
     .openapi(
@@ -520,11 +523,11 @@ export function linkAdminRoutes(
       async (c) => {
         const { link, drawn } = await designed(c.req.valid("param").linkId);
         const size = c.req.valid("query").size;
-        return c.body(new Uint8Array(await qrPng(drawn, size)), 200, {
-          "Content-Type": "image/png",
-          "Cache-Control": "private, no-store",
-          "Content-Disposition": `attachment; filename="go-${link.key}-${size}.png"`,
-        }) as never;
+        return c.body(
+          new Uint8Array(await qrPng(drawn, size)),
+          200,
+          fileHeaders("image/png", `go-${link.key}-${size}.png`),
+        ) as never;
       },
     )
     .openapi(
@@ -555,11 +558,11 @@ export function linkAdminRoutes(
           color,
           title: link.title || `/go/${link.key}`,
         });
-        return c.body(new Uint8Array(pdf), 200, {
-          "Content-Type": "application/pdf",
-          "Cache-Control": "private, no-store",
-          "Content-Disposition": `attachment; filename="go-${link.key}-${paper}.pdf"`,
-        }) as never;
+        return c.body(
+          new Uint8Array(pdf),
+          200,
+          fileHeaders("application/pdf", `go-${link.key}-${paper}.pdf`),
+        ) as never;
       },
     )
     .openapi(

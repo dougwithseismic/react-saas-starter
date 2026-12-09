@@ -16,6 +16,7 @@ import {
 } from "@repo/contracts";
 import encodeQR from "qr";
 import decodeQR from "qr/decode.js";
+import { escapeXml } from "../feeds/build.js";
 import { body, loadFonts } from "../seo/og.js";
 
 /** Modules of quiet zone around the code: the standard's four. */
@@ -32,15 +33,6 @@ export type QrArt = {
   /** The image for the middle, as a PNG data address, or null for none. */
   logo: string | null;
 };
-
-const escapeXml = (value: string) =>
-  value.replace(
-    /[<>&"']/g,
-    (char) =>
-      ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[
-        char
-      ] ?? char,
-  );
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 

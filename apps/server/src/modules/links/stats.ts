@@ -21,7 +21,17 @@ import {
 } from "@repo/contracts";
 import { type Database, sql } from "@repo/db";
 
-const dayMs = 24 * 60 * 60 * 1000;
+export const dayMs = 24 * 60 * 60 * 1000;
+
+/** The start of the UTC day `days - 1` days before today: a window of `days` days. */
+export function daysBack(now: Date, days: number) {
+  const today = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  return new Date(today - (days - 1) * dayMs);
+}
 
 type Kind = "signup" | "paid" | "order";
 type Conversion = {
@@ -35,11 +45,25 @@ type Conversion = {
 /** Every conversion since a time, each with the link that last led to it. */
 async function conversions(
   db: Database,
-  { since, linkId }: { since: Date | null; linkId: string | null },
+  { since, linkIds }: { since: Date | null; linkIds: string[] | null },
 ): Promise<Conversion[]> {
   const after = (column: string) =>
     since ? sql`and ${sql.raw(column)} >= ${since}` : sql``;
-  const onLink = linkId ? sql`where t.link_id = ${linkId}` : sql``;
+  // For some links, only conversions by someone who came through one of
+  // them; the last click may still be another link's, so it's checked after.
+  const ids = linkIds
+    ? sql`array[${sql.join(
+        linkIds.map((id) => sql`${id}`),
+        sql`, `,
+      )}]::text[]`
+    : null;
+  const throughThem = ids
+    ? sql`where exists (
+        select 1 from short_link_clicks e
+        where e.link_id = any(${ids})
+          and (e.visitor_id = c.visitor_id or e.user_id = c.user_id))`
+    : sql``;
+  const onLink = ids ? sql`where t.link_id = any(${ids})` : sql``;
   const result = await db.execute<{
     kind: Kind;
     subject: string;
@@ -81,13 +105,21 @@ async function conversions(
         ${after("o.paid_at")}
     )
     select c.kind, c.subject, c.currency, c.amount, t.link_id
-    from conv c
+    from (select * from conv c ${throughThem}) c
     cross join lateral (
-      select k.link_id from short_link_clicks k
-      where (k.visitor_id = c.visitor_id or k.user_id = c.user_id)
-        and k.at <= c.at
-        and k.at >= c.at - make_interval(days => ${linkLimits.attributionDays})
-      order by k.at desc limit 1
+      -- The last click by the visitor or by the account, each read from its
+      -- own index, and the later of the two.
+      select link_id from (
+        (select k.link_id, k.at from short_link_clicks k
+          where k.visitor_id = c.visitor_id and k.at <= c.at
+            and k.at >= c.at - make_interval(days => ${linkLimits.attributionDays})
+          order by k.at desc limit 1)
+        union all
+        (select k.link_id, k.at from short_link_clicks k
+          where k.user_id = c.user_id and k.at <= c.at
+            and k.at >= c.at - make_interval(days => ${linkLimits.attributionDays})
+          order by k.at desc limit 1)
+      ) last order by at desc limit 1
     ) t
     ${onLink}`);
   return result.rows.map((row) => ({
@@ -163,8 +195,14 @@ function sum(all: LinkConversions[]): LinkConversions {
 }
 
 /** What each link led to since a time. */
-export async function conversionsByLink(db: Database, since: Date | null) {
-  return tally(await conversions(db, { since, linkId: null }));
+/** Each link's conversions since a time; for `linkIds`, only theirs. */
+export async function conversionsByLink(
+  db: Database,
+  since: Date | null,
+  linkIds: string[] | null = null,
+) {
+  if (linkIds?.length === 0) return new Map<string, LinkConversions>();
+  return tally(await conversions(db, { since, linkIds }));
 }
 
 const utcDay = (date: Date) => date.toISOString().slice(0, 10);
@@ -173,19 +211,9 @@ const utcMonth = (date: Date) => date.toISOString().slice(0, 7);
 /** Where a range starts; null for all time. */
 export function rangeStart(range: LinkStatRange, now: Date) {
   if (range === "all") return null;
-  if (range === "12m") {
-    const start = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1),
-    );
-    return start;
-  }
-  const days = range === "7d" ? 7 : 30;
-  const today = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate(),
-  );
-  return new Date(today - (days - 1) * dayMs);
+  if (range === "12m")
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+  return daysBack(now, range === "7d" ? 7 : 30);
 }
 
 /** The buckets a range's chart shows, oldest first, each empty. */
@@ -250,7 +278,7 @@ export async function linkStats(
       top("device"),
       top("system"),
       top("browser"),
-      conversions(db, { since, linkId }),
+      conversions(db, { since, linkIds: [linkId] }),
     ]);
   const firstDay = first.rows[0]?.day ?? null;
   const shape = buckets(
@@ -291,8 +319,23 @@ export async function linkStats(
   };
 }
 
-/** Clicks and scans per link since a day, from the daily counts. */
-export async function countsByLink(db: Database, since: Date) {
+/** Clicks and scans per link since a day, from the daily counts; for `linkIds`, only theirs. */
+export async function countsByLink(
+  db: Database,
+  since: Date,
+  linkIds: string[] | null = null,
+) {
+  if (linkIds?.length === 0)
+    return new Map<
+      string,
+      { link_id: string; clicks: number; scans: number; uniques: number }
+    >();
+  const onLinks = linkIds
+    ? sql`and link_id in (${sql.join(
+        linkIds.map((id) => sql`${id}`),
+        sql`, `,
+      )})`
+    : sql``;
   const result = await db.execute<{
     link_id: string;
     clicks: number;
@@ -302,7 +345,7 @@ export async function countsByLink(db: Database, since: Date) {
     select link_id, sum(clicks)::int as clicks, sum(scans)::int as scans,
       sum(unique_clicks + unique_scans)::int as uniques
     from short_link_days
-    where day >= ${utcDay(since)}
+    where day >= ${utcDay(since)} ${onLinks}
     group by link_id`);
   return new Map(result.rows.map((row) => [row.link_id, row]));
 }
@@ -313,12 +356,7 @@ export async function linksReport(
   days: number,
   now = new Date(),
 ): Promise<LinksReport> {
-  const today = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate(),
-  );
-  const since = new Date(today - (days - 1) * dayMs);
+  const since = daysBack(now, days);
   const [counts, converted, links] = await Promise.all([
     countsByLink(db, since),
     conversionsByLink(db, since),
@@ -328,32 +366,31 @@ export async function linksReport(
   ]);
   const named = new Map(links.rows.map((link) => [link.id, link]));
   const byClicks = [...counts.values()]
-    .filter((row) => named.has(row.link_id))
-    .map((row) => {
+    .flatMap((row) => {
       const link = named.get(row.link_id);
-      return {
-        id: row.link_id,
-        key: link?.key ?? "",
-        title: link?.title ?? "",
-        clicks: row.clicks,
-        scans: row.scans,
-        unique: row.uniques,
-      };
+      return link
+        ? [
+            {
+              id: link.id,
+              key: link.key,
+              title: link.title,
+              clicks: row.clicks,
+              scans: row.scans,
+              unique: row.uniques,
+            },
+          ]
+        : [];
     })
     .sort((a, b) => b.clicks + b.scans - (a.clicks + a.scans))
     .slice(0, linkLimits.top);
   const revenueOf = (conversions: LinkConversions) =>
     conversions.revenue.reduce((total, money) => total + money.amount, 0);
   const byRevenue = [...converted]
-    .filter(([id]) => named.has(id))
-    .map(([id, conversions]) => {
+    .flatMap(([id, conversions]) => {
       const link = named.get(id);
-      return {
-        id,
-        key: link?.key ?? "",
-        title: link?.title ?? "",
-        ...conversions,
-      };
+      return link
+        ? [{ id, key: link.key, title: link.title, ...conversions }]
+        : [];
     })
     .sort(
       (a, b) =>

@@ -22,6 +22,7 @@ import {
   probeAll,
 } from "../automations/links.js";
 import type { Links } from "./service.js";
+import { dayMs } from "./stats.js";
 
 /** How many addresses elsewhere are checked at once. */
 const atOnce = 4;
@@ -154,7 +155,6 @@ export async function checkLinkHealth(
 }
 
 const jobName = "links.daily";
-const dayMs = 24 * 60 * 60 * 1000;
 
 /**
  * The server's minute tick: swaps that are due, then once a day (claimed

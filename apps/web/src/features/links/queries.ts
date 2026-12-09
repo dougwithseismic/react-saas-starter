@@ -84,8 +84,13 @@ export const linksReportOptions = (days: AnalyticsWindow) =>
   });
 
 /** After a change: the list, the link and its stats read again. */
-export const refreshLinks = () =>
-  queryClient.invalidateQueries({ queryKey: linksKey });
+/** Everything about links is stale, but for the one link the caller just set. */
+export const refreshLinks = (except?: string) =>
+  queryClient.invalidateQueries({
+    queryKey: linksKey,
+    predicate: (query) =>
+      !(except && query.queryKey[2] === "one" && query.queryKey[3] === except),
+  });
 
 /** A link's QR code file, for a download or an <img>. */
 export const qrFile = (

@@ -92,7 +92,8 @@ function NewLinkDialog({
         title: title.trim(),
       }),
     onSuccess: (made: LinkDetail) => {
-      void refreshLinks();
+      queryClient.setQueryData(linkOptions(made.link.id).queryKey, made);
+      void refreshLinks(made.link.id);
       reset(false);
       toast.success(`Made ${shortText(made.link.url)}`);
       void navigate({

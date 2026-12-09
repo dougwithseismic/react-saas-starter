@@ -15,6 +15,7 @@ import {
 import { decodeQR } from "qr/decode.js";
 import sharp from "sharp";
 import { isBot } from "../../src/modules/affiliates/links.js";
+import { referrerHost } from "../../src/modules/analytics/store.js";
 import { createQrCodes } from "../../src/modules/links/codes.js";
 import { verdictOf } from "../../src/modules/links/health.js";
 import { qrPng, qrSheet, readBack } from "../../src/modules/links/qr.js";
@@ -23,7 +24,6 @@ import {
   isScan,
   locationFor,
   type ResolvedLink,
-  referrerHost,
   visitorKey,
 } from "../../src/modules/links/redirect.js";
 

@@ -52,6 +52,7 @@ import { post, remove } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
 import { count } from "../experiments/queries";
+import { fromLocalInput, toLocalInput } from "../experiments/schedule";
 import { TagInput } from "../store/admin/shared";
 import { DestinationPicker } from "./destination";
 import { QrDesigner } from "./qr-designer";
@@ -80,15 +81,8 @@ type Draft = {
 };
 
 /** An ISO time as a datetime-local field shows it, in the browser's zone. */
-const toLocal = (iso: string | null) => {
-  if (!iso) return "";
-  const date = new Date(iso);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 16);
-};
-const fromLocal = (local: string) =>
-  local ? new Date(local).toISOString() : null;
+const toLocal = (iso: string | null) => (iso ? toLocalInput(iso) : "");
+const fromLocal = (local: string) => (local ? fromLocalInput(local) : null);
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", {
@@ -157,38 +151,42 @@ const changeText = (change: LinkChange) =>
         ? "Scheduled change to"
         : "Changed to";
 
-function LinkForm({ saved: detail }: { saved: LinkDetail }) {
+const fieldIds = [
+  "key",
+  "title",
+  "destination",
+  "destinationHint",
+  "tags",
+  "expiring",
+  "expiresAt",
+  "maxClicks",
+  "fallback",
+  "swapAt",
+  "swapTo",
+  "utm",
+] as const;
+
+/** `saved` is the cached detail: a save, swap or restore puts the new one there. */
+function LinkForm({ saved }: { saved: LinkDetail }) {
   const readOnly = useReadOnly();
-  const [saved, setSaved] = useState(detail);
-  const [base, setBase] = useState(() => draftOf(detail));
+  const [base, setBase] = useState(() => draftOf(saved));
   const [draft, setDraft] = useState(base);
   const [attempted, setAttempted] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [swapAt, setSwapAt] = useState("");
   const [swapTo, setSwapTo] = useState("");
   const [archiving, setArchiving] = useState(false);
-  const ids = {
-    key: useId(),
-    title: useId(),
-    destination: useId(),
-    destinationHint: useId(),
-    tags: useId(),
-    expiring: useId(),
-    expiresAt: useId(),
-    maxClicks: useId(),
-    fallback: useId(),
-    swapAt: useId(),
-    swapTo: useId(),
-    utm: useId(),
-  };
+  const id = useId();
+  const ids = Object.fromEntries(
+    fieldIds.map((name) => [name, `${id}-${name}`]),
+  ) as Record<(typeof fieldIds)[number], string>;
   const { link } = saved;
   const origin = new URL(link.url).origin;
   const keyLocked = link.total > 0;
-
-  // The server's copy changed (a swap applied, a restore): start from it.
-  useEffect(() => {
-    setSaved(detail);
-  }, [detail]);
+  const linkUrl = (...parts: string[]) =>
+    ["/api/admin/links", ...[link.id, ...parts].map(encodeURIComponent)].join(
+      "/",
+    );
 
   const patch = useMemo(() => changesOf(base, draft), [base, draft]);
   const dirty = Object.keys(patch).length > 0;
@@ -215,19 +213,13 @@ function LinkForm({ saved: detail }: { saved: LinkDetail }) {
 
   const apply = (next: LinkDetail, message?: string) => {
     queryClient.setQueryData(linkOptions(next.link.id).queryKey, next);
-    void refreshLinks();
-    setSaved(next);
+    void refreshLinks(next.link.id);
     if (message) toast.success(message);
   };
   const sentRef = useRef<Draft | null>(null);
   const save = useMutation({
     mutationFn: (body: UpdateShortLink) =>
-      post(
-        `/api/admin/links/${encodeURIComponent(link.id)}`,
-        linkDetailSchema,
-        body,
-        "PATCH",
-      ),
+      post(linkUrl(), linkDetailSchema, body, "PATCH"),
     onSuccess: (next) => {
       apply(next, "Saved");
       const fresh = draftOf(next);
@@ -276,10 +268,7 @@ function LinkForm({ saved: detail }: { saved: LinkDetail }) {
 
   const restore = useMutation({
     mutationFn: (change: LinkChange) =>
-      post(
-        `/api/admin/links/${encodeURIComponent(link.id)}/history/${encodeURIComponent(change.id)}/restore`,
-        linkDetailSchema,
-      ),
+      post(linkUrl("history", change.id, "restore"), linkDetailSchema),
     onSuccess: (next) => {
       apply(next, `Goes to ${next.link.destination} again`);
       const fresh = draftOf(next);
@@ -290,11 +279,10 @@ function LinkForm({ saved: detail }: { saved: LinkDetail }) {
   });
   const schedule = useMutation({
     mutationFn: () =>
-      post(
-        `/api/admin/links/${encodeURIComponent(link.id)}/swaps`,
-        linkDetailSchema,
-        { at: fromLocal(swapAt), destination: swapTo },
-      ),
+      post(linkUrl("swaps"), linkDetailSchema, {
+        at: fromLocal(swapAt),
+        destination: swapTo,
+      }),
     onSuccess: (next) => {
       apply(next, "Change scheduled");
       setSwapAt("");
@@ -304,21 +292,13 @@ function LinkForm({ saved: detail }: { saved: LinkDetail }) {
   });
   const unschedule = useMutation({
     mutationFn: (swapId: string) =>
-      remove(
-        `/api/admin/links/${encodeURIComponent(link.id)}/swaps/${encodeURIComponent(swapId)}`,
-        linkDetailSchema,
-      ),
+      remove(linkUrl("swaps", swapId), linkDetailSchema),
     onSuccess: (next) => apply(next, "Scheduled change removed"),
     onError: (error) => toast.error(error.message),
   });
   const archive = useMutation({
     mutationFn: (archived: boolean) =>
-      post(
-        `/api/admin/links/${encodeURIComponent(link.id)}`,
-        linkDetailSchema,
-        { archived },
-        "PATCH",
-      ),
+      post(linkUrl(), linkDetailSchema, { archived }, "PATCH"),
     onSuccess: (next) => {
       setArchiving(false);
       apply(

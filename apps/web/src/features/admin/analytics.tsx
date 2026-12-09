@@ -37,6 +37,7 @@ import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { type ContentSort, overviewOptions } from "../analytics/queries";
+import { analyticsSearch } from "../analytics/search";
 import { count, percent, shortDay } from "../experiments/queries";
 import { AdsView } from "./ads-report";
 import { CommunityView } from "./community-report";
@@ -416,18 +417,8 @@ export default function AdminAnalyticsPage() {
               void navigate({
                 search: (prev) => ({
                   days: prev.days,
-                  view:
-                    value === "content" ||
-                    value === "speed" ||
-                    value === "revenue" ||
-                    value === "store" ||
-                    value === "ads" ||
-                    value === "newsletter" ||
-                    value === "community" ||
-                    value === "videos" ||
-                    value === "links"
-                      ? value
-                      : undefined,
+                  // Traffic, the default, and anything unknown leave it out.
+                  view: analyticsSearch.shape.view.parse(value),
                 }),
               })
             }
