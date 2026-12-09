@@ -566,12 +566,20 @@ function TemplateEditor({
     emailTreeFromMarkdown(source.body);
   const id = saved?.id ?? starter?.key ?? "";
   // Every field goes with each save: the library keeps whole templates.
-  const latest = useRef({
+  // A template written in words opens converted, but its design is only
+  // sent once the canvas changes it: a new name or subject leaves it words.
+  const latest = useRef<{
+    name: string;
+    subject: string;
+    preheader: string;
+    body: string;
+    design?: EmailTree;
+  }>({
     name: source.name,
     subject: source.subject,
     preheader: source.preheader,
     body: source.body,
-    design,
+    design: saved?.design ?? undefined,
   });
   const [name, setName] = useState(source.name);
   useEffect(
@@ -590,7 +598,11 @@ function TemplateEditor({
           body,
           "PUT",
         );
-        latest.current = { ...body, design: next.design ?? body.design };
+        latest.current = {
+          ...body,
+          body: next.body,
+          design: next.design ?? body.design,
+        };
         return next;
       }),
     [serial, id],
@@ -602,7 +614,8 @@ function TemplateEditor({
         subject: source.subject,
         preheader: source.preheader,
         body: source.body,
-        design,
+        // A starting template is words: its copy stays words until built.
+        design: saved?.design ?? null,
       }),
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: emailLibraryKey });

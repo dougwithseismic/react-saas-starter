@@ -177,13 +177,16 @@ test("a template, an automation's email and the email styles open in the editor"
   isMobile,
 }) => {
   const { flowSaves } = await signedIn(page, "admin");
-  const templateSaves: string[] = [];
+  const templateSaves: { url: string; body: string }[] = [];
   page.on("request", (request) => {
     if (
       request.method() === "PUT" &&
-      request.url().includes("/api/admin/email/library/tpl_welcome")
+      request.url().includes("/api/admin/email/library/tpl_")
     )
-      templateSaves.push(request.postData() ?? "");
+      templateSaves.push({
+        url: request.url(),
+        body: request.postData() ?? "",
+      });
   });
 
   await page.goto("/admin/email/library/tpl_welcome");
@@ -198,10 +201,29 @@ test("a template, an automation's email and the email styles open in the editor"
       .fill("Welcome aboard");
     await page.getByRole("button", { name: "Back to templates" }).click();
     await expect
-      .poll(() => templateSaves.some((body) => body.includes("Welcome aboard")))
+      .poll(() =>
+        templateSaves.some((save) => save.body.includes("Welcome aboard")),
+      )
       .toBe(true);
-    // Only the subject: the design wasn't touched, so it isn't sent.
-    expect(templateSaves.some((body) => body.includes('"design"'))).toBe(false);
+
+    // A template written in words opens converted, but a new subject saves
+    // it as it was: its words aren't turned into blocks until the canvas
+    // changes.
+    await page.goto("/admin/email/library/tpl_words");
+    await expect(canvas(page).getByText("A letter in words.")).toBeVisible();
+    await page
+      .getByRole("textbox", { name: "Subject", exact: true })
+      .fill("Still just words");
+    await page.getByRole("button", { name: "Back to templates" }).click();
+    await expect
+      .poll(() =>
+        templateSaves.some((save) => save.body.includes("Still just words")),
+      )
+      .toBe(true);
+    const words = templateSaves.filter((save) =>
+      save.url.endsWith("tpl_words"),
+    );
+    expect(words.some((save) => save.body.includes('"design"'))).toBe(false);
   }
 
   // An automation's email, from Markdown: a first name shows as a sample.

@@ -131,6 +131,18 @@ const library: EmailTemplateLibrary = {
       updatedBy: "Grace",
       updatedAt: now,
     },
+    // Written in Markdown: it opens converted, and stays written until
+    // the canvas changes.
+    {
+      id: "tpl_words",
+      name: "Words only",
+      subject: "Just words",
+      preheader: "",
+      body: "Hi {{first_name}},\n\nA letter in words.",
+      design: null,
+      updatedBy: "Grace",
+      updatedAt: now,
+    },
   ],
 };
 
@@ -215,11 +227,12 @@ export async function signedIn(page: Page, role: "admin" | "viewer") {
   await page.route("**/api/admin/email/library", (route) =>
     route.fulfill({ json: library }),
   );
-  await page.route("**/api/admin/email/library/tpl_welcome", (route) =>
-    route.fulfill({
-      json: { ...library.saved[0], ...route.request().postDataJSON() },
-    }),
-  );
+  for (const template of library.saved)
+    await page.route(`**/api/admin/email/library/${template.id}`, (route) =>
+      route.fulfill({
+        json: { ...template, ...route.request().postDataJSON() },
+      }),
+    );
   await page.route("**/api/admin/automations/segments", (route) =>
     route.fulfill({
       json: { segments: [], options: { plans: [], products: [], tags: [] } },
