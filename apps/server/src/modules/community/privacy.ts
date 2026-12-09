@@ -38,6 +38,7 @@ import {
 } from "@repo/contracts";
 import type { Privacy } from "../../lib/demo-privacy.js";
 import { sampleCommunityReplyIds } from "../demo/sample-community.js";
+import { publicEventSamples } from "../events/samples.js";
 import type { CommunitySearchFound } from "./service.js";
 
 // The sample poll's post (PRD 120, part B) is one of them.
@@ -86,9 +87,36 @@ const sampleWords = new Set([
   samplePast.chatSummary,
 ]);
 
-/** A template sample event: a date of its series, or its past session. */
+/**
+ * The sample events on /events (PRD 147): their words, venue included, read
+ * whole while they're still the sample's. Read when asked, not at load, as
+ * the events module's samples import from this module's neighbours.
+ */
+const publicSampleWords = (value: string) =>
+  publicEventSamples.some((sample) =>
+    [
+      sample.title,
+      sample.summary,
+      sample.description,
+      sample.venueName,
+      sample.address,
+      sample.directions,
+      sample.accessibility,
+      sample.hostLine,
+      sample.refundPolicy,
+      ...sample.agenda.flatMap((item) => [item.title, item.details]),
+      ...sample.faqs.flatMap((faq) => [faq.question, faq.answer]),
+    ].includes(value),
+  );
+
+/**
+ * A template sample event: a date of its series, its past session, or one
+ * of the sample events on /events.
+ */
 export const isSampleEvent = (id: string, seriesId?: string | null) =>
-  seriesId === sampleSeries.id || id === samplePast.id;
+  seriesId === sampleSeries.id ||
+  id === samplePast.id ||
+  publicEventSamples.some((sample) => sample.id === id);
 
 /** A post the demo seed or the template wrote. */
 export const isSamplePost = (id: string) =>
@@ -409,7 +437,9 @@ export function communityEventsView(privacy: Privacy) {
   const wordsOf = (id: string, seriesId?: string | null) =>
     isSampleEvent(id, seriesId)
       ? (value: string) =>
-          sampleWords.has(value) ? value : privacy.text(value)
+          sampleWords.has(value) || publicSampleWords(value)
+            ? value
+            : privacy.text(value)
       : (value: string) => privacy.text(value);
   const event = <E extends CommunityEvent>(row: E): E => {
     if (!privacy.masks || isSampleData(row.id)) return row;
@@ -417,16 +447,32 @@ export function communityEventsView(privacy: Privacy) {
     return {
       ...row,
       title: words(row.title),
+      summary: row.summary && words(row.summary),
       description: words(row.description),
       cover: null,
-      address: row.address && privacy.text(row.address),
+      hosts: row.hosts.map((host) => ({
+        name: words(host.name),
+        line: host.line && words(host.line),
+        photo: null,
+      })),
+      agenda: row.agenda.map((item) => ({
+        ...item,
+        title: words(item.title),
+        details: item.details && words(item.details),
+      })),
+      faqs: row.faqs.map((faq) => ({
+        question: words(faq.question),
+        answer: words(faq.answer),
+      })),
+      refundPolicy: row.refundPolicy && words(row.refundPolicy),
+      address: row.address && words(row.address),
       venue: row.venue && {
-        name: row.venue.name && privacy.text(row.venue.name),
-        address: row.venue.address && privacy.text(row.venue.address),
+        name: row.venue.name && words(row.venue.name),
+        address: row.venue.address && words(row.venue.address),
         mapUrl: "",
-        directions: row.venue.directions && privacy.text(row.venue.directions),
+        directions: row.venue.directions && words(row.venue.directions),
         accessibility:
-          row.venue.accessibility && privacy.text(row.venue.accessibility),
+          row.venue.accessibility && words(row.venue.accessibility),
       },
       online: row.online && { ...row.online, join: null, stream: null },
       host: row.host && {

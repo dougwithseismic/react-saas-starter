@@ -115,7 +115,9 @@ how long the form took catch bots, which get the same answer and nothing is kept
 A new site gets two events for anyone beside the community's samples: an in-person meetup
 (its venue marked as a sample) and an online workshop with no meeting link, hosted by the
 first admin, published on `/events`. They come once, only while the site has no events for
-anyone or unlisted (`events.samples_added` in the audit log).
+anyone or unlisted (`events.samples_added` in the audit log). The demo login reads them whole
+in Admin → Events, venue and map link included, while their words are still the samples'
+(`isSampleEvent` in `community/privacy.ts`); an owner's own events are masked as before.
 
 ## Seams for parts B and C
 
