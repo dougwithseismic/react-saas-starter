@@ -3,7 +3,7 @@ title: Email
 summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, how to give every email your design and reword any email in Admin → Emails, start newsletter posts and automation emails from templates with buttons, cards and columns, send a campaign to a segment of people, or change a template in the repo, and what happens when email isn't set up.
 section: Accounts and teams
 covers-features: email
-covers-screens: /admin/email, /admin/email/design, /admin/email/library, /admin/email/templates/$kind, /admin/email/campaigns, /admin/email/campaigns/$campaignId
+covers-screens: /admin/email, /admin/email/design, /admin/email/templates/$kind, /admin/email/campaigns/$campaignId
 covers-api: Email
 covers-env: EMAIL_FROM, EMAIL_PROVIDER, NEWSLETTER_PROVIDER, RESEND_API_KEY, RESEND_WEBHOOK_SECRET, AWS_SES_REGION, AWS_SES_ACCESS_KEY_ID, AWS_SES_SECRET_ACCESS_KEY, AWS_SES_CONFIGURATION_SET, AWS_SES_SNS_TOPIC_ARN
 sources: apps/server/src/modules/email/**, packages/emails/**, packages/contracts/src/emails.ts, packages/contracts/src/campaigns.ts, apps/server/src/modules/newsletter/campaigns.ts, apps/web/src/features/email/**
@@ -11,7 +11,7 @@ sources: apps/server/src/modules/email/**, packages/emails/**, packages/contract
 
 The starter sends every email through one provider: Resend by default, or Amazon SES. Account emails (password resets, sign-in links, invitations, orders and the rest) go from `EMAIL_FROM`, an address on a `mail.` subdomain of yours. The newsletter goes from its own sender on `news.`, so a newsletter's complaints never hurt the mail people need to sign in.
 
-Every email is a React Email template in the repo, in `packages/emails/src/templates/`, drawn in one design you set in **Admin → Emails → Design**, and you can reword any of them in **Admin → Emails** without a deploy. There's nothing to publish at the provider: set a key and a from address, and every email sends. Email is optional. Without it the app runs, nothing breaks, and each feature says email isn't set up. Account emails never add anyone to a marketing list.
+Every email is a React Email template in the repo, in `packages/emails/src/templates/`, drawn in one design you set in the **Styles** tab of the email editor, and you can reword any of them in **Admin → Emails** without a deploy. There's nothing to publish at the provider: set a key and a from address, and every email sends. Email is optional. Without it the app runs, nothing breaks, and each feature says email isn't set up. Account emails never add anyone to a marketing list.
 
 ::video{demo="email" title="Email"}
 
@@ -67,7 +67,7 @@ Set `EMAIL_PROVIDER=ses`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SE
 
 ## Give every email your design
 
-**Admin → Emails → Design** sets how every email the site sends looks: sign-in links, receipts and the rest, newsletter posts and welcome emails, automation emails, and the weekly report and site audit.
+The **Styles** tab of the email editor (open any campaign, template or automation email in **Admin → Emails**) sets how every email the site sends looks: sign-in links, receipts and the rest, newsletter posts and welcome emails, automation emails, and the weekly report and site audit.
 
 - **Logo.** Pick an image from your media library or give an address, and its width. Without one, or when a reader's client blocks images, your site's name shows instead.
 - **Colours.** An accent for buttons and links, the background around the email, the card behind the words, and the text. A colour that would be hard to read (under 4.5:1 against what it sits on) is refused, and the form says which and why.
@@ -77,7 +77,7 @@ Set `EMAIL_PROVIDER=ses`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SE
 
 It starts from your site's own styles and icon, so your emails match the site before you change anything, and **Use the site's styles** goes back to that. The preview beside the form redraws as you type: pick any email, and see it in light mode, dark mode or with images off. Readers whose email app uses dark mode get darker colours; buttons keep your accent.
 
-**Admin → Emails** lists every email the product sends, grouped into account, newsletter, automations and reports. Each shows a live preview, who gets it, what sends it and whether it's on (or why not: email isn't set up, the newsletter has no sending provider yet, a report's recipe is off). **Send me a test** sends it to you with sample values, in your design, or tells you email isn't set up. Each email opens its editor, or the page that owns it.
+**Admin → Emails** lists every email the product sends in one list, grouped into account emails, the newsletter (posts and welcome emails), campaigns, automations (your journeys' emails and the reports recipes send) and templates. Each group says in a line what it is and when it sends, and folds away. Each row says who gets it, whether it's on (or why not: email isn't set up, a report's recipe is off) and when it last went, with how many people a sent post or campaign reached, opened and clicked. When a whole group is off for one reason, such as email not being set up, one quiet line above the list says so. Account emails say "Not tracked" there, since those emails go one at a time as people need them. Click anywhere on an email to open it. Its **⋯** menu has **Send me a test**, which sends it to you with sample values, in your design, or tells you email isn't set up. The tabs above the list show one group alone, and the grid button beside the search draws each email live. The tab, the search and the grid stay in the page's address, so a link opens the same view. **New** starts a campaign or a template, or takes you to Newsletter or Automations to start a post or an automation.
 
 ## Templates, buttons and cards
 
@@ -90,7 +90,7 @@ Newsletter posts and automation emails can start from a template. **New post** i
 - **Event invite**: when, where, and a button to sign up.
 - **Plain letter**: words and nothing else, like a note from a person.
 
-**Save as a template…** in a post's menu, or **Save as a template** on an automation's email, keeps its subject, preview line and words for your team to start from. **Admin → Emails → Templates** shows every template drawn live, and that's where a saved one is renamed or deleted. Changing or deleting a template never changes the emails that started from it.
+**Save as a template…** in a post's menu, or **Save as a template** on an automation's email, keeps its subject, preview line and words for your team to start from. The **Templates** tab of Admin → Emails lists every template (switch to the grid to see each drawn live), and a saved one's **⋯** menu renames or deletes it. **New → Template** starts one from scratch. Changing or deleting a template never changes the emails that started from it.
 
 In a post or an automation's email, type `/` to add:
 
@@ -102,7 +102,7 @@ Images, quotes and dividers work as they always have. On your site, a post's but
 
 ## Campaigns
 
-A campaign is one email to a [segment](/docs/automations#segments) of people, sent now or at a time you pick: a launch to everyone on a trial, an offer to people who haven't bought. **Admin → Emails → Campaigns** lists yours with their segment and, once sent, how many it went to, opens, clicks and unsubscribes.
+A campaign is one email to a [segment](/docs/automations#segments) of people, sent now or at a time you pick: a launch to everyone on a trial, an offer to people who haven't bought. The **Campaigns** tab of Admin → Emails lists yours with their segment and, once sent, how many people it went to, opened and clicked.
 
 1. Choose **New campaign**, name it, pick the segment and a template to start from (or Blank).
 2. Write the subject, preview line and email in the editor. **Preview** shows it in your design.
@@ -117,7 +117,7 @@ The segment is read when the campaign sends, so someone who joins it before then
 
 ### In the admin
 
-**Admin → Emails** says whether each account email sends your edit or the template in the code. Choose **Edit the words** on one to edit it:
+In **Admin → Emails**, an account email that sends your edit says **Your words**; the rest send the template in the code. Click one to edit it:
 
 - **Subject, preview line and words.** The words are in React Email's editor: press `/` for headings, buttons, lists, columns and dividers, and select text to format it or add a link. Your design, the logo on top and the footer saying why the email came stay the same in every email.
 - **Variables.** Each email lists the values it's given, such as `{{name}}`, `{{url}}` and `{{siteName}}`. Click one to add it where your cursor was, in the subject, preview line or words; it's filled in when the email sends. A variable the email isn't given shows struck through. An email that can't work without one (a reset email without its `{{url}}`, a notice without its `{{body}}`) isn't saved until you put it back, and the editor says which. `{{body}}` on a line of its own is the message the site wrote, tables and all.
@@ -129,7 +129,7 @@ Viewers, such as the read-only demo login, can open every email and the design b
 
 ### In the code
 
-For an email's default words, open its template in `packages/emails/src/templates/` (the table above names each one) and edit them. The subject line is at the top of the file. The frame every email is drawn in (where the logo sits, the footer, dark mode) is in `packages/emails/src/layout.tsx`; its colours, fonts and button shape come from Admin → Emails → Design.
+For an email's default words, open its template in `packages/emails/src/templates/` (the table above names each one) and edit them. The subject line is at the top of the file. The frame every email is drawn in (where the logo sits, the footer, dark mode) is in `packages/emails/src/layout.tsx`; its colours, fonts and button shape come from the email editor's **Styles** tab.
 
 To see every email in the browser while you work, run:
 

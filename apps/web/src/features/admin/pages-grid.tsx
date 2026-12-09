@@ -80,6 +80,7 @@ export function GridCard({
   onOpen,
   onDoubleClick,
   label,
+  menu,
 }: {
   title: string;
   detail: ReactNode;
@@ -92,6 +93,8 @@ export function GridCard({
   onDoubleClick?: () => void;
   /** What the click does, for screen readers. */
   label: string;
+  /** The card's own actions, over its top corner. */
+  menu?: ReactNode;
 }) {
   return (
     <li
@@ -127,6 +130,11 @@ export function GridCard({
         onDoubleClick={onDoubleClick}
         className="absolute inset-0 rounded-(--fr-radius-card) outline-none focus-visible:ring-2 focus-visible:ring-tint focus-visible:ring-inset"
       />
+      {menu && (
+        <div className="absolute top-2 right-2 rounded-(--fr-radius-control) bg-card/90 shadow-card">
+          {menu}
+        </div>
+      )}
     </li>
   );
 }

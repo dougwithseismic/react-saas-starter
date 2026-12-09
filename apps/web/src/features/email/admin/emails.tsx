@@ -1,195 +1,710 @@
 /*
- * Admin → Emails (PRD 145, part A): every email the product sends, by
- * stream, each drawn live in the brand with sample values. Each says who
- * it goes to, what sends it and whether it's on (or why not), opens its
- * editor or the page that owns it, and sends a test to you alone.
+ * Admin → Emails (PRD 146, part B): every email the product sends in one
+ * list, as Admin → Pages lists pages: rows grouped by stream, or a grid
+ * where each is drawn as it arrives. Each group says in a line what it is
+ * and when it sends; each row or card says who it goes to, whether it's on
+ * and when it last went, and opens the email. Campaigns and Templates are
+ * views of the list, kept in its address with the search and the layout.
+ * The demo login reads it all and changes nothing.
  */
 import {
-  type EmailCatalogEntry,
-  emailCatalogStreamLabels,
-  emailCatalogStreams,
-  emailTemplateTestResultSchema,
+  type EmailListItem,
+  type EmailListState,
+  type EmailListStream,
+  emailListBlockedNote,
+  emailListStateLabels,
+  emailListStreamLabels,
+  emailListStreams,
 } from "@repo/contracts";
-import { Badge, Button, toast } from "@repo/ui";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
-import { ArrowRight, Paintbrush, Send } from "lucide-react";
-import { Loading, QueryError } from "../../../components/query-state";
-import { post } from "../../../lib/api";
-import { useReadOnly } from "../../admin/export-link";
-import { ListToolbar } from "../../admin/list";
 import {
-  emailCatalogApi,
-  emailCatalogOptions,
-  emailCatalogPreviewOptions,
-} from "../queries";
-import { EmailTabs, EmailThumbnail } from "./shared";
+  Badge,
+  Button,
+  cn,
+  Segmented,
+  SegmentedItem,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  tabTriggerClass,
+} from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
+import {
+  ChevronRight,
+  Info,
+  LayoutGrid,
+  List,
+  Megaphone,
+  Plus,
+} from "lucide-react";
+import { type ComponentProps, type ReactNode, useState } from "react";
+import { Loading, QueryError } from "../../../components/query-state";
+import { relativeTime } from "../../account/shared";
+import { useReadOnly } from "../../admin/export-link";
+import { ClickableRow, EmptyRow, ListToolbar, withIds } from "../../admin/list";
+import { GridCard, GridSection } from "../../admin/pages-grid";
+import { plural } from "../../experiments/queries";
+import { count, SendingAlert, when } from "../../newsletter/admin/shared";
+import { NewCampaignDialog } from "../campaigns/new-campaign";
+import {
+  EmailRowMenu,
+  hasEmailActions,
+  type NewEmail,
+  NewEmailMenu,
+  NewTemplateDialog,
+} from "./list-actions";
+import { EmailListPreview } from "./list-preview";
+import { emailHref, emailListOptions } from "./list-queries";
+
+type BadgeVariant = ComponentProps<typeof Badge>["variant"];
+
+/** The streams sending's health holds back: everything but account mail. */
+const marketing = new Set<EmailListStream>([
+  "newsletter",
+  "campaigns",
+  "automations",
+]);
+
+/** Why a stream's emails are all off, when it's one reason for them all. */
+const streamOff = (emails: EmailListItem[]) => {
+  const note = emails[0]?.note;
+  return emails.length > 1 &&
+    note &&
+    emails.every((email) => email.note === note && email.state === "off")
+    ? note
+    : null;
+};
+
+/**
+ * The streams that are all off, said once above the list and quietly,
+ * one line a reason. Sending held back for the newsletter's streams is
+ * the sending alert's to say.
+ */
+function OffNotice({
+  streams,
+}: {
+  streams: { stream: EmailListStream; off: string | null }[];
+}) {
+  const reasons = new Map<string, string[]>();
+  for (const { stream, off } of streams)
+    if (off && off !== emailListBlockedNote)
+      reasons.set(off, [
+        ...(reasons.get(off) ?? []),
+        emailListStreamLabels[stream].label,
+      ]);
+  if (reasons.size === 0) return null;
+  return (
+    <div
+      data-email-off=""
+      className="grid gap-1 px-5 pt-3 text-[13px] text-muted-foreground max-sm:px-3"
+    >
+      {[...reasons].map(([reason, labels]) => (
+        <p key={reason} className="flex min-w-0 items-start gap-1.5">
+          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            {labels.join(" and ")}: all off for now. {reason}
+          </span>
+        </p>
+      ))}
+    </div>
+  );
+}
+const stateBadges: Record<EmailListState, BadgeVariant> = {
+  on: "success",
+  off: "neutral",
+  draft: "neutral",
+  scheduled: "tint",
+  sending: "tint",
+  paused: "warning",
+  sent: "outline",
+  starter: "outline",
+  saved: "tint",
+};
+
+function StateBadge({ email }: { email: EmailListItem }) {
+  return (
+    <Badge variant={stateBadges[email.state]} className="shrink-0">
+      {emailListStateLabels[email.state]}
+    </Badge>
+  );
+}
+
+/** Its subject when that says more than its name; else where it sits. */
+const secondLine = (email: EmailListItem) =>
+  email.subject && email.subject !== email.name ? email.subject : email.context;
+
+/** When it last went, or why that can't be said. */
+function lastSent(email: EmailListItem) {
+  if (email.stream === "templates")
+    return email.state === "saved" && email.updatedAt
+      ? `Edited ${relativeTime(email.updatedAt)}`
+      : "Built in";
+  if (!email.logged) return "Not tracked";
+  return email.lastSentAt ? relativeTime(email.lastSentAt) : "Never";
+}
+const notTracked =
+  "Each goes the moment someone needs it, and sends aren't kept one by one, so there's no last send to show.";
+
+/** What the stream's rows say when there are none, and what to do. */
+const emptyStreams: Record<
+  EmailListStream,
+  { title: string; body: string; create?: NewEmail; href?: string }
+> = {
+  account: {
+    title: "No account emails",
+    body: "Account emails come with the product: sign-in links, receipts, password resets.",
+  },
+  newsletter: {
+    title: "No newsletter emails yet",
+    body: "Posts sent by email and the welcome emails new subscribers get show here.",
+    href: "/admin/newsletter",
+  },
+  campaigns: {
+    title: "Send your first campaign",
+    body: "A campaign is one email to a segment of people: a launch to trial users, an offer to people who haven't bought. It reaches only the people in it who agreed to marketing email, and says how many it leaves out and why before it goes.",
+    create: "campaign",
+  },
+  automations: {
+    title: "No automation sends email yet",
+    body: "An automation emails people when they sign up, buy or go quiet. Its emails show here.",
+    href: "/admin/automations/people",
+  },
+  templates: {
+    title: "No templates yet",
+    body: "Templates are what new posts, campaigns and automation emails start from.",
+    create: "template",
+  },
+};
 
 export default function AdminEmailsPage() {
-  const list = useQuery(emailCatalogOptions);
+  const search = useSearch({ from: "/admin/email" });
+  const navigate = useNavigate({ from: "/admin/email" });
+  const onView = (patch: Partial<typeof search>) =>
+    void navigate({ search: (prev) => ({ ...prev, ...patch }) });
+  const router = useRouter();
+  const readOnly = useReadOnly();
+  const list = useQuery(emailListOptions);
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+  const [creating, setCreating] = useState<NewEmail | null>(null);
+  const all = list.data?.emails ?? [];
+  const grid = search.layout === "grid";
+  const term = search.q?.trim().toLowerCase() ?? "";
+  const matching = term
+    ? all.filter((email) =>
+        [email.name, email.subject, email.context, email.to].some((text) =>
+          text.toLowerCase().includes(term),
+        ),
+      )
+    : all;
+  const shown = search.view
+    ? matching.filter((email) => email.stream === search.view)
+    : matching;
+  const streams = (search.view ? [search.view] : emailListStreams)
+    .map((stream) => {
+      const emails = shown.filter((email) => email.stream === stream);
+      // Off as a whole only if all of the stream is, not just what matches.
+      const off = streamOff(all.filter((email) => email.stream === stream));
+      return { stream, emails, off };
+    })
+    .filter(({ emails }) => emails.length > 0);
+  // Searching opens every group with a match, and a stream shown alone is
+  // open; neither folds.
+  const folds = !term && !search.view;
+  const isOpen = (stream: string) => !folds || !closed.has(stream);
+  const toggle = (stream: string) => {
+    if (folds)
+      setClosed((current) => withIds(current, [stream], !current.has(stream)));
+  };
+  const open = (email: EmailListItem) =>
+    void router.navigate({ href: emailHref(email.ref) });
+  const openLabel = (email: EmailListItem) => `Open ${email.name}`;
+  const actions = (email: EmailListItem) =>
+    !readOnly && hasEmailActions(email) ? <EmailRowMenu email={email} /> : null;
+  const morePosts = list.data?.morePosts ?? 0;
+  const more =
+    morePosts > 0 ? (
+      <p className="text-(--fr-text-muted) text-[12px]">
+        And {plural(morePosts, "older post")}:{" "}
+        <Link to="/admin/newsletter" className="text-tint hover:underline">
+          see every post in Newsletter
+        </Link>
+        .
+      </p>
+    ) : null;
+  const empty = (stream: EmailListStream) => {
+    if (term) return <>No emails match “{search.q}”.</>;
+    const { title, body, create, href } = emptyStreams[stream];
+    return (
+      <span className="mx-auto grid max-w-115 justify-items-center gap-2 py-6">
+        {stream === "campaigns" && (
+          <span className="grid size-10 place-content-center rounded-full bg-(--fr-input)">
+            <Megaphone className="size-4 text-(--fr-component)" />
+          </span>
+        )}
+        <span className="font-[550] text-[14px] text-foreground">{title}</span>
+        <span className="leading-[1.6]">{body}</span>
+        {create ? (
+          !readOnly && (
+            <Button className="mt-1" onClick={() => setCreating(create)}>
+              <Plus />
+              New {create}
+            </Button>
+          )
+        ) : href ? (
+          <Button className="mt-1" variant="secondary" asChild>
+            <a
+              href={href}
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                event.preventDefault();
+                void router.navigate({ href });
+              }}
+            >
+              Open {emailListStreamLabels[stream].label}
+            </a>
+          </Button>
+        ) : null}
+      </span>
+    );
+  };
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <ListToolbar title="Emails" titleOnPhones={false}>
-        <EmailTabs current="/admin/email" />
+      <ListToolbar
+        title="Emails"
+        titleOnPhones={false}
+        total={list.data ? all.length : undefined}
+        search={search.q}
+        onSearch={(q) => onView({ q: q || undefined })}
+        searchLabel="Search emails"
+      >
+        <Segmented
+          type="single"
+          aria-label="Show emails as"
+          value={grid ? "grid" : "list"}
+          className="w-auto shrink-0"
+          onValueChange={(value) =>
+            value && onView({ layout: value === "grid" ? "grid" : undefined })
+          }
+        >
+          <SegmentedItem
+            value="list"
+            aria-label="List"
+            title="List"
+            className="w-8 flex-none"
+          >
+            <List />
+          </SegmentedItem>
+          <SegmentedItem
+            value="grid"
+            aria-label="Grid"
+            title="Grid"
+            className="w-8 flex-none"
+          >
+            <LayoutGrid />
+          </SegmentedItem>
+        </Segmented>
+        {!readOnly && <NewEmailMenu view={search.view} onNew={setCreating} />}
       </ListToolbar>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <ViewTabs
+        current={search.view}
+        counts={list.data ? countByStream(matching) : undefined}
+      />
+      <div className="min-h-0 flex-1 overflow-auto">
+        {(!search.view || marketing.has(search.view)) && (
+          <div className="grid gap-3 px-5 pt-4 empty:hidden max-sm:px-3">
+            <SendingAlert />
+          </div>
+        )}
+        {search.view && (
+          <p className="px-5 pt-4 text-muted-foreground max-sm:px-3">
+            {emailListStreamLabels[search.view].description}
+          </p>
+        )}
+        <OffNotice streams={streams} />
         {list.isError ? (
           <div className="p-5">
             <QueryError error={list.error} retry={() => list.refetch()} />
           </div>
-        ) : !list.data ? (
-          <div className="p-5">
+        ) : grid ? (
+          !list.data ? (
             <Loading />
-          </div>
-        ) : (
-          <div className="mx-auto grid w-full max-w-300 gap-8 px-5 pt-5 pb-10">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <p className="max-w-170 text-muted-foreground leading-[1.5]">
-                Every email the product sends, in one design: your logo, colours
-                and fonts, and the footer that says why it came. Each is drawn
-                here with sample values, as it arrives.
-              </p>
-              <Button size="sm" variant="secondary" asChild>
-                <Link to="/admin/email/design">
-                  <Paintbrush />
-                  Change the design
-                </Link>
-              </Button>
+          ) : shown.length === 0 ? (
+            <div className="p-5 text-center text-muted-foreground">
+              {empty(search.view ?? "account")}
             </div>
-            {emailCatalogStreams.map((stream) => {
-              const emails = list.data.emails.filter(
-                (email) => email.stream === stream,
-              );
-              if (emails.length === 0) return null;
-              const { label, description } = emailCatalogStreamLabels[stream];
-              return (
-                <section
+          ) : (
+            <div
+              data-emails-grid=""
+              className="grid gap-8 px-5 pt-4 pb-10 max-sm:px-3"
+            >
+              {streams.map(({ stream, emails }) => (
+                <GridSection
                   key={stream}
-                  aria-labelledby={`emails-${stream}`}
-                  className="grid gap-3"
+                  id={stream}
+                  title={emailListStreamLabels[stream].label}
+                  total={emails.length}
+                  open={isOpen(stream)}
+                  onToggle={() => toggle(stream)}
+                  action={
+                    search.view ? undefined : (
+                      <span
+                        className="truncate pl-1 text-(--fr-text-muted) text-[12px]"
+                        title={emailListStreamLabels[stream].description}
+                      >
+                        {emailListStreamLabels[stream].description}
+                      </span>
+                    )
+                  }
                 >
-                  <div className="grid gap-0.5">
-                    <h2
-                      id={`emails-${stream}`}
-                      className="font-[600] text-[14px] text-foreground"
-                    >
-                      {label}{" "}
-                      <Badge variant="count" className="align-middle">
-                        {emails.length}
-                      </Badge>
-                    </h2>
-                    <p className="text-muted-foreground">{description}</p>
-                  </div>
-                  <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {emails.map((email) => (
-                      <li key={email.id} className="min-w-0">
-                        <EmailCard email={email} />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
+                  {emails.map((email) => (
+                    <GridCard
+                      key={email.id}
+                      title={email.name}
+                      detail={
+                        <span className="font-sans text-[12px]">
+                          {email.to}
+                        </span>
+                      }
+                      status={<StateBadge email={email} />}
+                      label={openLabel(email)}
+                      onOpen={() => open(email)}
+                      preview={<EmailListPreview email={email} />}
+                      menu={actions(email)}
+                    />
+                  ))}
+                  {stream === "newsletter" && more && (
+                    <li className="col-span-full">{more}</li>
+                  )}
+                </GridSection>
+              ))}
+            </div>
+          )
+        ) : (
+          <div className="pt-2 pb-10">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="sm:w-[40%]">Email</TableHead>
+                  <TableHead className="w-[22%] max-md:hidden">
+                    Goes to
+                  </TableHead>
+                  <TableHead className="w-[18%] max-sm:w-24">Status</TableHead>
+                  <TableHead className="max-sm:hidden">
+                    {search.view === "templates" ? "Edited" : "Last sent"}
+                  </TableHead>
+                  <TableHead className="w-10">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {!list.data ? (
+                  <LoadingRows />
+                ) : shown.length === 0 ? (
+                  <EmptyRow columns={5}>
+                    {empty(search.view ?? "account")}
+                  </EmptyRow>
+                ) : (
+                  streams.map(({ stream, emails, off }) => (
+                    <StreamRows
+                      key={stream}
+                      stream={stream}
+                      emails={emails}
+                      off={off}
+                      grouped={!search.view}
+                      open={isOpen(stream)}
+                      onToggle={() => toggle(stream)}
+                      onOpen={open}
+                      actions={actions}
+                      after={
+                        stream === "newsletter" && more ? (
+                          <TableRow>
+                            <TableCell colSpan={5} className="py-2.5">
+                              {more}
+                            </TableCell>
+                          </TableRow>
+                        ) : null
+                      }
+                    />
+                  ))
+                )}
+              </TableBody>
+            </Table>
           </div>
         )}
       </div>
+      <NewCampaignDialog
+        open={creating === "campaign"}
+        onOpenChange={(next) => setCreating(next ? "campaign" : null)}
+      />
+      <NewTemplateDialog
+        open={creating === "template"}
+        onOpenChange={(next) => setCreating(next ? "template" : null)}
+      />
     </div>
   );
 }
 
-function EmailCard({ email }: { email: EmailCatalogEntry }) {
-  const readOnly = useReadOnly();
-  const router = useRouter();
-  const test = useMutation({
-    mutationFn: () =>
-      post(
-        `${emailCatalogApi}/${encodeURIComponent(email.id)}/test`,
-        emailTemplateTestResultSchema,
-      ),
-    onSuccess: ({ to }) => toast.success(`A test went to ${to}`),
-    onError: (error) => toast.error(error.message),
-  });
+const countByStream = (emails: EmailListItem[]) => {
+  const counts = new Map<EmailListStream | undefined, number>([
+    [undefined, emails.length],
+  ]);
+  for (const email of emails)
+    counts.set(email.stream, (counts.get(email.stream) ?? 0) + 1);
+  return counts;
+};
+
+/** All the emails, or one stream's: Campaigns and Templates among them. */
+function ViewTabs({
+  current,
+  counts,
+}: {
+  current?: EmailListStream;
+  counts?: Map<EmailListStream | undefined, number>;
+}) {
+  const views = [undefined, ...emailListStreams] as const;
   return (
-    <article
-      aria-label={email.label}
-      className="flex h-full flex-col overflow-hidden rounded-lg border border-(--fr-card-border) bg-card"
+    <nav
+      aria-label="Streams"
+      className="flex h-11 shrink-0 items-center gap-0.5 overflow-x-auto border-border border-b px-2.5 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)]"
     >
-      <Thumbnail email={email} />
-      <div className="flex flex-1 flex-col gap-2.5 p-3.5">
-        <div className="grid gap-0.5">
-          <h3 className="flex flex-wrap items-center gap-1.5 font-[550] text-foreground">
-            {email.label}
-            {email.on ? (
-              <Badge variant="success">On</Badge>
-            ) : (
-              <Badge variant="neutral">Off</Badge>
-            )}
-            {email.edited && <Badge variant="tint">Your words</Badge>}
-          </h3>
-          <p className="text-muted-foreground leading-[1.45]">
-            {email.description}
-          </p>
-        </div>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]">
-          <dt className="text-(--fr-text-muted)">To</dt>
-          <dd className="text-foreground">{email.to}</dd>
-          <dt className="text-(--fr-text-muted)">Sent by</dt>
-          <dd className="text-foreground">{email.sentBy}</dd>
-          {!email.on && (
-            <>
-              <dt className="text-(--fr-text-muted)">Why off</dt>
-              <dd className="text-foreground">
-                {email.status.replace(/^Off: /, "")}
-              </dd>
-            </>
+      {views.map((view) => (
+        <Link
+          key={view ?? "all"}
+          to="/admin/email"
+          search={(prev) => ({ ...prev, view })}
+          aria-current={view === current ? "page" : undefined}
+          className={cn(tabTriggerClass, "shrink-0")}
+        >
+          {view ? emailListStreamLabels[view].label : "All"}
+          {counts && (
+            <Badge variant="count" className="tabular-nums">
+              {count(counts.get(view) ?? 0)}
+            </Badge>
           )}
-        </dl>
-        <div className="mt-auto flex flex-wrap gap-2 pt-1">
-          <Button size="sm" variant="secondary" asChild>
-            {/* The owner's address, query included, as the server names it. */}
-            <a
-              href={email.open.to}
-              onClick={(event) => {
-                if (
-                  event.button !== 0 ||
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey
-                )
-                  return;
-                event.preventDefault();
-                void router.navigate({ href: email.open.to });
-              }}
-            >
-              {email.open.label}
-              <ArrowRight />
-            </a>
-          </Button>
-          {!readOnly && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={test.isPending}
-              onClick={() => test.mutate()}
-            >
-              <Send />
-              Send me a test
-            </Button>
-          )}
-        </div>
-      </div>
-    </article>
+        </Link>
+      ))}
+    </nav>
   );
 }
 
-/** The email, drawn small once it scrolls near: what arrives. */
-function Thumbnail({ email }: { email: EmailCatalogEntry }) {
+/** One stream's rows, under a heading row that opens and closes them. */
+function StreamRows({
+  stream,
+  emails,
+  off,
+  grouped,
+  open,
+  onToggle,
+  onOpen,
+  actions,
+  after,
+}: {
+  stream: EmailListStream;
+  emails: EmailListItem[];
+  /** The reason they're all off, said once above the list; or null. */
+  off: string | null;
+  /** Under a heading row; not when the stream is shown alone. */
+  grouped: boolean;
+  open: boolean;
+  onToggle: () => void;
+  onOpen: (email: EmailListItem) => void;
+  actions: (email: EmailListItem) => ReactNode;
+  after?: ReactNode;
+}) {
+  const { label, description } = emailListStreamLabels[stream];
   return (
-    <EmailThumbnail
-      query={emailCatalogPreviewOptions(email.id)}
-      title={`${email.label}, with sample values`}
-      failed="This email couldn't be drawn"
-    />
+    <>
+      {grouped && (
+        <ClickableRow
+          aria-expanded={open}
+          data-stream={stream}
+          onActivate={onToggle}
+        >
+          <TableCell colSpan={5} className="max-w-0">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <ChevronRight
+                aria-hidden="true"
+                className={cn(
+                  "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
+                  open && "rotate-90",
+                )}
+              />
+              <span className="shrink-0 font-[550] text-foreground">
+                {label}
+              </span>
+              <Badge variant="count">{count(emails.length)}</Badge>
+              <span
+                className="truncate text-(--fr-text-muted) max-md:hidden"
+                title={description}
+              >
+                {description}
+              </span>
+            </span>
+            {/* On a phone, what it is goes under its name, whole. */}
+            <span className="mt-0.5 block whitespace-normal pl-5 text-(--fr-text-muted) text-[12px] leading-snug md:hidden">
+              {description}
+            </span>
+          </TableCell>
+        </ClickableRow>
+      )}
+      {(!grouped || open) &&
+        emails.map((email) => (
+          <EmailRow
+            key={email.id}
+            email={email}
+            grouped={grouped}
+            quiet={!!off}
+            onOpen={() => onOpen(email)}
+            actions={actions(email)}
+          />
+        ))}
+      {(!grouped || open) && after}
+    </>
   );
+}
+
+function EmailRow({
+  email,
+  grouped,
+  quiet,
+  onOpen,
+  actions,
+}: {
+  email: EmailListItem;
+  grouped: boolean;
+  /** Its note is said over the stream already. */
+  quiet: boolean;
+  onOpen: () => void;
+  actions: ReactNode;
+}) {
+  const sent = lastSent(email);
+  return (
+    <ClickableRow
+      data-email={email.id}
+      onActivate={onOpen}
+      className="group/row"
+    >
+      <TableCell className="max-w-0">
+        <span
+          className={cn("grid min-w-0 gap-0.5", grouped && "pl-5 max-sm:pl-0")}
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate font-[550] text-foreground">
+              {email.name}
+            </span>
+            {email.edited && (
+              <Badge variant="tint" className="shrink-0">
+                Your words
+              </Badge>
+            )}
+          </span>
+          <span className="truncate text-(--fr-text-muted) text-[12px]">
+            {secondLine(email)}
+          </span>
+          {/* On a phone, who it goes to sits under its name. */}
+          {email.stream !== "templates" && (
+            <span className="truncate text-(--fr-text-muted) text-[12px] md:hidden">
+              To: {email.to}
+            </span>
+          )}
+        </span>
+      </TableCell>
+      <TableCell className="max-w-0 max-md:hidden">
+        <span className="block truncate" title={email.to}>
+          {email.to}
+        </span>
+      </TableCell>
+      <TableCell className="max-w-0">
+        <span className="grid min-w-0 justify-items-start gap-0.5">
+          <StateBadge email={email} />
+          {email.state === "scheduled" && email.scheduledAt ? (
+            <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px]">
+              {when(email.scheduledAt)}
+            </span>
+          ) : email.note && !quiet ? (
+            <span
+              className={cn(
+                "w-full truncate text-[11px]",
+                email.state === "paused"
+                  ? "text-(--fr-warning)"
+                  : "text-(--fr-text-muted)",
+              )}
+              title={email.note}
+            >
+              {email.note}
+            </span>
+          ) : null}
+          {/* On a phone, when it last went sits under its state. */}
+          {email.logged && email.lastSentAt && (
+            <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px] sm:hidden">
+              Sent {relativeTime(email.lastSentAt)}
+            </span>
+          )}
+        </span>
+      </TableCell>
+      <TableCell className="max-sm:hidden">
+        <span className="grid gap-0.5">
+          <span
+            className={cn(
+              "whitespace-nowrap",
+              (sent === "Never" || sent === "Not tracked") &&
+                "text-(--fr-text-muted)",
+            )}
+            title={sent === "Not tracked" ? notTracked : undefined}
+          >
+            {sent}
+          </span>
+          {email.results && (
+            <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px] tabular-nums">
+              {count(email.results.recipients)} people ·{" "}
+              {count(email.results.opens)} opened ·{" "}
+              {count(email.results.clicks)} clicked
+            </span>
+          )}
+        </span>
+      </TableCell>
+      <TableCell className="w-10 pr-2 pl-0 text-right">
+        {/* On a pointer screen, shown on the row's hover or focus. */}
+        <span className="inline-flex transition-opacity sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/row:opacity-100 sm:group-focus-visible/row:opacity-100 sm:has-[[data-state=open]]:opacity-100">
+          {actions}
+        </span>
+      </TableCell>
+    </ClickableRow>
+  );
+}
+
+/** The rows' shape while the list loads. */
+function LoadingRows() {
+  return Array.from({ length: 6 }, (_, at) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: placeholders in a fixed order
+    <TableRow key={at} aria-hidden="true">
+      <TableCell>
+        <div className="grid gap-1.5">
+          <Skeleton className="h-3 w-2/5 rounded-sm" />
+          <Skeleton className="h-2.5 w-3/5 rounded-sm" />
+        </div>
+      </TableCell>
+      <TableCell className="max-md:hidden">
+        <Skeleton className="h-2.5 w-3/4 rounded-sm" />
+      </TableCell>
+      <TableCell>
+        <Skeleton className="h-4 w-10 rounded-sm" />
+      </TableCell>
+      <TableCell className="max-sm:hidden">
+        <Skeleton className="h-2.5 w-1/3 rounded-sm" />
+      </TableCell>
+      <TableCell />
+    </TableRow>
+  ));
 }

@@ -158,7 +158,7 @@ export function createEmailCatalog(deps: EmailCatalogDeps) {
         on: accountOn,
         status: accountStatus,
         edited: edited.has(kind),
-        open: { to: `/admin/email/templates/${kind}`, label: "Edit the words" },
+        open: { to: `/admin/email/templates/${kind}`, label: "Open the email" },
       }),
     );
     const newsletterOff = block ? `Off: ${block}` : null;
