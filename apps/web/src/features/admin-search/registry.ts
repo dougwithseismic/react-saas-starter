@@ -386,6 +386,8 @@ export const recordRoutes: Record<string, string> = {
   "/admin/experiments/$experimentId/compare": "From its experiment",
   "/admin/docs/$slug": "A docs page, from Docs",
   "/admin/automations/people/$flowId": "A flow, from Automations",
+  "/admin/automations/people/$flowId/emails/$stepId":
+    "An automation's email in the editor, from its flow",
   "/admin/automations/segments/$segmentId": "A segment, from Segments",
   "/admin/design/c/$id": "A component, from Design",
   "/admin/design/compare": "Two sides of a component or page, from Design",
@@ -398,6 +400,7 @@ export const recordRoutes: Record<string, string> = {
   "/admin/courses/$courseId": "Courses in the records search",
   "/admin/newsletter/$postId": "Newsletter posts in the records search",
   "/admin/email/campaigns/$campaignId": "Campaigns in the records search",
+  "/admin/email/library/$id": "A saved or starting template, from Templates",
   "/admin/email/templates/$kind": "Each email, in `emails` below",
   "/admin/email/templates": "The list's old address, sent on to Emails",
   "/admin/forms/$formId": "Forms in the records search",
