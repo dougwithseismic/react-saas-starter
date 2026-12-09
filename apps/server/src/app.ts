@@ -106,10 +106,10 @@ import { createEmailList } from "./modules/email/list.js";
 import { emailListRoutes } from "./modules/email/list-routes.js";
 import { emailTemplateRoutes } from "./modules/email/routes.js";
 import { createEmailTemplates } from "./modules/email/templates.js";
+import { createEmailVersions, emailHistory } from "./modules/email/versions.js";
 import { eventOpens } from "./modules/events/routes.js";
 import { createEvents, type Events } from "./modules/events/service.js";
 import { eventSources } from "./modules/events/sources.js";
-import { createEmailVersions, emailHistory } from "./modules/email/versions.js";
 import {
   createExperiments,
   type Experiments,

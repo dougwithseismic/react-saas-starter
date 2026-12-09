@@ -150,9 +150,6 @@ import {
 import { docsAdminRoutes } from "../modules/docs/admin-routes.js";
 import { createDocsCoverage } from "../modules/docs/coverage.js";
 import type { PublicDocs } from "../modules/docs/service.js";
-import { eventPages, eventRoutes } from "../modules/events/routes.js";
-import { createEvents, type Events } from "../modules/events/service.js";
-import { eventSources } from "../modules/events/sources.js";
 import { createAccountDesigns } from "../modules/email/account-designs.js";
 import { emailDesignRoutes } from "../modules/email/design-routes.js";
 import { createEmailDesigns } from "../modules/email/designs.js";
@@ -163,6 +160,9 @@ import {
   createEmailVersions,
   emailHistory,
 } from "../modules/email/versions.js";
+import { eventPages, eventRoutes } from "../modules/events/routes.js";
+import { createEvents, type Events } from "../modules/events/service.js";
+import { eventSources } from "../modules/events/sources.js";
 import { createOpportunities } from "../modules/experiments/opportunities.js";
 import { experimentRoutes } from "../modules/experiments/routes.js";
 import {
