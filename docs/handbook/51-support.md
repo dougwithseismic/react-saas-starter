@@ -275,6 +275,8 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
     One builds at a time for the whole site (`data_exports_support_building`) while each admin
     sees only their own, so an admin who asks while another's builds is told it's another
     admin's (the 409's words).
+  - The site's zip of everything (PRD 134, part B, Site settings → Export) holds the same
+    tables, from the same `collectSupport`; see [Admin panel](admin-panel).
 - **A person's own export** (Account → Privacy) holds their chats as they saw them:
   `throughParents` follows their contact to its conversations, their messages (only `customer`
   and `team`, never notes or events: a link's `where`), ratings and those messages' files. A

@@ -94,7 +94,8 @@ place an admin can:
 - run the store's catalogue: products, their variants and stock, categories and the currency
   (Admin → Store, see [Store](store));
 - download the site's orders, customers, course students and community members as CSV from
-  the screens they live on (export what you own, PRD 134, below);
+  the screens they live on, or everything the site owns as one zip from Site settings → Export
+  (export what you own, PRD 134, below);
 - read this handbook (Admin → Docs).
 
 Only accounts whose `role` is `admin` or `viewer` can use it. A viewer sees everything an admin
@@ -300,8 +301,48 @@ download them: `requireAdmin` answers 401 signed out and 403 for a member or a c
 and the four are in `csvExports.people`, so the read-only demo is refused with the read-only
 message and its buttons are off. Reading changes nothing, so, like the other exports, it isn't
 audited. The buttons (`ExportLink`) are **Export orders** and **Export customers** on Store →
-Orders, **Export students** on Courses, and **Export members** on Community. Part B (a zip of
-everything) isn't built yet.
+Orders, **Export students** on Courses, and **Export members** on Community; all four are also
+on Site settings → Export.
+
+**Everything as one zip (PRD 134, part B).** Admin → Site settings → **Export**
+(`/admin/site/export`, `apps/web/src/features/admin/site-export.tsx`) has the **Everything**
+card (the data export card, `DataExportCard`, on `siteZipPath`) and the four lists above. It's
+the data export job's fourth kind, `site` (see [Auth and organisations](auth-and-organisations)
+for the queue, its lease, the email and the sweep):
+
+- `GET|POST /api/admin/exports/site` (`apps/server/src/modules/data-export/routes.ts`,
+  `requireAdmin`; signed out 401, a member or a content editor 403). It's in
+  `csvExports.people`, so the read-only demo is refused both with the read-only message, and the
+  card says why and reads nothing. `POST` queues the row and answers 202; `GET` is the site's
+  newest export, whichever admin asked, and how many more may be asked for today.
+- **One at a time for the whole site** (`data_exports_site_building`, a partial unique index
+  in `0155_site-export`; a second ask, by any admin, gets 409), **three a day for the site**
+  (429), each kept 24 hours. Any current admin downloads it
+  (`GET /api/data-exports/{id}/download`); anyone else, and anything past `expires_at`, gets
+  404. Asking is audited as `site.exported` with the export's id; downloading is a read and
+  isn't.
+- **When it's ready** the `notice` email ("Your export of everything is ready", the account
+  stream) goes to the admin who asked and links to `/admin/site/export`.
+- **What's in it** (`collectSite` in `data-export/collect-site.ts`, named
+  `site-export-YYYY-MM-DD.zip`): `README.txt` (what each file is), `manifest.json` (every file
+  and its row count), the four lists as `orders.csv`, `customers.csv`, `students.csv` and
+  `members.csv` (part A's own builders), `courses.json` (each course with its modules and their
+  lessons, each lesson with its page's title, address and published date and its text file) with
+  `courses/<course>/<module>-<lesson>-<slug>.md` holding each lesson's words (`pageText` of the
+  draft), and `json/<table>.json` plus `csv/<table>.csv` for `store_products`,
+  `store_variants`, `store_bundle_items`, `pages`, `newsletter_posts`, `subscribers`,
+  `affiliates` (with the person's name and email), `affiliate_commissions`, `community_posts`
+  (with the space's name and the author's name and email) and support's contacts,
+  conversations, messages, ratings and files (`collectSupport`, as support's own export). A
+  table with no rows has no files. Amounts are in the smallest unit, as stored.
+- **Left out:** rows whose id starts `sample_`, and rows that belong to one (a sample product's
+  variants, a sample course's lesson pages, a sample affiliate's commissions, a sample person's
+  posts); columns matching `isSecretColumn` (a page's visitors' password, a subscriber's
+  tokens) and binary columns. Every CSV cell goes through `lib/csv.ts`.
+- **Big tables** are read 1,000 rows at a time by id (`sitePageSize`), and each page is written
+  into the zip and compressed as it's read (`zipWriter` in `data-export/zip.ts`), so only the
+  compressed bytes are held. The build renews its lease after each part. The finished zip is
+  stored in the row's `file` column, like the other exports.
 
 **One click into the demo (PRD 106).** A feature page's Try it for an admin screen links to
 `/sign-in?demo=1&redirect=<screen>` (`featureTryHref` in `packages/contracts/src/feature-catalogue.ts`).
@@ -1114,6 +1155,10 @@ with **Cancel** at the top.
   for a read-only account when the export carries people, and `useReadOnly`.
 - `apps/server/src/modules/site-export/`: export what you own (PRD 134): `service.ts` builds the
   four CSVs, `routes.ts` serves them; `packages/contracts/src/site-export.ts` for the paths.
+- `apps/server/src/modules/data-export/collect-site.ts`: the zip of everything (PRD 134, part
+  B): `collectSite`, `siteTables` (each table and what's left out) and the courses' lesson
+  files; `zip.ts`'s `zipWriter` writes it a piece at a time. The routes are in the data export
+  module's `routes.ts`; the screen is `apps/web/src/features/admin/site-export.tsx`.
 - `apps/server/src/middleware/admin-security.ts`: `requirePasskeyStepUp`, `needsStepUp`,
   `impersonationGuard`.
 - `apps/server/src/modules/auth/admin-access.ts`: what the admin plugin lets each role do.
@@ -1354,6 +1399,15 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
   the header and every row, the sample rows left out, a name starting `=` prefixed with `'`,
   and the headers. Signed out it's 401; a member, a content editor and the read-only demo get
   403.
+- `apps/server/tests/integration/site-export-zip.test.ts` seeds a product, a course with a
+  lesson, pages, a newsletter post, a subscriber, an affiliate with a commission and community
+  posts, each beside sample rows, and asks for everything: 401 signed out, 403 for a member, a
+  content editor and the read-only demo; 409 while another admin's builds; the email through a
+  fake transport; the zip's file list, the lesson's words, the joined names, secrets and sample
+  rows absent and a formula made text; any admin downloads it and nobody else; the audit entry;
+  429 at three; and nothing after 24 hours. `tests/unit/site-zip.test.ts` covers `zipWriter`,
+  `apps/web/tests/admin-site-export.test.tsx` the card's states and
+  `apps/web/tests/e2e/site-export-zip.spec.ts` the screen.
 - `apps/server/tests/integration/demo-sample-data.test.ts` runs the sample-data seed twice
   against the test database: the dry run writes nothing, the second apply inserts nothing, no
   organisation, user, page or real test changes, and the guards refuse the sample rows. It also
