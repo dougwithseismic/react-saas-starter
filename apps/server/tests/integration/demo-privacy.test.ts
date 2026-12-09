@@ -27,7 +27,7 @@ import {
   reactionKeys,
   showcaseForms,
 } from "@repo/contracts";
-import { createDatabase, eq, inArray, or, schema } from "@repo/db";
+import { createDatabase, desc, eq, inArray, or, schema } from "@repo/db";
 import sharp from "sharp";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -258,6 +258,9 @@ test("the read-only demo login never shows a real person", {
     metaEvent: `meta_${tag}`,
     thread: `thread_${tag}`,
     comment: `comment_${tag}`,
+    emailThread: `ethread_${tag}`,
+    emailComment: `ecomment_${tag}`,
+    emailVersion: `eversion_${tag}`,
     viewerSession: `session_${tag}`,
   };
   // The address they gave a showcase's launch checklist (PRD 106).
@@ -1256,6 +1259,40 @@ test("the read-only demo login never shows a real person", {
       authorId: real.id,
       body: `${person.words} <@${real.id}>`,
     });
+    // The same on an account email in the editor (PRD 146, part C): their
+    // comment on it, and a version they saved.
+    const sweptEmail = "account:resetPassword";
+    await db.insert(schema.pageCommentThreads).values({
+      id: ids.emailThread,
+      email: sweptEmail,
+      nodeId: null,
+      x: 0.5,
+      y: 0.5,
+      pageX: 100,
+      pageY: 100,
+      breakpoint: "desktop",
+    });
+    await db.insert(schema.pageComments).values({
+      id: ids.emailComment,
+      threadId: ids.emailThread,
+      authorId: real.id,
+      body: `${person.words} <@${real.id}>`,
+    });
+    const [lastEmailVersion] = await db
+      .select({ number: schema.emailVersions.number })
+      .from(schema.emailVersions)
+      .where(eq(schema.emailVersions.email, sweptEmail))
+      .orderBy(desc(schema.emailVersions.number))
+      .limit(1);
+    await db.insert(schema.emailVersions).values({
+      id: ids.emailVersion,
+      email: sweptEmail,
+      number: (lastEmailVersion?.number ?? 0) + 1,
+      event: "saved",
+      snapshot: {},
+      changes: { added: 0, changed: 1, removed: 0, moved: 0, fields: [] },
+      authorId: real.id,
+    });
 
     // A reusable component (PRD 78) they last edited and published, open in
     // their editor. Components are admin-only, so the admin makes it and
@@ -1846,6 +1883,8 @@ test("the read-only demo login never shows a real person", {
         if (name === "kind") return "resetPassword";
         if (name === "version") return "1";
       }
+      if (name === "key" && path.startsWith("/api/admin/emails/"))
+        return sweptEmail;
       if (name === "eventId" && path.includes("/community/events/"))
         return communityEvent.id;
       const values: Record<string, string> = {
@@ -2299,6 +2338,8 @@ test("the read-only demo login never shows a real person", {
       "/api/admin/developers/hooks",
       "/api/admin/newsletter/suppressions",
       "/api/admin/pages/:pageId/comments",
+      "/api/admin/emails/:key/comments",
+      "/api/admin/emails/:key/versions",
       "/api/admin/design/annotations",
       "/api/admin/design/inbox",
       "/api/admin/design/tasks",
@@ -2805,6 +2846,14 @@ test("the read-only demo login never shows a real person", {
     );
   } finally {
     const by = <T>(rows: T[]) => rows;
+    await db
+      .delete(schema.pageCommentThreads)
+      .where(eq(schema.pageCommentThreads.id, ids.emailThread))
+      .catch(() => {});
+    await db
+      .delete(schema.emailVersions)
+      .where(eq(schema.emailVersions.id, ids.emailVersion))
+      .catch(() => {});
     if (created.tasks.length)
       await db
         .delete(schema.designTasks)

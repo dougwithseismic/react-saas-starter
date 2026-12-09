@@ -294,6 +294,27 @@ test("account mail on the canvas: drafts, publish, the next send, test, discard 
       await call(viewer.cookie, "GET", path),
     );
     assert.equal(viewerRead.publishedBy, "D.");
+    // The old words API can't write over the design now live (it would
+    // save a version without it).
+    const overWords = await call(admin.cookie, "PUT", `/${linkKind}`, {
+      subject: "Words over the design",
+      preview: "",
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Hi {{name}}." }],
+          },
+          {
+            type: "button",
+            attrs: { href: "{{url}}" },
+            content: [{ type: "text", text: "Reset" }],
+          },
+        ],
+      },
+    });
+    assert.equal(overWords.status, 409, await overWords.clone().text());
     assert.ok(published.publishedAt);
     assert.equal(published.draft.updatedAt, noAccountDraft);
     assert.deepEqual(published.draft.design, designed);

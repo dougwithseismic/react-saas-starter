@@ -166,6 +166,9 @@ export function emailTemplateRoutes(
           400: errorResponse(
             "A variable the email needs is missing, or one it isn't given is used (the message names it)",
           ),
+          409: errorResponse(
+            "The email is built in the editor, so its words are changed there",
+          ),
           ...adminErrors,
         },
       }),

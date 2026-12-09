@@ -2,6 +2,14 @@
 
 ## 2026-12-09
 
+### The demo shows the sample events, and keeps an owner's event details private · Fixed
+- In the demo, the two sample events in Admin → Events show their real titles, venues, agendas
+  and questions instead of "Hidden in the demo".
+- An owner's own event keeps its summary, hosts, agenda, questions and refund terms private in
+  the demo, as its description already was.
+- Who saved an email template or the email look shows as initials in the demo.
+- An email built in the editor can no longer be overwritten through the old words-only API.
+
 ### Short links and QR codes you can change after printing (PRD 148) · New
 - **Admin → Links** makes a short link on your own domain, like `yoursite.com/go/spring-menu`,
   for any page, post, product, course or address, with a QR code to print.
