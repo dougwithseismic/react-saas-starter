@@ -29,7 +29,7 @@ import {
 import { z } from "zod";
 import { api, post, remove } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
-import { adminKey } from "../admin/queries";
+import { adminKey } from "../admin/key";
 import { queryString } from "../store/queries";
 
 export const commentsKey = ["comments"] as const;

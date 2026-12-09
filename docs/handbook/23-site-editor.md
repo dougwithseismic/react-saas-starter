@@ -1726,9 +1726,20 @@ render.
 | Experiments (2) | `SplitTest`, `SplitArm` | `apps/web/src/features/experiments/split-test.tsx` |
 
 `resolver` in `features/site/resolver.ts` joins them: `primitives`, `siteResolver` from
-`registry.ts`, and the two split-test blocks. The public renderer imports it directly. The full
-editor and the live editor import it from `features/editor/panels.tsx`, which attaches a Style
-panel to each block first (see below).
+`registry.ts`, and the two split-test blocks. The full editor and the live editor import it from
+`features/editor/panels.tsx`, which attaches a Style panel to each block first (see below).
+
+Visitors' pages draw with `visitorResolver` (`features/site/visitor-resolver.tsx`) instead: the
+same names, but only the primitives, `SiteNav`, `SiteFooter` and the blocks that hold others
+(split tests, paywalls, in-place overlays, components' instances, blocks from code) load with the
+page. Every other block stands in for its file, listed in `blockFiles`
+(`features/site/block-files.ts`), which loads once a page holds one of its blocks, so the home
+page doesn't download the store's, the courses' or the community's code. `loadSite` calls
+`preloadBlocks` with everything it fetched (the page, header, footer, overlays, paywalls, a
+test's variant, an audience's content and the forms it shows) before anything draws, so the
+server render, hydration and navigations draw at once. A block nothing preloaded (in a form or
+an overlay fetched later) waits alone, inside its own Suspense, drawing nothing until its file
+is in. `tests/visitor-resolver.test.tsx` holds the two resolvers to the same blocks.
 
 **Layout primitives** (PRD 23). Pages are trees of small layers, as in Framer: a `Section` holds
 `Stack`s and `Grid`s, which hold `Text`, `Image`, `Button` and `Icon`. `Section`, `Stack` and
@@ -2323,8 +2334,9 @@ it.
 `{ page, header, footer, experiments }` from published copies only, with
 `Cache-Control: public, max-age=60`. A 404 falls back to the `not-found` page, rendered with
 `<meta name="robots" content="noindex">`. With no pages at all it says to install the template.
-Header, page and footer render as three read-only Craft `Editor`s with `resolver` from
-`features/site/resolver.ts`, after `upgradeContent`. Title and description are set in the
+Header, page and footer render as three read-only Craft `Editor`s with `visitorResolver` from
+`features/site/visitor-resolver.tsx` (each block's file loaded by `loadSite` first; see above),
+after `upgradeContent`. Title and description are set in the
 browser. Visitors never download Style panel code: blocks don't import their panels;
 `features/editor/panels.tsx` attaches them, and only the editors import it.
 
@@ -3656,6 +3668,7 @@ then the new one, which looks the same.
 - Inspector (PRD 130, part A): `apps/web/src/features/editor/style-fields.tsx` (`useStyles`, `BreakpointContext`, `Override`, `parseValue`), `style-controls.tsx` (`ValueInput`, `Scrub`, `Slider`, `PresetMenu`, `SidesRow`, `CornersRow`, `SizeRow`, `alignOptions`, `distributeOptions`), `box-sides.ts` (padding, margin and corners read and written across breakpoints) and `measure.tsx` (the `measure` store, `Measures`, `Measurements`, `useMeasured`, `zoomOf`); tests in `apps/web/tests/box-sides.test.ts` and `apps/web/tests/e2e/inspector.spec.ts`. Part B: `layer-marks.ts` (`stackFlow`, `layerMarks`, `searchLayers`) and the rows in `layers.tsx`; tests in `apps/web/tests/layer-marks.test.ts` and the same spec. Part C: `shorthand.ts` (`readBorder`, `writeBorder`, `readShadow`, `writeShadow`) and `BorderRows`, `ShadowRows`, `FontRow` and `useOptional` in `layout-panel.tsx`; tests in `apps/web/tests/shorthand.test.ts` and the same spec.
 - Editor speed (PRD 77, part A): `apps/web/src/features/editor/layer-ops.ts` (the pure tree work: `treeOf`, `lockedAt`, `layerName`, `dragSet`, `dropsInto`, `tidySelection`, `pasteTargets`, `groupInto`, `ungroupFrom`, `moveAmongSiblings`, `marqueePick`, `edgeScroll`, `stepZoom`, `wheelZoom`), `clipboard.ts` (`layersType`, `clipLimit`, `pickLayers`, `parseLayers`, `absoluteMedia`, `remapLayers`, `pasteIssue`, `textLayers`, `readClip`, the readers and writers), `shortcuts.ts` (`shortcutGroups`, `shortcutFor`, `shortcutText`, `keyLabels`), `layer-actions.tsx` (`useLayerToolsFor`, `useLayerTools`, `useLayerClipboard`, `LayerToolsContext`, and the shared `layerRow`, `controls`, `keepTextMenu`, `scrollingParent` and lock messages), `canvas-tools.tsx` (`editorHandlers`, `CanvasTools`: pan, area, locks, the locked drag and drop checks), `layer-menu.tsx` (`LayerMenuContent`, `LayerMenuButton`, `SelectionPanel`), `layers.tsx` (`renameLayer`, `RenameDialog`), `overlay.tsx` (`layerAt`), `command-palette.tsx` (`CommandPalette`), `shortcuts-sheet.tsx` (`ShortcutsSheet`) and `insert.ts` (`useInsertBlock`, `blockLabel`, `pageLevel`); `ContextMenu` in `packages/ui/src/components/menu.tsx`; `editorZoom` and `shortcutsSeen` in `apps/web/src/stores/ui-store.ts`.
 - `apps/web/src/features/site/resolver.ts`: `resolver`, every block by the name pages store.
+- `apps/web/src/features/site/visitor-resolver.tsx` (`visitorResolver`) and `block-files.ts` (`blockFiles`, `preloadBlocks`): the same blocks for visitors' pages, each file loaded when a page holds one of its blocks.
 - `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `layer.tsx` (`useMotion`, `EmptyHint`), `embeds.tsx` (`VideoEmbed`, `MapEmbed`, `HtmlEmbed`), `interactive.tsx` (`Tabs`, `Accordion`, `Slideshow`, `Item`), `lightbox.tsx` (`LightboxTrigger`, `InsideLink`) and `lightbox-dialog.tsx`, `style.ts` (`useStyleClass`, `createStylePreview`, `StylePreviewContext`), `primitives.css`, `interactive.css`.
 - `packages/contracts/src/embeds.ts`: `parseVideoUrl`, `videoEmbedSrc`, `videoPoster`, `videoInput`, `parseMapPlace`, `mapEmbedSrc`, `mapOpenHref`, `mapInput`, `htmlEmbedSandbox`, `embedLimits`, `embedRatios`, `embedErrors`, `itemContainerNames`, `isItemContainer`, `embedIssue` (its numbers use `numberIn` from layout.ts).
 - `apps/web/src/features/editor/items.tsx`: `ItemsSection` and `itemSpec`, the tabs, questions and slides in a container's Style panel.
@@ -3780,7 +3793,9 @@ are for the starter's own blocks.
    `fields`.
 4. Register it in `pageBlocks` in `blocks/pages/index.ts` (or `homeBlocks` in
    `blocks/home/index.ts`). `siteResolver` spreads both, so it reaches `resolver` in
-   `features/site/resolver.ts` and appears under Sections in Insert.
+   `features/site/resolver.ts` and appears under Sections in Insert. Add its name to the same
+   file's entry in `blockFiles` (`features/site/block-files.ts`), or a new entry for a new file,
+   so visitors' pages can load it; `tests/visitor-resolver.test.tsx` fails until you do.
 5. Give it default content by using it in a template page in
    `packages/contracts/src/site-template/`. `templateProps` copies the first use. Otherwise it
    inserts with empty props.
@@ -4036,8 +4051,9 @@ a case to `tests/unit/components.test.ts`.
   the transaction that publishes, so it runs once however many servers check.
 - Every admin page route goes through `requireAdmin`. On-page editing appears only after the
   server answers an admin request; the client role alone is not enough.
-- A block name must be in `pageComponentNames` (`packages/contracts/src/pages.ts`) and in
-  `resolver` (`apps/web/src/features/site/resolver.ts`). Removing a name breaks every saved page
+- A block name must be in `pageComponentNames` (`packages/contracts/src/pages.ts`), in
+  `resolver` (`apps/web/src/features/site/resolver.ts`) and in `blockFiles`
+  (`block-files.ts`) unless it loads with every page. Removing a name breaks every saved page
   that uses it, including a section block that now has a preset.
 - Text is plain text, never HTML, or inline Markdown when its `format` is `"markdown"`, rendered
   only through `InlineMarkdown`. An Article's `markdown` is Markdown, rendered only through

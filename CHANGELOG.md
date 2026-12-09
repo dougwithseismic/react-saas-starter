@@ -2,6 +2,17 @@
 
 ## 2026-12-09
 
+### Faster pages on a phone · Improved
+- Visitors reading your site no longer download the admin panel, the checkout, the page editor
+  or the agent tools. Each loads when someone opens it.
+- A page's sections load with the page that uses them, rather than every section on every page.
+- On a slow phone connection the home page now downloads 255 script files (808 KB) rather than
+  276 (1,043 KB), and asks for 111 of them up front rather than 181.
+- The home page now shows its first content after 4.0 seconds rather than 4.8, and its main
+  content after 6.7 seconds rather than 7.6. The pricing page shows after 3.9 seconds rather than
+  4.5.
+- Try it: open your home page on your phone without Wi-Fi.
+
 ### Campaigns: one email to a segment of people (PRD 145) · New
 - **Admin → Emails → Campaigns** sends one email to a segment of people, now or at a time you
   pick: a launch to everyone on a trial, an offer to people who haven't bought.

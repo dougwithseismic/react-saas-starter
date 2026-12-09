@@ -661,6 +661,11 @@
     line-height: 28px;
     color: var(--off-white);
   }
+  /* Over the type style it's worn with, whichever of the two stylesheets the
+     page links first. */
+  .t-h6.mk-tag {
+    line-height: 28px;
+  }
   .mk-plan-text {
     color: var(--dark-text);
   }

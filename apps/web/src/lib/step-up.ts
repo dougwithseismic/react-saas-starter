@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 // The passkey step-up: the server refuses an admin change unless a passkey
 // opened the session in the last 15 minutes. Requests made through
 // `stepUpFetch` catch that refusal, ask for the passkey (the dialog in
-// features/auth/step-up-dialog.tsx answers) and send the request once more.
+// features/auth/step-up-prompt.tsx answers) and send the request once more.
 
 export type StepUpCode =
   | typeof adminSecurityCodes.passkeyRequired

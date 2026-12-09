@@ -1,4 +1,4 @@
-import { isContentEditor, isReadOnly, opensAdmin } from "@repo/contracts";
+import { isContentEditor, isReadOnly } from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -44,7 +44,6 @@ import {
   useEffect,
   useState,
 } from "react";
-import { Loading } from "../../components/query-state";
 import { isMac } from "../../lib/platform";
 import { useHydrated } from "../../lib/ssr";
 import { useUiStore } from "../../stores/ui-store";
@@ -156,57 +155,6 @@ function ModeMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-export function AdminRefusal() {
-  return (
-    <main
-      id="main-content"
-      className="grid h-dvh place-content-center gap-2.5 bg-panel text-center"
-    >
-      <h1 className="font-[550] text-[16px]">Admins only</h1>
-      <p className="text-muted-foreground">
-        Your account can't open the admin panel.
-      </p>
-      <Link to="/account" className="mx-auto">
-        Back to your account
-      </Link>
-    </main>
-  );
-}
-
-// The admin and viewer roles decide who sees this; the server checks it on
-// every call and refuses a viewer's changes. A content editor (PRD 83, part
-// B) gets in only where `contentEditors` says so: the admin shell, which
-// shows them Pages and Media, and the page editor. `search` brings the
-// admin's ⌘K and `?find=` to a full-window view outside the shell (an
-// editor).
-export function AdminGate({
-  children,
-  contentEditors = false,
-  search = false,
-}: {
-  children: React.ReactNode;
-  contentEditors?: boolean;
-  search?: boolean;
-}) {
-  const session = useQuery(sessionOptions);
-  if (session.isPending) return <Loading />;
-  const role = session.data?.user.role;
-  if (!(contentEditors && isContentEditor(role)) && !opensAdmin(role))
-    return <AdminRefusal />;
-  if (!search) return children;
-  return (
-    <>
-      {children}
-      <AdminSearch />
-    </>
-  );
-}
-
-function AdminSearch() {
-  useLandOnSetting();
-  return <CommandMenu />;
 }
 
 /** What a content editor sees in place of a section their role can't use. */

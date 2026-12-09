@@ -18,9 +18,16 @@ import { cx } from "./shared";
 /**
  * The page's groups, in order, each of some workshop files (the UI kit's
  * component files, `index` being its patterns). A file in none comes last,
- * as a group of its own under its name.
+ * as a group of its own under its name. `after` moves a card to follow
+ * another's.
  */
-const groupFiles = [
+type KitGroup = {
+  id: string;
+  title: string;
+  files: string[];
+  after?: Record<string, string>;
+};
+const groupFiles: KitGroup[] = [
   {
     id: "basics",
     title: "Basics",
@@ -30,7 +37,9 @@ const groupFiles = [
   {
     id: "menus",
     title: "Menus and overlays",
-    files: ["menu", "dialog", "overlay"],
+    files: ["menu", "dialog", "overlay", "toast"],
+    // The toaster's card follows the popover's, as when they shared a file.
+    after: { Toaster: "PopoverContent" },
   },
   {
     id: "navigation",
@@ -48,19 +57,26 @@ const kitGroups = [
   ...groupFiles,
   ...Object.keys(uiWorkshopFiles)
     .filter((file) => !grouped.has(file))
-    .map((file) => ({
-      id: file,
-      title: file.charAt(0).toUpperCase() + file.slice(1),
-      files: [file],
-    })),
-]
-  .map(({ id, title, files }) => ({
-    id,
-    title,
-    entries: files.flatMap((file) =>
-      Object.entries(uiWorkshopFiles[file] ?? {}),
+    .map(
+      (file): KitGroup => ({
+        id: file,
+        title: file.charAt(0).toUpperCase() + file.slice(1),
+        files: [file],
+      }),
     ),
-  }))
+]
+  .map(({ id, title, files, after = {} }) => {
+    const entries = files.flatMap((file) =>
+      Object.entries(uiWorkshopFiles[file] ?? {}),
+    );
+    for (const [name, anchor] of Object.entries(after)) {
+      const from = entries.findIndex(([entry]) => entry === name);
+      const to = entries.findIndex(([entry]) => entry === anchor);
+      if (from < 0 || to < 0) continue;
+      entries.splice(to + (from > to ? 1 : 0), 0, ...entries.splice(from, 1));
+    }
+    return { id, title, entries };
+  })
   .filter((group) => group.entries.length > 0);
 
 /** What the card calls an export: a menu's or dialog's content is the menu or dialog. */

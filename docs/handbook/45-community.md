@@ -1074,7 +1074,9 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   (`useRealtime`, `useRealtimeEvent`, `useRealtimeTopic`): a new topic reopens it and catches
   up, a stream the server refused is tried again after 2 seconds, then 4, up to 5 minutes, and
   a tab hidden for a minute closes its stream and reopens it when it's back.
-  `community/live.tsx` (from the router's root) opens it for a member who can read a space and
+  `community/live.tsx` (loaded by `live-host.tsx` at the router's root once someone is signed
+  in, so a visitor's page never downloads it; it reads no session of its own, as a second read
+  when it mounts would redraw the page) opens it for a member who can read a space and
   writes each event into TanStack Query's cache; on `ready` and `reset` it refetches the
   messages and the bell's count, so nothing sent before the stream opened (or committed out of
   id order while it was away) is missed. A `reset` reaches every tab at once when an instance

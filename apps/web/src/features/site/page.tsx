@@ -45,7 +45,7 @@ import { noteExperiments } from "../../lib/web-vitals";
 import { useUiStore } from "../../stores/ui-store";
 import { rememberLanding } from "../audience/api";
 import { sessionOptions } from "../auth/queries";
-import { LessonPlayer } from "../courses/player";
+import { LessonPlayer } from "../courses/lesson-player";
 import {
   assignOptions,
   experimentIdsFor,
@@ -74,9 +74,9 @@ import { type PagePaywalls, PagePaywallsContext } from "./paywall/context";
 import { PaywallReturn, type SealedLock, sealedLocks } from "./paywall/return";
 import { upgradeContent } from "./primitives";
 import { personaliseOptions, siteOptions } from "./queries";
-import { resolver } from "./resolver";
 import { footerSpotting, SpottingContext } from "./spotting/state";
 import { SpotHost } from "./spotting/switch";
+import { visitorResolver } from "./visitor-resolver";
 
 // Editing tools load only for admins; visitors never download them.
 const LiveSite = lazy(() => import("./live-editor"));
@@ -108,7 +108,7 @@ function InPlayer({
 
 export function Content({ content }: { content: PageContent }) {
   return (
-    <Editor resolver={resolver} enabled={false}>
+    <Editor resolver={visitorResolver} enabled={false}>
       <Frame data={JSON.stringify(upgradeContent(content))} />
     </Editor>
   );

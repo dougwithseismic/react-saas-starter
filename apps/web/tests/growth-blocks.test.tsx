@@ -18,7 +18,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { preloadBlocks } from "../src/features/site/block-files";
 import { SiteContext } from "../src/features/site/kit/editable";
 import { Content } from "../src/features/site/page";
 
@@ -41,6 +42,15 @@ window.IntersectionObserver = class {
 afterEach(() => {
   document.body.innerHTML = "";
 });
+
+// A page's loader loads its blocks' code before it draws (loadSite).
+beforeAll(() =>
+  preloadBlocks(
+    ["SocialProof", "LatestChange", "PlanQuiz"].map((name) => ({
+      type: { resolvedName: name },
+    })),
+  ),
+);
 
 /** A page with these blocks in its hero, or between sections (`top`). */
 function pageWith(

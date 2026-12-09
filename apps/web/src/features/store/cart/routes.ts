@@ -13,7 +13,10 @@ import { queryClient } from "../../../lib/query-client";
 import { siteOrigin } from "../../../lib/ssr";
 import { chromePath } from "../../answers/queries";
 import { siteOptions } from "../../site/queries";
-import { cartOptions, checkoutInfoOptions } from "./queries";
+
+// The cart's and checkout's queries load with these routes, not with every
+// page: the router imports this file for all of them.
+const cartQueries = () => import("./queries");
 
 export const checkoutCompleteSearch = z.object({
   session: z.string().max(255).optional().catch(undefined),
@@ -30,7 +33,9 @@ export async function loadCartChrome() {
 export async function loadCart() {
   await Promise.all([
     loadCartChrome(),
-    queryClient.ensureQueryData(cartOptions).catch(() => null),
+    cartQueries().then(({ cartOptions }) =>
+      queryClient.ensureQueryData(cartOptions).catch(() => null),
+    ),
   ]);
 }
 
@@ -38,7 +43,9 @@ export async function loadCart() {
 export async function loadCheckout() {
   await Promise.all([
     loadCart(),
-    queryClient.ensureQueryData(checkoutInfoOptions).catch(() => null),
+    cartQueries().then(({ checkoutInfoOptions }) =>
+      queryClient.ensureQueryData(checkoutInfoOptions).catch(() => null),
+    ),
   ]);
 }
 

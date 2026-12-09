@@ -34,7 +34,7 @@ import { z } from "zod";
 import { api, post, remove } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
-import { adminKey } from "../admin/queries";
+import { adminKey } from "../admin/key";
 import { queryString } from "../store/queries";
 
 export const reviewsKey = ["reviews"] as const;

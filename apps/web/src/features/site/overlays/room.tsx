@@ -29,7 +29,7 @@ import {
 } from "react";
 import { SiteContext } from "../kit/editable";
 import { upgradeContent } from "../primitives";
-import { resolver } from "../resolver";
+import { visitorResolver } from "../visitor-resolver";
 import { roomScript } from "./room-script";
 import { due } from "./seen";
 import { type OverlayFrameProps, OverlayShell } from "./shell";
@@ -233,7 +233,7 @@ export function BannerRoom({
             }}
           >
             <SiteContext.Provider value={{ nav, part: true, overlay: true }}>
-              <Editor resolver={resolver} enabled={false}>
+              <Editor resolver={visitorResolver} enabled={false}>
                 <Frame data={content} />
               </Editor>
             </SiteContext.Provider>

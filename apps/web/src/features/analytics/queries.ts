@@ -6,75 +6,21 @@ import {
   analyticsContentSchema,
   analyticsConversionSchema,
   analyticsOverviewSchema,
-  analyticsWindowSchema,
   experimentSpeedSchema,
   firstTouchResponseSchema,
   type RevenueWindow,
   revenueReportSchema,
-  revenueWindows,
   type SpeedWindow,
   speedSummarySchema,
-  speedWindows,
   type VitalsDevice,
-  videoKeySchema,
-  vitalsDevices,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import { z } from "zod";
 import { api, post } from "../../lib/api";
 
 export const analyticsKey = ["admin", "analytics"] as const;
 
 export const contentSorts = ["value", "new", "stale"] as const;
 export type ContentSort = (typeof contentSorts)[number];
-
-export const analyticsSearch = z.object({
-  days: analyticsWindowSchema.optional(),
-  // Traffic is the default view.
-  view: z
-    .enum([
-      "content",
-      "speed",
-      "revenue",
-      "store",
-      "ads",
-      "newsletter",
-      "community",
-      "videos",
-    ])
-    .optional()
-    .catch(undefined),
-  // The speed view's own window (PRD 69): 7 or 28 days, 28 by default.
-  range: z.coerce
-    .number()
-    .refine((days) => (speedWindows as readonly number[]).includes(days))
-    .transform((days) => days as SpeedWindow)
-    .optional()
-    .catch(undefined),
-  device: z.enum(vitalsDevices).optional().catch(undefined),
-  // The content view's funnel, narrowed to one landing page.
-  page: z.string().startsWith("/").max(300).optional().catch(undefined),
-  sort: z.enum(["new", "stale"]).optional().catch(undefined),
-  // The newsletter view's credit (PRD 100, part B): last touch by default.
-  touch: z.enum(["first"]).optional().catch(undefined),
-  // The ads view's open campaign (PRD 103, part B): Meta's campaign id, or
-  // "none" for the visits matched to no campaign.
-  campaign: z.string().max(100).optional().catch(undefined),
-  // The videos view's open video (PRD 132): its key, `youtube:<id>` etc.
-  video: videoKeySchema.optional().catch(undefined),
-  // That video's curves from one page's views: the page's path.
-  videoPage: z.string().max(300).startsWith("/").optional().catch(undefined),
-  // The revenue view (PRD 127): its window in months (12 by default), one
-  // plan's MRR, and the currency when the site has sold in several.
-  months: z.coerce
-    .number()
-    .refine((months) => (revenueWindows as readonly number[]).includes(months))
-    .transform((months) => months as RevenueWindow)
-    .optional()
-    .catch(undefined),
-  plan: z.string().max(60).optional().catch(undefined),
-  currency: z.string().max(10).optional().catch(undefined),
-});
 
 /** MRR, its movements and what else was paid (PRD 127). */
 export const revenueOptions = (
