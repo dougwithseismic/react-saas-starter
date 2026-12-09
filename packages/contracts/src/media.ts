@@ -664,6 +664,7 @@ export function mediaSizeProblem(mime: MediaMime, bytes: number) {
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  const value = bytes / (1024 * 1024);
-  return `${value < 10 ? value.toFixed(1) : Math.round(value)} MB`;
+  const [value, unit] =
+    bytes < 1024 ** 3 ? [bytes / 1024 ** 2, "MB"] : [bytes / 1024 ** 3, "GB"];
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${unit}`;
 }

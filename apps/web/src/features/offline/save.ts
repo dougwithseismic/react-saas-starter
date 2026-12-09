@@ -13,6 +13,7 @@ import {
   offlineSpaceShare,
   offlineVideoCap,
 } from "@repo/contracts";
+import { z } from "zod";
 import { api } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { LessonPlayer } from "../courses/lesson-player";
@@ -33,7 +34,6 @@ import {
   removeSave,
   savedFiles,
   saveIdOf,
-  snapshot,
 } from "./store";
 
 export type Prepared = {
@@ -46,6 +46,8 @@ export type Prepared = {
   files: { url: string; bytes: number }[];
   /** The library's videos; `kept` while within the cap. */
   videos: { url: string; bytes: number; kept: boolean }[];
+  /** What the kept videos weigh. */
+  videoBytes: number;
   /** Videos that play from YouTube, Vimeo or Loom. */
   elsewhere: number;
   /** The app's own files, and what they weigh. */
@@ -57,32 +59,33 @@ export type Prepared = {
 
 /** What a save of this preparation stores, in bytes. */
 export function bytesOf(prepared: Prepared, videos: boolean) {
-  const sum = (items: { bytes: number }[]) =>
-    items.reduce((total, item) => total + item.bytes, 0);
   return (
-    sum(prepared.files) +
+    prepared.files.reduce((total, item) => total + item.bytes, 0) +
     prepared.appBytes +
-    (videos ? sum(prepared.videos.filter((one) => one.kept)) : 0)
+    (videos ? prepared.videoBytes : 0)
   );
 }
 
 export class OfflineSaveError extends Error {}
 
+/** What to tell the member when a save, or an update of one, fails. */
+export function problemOf(error: unknown, updating = false) {
+  if (error instanceof OfflineSaveError) return error.message;
+  if (error instanceof ApiError) {
+    if (error.status === 401)
+      return `Sign in again to ${updating ? "update" : "save"} this.`;
+    if (error.status === 403) return "This course isn't open to your account.";
+    if (error.status === 404) return "This course isn't available any more.";
+  }
+  if (error instanceof DOMException && error.name === "QuotaExceededError")
+    return "There isn't enough space on this phone. Free some up, or save one module at a time.";
+  return `It couldn't be ${updating ? "updated" : "saved"}. Check your connection and try again.`;
+}
+
 const planUrl = (slug: string, moduleId?: string | null) =>
   `/api/courses/${encodeURIComponent(slug)}/offline${
     moduleId ? `?module=${encodeURIComponent(moduleId)}` : ""
   }`;
-
-async function fetchJson(url: string, signal?: AbortSignal) {
-  const response = await fetch(url, {
-    credentials: "include",
-    headers: { Accept: "application/json" },
-    signal,
-  });
-  if (!response.ok)
-    throw new ApiError("The request could not be completed", response.status);
-  return (await response.json()) as unknown;
-}
 
 /**
  * Runs `work` over `items`, at most `limit` at once, in order of results.
@@ -170,7 +173,7 @@ export async function prepareSave(
   const raws = await eachLimit(
     paths,
     4,
-    (path) => fetchJson(pageCopyKey(path, origin), signal),
+    (path) => api(pageCopyKey(path, origin), z.unknown(), signal),
     signal,
   );
   const pages: Prepared["pages"] = [];
@@ -240,6 +243,7 @@ export async function prepareSave(
       bytes: fileSizes[index] ?? 0,
     })),
     videos: videoItems,
+    videoBytes,
     elsewhere,
     app,
     appBytes: app.reduce((total, url) => total + (weights.get(url) ?? 0), 0),
@@ -310,19 +314,12 @@ export async function storeSave(
       `${origin}/api/forms/${encodeURIComponent(form)}/quiz`,
     ]),
   ];
-  const sizes: Record<string, number> = {};
-  for (const item of [
+  const items = [
     ...prepared.files,
-    ...prepared.videos.filter((one) => withVideos && one.kept),
-  ])
-    sizes[item.url] = item.bytes;
-  const files = [
-    ...prepared.files.map((one) => one.url),
-    ...prepared.videos
-      .filter((one) => withVideos && one.kept)
-      .map((one) => one.url),
-    ...prepared.app,
+    ...(withVideos ? prepared.videos.filter((one) => one.kept) : []),
   ];
+  const sizes = Object.fromEntries(items.map((one) => [one.url, one.bytes]));
+  const files = [...items.map((one) => one.url), ...prepared.app];
   const held = savedFiles();
   const stored: string[] = [];
   // A file that fails stops the rest, in flight too.
@@ -335,11 +332,13 @@ export async function storeSave(
     await cache.put(shellKey, shell);
     stored.push(shellKey);
     tick();
-    for (const [key, body] of copies) {
-      await cache.put(key, json(body));
-      stored.push(key);
-      tick();
-    }
+    await Promise.all(
+      copies.map(async ([key, body]) => {
+        await cache.put(key, json(body));
+        stored.push(key);
+        tick();
+      }),
+    );
     await eachLimit(
       answers,
       4,
@@ -412,14 +411,8 @@ export async function storeSave(
     checkedAt: now,
   };
   await putSave(save);
-  // What the old save held and this one doesn't, unless another holds it.
-  if (previous) {
-    const others = snapshot().saves.flatMap((one) => one.files);
-    await deleteFiles(
-      previous.files.filter((url) => !save.files.includes(url)),
-      others,
-    );
-  }
+  // What the old save held and no save (this one included) holds now.
+  if (previous) await deleteFiles(previous.files);
   return save;
 }
 
@@ -475,4 +468,15 @@ export async function refreshSave(
     previous: save,
   });
   return "updated";
+}
+
+/** Update, pressed: null once done, or what to tell the member. */
+export async function updateSave(save: OfflineSave): Promise<string | null> {
+  try {
+    return (await refreshSave(save, { force: true })) === "removed"
+      ? "This course isn't open to your account any more, so it was removed from this phone."
+      : null;
+  } catch (error) {
+    return problemOf(error, true);
+  }
 }

@@ -70,7 +70,7 @@ import {
   useState,
 } from "react";
 import { useConsent } from "../../../lib/consent";
-import { useOnline } from "../../offline/state";
+import { useOnline } from "../../../lib/online";
 import { PlayerChrome } from "../../video/chrome";
 import { useMeasuredVideo } from "../../video/measured";
 import { cookieSettingsHref } from "../consent/banner";

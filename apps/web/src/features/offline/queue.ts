@@ -65,7 +65,7 @@ export function joined(queue: readonly QueueEntry[], next: QueueEntry) {
  * - retry: no connection, or the server couldn't answer; tried later.
  */
 export type Outcome = "sent" | "dropped" | "stop" | "retry";
-export function outcomeOf(error: unknown): Exclude<Outcome, "sent"> | "sent" {
+export function outcomeOf(error: unknown): Outcome {
   if (error instanceof ResponseShapeError) return "sent";
   if (error instanceof ApiError) {
     if (error.status === 401) return "stop";

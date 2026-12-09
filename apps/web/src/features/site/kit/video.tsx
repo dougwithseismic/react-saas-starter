@@ -25,6 +25,7 @@
  */
 import { isSafeUrl, type MediaManifestEntry, mediaIdOf } from "@repo/contracts";
 import { useContext, useEffect, useRef, useState } from "react";
+import { useOnline } from "../../../lib/online";
 import { MediaContext, useMediaImage } from "./media";
 import { prefersReducedMotion } from "./motion";
 import "../primitives/interactive.css";
@@ -139,6 +140,7 @@ export function LibraryVideo({
   // It has shown a frame, so the poster can go.
   const [shown, setShown] = useState(false);
   const [failed, setFailed] = useState(false);
+  const online = useOnline();
 
   useEffect(() => {
     const element = root.current;
@@ -346,12 +348,12 @@ export function LibraryVideo({
           </svg>
         </button>
       )}
-      {failed && !navigator.onLine && (
+      {failed && !online && (
         <p className="lp-libvideo-error" role="status">
           This video needs a connection.
         </p>
       )}
-      {failed && navigator.onLine && (
+      {failed && online && (
         <p className="lp-libvideo-error" role="status">
           This video can't play in this browser.
           {fallback && (

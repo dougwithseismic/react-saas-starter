@@ -11,7 +11,7 @@ import { toast } from "@repo/ui";
 import type { QueryClient } from "@tanstack/react-query";
 import { post } from "../../lib/api";
 import { courseProgressKey } from "../courses/queries";
-import { submitForm } from "../forms/api";
+import { quizStandingOptions, submitForm } from "../forms/api";
 import { outcomeOf, type QueueEntry, withWaiting } from "./queue";
 import { dequeue, load, rememberProgress, snapshot, waiting } from "./store";
 
@@ -38,7 +38,7 @@ async function send(entry: QueueEntry, client: QueryClient) {
   const result = await submitForm(entry.formId, entry.input);
   return () => {
     void client.invalidateQueries({
-      queryKey: ["quiz-standing", entry.formId],
+      queryKey: quizStandingOptions(entry.formId).queryKey,
     });
     void client.invalidateQueries({ queryKey: courseProgressKey(entry.slug) });
     if (result.ok && result.quiz)

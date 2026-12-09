@@ -397,6 +397,17 @@ test.describe("offline courses", () => {
     ).toBeVisible();
     await expect(page.locator(".co-frame-lesson")).toContainText("Saved");
 
+    // The signal goes mid-lesson: the app hears `offline`, every request
+    // fails, and the next saved lesson still opens from the save.
+    state.offline = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await syllabus(page)
+      .getByRole("link", { name: /Price on value/ })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Price on value: the lesson" }),
+    ).toBeVisible({ timeout: 30_000 });
+
     // Offline: leave the app first (the dev server's client reloads the
     // page it's on when its socket drops; a blank page has nothing).
     await page.goto("about:blank");

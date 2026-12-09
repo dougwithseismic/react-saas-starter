@@ -6,6 +6,8 @@
  * saved already offers Update and Remove.
  */
 import {
+  formatBytes,
+  lessonCount,
   offlineSpaceShare,
   offlineVideoCap,
   offlineVideoWarning,
@@ -14,16 +16,16 @@ import {
 import { Link } from "@tanstack/react-router";
 import { CircleCheck, Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ApiError } from "../../lib/auth-client";
+import { useOnline } from "../../lib/online";
 import {
   bytesOf,
-  OfflineSaveError,
   type Prepared,
   prepareSave,
-  refreshSave,
+  problemOf,
   storeSave,
+  updateSave,
 } from "./save";
-import { dayLabel, sizeLabel, useOffline, useOnline } from "./state";
+import { dayLabel, useOffline } from "./state";
 import { type OfflineSave, removeSave, saveIdOf } from "./store";
 import "./offline.css";
 
@@ -38,20 +40,15 @@ type Step =
   | { kind: "updating"; save: OfflineSave }
   | { kind: "failed"; message: string };
 
-const lessonsWord = (count: number) =>
-  `${count} ${count === 1 ? "lesson" : "lessons"}`;
+/** "1 lesson opens", "2 lessons open": the words for one and for more. */
+const plural = (count: number, one: string, more: string) =>
+  count === 1 ? one : more;
 
-function problemOf(error: unknown) {
-  if (error instanceof OfflineSaveError) return error.message;
-  if (error instanceof ApiError) {
-    if (error.status === 401) return "Sign in again to save this.";
-    if (error.status === 403) return "This course isn't open to your account.";
-    if (error.status === 404) return "This course isn't available any more.";
-  }
-  if (error instanceof DOMException && error.name === "QuotaExceededError")
-    return "There isn't enough space on this phone. Free some up, or save one module at a time.";
-  return "It couldn't be saved. Check your connection and try again.";
-}
+const everything = (
+  <Link to="/account/offline" className="ol-link">
+    Everything saved on this phone
+  </Link>
+);
 
 /** The save that holds this course or module, if one does. */
 function holding(saves: readonly OfflineSave[], slug: string, module: Target) {
@@ -134,6 +131,8 @@ function SaveSheet({
   const [attempt, setAttempt] = useState(0);
   const work = useRef<AbortController | null>(null);
   const name = module ? `“${module.title}”` : `“${course.title}”`;
+  const managing = step.kind === "manage" || step.kind === "updating";
+  const close = () => ref.current?.close();
 
   useEffect(() => {
     ref.current?.showModal();
@@ -177,18 +176,9 @@ function SaveSheet({
 
   async function update(current: OfflineSave) {
     setStep({ kind: "updating", save: current });
-    try {
-      const result = await refreshSave(current, { force: true });
-      if (result === "removed")
-        setStep({
-          kind: "failed",
-          message:
-            "This course isn't open to your account any more, so it was removed from this phone.",
-        });
-      else onClose();
-    } catch (error) {
-      setStep({ kind: "failed", message: problemOf(error) });
-    }
+    const problem = await updateSave(current);
+    if (problem) setStep({ kind: "failed", message: problem });
+    else onClose();
   }
 
   async function remove(current: OfflineSave) {
@@ -212,15 +202,13 @@ function SaveSheet({
       <div className="ol-sheet-box">
         <div className="ol-sheet-top">
           <h2 id="ol-sheet-title" className="t-h5">
-            {step.kind === "manage" || step.kind === "updating"
-              ? "Saved on this phone"
-              : `Save ${name} for offline`}
+            {managing ? "Saved on this phone" : `Save ${name} for offline`}
           </h2>
           <button
             type="button"
             className="ol-icon-btn"
             aria-label="Close"
-            onClick={() => ref.current?.close()}
+            onClick={close}
           >
             <X aria-hidden="true" />
           </button>
@@ -239,7 +227,7 @@ function SaveSheet({
             videos={videos}
             onVideos={setVideos}
             onSave={() => void start(step.prepared)}
-            onCancel={() => ref.current?.close()}
+            onCancel={close}
           />
         ) : step.kind === "saving" ? (
           <div className="ol-sheet-body">
@@ -268,30 +256,25 @@ function SaveSheet({
             <p className="ol-done t-body" role="status">
               <CircleCheck aria-hidden="true" />
               <span>
-                Saved: {lessonsWord(step.save.lessons.length)},{" "}
-                {sizeLabel(step.save.bytes)}. They open on this phone with no
+                Saved: {lessonCount(step.save.lessons.length)},{" "}
+                {formatBytes(step.save.bytes)}. They open on this phone with no
                 connection, and your progress is sent when you're back online.
               </span>
             </p>
             <div className="ol-actions">
-              <button
-                type="button"
-                className="site-btn"
-                onClick={() => ref.current?.close()}
-              >
+              <button type="button" className="site-btn" onClick={close}>
                 Done
               </button>
-              <Link to="/account/offline" className="ol-link">
-                Everything saved on this phone
-              </Link>
+              {everything}
             </div>
           </div>
-        ) : step.kind === "manage" || step.kind === "updating" ? (
+        ) : managing ? (
           <div className="ol-sheet-body">
             <p className="t-body">
               {step.save.module ? `“${step.save.module.title}”` : "The course"}:{" "}
-              {lessonsWord(step.save.lessons.length)},{" "}
-              {sizeLabel(step.save.bytes)}, saved {dayLabel(step.save.savedAt)}.
+              {lessonCount(step.save.lessons.length)},{" "}
+              {formatBytes(step.save.bytes)}, saved{" "}
+              {dayLabel(step.save.savedAt)}.
             </p>
             {!online && (
               <p className="t-sm ol-muted">
@@ -316,9 +299,7 @@ function SaveSheet({
               >
                 Remove
               </button>
-              <Link to="/account/offline" className="ol-link">
-                Everything saved on this phone
-              </Link>
+              {everything}
             </div>
           </div>
         ) : (
@@ -338,7 +319,7 @@ function SaveSheet({
                 type="button"
                 className="site-btn"
                 data-variant="outline-dark"
-                onClick={() => ref.current?.close()}
+                onClick={close}
               >
                 Close
               </button>
@@ -364,43 +345,45 @@ function Ready({
   onCancel: () => void;
 }) {
   const bytes = bytesOf(prepared, videos);
-  const kept = prepared.videos.filter((one) => one.kept);
-  const videoBytes = kept.reduce((total, one) => total + one.bytes, 0);
+  const { videoBytes } = prepared;
   const lessons = prepared.pages.length - 1;
   const tooBig =
     prepared.free !== null && bytes > prepared.free * offlineSpaceShare;
   const later = prepared.plan.timed.length;
+  const sealed = prepared.sealed.length;
+  const { elsewhere } = prepared;
   const notes = [
     later > 0 &&
-      `${lessonsWord(later)} ${later === 1 ? "opens" : "open"} later, so ${later === 1 ? "it isn't" : "they aren't"} saved yet. Update this save once ${later === 1 ? "it opens" : "they open"}.`,
-    prepared.sealed.length > 0 &&
-      `${lessonsWord(prepared.sealed.length)} ${prepared.sealed.length === 1 ? "isn't" : "aren't"} open to you, so ${prepared.sealed.length === 1 ? "it isn't" : "they aren't"} saved.`,
-    prepared.elsewhere > 0 &&
-      `${prepared.elsewhere} ${prepared.elsewhere === 1 ? "video plays" : "videos play"} from YouTube, Vimeo or Loom and ${prepared.elsewhere === 1 ? "needs" : "need"} a connection.`,
+      `${lessonCount(later)} ${plural(later, "opens later, so it isn't saved yet. Update this save once it opens.", "open later, so they aren't saved yet. Update this save once they open.")}`,
+    sealed > 0 &&
+      `${lessonCount(sealed)} ${plural(sealed, "isn't open to you, so it isn't saved.", "aren't open to you, so they aren't saved.")}`,
+    elsewhere > 0 &&
+      `${elsewhere} ${plural(elsewhere, "video plays from YouTube, Vimeo or Loom and needs", "videos play from YouTube, Vimeo or Loom and need")} a connection.`,
     videos &&
-      kept.length < prepared.videos.length &&
-      `Videos are saved up to ${sizeLabel(offlineVideoCap)} in all; the rest need a connection.`,
+      prepared.videos.some((one) => !one.kept) &&
+      `Videos are saved up to ${formatBytes(offlineVideoCap)} in all; the rest need a connection.`,
   ].filter((note): note is string => Boolean(note));
+  const noteList = notes.length > 0 && (
+    <ul className="ol-notes t-sm">
+      {notes.map((note) => (
+        <li key={note}>{note}</li>
+      ))}
+    </ul>
+  );
   if (lessons === 0)
     return (
       <div className="ol-sheet-body">
         <p className="t-body">
           No lessons here are open to you yet, so there's nothing to save.
         </p>
-        {notes.length > 0 && (
-          <ul className="ol-notes t-sm">
-            {notes.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        )}
+        {noteList}
       </div>
     );
   return (
     <div className="ol-sheet-body">
       <p className="ol-size">
-        <span className="t-h4">{lessonsWord(lessons)}</span>
-        <span className="t-body ol-muted">about {sizeLabel(bytes)}</span>
+        <span className="t-h4">{lessonCount(lessons)}</span>
+        <span className="t-body ol-muted">about {formatBytes(bytes)}</span>
       </p>
       {prepared.videos.length > 0 && (
         <label className="ol-check t-body">
@@ -413,7 +396,7 @@ function Ready({
             Include videos
             <span className="ol-muted">
               {" "}
-              ({prepared.videos.length}, {sizeLabel(videoBytes)})
+              ({prepared.videos.length}, {formatBytes(videoBytes)})
             </span>
           </span>
         </label>
@@ -421,18 +404,12 @@ function Ready({
       {videos && videoBytes >= offlineVideoWarning && (
         <p className="t-sm ol-warn">That's a lot of data. Save on Wi-Fi.</p>
       )}
-      {notes.length > 0 && (
-        <ul className="ol-notes t-sm">
-          {notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      )}
+      {noteList}
       {prepared.free !== null && (
         <p className={`t-sm ${tooBig ? "ol-problem" : "ol-muted"}`}>
           {tooBig
-            ? `There isn't enough space on this phone: ${sizeLabel(prepared.free)} free. Free some up, or save one module at a time.`
-            : `${sizeLabel(prepared.free)} free on this phone.`}
+            ? `There isn't enough space on this phone: ${formatBytes(prepared.free)} free. Free some up, or save one module at a time.`
+            : `${formatBytes(prepared.free)} free on this phone.`}
         </p>
       )}
       <div className="ol-actions">

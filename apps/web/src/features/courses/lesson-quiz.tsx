@@ -12,11 +12,12 @@ import type { QuizResult } from "@repo/contracts";
 import { toast } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { useOnline } from "../../lib/online";
 import { publicFormOptions, quizStandingOptions } from "../forms/api";
 import { FormRenderer } from "../forms/renderer";
 import { isNetworkFailure } from "../offline/queue";
-import { useOffline, useOnline } from "../offline/state";
+import { useOffline } from "../offline/state";
 import { enqueue } from "../offline/store";
 import { visitorResolver } from "../site/visitor-resolver";
 
@@ -114,22 +115,16 @@ function QuizBox({
     );
   if (kept)
     return (
-      <section className="co-quiz" aria-label="Quiz">
-        <h2 className="t-h5">Quiz</h2>
-        <p className="t-body" role="status">
-          Your answers are saved on this phone. They're marked when you're back
-          online.
-        </p>
-      </section>
+      <QuizNote status>
+        Your answers are saved on this phone. They're marked when you're back
+        online.
+      </QuizNote>
     );
   if (!online && needsConnection)
     return (
-      <section className="co-quiz" aria-label="Quiz">
-        <h2 className="t-h5">Quiz</h2>
-        <p className="t-body co-muted">
-          This quiz needs a connection. Take it when you're back online.
-        </p>
-      </section>
+      <QuizNote>
+        This quiz needs a connection. Take it when you're back online.
+      </QuizNote>
     );
   return (
     <section className="co-quiz" aria-labelledby={`co-quiz-${formId}`}>
@@ -197,6 +192,27 @@ function QuizBox({
           />
         </>
       )}
+    </section>
+  );
+}
+
+/** The quiz's place, saying why it isn't drawn (offline, PRD 137). */
+function QuizNote({
+  children,
+  status = false,
+}: {
+  children: ReactNode;
+  status?: boolean;
+}) {
+  return (
+    <section className="co-quiz" aria-label="Quiz">
+      <h2 className="t-h5">Quiz</h2>
+      <p
+        className={status ? "t-body" : "t-body co-muted"}
+        role={status ? "status" : undefined}
+      >
+        {children}
+      </p>
     </section>
   );
 }

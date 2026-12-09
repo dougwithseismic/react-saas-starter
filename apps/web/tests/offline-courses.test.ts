@@ -122,7 +122,7 @@ describe("what a saved lesson keeps", () => {
         doc: { props: { href: "/files/workbook.pdf" } },
         md: {
           props: {
-            text: "See [the brief](/files/brief.docx) and https://youtu.be/abc and https://vimeo.com/1 and /api/forms/1",
+            text: "See [the brief](/files/brief.docx) and https://youtu.be/dQw4w9WgXcQ and https://vimeo.com/76979871 and /api/forms/1",
           },
         },
         off: { props: { href: "https://other.site/file.pdf" } },
@@ -193,7 +193,6 @@ describe("what a saved lesson keeps", () => {
     expect(sealedPage(raw)).toBe(false);
     expect(sealedPage(null)).toBe(true);
     expect(sealedPage({ ...raw, locked: true })).toBe(true);
-    expect(sealedPage({ ...raw, missing: true })).toBe(true);
     expect(
       sealedPage({
         page: {

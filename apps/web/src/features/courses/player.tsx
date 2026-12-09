@@ -75,11 +75,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { useOnline } from "../../lib/online";
 import { sessionOptions } from "../auth/queries";
 import { Comments } from "../comments/section";
 import { waitingLabel } from "../offline/queue";
 import { SaveButton } from "../offline/save-sheet";
-import { useOffline, useOnline } from "../offline/state";
+import { useOffline } from "../offline/state";
 import { supported } from "../offline/store";
 import {
   begun,

@@ -10,7 +10,7 @@ import { offlineRefreshMs } from "@repo/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { sessionOptions } from "../auth/queries";
-import { forgetAll, load, snapshot, supported } from "./store";
+import { forgetUnlessOwner, load, snapshot, supported } from "./store";
 
 let checking = false;
 
@@ -60,14 +60,7 @@ export function OfflineHost() {
       if (stopped || !navigator.onLine) return;
       const { saves, queue } = snapshot();
       if (saves.length === 0 && queue.length === 0) return;
-      const owners = new Set([
-        ...saves.map((save) => save.userId),
-        ...queue.map((entry) => entry.userId),
-      ]);
-      if (owners.size > 1 || !owners.has(userId)) {
-        await forgetAll();
-        return;
-      }
+      if (await forgetUnlessOwner(async (owner) => owner === userId)) return;
       const { sendWaiting } = await import("./sync");
       await sendWaiting(userId, client).catch(() => undefined);
       await checkSaves(userId);

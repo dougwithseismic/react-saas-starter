@@ -7,21 +7,15 @@
 import "../site/kit/site.css";
 import "../audience/audience.css";
 import "./offline.css";
+import { formatBytes, lessonCount } from "@repo/contracts";
 import { CloudDownload } from "lucide-react";
 import { useState } from "react";
-import { ApiError } from "../../lib/auth-client";
+import { useOnline } from "../../lib/online";
 import { Mark, Shell, Text, Title } from "../audience/landing-kit";
 import { waitingLabel } from "./queue";
-import { OfflineSaveError, refreshSave } from "./save";
-import { dayLabel, sizeLabel, useOffline, useOnline } from "./state";
+import { updateSave } from "./save";
+import { dayLabel, useOffline } from "./state";
 import { type OfflineSave, removeSave, supported } from "./store";
-
-function problemOf(error: unknown) {
-  if (error instanceof OfflineSaveError) return error.message;
-  if (error instanceof ApiError && error.status === 401)
-    return "Sign in again to update it.";
-  return "It couldn't be updated. Try again.";
-}
 
 function Saved({ save, online }: { save: OfflineSave; online: boolean }) {
   const [busy, setBusy] = useState<"update" | "remove" | null>(null);
@@ -33,26 +27,16 @@ function Saved({ save, online }: { save: OfflineSave; online: boolean }) {
   async function update() {
     setBusy("update");
     setSaid(null);
-    try {
-      const result = await refreshSave(save, { force: true });
-      if (result === "removed")
-        setSaid(
-          "It isn't open to your account any more, so it was removed from this phone.",
-        );
-    } catch (error) {
-      setSaid(problemOf(error));
-    } finally {
-      setBusy(null);
-    }
+    setSaid(await updateSave(save));
+    setBusy(null);
   }
   return (
     <li className="ol-item">
       <div className="ol-item-head">
         <h2 className="t-h6">{title}</h2>
         <p className="t-sm ol-muted">
-          {save.lessons.length}{" "}
-          {save.lessons.length === 1 ? "lesson" : "lessons"} ·{" "}
-          {sizeLabel(save.bytes)} · saved {dayLabel(save.savedAt)}
+          {lessonCount(save.lessons.length)} · {formatBytes(save.bytes)} · saved{" "}
+          {dayLabel(save.savedAt)}
           {save.videos ? " · with videos" : ""}
         </p>
       </div>
@@ -131,7 +115,7 @@ export default function SavedPage() {
               <Saved key={save.id} save={save} online={online} />
             ))}
           </ul>
-          <p className="t-sm ol-muted">{sizeLabel(total)} in all.</p>
+          <p className="t-sm ol-muted">{formatBytes(total)} in all.</p>
         </>
       )}
     </Shell>

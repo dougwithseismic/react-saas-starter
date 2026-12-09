@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { CourseProgress, PublicCourse } from "./courses.js";
+import { stableHash } from "./glossary-today.js";
 
 /**
  * Saving a course for offline (PRD 137): a member saves a module or a whole
@@ -137,11 +138,6 @@ export function outlineVersion(course: Pick<PublicCourse, "modules">): string {
       ]),
     ]),
   );
-  // FNV-1a, 32 bits: enough to tell one outline from the next.
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(36);
+  // 32 bits: enough to tell one outline from the next.
+  return stableHash(text).toString(36);
 }

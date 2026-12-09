@@ -257,6 +257,8 @@ export function FormRenderer({
 
   const mutation = useMutation({
     mutationFn: (input: FormSubmitInput) => submitForm(formId ?? "", input),
+    // Offline, a send fails at once (for `onSendFailed`), never waits.
+    networkMode: "offlineFirst",
   });
 
   /** What a send posts, with this send's Turnstile token. */

@@ -95,6 +95,27 @@ function run<T>(
   );
 }
 
+/*
+ * Whether anything was ever saved here: until then nothing opens (or
+ * creates) the database, so a member who never saves pays nothing.
+ */
+const usedKey = "offline-courses";
+function used() {
+  try {
+    return localStorage.getItem(usedKey) !== null;
+  } catch {
+    return true;
+  }
+}
+function markUsed(on: boolean) {
+  try {
+    if (on) localStorage.setItem(usedKey, "1");
+    else localStorage.removeItem(usedKey);
+  } catch {
+    // Read from the database every time instead.
+  }
+}
+
 /* In memory --------------------------------------------------------------- */
 
 type State = { saves: OfflineSave[]; queue: QueueEntry[]; ready: boolean };
@@ -107,13 +128,13 @@ function set(next: Partial<State>) {
   for (const listener of listeners) listener();
 }
 
-/** Reads the saves and the queue, once (again after `reload`). */
+/** Reads the saves and the queue, once (again when another tab changes them). */
 export function load(): Promise<void> {
-  if (!supported()) {
+  if (supported()) channel();
+  if (!supported() || !used()) {
     if (!state.ready) set({ ready: true });
     return Promise.resolve();
   }
-  channel();
   loading ??= Promise.all([
     run<OfflineSave[]>("saves", "readonly", (store) => store.getAll()),
     run<QueueEntry[]>("queue", "readonly", (store) => store.getAll()),
@@ -121,12 +142,6 @@ export function load(): Promise<void> {
     .then(([saves, queue]) => set({ saves, queue, ready: true }))
     .catch(() => set({ ready: true }));
   return loading;
-}
-
-/** Reads them again: another tab changed them. */
-export function reload() {
-  loading = null;
-  return load();
 }
 
 export const subscribe = (listener: () => void) => {
@@ -142,7 +157,6 @@ export const serverState = () => serverSnapshot;
 /** Tells the service worker and other tabs that saves changed. */
 function announce() {
   try {
-    navigator.serviceWorker?.controller?.postMessage({ type: "offline-saved" });
     void navigator.serviceWorker?.ready.then((registration) =>
       registration.active?.postMessage({ type: "offline-saved" }),
     );
@@ -159,7 +173,11 @@ function channel() {
     typeof BroadcastChannel === "undefined"
       ? null
       : new BroadcastChannel("offline-courses");
-  if (broadcast) broadcast.onmessage = () => void reload();
+  if (broadcast)
+    broadcast.onmessage = () => {
+      loading = null;
+      void load();
+    };
   return broadcast;
 }
 
@@ -170,28 +188,23 @@ export function savedFiles(saves: readonly OfflineSave[] = state.saves) {
   return new Set(saves.flatMap((save) => save.files));
 }
 
-/** The save that holds a page, if any. */
-export const saveHolding = (path: string) =>
-  state.saves.find((save) => save.paths.includes(path)) ?? null;
-
 export async function putSave(save: OfflineSave) {
+  const before = state.saves.find((one) => one.id === save.id);
+  markUsed(true);
   await run("saves", "readwrite", (store) => store.put(save));
   set({
     saves: [...state.saves.filter((one) => one.id !== save.id), save],
   });
-  announce();
+  // Only checked against the server: nothing the worker answers changed.
+  if (before?.savedAt !== save.savedAt) announce();
 }
 
-/**
- * Forgets a save and deletes its files that no other save holds. `keep`
- * are addresses a save about to be written holds.
- */
-export async function removeSave(id: string, keep: readonly string[] = []) {
+/** Forgets a save and deletes its files that no other save holds. */
+export async function removeSave(id: string) {
   const gone = state.saves.find((one) => one.id === id);
   await run("saves", "readwrite", (store) => store.delete(id));
-  const rest = state.saves.filter((one) => one.id !== id);
-  set({ saves: rest });
-  if (gone) await deleteFiles(gone.files, [...savedFiles(rest), ...keep]);
+  set({ saves: state.saves.filter((one) => one.id !== id) });
+  if (gone) await deleteFiles(gone.files);
   announce();
 }
 
@@ -214,6 +227,7 @@ export async function deleteFiles(
 export async function forgetAll() {
   set({ saves: [], queue: [] });
   if (!supported()) return;
+  markUsed(false);
   await Promise.all([
     caches.delete(offlineCacheName).catch(() => false),
     run("saves", "readwrite", (store) => store.clear()).catch(() => undefined),
@@ -224,22 +238,23 @@ export async function forgetAll() {
 
 /**
  * Forgets every save unless the one member they belong to is still the one
- * signed in: after signing out, or in as someone else (forgetThisDevice).
+ * signed in: after signing out, or in as someone else. True when it forgot.
  */
 export async function forgetUnlessOwner(
   stillOwner: (userId: string) => Promise<boolean>,
 ) {
-  if (!supported()) return;
+  if (!supported()) return false;
   await load();
   const owners = new Set([
     ...state.saves.map((save) => save.userId),
     ...state.queue.map((entry) => entry.userId),
   ]);
-  if (owners.size === 0) return;
+  if (owners.size === 0) return false;
   const [only] = owners;
   if (owners.size === 1 && only && (await stillOwner(only).catch(() => false)))
-    return;
+    return false;
   await forgetAll();
+  return true;
 }
 
 /**
@@ -269,6 +284,7 @@ export const progressCopyKey = (slug: string, origin: string) =>
 /** Keeps an entry to send later; a lesson's progress joins its waiting one. */
 export async function enqueue(entry: QueueEntry) {
   await load();
+  markUsed(true);
   const kept = joined(state.queue, entry);
   const key = await run<IDBValidKey>("queue", "readwrite", (store) =>
     store.put(kept),

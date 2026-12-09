@@ -71,12 +71,14 @@ export const courseProgressOptions = (slug: string) =>
   queryOptions({
     queryKey: courseProgressKey(slug),
     queryFn: async ({ signal }) => {
-      const progress = await api(
-        `/api/courses/${encodeURIComponent(slug)}/progress`,
-        courseProgressSchema,
-        signal,
-      );
-      await load();
+      const [progress] = await Promise.all([
+        api(
+          `/api/courses/${encodeURIComponent(slug)}/progress`,
+          courseProgressSchema,
+          signal,
+        ),
+        load(),
+      ]);
       void rememberProgress(slug, progress);
       return withWaiting(progress, waiting(), slug);
     },
@@ -99,7 +101,7 @@ async function retried<T>(write: () => Promise<T>): Promise<T> {
       last = error;
       if (error instanceof ApiError && error.status < 500) throw error;
       // Offline: no use waiting to try again.
-      if (isNetworkFailure(error) && !navigator.onLine) throw error;
+      if (!navigator.onLine) throw error;
     }
   }
   throw last;

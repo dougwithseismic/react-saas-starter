@@ -4,7 +4,7 @@
  * every file on the site itself the copy points at. Pure, so it's tested
  * without a browser.
  */
-import { mediaIdOf } from "@repo/contracts";
+import { mediaIdOf, parseVideoUrl } from "@repo/contracts";
 
 // The files a save keeps besides videos: pictures, documents, captions
 // and audio, by their extension.
@@ -14,9 +14,6 @@ const keptFile =
 // file a save keeps. /media is the library, kept through the manifest.
 const serverOnly =
   /^\/(api|r|feeds|l|mcp|preview|health|docs\/api)(\/|$)|^\/openapi\.json$|\/rss\.xml$/;
-// Videos played from another service: never saved.
-const elsewhereVideo =
-  /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com|youtube-nocookie\.com|youtu\.be|vimeo\.com|loom\.com)\//i;
 // Addresses inside text (markdown, HTML, a srcset): absolute, or a path.
 const addressIn =
   /https?:\/\/[^\s"'()<>[\]{}\\]+|(?<![\w./-])\/[\w@.~%+-][^\s"'()<>[\]{}\\]*/g;
@@ -147,7 +144,8 @@ export function offlineCopyOf(raw: unknown, origin: string): OfflineCopy {
   }
   const videoFiles = new Set(videos.map((one) => one.url));
   const consider = (value: string) => {
-    if (elsewhereVideo.test(value)) {
+    // A video another service plays (as the embed would): never saved.
+    if (parseVideoUrl(value)) {
       elsewhere.add(value);
       return;
     }
@@ -183,11 +181,10 @@ export function offlineCopyOf(raw: unknown, origin: string): OfflineCopy {
  */
 export function sealedPage(raw: unknown): boolean {
   const page = raw as {
-    missing?: boolean;
     locked?: boolean;
     page?: { content?: Record<string, unknown> };
   } | null;
-  if (!page?.page?.content || page.missing || page.locked) return true;
+  if (!page?.page?.content || page.locked) return true;
   return Object.values(page.page.content).some((node) => {
     const one = node as {
       type?: { resolvedName?: string };
