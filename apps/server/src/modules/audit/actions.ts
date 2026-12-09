@@ -2838,6 +2838,33 @@ export const auditRules: AuditRule[] = [
     action: "link.imported",
     routeDetails: true,
   },
+  // Part C: the short domain (its host, never the token), and links read
+  // from another tool with a pasted key (the tool and a count, never the
+  // key or a link).
+  {
+    method: "PUT",
+    path: "/api/admin/links/domain",
+    action: "link.domain_set",
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/links/domain/check",
+    action: "link.domain_checked",
+    routeDetails: true,
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/links/domain",
+    action: "link.domain_removed",
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/links/import/fetch",
+    action: "link.import_fetched",
+    routeDetails: true,
+  },
 ];
 
 // Writes that change nothing worth recording, even while impersonating:

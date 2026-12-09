@@ -146,6 +146,8 @@ export type Visit = {
 export type LinksOptions = {
   origin: string;
   logger?: Pick<Logger, "warn">;
+  /** The live short domain (part C); without one, links are /go/ on the site. */
+  shortHost?: () => Promise<string | null>;
 };
 
 /** Which picker group a site page falls in, by the source it came from. */
@@ -265,6 +267,10 @@ const subjectPathOf = (row: Pick<SubjectRow, "path_kind" | "slug">) =>
 
 export function createLinks(db: Database, options: LinksOptions) {
   const { origin, logger } = options;
+  let shortHost = options.shortHost;
+  /** The short domain links show and encode now, if one is live. */
+  const shortHostNow = async () =>
+    (await shortHost?.().catch(() => null)) ?? null;
   let sources: SeoSource[] = [];
   let redirects: (path: string) => Promise<boolean> = async () => false;
   let entryCache: {
@@ -295,14 +301,15 @@ export function createLinks(db: Database, options: LinksOptions) {
       follows?: LinkFollows | null;
       pinProblem?: ShortLink["pinProblem"];
     },
-    now = new Date(),
+    now: Date,
+    short: string | null,
   ): ShortLink {
     const resolved = resolvedOf(row);
     return {
       id: row.id,
       key: row.key,
-      url: shortLinkUrl(origin, row.key),
-      qrUrl: qrContent(origin, row.key),
+      url: shortLinkUrl(origin, row.key, short),
+      qrUrl: qrContent(origin, row.key, short),
       title: row.title,
       destination: row.destination,
       utm: resolved.utm,
@@ -321,6 +328,7 @@ export function createLinks(db: Database, options: LinksOptions) {
       targetPins: resolved.targetPins ?? {},
       pinProblem: extra.pinProblem ?? null,
       follows: extra.follows ?? null,
+      importedFrom: row.importedFrom,
       health: healthOf(row),
       total: row.total,
       swaps: extra.swaps,
@@ -580,7 +588,7 @@ export function createLinks(db: Database, options: LinksOptions) {
     const actor = (entry: { name: string | null; email: string | null }) =>
       entry.email ? { name: entry.name ?? "", email: entry.email } : null;
     return {
-      link: shape(row, extra(row), now),
+      link: shape(row, extra(row), now, await shortHostNow()),
       history: history.map((entry) => ({
         id: entry.id,
         from: entry.from,
@@ -676,7 +684,14 @@ export function createLinks(db: Database, options: LinksOptions) {
       .limit(1);
     return {
       subject: found,
-      link: row ? shape(row, (await recentOf([row], now))(row), now) : null,
+      link: row
+        ? shape(
+            row,
+            (await recentOf([row], now))(row),
+            now,
+            await shortHostNow(),
+          )
+        : null,
     };
   }
 
@@ -732,13 +747,14 @@ export function createLinks(db: Database, options: LinksOptions) {
   ): Promise<VariantLinks> {
     const byKey = await variantLinkRows(test);
     const chosen = [...byKey.values()];
-    const [extra, numbers] = await Promise.all([
+    const [extra, numbers, short] = await Promise.all([
       recentOf(chosen, now),
       pinnedByLink(
         db,
         test.id,
         chosen.map((row) => row.id),
       ),
+      shortHostNow(),
     ]);
     return {
       experimentId: test.id,
@@ -751,7 +767,7 @@ export function createLinks(db: Database, options: LinksOptions) {
           variantId: variant.id,
           key: variant.key,
           name: variant.name,
-          link: row ? shape(row, extra(row), now) : null,
+          link: row ? shape(row, extra(row), now, short) : null,
           visitors: sent?.visitors ?? 0,
           conversions: sent?.conversions ?? 0,
         };
@@ -858,6 +874,10 @@ export function createLinks(db: Database, options: LinksOptions) {
       if (redirected) redirects = redirected;
     },
     redirected: (path: string) => redirects(path),
+    /** Links show and encode the live short domain (part C) from now on. */
+    usesShortDomain(live: () => Promise<string | null>) {
+      shortHost = live;
+    },
     keyTaken,
 
     /** A link's id from its id or its key (as agents name one), or a 404. */
@@ -1052,11 +1072,15 @@ export function createLinks(db: Database, options: LinksOptions) {
             row.title.toLowerCase().includes(q) ||
             row.destination.toLowerCase().includes(q)),
       );
-      const extra = await recentOf(shown, now);
+      const [extra, short] = await Promise.all([
+        recentOf(shown, now),
+        shortHostNow(),
+      ]);
       return {
-        links: shown.map((row) => shape(row, extra(row), now)),
+        links: shown.map((row) => shape(row, extra(row), now, short)),
         tags,
         counts,
+        shortDomain: short,
       };
     },
 

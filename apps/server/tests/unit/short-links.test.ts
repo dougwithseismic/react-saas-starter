@@ -218,6 +218,8 @@ test("a CSV of links: its columns, its rows and why a row can't be a link", () =
       tags: ["print", "menu"],
       utm: { campaign: "spring" },
     },
+    // A key column of its own: the key is the file's, not a moved one.
+    move: null,
   });
   const rows = parseLinkCsv(
     [

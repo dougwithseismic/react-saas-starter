@@ -12,6 +12,23 @@ export { useReadOnly } from "../store/admin/shared";
 /** A link as people see it: "example.com/go/menu". */
 export const shortText = (url: string) => url.replace(/^https?:\/\//, "");
 
+/**
+ * What goes before a key in the editors: the short domain once it's live
+ * (part C), else /go/. A long domain is cut so the key keeps its room.
+ */
+export function keyPrefix(shortDomain?: string | null) {
+  if (!shortDomain) return "/go/";
+  return shortDomain.length > 24
+    ? `…${shortDomain.slice(-23)}/`
+    : `${shortDomain}/`;
+}
+
+/** The short domain a link's address is on; null for /go/ on the site. */
+export function shortDomainOf(url: string) {
+  const address = new URL(url);
+  return address.pathname.startsWith("/go/") ? null : address.host;
+}
+
 /** What a link is called: its title, else its short address. */
 export const linkName = (link: Pick<ShortLink, "title" | "key">) =>
   link.title || `/go/${link.key}`;

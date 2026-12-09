@@ -5,7 +5,8 @@
  * render, with the built index.html as the shell when it doesn't. It
  * answers HTTPS, as production does, on `port` with the recording's own
  * certificate, and plain HTTP on `plainPort` for the server's own reads
- * of the web build (WEB_TEMPLATE_URL).
+ * of the web build (WEB_TEMPLATE_URL). A short domain (`shortHost`, the
+ * Caddyfile's SHORT_HOST) sends every path to the server, as there.
  */
 import { createReadStream, existsSync, statSync } from "node:fs";
 import {
@@ -51,6 +52,7 @@ export function startProxy({
   upstream,
   root,
   tls,
+  shortHost,
 }: {
   /** HTTPS, the browser's way in. */
   port: number;
@@ -60,6 +62,8 @@ export function startProxy({
   root: string;
   /** The certificate and key the HTTPS side answers with (PEM). */
   tls: { cert: string; key: string };
+  /** The short links' own domain (PRD 148, part C): all of it to the server. */
+  shortHost?: string;
 }) {
   const [host = "127.0.0.1", upstreamPort = "4301"] = upstream.split(":");
   const fileOf = (path: string) => {
@@ -118,6 +122,9 @@ export function startProxy({
   };
   const route: RequestListener = (incoming, response) => {
     const path = new URL(incoming.url ?? "/", "http://localhost").pathname;
+    const hostname = (incoming.headers.host ?? "").replace(/:\d+$/, "");
+    if (shortHost && hostname.toLowerCase() === shortHost.toLowerCase())
+      return forward(incoming, response, false);
     if (backend.test(path)) return forward(incoming, response, false);
     const file = fileOf(path);
     if (file) return sendFile(response, file);

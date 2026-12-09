@@ -1,6 +1,6 @@
 ---
 title: Short links and QR codes
-summary: Admin → Links (PRD 148, parts A and B) makes /go/<key> links that send people to a page of the site or an https:// address that can change while the printed QR code stays the same; history with restore, scheduled swaps, expiry with a fallback; clicks and scans recorded in the background with daily counts, unique visitors, referrers, countries and devices; sign-ups, subscriptions and orders within 30 days credited to the last link followed, net of refunds; QR codes in SVG, PNG and print-sheet PDF, checked to scan; a daily health check with an alert and a line in the weekly report; Analytics → Links. Part B adds a Share button on pages, posts, products, courses and events that makes (or reuses) a link that follows the thing to a new address, share cards for social apps, a destination per device, and rotation between destinations by weight or by a bandit on a PRD 32 goal or revenue, with the winner picked by hand or automatically.
+summary: Admin → Links (PRD 148, parts A and B) makes /go/<key> links that send people to a page of the site or an https:// address that can change while the printed QR code stays the same; history with restore, scheduled swaps, expiry with a fallback; clicks and scans recorded in the background with daily counts, unique visitors, referrers, countries and devices; sign-ups, subscriptions and orders within 30 days credited to the last link followed, net of refunds; QR codes in SVG, PNG and print-sheet PDF, checked to scan; a daily health check with an alert and a line in the weekly report; Analytics → Links. Part B adds a Share button on pages, posts, products, courses and events that makes (or reuses) a link that follows the thing to a new address, share cards for social apps, a destination per device, and rotation between destinations by weight or by a bandit on a PRD 32 goal or revenue, with the winner picked by hand or automatically. Part C1 adds the site's own short domain (go.example.com/<key>, added at the host through an adapter and live once it answers as this site) and moving links from Bitly, Rebrandly, Short.io and Dub by their CSV export or a pasted API key.
 area: Product
 order: 52
 ---
@@ -90,6 +90,32 @@ Part B2:
   `/api/openapi.json`) are the public API for a signed-in admin. A personal access token
   reaches the same operations through MCP's tools; tokens don't open the REST routes.
 
+Part C1:
+
+- **Short domain.** One host of the buyer's (`short_link_domains`, one row), set in Admin →
+  Links → Short domain. Saving adds it at the host (`DomainHost`: Railway's API when
+  `RAILWAY_API_TOKEN`, `RAILWAY_WEB_SERVICE_ID`, `RAILWAY_PROJECT_ID` and
+  `RAILWAY_ENVIRONMENT_ID` are set, else by hand), stores the DNS records to show and checks
+  once; **Check again** reads the records and probes the domain. It's `live` once
+  `https://<host>/.well-known/short-link-domain` answers this site's token. Only then do links
+  (`url`, `qrUrl`), QR codes, print sheets and share cards use `https://<host>/<key>`;
+  `/go/` on the site keeps working forever. Removing it takes it off the host and goes back to
+  `/go/`. The site's own host (or its `www.`) is refused (422).
+- **Its addresses.** On the short domain (live or waiting), `/<key>` and `/go/<key>` answer 302
+  to `<site>/go/<key>`, an affiliate's link key or code to `<site>/r/<key>`, `/` to the site's
+  home, with the query kept (`?qr`). The visit is recorded, attributed and given its cookies
+  by the site's own `/go/` and `/r/`, on the site's domain, so nothing about counting,
+  cookies or commissions changes.
+- **Moving from another tool.** The import reads Bitly's, Rebrandly's, Short.io's and Dub's CSV
+  exports as they are, and `POST /api/admin/links/import/fetch` reads an account's links from
+  their APIs with a key pasted for that request (never stored or logged) into the same CSV
+  (Old short link, Destination, Title, Tags), up to 1,000. A moved link keeps its old key
+  (lowercased) where it's free, else gets a random one (`newKeys`); its old address is kept in
+  `short_links.imported_from` and shown on its page; an `http://` destination becomes
+  `https://`. The dialog says per domain whether the old addresses can keep working: never on
+  a shared domain (bit.ly, rebrand.ly, short.gy, dub.sh and the rest in `sharedDomains`),
+  and on the buyer's own branded domain once it's the short domain here.
+
 PRD 149, part A (links that pick a page's variant):
 
 - **Variant.** Wherever a destination is a page of the site with a test on it that isn't
@@ -165,6 +191,49 @@ characters; the assign rules are in [Experiments](24-experiments.md).
 Caddy (`deploy/Caddyfile`) and the Vite dev server proxy `/go/*` to the API; `/go` is in
 `reservedPaths` and `backendPath` in `packages/contracts/src/site.ts`, so no site page can take
 it.
+
+### The short domain
+
+`domain.ts` holds it. `createShortDomain` keeps the row and reads it at most every ten seconds
+for the router and the links (`configured()`, `live()`; a failed read counts as none).
+`set` refuses the site's own host, calls `host.add` (which reuses a domain the host already
+has), replaces the row and runs `check`; `check` calls `host.records` (a host's refusal becomes
+the reason) and `probe`, and sets `live` (keeping `live_at`) or `waiting` with the reason.
+`remove` calls `host.remove` first, so a refusal (502) keeps the row. The adapters:
+
+- `railwayDomainHost`: Railway's public GraphQL API (`domains`, `customDomainCreate`,
+  `customDomainDelete`) for the web service, its `dnsRecords` mapped by `railwayRecords`.
+- `manualDomainHost`: a CNAME to the site's host; DNS (`resolveCname`) marks it found.
+- `httpsDomainProbe`: `GET https://<host>/.well-known/short-link-domain` through the webhooks'
+  `resolveTarget` (public addresses only, the connection pinned to the address checked, no
+  redirects), 1 KB at most; the body must be `probeToken(BETTER_AUTH_SECRET, host)`, an HMAC.
+
+`shortDomainRouter` is the first middleware in `app.ts` after the request id and log. The
+site's host (and `www.`) skip it. Any other host gets the probe's token at the probe path (so
+the check never depends on the setting being cached); the configured host gets the redirects
+above, else a 404 page; other hosts go on. Every answer is `no-store` and `X-Render: on` (so
+Caddy's catch-all passes it through if `SHORT_HOST` isn't set). `keyKind` reads
+`short_links`, `affiliate_links` and `affiliates.code` in one query.
+
+`deploy/Caddyfile` sends the whole of `SHORT_HOST` to the server (`@short`, beside `@api` and
+`@mcp`), so no built file answers there; `apps/web/tests/demos/proxy.ts` mirrors it with
+`shortHost`. Links read `live()` through `links.usesShortDomain` (called in `app.ts`), QR codes
+through `createQrCodes`' third argument, share cards through `GoOptions.shortHost`.
+
+### Moving from another tool
+
+`link-switch.ts` in contracts: `sharedDomainOwner` (the shared domains), `linkOrigin` (an old
+address's domain and key), `keptKey`, `movedTags`, `linkMoveSummary` and `linkMoveText` (the
+dialog's words). `parseLinkCsv` reads a file's old short link only when it has no Key column:
+a custom back-half (`Custom bitlink`) before the tool's own (`Bitlink`, `Short URL`,
+`Shortlink`, `Short link`, `Secure short URL`…), never the destination's column. Each row gets
+`move: { origin, keyKept, upgraded }`. `switch.ts` (`createLinkSwitch({ fetch })`) pages each
+API: Bitly's `/v4/user` then the default group's bitlinks (`search_after`), Rebrandly's
+`/v1/links` (`last`) and each link's tags two at a time, Short.io's domains then each one's
+links (`pageToken`), Dub's `/links` (`startingAfter`). A 401 or 403 is a 400 ("didn't accept
+that key"), a 429, another failure or an answer it can't read a 502, all in words. Reading
+stops one past the limit to say there were more.
+
 
 ### Stats and attribution
 
@@ -264,8 +333,12 @@ a test or a pin is saved; `pinAfter` drops a pin when its destination changes pa
 the editor, `devices.tsx`, `rotation.tsx`, the scheduled change form and the Share dialog
 (which saves its choice at once with a PATCH).
 `import.tsx` is the Import dialog (`parseLinkCsv` counts as you paste; `POST
-/api/admin/links/import` makes them), and the list's Export is an `ExportLink` to
-`/api/admin/links/export.csv`.
+/api/admin/links/import` makes them; part C's **With an API key** fills the box from `POST
+/api/admin/links/import/fetch`, and moved links get a line per domain), and the list's Export
+is an `ExportLink` to `/api/admin/links/export.csv`. `domain.tsx` is part C's Short domain
+button (in the filter row) and dialog: the domain, its state and reason, the DNS records with
+copy buttons, Check again, Change and Remove; read-only for viewers. Key fields show the short
+domain (`keyPrefix`) once it's live; the editor's final address stays on the site's origin.
 
 ### Bulk and agents
 
@@ -273,7 +346,7 @@ the editor, `devices.tsx`, `rotation.tsx`, the scheduled change form and the Sha
 `parseLinkCsv` (`packages/contracts/src/link-csv.ts`, over the shared `parseCsv`), refuses keys
 taken in `short_links`, `affiliate_links` or `affiliates` in three queries, draws random keys
 in batches, then inserts the links and their `created` changes in one transaction, 200 a
-statement. A key taken meanwhile fails the lot (409). The audit entry (`link.imported`)
+statement. A moved link whose key is taken gets a random one instead of being refused. A key taken meanwhile fails the lot (409). The audit entry (`link.imported`)
 holds counts, never the file. A cell the export guarded with `'` is read back as typed. The
 export reads `links.list` twice (live, archived) and writes `toCsv` (formula-guarded), revenue
 as `12.50 GBP; 3.00 USD` (`moneyCell`).
@@ -291,6 +364,11 @@ when it's under 64 KB).
 | `packages/db/drizzle/0158_short-links.sql` | The migration. |
 | `packages/db/drizzle/0161_share-links.sql` | Part B: subject, preview, targets, rotation, shares, the click's arm. |
 | `packages/db/drizzle/0163_variant-links.sql` | PRD 149: link, device, arm and swap pins; the assignment's link and `pinned`. |
+| `packages/db/drizzle/0166_short-domain.sql` | Part C1: `short_link_domains`, `short_links.imported_from`. |
+| `packages/contracts/src/link-domains.ts` | Part C1: the short domain's host rules, states, DNS records, status, `recordName`. |
+| `packages/contracts/src/link-switch.ts` | Part C1: the tools, shared domains, old addresses, the move summary and its words, the API read's request and result. |
+| `apps/server/src/modules/links/domain.ts` | Part C1: the short domain (store, Railway and manual hosts, the HTTPS probe, the request router). |
+| `apps/server/src/modules/links/switch.ts` | Part C1: reading links from Bitly's, Rebrandly's, Short.io's and Dub's APIs. |
 | `packages/contracts/src/links.ts` | DTOs, limits, keys, UTM, QR design and its checks, stat ranges, `linkVisitTags`, `linkFinalUrl`; part B's subjects, `shareKey`, previews, devices, rotation and its results. |
 | `packages/contracts/src/link-csv.ts` | Part B2: the CSV's columns, `parseLinkCsv`, the import's limits and result, `moneyCell`. |
 | `apps/server/src/modules/links/service.ts` | Create, update, restore, swaps, list, detail, resolve, record a visit; share, follow, rotation results, pick a winner, the tick's rotations. |
@@ -316,6 +394,7 @@ when it's under 64 KB).
 | `apps/server/tests/integration/short-links-bulk.test.ts` | Part B2: import, export, the agent tools over REST and MCP, and their audit entries. |
 | `apps/server/tests/unit/variant-links.test.ts`, `apps/server/tests/integration/variant-links.test.ts`, `apps/web/tests/link-token.test.ts` | PRD 149: the token, routes' pins, pin rules, every assign rule, exclusion from results, by-link results, stale pins and the agent tools; variant link keys. |
 | `apps/server/tests/integration/variant-links-each.test.ts` | PRD 149 part B: a link for each variant, and a bandit learning per link. |
+| `apps/server/tests/unit/short-links-domain.test.ts`, `apps/server/tests/integration/short-links-domain.test.ts`, `apps/server/tests/fixtures/link-tools/` | Part C1: host rules, the adapters with fakes, the router, QR codes on the short domain, each tool's CSV export and API from recorded fixtures; the routes, live links, redirects to `/go/` and `/r/`, moved links and the audit entries. |
 
 ## Change it
 
@@ -387,14 +466,24 @@ to `apps/server/tests/unit/agent-tools.test.ts`, the tool tables in
   alone.
 - The link token is the only way a pin reaches assignment: signed, a day long, and never
   trusted when it doesn't verify. Don't put pins in cookies or unsigned parameters.
-- Part C (a short domain, affiliates on this system, imports from other tools) builds on
-  these tables: keep the redirect in `routes.ts` and the target in `redirect.ts` so it can
-  extend them.
+- The short domain only forwards: recording, cookies and attribution happen on the site's
+  own `/go/` and `/r/`. Don't record or set cookies on the short domain itself, or they land
+  on a domain the site can't read.
+- Links use the short domain only once it's live (the probe answered). A waiting domain
+  routes, so it can be checked, but nothing hands its addresses out.
+- Never call Railway, DNS, the domain or a link tool from a test: give `createApp` fakes
+  (`linkAdapters`) and use `tests/fixtures/link-tools/`.
+- A pasted API key is used for one read: never store, log or audit it. The audit entry holds
+  the tool and a count.
+- Say plainly that links on a shared domain (bit.ly and the rest) can't keep working after a
+  move; only the buyer's own branded domain can.
+- Part C2 (affiliates' links shown and tracked in Admin → Links) builds on these tables: keep
+  the redirect in `routes.ts` and the target in `redirect.ts` so it can extend them.
 
 ## Check it
 
 ```bash
-cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/unit/short-links-share.test.ts tests/integration/short-links.test.ts tests/integration/short-links-share.test.ts tests/integration/short-links-bulk.test.ts tests/unit/variant-links.test.ts tests/integration/variant-links.test.ts tests/integration/variant-links-each.test.ts
+cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/unit/short-links-share.test.ts tests/integration/short-links.test.ts tests/integration/short-links-share.test.ts tests/integration/short-links-bulk.test.ts tests/unit/variant-links.test.ts tests/integration/variant-links.test.ts tests/integration/variant-links-each.test.ts tests/unit/short-links-domain.test.ts tests/integration/short-links-domain.test.ts
 ```
 
 ```bash

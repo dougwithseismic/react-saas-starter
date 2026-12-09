@@ -99,8 +99,17 @@ export function createLinkBulk(db: Database, service: Links) {
       );
       const gone = await taken(typed);
       const kept: LinkImportRow[] = [];
+      let newKeys = 0;
       for (const row of parsed.rows)
-        if (row.input.key && gone.has(row.input.key))
+        if (row.move && row.input.key && gone.has(row.input.key)) {
+          // A link moved from another tool keeps coming: with a new key.
+          newKeys++;
+          kept.push({
+            ...row,
+            input: { ...row.input, key: "" },
+            move: { ...row.move, keyKept: false },
+          });
+        } else if (row.input.key && gone.has(row.input.key))
           refused.push({
             line: row.line,
             text: row.text,
@@ -108,11 +117,11 @@ export function createLinkBulk(db: Database, service: Links) {
           });
         else kept.push(row);
       refused.sort((a, b) => a.line - b.line);
-      if (kept.length === 0) return { added: 0, refused };
+      if (kept.length === 0) return { added: 0, refused, newKeys };
       const blanks = kept.filter((row) => !row.input.key).length;
       const spare = await randomKeys(blanks, new Set(typed));
       const now = new Date();
-      const rows = kept.map(({ input }) => ({
+      const rows = kept.map(({ input, move }) => ({
         id: randomUUID(),
         key: input.key || (spare.pop() as string),
         title: input.title,
@@ -126,6 +135,7 @@ export function createLinkBulk(db: Database, service: Links) {
         preview: input.preview,
         targets: input.targets,
         rotation: input.rotation,
+        importedFrom: move ? move.origin.address.slice(0, 300) : null,
         createdBy: by,
       }));
       try {
@@ -154,7 +164,7 @@ export function createLinkBulk(db: Database, service: Links) {
           });
         throw error;
       }
-      return { added: rows.length, refused };
+      return { added: rows.length, refused, newKeys };
     },
 
     /**

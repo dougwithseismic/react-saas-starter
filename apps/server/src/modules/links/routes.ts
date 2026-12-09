@@ -17,6 +17,8 @@ import {
   linkStatsSchema,
   linkSubjectSchema,
   linksReportSchema,
+  linkToolFetchResultSchema,
+  linkToolFetchSchema,
   linkVariantResultsSchema,
   pickWinnerSchema,
   qrDesignSchema,
@@ -25,8 +27,10 @@ import {
   qrSheetSizeIds,
   randomLinkKey,
   rotationResultsSchema,
+  setShortDomainSchema,
   shareCardPath,
   shareLinkSchema,
+  shortDomainStatusSchema,
   shortLinkKeySchema,
   shortLinkListSchema,
   shortLinkUrl,
@@ -57,6 +61,7 @@ import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import { ensureVisitor } from "../experiments/visitor.js";
 import type { LinkBulk } from "./bulk.js";
 import type { QrCodes } from "./codes.js";
+import type { ShortDomainService } from "./domain.js";
 import { qrPng, qrSheet, sized } from "./qr.js";
 import {
   isPreviewBot,
@@ -68,6 +73,7 @@ import {
   visitorKey,
 } from "./redirect.js";
 import type { Links } from "./service.js";
+import type { LinkSwitch } from "./switch.js";
 import { signLinkToken } from "./token.js";
 
 const tags = ["Short links"];
@@ -105,6 +111,8 @@ export type GoOptions = {
   recordLimit?: { limit: number; windowMs: number };
   /** The site's name, for share cards. */
   siteName?: () => Promise<string>;
+  /** The live short domain (part C), for a share card's address. */
+  shortHost?: () => Promise<string | null>;
 };
 
 /**
@@ -127,11 +135,12 @@ async function cardFor(
     value ? new URL(value, options.origin).toString() : "";
   const path = new URL(destination, options.origin).pathname;
   const siteName = (await options.siteName?.().catch(() => "")) ?? "";
+  const shortHost = (await options.shortHost?.().catch(() => null)) ?? null;
   return previewPage({
     title: preview.title || entry?.title || siteName || `/go/${link.key}`,
     description: preview.description || entry?.description || "",
     image: absolute(preview.image || (onSite ? shareCardPath(path) : "")),
-    url: shortLinkUrl(options.origin, link.key),
+    url: shortLinkUrl(options.origin, link.key, shortHost),
     location: new URL(location, options.origin).toString(),
     siteName,
   });
@@ -283,7 +292,11 @@ export function linkAdminRoutes(
   auth: Auth,
   links: Links,
   codes: QrCodes,
-  { origin, bulk }: { origin: string; bulk: LinkBulk },
+  {
+    bulk,
+    domain,
+    switcher,
+  }: { bulk: LinkBulk; domain: ShortDomainService; switcher: LinkSwitch },
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -293,7 +306,7 @@ export function linkAdminRoutes(
   app.use("/admin/analytics/links", requireAdmin(auth));
 
   const adminRoute = <P extends string>(
-    method: "get" | "post" | "patch" | "delete",
+    method: "get" | "post" | "put" | "patch" | "delete",
     path: P,
   ) => ({ method, path, tags: adminTags, security: signedIn }) as const;
 
@@ -377,7 +390,7 @@ export function linkAdminRoutes(
         responses: {
           200: {
             description:
-              "Makes the links in a CSV: a header row naming the columns (Destination, or URL, at least; Key, Title, Tags and the five UTM tags are read too), then a link a row. A blank key gets a random one. Rows it can't use (a bad destination, a key that's taken or used twice) are listed with their line and why; the rest are made together. The export's file has the same columns.",
+              "Makes the links in a CSV: a header row naming the columns (Destination, or URL, at least; Key, Title, Tags and the five UTM tags are read too), then a link a row. A blank key gets a random one. Rows it can't use (a bad destination, a key that's taken or used twice) are listed with their line and why; the rest are made together. The export's file has the same columns. A file exported from Bitly, Rebrandly, Short.io or Dub (or read with `POST /api/admin/links/import/fetch`) is read too: each link keeps its old key where it can (a taken one gets a new key, counted in `newKeys`), and its old address is kept on the link.",
             content: json(linkImportResultSchema),
           },
           400: errorResponse(
@@ -395,8 +408,116 @@ export function linkAdminRoutes(
         c.set("auditDetails", {
           added: done.added,
           refused: done.refused.length,
+          newKeys: done.newKeys ?? 0,
         });
         return c.json(done, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("post", "/admin/links/import/fetch"),
+        request: {
+          body: { required: true, content: json(linkToolFetchSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Reads an account's links from Bitly, Rebrandly, Short.io or Dub with an API key pasted for this request (never stored or logged): up to 1,000, as a CSV the import reads (Old short link, Destination, Title, Tags), saying whether there were more. Nothing is made: send the CSV to `POST /api/admin/links/import`. A link on the tool's shared domain (bit.ly, rebrand.ly, dub.sh…) can't keep working after the move; one on the buyer's own branded domain can, once that domain is the short domain here.",
+            content: json(linkToolFetchResultSchema),
+          },
+          400: errorResponse("The tool didn't accept the key"),
+          502: errorResponse(
+            "The tool couldn't be reached, asked to slow down, or answered in a way the import doesn't read",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { tool, apiKey } = c.req.valid("json");
+        const read = await switcher.read(tool, apiKey);
+        // The tool and a count: never the key or a link.
+        c.set("auditDetails", { tool, links: read.links, more: read.more });
+        return c.json(read, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/domain"),
+        responses: {
+          200: {
+            description:
+              "The short domain (part C), if one is set: its host, waiting or live, the DNS records to add (with whether each is in place) and why the last check didn't pass; whether this site adds it at the host itself (Railway's API) or the buyer does; and the site's own host. Short links and QR codes use it once it's live.",
+            content: json(shortDomainStatusSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await domain.status(), 200),
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("put", "/admin/links/domain"),
+        request: {
+          body: { required: true, content: json(setShortDomainSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Sets the short domain, replacing any other: added at the host (Railway's API when it's connected), saved as waiting with the DNS records to add, and checked once. It's live once https://<host>/.well-known/short-link-domain answers as this site; then `/<key>` there opens the link as `/go/<key>` does.",
+            content: json(shortDomainStatusSchema),
+          },
+          422: errorResponse("That's the site's own domain"),
+          502: errorResponse("The host refused or didn't answer"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { host } = c.req.valid("json");
+        const status = await domain.set(host, actor(c));
+        c.set("auditDetails", { host, state: status.domain?.state ?? null });
+        return c.json(status, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("post", "/admin/links/domain/check"),
+        responses: {
+          200: {
+            description:
+              "Checks the short domain again: the records as the host sees them, and whether it answers as this site over HTTPS. Live when it does; waiting, with why, when it doesn't.",
+            content: json(shortDomainStatusSchema),
+          },
+          404: errorResponse("No short domain is set"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const status = await domain.check();
+        c.set("auditDetails", {
+          host: status.domain?.host ?? null,
+          state: status.domain?.state ?? null,
+        });
+        return c.json(status, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("delete", "/admin/links/domain"),
+        responses: {
+          200: {
+            description:
+              "Stops using the short domain: it's taken off the host, and links and QR codes go back to /go/ on the site. Codes already printed with it stop working once its DNS goes.",
+            content: json(shortDomainStatusSchema),
+          },
+          502: errorResponse("The host refused or didn't answer"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const before = (await domain.status()).domain?.host ?? null;
+        const status = await domain.remove();
+        c.set("auditDetails", { host: before });
+        return c.json(status, 200);
       },
     )
     .openapi(
@@ -867,7 +988,7 @@ export function linkAdminRoutes(
         const paper = c.req.valid("query").paper;
         const pdf = await qrSheet(drawn, {
           size: paper,
-          url: shortLinkUrl(origin, link.key),
+          url: await codes.url(link.key),
           color,
           title: link.title || `/go/${link.key}`,
         });

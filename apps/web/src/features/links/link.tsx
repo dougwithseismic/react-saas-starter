@@ -20,11 +20,14 @@ import {
   linkDevices,
   linkFinalUrl,
   linkLimits,
+  linkOrigin,
   linkPinProblemText,
   linkSubjectLabels,
   linkUtmKeys,
   linkUtmLabels,
   type QrDesign,
+  sameHost,
+  sharedDomainOwner,
   type UpdateShortLink,
   updateShortLinkSchema,
 } from "@repo/contracts";
@@ -71,8 +74,10 @@ import { linkOptions, refreshLinks } from "./queries";
 import { RotationCard } from "./rotation";
 import {
   CopyIcon,
+  keyPrefix,
   LinkState,
   linkName,
+  shortDomainOf,
   shortText,
   useReadOnly,
 } from "./shared";
@@ -102,6 +107,28 @@ type Draft = {
 /** An ISO time as a datetime-local field shows it, in the browser's zone. */
 const toLocal = (iso: string | null) => (iso ? toLocalInput(iso) : "");
 const fromLocal = (local: string) => (local ? fromLocalInput(local) : null);
+
+/**
+ * Where an imported link was before (part C), and whether that address
+ * still opens it: a shared domain stays with its tool; the buyer's own
+ * domain does once it's the short domain here and the key came across.
+ */
+function movedFromText(
+  address: string,
+  link: { key: string; url: string },
+): string {
+  const was = linkOrigin(address);
+  if (!was) return `Moved here from ${address}.`;
+  const owner = sharedDomainOwner(was.domain);
+  if (owner)
+    return `Moved here from ${address}. That address stays with ${owner} and doesn't open this link: share this one instead.`;
+  if (was.key.toLowerCase() !== link.key)
+    return `Moved here from ${address}, with a new key: that address doesn't open this link.`;
+  const short = shortDomainOf(link.url);
+  return short && sameHost(short, was.domain)
+    ? `Moved here from ${address}, which opens this link: it's on your short domain.`
+    : `Moved here from ${address}. That address opens this link once ${was.domain} is your short domain (Admin → Links → Short domain).`;
+}
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", {
@@ -226,7 +253,10 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
     fieldIds.map((name) => [name, `${id}-${name}`]),
   ) as Record<(typeof fieldIds)[number], string>;
   const { link } = saved;
+  // The share card shows the short link's own domain; a destination on
+  // this site is on the site's origin, which is where the editor is open.
   const origin = new URL(link.url).origin;
+  const siteOrigin = window.location.origin;
   const keyLocked = link.total > 0;
   const linkUrl = (...parts: string[]) =>
     ["/api/admin/links", ...[link.id, ...parts].map(encodeURIComponent)].join(
@@ -254,7 +284,7 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
           .map((key) => [key, draft.utm[key].trim()]),
       ),
     },
-    origin,
+    siteOrigin,
   );
 
   const apply = (next: LinkDetail, message?: string) => {
@@ -484,6 +514,14 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
                     : `${count(link.total)} clicks and scans ever`}
                 </span>
               </div>
+              {link.importedFrom && (
+                <p
+                  data-moved-from=""
+                  className="text-(--fr-text-muted) text-xs [overflow-wrap:anywhere]"
+                >
+                  {movedFromText(link.importedFrom, link)}
+                </p>
+              )}
               <Field
                 label="Short link"
                 htmlFor={ids.key}
@@ -496,7 +534,7 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
               >
                 <PrefixedInput
                   id={ids.key}
-                  prefix="/go/"
+                  prefix={keyPrefix(shortDomainOf(link.url))}
                   value={draft.key}
                   disabled={keyLocked || readOnly}
                   autoCapitalize="none"

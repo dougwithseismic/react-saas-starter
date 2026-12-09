@@ -2,6 +2,25 @@
 
 ## 2026-12-09
 
+### Your own short domain for links, and your links brought over from Bitly, Rebrandly, Short.io or Dub (PRD 148, part C1) · New
+- **Short domain**, above the list in **Admin → Links**, gives your links a domain of your own,
+  like `go.yoursite.com/spring-menu`. Type it and save: it shows the DNS record to add and
+  whether it's found. **Check again** once you've added it; when it's **Live**, new links,
+  copies, QR codes, print sheets and share cards use it.
+- On Railway, with a Railway token set on the server, the domain is added to your site for
+  you. Without one, the dialog says where to add it.
+- Addresses with `/go/` keep working, so codes already printed still open. An affiliate's
+  referral key works on the short domain too, with their attribution, as `/r/` does.
+- **Import** reads the CSV that Bitly, Rebrandly, Short.io and Dub export, as it is: each
+  link's destination, title, tags and old address. Or choose **With an API key**, pick the
+  tool and paste a key: your links are read in, up to 1,000 at a time. The key isn't kept.
+- Each link keeps its old key where it can, and its page shows where it came from.
+- The dialog says plainly which old addresses can keep working: links on bit.ly or another
+  shared domain can't after the move; links on your own branded domain can, once it's your
+  short domain here.
+- Try it: open **Admin → Links**, press **Import**, paste a Bitly export and see which of its
+  links can keep working.
+
 ### Discount codes, a booking fee and questions for your event's tickets, and tickets their holders can pass on or cancel (PRD 147, part B2a) · New
 - Make a discount code for one event's tickets, or only some of them, in **Admin → Store →
   Discounts**: set **Works on** to the event. Buyers type it on the event's page.

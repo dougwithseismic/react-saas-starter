@@ -14,6 +14,7 @@ import {
   type QrDesign,
   qrPreviewSchema,
   rotationResultsSchema,
+  shortDomainStatusSchema,
   shortLinkListSchema,
   variantLinksSchema,
 } from "@repo/contracts";
@@ -81,6 +82,13 @@ export const linkVariantsOptions = (linkId: string) =>
         signal,
       ),
   });
+
+/** The short domain (part C): its host, state and the records to add. */
+export const shortDomainOptions = queryOptions({
+  queryKey: [...linksKey, "domain"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/links/domain", shortDomainStatusSchema, signal),
+});
 
 export const linkDestinationsOptions = queryOptions({
   queryKey: [...linksKey, "destinations"],

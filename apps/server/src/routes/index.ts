@@ -204,8 +204,14 @@ import {
   type QrCodes,
   siteQrBrand,
 } from "../modules/links/codes.js";
+import {
+  createShortDomain,
+  type ShortDomainService,
+  shortDomainAdaptersFromEnv,
+} from "../modules/links/domain.js";
 import { goRoutes, linkAdminRoutes } from "../modules/links/routes.js";
 import { createLinks, type Links } from "../modules/links/service.js";
+import { createLinkSwitch, type LinkSwitch } from "../modules/links/switch.js";
 import {
   type McpAnalytics,
   mcpAnalyticsFromEnv,
@@ -589,13 +595,24 @@ export function apiRoutes(
     // Short links and QR codes (PRD 148). The server's applies swaps every
     // minute and checks destinations daily; the app gives it the site's
     // pages.
+    // Part C: the site's own short domain, added at the host (Railway's API
+    // when it's connected) and live once it answers as this site; and links
+    // read from another tool's API for an import. Tests give fakes.
+    shortDomain = createShortDomain(db, {
+      origin: env.APP_ORIGIN,
+      secret: env.BETTER_AUTH_SECRET,
+      adapters: shortDomainAdaptersFromEnv(env),
+    }),
+    linkSwitch = createLinkSwitch(),
     links = createLinks(db, {
       origin: env.APP_ORIGIN,
       logger: createLogger(env),
+      shortHost: shortDomain.live,
     }),
     qrCodes = createQrCodes(
       env.APP_ORIGIN,
       siteQrBrand({ siteStyles, siteSettings, media }),
+      shortDomain.live,
     ),
     siteFacts,
     onSiteChange,
@@ -669,6 +686,10 @@ export function apiRoutes(
     automationFlows?: AutomationFlows;
     // Support chat (PRD 140); the server's emails unread replies.
     support?: Support;
+    // The short domain and links read from other tools (PRD 148, part C);
+    // tests give ones with a fake host, probe and fetch.
+    shortDomain?: ShortDomainService;
+    linkSwitch?: LinkSwitch;
     // Short links (PRD 148); the server ticks swaps and health checks.
     links?: Links;
     // QR codes in the site's brand (PRD 148); tests give their own.
@@ -1151,13 +1172,15 @@ export function apiRoutes(
         tracking,
         countryHeader,
         siteName: () => site.identity().then((identity) => identity.name),
+        shortHost: shortDomain.live,
       }),
     )
     .route(
       "/api",
       linkAdminRoutes(auth, links, qrCodes, {
-        origin: env.APP_ORIGIN,
         bulk: createLinkBulk(db, links),
+        domain: shortDomain,
+        switcher: linkSwitch,
       }),
     )
     .route("/api", adminRoutes(auth, admin))

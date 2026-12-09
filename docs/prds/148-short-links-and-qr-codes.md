@@ -207,3 +207,32 @@ working, no meters, and revenue attribution with no pixel.
   merge with #323: server 1700/1700 (the run included #321), web unit 1648, e2e links, compare,
   feature-pages and admin 66 passed.
 - Next: part C (your own short domain), after PRD 149 A, which builds on the links' destinations.
+
+### Part C1 (built 2026-12-09, branch claude/148c-short-domain)
+
+- Short domain: Admin → Links → Short domain sets one host (`short_link_domains`). Saving adds it
+  at the host through an adapter (`DomainHost`): Railway's GraphQL API for the `web` service when
+  `RAILWAY_API_TOKEN` and `RAILWAY_WEB_SERVICE_ID` are set (Railway sets the project and
+  environment ids), else the buyer adds it by hand from the CNAME shown. "Check again" reads the
+  records and probes `https://<host>/.well-known/short-link-domain`, which must answer an HMAC
+  of the host; only then is it live and do links, QR codes, print sheets and share cards use
+  `https://<host>/<key>`. On that host `/<key>` (and `/go/<key>`) answers 302 to the site's
+  `/go/<key>`, and an affiliate's key or code to `/r/<key>`, so recording, cookies and
+  attribution stay on the site's own domain. `/go/` keeps working. `deploy/Caddyfile` sends
+  `SHORT_HOST` wholly to the server; `apps/web/tests/demos/proxy.ts` mirrors it. Tests give
+  fakes for the host and the probe.
+- Switching kit: the import reads Bitly's, Rebrandly's, Short.io's and Dub's CSV exports, and
+  `POST /api/admin/links/import/fetch` reads their APIs with a pasted key (used once, never
+  stored, logged or audited) into the same CSV. Moved links keep their key where it's free and
+  their old address (`short_links.imported_from`). The dialog says per domain that links on a
+  shared domain can't keep working and links on the buyer's own domain can once it's the short
+  domain. Tests use recorded fixtures (`apps/server/tests/fixtures/link-tools`).
+- Migration `0166_short-domain.sql` (0165 is PRD 147 B2b's). Its journal entry has idx 165, its
+  place in the journal, until 0165 lands: then 0165 goes before it, this one becomes idx 166
+  with a `when` later than 0165's, and its snapshot's `prevId` follows 0165's.
+- Link-in-bio: not built, by the user's decision (2026-12-09).
+- Left for part C2: affiliates' links on the same system, shown and tracked in Admin → Links.
+  Today their `/r/` links keep working as they are and open on the short domain too.
+- Needs you: adding the short domain's DNS record at the buyer's DNS provider, and setting
+  `SHORT_HOST` on `web` (and `RAILWAY_API_TOKEN`, `RAILWAY_WEB_SERVICE_ID` on `server` for the
+  automatic add).
