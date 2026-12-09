@@ -7,29 +7,14 @@
  * readable from any origin, as fonts in an email are fetched by the
  * reader's mail client, not the site.
  */
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { emailFontFiles, emailFontPath } from "@repo/contracts";
 import { Hono } from "hono";
+import { asset } from "../../lib/assets.js";
 import type { AppEnv } from "../../lib/context.js";
 
 const require = createRequire(import.meta.url);
-
-/** A file under the server's assets folder, from src or the built dist. */
-function asset(name: string) {
-  let dir = dirname(fileURLToPath(import.meta.url));
-  for (let depth = 0; depth < 6; depth += 1) {
-    const candidate = join(dir, "assets", name);
-    if (existsSync(candidate)) return candidate;
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  throw new Error(`Missing server asset ${name}`);
-}
 
 /** Each file the route serves, and where it is on disk. */
 const sources: Record<string, () => string> = {
@@ -61,7 +46,7 @@ export function emailFontRoutes() {
     return data;
   };
   return new Hono<AppEnv>().get(emailFontPath(":file"), async (c) => {
-    const file = c.req.param("file");
+    const file = c.req.param("file") ?? "";
     const source = emailFontFiles.includes(file) ? sources[file] : undefined;
     if (!source) return c.notFound();
     const data = await read(file, source());
