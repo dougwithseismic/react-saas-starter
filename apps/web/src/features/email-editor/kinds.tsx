@@ -226,7 +226,11 @@ export function CampaignEmailPage() {
     campaignId?: string;
   };
   const query = useQuery({ ...adminPostOptions(campaignId), staleTime: 0 });
-  const back = <Link to="/admin/email/campaigns">Back to campaigns</Link>;
+  const back = (
+    <Link to="/admin/email" search={{ view: "campaigns" }}>
+      Back to campaigns
+    </Link>
+  );
   if (query.isPending) return <Loading page />;
   if (query.error || !query.data)
     return (
@@ -309,7 +313,8 @@ function CampaignEditor({ initial }: { initial: AdminPost }) {
             ? `Scheduled for ${live.scheduledAt ? when(live.scheduledAt) : "later"}. Unschedule it to change it.`
             : "It's been sent, so it stays as it went.",
       backLabel: "Back to campaigns",
-      back: () => navigate({ to: "/admin/email/campaigns" }),
+      back: () =>
+        navigate({ to: "/admin/email", search: { view: "campaigns" } }),
       save: async (patch) => {
         await put(patch);
       },
@@ -508,7 +513,11 @@ function CampaignPrimary({
 export function TemplateEmailPage() {
   const { id = "" } = useParams({ strict: false }) as { id?: string };
   const library = useQuery({ ...emailLibraryOptions, staleTime: 0 });
-  const back = <Link to="/admin/email/library">Back to templates</Link>;
+  const back = (
+    <Link to="/admin/email" search={{ view: "templates" }}>
+      Back to templates
+    </Link>
+  );
   if (library.isPending) return <Loading page />;
   if (library.error || !library.data)
     return (
@@ -645,7 +654,8 @@ function TemplateEditor({
         ? null
         : "A starting template. Save a copy to make it your own.",
       backLabel: "Back to templates",
-      back: () => navigate({ to: "/admin/email/library" }),
+      back: () =>
+        navigate({ to: "/admin/email", search: { view: "templates" } }),
       save: async (patch) => {
         await put(patch);
       },

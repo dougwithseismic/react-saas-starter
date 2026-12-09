@@ -25,6 +25,25 @@
 - Try it: enrol in a course, choose **Save for offline** in its syllabus, then turn on
   airplane mode and open a lesson.
 
+### Every email in one list (PRD 146) · Improved
+- **Admin → Emails** now shows every email your site sends in one list, laid out like Admin →
+  Pages: account emails, newsletter posts and welcome emails, campaigns, automation emails and
+  reports, and templates.
+- Each group says in one plain line what it is and when it sends, and folds away. If a whole
+  group is off, say because email isn't set up yet, one quiet line above the list says so.
+- Each row says who it goes to, whether it's on (or why it's off), and when it last went, with
+  how many people a sent post or campaign reached, opened and clicked.
+- Switch to the grid to see each email drawn as it arrives, in your design.
+- Campaigns and Templates are now tabs of the list, with the search and the grid kept in the
+  address, so a link opens the same view. Old links to their pages still work.
+- Click anywhere on an email's row or card to open it. **New** starts a campaign or a template,
+  or takes you to Newsletter or Automations for a post or an automation, and each row's **⋯**
+  menu sends you a test, or renames or deletes a saved template.
+- Your email styles are in every email's editor, so the list has no separate Design button.
+- On the read-only demo you see the list and the grid, without New or the row menus.
+- Try it: open **Admin → Emails**, pick the **Campaigns** tab, then the grid button beside the
+  search.
+
 ### Build emails like pages (PRD 146) · New
 - Campaigns, your saved templates and automations' emails now open in the same editor as your
   pages: the canvas, Insert, Layers, the Style panel, drag and drop, undo and the keyboard

@@ -94,6 +94,7 @@ export * from "./email-blocks.js";
 export * from "./email-builder.js";
 export * from "./email-cards.js";
 export * from "./email-design.js";
+export * from "./email-list.js";
 export * from "./email-starters.js";
 export * from "./emails.js";
 export * from "./embeds.js";
