@@ -78,16 +78,12 @@ const recorded = (details: unknown): string[] => {
 async function toAdd(
   tx: Database,
 ): Promise<{ add: SampleNewsletterPost[] } | { reason: string }> {
-  const history = await tx
-    .select({ action: auditLog.action, details: auditLog.details })
+  const [deleted] = await tx
+    .select({ id: auditLog.id })
     .from(auditLog)
-    .where(
-      inArray(auditLog.action, [
-        "newsletter.samples_added",
-        "newsletter.post_deleted",
-      ]),
-    );
-  if (history.some((entry) => entry.action === "newsletter.post_deleted"))
+    .where(eq(auditLog.action, "newsletter.post_deleted"))
+    .limit(1);
+  if (deleted)
     return {
       reason: "an admin has deleted posts in Admin → Newsletter before",
     };
@@ -96,13 +92,8 @@ async function toAdd(
     .from(posts)
     .where(and(ne(posts.status, "draft"), notInArray(posts.id, ids)));
   if (own?.value) return { reason: "the newsletter has issues of its own" };
-  const done = new Set(
-    history
-      .filter((entry) => entry.action === "newsletter.samples_added")
-      .flatMap((entry) => recorded(entry.details)),
-  );
   const there = await tx
-    .select({ id: posts.id, slug: posts.slug })
+    .select({ id: posts.id, slug: posts.slug, status: posts.status })
     .from(posts)
     .where(
       or(
@@ -113,12 +104,35 @@ async function toAdd(
         ),
       ),
     );
+  // One of them taken off the archive (a draft again, scheduled or
+  // archived): the owner has chosen, so none is added beside it.
+  if (
+    there.some((post) => ids.includes(post.id) && post.status !== "published")
+  )
+    return {
+      reason: "an admin has taken one of them off the archive",
+    };
+  const entries = await tx
+    .select({ details: auditLog.details })
+    .from(auditLog)
+    .where(eq(auditLog.action, "newsletter.samples_added"));
+  const done = new Set(entries.flatMap((entry) => recorded(entry.details)));
+  const fresh = issues.filter((issue) => !done.has(issue.id));
+  if (!fresh.length) return { reason: "they were added before" };
   const taken = new Set(there.flatMap((post) => [post.id, post.slug]));
-  const add = issues.filter(
-    (issue) =>
-      !done.has(issue.id) && !taken.has(issue.id) && !taken.has(issue.slug),
+  const add = fresh.filter(
+    (issue) => !taken.has(issue.id) && !taken.has(issue.slug),
   );
-  return add.length ? { add } : { reason: "they were added before" };
+  if (add.length) return { add };
+  // What's left is there already, or an owner's post has its address.
+  const clash = fresh.some((issue) =>
+    there.some((post) => post.slug === issue.slug && post.id !== issue.id),
+  );
+  return {
+    reason: clash
+      ? "posts of the newsletter's own have their addresses"
+      : "they were added before",
+  };
 }
 
 /**

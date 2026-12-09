@@ -42,7 +42,11 @@
 // template's again even though a person edited it, dropping its unpublished
 // changes; the copy it replaces stays in the page's history to restore. Locally: pnpm --filter @repo/server site:patch [--apply]. It prints
 // the report; nothing it prints holds a password or key.
-import { siteTemplate, slugFromPath } from "@repo/contracts";
+import {
+  siteTemplate,
+  slugFromPath,
+  templateNewsletterIssue,
+} from "@repo/contracts";
 import { createDatabase, type Database } from "@repo/db";
 import buyerApp from "./app/index.js";
 import { createAnswers } from "./modules/answers/service.js";
@@ -299,8 +303,11 @@ try {
                     await installNewsletterPollSample(tx, {
                       apply,
                       at,
-                      // A dry run hasn't added the issue it goes on yet.
-                      withIssue: !apply && !!issue?.added,
+                      // A dry run hasn't added the issue it goes on yet:
+                      // the tour, not only the samples dated before it.
+                      withIssue:
+                        !apply &&
+                        !!issue?.added?.includes(templateNewsletterIssue.title),
                     }),
                     apply,
                   ),

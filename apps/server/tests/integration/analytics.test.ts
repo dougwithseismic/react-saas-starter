@@ -16,6 +16,7 @@ const browser =
 test("analytics stores events first-party and measures sessions, bounces and conversions", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
   const env = readEnvironment({
     DATABASE_URL: process.env.TEST_DATABASE_URL,
     BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
@@ -23,6 +24,8 @@ test("analytics stores events first-party and measures sessions, bounces and con
     APP_ORIGIN: "http://localhost:4300",
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
+    // The shared demo login, made read-only below.
+    DEMO_EMAIL: `analytics-demo-${suffix}@example.com`,
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const store = createEventStore(db);
@@ -39,7 +42,6 @@ test("analytics stores events first-party and measures sessions, bounces and con
     undefined,
     store,
   );
-  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
   const path = (name: string) => `/t-${suffix}/${name}`;
   const users: string[] = [];
   const visitors: string[] = [];
@@ -530,6 +532,21 @@ test("analytics stores events first-party and measures sessions, bounces and con
         kept.map((row) => row.id),
       ),
     );
+
+    // Any other viewer, someone who only needs the reports, reads the real
+    // traffic report, not the demo's sample.
+    const watcher = await account("analytics-watcher");
+    await db
+      .update(schema.user)
+      .set({ role: "viewer" })
+      .where(eq(schema.user.id, watcher.id));
+    const real = await admin(
+      "GET",
+      "/api/admin/analytics/overview?days=7",
+      watcher.cookie,
+    );
+    assert.equal(real.status, 200);
+    assert.equal(((await real.json()) as AnalyticsOverview).sample, undefined);
   } finally {
     await store.flush();
     await db

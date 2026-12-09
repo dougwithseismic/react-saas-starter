@@ -51,8 +51,8 @@
  * two of them show (PRD 126), once, on each that is still as it was
  * added. A community with no spaces
  * gets the sample spaces and posts (PRD 102, part A1 follow-up), once, a
- * newsletter with no posts the template's first issue, on the web only
- * (PRD 106, part B), once, MCP analytics the sample agent activity
+ * newsletter with no issue of its own beyond drafts the template's issues,
+ * on the web only (PRD 106, part B), each once, MCP analytics the sample agent activity
  * (PRD 113, part A2), once, and Admin → Support the sample conversation
  * (PRD 140, part B2), once.
  * The template's sample components (PRD 78, part A2), which the about
@@ -1344,7 +1344,7 @@ export type SitePatch = {
   lessons?: string;
   /** Its line about the community's sample spaces (PRD 102, part A1 follow-up), if it looked. */
   community?: string;
-  /** Its line about the newsletter's first issue (PRD 106, part B), if it looked. */
+  /** Its line about the newsletter's sample issues (PRD 106, part B), if it looked. */
   newsletter?: string;
   /** Its line about the sample components (PRD 78, part A2), if it looked. */
   components?: string;
@@ -1457,8 +1457,9 @@ export async function runSitePatch(
       options: { apply: boolean; at: Date },
     ) => Promise<string>;
     /**
-     * Adds the template's first newsletter issue (PRD 106, part B) to a
-     * newsletter with no posts, once, on the web only; with `apply` false,
+     * Adds the template's newsletter issues (PRD 106, part B) to a
+     * newsletter with no issue of its own beyond drafts, each once, on the
+     * web only; with `apply` false,
      * says whether it would. Returns the report's line. Only on a site the
      * template is on or is being added to.
      */
@@ -1704,7 +1705,7 @@ export async function runSitePatch(
       .map((row) => row.slug)
       .sort();
     // The sample store goes where the template is, or is about to be; so
-    // do the community's sample spaces, the newsletter's first issue and
+    // do the community's sample spaces, the newsletter's sample issues and
     // the showcases' forms.
     const adding = actions.flatMap((action) =>
       action.kind === "add" ? [action.slug] : [],
@@ -2055,7 +2056,7 @@ export function describeSitePatch(
   if (store) lines.push(store);
   // The community's sample spaces (PRD 102, part A1 follow-up), in one line.
   if (community) lines.push(community);
-  // The newsletter's first issue (PRD 106, part B), in one line.
+  // The newsletter's sample issues (PRD 106, part B), in one line.
   if (newsletter) lines.push(newsletter);
   // The sample components (PRD 78, part A2), in one line.
   if (components) lines.push(components);

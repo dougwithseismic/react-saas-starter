@@ -1,7 +1,7 @@
 /*
  * Admin → Analytics (PRD 31): first-party traffic, bounces, pages, referrers
  * and every registered event with its count. All numbers come from the
- * server; the browser only lays them out. The demo login (a read-only
+ * server; the browser only lays them out. The shared demo login (a read-only
  * account) reads a labelled sample report instead.
  */
 import {

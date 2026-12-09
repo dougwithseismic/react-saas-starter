@@ -1,8 +1,9 @@
 /*
- * The traffic report a read-only account sees (the demo login): made-up
- * visitors, pages, referrers and events, marked `sample`, so the demo shows
- * how a busy site's report reads instead of the starter site's own few
- * visitors. Admins always see the real numbers.
+ * The traffic report the shared demo login sees (DEMO_EMAIL's account,
+ * while read-only): made-up visitors, pages, referrers and events, marked
+ * `sample`, so the demo shows how a busy site's report reads instead of the
+ * starter site's own few visitors. Admins, and any other viewer, see the
+ * real numbers.
  *
  * Each day's numbers come from a generator seeded by its date, so a day
  * reads the same in every window and on every load, and the days before it
@@ -95,7 +96,11 @@ export function sampleOverview(
     return {
       name,
       count,
-      visitors: Math.round(count * 0.82),
+      // Never more people than visited the site.
+      visitors:
+        name === "page_viewed"
+          ? visitors
+          : Math.min(visitors, Math.round(count * 0.82)),
       lastSeenAt: count ? latest : null,
     };
   });

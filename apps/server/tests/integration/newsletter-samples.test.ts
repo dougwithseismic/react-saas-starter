@@ -129,6 +129,43 @@ test("the newsletter's sample issues: added once each to a newsletter with nothi
         "Newsletter: no sample issues added, because an admin has deleted posts in Admin → Newsletter before.",
       );
     });
+    // The tour taken off the archive by its owner (a draft again,
+    // scheduled or archived): no samples beside it.
+    for (const status of ["draft", "scheduled", "archived"] as const)
+      await undone(async (tx) => {
+        await tx.insert(schema.newsletterPosts).values({
+          id: tour.id,
+          slug: tour.slug,
+          title: tour.title,
+          subject: tour.title,
+          status,
+        });
+        assert.equal(
+          (await installNewsletterSamples(tx)).reason,
+          "an admin has taken one of them off the archive",
+          status,
+        );
+      });
+    // A draft of the owner's at a sample's address: that one is left out,
+    // and when nothing else is left, the reason says so.
+    await undone(async (tx) => {
+      await tx
+        .insert(schema.newsletterPosts)
+        .values({ ...own("draft"), slug: issues[0]?.slug as string });
+      assert.deepEqual(
+        (await installNewsletterSamples(tx, { apply: false })).added,
+        issues.slice(1).map((issue) => issue.title),
+      );
+      await tx.insert(schema.auditLog).values(
+        audit("newsletter.samples_added", {
+          posts: issues.slice(1).map((issue) => issue.id),
+        }),
+      );
+      assert.equal(
+        (await installNewsletterSamples(tx)).reason,
+        "posts of the newsletter's own have their addresses",
+      );
+    });
     // A site that had the tour before (its entry named one post) gets only
     // the samples, dated a week and two before it.
     await undone(async (tx) => {
