@@ -1,6 +1,6 @@
 ---
 title: Courses
-summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open, or that haven't opened on their timer, are sealed on the server like a paywalled page, the player keeps each learner's enrolment, progress and place in a video, quizzes complete lessons, cohorts start together, the course emails its students, finishers get a certificate with a public link, and the Analytics tab shows the completion funnel and what the course brought in, the course page and player speak the site's other languages, courses and their students come over from Kajabi and Teachable, and a lesson's video has speed, 15-second skips, chapters, audio that keeps playing with the screen off, and a place that follows the learner to another device.
+summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open, or that haven't opened on their timer, are sealed on the server like a paywalled page, the player keeps each learner's enrolment, progress and place in a video, quizzes complete lessons, cohorts start together, the course emails its students, finishers get a certificate with a public link, and the Analytics tab shows the completion funnel and what the course brought in, the course page and player speak the site's other languages, courses and their students come over from Kajabi and Teachable, and a lesson's video has speed, 15-second skips, chapters, audio that keeps playing with the screen off, and a place that follows the learner to another device, and a student can save a course or a module on their phone to take offline, their ticks and quiz answers sent when they're back online.
 area: Product
 order: 40
 ---
@@ -138,6 +138,18 @@ Visitors get:
 - a quiz lesson has its quiz under the lesson in place of Mark complete. They see their mark,
   each question's explanation and a retake while tries remain; passing completes the lesson.
   A try the server refuses (too many at once, every try used) says why in the quiz;
+- **Save for offline** (PRD 137), for a student the course is open to, in the player's syllabus
+  (the whole course) and on each module's header (that module): a sheet says first how many
+  lessons it saves, about how much space, what's left out and why (lessons not open yet, videos
+  from YouTube, Vimeo or Loom) and what's free on the phone, with **Include videos** (off; the
+  library's videos only, 500 MB at most, "Save on Wi-Fi" from 100 MB). Then "Saving 12 of 40
+  files" with Cancel, then "Saved". Offline, a saved lesson opens in the same player marked
+  **Saved**, an unsaved one says **Not saved** in the syllabus, and comments are hidden. A tick,
+  a video's place or a quiz try made offline waits on the phone ("1 change waiting to send") and
+  is sent when the connection's back, counted once; a quiz with a file field or a bot check
+  says it needs a connection. `/account/offline`, **Saved on this phone**, lists each save
+  with its lessons, size and date, Open, **Update** and **Remove**. Not for the shared demo's
+  read-only account;
 - each reminder email (a lesson opening, the nudge) has a link that turns that course's
   reminders off in one click, at `/email/course-reminders`, with a button to turn them back
   on;
@@ -718,6 +730,38 @@ the site's player and is measured like any other Video block ([Video analytics](
 PRD 132): its own controls sit on the video and the lesson's under it, and a key the site's
 player takes (K over the video) isn't taken again by the lesson's.
 
+**Saved for offline (PRD 137,** `apps/web/src/features/offline/`**).** The server says what may
+be saved: `GET /api/courses/{slug}/offline?module=` (signed in, `private, no-store`, 403 for
+the read-only demo account or anyone the course isn't open to, 404 for an unknown module)
+answers `offlineLessonsOf` (contracts' `offline-courses.ts`): every lesson in the course or
+module except those in `CourseProgress.opensAt` (timed, listed apart in `timed`), each with its
+page's `publishedAt` as its version and its quiz's form for a quiz lesson, plus
+`outlineVersion`, a hash of the outline. It never lists more than the player could open: the
+same `progressOf` decides. `save.ts` then fetches each lesson through the pages API, which
+seals what they can't open (`sealedPage` drops a sealed copy), and `files.ts`'s
+`offlineCopyOf` makes the copy: experiments, audiences, overlays and custom code left out, each
+library image at its one size, each library video as its MP4 with poster and captions, and the
+files on the site the copy points at (pictures, documents, captions, audio). Sizes come from
+HEAD requests; `navigator.storage.estimate()` gives what's free, and a save over 90% of it
+(`offlineSpaceShare`) is refused. Saving calls `navigator.storage.persist()` and puts the
+copies (under the pages API's address), the course's progress, quiz forms, files, the app's
+own files and `/index.html` in the `offline-courses` cache, and the save (its lessons, files,
+size, versions, user id and build) in the `offline-courses` IndexedDB's `saves` store, then
+tells the worker (`offline-saved`). A lesson's text is never kept anywhere else. Ticks, places
+and quiz tries made offline go in the `queue` store (`queue.ts`: one progress entry per lesson,
+the newest values winning; each quiz try its own, with its `attempt` id), shown in the player
+with `withWaiting`, and sent by `sync.ts` in order, one tab at a time (a Web Lock), only for
+the member who made them: an answer this build can't read counts as sent, 401 stops, 408, 429,
+5xx and no connection retry later, and any other refusal drops the entry with a toast. The
+server counts a lesson's first completion once and returns a quiz try's first mark for the
+same `attempt`, so a resend changes nothing. `host.tsx` (`OfflineHost`, from the router's root)
+sends the queue and checks saves due (six hours, `offlineRefreshMs`) whenever the session is
+known and the connection is up (it asks for the session again on `online`, since a page opened
+offline never loaded it): `refreshSave` re-fetches lessons whose version changed, adds new
+ones, drops closed ones, and removes the whole save on a 403 or 404. Signing out or in calls
+`forgetUnlessOwner`: saves and the queue stay only when they're all the one member's who's
+signed in now.
+
 **JSON-LD** (`packages/contracts/src/seo.ts`). A lesson's page carries its first video as a
 `VideoObject` (`embedVideoStructuredData` for YouTube and Vimeo, with the thumbnail, the
 lesson's publish date and the player's address; `videoStructuredData` for a library video),
@@ -893,3 +937,16 @@ clip's poster, its controls and the chapters an admin gives it; on a computer an
 44px targets). The free lesson's own clip, no chapters and no feature clip, its worked examples'
 totals and its picture are checked in `apps/web/tests/demos/lesson-clips.test.ts`, and its
 JSON-LD before and after its clip is recorded in the unit test.
+PRD 137 is covered by `apps/server/tests/integration/course-offline.test.ts` (no plan for a
+draft course; 401 signed out, 403 for someone without the course and for the read-only demo
+account; for a student, the lessons open now in order, the timed one apart with its date and a
+draft lesson in neither, never cached; each lesson's version, and what the pages API then gives
+a save: the listed lessons whole, the timed one sealed; one module alone and a 404 for one the
+course doesn't have; a republished lesson's version and a renamed one's outline moving; and 403
+once their enrolment ends), `apps/web/tests/offline-courses.test.ts` (which lessons may be saved,
+the outline's hash, what a copy keeps and leaves out, a sealed page, the app's own files, the
+queue's joins, the server's answers, no connection told from an answer, and the progress shown
+with what's waiting) and `apps/web/tests/e2e/offline-courses.spec.ts` (Chromium: save a course
+with its videos, go offline, open a saved lesson marked Saved, a saved video's byte range from
+the worker, finish it offline and see it sent once back online, then remove it from
+`/account/offline`).

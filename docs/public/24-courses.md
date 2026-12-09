@@ -6,7 +6,7 @@ covers-features: courses
 covers-screens: /admin/courses, /admin/courses/$courseId, /admin/courses/import
 covers-tools: get_course, create_course, add_lesson, get_course_text, save_course_translation, check_course_import, set_lesson_chapters
 covers-api: Courses
-sources: apps/server/src/modules/courses/**, apps/server/src/modules/agent-tools/course-tools.ts, packages/contracts/src/courses.ts, packages/contracts/src/course-import.ts, packages/contracts/src/site-template/course.ts, apps/web/src/features/courses/**, apps/web/src/features/site/kit/lesson-media.ts
+sources: apps/server/src/modules/courses/**, apps/server/src/modules/agent-tools/course-tools.ts, packages/contracts/src/courses.ts, packages/contracts/src/course-import.ts, packages/contracts/src/site-template/course.ts, apps/web/src/features/courses/**, apps/web/src/features/site/kit/lesson-media.ts, apps/web/src/features/offline/**, apps/web/public/sw.js
 ---
 
 A course is modules of lessons, and each lesson is a page you write in the page editor, with every block. You choose who can take it: anyone with an account, the people on your email list, or members of the plans you pick. Free preview lessons open to everyone.
@@ -80,6 +80,18 @@ The player saves the place in a video every ten seconds and when they leave, and
 A course reminder's link to turn them off works without signing in: the nudge after a quiet week and the emails saying a lesson has opened stop for that course, and the same page, in the card every `/email/` link shows, turns them back on. The welcome and completion emails aren't reminders.
 
 You design the course page and the course list once in the editor, and every course uses them. Course pages are in your sitemap and site search, and enrolments and completions are sent to your [analytics](/docs/analytics-and-the-audience).
+
+## Saved for offline
+
+Students can save a whole course, or one module, on their phone and take the lessons where there's no signal. **Save for offline** is in the course's syllabus, and each module has its own button beside its name.
+
+Before anything is stored, they see how many lessons it saves, roughly how much space that takes and how much is free on the phone. It also says what's left out: lessons that haven't opened for them yet, with when they open, and videos from YouTube, Vimeo or Loom, which always need a connection. Videos you uploaded to Media are saved only if they tick **Include videos**, up to 500 MB in all, with a reminder to use Wi-Fi from 100 MB.
+
+Offline, a saved lesson opens in the same player, marked **Saved**, with its words, pictures, files and any saved video. A lesson that isn't saved says **Not saved** in the syllabus. Comments wait until they're back online. What they do offline is kept on the phone: a tick, where they stopped in a video and their quiz answers. It's sent when the connection comes back, and it counts once, however many times it's sent. A quiz with a file upload or a bot check asks them to take it when they're back online.
+
+**Saved on this phone**, at `/account/offline`, lists what's saved with its size and the date, with **Update** and **Remove**. Saves are checked against the course every few hours when they're online: a lesson you changed is saved again, a new lesson in a saved course or module is added, and one that's closed is dropped.
+
+Your server still decides. A save only ever holds what the student could open online, it's removed when their access ends (a refund, an ended plan or enrolment, the course unpublished), and signing out, or someone else signing in on the same phone, removes every save there. The demo's read-only account can't save.
 
 ## Comments under lessons
 

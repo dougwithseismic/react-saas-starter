@@ -162,3 +162,40 @@ commute, and then:
 6. The handbook, the public doc and the changelog.
 
 ## Implementation Notes
+
+Built on 2026-12-09 on `claude/fervent-brattain-4f35ae`. No migration: a save lives on the
+device, and the server only answers what may be saved.
+
+- **The plan route** (`GET /api/courses/{slug}/offline?module=`, `service.offlinePlan`): the
+  same `progressOf` the player uses decides, so it never names more than the member could open
+  online. 401 signed out, 403 when the course isn't open to them or for the read-only demo
+  account, 404 for an unknown course or module, always `private, no-store`. Lessons in
+  `opensAt` (timed, or waiting on a cohort) are listed apart and never saved; each saved lesson
+  carries its page's `publishedAt` as its version, and the plan an `outlineVersion` hash.
+- **Decided: video.** Saving library videos is opt-in per save (**Include videos**, off by
+  default), the MP4 where a video has more than one source, with its poster and captions;
+  500 MB of video per save at most (`offlineVideoCap`), the rest left online and the sheet saying
+  so; a "Save on Wi-Fi" warning from 100 MB (`offlineVideoWarning`). YouTube, Vimeo and Loom
+  are never saved: they can't be stored under their terms or played without their player, so the
+  sheet counts them and, offline, their block says "This video needs a connection." The worker
+  answers a saved video's range requests (206 with `Content-Range`, 416 past the end), so it
+  seeks and plays as audio with the screen off.
+- **Storage.** The page writes; the worker only reads. Copies, files, the app's own files and
+  `/index.html` go in the `offline-courses` cache, and the saves and queue in the
+  `offline-courses` IndexedDB (`saves`, `queue`). The size comes from HEAD requests;
+  `navigator.storage.estimate()` refuses a save over 90% of what's free, and saving calls
+  `navigator.storage.persist()`.
+- **The worker** answers a saved request network first, then from the save on a failure or a
+  5xx, so a live server always wins. A navigation to a saved lesson gets the saved shell. The
+  PRD 102 D rules for everything else are unchanged (the install spec still passes).
+- **Progress made offline** is queued only for a course with a save, when the request failed for
+  want of a connection; sent in order under a Web Lock, only for the member who made it. A page
+  opened offline never loaded the session, and TanStack Query starts out assuming a connection,
+  so its own reconnect never comes; `OfflineHost` asks for the session again on `online`.
+- **Quizzes** with a file field or Turnstile need a connection and say so; others queue their
+  try with its `attempt` id, which the server already counts once.
+- **Ending access.** A refresh that gets 403 or 404 removes the save. Sign-out, sign-in and
+  switching account call `forgetUnlessOwner`, which keeps saves and the queue only when they're
+  all the member's who's signed in now.
+- **Deferred.** Downloading in the background after the tab closes (Background Fetch) and
+  saving a single lesson on its own.
