@@ -273,6 +273,10 @@ test("the demo login opens a campaign but changes nothing", async ({
     await page.keyboard.press(`${mod}+d`);
     await page.keyboard.press(`${mod}+z`);
     await expect(canvas(page).getByText("Spring is here")).toHaveCount(1);
+    // The subject line reads, but can't be typed in.
+    await expect(
+      page.getByRole("textbox", { name: "Subject", exact: true }),
+    ).toHaveAttribute("readonly", "");
   }
   expect(saves).toHaveLength(0);
 });

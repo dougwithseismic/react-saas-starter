@@ -44,6 +44,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { api, post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
+import { useReadOnly } from "../admin/export-link";
 import { flowDetailOptions, flowPath, flowsKey } from "../automations/queries";
 import { useVariantChrome } from "../editor/editor";
 import { CampaignReach, CampaignSegmentField } from "../email/campaigns/reach";
@@ -288,6 +289,7 @@ function CampaignEditor({ initial }: { initial: AdminPost }) {
     refreshNewsletter();
   };
   const sent = !!live.send || live.status === "published";
+  const viewer = useReadOnly();
   // biome-ignore lint/correctness/useExhaustiveDependencies: adopt reads refs
   const spec = useMemo<EmailEditorSpec>(
     () => ({
@@ -372,7 +374,7 @@ function CampaignEditor({ initial }: { initial: AdminPost }) {
                 <div className="px-2.5 py-3">
                   <PostResults
                     postId={initial.id}
-                    readOnly={false}
+                    readOnly={viewer}
                     onChanged={adopt}
                   />
                 </div>
@@ -385,7 +387,7 @@ function CampaignEditor({ initial }: { initial: AdminPost }) {
         <CampaignPrimary go={go} campaign={live} onChanged={adopt} />
       ),
     }),
-    [live, siteName, sent, put, navigate, initial],
+    [live, siteName, sent, put, navigate, initial, viewer],
   );
   return <EmailEditor spec={spec} />;
 }

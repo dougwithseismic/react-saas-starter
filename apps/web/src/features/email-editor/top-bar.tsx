@@ -13,6 +13,7 @@ import {
 } from "@repo/ui";
 import { Inbox, Mail } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useReadOnly } from "../admin/export-link";
 import { preheaderFieldId, subjectFieldId } from "./checks";
 import { useEmailDraft, useEmailSpec } from "./email-editor";
 
@@ -75,7 +76,9 @@ function Line({
 function EnvelopeFields({ ids = true }: { ids?: boolean }) {
   const spec = useEmailSpec();
   const draft = useEmailDraft();
-  const readOnly = !!spec.readOnly;
+  // Shut when the email is (sent, on), and for the demo login always.
+  const viewer = useReadOnly();
+  const readOnly = viewer || !!spec.readOnly;
   return (
     <>
       <Line
