@@ -179,22 +179,48 @@ export const blockFiles: [names: string[], load: () => Promise<Loaded>][] = [
 export const loaded = new Map<string, Block>();
 export const loaders = new Map<string, () => Promise<void>>();
 
+/** A block file that didn't load: what the resolver's blocks draw nothing for. */
+export class BlockFileError extends Error {
+  constructor(names: string[], cause: unknown) {
+    super(`The file for ${names.join(", ")} didn't load.`, { cause });
+    this.name = "BlockFileError";
+  }
+}
+
 for (const [names, load] of blockFiles) {
   let loading: Promise<void> | undefined;
   const loader = () => {
-    loading ??= load().then(
-      (module) => {
+    loading ??= load()
+      .then((module) => {
+        // None when the page is reloading onto a new build (main.tsx).
+        if (!module) throw new Error("The page is reloading.");
         for (const name of names) loaded.set(name, module[name] as Block);
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         // A failed file (a lost connection) is asked for again next time.
         loading = undefined;
-        throw error;
-      },
-    );
+        throw new BlockFileError(names, error);
+      });
     return loading;
   };
   for (const name of names) loaders.set(name, loader);
+}
+
+/** Loads one block's file, as preloadBlocks does for a page's. */
+export const preloadBlock = (name: string): Promise<void> =>
+  loaders
+    .get(name)?.()
+    .catch(() => {}) ?? Promise.resolve();
+
+/**
+ * Loads every block's file: the server render does once, before its first
+ * page, so no page it draws waits for one (a section that waits draws
+ * nothing in the server's HTML).
+ */
+export function loadAllBlocks(): Promise<void> {
+  return Promise.all([...new Set(loaders.values())].map((load) => load())).then(
+    () => {},
+  );
 }
 
 /**

@@ -158,6 +158,13 @@ export const ensureSiteChrome = (
     ...(retry === false ? { retry } : {}),
   });
 
+/**
+ * For a page drawn inside another's header and footer (tools, answers, the
+ * cart): their blocks' files, so they draw at once.
+ */
+export const preloadParts = (data: SiteResult | undefined) =>
+  preloadBlocks([data?.header?.content, data?.footer?.content]);
+
 /** A copy of a page sealed for a lock a free read could open, unasked. */
 const uncountedPage = (data: SiteResult) =>
   !!data && !data.meter && hasMeteredSeal(data.page.content);
@@ -259,11 +266,17 @@ export async function loadSite(
   ];
   // The growth blocks (PRD 95, part B) can sit in the header or footer too.
   const drawn = [...shown, data?.header?.content, data?.footer?.content];
+  // The code of the blocks it draws, in its header, footer, overlays and
+  // paywalls too (see visitor-resolver.ts), but not for a link's hover: a
+  // tab opened before a deploy reloads when a file it asks for is gone
+  // (main.tsx), which mustn't happen under someone filling in a form. The
+  // visit itself runs this loader again and waits for them.
+  const blocks = preload ? () => undefined : preloadBlocks;
   await Promise.all([
-    // The code of the blocks it draws, in its header, footer, overlays and
-    // paywalls too (see visitor-resolver.ts).
-    preloadBlocks(data),
-    data?.course?.kind === "lesson" ? LessonPlayer.preload?.() : undefined,
+    blocks(data),
+    data?.course?.kind === "lesson" && !preload
+      ? LessonPlayer.preload?.()
+      : undefined,
     ...prefetchStore(content, data?.store, search),
     ...prefetchNewsletter(
       content,
@@ -280,7 +293,7 @@ export async function loadSite(
       .map((id) =>
         queryClient
           .ensureQueryData(publicFormOptions(id))
-          .then(preloadBlocks)
+          .then(blocks)
           .catch(() => undefined),
       ),
     // What's new and Social proof (PRD 95, part B) render with the page

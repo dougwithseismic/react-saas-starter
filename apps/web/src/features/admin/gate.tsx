@@ -7,6 +7,7 @@ import { isContentEditor, opensAdmin } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
+import { Optional } from "../../components/optional";
 import { Loading } from "../../components/query-state";
 import { sessionOptions } from "../auth/queries";
 
@@ -53,9 +54,11 @@ export function AdminGate({
   return (
     <>
       {children}
-      <Suspense fallback={null}>
-        <AdminSearch />
-      </Suspense>
+      <Optional>
+        <Suspense fallback={null}>
+          <AdminSearch />
+        </Suspense>
+      </Optional>
     </>
   );
 }

@@ -247,7 +247,12 @@ as in the browser. During a render:
   the page, then the forms its Form blocks name and, when it has a `ChangelogFeed`, the changelog
   (`changelogOptions`), each through `ensureQueryData`. It also loads the code of the blocks the
   page holds (`preloadBlocks`, see [Site editor](site-editor)) and, on a lesson, the lesson
-  player, so the render never waits on a file. A fetch that fails leaves that block in
+  player; `render` itself loads every block's file and the lesson player once before its first
+  page, so a section no loader asked for (a tool page's Book a call) is in the HTML too.
+  `renderToString` can't wait for a file: a part still loading draws nothing there, and the
+  browser throws that stretch of the server's HTML away. The other parts that load on their own
+  (live updates, the impersonation banner, agent tools, the passkey prompt, the admin's search)
+  draw only after hydration or for a signed-in admin, never in a server render. A fetch that fails leaves that block in
   its loading state, and the browser fetches it after hydrating. So `/changelog`'s entries are
   in the first response (PRD 91). The nav's "New" marker on Changelog depends on what this
   browser has already seen, so it waits for `useHydrated()`. `tests/ssr-changelog.test.tsx`
@@ -419,7 +424,10 @@ reaches every visitor. Keep them light: the app's and the admin's shells
 (`features/shell/app-shell.tsx`, `features/admin/shell.tsx`), the agent tools, the community's
 live updates, the passkey prompt and the impersonation banner are lazy, and their routes start
 loading them with the session check; `AdminGate` (`features/admin/gate.tsx`) is apart from the
-shell, and the cart's and checkout's queries load with those routes' loaders. A `search.ts`
+shell, and the cart's and checkout's queries load with those routes' loaders. Each of those
+lazy parts at the root sits in `Optional` (`components/optional.tsx`), so a file that fails to
+load (a deploy removed it, and the reload onto the new build declined) draws nothing rather
+than the error screen. A `search.ts`
 holds only its schema, so the router can read it without the screen's queries or UI. On a site
 page the blocks load per file (above) and the lesson player only on a lesson. Every rendered
 page still links every stylesheet (`stylesFor`), in the manifest's order, so splitting code

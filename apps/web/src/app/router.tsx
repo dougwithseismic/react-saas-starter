@@ -4,6 +4,7 @@ import {
   isPreviewLinkPath,
   isReadOnly,
   isSitePath,
+  opensAdmin,
   siteLanguage,
 } from "@repo/contracts";
 import { Button, EmptyState, Toaster } from "@repo/ui";
@@ -351,6 +352,7 @@ const AnswerTranslationEditor = lazy(
   () => import("../features/answers/admin/translation-editor"),
 );
 
+import { Optional } from "../components/optional";
 import { PageLoading } from "../components/query-state";
 import { AdminGate } from "../features/admin/gate";
 import {
@@ -690,15 +692,17 @@ function Root() {
         Skip to content
       </a>
       {hydrated && impersonating && (
-        <Suspense fallback={null}>
-          <ImpersonationBanner />
-        </Suspense>
+        <Optional>
+          <Suspense fallback={null}>
+            <ImpersonationBanner />
+          </Suspense>
+        </Optional>
       )}
       <Outlet />
       {!screen && (
         <>
           <Toaster theme={theme} />
-          <StepUpDialog />
+          <StepUpDialog admin={opensAdmin(session.data?.user.role)} />
           <AgentToolsHost />
           <TourHost />
           <CartHost />

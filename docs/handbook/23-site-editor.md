@@ -1736,10 +1736,20 @@ page. Every other block stands in for its file, listed in `blockFiles`
 (`features/site/block-files.ts`), which loads once a page holds one of its blocks, so the home
 page doesn't download the store's, the courses' or the community's code. `loadSite` calls
 `preloadBlocks` with everything it fetched (the page, header, footer, overlays, paywalls, a
-test's variant, an audience's content and the forms it shows) before anything draws, so the
-server render, hydration and navigations draw at once. A block nothing preloaded (in a form or
-an overlay fetched later) waits alone, inside its own Suspense, drawing nothing until its file
-is in. `tests/visitor-resolver.test.tsx` holds the two resolvers to the same blocks.
+test's variant, an audience's content and the forms it shows) before anything draws, so
+hydration and navigations draw at once. A link's hover preload skips that: in a tab opened
+before a deploy, a file that's gone reloads the page (`main.tsx`), which mustn't happen under
+someone filling in a form, and the visit runs the loader again and waits for the files. Pages
+drawn inside the site's header and footer (tools, answers, the cart) preload those with
+`preloadParts`, and the tools pages their Book a call too. The server render loads every
+block's file once before its first page (`loadAllBlocks` in `entry-server.tsx`), so a section
+no loader asked for is still in its HTML. A block nothing preloaded (in a form or an overlay
+fetched later) waits alone, inside its own Suspense, drawing nothing until its file is in; one
+whose file fails to load draws nothing (`Optional`, `components/optional.tsx`) and asks again
+when it's next drawn, while an error in the block itself still reaches the page's error
+screen. `tests/visitor-resolver.test.tsx` holds the two resolvers to the same blocks,
+`tests/optional-parts.test.tsx` the failed files and `tests/ssr-tools.test.tsx` the first
+server render.
 
 **Layout primitives** (PRD 23). Pages are trees of small layers, as in Framer: a `Section` holds
 `Stack`s and `Grid`s, which hold `Text`, `Image`, `Button` and `Icon`. `Section`, `Stack` and

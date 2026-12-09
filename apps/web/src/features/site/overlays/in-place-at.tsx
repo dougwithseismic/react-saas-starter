@@ -8,7 +8,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { SiteContext } from "../kit/editable";
-import { visitorResolver } from "../visitor-resolver";
+import { resolver } from "../resolver";
 import { InPlaceView } from "./in-place";
 import { inPlaceAtOptions } from "./in-place-queries";
 
@@ -26,11 +26,7 @@ export function InPlaceAt({
       value={{ nav: "light", part: false, language: language ?? undefined }}
     >
       {placed.map((overlay) => (
-        <InPlaceView
-          key={overlay.id}
-          overlay={overlay}
-          resolver={visitorResolver}
-        />
+        <InPlaceView key={overlay.id} overlay={overlay} resolver={resolver} />
       ))}
     </SiteContext.Provider>
   );

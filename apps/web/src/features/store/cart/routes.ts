@@ -12,7 +12,7 @@ import { routeHead } from "../../../lib/head";
 import { queryClient } from "../../../lib/query-client";
 import { siteOrigin } from "../../../lib/ssr";
 import { chromePath } from "../../answers/queries";
-import { siteOptions } from "../../site/queries";
+import { preloadParts, siteOptions } from "../../site/queries";
 
 // The cart's and checkout's queries load with these routes, not with every
 // page: the router imports this file for all of them.
@@ -26,6 +26,7 @@ export const checkoutCompleteSearch = z.object({
 export async function loadCartChrome() {
   await queryClient
     .ensureQueryData(siteOptions(chromePath()))
+    .then(preloadParts)
     .catch(() => null);
 }
 

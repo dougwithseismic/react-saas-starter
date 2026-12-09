@@ -490,8 +490,10 @@ session Better Auth asks for (signed in within the last day).
 In the browser, `stepUpFetch` in `apps/web/src/lib/step-up.ts` is the fetch for `api()` and the
 Better Auth client. On a step-up code it asks `StepUpDialog`
 (`apps/web/src/features/auth/step-up-dialog.tsx`, rendered at the root, which loads
-`step-up-prompt.tsx` only when a prompt opens) to add a passkey if
-needed and sign in with it, then sends the request once more; cancelling returns the refusal.
+`step-up-prompt.tsx` as soon as the session shows someone who opens the admin, so a prompt in a
+tab opened before a deploy doesn't need a file the deploy removed) to add a passkey if
+needed and sign in with it, then sends the request once more; cancelling returns the refusal,
+as does a prompt whose file still fails to load (the next prompt asks for it again).
 Refusals that arrive together share one prompt. The passkey sign-in opens a new session, so the
 dialog puts the active organisation back. Passkey ceremonies themselves aren't retried (their
 challenge is spent): the account page starts the whole ceremony again instead. Set

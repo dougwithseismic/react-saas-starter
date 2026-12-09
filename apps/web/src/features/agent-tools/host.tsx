@@ -4,6 +4,7 @@
  * provider's code, once the page is hydrated.
  */
 import { lazy, Suspense, useMemo } from "react";
+import { Optional } from "../../components/optional";
 import { useHydrated } from "../../lib/ssr";
 import { findModelContext } from "./model-context";
 
@@ -18,8 +19,10 @@ export function AgentToolsHost() {
     [hydrated],
   );
   return found ? (
-    <Suspense fallback={null}>
-      <AgentTools />
-    </Suspense>
+    <Optional>
+      <Suspense fallback={null}>
+        <AgentTools />
+      </Suspense>
+    </Optional>
   ) : null;
 }

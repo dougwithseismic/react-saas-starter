@@ -5,6 +5,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
+import { Optional } from "../../components/optional";
 import { useHydrated } from "../../lib/ssr";
 import { sessionOptions } from "../auth/queries";
 
@@ -17,8 +18,10 @@ export function LiveUpdatesHost() {
   const hydrated = useHydrated();
   const session = useQuery({ ...sessionOptions, enabled: hydrated });
   return hydrated && session.data?.user ? (
-    <Suspense fallback={null}>
-      <LiveUpdates />
-    </Suspense>
+    <Optional>
+      <Suspense fallback={null}>
+        <LiveUpdates />
+      </Suspense>
+    </Optional>
   ) : null;
 }
