@@ -171,6 +171,8 @@ type DraftState = {
   setPreheader: (value: string) => void;
   /** Waits for the subject line's save, if one is due. */
   flush: () => Promise<void>;
+  /** The last save of the subject line failed: it's still waiting. */
+  unsaved: boolean;
   /** Puts the server's copy in, unsaved edits and all. */
   adopt: (draft: { subject: string; preheader: string }) => void;
   from: string;
@@ -306,15 +308,23 @@ function EmailState({
   const due = useRef<{ subject: string; preheader: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pending = useRef<Promise<void>>(Promise.resolve());
+  const [unsaved, setUnsaved] = useState(false);
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
     const patch = due.current;
     due.current = null;
     if (patch)
-      pending.current = serial(() => spec.save(patch)).catch((error: Error) => {
-        toast.error(error.message);
-        throw error;
-      });
+      pending.current = serial(() => spec.save(patch)).then(
+        () => setUnsaved(false),
+        (error: Error) => {
+          // Still waiting, unless typed over: leaving asks first, and the
+          // next change or Publish tries again.
+          due.current ??= patch;
+          setUnsaved(true);
+          toast.error(error.message);
+          throw error;
+        },
+      );
     await pending.current;
   }, [serial, spec]);
   const schedule = (patch: { subject: string; preheader: string }) => {
@@ -351,6 +361,7 @@ function EmailState({
   const adopt = useCallback((next: { subject: string; preheader: string }) => {
     clearTimeout(timer.current);
     due.current = null;
+    setUnsaved(false);
     setSubjectState(next.subject);
     setPreheaderState(next.preheader);
   }, []);
@@ -368,10 +379,11 @@ function EmailState({
         schedule({ subject: latest.current.subject, preheader: value });
       },
       flush,
+      unsaved,
       adopt,
       from,
     }),
-    [subject, preheader, flush, adopt, from],
+    [subject, preheader, flush, unsaved, adopt, from],
   );
   const frame = useMemo<EmailFrameInfo>(
     () => ({
@@ -513,7 +525,7 @@ function EmailShell({ spec }: { spec: EmailEditorSpec }) {
       conflict:
         spec.conflict ??
         "This email changed elsewhere (an agent or another tab may have saved it).",
-      saved: <EmailSaved />,
+      saved: <EnvelopeSaved />,
       resolver: emailResolver,
       pageLevel: emailPageLevel,
       rootLabel: "Email",
@@ -587,7 +599,6 @@ function ViewToolbar() {
           </Tooltip>
         );
       })}
-      <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
     </>
   );
 }
@@ -604,6 +615,12 @@ function OpenOnTab() {
     if (spec.tab) sheet("left");
   }, []);
   return null;
+}
+
+/** The top bar's word once saved: a failed subject line says so first. */
+function EnvelopeSaved() {
+  const { unsaved } = useEmailDraft();
+  return unsaved ? "Subject line not saved" : <EmailSaved />;
 }
 
 function EmailWatcher() {
@@ -637,7 +654,8 @@ function EmailWatcher() {
         subject: settled.subject,
         preheader: settled.preheader,
       }),
-    enabled: !!spec.preview && spec.envelope,
+    // Not before the canvas has its tree: an empty design has no root.
+    enabled: !!spec.preview && spec.envelope && "ROOT" in settled.tree,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
     retry: false,

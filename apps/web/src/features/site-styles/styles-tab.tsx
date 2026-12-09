@@ -252,7 +252,8 @@ export function StyleListRow({
         {leading}
         <span className="min-w-0 flex-1 truncate text-left">{label}</span>
         {trailing && (
-          <span className="shrink-0 text-(--fr-text-muted) text-[10px] tabular-nums">
+          // At most half the row, so a long font name never hides the label.
+          <span className="min-w-0 max-w-1/2 truncate text-(--fr-text-muted) text-[10px] tabular-nums">
             {trailing}
           </span>
         )}

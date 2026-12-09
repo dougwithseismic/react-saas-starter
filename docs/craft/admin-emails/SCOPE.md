@@ -1,7 +1,7 @@
 # Craft: Admin → Emails
 
 Status: Running
-Rounds: 3 of 8     Rung: 4     Branch: craft/admin-emails
+Rounds: 4 of 8     Rung: 3 (r4: the breaker's findings reopened it)     Branch: craft/admin-emails
 
 ## What's in
 

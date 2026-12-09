@@ -45,8 +45,11 @@ look like it; **Use the site's styles** goes back to that. A colour that wouldn'
 refused with the reason ("Text on the card is 1.58:1; it needs 4.5:1 to read…"). The canvas
 redraws as it changes, on the email open (any campaign, template or automation email, or the
 sample), in the editor's Desktop, Phone, Dark and Images off views. A typed colour takes as soon
-as it's a whole `#rrggbb`. **Save styles** changes every email, not only the one open; until it's
-pressed the top bar says "Styles not saved".
+as it's a whole `#rrggbb`, and a typed logo width as soon as it's a whole number from 24 to 240
+(leaving the field or Enter brings it into range). A font name that isn't letters, digits and
+spaces says so under the field, and the footer names what to fix ("Fix social link 1 above to
+save."). **Save styles** changes every email, not only the one open; until it's pressed the top
+bar says "Styles not saved".
 
 **Emails built like pages (PRD 146).** A campaign, a saved template, an automation's email, an
 account email and a newsletter post designed on the canvas (part C) open in the site's page
@@ -73,8 +76,10 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   **Send me a test** (with "Test" in the subject). A campaign has **Schedule** and **Send**
   (and **Unschedule** once scheduled); a template and an automation's email **Save**.
   Everything else saves as you go: the subject line a moment after typing stops, and at once on
-  Back or when the editor closes (leaving the page while it waits asks first). Email styles
-  changed and not saved ask before leaving too.
+  Back or when the editor closes (leaving the page while it waits asks first). A subject line
+  whose save fails stays waiting: the top bar says "Subject line not saved", leaving asks first,
+  and the next change or Publish tries again. Email styles changed and not saved ask before
+  leaving too. The size check renders only once the canvas has its tree.
 - **Checks** lists what stops it sending (no subject line, a button without words or a link, a
   link or picture that isn't a page on the site or an `https://` address, an empty email) and
   what's worth a look (no preview text, an image without a picture or alt text, a card with

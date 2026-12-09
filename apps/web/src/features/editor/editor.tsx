@@ -1834,6 +1834,13 @@ function EditorChrome({
     if (!panelSheet) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // One Escape, one layer: an open dropdown, menu or dialog shuts first.
+      if (
+        (event.target as Element | null)?.closest?.(
+          "[role=listbox], [role=menu], [role=dialog], [role=alertdialog], [data-radix-popper-content-wrapper]",
+        )
+      )
+        return;
       event.stopPropagation();
       setPanelSheet(null);
     };

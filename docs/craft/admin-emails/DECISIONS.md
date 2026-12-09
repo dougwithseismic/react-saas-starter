@@ -20,6 +20,7 @@ about 337 px (432 px with the test button's words), so the middle must be at mos
 1280 and vw−904 from it; 29vw is 297 px at 1024 and 371 px at 1280.
 Evidence: r0/editor-800.png; scratch/topbar-1024.png, topbar-1280.png (no cut text in the bar).
 Revisit if: the top bar's right-hand group gains or loses a control.
+Width superseded in r2 by D14 (the room measured here, vw−720 and vw−910, instead of 29vw).
 
 ## D4 (r1) "Send me a test" is an icon below 1280
 Was: always its words. Now: the words show from 1280; below, the icon with the words as its
@@ -119,3 +120,71 @@ the paragraph off mid-line. Now: the site kit's multiline field (`site/kit/field
 multiline fields (About split's Heading and Text) show whole too; checked there, nothing worse.
 Browsers without `field-sizing` keep the old fixed box. Evidence: browser check, email Text block
 150 of 150px shown (was 54 of 150); page About split Text 227 of 227px.
+
+## D19 Declined: a row click writing to the clipboard (F44)
+The only evidence was the browser pane's note on one synthetic click in production, as the demo
+viewer: "the page wrote to the user's OS clipboard during your synthetic input". Nobody read the
+clipboard, and there was no toast or prompt. Here, with every clipboard API and copy/cut event
+wrapped, a real click on the Reset password row as admin and as viewer wrote nothing, and no code
+path writes on a row click. The clipboard is shared by every session on the Mac. Likely a false
+positive; the lead closed it as not reproduced.
+Revisit if: a capture of the clipboard's contents before and after a row click shows a change.
+
+## D20 (r4) A failed subject-line save stays waiting and says so (F45)
+Was: `flush` dropped the waiting change before saving, so a failed save left the top bar at
+"Saved", the leave guard had nothing to protect, and a reload lost the words.
+Now: a failure puts the change back (unless it was typed over), the top bar says "Subject line
+not saved" until a save goes through, leaving asks first, and the next change or Publish tries
+again. Evidence: with the save answered 503 in the page, the status read "Subject line not
+saved" and `beforeunload` was held; with the network back, "Saved" and no guard.
+Revisit if: the envelope gets the canvas's own save states.
+
+## D21 (r4) The list search compares trimmed and holds 200 characters (F46, F54)
+Was: "reset " against the URL's "reset" scheduled the same navigation every 250 ms for as long as
+the space stayed (35 session requests in 10 s; a 429 took the admin down). Pasting over 200
+characters emptied the field, since the URL schema drops a longer `q`.
+Now: `ListSearch` compares `value.trim()`; `maxLength={200}`. Shared, so every admin list with
+`ListToolbar`, Affiliates and the support inbox get it; their URL schemas all take 200.
+Evidence: a trailing space caused 0 navigations and 0 session requests in 3 s.
+
+## D22 (r4) The logo width takes typing (F47)
+Was: each keystroke was checked against 24–240 alone, so "6" of "60" was refused and the field
+ignored typing. Now: `WidthField` keeps the typed text, applies a whole number in range as it's
+typed, and brings anything else into range on blur or Enter (the hex field's way).
+Evidence: typing 60 gave 60; 5000 then Enter gave 240.
+
+## D23 (r4) Invalid values in Styles get words (F48)
+Was: an invalid font name had no mark, and with it (or an empty social link) Save styles dimmed
+while the footer said "Saving changes every email". Now: the font field is `aria-invalid` with
+the schema's "Use letters, digits and spaces" under it, and the footer names the first problem
+("Fix the headings font above to save."). Not changed: an invalid hex is the shared `HexRow`'s
+(red border, put back on close), the same as Pages' Styles.
+Revisit if: `HexRow` gains a message in Pages.
+
+## D24 (r4) Escape in a phone sheet shuts one layer (F49)
+Was: the sheet's capture-phase Escape closed the sheet first and stopped the event, so an open
+dropdown floated over the canvas. Now: an Escape from inside a listbox, menu, dialog or popper
+is left to that layer. Shared editor: Pages' phone sheets too.
+Evidence: at 375, Escape 1 shut the Backup font list with focus back on its trigger; Escape 2
+shut the sheet.
+
+## D25 (r4) A long value in a style row can't hide its label (F51)
+Was: the value was `shrink-0`, so "Instrument Sans Condensed SemiBold" left "Headings" 11px.
+Now: the value is at most half the row and cuts off (`min-w-0 max-w-1/2 truncate`). Shared with
+Pages' Styles, whose values (hex, sizes, short names) fit well inside half.
+Evidence: "Headings" whole at 84px beside a 110px cut-off value.
+
+## D26 (r4) The size check waits for the canvas's tree (F55)
+Was: the first render sent `{}` and got 400 "The design has no root." on every open.
+Now: enabled only once the tree has `ROOT`. Evidence: one preview request on load, a 200.
+
+## D27 (r4) One divider after the email's views (F57)
+Was: the view toggles ended in their own divider and the shared toolbar added one.
+Now: the email's is gone.
+
+## D28 (r4) Yours to call: the canvas toolbar on a phone (F56)
+At 375 the toolbar holds 427px in 359 (Pages: 394), so Layer actions and Style sit past the edge.
+A fix means choosing which controls a phone drops (the email's four views, zoom), or a scroll
+cue for the shared floating toolbar in both editors. A static fade like the list's tab strip
+would also fade the last button when scrolled to the end and clip the toolbar's shadow.
+Revisit if: the owner picks the controls a phone keeps.

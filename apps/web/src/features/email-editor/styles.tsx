@@ -18,6 +18,7 @@ import {
   emailDesignSchema,
   emailDesignStateSchema,
   emailFontFallbacks,
+  emailFontSchema,
   emailSocialNetworks,
   solidHex,
 } from "@repo/contracts";
@@ -45,7 +46,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { ImageIcon, Plus, RotateCcw, X } from "lucide-react";
-import { createContext, useContext, useId, useState } from "react";
+import { createContext, useContext, useEffect, useId, useState } from "react";
 import { post } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
 import {
@@ -121,6 +122,70 @@ const colours = [
 
 const fallbackIds = Object.keys(emailFontFallbacks) as EmailFontFallback[];
 const networks = Object.keys(emailSocialNetworks) as EmailSocialNetwork[];
+
+const familyRule = "Use letters, digits and spaces";
+const familyBad = (family: string) =>
+  !emailFontSchema.shape.family.safeParse(family).success;
+
+/** Where the first value Save can't take is, in the panel's words. */
+function fixWhere(path: PropertyKey[]) {
+  const [section, part, index] = path;
+  if (section === "fonts")
+    return part === "heading" ? "the headings font" : "the body text font";
+  if (section === "footer" && part === "socials")
+    return `social link ${Number(index) + 1}`;
+  if (section === "footer") return "the address";
+  if (section === "logo") return "the logo";
+  return "the styles";
+}
+
+/**
+ * The logo's width: typed freely, and shown on the canvas once it's a whole
+ * number in range. Leaving the field or Enter brings it into range.
+ */
+function WidthField({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: number;
+  onChange: (width: number) => void;
+}) {
+  const { min, max } = emailDesignLimits.logoWidth;
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const width = Math.round(Number(text));
+    if (text.trim() === "" || !Number.isFinite(width)) {
+      setText(String(value));
+      return;
+    }
+    const next = Math.min(max, Math.max(min, width));
+    setText(String(next));
+    if (next !== value) onChange(next);
+  };
+  return (
+    <Input
+      id={id}
+      type="number"
+      inputMode="numeric"
+      min={min}
+      max={max}
+      value={text}
+      onChange={(event) => {
+        setText(event.target.value);
+        const width = Number(event.target.value);
+        if (Number.isInteger(width) && width >= min && width <= max)
+          onChange(width);
+      }}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") commit();
+      }}
+    />
+  );
+}
 
 export function EmailStylesTab() {
   const { state, draft, setDraft, readOnly } = useBrand();
@@ -240,6 +305,7 @@ export function EmailStylesTab() {
                   aria-label={`${label}: web font`}
                   value={font.family}
                   placeholder="None"
+                  aria-invalid={familyBad(font.family) || undefined}
                   onChange={(event) => {
                     const family = event.target.value;
                     const site = state.fromSite.fonts[role];
@@ -291,6 +357,11 @@ export function EmailStylesTab() {
                   </SelectContent>
                 </Select>
               </PropertyRow>
+              {familyBad(font.family) && (
+                <p className="px-2.5 pb-1 text-destructive text-[11px]">
+                  {familyRule}
+                </p>
+              )}
               <p className="px-2.5 pb-1 text-(--fr-text-muted) text-[11px]">
                 Mail apps that can't load web fonts show the backup.
               </p>
@@ -346,25 +417,15 @@ export function EmailStylesTab() {
           </div>
         </PropertyRow>
         <PropertyRow label="Width" htmlFor={ids.width}>
-          <Input
+          <WidthField
             id={ids.width}
-            type="number"
-            inputMode="numeric"
-            min={emailDesignLimits.logoWidth.min}
-            max={emailDesignLimits.logoWidth.max}
             value={draft.logo.width}
-            onChange={(event) => {
-              const width = Number(event.target.value);
-              if (
-                Number.isInteger(width) &&
-                width >= emailDesignLimits.logoWidth.min &&
-                width <= emailDesignLimits.logoWidth.max
-              )
-                set((design) => ({
-                  ...design,
-                  logo: { ...design.logo, width },
-                }));
-            }}
+            onChange={(width) =>
+              set((design) => ({
+                ...design,
+                logo: { ...design.logo, width },
+              }))
+            }
           />
         </PropertyRow>
         <MediaPicker
@@ -595,11 +656,13 @@ export function EmailStylesTab() {
           <p className="text-(--fr-text-muted) text-[11px] leading-[1.5]">
             {problems.length
               ? "Fix the colours above to save."
-              : dirty
-                ? "Saving changes every email, not only this one."
-                : state.saved
-                  ? "Saved."
-                  : "Following your site's styles."}
+              : !parsed.success
+                ? `Fix ${fixWhere(parsed.error.issues[0]?.path ?? [])} above to save.`
+                : dirty
+                  ? "Saving changes every email, not only this one."
+                  : state.saved
+                    ? "Saved."
+                    : "Following your site's styles."}
           </p>
         </div>
       )}
