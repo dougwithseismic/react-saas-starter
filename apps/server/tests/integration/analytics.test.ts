@@ -16,6 +16,7 @@ const browser =
 test("analytics stores events first-party and measures sessions, bounces and conversions", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
   const env = readEnvironment({
     DATABASE_URL: process.env.TEST_DATABASE_URL,
     BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
@@ -23,6 +24,8 @@ test("analytics stores events first-party and measures sessions, bounces and con
     APP_ORIGIN: "http://localhost:4300",
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
+    // The shared demo login, made read-only below.
+    DEMO_EMAIL: `analytics-demo-${suffix}@example.com`,
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const store = createEventStore(db);
@@ -39,7 +42,6 @@ test("analytics stores events first-party and measures sessions, bounces and con
     undefined,
     store,
   );
-  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
   const path = (name: string) => `/t-${suffix}/${name}`;
   const users: string[] = [];
   const visitors: string[] = [];
@@ -312,6 +314,31 @@ test("analytics stores events first-party and measures sessions, bounces and con
     const data = (await overview.json()) as AnalyticsOverview;
     assert.equal(data.days, 7);
     assert.equal(data.daily.length, 7);
+    assert.equal(data.sample, undefined);
+    // The demo login reads a busy site's sample report instead, the same on
+    // every load, and a day reads the same in every window.
+    const sample = async (days: number) => {
+      const response = await admin(
+        "GET",
+        `/api/admin/analytics/overview?days=${days}`,
+        demo.cookie,
+      );
+      assert.equal(response.status, 200);
+      return (await response.json()) as AnalyticsOverview;
+    };
+    const week = await sample(7);
+    assert.equal(week.sample, true);
+    assert.equal(week.daily.length, 7);
+    assert.ok(week.totals.visitors > data.totals.visitors * 10, "busier");
+    assert.ok(
+      !week.pages.some((page) => page.path.startsWith(`/t-${suffix}/`)),
+    );
+    const again = await sample(7);
+    assert.deepEqual(
+      [again.totals, again.daily, again.pages, again.referrers],
+      [week.totals, week.daily, week.pages, week.referrers],
+    );
+    assert.deepEqual((await sample(30)).daily.slice(-7), week.daily);
     const home = data.pages.find((page) => page.path === path("home"));
     const pricing = data.pages.find((page) => page.path === path("pricing"));
     assert.deepEqual(
@@ -505,6 +532,21 @@ test("analytics stores events first-party and measures sessions, bounces and con
         kept.map((row) => row.id),
       ),
     );
+
+    // Any other viewer, someone who only needs the reports, reads the real
+    // traffic report, not the demo's sample.
+    const watcher = await account("analytics-watcher");
+    await db
+      .update(schema.user)
+      .set({ role: "viewer" })
+      .where(eq(schema.user.id, watcher.id));
+    const real = await admin(
+      "GET",
+      "/api/admin/analytics/overview?days=7",
+      watcher.cookie,
+    );
+    assert.equal(real.status, 200);
+    assert.equal(((await real.json()) as AnalyticsOverview).sample, undefined);
   } finally {
     await store.flush();
     await db

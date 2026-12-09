@@ -13,6 +13,7 @@ import type { Database } from "@repo/db";
 import type { Context, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import { type Environment, environmentSchema } from "./config/env.js";
@@ -93,9 +94,12 @@ import {
 import { docsChangesFeedRoutes } from "./modules/docs/rss.js";
 import { createPublicDocs } from "./modules/docs/service.js";
 import { createEmailBrand, setEmailDesign } from "./modules/email/brand.js";
+import { setEmailCards } from "./modules/email/cards.js";
 import { createEmailCatalog } from "./modules/email/catalog.js";
 import { emailCatalogRoutes } from "./modules/email/catalog-routes.js";
 import { setTemplateEdits } from "./modules/email/edits.js";
+import { createEmailLibrary } from "./modules/email/library.js";
+import { emailLibraryRoutes } from "./modules/email/library-routes.js";
 import { emailTemplateRoutes } from "./modules/email/routes.js";
 import { createEmailTemplates } from "./modules/email/templates.js";
 import {
@@ -191,6 +195,7 @@ import { checkoutOn, createStore } from "./modules/store/service.js";
 import { storeSources } from "./modules/store/sources.js";
 import { isSupportUpload } from "./modules/support/files.js";
 import { type Support, supportSettingsOf } from "./modules/support/service.js";
+import { isSupportImportUpload } from "./modules/support/team-routes.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks, type Webhooks } from "./modules/webhooks/service.js";
 import { apiRoutes } from "./routes/index.js";
@@ -448,7 +453,8 @@ export function createApp(
     isDesignTaskUpload(c.req.method, c.req.path) ||
     isReviewShotsUpload(c.req.method, c.req.path) ||
     isGlossaryImportUpload(c.req.method, c.req.path) ||
-    isSupportUpload(c.req.method, c.req.path)
+    isSupportUpload(c.req.method, c.req.path) ||
+    isSupportImportUpload(c.req.method, c.req.path)
       ? next()
       : smallBodies(c, next),
   );
@@ -869,6 +875,32 @@ export function createApp(
     "/api",
     emailTemplateRoutes(auth, emailTemplates, env, createEmailSender(env)),
   );
+  // Email cards (PRD 145, part B): a post's or an automation email's cards
+  // show a published post or a product in the shop, looked up when drawn.
+  setEmailCards(
+    {
+      posts: (slugs) => newsletter.posts.cardsBySlug(slugs),
+      product: async (slug) => {
+        try {
+          const { product, currency } = await store.publicProduct(slug);
+          const image = product.media[0];
+          return {
+            title: product.title,
+            slug: product.slug,
+            image: image ? { src: image.src, alt: image.alt } : null,
+            price: product.price,
+            currency,
+          };
+        } catch (error) {
+          // Not on sale is missing; anything else is a failed lookup.
+          if (error instanceof HTTPException && error.status === 404)
+            return null;
+          throw error;
+        }
+      },
+    },
+    (message) => logger.warn(message),
+  );
   // The email brand (PRD 145, part A): every email is drawn in it, and
   // Admin → Emails lists them all.
   const emailBrand = createEmailBrand(db);
@@ -886,6 +918,14 @@ export function createApp(
         automations,
       }),
       emailBrand,
+    ),
+  );
+  // Templates for posts and automation emails (PRD 145, part B).
+  app.route(
+    "/api",
+    emailLibraryRoutes(
+      auth,
+      createEmailLibrary({ db, siteName: env.APP_NAME, newsletter }),
     ),
   );
   app.route(

@@ -17,7 +17,8 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 });
 
 // Export your data (PRD 71): one zip a person asked for, of their own data
-// or (with `organization_id`) of an organisation they own. The server builds
+// or (with `organization_id`) of an organisation they own, or (PRD 143) an
+// admin's support export of every conversation. The server builds
 // it off the request path and deletes the row once `expires_at` passes, so a
 // file lasts a day. Deleting the person or the organisation deletes it too.
 export const dataExports = pgTable(
@@ -32,6 +33,8 @@ export const dataExports = pgTable(
     organizationId: text("organization_id").references(() => organization.id, {
       onDelete: "cascade",
     }),
+    // account, organization or support (`dataExportKinds`).
+    kind: text("kind").default("account").notNull(),
     // pending, building, ready or failed (`dataExportStatuses`).
     status: text("status").default("pending").notNull(),
     // The worker holding it while it's built; another takes over after the
@@ -47,16 +50,22 @@ export const dataExports = pgTable(
     expiresAt: at("expires_at").notNull(),
   },
   (t) => [
-    // One export at a time: one being built per person, and per organisation.
+    // One export at a time, by kind: one being built per person, per
+    // organisation, and one support export for the whole site.
     uniqueIndex("data_exports_account_building")
       .on(t.userId)
       .where(
-        sql`${t.organizationId} is null and ${t.status} in ('pending', 'building')`,
+        sql`${t.kind} = 'account' and ${t.status} in ('pending', 'building')`,
       ),
     uniqueIndex("data_exports_organization_building")
       .on(t.organizationId)
       .where(
-        sql`${t.organizationId} is not null and ${t.status} in ('pending', 'building')`,
+        sql`${t.kind} = 'organization' and ${t.status} in ('pending', 'building')`,
+      ),
+    uniqueIndex("data_exports_support_building")
+      .on(t.kind)
+      .where(
+        sql`${t.kind} = 'support' and ${t.status} in ('pending', 'building')`,
       ),
     index("data_exports_user_idx").on(t.userId, t.createdAt),
     index("data_exports_organization_idx").on(t.organizationId, t.createdAt),

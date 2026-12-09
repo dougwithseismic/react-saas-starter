@@ -134,6 +134,7 @@ const {
   courses,
   downloads,
   emailBrand,
+  emailSavedTemplates,
   emailTemplates,
   experimentVariants,
   experiments,
@@ -633,6 +634,17 @@ const elsewhere: MediaSource[] = [
       edit: `/admin/email/templates/${encodeURIComponent(row.kind)}`,
     }),
   }),
+  // A saved template's words (PRD 145, part B) take library images too.
+  source(emailSavedTemplates, {
+    label: "A saved email template",
+    edit: "/admin/email/library",
+    describe: (row) => ({
+      type: "email",
+      id: row.id,
+      title: `${row.name} (saved email template)`,
+      edit: "/admin/email/library",
+    }),
+  }),
   source(formDestinations, {
     label: "A form's destination",
     edit: "/admin/forms",
@@ -896,7 +908,8 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       [schema.supportMessages, ["body", "event", "kind", "agent_name"]],
       [
         schema.supportConversations,
-        ["status", "surface", "started_path", "subject"],
+        // `import_key` (PRD 143) is a hash an import matches on.
+        ["status", "surface", "started_path", "subject", "import_key"],
       ],
       [
         schema.supportContacts,
@@ -1354,7 +1367,10 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       ],
       [schema.webhookEvents, ["type", "key", "payload"]],
       [schema.formDeliveries, ["status", "last_error", "claim_token"]],
-      [schema.dataExports, ["status", "claim_token", "file_name", "error"]],
+      [
+        schema.dataExports,
+        ["kind", "status", "claim_token", "file_name", "error"],
+      ],
       [schema.realtimeEvents, ["topics", "type", "data"]],
       [
         schema.automationRuns,

@@ -10,6 +10,7 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
+import { requireAdmin } from "../../middleware/admin.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import type { Auth } from "../auth/auth.js";
 import type { DataExports } from "./service.js";
@@ -29,7 +30,8 @@ const asked = {
 
 /**
  * Export your data (PRD 71): a person's own data from Account → Privacy, an
- * organisation's records for its owners, and the download.
+ * organisation's records for its owners, an admin's support export of every
+ * conversation (PRD 143), and the download.
  */
 export function dataExportRoutes(auth: Auth, exports: DataExports) {
   const app = new OpenAPIHono<AppEnv>({
@@ -38,6 +40,14 @@ export function dataExportRoutes(auth: Auth, exports: DataExports) {
   app.use("/account/data-export", authenticated(auth));
   app.use("/organizations/:organizationId/data-export", authenticated(auth));
   app.use("/data-exports/:id/download", authenticated(auth));
+  // Support is the site's, not an organisation's: only an admin may have
+  // it. The read-only demo is refused both (it's in `csvExports.people`).
+  app.use("/admin/support/export", requireAdmin(auth));
+  const supportExport = (c: Context<AppEnv>) => ({
+    userId: c.get("session").user.id,
+    organizationId: null,
+    kind: "support" as const,
+  });
 
   // Asking and downloading are refused while impersonating
   // (admin-security.ts); asking is audited by its rule (audit/actions.ts).
@@ -127,6 +137,52 @@ export function dataExportRoutes(auth: Auth, exports: DataExports) {
         const { organizationId } = c.req.valid("param");
         const state = await exports.request(await owner(c, organizationId));
         c.set("auditDetails", { exportId: state.export?.id });
+        return c.json(state, 202);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/support/export",
+        tags: ["Admin"],
+        security: signedIn,
+        responses: {
+          200: {
+            description: "Your newest support export, if any",
+            content: json(dataExportStateSchema),
+          },
+          401: errorResponse("Sign in to continue"),
+          403: errorResponse("Only admins can export support"),
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        return c.json(await exports.state(supportExport(c)), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/support/export",
+        tags: ["Admin"],
+        security: signedIn,
+        responses: {
+          ...asked,
+          202: {
+            description:
+              "Queued: every conversation, built off the request, then emailed",
+            content: json(dataExportStateSchema),
+          },
+          403: errorResponse("Only admins can export support"),
+        },
+      }),
+      async (c) => {
+        const state = await exports.request(supportExport(c));
+        // Counts only, never what's in it.
+        c.set("auditDetails", {
+          exportId: state.export?.id,
+          conversations: await exports.supportConversations(),
+        });
         return c.json(state, 202);
       },
     )

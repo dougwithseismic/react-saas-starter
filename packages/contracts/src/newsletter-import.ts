@@ -20,19 +20,16 @@
 import { z } from "zod";
 import { subscriptionClaimCountsSchema } from "./billing.js";
 import {
-  type CsvRow,
-  cellOf,
-  columns,
   courseImportProblemSchema,
   decodeEntities,
   htmlToMarkdown,
   type ImportProblem,
-  parseCsv,
   readDate,
   readEmail,
   readYes,
 } from "./course-import.js";
 import { slugify } from "./courses.js";
+import { type CsvRow, cellOf, columns, parseCsv } from "./csv.js";
 import {
   defaultPostAccess,
   newsletterLimits,

@@ -16,6 +16,56 @@
   them for real members. They're never notified or emailed.
 - Try it: open **Community**, then **Lounge**, and choose **2 replies** under the welcome message.
 
+### Bring your support history in, take it with you, and forget a customer who leaves (PRD 143) · New
+- **Download all conversations**, under **Admin → Support → Reports**, builds a zip of every
+  conversation since the first: contacts, messages with your team's notes, and ratings, as
+  JSON and CSV. Files are listed by name and size. Only admins can ask, and only the admin who
+  asked can download it, within 24 hours.
+- A customer's **Download my data** now holds their chats as they saw them: their messages,
+  your replies and their ratings, never your notes or who had the conversation.
+- When someone deletes their account, support forgets them: their name, address, words and
+  files go, and Reports read the same as before. The inbox shows them as **Deleted account**,
+  and if they come back on the same browser they start as a new visitor.
+- **Import past conversations** from your old help desk, in **Admin → Support → Settings**: a
+  CSV with a row per message, checked first so you see what it adds and which rows can't be
+  used. The same file twice adds nothing twice.
+- Try it: **Admin → Support**, the chart button, then **Download all conversations**; or
+  **Settings → Import** with the sample file.
+
+### A newsletter with issues to read, and a demo with traffic to look at · Improved
+- A new site's newsletter now has three issues: a tour of what's on the site and two sample
+  issues, on pricing and on a member's first month. Each sample says it's one, and none is ever
+  emailed. They're added once, even if you've started a draft, and never come back after you
+  publish your own issue or delete one of them.
+- The demo login's **Analytics** shows a busy site's sample traffic, labelled Sample data, so you
+  can see how the report reads. Your own site always shows its real visitors.
+- Try it: open **/newsletter**, or sign in to the demo and open **Admin → Analytics**.
+
+### Templates and email blocks for newsletters and automations (PRD 145) · New
+- **New post** now offers six starting templates beside a blank post: an announcement, a product
+  update with screenshots, a digest of your latest posts, an offer with a code, an event invite
+  and a plain letter. Each is drawn in your email design, and the digest and offer use your own
+  posts and products.
+- **Save as a template…** in a post's menu, or **Save as a template** on an automation's email,
+  keeps its subject, preview line and words for later posts and automation emails.
+- An automation's email can **Start from a template** too.
+- **Admin → Emails → Templates** shows every template drawn live. Rename or delete the ones
+  your team saved.
+- Type `/` in a post or an automation's email to add a **button**, a **card** for one of your
+  posts or products (its picture, name, summary or price, and a link) or **two columns** that
+  stack on a phone. On your site, a post's buttons and cards read as plain links.
+- The pre-send check now warns about a block that isn't written right and a card whose post or
+  product is no longer there.
+- Try it: **Admin → Newsletter → New post**, pick **Digest**, then type `/` in the post for a
+  button.
+
+### The support chat on a phone · Improved
+- On a phone, Enter starts a new line in a support message, as it does elsewhere on a phone's
+  keyboard. The Send button sends it.
+- The chat bubble rises above the "Add to home screen" card instead of hiding under it, and
+  notifications stack above the bubble rather than over it.
+- Try it: open the chat bubble on your phone and write a message over two lines.
+
 ### Tidier footer, Store tabs and Pages list on a phone · Fixed
 - The footer no longer links to X's or LinkedIn's home page while your social links are still
   the template's placeholders. Each one shows once you set your own profile.
@@ -88,7 +138,6 @@
   your office hours.
 - **Right now** on **Overview** shows how many chats are waiting and opens **Support**.
 - Try it: open **Admin → Live** and choose **Say hi** on a row.
-||||||| parent of 09c31673f (On-brand email: one design for every email (PRD 145 A))
 
 ### Customers can keep several support chats, with one open at a time (PRD 140) · Improved
 - Once a chat is resolved, the bubble keeps it on screen with its whole history, and offers

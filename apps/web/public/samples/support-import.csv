@@ -1,0 +1,8 @@
+conversation,time,from,customer_email,customer_name,teammate_email,words,status
+1001,2026-03-02T09:14:00Z,customer,nia@example.com,Nia Okafor,,"Hi, can I move my plan to annual billing?",
+1001,2026-03-02T09:31:00Z,team,nia@example.com,,,"Yes! Go to Billing, choose ""Annual"", and the rest of this month is credited.",
+1001,2026-03-02T09:32:00Z,note,,,,Offered the annual discount,
+1001,2026-03-02T09:40:00Z,customer,nia@example.com,,,"Done, thank you!",resolved
+1002,2026-03-05T16:02:00+01:00,customer,sam@example.com,Sam Lee,,"The export button does nothing.
+I'm on Safari 18.",
+1002,2026-03-05T16:20:00+01:00,team,sam@example.com,,,Thanks Sam: we've found it and a fix goes out tomorrow.,waiting

@@ -903,6 +903,8 @@ const count = z.number().int().nonnegative();
 
 export const analyticsOverviewSchema = z.object({
   days: z.number().int(),
+  // Made-up numbers: what a read-only account (the demo) sees.
+  sample: z.boolean().optional(),
   totals: z.object({
     visitors: count,
     sessions: count,

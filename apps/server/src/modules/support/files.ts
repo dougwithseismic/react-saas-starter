@@ -270,7 +270,11 @@ export function createSupportFiles(
     const asker = or(
       who.userId ? eq(contacts.userId, who.userId) : undefined,
       who.visitorId
-        ? and(eq(contacts.id, who.visitorId), isNull(contacts.mergedIntoId))
+        ? and(
+            eq(contacts.id, who.visitorId),
+            isNull(contacts.mergedIntoId),
+            isNull(contacts.deletedAt),
+          )
         : undefined,
     );
     if (!asker) return false;

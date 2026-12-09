@@ -151,5 +151,13 @@ Queued 2026-12-08, after the support wave (PRD 140 C, 143, 141 B).
   its preview draws the sign-in email with the dark-mode rules on every coloured element. Review
   fixes: dark mode for lists, tables and code; saved rewording in previews; the postal address
   only written when changed; preview rate limits and size caps; field-by-field fallback.
-- [ ] Part B: templates for newsletters and campaigns.
+- [x] Part B: templates for newsletters and campaigns. Live 2026-12-09, 17c70d4fb (#305), migration
+  0152_email-saved-templates. On production the library serves six starters (Announcement,
+  Product update, Digest, Offer, Event invite, Plain letter) and no saved ones yet; the Offer
+  preview draws a card for The Pricing Playbook (£19.00) linking to its page, and the Digest
+  preview falls back to its hint because the newsletter has no published issue yet. Open: email
+  blocks in the welcome email's editor; a paid post saved as a template keeps only the words above
+  the paywall break; blocks only in the slash menu; a card for an unpublished post links on the
+  site but is left out of the email; products looked up one at a time (30-second cache); reading
+  time and the spam check count block syntax as words.
 - [ ] Part C: campaigns and onboarding.

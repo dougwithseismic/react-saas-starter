@@ -124,7 +124,11 @@ password reset, email change and the organisation endpoints are Better Auth's ow
 
 **Account deletion** is guarded. `guardAccountDeletion` in `modules/account/policy.ts` refuses
 it while the user is the only owner of any organisation. The affiliate plugin also closes the
-user's affiliate row before the user row goes; if that fails, the account stays.
+user's affiliate row before the user row goes; if that fails, the account stays. The user
+delete hook in `auth.ts` (it runs for the person's own deletion and an admin's removal alike)
+also forgets them in paywalls, agents' calls, automations and support chat
+(`eraseSupportPerson`, PRD 143: the conversations stay for Reports, without their name,
+address, words or files; see [Support](support)).
 
 **Export your data** (PRD 71, `modules/data-export/`). Anyone asks for a copy of what's held
 about them from Account → Privacy, and an organisation's owners export it from General. A
@@ -134,7 +138,10 @@ The zip (fflate) holds `README.txt`, `manifest.json` (every table read and its r
 `json/<table>.json` plus `csv/<table>.csv` for each table with rows. It's stored in the row's
 `file` column, so no bucket is needed, and `GET /api/data-exports/{id}/download` serves it to
 the person who asked, or to any current owner for an organisation's export, with
-`Cache-Control: no-store`; anyone else, and anything past `expires_at`, gets 404.
+`Cache-Control: no-store`; anyone else, and anything past `expires_at`, gets 404. A third kind
+(`data_exports.kind`: `account`, `organization`, `support`) is an admin's zip of every support
+conversation (PRD 143), downloaded only by the admin who asked while they're still an admin;
+see [Support](support).
 
 - **A person's export** (`collect.ts`, `collectAccount`) reads every table in the schema,
   found by its foreign keys to `user` (or a column named `email`, matched without case, once
@@ -142,9 +149,12 @@ the person who asked, or to any current owner for an organisation's export, with
   a change here. A row that's theirs
   keeps every column except other people's ids, which are emptied. A row they only acted on
   (a column ending `_by`, `actor_id`, `inviter_id`) keeps its id, dates and their own actor
-  column. Child tables with no user column come through their parent (`throughParents`:
-  affiliate commissions and payouts, order items, certificates and the like), each row once
-  even when it also points at them. The audit log
+  column; a support conversation's `assignee_id` counts as one. Child tables with no user
+  column come through their parent (`throughParents`: affiliate commissions and payouts, order
+  items, certificates, their support conversations' messages and files, and the like), each
+  row once even when it also points at them. A link may keep only some rows (`where`: a
+  support conversation's customer and team messages, never notes or events) and show a row as
+  they saw it (`as`), and a later link's parents are only the rows earlier links reached. The audit log
   gives the entries they made (with IP and user agent), and only the id, date and action of
   entries about them or made while impersonating them.
 - **An organisation's export** (`collectOrganization`) holds the organisation, its members
@@ -158,8 +168,9 @@ the person who asked, or to any current owner for an organisation's export, with
   backup codes, credentials, keys, and `*_config` provider settings such as single sign-on's
   `oidc_config`), binary columns, the `data_exports` table itself and other
   people's rows.
-- **Limits.** One export building at a time per person and per organisation (partial unique
-  indexes; a second ask gets 409), three a day each (429), each kept 24 hours. Asking is
+- **Limits.** One export building at a time per person, per organisation and, for the
+  support export, site-wide (partial unique indexes by kind; a second ask gets 409), three a
+  day each (429), each kept 24 hours. Asking is
   audited as `user.data_exported` or `organization.data_exported` (the organisation's on its
   audit log), both by rules in `audit/actions.ts`. Viewers can't ask (the read-only middleware
   refuses the `POST`), and neither can an admin impersonating someone; the impersonation guard

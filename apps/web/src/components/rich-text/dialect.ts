@@ -9,6 +9,7 @@
 import {
   type DialectOptions,
   dialectIssue,
+  emailMarkdownDifference,
   type HeadingLevel,
   isMarkdownImageSrc,
   markdownDifference,
@@ -30,6 +31,7 @@ import {
 } from "@tiptap/extension-table";
 import { MarkdownManager } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
+import { emailBlockExtensions } from "./email-blocks";
 import { Video } from "./video";
 
 const isSpace = (char: string) => /\s/.test(char);
@@ -87,12 +89,16 @@ const delimiterRow = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
  * heading, list, quote, divider, a setext underline, or a table's delimiter
  * row after a line break.
  */
-function escapeLineStarts(markdown: string) {
+function escapeLineStarts(markdown: string, emailBlocks = false) {
   return markdown
     .split("\n")
     .map((line) =>
       line
         .replace(/^[ \t]+/, "")
+        // With email blocks, a line of text that would read as one.
+        .replace(/^:(?=:)|^\+(?=\+\+[ \t]*$)/, (start) =>
+          emailBlocks ? `\\${start}` : start,
+        )
         .replace(/^(#{1,6})(?=\s|$)/, "\\$1")
         .replace(/^([-+])(?=\s|$)/, "\\$1")
         .replace(/^(\d{1,9})([.)])(?=\s|$)/, "$1\\$2")
@@ -159,7 +165,12 @@ const alignMarks: Record<string, string> = {
  */
 function dialectExtensions(
   levels: readonly HeadingLevel[],
-  { video = false, compact = false, code = false }: DialectOptions = {},
+  {
+    video = false,
+    compact = false,
+    code = false,
+    emailBlocks = false,
+  }: DialectOptions = {},
 ) {
   const all = [
     StarterKit.configure({
@@ -226,7 +237,7 @@ function dialectExtensions(
         ),
       renderMarkdown: (node, helpers) =>
         node.content?.length
-          ? escapeLineStarts(helpers.renderChildren(node.content))
+          ? escapeLineStarts(helpers.renderChildren(node.content), emailBlocks)
           : "",
     }),
     CodeBlock.extend({
@@ -295,6 +306,7 @@ function dialectExtensions(
     TaskList,
     TaskItem.configure({ nested: true }),
     ...(video ? [Video] : []),
+    ...(emailBlocks ? emailBlockExtensions : []),
   ] as AnyExtension[];
   // What a short field leaves out (DialectOptions.compact).
   const block = new Set([
@@ -363,7 +375,7 @@ export function dialectFor(
   levels: readonly HeadingLevel[],
   options: DialectOptions = {},
 ): Dialect {
-  const key = `${levels.join(",")}${options.video ? " video" : ""}${options.compact ? " compact" : ""}${options.code ? " code" : ""}`;
+  const key = `${levels.join(",")}${options.video ? " video" : ""}${options.compact ? " compact" : ""}${options.code ? " code" : ""}${options.emailBlocks ? " email" : ""}`;
   const known = dialects.get(key);
   if (known) return known;
   const extensions = dialectExtensions(levels, options);
@@ -431,7 +443,10 @@ export function openMarkdown(markdown: string, dialect: Dialect): Opening {
       reason: "The visual editor couldn't read it.",
     };
   }
-  const difference = markdownDifference(markdown, dialect.serialize(doc), tree);
+  const written = dialect.serialize(doc);
+  const difference = dialect.options.emailBlocks
+    ? emailMarkdownDifference(markdown, written)
+    : markdownDifference(markdown, written, tree);
   return difference
     ? {
         mode: "markdown",

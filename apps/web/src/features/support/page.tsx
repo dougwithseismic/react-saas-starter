@@ -1206,8 +1206,14 @@ function PageComposer({
           autoFocus={autoFocus}
           maxLength={supportLimits.body}
           placeholder={placeholder}
-          enterKeyHint="send"
-          aria-describedby={left <= leftFrom ? `${id}-left` : `${id}-keys`}
+          enterKeyHint={message.enterKeyHint}
+          aria-describedby={
+            left <= leftFrom
+              ? `${id}-left`
+              : message.touch
+                ? undefined
+                : `${id}-keys`
+          }
           className="max-h-50 min-h-9 flex-1 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
           onChange={(event) => {
             message.change(event.target.value);
@@ -1235,7 +1241,7 @@ function PageComposer({
         >
           {leftText(left)}
         </p>
-      ) : (
+      ) : message.touch ? null : (
         <p
           id={`${id}-keys`}
           className="flex items-center gap-1 px-1 pt-1 text-[11px] text-muted-foreground max-sm:sr-only"

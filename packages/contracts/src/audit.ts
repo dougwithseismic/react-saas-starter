@@ -381,6 +381,10 @@ export const auditActions = {
   "email.design_saved": "Changed the email design",
   "email.design_reset": "Put the email design back to the site's styles",
   "email.test_sent": "Sent a test of an email",
+  // Templates for posts and automation emails (PRD 145, part B).
+  "email.saved_template_created": "Saved an email as a template",
+  "email.saved_template_updated": "Changed a saved email template",
+  "email.saved_template_deleted": "Deleted a saved email template",
   "newsletter.post_updated": "Edited a newsletter post",
   "newsletter.post_deleted": "Deleted a newsletter post",
   "newsletter.post_published": "Published a newsletter post",
@@ -424,8 +428,8 @@ export const auditActions = {
   "newsletter.subject_test_decided": "Picked a subject line test's winner",
   // Imports from Substack, beehiiv, Ghost and Kit (PRD 100, part C1).
   "newsletter.imported": "Imported newsletter posts or subscribers",
-  // The template's first issue (PRD 106, part B).
-  "newsletter.samples_added": "Added the newsletter's first issue",
+  // The template's sample issues (PRD 106, part B).
+  "newsletter.samples_added": "Added the newsletter's sample issues",
   // Hooks and jobs (PRD 105): the code is the buyer's, so only running it
   // from the admin is an admin write.
   "hook.retried": "Retried a hook run",
@@ -543,6 +547,9 @@ export const auditActions = {
   "support.saved_reply_updated": "Changed a saved support reply",
   "support.saved_reply_deleted": "Deleted a saved support reply",
   "support.team_updated": "Changed who gets new support conversations",
+  // Leaving with it (PRD 143, part B2).
+  "support.exported": "Asked for every support conversation as a zip",
+  "support.imported": "Imported past support conversations from a CSV",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -615,6 +622,8 @@ export const auditTargetTypes = [
   "email_template",
   // Any email in Admin → Emails (PRD 145): `account.<kind>`, `newsletter.post`…
   "email",
+  // A template saved for posts and automation emails (PRD 145, part B).
+  "email_saved_template",
   "newsletter_send",
   "suppression",
   // Part B: welcome emails and referral milestones.

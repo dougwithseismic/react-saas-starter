@@ -6,7 +6,7 @@ covers-features: support
 covers-screens: /account/support, /admin/support, /admin/support/$conversationId, /admin/support/settings
 covers-settings: support
 covers-api: Support
-sources: apps/server/src/modules/support/**, packages/contracts/src/support.ts, packages/contracts/src/support-team.ts, apps/web/src/features/support/**, apps/web/src/features/admin/support/**
+sources: apps/server/src/modules/support/**, apps/server/src/modules/data-export/**, packages/contracts/src/support.ts, packages/contracts/src/support-team.ts, packages/contracts/src/support-import.ts, apps/web/src/features/support/**, apps/web/src/features/admin/support/**
 ---
 
 Anyone on your site or in your app can ask your team a question from the chat bubble in the corner. You answer from **Admin → Support**, and they see your reply in the bubble straight away, or by email if they've gone.
@@ -92,6 +92,32 @@ Times count only your office hours, in their time zone: a question that comes in
 
 **Download CSV** gets the same figures, a row for each day and a row for each person, for a spreadsheet. The demo account can read Reports too.
 
+## Your support data
+
+- **Download all conversations**, under Reports, builds a zip of every conversation since the first: your customers' contacts, every message (your team's notes too) and the ratings, as JSON and CSV. Files are listed by name, type and size, without their contents, and the sample conversation is left out. It builds in the background and emails you a link when email is set up. Only admins can ask for it, one at a time, three a day, and only the admin who asked can download it, within 24 hours. The demo account can't.
+- **A customer's own data.** When someone downloads their data from **Account → Privacy**, their zip holds their conversations as they saw them: their messages, your team's replies, their ratings and their files' names. Never your notes, who had the conversation or when it was snoozed.
+- **Deleting an account.** When someone deletes their account, or an admin removes it, support forgets them and keeps your figures. Their name and address go, every message in their conversations reads "Deleted with the account", their files are deleted and a rating keeps its score without its comment. Reports read the same as before. In the inbox they show as **Deleted account**, and if they come back on the same browser they start as a new visitor.
+
+## Import past conversations
+
+Moving from another help desk? Bring its history with you from **Admin → Support → Settings → Import**. Export your old conversations as a CSV with a row per message, choose the file, and we check it first: how many conversations and messages it adds, who they're for, and why any row can't be used, by line. Nothing is written until you press **Import**. Start from the [sample file](/samples/support-import.csv).
+
+| Column | What goes in it |
+| --- | --- |
+| `conversation` | Your old help desk's name or number for the conversation. Rows with the same value are one conversation, put in time order. |
+| `time` | When the message was sent, with its time zone: `2026-03-01T09:30:00Z` or `2026-03-01T10:30:00+01:00`. Not in the future. |
+| `from` | `customer`, `team`, or `note` for one only your team sees. |
+| `customer_email` | Who asked. One row of each conversation needs it. |
+| `customer_name` | Optional: their name. |
+| `teammate_email` | Optional: the admin who wrote a team reply or note. Leave it empty to put it under your name. |
+| `words` | The message. |
+| `status` | Optional: `open`, `waiting` or `resolved`, from the conversation's last row that has one. With none, it comes in resolved. |
+
+- A conversation with a row that can't be used is left out whole, so fix the file and import it again: what's already here is skipped, never added twice.
+- A conversation joins the customer's account when the email is the address they confirmed, and otherwise gets a contact of its own. An address someone typed into the bubble isn't checked, so their chats stay separate.
+- One open conversation per customer: if they already have one, an open conversation from the file comes in resolved.
+- Imported conversations come in read, with nobody assigned, and send no emails or notifications.
+
 ## Settings
 
 In **Admin → Support → Settings**:
@@ -103,6 +129,7 @@ In **Admin → Support → Settings**:
 - **Help suggestions**: on or off.
 - **Team**: who gets new conversations. **Nobody** leaves them for whoever answers first. **Round robin** gives each one to the available admin who got one least recently. While your agent answers support, round robin leaves new conversations to it, and gives one out when the customer asks for a person. Under **Available**, switch anyone off to skip them.
 - **Saved replies**: add, edit and remove your team's saved replies, each a title and the text.
+- **Import**: bring in past conversations from a CSV (see above).
 
 The demo account can look around but can't change these settings.
 
@@ -115,3 +142,4 @@ The demo account can look around but can't change these settings.
 - Up to 300 saved replies, each with a title of up to 80 characters.
 - A snooze goes up to 90 days ahead, and a rating's comment is up to 1,000 characters.
 - A customer can have a chat emailed to them 3 times an hour.
+- An import file is up to 5 MB and 20,000 rows.

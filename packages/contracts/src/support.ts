@@ -404,6 +404,8 @@ export const supportCustomerSchema = z.object({
   /** Their account, when they're signed in. */
   userId: z.string().nullable(),
   blocked: z.boolean(),
+  /** Their account was deleted: support kept the times, not them. */
+  deleted: z.boolean().optional(),
 });
 export type SupportCustomer = z.infer<typeof supportCustomerSchema>;
 
@@ -585,3 +587,11 @@ export type SupportTyping = z.infer<typeof supportTypingSchema>;
 
 /** What the read-only demo sees in place of a message's words. */
 export const supportHiddenText = "Hidden in the demo";
+
+/**
+ * A deleted account's conversations (PRD 143, part B2): their contact's
+ * name, and what's kept of every message's words (an event keeps its
+ * wording without anyone's name).
+ */
+export const supportErasedName = "Deleted account";
+export const supportErasedText = "Deleted with the account";

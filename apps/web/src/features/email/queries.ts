@@ -12,6 +12,7 @@ import {
   emailDesignStateSchema,
   emailRenderedSchema,
   emailTemplateDetailSchema,
+  emailTemplateLibrarySchema,
   emailTemplateListSchema,
   emailTemplateVersionWordsSchema,
 } from "@repo/contracts";
@@ -55,11 +56,36 @@ export const emailDesignOptions = queryOptions({
  */
 export function refreshEmailRenders() {
   void queryClient.invalidateQueries({ queryKey: [...emailKey, "catalog"] });
+  void queryClient.invalidateQueries({ queryKey: emailLibraryKey });
   void queryClient.invalidateQueries({ queryKey: emailTemplatesKey });
   void queryClient.invalidateQueries({
     queryKey: [...newsletterKey, "email-preview"],
   });
 }
+
+/*
+ * Templates for posts and automation emails (PRD 145, part B): the
+ * starting ones and those admins saved, each drawn as a post.
+ */
+export const emailLibraryKey = [...emailKey, "library"] as const;
+export const emailLibraryApi = "/api/admin/email/library";
+export const emailLibraryItemApi = (id: string) =>
+  `${emailLibraryApi}/${encodeURIComponent(id)}`;
+
+export const emailLibraryOptions = queryOptions({
+  queryKey: emailLibraryKey,
+  queryFn: ({ signal }) =>
+    api(emailLibraryApi, emailTemplateLibrarySchema, signal),
+});
+
+/** A template drawn as a post in the brand: by a starter's key or a saved id. */
+export const emailLibraryPreviewOptions = (id: string, updatedAt = "") =>
+  queryOptions({
+    queryKey: [...emailLibraryKey, id, "preview", updatedAt],
+    queryFn: ({ signal }) =>
+      api(`${emailLibraryItemApi(id)}/preview`, emailRenderedSchema, signal),
+    staleTime: 60_000,
+  });
 
 export const emailTemplatesKey = [...adminKey, "email-templates"] as const;
 

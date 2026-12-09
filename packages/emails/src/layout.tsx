@@ -113,6 +113,9 @@ export const dark = {
   button: "eb-button",
 } as const;
 
+/** Two columns' cells (PRD 145, part B): one under the other on a phone. */
+export const columnClass = "eb-col";
+
 /** A site path made absolute; an https:// address as it is. */
 const absolute = (origin: string, src: string) =>
   src.startsWith("/") ? `${origin.replace(/\/$/, "")}${src}` : src;
@@ -172,7 +175,8 @@ function styleSheet(look: Look, origin: string) {
       ground ? `[data-ogsb] .${name}{${declare({ ground, border })}}` : "",
     ])
     .join("");
-  return `${faces}:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){${rules}}${outlook}`;
+  const phone = `@media (max-width:600px){.${columnClass}{display:block!important;width:100%!important;padding:0!important}}`;
+  return `${faces}:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){${rules}}${outlook}${phone}`;
 }
 
 export type FooterLink = { href: string; label: string };

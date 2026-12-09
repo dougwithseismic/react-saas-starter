@@ -11,7 +11,8 @@ import { stubShell } from "./shell";
 // admin opens Reports from the inbox, reads the tiles, the agent's row and
 // the CSV link for the range, and switches the range (the address, Back
 // and the CSV link follow); an empty range says so; the read-only demo
-// reads it all. How the figures are counted, and the CSV itself, are
+// reads it all but the zip of every conversation (part B2), which an
+// admin asks for. How the figures are counted, and the CSV itself, are
 // tested against a database in apps/server.
 const ago = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
@@ -126,7 +127,7 @@ async function stub(
     reports?: Partial<Record<SupportReportDays, SupportReport>>;
   } = {},
 ) {
-  const state = { asked: [] as string[] };
+  const state = { asked: [] as string[], exports: [] as string[] };
   await stubShell(page);
   await page.route("**/api/admin/**", (route) =>
     route.fulfill({ status: 404, json: { error: { message: "Not stubbed" } } }),
@@ -193,6 +194,36 @@ async function stub(
         hasMore: false,
       };
       return route.fulfill({ json });
+    },
+  );
+  // Every conversation as a zip (part B2): none yet, then one building.
+  let building = false;
+  await page.route(
+    (url) => url.pathname === "/api/admin/support/export",
+    (route) => {
+      const method = route.request().method();
+      state.exports.push(method);
+      if (method === "POST") building = true;
+      return route.fulfill({
+        status: method === "POST" ? 202 : 200,
+        json: {
+          export: building
+            ? {
+                id: "export_e2e",
+                status: "building",
+                createdAt: ago(0),
+                expiresAt: ago(-1440),
+                readyAt: null,
+                bytes: null,
+                fileName: null,
+                error: null,
+                downloadUrl: null,
+              }
+            : null,
+          remaining: building ? 2 : 3,
+          emails: true,
+        },
+      });
     },
   );
   await page.route(
@@ -341,11 +372,38 @@ test("the read-only demo reads Reports and its CSV", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "Once is enough");
-  await stub(page, { role: "viewer" });
+  const state = await stub(page, { role: "viewer" });
   await page.goto("/admin/support/reports?days=30");
   await expect(totals(page)).toContainText("42");
   await expect(csvLink(page)).toHaveAttribute(
     "href",
     "/api/admin/support/reports.csv?days=30",
   );
+  // The zip of every conversation is admins' only: not even read.
+  const card = page.getByRole("region", { name: "Download all conversations" });
+  await expect(
+    card.getByText("Only admins can download every conversation."),
+  ).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: "Download all conversations" }),
+  ).toBeDisabled();
+  expect(state.exports).toEqual([]);
+});
+
+test("an admin asks for every conversation as a zip (PRD 143, part B2)", async ({
+  page,
+}) => {
+  const state = await stub(page);
+  await page.goto("/admin/support/reports?days=30");
+  const card = page.getByRole("region", { name: "Download all conversations" });
+  await card.scrollIntoViewIfNeeded();
+  await card
+    .getByRole("button", { name: "Download all conversations" })
+    .click();
+  await expect(card.getByText(/Building your zip/)).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: "Ask for a new one" }),
+  ).toBeDisabled();
+  expect(state.exports).toContain("POST");
+  expect(await overflowsSideways(page)).toBe(false);
 });

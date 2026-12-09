@@ -11,6 +11,7 @@ import {
   siteTemplate,
   templateContent,
 } from "@repo/contracts";
+import { apart, overlaps } from "./boxes";
 import { stubShell } from "./shell";
 
 // The site as an installed app (PRD 102, part D), against a stubbed API.
@@ -342,6 +343,21 @@ test("in a phone's browser, there's no tab bar and the install prompt waits for 
   await visitCounted(page, "3");
   await expect(prompt).toBeVisible();
   expect(await overflowsSideways(page)).toBe(false);
+  // The support bubble rises above the card rather than hiding under it,
+  // and a toast stacks above the bubble.
+  const bubble = page.locator("button.support-launcher");
+  await expect(bubble).toBeVisible();
+  await expect.poll(() => overlaps(bubble, prompt)).toBe(false);
+  await page.evaluate(() => {
+    // A toast, as Sonner lays one out at the foot of a phone.
+    const toaster = document.createElement("section");
+    toaster.dataset.sonnerToaster = "";
+    toaster.dataset.yPosition = "bottom";
+    toaster.style.cssText =
+      "position: fixed; left: 16px; right: 16px; bottom: 16px; height: 64px";
+    document.body.append(toaster);
+  });
+  await apart(bubble, page.locator("[data-sonner-toaster]"));
   await prompt.getByRole("button", { name: "Install" }).click();
   await expect(prompt).toHaveCount(0);
   expect(await page.evaluate(() => "__installPrompted" in window)).toBe(true);

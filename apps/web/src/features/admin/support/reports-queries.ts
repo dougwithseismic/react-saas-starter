@@ -24,3 +24,9 @@ export const supportReportOptions = (days: SupportReportDays) =>
 /** The CSV of the same range: a row per day, then a row per person. */
 export const supportReportCsvHref = (days: SupportReportDays) =>
   `${reports}.csv?days=${days}`;
+
+/**
+ * Every conversation as a zip (PRD 143, part B2), built like a person's own
+ * export (../../data-export) and downloaded by the admin who asked.
+ */
+export const supportExportPath = "/api/admin/support/export";

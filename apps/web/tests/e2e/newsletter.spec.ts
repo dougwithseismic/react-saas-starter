@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   type AdminAuthor,
   type AdminPost,
@@ -8,6 +8,8 @@ import {
   type AudienceCount,
   type DnsCheck,
   dnsBlock,
+  type EmailTemplateLibrary,
+  emailStarters,
   formatPrice,
   type NewsletterPreferences,
   newsletterPageSlugList,
@@ -153,8 +155,23 @@ const errorsOf = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   errorsOf.set(page, errors);
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => {
+    // Playwright blocks service workers (playwright.config.ts) with a script
+    // it runs in every frame; a template's sandboxed preview refuses that
+    // script's read of navigator.serviceWorker. The error is Playwright's.
+    if (!error.message.includes("context is sandboxed"))
+      errors.push(error.message);
+  });
 });
+
+/** The cursor after a paragraph's last word: a click past it, as it wraps. */
+async function afterLast(paragraph: Locator) {
+  const box = await paragraph.boundingBox();
+  if (!box) throw new Error("The paragraph isn't drawn");
+  await paragraph.click({
+    position: { x: box.width - 1, y: box.height - 2 },
+  });
+}
 test.afterEach(async ({ page }) => {
   expect(errorsOf.get(page) ?? []).toEqual([]);
 });
@@ -653,6 +670,146 @@ test("an admin sees why sending is blocked, and a save sends the copy it was mad
     page.getByRole("button", { name: "Save", exact: true }),
   ).toBeDisabled();
   expect(await overflowsSideways(page)).toBe(false);
+});
+
+/* Templates and email blocks (PRD 145, part B) ------------------------- */
+
+const library: EmailTemplateLibrary = {
+  starters: emailStarters({
+    siteName: "Acme",
+    posts: [{ slug: post.slug, title: post.title }],
+    products: [],
+  }),
+  saved: [],
+};
+const digest = library.starters.find((starter) => starter.key === "digest");
+
+/** The template list, each drawn; what's saved to it. */
+async function withLibrary(page: Page) {
+  const saved: unknown[] = [];
+  await page.route("**/api/admin/email/library", (route) => {
+    if (route.request().method() !== "POST")
+      return route.fulfill({ json: library });
+    const body = route.request().postDataJSON() as Record<string, string>;
+    saved.push(body);
+    return route.fulfill({
+      status: 201,
+      json: { ...body, id: "tpl_new", updatedBy: "Ada", updatedAt: now },
+    });
+  });
+  await page.route("**/api/admin/email/library/*/preview", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
+    return route.fulfill({
+      json: { subject: id, html: `<p>Drawn: ${id}</p>`, bytes: 20 },
+    });
+  });
+  return saved;
+}
+
+test("a new post starts from a template, and a post is saved as one", async ({
+  page,
+}) => {
+  expect(digest).toBeDefined();
+  await admin(page);
+  const saved = await withLibrary(page);
+  const created: unknown[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/admin/newsletter/posts",
+    (route) => {
+      if (route.request().method() !== "POST")
+        return route.fulfill({ json: postList });
+      created.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: adminPost });
+    },
+  );
+  await page.goto("/admin/newsletter");
+  await page.getByRole("button", { name: "New post" }).click();
+  const dialog = page.getByRole("dialog", { name: "New post" });
+  await dialog.getByLabel("Title").fill("December digest");
+  // Blank unless one is chosen; each is drawn in the brand.
+  await expect(dialog.getByRole("radio", { name: "Blank" })).toBeChecked();
+  const choice = dialog.getByRole("radio", { name: "Digest" });
+  await expect(
+    choice.frameLocator("iframe").getByText("Drawn: digest"),
+  ).toBeVisible();
+  await choice.click();
+  await expect(choice).toBeChecked();
+  await dialog.getByRole("button", { name: "Create post" }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/admin/newsletter/${adminPost.id}$`),
+  );
+  expect(created).toEqual([
+    {
+      title: "December digest",
+      start: {
+        subject: digest?.subject,
+        preheader: digest?.preheader,
+        body: digest?.body,
+      },
+    },
+  ]);
+
+  // The post, saved as a template under a name of its own.
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Save as a template…" }).click();
+  const save = page.getByRole("dialog", { name: "Save as a template" });
+  const name = save.getByLabel("Template name");
+  await expect(name).toHaveValue(adminPost.title);
+  await name.fill("Renewal notes");
+  await save.getByRole("button", { name: "Save template" }).click();
+  await expect(save).toBeHidden();
+  await expect(page.getByText(/^Saved as "Renewal notes"/)).toBeVisible();
+  expect(saved).toEqual([
+    {
+      name: "Renewal notes",
+      subject: adminPost.title,
+      preheader: adminPost.preheader,
+      body: adminPost.body,
+    },
+  ]);
+});
+
+test("a button and a post's card go in a post's body from the slash menu", async ({
+  page,
+}) => {
+  const saves = await admin(page);
+  await page.goto(`/admin/newsletter/${adminPost.id}`);
+  const body = page.getByRole("textbox", { name: "Post" });
+
+  // A button, its words and link typed in place.
+  await afterLast(body.locator("p", { hasText: "thirty days" }));
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  await page
+    .getByRole("listbox", { name: "Add a block" })
+    .getByRole("option", { name: "Button" })
+    .click();
+  const button = body.getByRole("group", { name: "Button" });
+  await button.getByLabel("Button words").fill("Renew now");
+  await button.getByLabel("Button link").fill("/pricing");
+
+  // A card for a published post, picked by name.
+  await afterLast(body.locator("p", { hasText: "thirty days" }));
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/card");
+  await page
+    .getByRole("listbox", { name: "Add a block" })
+    .getByRole("option", { name: "Post or product card" })
+    .click();
+  const picker = page.getByRole("dialog", { name: "Add a card" });
+  await picker.getByRole("button", { name: adminPost.title }).click();
+  await expect(picker).toBeHidden();
+  await expect(body.getByRole("group", { name: "Card" })).toBeVisible();
+  await expect(body.getByText(adminPost.title)).toBeVisible();
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  const written = String(saves[0]?.body);
+  expect(written).toContain("::button[Renew now](/pricing)");
+  expect(written).toContain(
+    `::card[${adminPost.title}]{post="${adminPost.slug}"}`,
+  );
+  expect(written.indexOf("::card")).toBeLessThan(written.indexOf("::button"));
 });
 
 test("⌘K on a word in a post's body links it; elsewhere it opens the admin's search", async ({

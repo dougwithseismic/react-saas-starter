@@ -7,6 +7,8 @@ import type { Editor } from "@tiptap/core";
 import {
   Clapperboard,
   Code2,
+  Columns2,
+  CreditCard,
   Heading2,
   Heading3,
   Heading4,
@@ -16,12 +18,14 @@ import {
   ListOrdered,
   type LucideIcon,
   Minus,
+  MousePointerClick,
   Pilcrow,
   Quote,
   Table2,
 } from "lucide-react";
 import { type RefObject, useEffect } from "react";
 import { isMac } from "../../lib/platform";
+import { insertEmailButton, insertEmailColumns } from "./email-blocks";
 
 /** A shortcut as it's written on this computer: ⌥⌘2 on a Mac, Ctrl+Alt+2 elsewhere. */
 export function keyLabel(keys: readonly string[], mac = isMac()) {
@@ -60,6 +64,8 @@ export type ActionHost = {
   pickImage: () => void;
   /** Open the media library to add a video (fields with `video`). */
   pickVideo?: () => void;
+  /** Choose a post or product for a card (fields with `emailBlocks`). */
+  pickCard?: () => void;
 };
 
 export type BlockAction = {
@@ -80,14 +86,18 @@ const compactActions = new Set(["paragraph", "bullet-list", "ordered-list"]);
 
 /**
  * Block actions in the order the menus show them, for a field's heading
- * levels; with `video` a library video too, and `compact` keeps a short
- * field's few (with `code`, a comment's: code blocks too).
+ * levels; with `video` a library video too, with `emailBlocks` an email's
+ * button, card and two columns, and `compact` keeps a short field's few
+ * (with `code`, a comment's: code blocks too).
  */
 export function blockActions(
   levels: readonly HeadingLevel[],
-  { video = false, compact = false, code = false } = {},
+  { video = false, compact = false, code = false, emailBlocks = false } = {},
 ): BlockAction[] {
-  const all = blockActionList(levels, video);
+  const all = [
+    ...blockActionList(levels, video),
+    ...(emailBlocks ? emailActions : []),
+  ];
   return compact
     ? all.filter(
         (action) =>
@@ -217,6 +227,34 @@ function blockActionList(
     },
   ];
 }
+
+/** An email's blocks (PRD 145 part B), after the Markdown ones. */
+const emailActions: BlockAction[] = [
+  {
+    id: "email-button",
+    label: "Button",
+    keywords: "button call to action cta link email",
+    icon: MousePointerClick,
+    markdown: "::button",
+    run: (editor) => insertEmailButton(editor),
+  },
+  {
+    id: "email-card",
+    label: "Post or product card",
+    keywords: "card post product store shop newsletter email",
+    icon: CreditCard,
+    markdown: "::card",
+    run: (_editor, host) => host.pickCard?.(),
+  },
+  {
+    id: "email-columns",
+    label: "Two columns",
+    keywords: "columns side by side split layout email",
+    icon: Columns2,
+    markdown: ":::columns",
+    run: (editor) => insertEmailColumns(editor),
+  },
+];
 
 /**
  * The text style a selection is in: code, a heading level, a quote or a

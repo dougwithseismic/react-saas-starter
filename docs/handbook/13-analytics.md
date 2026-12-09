@@ -252,7 +252,13 @@ over sessions; a page's bounce rate counts the sessions that started on it.
 
 - `overview(days)` (`GET /api/admin/analytics/overview?days=7|30|90`, default 30): totals,
   daily visitors, sessions, page views and bounces, top 25 pages, top 10 referrers, and every
-  registered event with count, unique visitors and last seen.
+  registered event with count, unique visitors and last seen. **The shared demo login**
+  (`DEMO_EMAIL`'s account, while read-only) gets a sample report instead, `sample: true`, from
+  `sampleOverview` in
+  `sample-overview.ts`: a busy site's made-up visitors, the template's own pages, common
+  referrers and every event, each day seeded by its date, so a day reads the same on every load
+  and in every window. Admin → Analytics labels it Sample data. Admins, and any other viewer
+  (someone who only needs the reports), see the real numbers.
 - `conversion({ path, goal, days })` (`POST /api/admin/analytics/conversion`, read-only, so a
   viewer may ask it too: `readPosts` in `middleware/admin.ts`): the
   visitors who viewed `path` in the window, how many reached the goal at or after their first
@@ -657,6 +663,7 @@ Part B joins Live to support (handbook page 51); the beat carries a greeting bac
   copies, `forUser`, `forOrganization`; `plugin.ts`: the sign-up hook.
 - `apps/server/src/modules/analytics/analytics.ts`: `AnalyticsSink`, `createAnalytics`, `protectAnalytics`.
 - `apps/server/src/modules/analytics/store.ts`: `createEventStore`, `clientEvents`, cleaners.
+- `apps/server/src/modules/analytics/sample-overview.ts`: the demo login's sample traffic report.
 - `apps/server/src/modules/analytics/metrics.ts`: `overview`, `conversion`, `content`
   (`contentReport`), `stepCondition`, `eventCounts` (the events table's counts, also today's
   sign-ups in Live).

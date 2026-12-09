@@ -36,6 +36,7 @@ import { experimentPlugin } from "../experiments/plugin.js";
 import { createExperiments } from "../experiments/service.js";
 import type { AppEvents } from "../hooks/service.js";
 import { forgetMcpCaller } from "../mcp-analytics/forget.js";
+import { storageFromEnv } from "../media/storage.js";
 import { createOrganizationPlugin } from "../organizations/plugin.js";
 import {
   forgetPaywallAccount,
@@ -47,6 +48,7 @@ import {
   ssoPolicyPlugin,
   ssoUserValidation,
 } from "../sso/plugin.js";
+import { eraseSupportPerson } from "../support/erase.js";
 import { adminAccessControl, adminRoles } from "./admin-access.js";
 import { createEmailSender, emailConfigured, type SendEmail } from "./email.js";
 import { pwnedPasswordCheck, socialProviderCredentials } from "./methods.js";
@@ -279,12 +281,20 @@ export function createAuth(
           // What it read on members-only pages (PRD 94, part B) goes first,
           // inside the deletion: a failure stops it, so the account is
           // still there to delete again, and nothing it read stays behind.
-          // So does its name on its agents' calls (PRD 113), and what
-          // automations held about it (PRD 123), which stop emailing it.
+          // So does its name on its agents' calls (PRD 113), what
+          // automations held about it (PRD 123), which stop emailing it,
+          // and what support held (PRD 143). Both the person's own
+          // deletion and an admin's removal come through here.
           before: async (user) => {
             await forgetPaywallAccount(db, user.id);
             await forgetMcpCaller(db, user.id);
             await forgetFlowAccount(db, user.id);
+            // Support keeps its figures and forgets them (PRD 143).
+            const media = storageFromEnv(env);
+            await eraseSupportPerson(db, user.id, {
+              storage: media.status.ready ? media.storage : undefined,
+              logger,
+            });
           },
           after: async (user) => {
             analytics.capture("account.deleted", user.id);

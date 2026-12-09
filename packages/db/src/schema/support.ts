@@ -23,12 +23,14 @@ const at = (name: string) => timestamp(name, { withTimezone: true });
 // the signed `support_vid` cookie. When that visitor signs in, their
 // conversations move to the account's contact and this one points at it
 // (`mergedIntoId`). `blockedAt`: their messages are taken and dropped, and
-// nothing tells them.
+// nothing tells them. `deletedAt` (PRD 143): the person deleted their
+// account, so the contact was anonymised and kept, for the team's counts;
+// nothing looks it up as anyone's again.
 export const supportContacts = pgTable(
   "support_contacts",
   {
     id: text("id").primaryKey(),
-    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     email: text("email"),
     name: text("name"),
     mergedIntoId: text("merged_into_id"),
@@ -36,6 +38,7 @@ export const supportContacts = pgTable(
     blockedBy: text("blocked_by"),
     createdAt: at("created_at").defaultNow().notNull(),
     lastSeenAt: at("last_seen_at").defaultNow().notNull(),
+    deletedAt: at("deleted_at"),
   },
   (t) => [uniqueIndex("support_contacts_user_idx").on(t.userId)],
 );
@@ -78,6 +81,10 @@ export const supportConversations = pgTable(
     snoozedUntil: at("snoozed_until"),
     awaitingSince: at("awaiting_since"),
     alertedAt: at("alerted_at"),
+    // PRD 143: an imported conversation's key, a hash of the file's
+    // conversation value and the customer's email, so importing the same
+    // file again adds nothing twice. Null for every other.
+    importKey: text("import_key"),
   },
   (t) => [
     index("support_conversations_status_idx").on(t.status, t.lastMessageAt),
@@ -94,6 +101,9 @@ export const supportConversations = pgTable(
     index("support_conversations_snoozed_idx")
       .on(t.snoozedUntil)
       .where(sql`${t.status} = 'snoozed'`),
+    uniqueIndex("support_conversations_import_key_idx")
+      .on(t.importKey)
+      .where(sql`${t.importKey} is not null`),
   ],
 );
 

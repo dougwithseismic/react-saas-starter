@@ -1018,7 +1018,9 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   `navigator.standalone`) picks the tab bar, which sets `data-tab-bar` on `<html>` for the room
   it needs. The prompt counts visits with `lib/visit.ts` (it listens for `site:visit-started`,
   since the site page counts the visit after the prompt may have drawn), holds Chrome's
-  `beforeinstallprompt` in `device.ts`, and waits while the cookie banner shows. The bell's
+  `beforeinstallprompt` in `device.ts`, and waits while the cookie banner shows. While it shows
+  it publishes the room it takes as `--site-install-room` (`lib/foot-room.ts`), so the support
+  bubble rises above it. The bell's
   count now carries the community's `path`, which the tab bar links to.
 - **Web push.** `community_push_subscriptions` holds each browser's endpoint and keys (unique by
   endpoint, so a browser moves to whoever subscribed with it last; each member keeps their 10

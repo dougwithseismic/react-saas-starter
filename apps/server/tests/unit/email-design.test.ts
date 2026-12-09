@@ -529,8 +529,33 @@ const richPost: EmailPost = {
     "",
     "---",
     "",
+    // Email blocks (part B): a button, a card and two columns.
+    "::button[Read the notes](/notes)",
+    "",
+    ":::columns",
+    '::card[Spring pricing notes]{post="spring-pricing"}',
+    "+++",
+    '::card[Field notebook]{product="field-notebook"}',
+    ":::",
+    "",
     "<!-- paywall -->",
   ].join("\n"),
+  cards: {
+    "post:spring-pricing": {
+      title: "Spring pricing notes",
+      detail: "What changed and why",
+      image: { src: "/media/cover.jpg", alt: "A price list" },
+      path: "/newsletter/spring-pricing",
+      action: "Read the post",
+    },
+    "product:field-notebook": {
+      title: "Field notebook",
+      detail: "£12.00",
+      image: null,
+      path: "/products/field-notebook",
+      action: "View the product",
+    },
+  },
 };
 
 test("in dark mode every part of every email is recoloured", async () => {

@@ -8,6 +8,7 @@
  * for opens alone, so a branch can ask whether an email was opened.
  */
 import {
+  type EmailCardData,
   type EmailDesign,
   type EmailFrame,
   fillEmail,
@@ -16,6 +17,7 @@ import {
 import { renderNewsletterEmail } from "@repo/emails";
 import { signatureMatches, signatureOf } from "../community/signature.js";
 import { currentEmailDesign } from "../email/brand.js";
+import { emailCardsFor } from "../email/cards.js";
 import type { OutgoingEmail } from "../email/transport.js";
 
 const encode = (value: string) => Buffer.from(value).toString("base64url");
@@ -94,6 +96,8 @@ export async function renderFlowEmail(input: {
   links: FlowEmailLinks | null;
   /** The brand's design now, unless given. */
   design?: EmailDesign;
+  /** Its cards (PRD 145, part B), looked up now unless given. */
+  cards?: Record<string, EmailCardData>;
 }): Promise<OutgoingEmail> {
   const subject = fillFirstName(input.step.subject, input.name);
   const frame: EmailFrame = {
@@ -120,6 +124,7 @@ export async function renderFlowEmail(input: {
       access: null,
       preheader: fillFirstName(input.step.preheader, input.name),
       authors: [],
+      cards: input.cards ?? (await emailCardsFor([input.step.body])),
     },
     "full",
     frame,

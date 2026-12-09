@@ -208,7 +208,7 @@ dry run lists each as left alone, and `--replace <slug>` takes the template's co
 no patch reaches are the site's name in Admin → Site settings, `APP_NAME` on the server where it
 was set by hand, and anything typed into a page, a post or an email in the admin.
 Sample content comes the same way, each only once and only where there's none: the sample
-course, the store's sample products, the community's sample spaces and events, the newsletter's first issue (on the web only, never
+course, the store's sample products, the community's sample spaces and events, the newsletter's first issue and two sample issues (on the web only, never
 emailed), the sample polls, a sample chat space (Lounge, beside the sample spaces), the sample
 components, MCP analytics' sample calls and a sample
 support conversation (labelled Sample data in Admin → Support; no email goes out). Each has a line in the report,

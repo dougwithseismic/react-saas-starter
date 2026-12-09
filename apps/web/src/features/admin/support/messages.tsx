@@ -11,6 +11,7 @@
 import {
   linkParts,
   type SupportMessage,
+  supportErasedText,
   supportHiddenText,
 } from "@repo/contracts";
 import { Avatar, cn } from "@repo/ui";
@@ -40,7 +41,7 @@ function continues(message: SupportMessage, next: SupportMessage | undefined) {
 }
 
 function MessageText({ body }: { body: string }) {
-  if (body === supportHiddenText)
+  if (body === supportHiddenText || body === supportErasedText)
     return <span className="italic opacity-70">{body}</span>;
   return (
     <>

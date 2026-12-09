@@ -53,7 +53,10 @@ export { templateGlossary } from "./glossary.js";
 export { homeHeroBadges, homeProps, migratedHeroBadges } from "./home.js";
 export {
   type SampleNewsletterPost,
+  templateFirstMonthIssue,
   templateNewsletterIssue,
+  templateNewsletterIssues,
+  templatePricingIssue,
 } from "./newsletter-issue.js";
 export {
   type ArticlePreset,

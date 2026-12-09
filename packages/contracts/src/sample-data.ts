@@ -49,6 +49,8 @@ export const sampleDataCopy = {
     "Sample data: the demo seed made this organisation and its teammates up to show what a team looks like. They can't sign in.",
   affiliate:
     "Sample data: the demo seed made up these visits, sign-ups, commissions and payouts to show a working affiliate account. Nobody is paid, and visits through this link aren't counted.",
+  analytics:
+    "Sample data: the demo shows made-up traffic so you can see how the report reads. Your own site counts its real visitors here.",
   refused:
     "This is sample data for the demo tour, so it can't be approved, declined or shown to visitors. Delete it, or remove it with the sample-data script.",
 } as const;

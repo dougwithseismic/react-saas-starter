@@ -23,7 +23,7 @@ import {
   emailCatalogOptions,
   emailCatalogPreviewOptions,
 } from "../queries";
-import { EmailTabs, framed, useSeenOnce } from "./shared";
+import { EmailTabs, EmailThumbnail } from "./shared";
 
 export default function AdminEmailsPage() {
   const list = useQuery(emailCatalogOptions);
@@ -185,30 +185,11 @@ function EmailCard({ email }: { email: EmailCatalogEntry }) {
 
 /** The email, drawn small once it scrolls near: what arrives. */
 function Thumbnail({ email }: { email: EmailCatalogEntry }) {
-  const { ref, seen } = useSeenOnce<HTMLDivElement>();
-  const preview = useQuery({
-    ...emailCatalogPreviewOptions(email.id),
-    enabled: seen,
-  });
   return (
-    <div
-      ref={ref}
-      className="relative h-52 overflow-hidden border-(--fr-card-border) border-b bg-muted"
-    >
-      {preview.data ? (
-        // Half size, too small to read or click: the card's buttons do that.
-        <iframe
-          title={`${email.label}, with sample values`}
-          srcDoc={framed(preview.data.html)}
-          sandbox=""
-          tabIndex={-1}
-          className="pointer-events-none absolute top-0 left-0 h-[200%] w-[200%] origin-top-left scale-50 border-0 bg-white"
-        />
-      ) : preview.isError ? (
-        <p className="p-3.5 text-muted-foreground">
-          This email couldn't be drawn: {preview.error.message}
-        </p>
-      ) : null}
-    </div>
+    <EmailThumbnail
+      query={emailCatalogPreviewOptions(email.id)}
+      title={`${email.label}, with sample values`}
+      failed="This email couldn't be drawn"
+    />
   );
 }
