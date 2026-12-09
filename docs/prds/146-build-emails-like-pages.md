@@ -162,3 +162,28 @@ Done means:
    - converting existing emails.
 2. **B1**: Admin → Emails on the Pages list and grid. Needs A1.
 3. **C**: account mail and posts, history and compare, and agent tools.
+
+## Implementation Notes
+
+**A1 and the look, live 2026-12-09** (bde953eb2, #313, migration `0156_email-designs`).
+
+- A design is a Craft.js tree beside each email's Markdown body, validated by
+  `packages/contracts/src/email-builder.ts` and rendered by `packages/emails/src/designed.tsx`. A
+  parity test checks that the canvas and the server draw the same markup.
+- The editor's email mode lives in `apps/web/src/features/email-editor/`, on the page editor's
+  `VariantMode` seam. The old Design form is gone; Admin → Emails → Design opens the editor's
+  Styles view.
+- The look (the user: emails must look like the design system): a white 600px card with 16px
+  corners on #f5f6f8, a header with the round mark and the site's name, Tanker headings, Geist
+  body text, yellow pill buttons (a VML roundrect for Outlook), blue links checked at 4.5:1, and a
+  dark mode. Fonts come from `GET /api/email/fonts/<file>` against an allowlist.
+- An independent review found 10 bugs before merge, all fixed: `{{first_name}}` escaped by the
+  converter, long bodies over the 60-block section limit, shortcuts on a read-only canvas, a
+  subject lost on Back, unsaved styles lost on navigation, Duplicate ignoring the layer rules,
+  Save as a template dropping the design, stale Markdown from a designed template, a rename
+  converting a template, and writable controls for the viewer.
+- Gates on b0a020: web unit 1605 passed, server 1652/1652 against a database, the full e2e run's
+  141 failures were load timeouts (the machine at load average 54); the 15 files rerun with three
+  workers passed 167/167. The merged commit was gated again after merge.
+- Open: part B1 (#312, Admin → Emails on the Pages list) and part C.
+
