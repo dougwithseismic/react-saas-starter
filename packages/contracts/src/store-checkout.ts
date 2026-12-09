@@ -16,6 +16,7 @@ import {
   type StoreSettings,
   storeLimits,
 } from "./store.js";
+import { orderTicketSchema } from "./tickets.js";
 
 export const cartLimits = {
   /** Different items a cart holds. */
@@ -390,6 +391,7 @@ export const orderGrantKinds = [
   "course",
   "plan",
   "page",
+  "ticket",
 ] as const;
 export type OrderGrantKind = (typeof orderGrantKinds)[number];
 
@@ -428,6 +430,8 @@ export const orderItemSchema = z.object({
   revoked: z.boolean().optional(),
   /** Added at checkout as an order bump (PRD 126, part A1). */
   bump: z.boolean().optional(),
+  /** An event's tickets (PRD 147, part B): one per attendee, with its page. */
+  tickets: z.array(orderTicketSchema).optional(),
 });
 export type OrderItem = z.infer<typeof orderItemSchema>;
 

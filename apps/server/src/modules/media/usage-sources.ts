@@ -899,6 +899,21 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       // sent: who registered, and what went to them.
       [schema.eventRegistrations, ["name", "email", "status"]],
       [schema.eventRegistrationNotices, ["kind", "key"]],
+      // An event's ticket kinds and the tickets issued (PRD 147, part B):
+      // names, codes and who holds them, with no pictures.
+      [schema.eventTicketTiers, ["name", "description", "access_code"]],
+      [
+        schema.eventTickets,
+        [
+          "tier_name",
+          "name",
+          "email",
+          "buyer_email",
+          "code",
+          "status",
+          "void_reason",
+        ],
+      ],
       [
         schema.reviewBoards,
         ["title", "brief", "changes", "shots", "code", "notes", "published"],

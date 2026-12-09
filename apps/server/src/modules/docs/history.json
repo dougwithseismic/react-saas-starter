@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "928171228d",
-    "date": "2026-12-09T17:58:53.000Z"
+    "commit": "1095c192b3",
+    "date": "2026-12-09T18:49:45.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -182,8 +182,8 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "b4c5006b92d217660c8682580a1248c8b8061ee0",
-      "date": "2026-12-09T18:03:28.000Z",
-      "commit": null
+      "date": "2026-12-09T18:22:30.000Z",
+      "commit": "49ff76408c"
     },
     "docs/public/52-automations.md": {
       "hash": "a4422fef7f18fa8299f0e31f3d50fc0cca62a9dd",
@@ -241,9 +241,9 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "379cbfff2165353b4446fcbda92ad10cd0b10911",
-      "date": "2026-12-09T14:40:53.000Z",
-      "commit": "9e22987102"
+      "hash": "d86ff78d2c500c3352e0f08a4cfd9f1f79286611",
+      "date": "2026-12-09T19:01:42.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -282,23 +282,30 @@
     },
     "docs/public/71-short-links-and-qr-codes.md": {
       "hash": "008ba9ae74d1060dcfa4f91f6db032d7ebeedf5a",
-      "date": "2026-12-09T18:03:28.000Z",
-      "commit": null
+      "date": "2026-12-09T18:22:30.000Z",
+      "commit": "49ff76408c"
     }
   },
   "changes": [
     {
-      "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-09T18:03:28.000Z",
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-09T19:01:42.000Z",
       "commit": null,
-      "line": "Bulk CSV import and export for short links, and link agent tools",
+      "line": "Tickets for events: tiers in Admin → Events, sold on the event's page through the store's checkout, with a ticket email and page with QR",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-09T18:22:30.000Z",
+      "commit": "49ff76408c",
+      "line": "Short links in bulk from a CSV, and link tools for agents",
       "added": false
     },
     {
       "file": "docs/public/71-short-links-and-qr-codes.md",
-      "date": "2026-12-09T18:03:28.000Z",
-      "commit": null,
-      "line": "Bulk CSV import and export for short links, and link agent tools",
+      "date": "2026-12-09T18:22:30.000Z",
+      "commit": "49ff76408c",
+      "line": "Short links in bulk from a CSV, and link tools for agents",
       "added": false
     },
     {
@@ -3622,6 +3629,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "49ff76408c",
+        "date": "2026-12-09T18:22:30.000Z",
+        "line": "Short links in bulk from a CSV, and link tools for agents",
+        "files": ["packages/contracts/src/admin.ts"],
+        "more": 0
+      },
+      {
         "commit": "24ab450a1c",
         "date": "2026-12-09T15:58:26.000Z",
         "line": "Every email opens as itself in the editor: account emails on the canvas, styles inside each email, posts, history, comments and share links",
@@ -3936,15 +3950,6 @@
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/admin/site-members.tsx"],
-        "more": 0
-      }
-    ],
-    "docs/public/63-events.md": [
-      {
-        "commit": "5d5a380a4a",
-        "date": "2026-12-09T17:35:23.000Z",
-        "line": "Share everywhere: the Share button, share cards, device targets and rotation",
-        "files": ["apps/web/src/features/events/admin/editor.tsx"],
         "more": 0
       }
     ],

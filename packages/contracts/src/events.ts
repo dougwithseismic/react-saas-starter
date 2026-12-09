@@ -22,6 +22,8 @@ import {
 } from "./community-events.js";
 import { courseImageSchema } from "./courses.js";
 import { absoluteUrl, breadcrumbs } from "./seo.js";
+import { moneyInput } from "./store.js";
+import { eventTicketsSchema } from "./tickets.js";
 
 /* Addresses ------------------------------------------------------------- */
 
@@ -152,6 +154,11 @@ export const publicEventSchema = eventCardSchema.extend({
     open: z.boolean(),
     reason: z.string().nullable(),
   }),
+  /**
+   * Its tickets (part B), on an event with tiers: bought instead of the
+   * free registration. Null on a free event.
+   */
+  tickets: eventTicketsSchema.nullable(),
   /** Its replay lesson, once there is one. */
   replay: z.object({ title: z.string(), href: z.string() }).nullable(),
   /** How it repeats ("Every week on Thursday"), when it's a date in a series. */
@@ -364,19 +371,38 @@ export function eventStructuredData({
           })),
         }
       : {}),
-    // Free registration (part A); part B's tickets add their prices.
-    offers: {
-      "@type": "Offer",
-      price: "0",
-      priceCurrency: "GBP",
-      url,
-      availability:
-        event.placesLeft === 0
-          ? "https://schema.org/SoldOut"
-          : "https://schema.org/InStock",
-      validFrom: event.updatedAt,
-    },
-    isAccessibleForFree: true,
+    // Free registration (part A) is one free offer; tickets (part B) are
+    // an offer per tier on show, at its price.
+    offers: event.tickets
+      ? event.tickets.tiers.map((tier) => ({
+          "@type": "Offer",
+          name: tier.name,
+          price: moneyInput(tier.price, event.tickets?.currency ?? "GBP"),
+          priceCurrency: event.tickets?.currency.toUpperCase() ?? "GBP",
+          url,
+          availability:
+            tier.state === "sold_out"
+              ? "https://schema.org/SoldOut"
+              : tier.state === "not_yet"
+                ? "https://schema.org/PreOrder"
+                : tier.state === "ended"
+                  ? "https://schema.org/Discontinued"
+                  : "https://schema.org/InStock",
+          validFrom: tier.opensAt ?? event.updatedAt,
+        }))
+      : {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "GBP",
+          url,
+          availability:
+            event.placesLeft === 0
+              ? "https://schema.org/SoldOut"
+              : "https://schema.org/InStock",
+          validFrom: event.updatedAt,
+        },
+    isAccessibleForFree:
+      !event.tickets || event.tickets.tiers.every((tier) => tier.price === 0),
     ...(event.capacity ? { maximumAttendeeCapacity: event.capacity } : {}),
   };
 }

@@ -18,7 +18,6 @@
 import {
   type AdminBundle,
   type AdminBundleItem,
-  accountKinds,
   type BundleCandidates,
   type BundleItemInput,
   bundleSeparately,
@@ -33,6 +32,7 @@ import {
   priceRange,
   productPath,
   readCourseAccess,
+  selfGrantKinds,
   storeLimits,
   variantInStock,
   variantPrice,
@@ -66,6 +66,7 @@ const {
   storeVariants: variants,
   storeOrders: orders,
   storeOrderItems: orderItems,
+  eventTickets: tickets,
   courses,
 } = schema;
 type Executor = Database | BillingTransaction;
@@ -126,7 +127,7 @@ function offeredOf(loaded: LoadedItem) {
  * course's product (PRD 99, part C1), whose course is added as itself,
  * nor a page's own (PRD 94, part C), sold from its page alone.
  */
-const unholdable = ["bundle", ...accountKinds] as const;
+const unholdable = ["bundle", ...selfGrantKinds] as const;
 const holdable = (product: Pick<ProductRow, "kind">) =>
   !(unholdable as readonly string[]).includes(product.kind);
 
@@ -610,6 +611,10 @@ export async function saveBundleItems(
       if (product.kind === "page")
         throw notAllowed(
           `${product.title} unlocks a page, which is sold from the page alone`,
+        );
+      if (product.kind === "ticket")
+        throw notAllowed(
+          `${product.title} is an event's tickets, which are sold from the event's page alone`,
         );
       if (subscribes && product.kind === "physical")
         throw notAllowed(
@@ -1109,12 +1114,12 @@ export function creditOf(parts: OwnedPart[], credited?: Set<string>) {
 
 /**
  * The order lines that are grants, which a refund or cancel takes back: a
- * bundle's items, a course's own line (PRD 99, part C1) and a page's (PRD
- * 94, part C).
+ * bundle's items, a course's own line (PRD 99, part C1), a page's (PRD 94,
+ * part C) and an event's tickets (PRD 147, part B).
  */
 export const grantLine = or(
   isNotNull(orderItems.bundleLineId),
-  inArray(orderItems.kind, [...accountKinds]),
+  inArray(orderItems.kind, [...selfGrantKinds]),
 );
 
 /** "2 × Tote (Sand)", "Course: Zero to one": a grant as the timeline names it. */
@@ -1123,9 +1128,11 @@ export const grantText = (
 ) =>
   isAccountKind(line.kind)
     ? `the ${line.kind} ${line.title}`
-    : line.kind === "plan"
-      ? line.title
-      : `${line.quantity} × ${line.title}${line.variantTitle ? ` (${line.variantTitle})` : ""}`;
+    : line.kind === "ticket"
+      ? `${line.quantity} × ${line.variantTitle || "ticket"} for ${line.title}`
+      : line.kind === "plan"
+        ? line.title
+        : `${line.quantity} × ${line.title}${line.variantTitle ? ` (${line.variantTitle})` : ""}`;
 
 /**
  * Takes back what a paid order granted (`ids`, or every grant): a bundle's
@@ -1165,6 +1172,25 @@ export async function revokeGrants(
     )
     .returning();
   if (!revoked.length) return { revoked, cancel: null as string | null };
+  // An event's tickets (PRD 147, part B): a line taken back voids them.
+  const ticketLines = revoked
+    .filter((line) => line.kind === "ticket")
+    .map((line) => line.id);
+  if (ticketLines.length)
+    await tx
+      .update(tickets)
+      .set({
+        status: "void",
+        voidReason: "refunded",
+        voidedAt: at,
+        updatedAt: at,
+      })
+      .where(
+        and(
+          inArray(tickets.orderItemId, ticketLines),
+          ne(tickets.status, "void"),
+        ),
+      );
   const plans = revoked.filter((line) => line.kind === "plan");
   await revokePlanGrants(
     tx,

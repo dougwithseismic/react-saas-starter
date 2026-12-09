@@ -4,7 +4,10 @@
  * button (the site's pill), whitesmoke wells on the 8px corners for cards
  * and facts, and blue for links. The list's cards step from three across
  * to two at 810 and one at 480; an event's page keeps its registration
- * beside the details on wide screens and above them on phones.
+ * beside the details on wide screens and above them on phones. Tickets
+ * (part B) are bordered rows with pill steppers there, Stripe's form opens
+ * in a dialog (full screen on phones), and a ticket's page sets its QR code
+ * beside the facts (above them on phones).
  */
 @layer components {
   .ev-sr {
@@ -642,6 +645,277 @@
     text-underline-offset: 3px;
   }
 
+  /* --- Tickets (part B) ------------------------------------------------- */
+  .ev-tiers {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ev-tier {
+    display: grid;
+    gap: 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 12px 12px 12px 14px;
+    transition: border-color 150ms ease;
+  }
+  .ev-tier[data-chosen] {
+    border-color: var(--ink);
+  }
+  .ev-tier[data-state="sold_out"],
+  .ev-tier[data-state="ended"] {
+    background: var(--paper);
+  }
+  .ev-tier-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ev-tier-name {
+    margin: 0;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .ev-tier-price {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ev-tier-text {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .ev-stepper {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+  }
+  .ev-stepper button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-pill);
+    color: var(--ink);
+  }
+  .ev-stepper button:hover:not(:disabled) {
+    background: var(--paper);
+  }
+  .ev-stepper button:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+  .ev-stepper button:disabled {
+    color: var(--line);
+    cursor: not-allowed;
+  }
+  .ev-stepper output {
+    min-width: 24px;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  .ev-code {
+    display: flex;
+    gap: 8px;
+  }
+  .ev-code input {
+    flex: 1;
+    min-width: 0;
+    text-transform: uppercase;
+  }
+  .site .ev-code .site-btn {
+    width: auto;
+    min-height: 44px;
+  }
+  .ev-attendees {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+  .ev-attendee {
+    display: grid;
+    gap: 6px;
+  }
+  .ev-attendee-label {
+    margin: 0;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .ev-attendee input {
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0 12px;
+    background: var(--field);
+    color: var(--ink);
+    font: inherit;
+  }
+  .ev-attendee input:focus-visible {
+    border-color: var(--primary);
+    outline: 2px solid color-mix(in srgb, var(--primary) 25%, transparent);
+  }
+  .ev-total {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 4px 0 0;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+    color: var(--ink);
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ev-issued {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .site .ev-issued-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0 12px;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .site .ev-issued-link:hover {
+    border-color: var(--ink);
+  }
+  .ev-pay {
+    width: min(560px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    border: 0;
+    border-radius: var(--radius-m);
+    padding: 0;
+    background: #fff;
+    color: var(--ink);
+    overflow: auto;
+  }
+  .ev-pay::backdrop {
+    background: rgb(10 10 10 / 0.5);
+  }
+  .ev-pay-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid var(--line);
+    padding: 16px 20px;
+    background: #fff;
+  }
+  .ev-pay-title {
+    margin: 0;
+  }
+  .ev-pay .ck-form {
+    margin: 16px;
+  }
+  .ev-pay-close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -8px -8px 0 0;
+    border-radius: var(--radius-pill);
+    color: var(--ink);
+  }
+  .ev-pay-close:hover {
+    background: var(--paper);
+  }
+
+  /* --- A ticket's page --------------------------------------------------- */
+  .ev-pass {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 32px;
+    align-items: start;
+    max-width: 880px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    padding: 32px;
+    background: #fff;
+  }
+  .ev-pass[data-status="void"] {
+    background: var(--paper);
+  }
+  .ev-pass-facts {
+    display: grid;
+    gap: 16px;
+    margin: 0;
+  }
+  .ev-pass-facts div {
+    display: grid;
+    gap: 2px;
+  }
+  .ev-pass-facts dt {
+    color: var(--grey);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .ev-pass-facts dd {
+    margin: 0;
+    color: var(--ink);
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+  .ev-pass-code {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    border-radius: var(--radius);
+    padding: 16px;
+    background: var(--paper);
+  }
+  .ev-pass-qr {
+    width: 100%;
+    max-width: 248px;
+    border-radius: 4px;
+    background: #fff;
+  }
+  .ev-pass[data-status="void"] .ev-pass-qr {
+    opacity: 0.15;
+  }
+  .ev-pass-number {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
+  .ev-pass-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
   /* --- Steps --------------------------------------------------------------- */
   @media (max-width: 1024px) {
     .ev-page {
@@ -660,6 +934,13 @@
     .ev-aside {
       position: static;
     }
+    .ev-pass {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 24px;
+    }
+    .ev-pass-code {
+      order: -1;
+    }
     /* On a phone the form is below the details: a button jumps to it. */
     .site .ev-jump {
       display: inline-flex;
@@ -674,6 +955,16 @@
     }
     .ev-register {
       padding: 20px;
+    }
+    .ev-pass {
+      padding: 20px;
+    }
+    .ev-pay {
+      width: 100vw;
+      max-width: none;
+      height: 100dvh;
+      max-height: none;
+      border-radius: 0;
     }
     .ev-agenda li {
       grid-template-columns: 56px minmax(0, 1fr);

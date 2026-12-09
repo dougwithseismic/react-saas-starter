@@ -535,6 +535,10 @@ export function communityEventsView(privacy: Privacy) {
         ...row,
         name: privacy.name(row.name, row.userId),
         email: privacy.email(row.email, row.userId),
+        // A ticket's door code is the person's too.
+        ...(row.ticket && !privacy.shows(row.ticket.id)
+          ? { ticket: { ...row.ticket, code: "····-····" } }
+          : {}),
       })),
     }),
   };

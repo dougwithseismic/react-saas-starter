@@ -80,6 +80,8 @@ export const appPaths = [
   "reset-password",
   "sign-in",
   "sign-up",
+  // A ticket's page (PRD 147, part B): its link is a secret.
+  "tickets",
   "two-factor",
   // The UI kit's frames (PRD 108, part C2): what /ui-kit draws in, not a page.
   "ui-kit-frame",

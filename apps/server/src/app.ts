@@ -71,6 +71,7 @@ import {
 } from "./modules/automations/service.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
+import type { StoreCheckoutGateway } from "./modules/billing/stripe.js";
 import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
@@ -110,6 +111,7 @@ import { createEmailVersions, emailHistory } from "./modules/email/versions.js";
 import { eventOpens } from "./modules/events/routes.js";
 import { createEvents, type Events } from "./modules/events/service.js";
 import { eventSources } from "./modules/events/sources.js";
+import { createTickets } from "./modules/events/tickets.js";
 import {
   createExperiments,
   type Experiments,
@@ -371,6 +373,16 @@ export function createApp(
             onMoment: (moment, userId, properties) =>
               appEvents.courseMoment(moment, userId, properties),
           }),
+          // An event's tickets (PRD 147, part B): valid once paid.
+          tickets: createTickets(db, {
+            origin: env.APP_ORIGIN,
+            secret: env.BETTER_AUTH_SECRET,
+            sendEmail: createEmailSender(env),
+            emailReady: emailConfigured(env),
+            gateway: (): StoreCheckoutGateway | null | undefined =>
+              billing.storeGateway,
+            logger,
+          }).orderSide,
           db,
           // A refund or lost chargeback of a bundle that started a subscription
           // (part D2) ends it at Stripe, after the webhook's transaction.
@@ -796,6 +808,12 @@ export function createApp(
       emailReady: emailConfigured(env),
       subscribe: (input) => audience.subscribe(input),
       logger,
+      // Paid tickets (part B) on the store's Stripe checkout.
+      gateway: (): StoreCheckoutGateway | null | undefined =>
+        billing.storeGateway,
+      publishableKey: env.STRIPE_PUBLISHABLE_KEY,
+      siteTitle: () =>
+        siteSettings.current().then((saved) => saved.name || env.APP_NAME),
     });
   const openEvent = eventOpens(publicEvents, auth);
   // Every public address, which an admin's redirect never shadows.

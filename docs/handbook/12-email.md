@@ -11,12 +11,12 @@ One email provider sends everything the product emails: Resend by default, or Am
 are two streams, each from its own subdomain, so one can't hurt the other's reputation:
 
 - **Account mail** goes from `EMAIL_FROM`, an address on a `mail.` subdomain such as
-  `Acme <hello@mail.acme.com>`. It covers 17 kinds of email: password resets, email verification
+  `Acme <hello@mail.acme.com>`. It covers 19 kinds of email: password resets, email verification
   (also used for email changes), sign-in links (magic links), organisation invitations, affiliate
   notices, notices to admins, the [Audience](audience)'s confirmations, downloads, enquiries,
   tool results and paywall links, [Forms](forms)' notices and auto-replies, [Store](store)
-  orders, [Courses](courses)' emails to students, gift memberships ([Billing](billing)) and
-  review requests ([Verified reviews](reviews)).
+  orders, [Courses](courses)' emails to students, gift memberships ([Billing](billing)),
+  review requests ([Verified reviews](reviews)) and [Events](events)' registrations and tickets.
 - **The [Newsletter](newsletter)** goes from its own sender on a `news.` subdomain, set in
   Admin → Newsletter → Sending. Its broadcasts and welcome emails carry one-click unsubscribe and
   their own suppressions.
@@ -32,7 +32,7 @@ to the template in code. There are no templates to publish anywhere and no per-e
 rest are all on together. Account mail never adds anyone to a marketing list.
 
 **One design for every email (PRD 145, part A).** Every email the product sends is drawn in one
-frame: the 17 account kinds, newsletter posts and welcome emails, automations' emails, and the
+frame: the 19 account kinds, newsletter posts and welcome emails, automations' emails, and the
 reports and audits that go to admins. The email editor's **Styles** tab sets it for the site
 (open any email; there's no sample email: `/admin/email/design` redirects to the list, and
 admin search's "Email styles" opens the password reset at
@@ -237,6 +237,8 @@ The kinds, their templates and who sends them:
 | `course` | `course.tsx` | course emails and import invitations ([Courses](courses)) |
 | `review` | `review.tsx` | the ask for a review after an order or a finished course, once per person per thing, with a link that stops them, and the note to a reviewer whose review a moderator hid (`reviews/mail.ts`, [Verified reviews](reviews)) |
 | `gift` | `gift.tsx` | a gift membership's link to its recipient, on the giver's chosen day (`billing/gifts.ts`, [Billing](billing)); its "ending soon" invitation goes as a `notice` |
+| `event` | `event.tsx` | an event's registration: the confirmation, reminders, a cancellation or new time, a waitlist place ([Events](events)) |
+| `ticket` | `ticket.tsx` | an event's tickets, one email per attendee with a QR code per ticket, and the apology when a lapsed checkout's places were sold (`events/tickets.ts`, [Events](events)) |
 
 Each template uses the fields it needs. `subject` and `body` carry the words for notices,
 enquiries, form emails, orders and course emails; `html` replaces `body` where the server made
@@ -500,7 +502,7 @@ tests: text on the card, the footer's text on the background, a button's label o
 and a link colour on the card must each be 4.5:1 (`textContrast`). Dark mode's colours are the renderer's and always pass.
 
 **Admin → Emails (PRD 145, part A).** `createEmailCatalog` (`apps/server/src/modules/email/
-catalog.ts`) lists 23 emails (`emailCatalogIds`): `account.<kind>` for the 17 kinds, plus
+catalog.ts`) lists 25 emails (`emailCatalogIds`): `account.<kind>` for the 19 kinds, plus
 `newsletter.post`, `newsletter.welcome`, `automations.email`, `reports.weekly-report`,
 `reports.site-audit` and `reports.publish-notification`. Each entry says its stream, who it goes
 to, what sends it, whether it's on and why not, whether an admin reworded it, and the page that
@@ -535,7 +537,7 @@ resets and tests are in the audit log (`email.design_saved`, `email.design_reset
 
 **One list (PRD 146, part B).** `createEmailList` (`apps/server/src/modules/email/list.ts`)
 puts every email in one list (`emailListSchema` in `packages/contracts/src/email-list.ts`):
-the 17 account kinds and the three reports from the catalog, the newest 200 newsletter posts
+the 19 account kinds and the three reports from the catalog, the newest 200 newsletter posts
 sent by email (`morePosts` counts the rest) and the welcome emails, campaigns, each email step of
 each automation, and the starting and saved templates. Each item's `ref` says where it lives,
 and its id (`emailListId`: `account.<kind>`, `reports.*`, `post:<id>`, `welcome:<id>`,

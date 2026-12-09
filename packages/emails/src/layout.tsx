@@ -1393,6 +1393,38 @@ function Blocks({ blocks }: { blocks: readonly EmailBlock[] }) {
                 <TextLink href={block.href}>{block.label}</TextLink>
               </Paragraph>
             );
+          case "image":
+            // A ticket's QR code (PRD 147, part B): on white whatever the
+            // theme, so a phone can read it in dark mode too.
+            return (
+              <table
+                key={key}
+                role="presentation"
+                cellPadding={0}
+                cellSpacing={0}
+                style={{ margin: "0 auto 16px" }}
+              >
+                <tbody>
+                  <tr>
+                    <td
+                      style={{
+                        background: "#ffffff",
+                        borderRadius: "8px",
+                        padding: "12px",
+                      }}
+                    >
+                      <Img
+                        src={block.src}
+                        alt={block.alt}
+                        width={block.width ?? 200}
+                        height={block.width ?? 200}
+                        style={{ border: 0, display: "block" }}
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            );
         }
         return null;
       })}

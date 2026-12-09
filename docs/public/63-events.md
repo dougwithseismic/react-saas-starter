@@ -1,6 +1,6 @@
 ---
 title: Events
-summary: Run meetups, workshops and talks for anyone at /events, with free registration by name and email, or calls for your community's members, once or every week, every two weeks or every month. Pages you design in the editor, a waitlist, a confirmation with the calendar file, a link that cancels, reminders, a live room with the stream, a chat and a Q&A, and the recording made a course lesson.
+summary: Run meetups, workshops and talks for anyone at /events, with free registration by name and email or tickets paid by card, or calls for your community's members, once or every week, every two weeks or every month. Pages you design in the editor, a waitlist, a confirmation with the calendar file, a link that cancels, reminders, a live room with the stream, a chat and a Q&A, and the recording made a course lesson.
 section: Growth
 covers-features: events
 covers-screens: /admin/events, /admin/events/$eventId
@@ -10,7 +10,7 @@ sources: apps/server/src/modules/events/*.ts, apps/server/src/modules/community/
 
 Events are the meetups, workshops, talks and calls you run on your own site. Each one is for one of three audiences:
 
-- **Anyone**: listed at `/events` with its own page at `/events/<its address>`, and anyone can register for free with their name and email, no account needed.
+- **Anyone**: listed at `/events` with its own page at `/events/<its address>`, and anyone can register for free with their name and email, no account needed, or buy a ticket.
 - **Unlisted**: for anyone with the link. The same page and registration, but it isn't listed, isn't in search engines and isn't in your site's search. Share the link with who you want.
 - **Members of a space**: inside your [community](/docs/the-community), for whoever reads that space, so the plans that decide who reads also decide who comes. Members answer Going, Maybe or Can't go.
 
@@ -49,6 +49,22 @@ Registration asks for a name and an email, and offers a box to get your newslett
 - **reminders** a day and an hour before, and an email if you cancel the event or change its time.
 
 Registering again with the same email sends that registration's link again, and nothing else, so nobody sees someone else's registration. A member who's signed in with a verified email sees their own registration on the page, and their registration is linked to their account.
+
+### Selling tickets
+
+An event for anyone or unlisted can sell tickets instead of taking free registrations. Open the event in **Admin → Events**, choose **Tickets**, and **Add a ticket** for each kind you sell, such as Early bird, Standard and VIP. Each has:
+
+- a **name**, a **description** of what it gets them, and a **price**. A price of 0 makes it free. **Pay what you want** lets buyers choose what they pay, your price at least;
+- its own **places**, if you want a limit for it. The event's own limit on places counts every ticket together;
+- the dates it's **on sale from** and **until**, so an early bird can end on its own and a late ticket can start later;
+- the **least and most** someone can buy in one go;
+- an **access code**: the ticket stays hidden on the page until someone types the code, for speakers, sponsors or friends.
+
+Save, and the event's page sells them where registration was. Visitors choose how many of each, type their name and email, and can name who each ticket is for. Free tickets come at once. Paid ones open a card payment on the page, through your store's [Stripe checkout](/docs/the-store), and their places are kept for 15 minutes while they pay. Paid tickets need Stripe connected; until it is, only free ones sell.
+
+Each person gets their ticket by email, with a QR code to show at the door, on their phone or printed, and a link to the ticket's own page. The page shows their name, the ticket, when and where, the QR code and a short code, the link to join an online event from 15 minutes before, and **Add to calendar**. Paid orders are in **Admin → Store → Orders** and the buyer's **Account → Orders**; refunding a ticket there cancels it. If someone's payment goes through after their 15 minutes were up and the last places had gone, their money goes straight back and they're told.
+
+The Tickets tab shows how many of each are sold and how many are being paid for now, and **People** lists every ticket with its name. A ticket that's been sold can't be removed: end its sales instead. An event with tickets sold can't be deleted: cancel it.
 
 ## Events for members of a space
 
@@ -128,7 +144,8 @@ Event emails go out through your newsletter's sending, like the rest of the comm
 **Admin → Events** lists every event, in a list or a grid, with **Upcoming**, **Past** and **Drafts**, a search and a filter by who it's for. Open one to:
 
 - **edit** it. Moving the start keeps its length, and everyone registered or who answered hears about the new time;
-- see **People**: who registered or answered, then the waitlist and who said maybe, marked **No account**, **Newsletter** or **Came** (to the live room), with **Copy who's going**;
+- set its **Tickets**, if it sells them (see [Selling tickets](#selling-tickets));
+- see **People**: who registered, bought a ticket or answered, then the waitlist and who said maybe, marked **No account**, **Newsletter** or **Came** (to the live room), with **Copy who's going**;
 - **Unpublish** it, back to a draft;
 - **Cancel event**: it stays listed, marked cancelled, and everyone registered or who answered is told;
 - **Delete** it. An event still to come that people registered for has to be cancelled first, so they're told.

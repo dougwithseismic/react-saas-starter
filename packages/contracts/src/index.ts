@@ -193,6 +193,7 @@ export * from "./support-import.js";
 export * from "./support-reports.js";
 export * from "./support-team.js";
 export * from "./text-fields.js";
+export * from "./tickets.js";
 export * from "./tools.js";
 export * from "./tree-diff.js";
 export * from "./versus.js";

@@ -24,8 +24,10 @@ import {
   firstPeriodTitle,
   formatPrice,
   isAccountKind,
+  isSelfGrantKind,
   type OrderGrantKind,
   type OrderStatus,
+  type OrderTicket,
   orderPaid,
   type ProductKind,
   type PublicOrder,
@@ -61,6 +63,7 @@ import type {
   StoreSessionEvent,
 } from "../billing/hooks.js";
 import { grantPlan, lineGrants } from "../billing/plan-grants.js";
+import type { TicketOrders } from "../events/tickets.js";
 import type { Experiments } from "../experiments/service.js";
 import { paywallSaleConversion } from "../paywalls/attribution.js";
 import {
@@ -182,6 +185,7 @@ function fulfilledWords(kinds: readonly string[]) {
     "a download",
     (has("plan") || has("course") || has("page")) && "a course",
     has("page") && "a page",
+    has("ticket") && "a ticket",
   ].filter((word): word is string => !!word);
   const last = words.pop();
   return `Fulfilled when paid: every item is ${words.length ? `${words.join(", ")} or ${last}` : last}`;
@@ -279,6 +283,8 @@ export function publicOrder(
   links = new Map<string, string>(),
   ends = new Map<string, Date | null>(),
   payUrl: string | null = null,
+  // An event's tickets by their line (PRD 147, part B), orderTickets.
+  tickets = new Map<string, OrderTicket[]>(),
 ): PublicOrder {
   const address = order.shippingAddress;
   const firstPeriod = firstPeriodOf(order, items);
@@ -329,6 +335,11 @@ export function publicOrder(
               href:
                 opens && !item.revokedAt ? (links.get(opens) ?? null) : null,
             }
+          : {}),
+        // An event's tickets (PRD 147, part B): one per attendee, each
+        // with its page while it stands.
+        ...(item.kind === "ticket"
+          ? { revoked: !!item.revokedAt, tickets: tickets.get(item.id) ?? [] }
           : {}),
       };
     }),
@@ -510,6 +521,11 @@ export type OrderWriterDeps = {
    * the webhook's transaction. Unset, it's logged.
    */
   voidInvoice?: VoidInvoice | null;
+  /**
+   * Tickets (PRD 147, part B): a paid order's tickets made valid, or void
+   * and refunded when their event filled first, inside this transaction.
+   */
+  tickets?: TicketOrders;
 };
 
 export type VoidInvoice = (input: {
@@ -881,7 +897,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
   ) {
     const session = event.session;
     const settings = await settingsIn(tx);
-    const items = await tx
+    let items = await tx
       .select()
       .from(orderItems)
       .where(eq(orderItems.orderId, order.id))
@@ -1072,6 +1088,16 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         });
       }
     await revokeIfRefunded(tx, now, event.at, context);
+    // Tickets: valid now, or void (their lines taken back) when the event
+    // filled while this was being paid.
+    if (deps.tickets && items.some((item) => item.kind === "ticket")) {
+      await deps.tickets.issue(tx, now, context);
+      items = await tx
+        .select()
+        .from(orderItems)
+        .where(eq(orderItems.orderId, order.id))
+        .orderBy(asc(orderItems.position));
+    }
     await recordOrderEvent(tx, {
       orderId: now.id,
       kind: "paid",
@@ -1083,12 +1109,15 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
     // bundle's line is what its items are.
     const files = await downloadableItems(tx, items);
     const delivered = new Set(files.map((file) => file.item.id));
-    const goods = items.filter((item) => item.kind !== "bundle");
+    const goods = items.filter(
+      (item) =>
+        item.kind !== "bundle" && !(item.kind === "ticket" && item.revokedAt),
+    );
     if (
       goods.length &&
       goods.every(
         (item) =>
-          isAccountKind(item.kind) ||
+          isSelfGrantKind(item.kind) ||
           item.kind === "plan" ||
           delivered.has(item.id),
       ) &&

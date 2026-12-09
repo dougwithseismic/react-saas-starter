@@ -4,6 +4,8 @@
  * (in its own zone, and the visitor's), where (the venue and its map, or
  * online), the description, hosts, agenda, getting there, questions and
  * refund policy, and beside them free registration and Add to calendar.
+ * An event that sells tickets (part B) has its tiers there instead
+ * (./tickets).
  *
  * Registering needs a name and an email, no account. The answer is the
  * registration's own page: this page with its signed link
@@ -59,6 +61,7 @@ import {
   VenueFact,
   VenueNotes,
 } from "./shared";
+import { TicketSale } from "./tickets";
 
 export type EventDetailsProps = {
   showCover?: boolean;
@@ -67,6 +70,9 @@ export type EventDetailsProps = {
   showFaqs?: boolean;
   registerHeading?: string;
   registerText?: string;
+  /** For an event that sells tickets (part B), in place of registering. */
+  ticketsHeading?: string;
+  ticketsText?: string;
   /** The newsletter box's words, kept with each tick as its consent. */
   newsletterLabel?: string;
 };
@@ -476,6 +482,32 @@ function Register({
       registration: made,
     });
   };
+  // An event that sells tickets (part B) takes no free registrations.
+  if (event.tickets)
+    return (
+      <div className="ev-register" id="ev-register">
+        <EText
+          path="ticketsHeading"
+          as="h2"
+          placeholder="Get your tickets"
+          className="t-h4"
+        />
+        <EText
+          path="ticketsText"
+          as="p"
+          multiline
+          placeholder="A line on what a ticket gets them"
+          className="ev-register-text"
+        />
+        {event.status === "cancelled" || event.status === "ended" ? (
+          <p className="ev-register-text" role="status">
+            {event.registration.reason ?? "Tickets are no longer on sale."}
+          </p>
+        ) : (
+          <TicketSale event={event} tickets={event.tickets} />
+        )}
+      </div>
+    );
   const places =
     event.status === "cancelled" || event.status === "ended"
       ? null
@@ -615,11 +647,20 @@ function EventDetailsView({
               {event.summary && (
                 <p className="t-lg ev-summary">{event.summary}</p>
               )}
-              {event.registration.open && (
-                <a href="#ev-register" className="site-btn ev-jump">
-                  {event.placesLeft === 0 ? "Join the waitlist" : "Register"}
-                </a>
-              )}
+              {event.tickets
+                ? event.status !== "cancelled" &&
+                  event.status !== "ended" && (
+                    <a href="#ev-register" className="site-btn ev-jump">
+                      {event.tickets.soldOut ? "Sold out" : "Get tickets"}
+                    </a>
+                  )
+                : event.registration.open && (
+                    <a href="#ev-register" className="site-btn ev-jump">
+                      {event.placesLeft === 0
+                        ? "Join the waitlist"
+                        : "Register"}
+                    </a>
+                  )}
             </header>
             {event.status === "cancelled" && (
               <p className="ev-banner" role="status">
@@ -662,8 +703,9 @@ function EventDetailsView({
                     {event.venue ? "Also online" : "Online"}
                   </span>
                   <span className="ev-fact-sub">
-                    Who registers gets the link by email, and on their
-                    registration from{" "}
+                    {event.tickets
+                      ? "Each ticket's page has the link from "
+                      : "Who registers gets the link by email, and on their registration from "}
                     {eventClock(event.online.opensAt, event.timeZone)}.
                   </span>
                 </Fact>
@@ -701,7 +743,10 @@ function EventDetailsView({
             {showFaqs && <Faqs faqs={event.faqs} />}
             <RefundPolicy text={event.refundPolicy} />
           </div>
-          <aside className="ev-aside" aria-label="Registration">
+          <aside
+            className="ev-aside"
+            aria-label={event.tickets ? "Tickets" : "Registration"}
+          >
             <Register event={event} preview={preview} newsletterLabel={label} />
             {event.status !== "cancelled" && event.status !== "ended" && (
               <AddToCalendar event={event} />
@@ -740,6 +785,13 @@ export const EventDetails = defineBlock(EventDetailsView, {
       type: "text",
       key: "newsletterLabel",
       label: "Newsletter box",
+    },
+    { type: "text", key: "ticketsHeading", label: "Tickets heading" },
+    {
+      type: "text",
+      key: "ticketsText",
+      label: "Tickets text",
+      multiline: true,
     },
   ],
 });

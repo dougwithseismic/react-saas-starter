@@ -194,7 +194,12 @@ export function Attendees({ event }: { event: AdminCommunityEvent }) {
       <ul className="grid divide-y divide-(--fr-panel-divider)">
         {people.map((person) => (
           <li
-            key={person.registrationId ?? person.userId ?? person.email}
+            key={
+              person.ticket?.id ??
+              person.registrationId ??
+              person.userId ??
+              person.email
+            }
             className="flex flex-wrap items-center justify-between gap-2 py-2"
           >
             <span className="grid min-w-0">
@@ -206,6 +211,14 @@ export function Attendees({ event }: { event: AdminCommunityEvent }) {
               </span>
             </span>
             <span className="flex flex-wrap gap-1.5">
+              {person.ticket && (
+                <Badge
+                  variant="neutral"
+                  title={`Door code ${person.ticket.code}`}
+                >
+                  {person.ticket.tier}
+                </Badge>
+              )}
               {person.registrationId && !person.userId && (
                 <Badge variant="neutral">No account</Badge>
               )}

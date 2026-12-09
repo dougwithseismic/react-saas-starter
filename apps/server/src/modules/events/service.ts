@@ -72,6 +72,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { SendEmail } from "../auth/email.js";
+import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import {
   coverOf,
   goingCount,
@@ -83,12 +84,14 @@ import {
   venueOf,
 } from "../community/events.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
+import { createTickets, sellsTickets } from "./tickets.js";
 
 const {
   communityEvents: events,
   communityEventSeries: seriesTable,
   eventRegistrations: registrations,
   eventRegistrationNotices: notices,
+  eventTickets: ticketRows,
   courseLessons,
   pages,
 } = schema;
@@ -150,6 +153,9 @@ export function createEvents(
     subscribe,
     logger,
     now = () => new Date(),
+    gateway,
+    publishableKey,
+    siteTitle,
   }: {
     /** The site's address, for links in emails and calendars. */
     origin: string;
@@ -167,9 +173,26 @@ export function createEvents(
     }) => Promise<unknown>;
     logger?: EventsLogger;
     now?: () => Date;
+    /** The store's Stripe calls, for paid tickets (part B); unset, only free ones sell. */
+    gateway?: () => StoreCheckoutGateway | null | undefined;
+    publishableKey?: string;
+    /** The site's name as saved, at the top of Stripe's form. */
+    siteTitle?: () => Promise<string>;
   },
 ) {
   const origin = givenOrigin.replace(/\/+$/, "");
+  // Tickets (part B): tiers, checkout, the tickets and their emails.
+  const tickets = createTickets(db, {
+    origin,
+    secret,
+    sendEmail,
+    emailReady,
+    logger,
+    now,
+    gateway,
+    publishableKey,
+    siteName: siteTitle ?? (async () => siteName),
+  });
 
   /* Tokens ---------------------------------------------------------------- */
 
@@ -204,17 +227,28 @@ export function createEvents(
   async function goingOf(ids: string[]) {
     const out = new Map<string, number>();
     if (!ids.length) return out;
-    const rows = await db
-      .select({ eventId: registrations.eventId, n: count() })
-      .from(registrations)
-      .where(
-        and(
-          inArray(registrations.eventId, ids),
-          eq(registrations.status, "going"),
-        ),
-      )
-      .groupBy(registrations.eventId);
-    for (const row of rows) out.set(row.eventId, Number(row.n));
+    const [rows, sold] = await Promise.all([
+      db
+        .select({ eventId: registrations.eventId, n: count() })
+        .from(registrations)
+        .where(
+          and(
+            inArray(registrations.eventId, ids),
+            eq(registrations.status, "going"),
+          ),
+        )
+        .groupBy(registrations.eventId),
+      // Valid tickets (part B) are people going too.
+      db
+        .select({ eventId: ticketRows.eventId, n: count() })
+        .from(ticketRows)
+        .where(
+          and(inArray(ticketRows.eventId, ids), eq(ticketRows.status, "valid")),
+        )
+        .groupBy(ticketRows.eventId),
+    ]);
+    for (const row of [...rows, ...sold])
+      out.set(row.eventId, (out.get(row.eventId) ?? 0) + Number(row.n));
     return out;
   }
 
@@ -243,7 +277,7 @@ export function createEvents(
   async function viewOf(row: EventRow): Promise<PublicEvent> {
     const at = now();
     const slug = row.slug ?? "";
-    const [going, replay, series] = await Promise.all([
+    const [going, replay, series, sale, held] = await Promise.all([
       goingCount(db, row.id),
       row.replayLessonId
         ? db
@@ -262,13 +296,17 @@ export function createEvents(
             .where(eq(seriesTable.id, row.seriesId))
             .then(([found]) => found ?? null)
         : null,
+      tickets.forEvent(row),
+      row.capacity === null ? 0 : tickets.heldCount(row.id),
     ]);
     const place = placeOf(row);
+    // Places in an open ticket checkout are taken until its hold lapses.
+    const taken = going + held;
     const url = `${origin}${eventPath(slug)}`;
     const reason = closedReason(row, at);
     const { hosts, agenda, faqs } = partsOf(row);
     return {
-      ...cardOf(row, going, at),
+      ...cardOf(row, taken, at),
       audience: row.audience as EventAudience,
       description: row.description,
       doorsOpenAt: row.doorsOpenAt?.toISOString() ?? null,
@@ -287,8 +325,10 @@ export function createEvents(
       capacity: row.capacity,
       going,
       placesLeft:
-        row.capacity === null ? null : Math.max(0, row.capacity - going),
-      registration: { open: !reason, reason },
+        row.capacity === null ? null : Math.max(0, row.capacity - taken),
+      // One that sells tickets takes no free registrations.
+      registration: { open: !reason && !sale, reason },
+      tickets: sale,
       replay,
       repeats: series
         ? seriesLabel({
@@ -530,6 +570,13 @@ export function createEvents(
 
   return {
     tokenOf,
+    tickets,
+
+    /** An event's tickets with an access code typed, for its page (part B). */
+    async ticketsFor(slug: string, code?: string) {
+      const row = await publicRow(slug);
+      return tickets.forEvent(row, { code });
+    },
 
     /** /events: what's coming up and what's past, filtered by the address. */
     async list(raw: unknown = {}): Promise<EventsList> {
@@ -633,6 +680,9 @@ export function createEvents(
         if (!held?.publishedAt) throw fail(404, goneMessage);
         const reason = closedReason(held, at);
         if (reason) throw fail(409, reason);
+        // An event that sells tickets (part B) takes no free registrations.
+        if (await sellsTickets(tx, held.id))
+          throw fail(409, "This event sells tickets: choose one on its page");
         const [own] = await tx
           .select()
           .from(registrations)
@@ -666,7 +716,9 @@ export function createEvents(
         }
         const status =
           held.capacity !== null &&
-          (await goingCount(tx, held.id)) >= held.capacity
+          (await goingCount(tx, held.id)) +
+            (await tickets.heldCount(held.id)) >=
+            held.capacity
             ? "waitlist"
             : "going";
         const id = own?.id ?? crypto.randomUUID();
@@ -848,8 +900,17 @@ export function createEvents(
         .limit(1_000);
     },
 
-    /** Emails the registrations' notices that are due (the email tick). */
-    tick: () => mailDue(),
+    /**
+     * Emails the registrations' notices that are due, ends lapsed ticket
+     * checkouts and sends the ticket emails due (the email tick).
+     */
+    async tick() {
+      const [notices, sent] = await Promise.all([mailDue(), tickets.tick()]);
+      return {
+        sent: notices.sent + sent.sent,
+        failed: notices.failed + sent.failed,
+      };
+    },
   };
 }
 

@@ -767,6 +767,11 @@ export function apiRoutes(
       emailReady: emailConfigured(env),
       subscribe: (input) => audience.subscribe(input),
       logger: createLogger(env),
+      // Paid tickets (part B) on the store's Stripe checkout.
+      gateway: () => billing.storeGateway,
+      publishableKey: env.STRIPE_PUBLISHABLE_KEY,
+      siteTitle: () =>
+        siteSettings.current().then((saved) => saved.name || env.APP_NAME),
     });
 
   // Automations for people (PRD 123, part A) send through it too.
@@ -949,6 +954,7 @@ export function apiRoutes(
     siteName: () =>
       siteSettings.current().then((saved) => saved.name || env.APP_NAME),
     logger: createLogger(env),
+    secret: env.BETTER_AUTH_SECRET,
   });
   // Running the orders (PRD 93, part C): Admin → Store → Orders, the
   // buyer's Account → Orders and downloads. Refunds go to Stripe; its

@@ -317,7 +317,15 @@ function OrderDetails({ order }: { order: AccountOrder }) {
                     ? item.revoked
                       ? "Page · Taken back"
                       : "Page, yours to read"
-                    : [item.variantTitle, `Qty ${item.quantity}`]
+                    : [
+                        item.variantTitle,
+                        item.kind === "ticket"
+                          ? `${item.quantity} ticket${item.quantity === 1 ? "" : "s"}`
+                          : `Qty ${item.quantity}`,
+                        item.kind === "ticket" && item.revoked
+                          ? "Refunded"
+                          : null,
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                 {/* An order bump (PRD 126, part A1). */}
@@ -351,6 +359,31 @@ function OrderDetails({ order }: { order: AccountOrder }) {
                           : " · On your workspace"
                         : ""}
                       {part.revoked ? " · Taken back" : ""}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {/* An event's tickets (PRD 147, part B1): each one's page. */}
+              {item.tickets?.length ? (
+                <ul
+                  className="mt-1 grid gap-0.5 text-(--fr-text-muted)"
+                  aria-label={`Tickets for ${item.title}`}
+                >
+                  {item.tickets.map((ticket, at) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: fixed order
+                    <li key={at} className="min-w-0">
+                      {ticket.href ? (
+                        <a
+                          href={ticket.href}
+                          className="text-foreground underline underline-offset-2"
+                        >
+                          {ticket.name}'s ticket
+                        </a>
+                      ) : (
+                        `${ticket.name}'s ticket`
+                      )}
+                      {ticket.status === "void" ? " · Void" : ""}
+                      {ticket.status === "held" ? " · Waiting for payment" : ""}
                     </li>
                   ))}
                 </ul>
