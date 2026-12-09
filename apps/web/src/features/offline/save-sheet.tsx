@@ -191,12 +191,20 @@ function SaveSheet({
       ref={ref}
       className="ol-sheet"
       aria-labelledby="ol-sheet-title"
-      onClose={onClose}
+      // On a phone it opens inside the syllabus sheet: React passes a
+      // dialog's close (and Escape) up to the dialogs around it, which
+      // would shut the syllabus too.
+      onClose={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
       onClick={(event) => {
         if (event.target === ref.current && step.kind !== "saving") onClose();
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onClose();
       }}
     >
       <div className="ol-sheet-box">

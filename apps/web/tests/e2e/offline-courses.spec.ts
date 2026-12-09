@@ -334,153 +334,178 @@ async function site(page: Page, context: BrowserContext) {
   return state;
 }
 
-const syllabus = (page: Page) =>
-  page.getByRole("complementary", { name: "Syllabus" });
+/**
+ * The syllabus: the rail on a wide screen; on a phone its sheet, opened
+ * from the bar first when it's shut.
+ */
+async function syllabus(page: Page) {
+  if ((page.viewportSize()?.width ?? 1440) >= 992)
+    return page.getByRole("complementary", { name: "Syllabus" });
+  const sheet = page.getByRole("dialog", { name: /: syllabus$/ });
+  if (!(await sheet.isVisible()))
+    await page.getByRole("button", { name: "Syllabus", exact: true }).click();
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
 
+/** With SHOTS_DIR set (a UX pass): the page as it is, named by its width. */
 async function shot(page: Page, name: string) {
   const dir = process.env.SHOTS_DIR;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
   await page.waitForTimeout(300);
-  await page.screenshot({ path: join(dir, `${name}.png`) });
+  const width = page.viewportSize()?.width ?? 0;
+  await page.screenshot({ path: join(dir, `${name}-${width}.png`) });
 }
 
-test.describe("offline courses", () => {
-  test.use({ serviceWorkers: "allow" });
-
-  test("a saved lesson opens offline, and its tick is sent once back online", async ({
-    page,
-    context,
-  }) => {
-    test.skip(test.info().project.name !== "desktop", "Chromium only");
-    test.setTimeout(180_000);
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    const state = await site(page, context);
-
-    await page.goto("/courses/growth/pick");
-    await page.evaluate(() => navigator.serviceWorker.ready);
-    // The worker answers this page's next requests.
-    await page.reload();
-    await expect
-      .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
-      .toBe(true);
-    await expect(
-      page.getByRole("heading", { name: "Pick the customer: the lesson" }),
-    ).toBeVisible();
-
-    // The size first: what's saved, what's left out and why.
-    await syllabus(page)
-      .getByRole("button", { name: "Save for offline" })
-      .click();
-    const sheet = page.getByRole("dialog", {
-      name: "Save “Growth for challengers” for offline",
+// On a wide screen, and at a phone's width (where the syllabus is a sheet).
+for (const width of [1440, 390]) {
+  test.describe(`offline courses at ${width}`, () => {
+    test.use({
+      serviceWorkers: "allow",
+      viewport: { width, height: width < 992 ? 844 : 900 },
     });
-    await expect(sheet).toContainText("2 lessons", { timeout: 30_000 });
-    await expect(sheet).toContainText("about");
-    await expect(sheet).toContainText("1 lesson opens later");
-    await expect(sheet).toContainText("free on this phone");
-    await sheet.getByRole("checkbox", { name: /Include videos/ }).check();
-    await shot(page, "save-sheet-1440");
-    await sheet.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(sheet.getByRole("status")).toContainText("Saved: 2 lessons", {
-      timeout: 120_000,
-    });
-    await shot(page, "saved-1440");
-    await sheet.getByRole("button", { name: "Done" }).click();
-    await expect(sheet).toHaveCount(0);
-    await expect(
-      syllabus(page).getByRole("button", {
-        name: "Saved on this phone",
-        exact: true,
-      }),
-    ).toBeVisible();
-    await expect(page.locator(".co-frame-lesson")).toContainText("Saved");
 
-    // The signal goes mid-lesson: the app hears `offline`, every request
-    // fails, and the next saved lesson still opens from the save.
-    state.offline = true;
-    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
-    await syllabus(page)
-      .getByRole("link", { name: /Price on value/ })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "Price on value: the lesson" }),
-    ).toBeVisible({ timeout: 30_000 });
+    test("a saved lesson opens offline, and its tick is sent once back online", async ({
+      page,
+      context,
+    }) => {
+      test.skip(test.info().project.name !== "desktop", "Chromium only");
+      test.setTimeout(180_000);
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const state = await site(page, context);
 
-    // Offline: leave the app first (the dev server's client reloads the
-    // page it's on when its socket drops; a blank page has nothing).
-    await page.goto("about:blank");
-    state.offline = true;
-    await context.setOffline(true);
-    await page.goto("/courses/growth/price");
-    await expect(
-      page.getByRole("heading", { name: "Price on value: the lesson" }),
-    ).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText("Then write it down.")).toBeVisible();
-    await expect(page.locator(".co-frame-lesson")).toContainText("Saved");
-    const note = page.locator(".ol-note");
-    await expect(note).toContainText(
-      "You're offline. This lesson is saved on this phone",
-    );
-    // A saved video's bytes, a range at a time, from the worker.
-    const range = await page.evaluate(async (id) => {
-      const response = await fetch(`/media/${id}/original.mp4`, {
-        headers: { Range: "bytes=10-19" },
+      await page.goto("/courses/growth/pick");
+      await page.evaluate(() => navigator.serviceWorker.ready);
+      // The worker answers this page's next requests.
+      await page.reload();
+      await expect
+        .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
+        .toBe(true);
+      await expect(
+        page.getByRole("heading", { name: "Pick the customer: the lesson" }),
+      ).toBeVisible();
+
+      // The size first: what's saved, what's left out and why.
+      await (await syllabus(page))
+        .getByRole("button", { name: "Save for offline" })
+        .click();
+      const sheet = page.getByRole("dialog", {
+        name: "Save “Growth for challengers” for offline",
       });
-      return {
-        status: response.status,
-        range: response.headers.get("Content-Range"),
-        bytes: (await response.arrayBuffer()).byteLength,
-      };
-    }, videoId);
-    expect(range).toEqual({
-      status: 206,
-      range: "bytes 10-19/1000",
-      bytes: 10,
+      await expect(sheet).toContainText("2 lessons", { timeout: 30_000 });
+      await expect(sheet).toContainText("about");
+      await expect(sheet).toContainText("1 lesson opens later");
+      await expect(sheet).toContainText("free on this phone");
+      await sheet.getByRole("checkbox", { name: /Include videos/ }).check();
+      await shot(page, "save-sheet");
+      await sheet.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(sheet.getByRole("status")).toContainText(
+        "Saved: 2 lessons",
+        {
+          timeout: 120_000,
+        },
+      );
+      await shot(page, "saved");
+      await sheet.getByRole("button", { name: "Done" }).click();
+      await expect(sheet).toHaveCount(0);
+      // On a phone, the syllabus sheet it opened from stays open.
+      if (width < 992)
+        await expect(
+          page.getByRole("dialog", { name: /: syllabus$/ }),
+        ).toBeVisible();
+      await expect(
+        (await syllabus(page)).getByRole("button", {
+          name: "Saved on this phone",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(page.locator(".co-frame-lesson")).toContainText("Saved");
+
+      // The signal goes mid-lesson: the app hears `offline`, every request
+      // fails, and the next saved lesson still opens from the save.
+      state.offline = true;
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await (await syllabus(page))
+        .getByRole("link", { name: /Price on value/ })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Price on value: the lesson" }),
+      ).toBeVisible({ timeout: 30_000 });
+
+      // Offline: leave the app first (the dev server's client reloads the
+      // page it's on when its socket drops; a blank page has nothing).
+      await page.goto("about:blank");
+      state.offline = true;
+      await context.setOffline(true);
+      await page.goto("/courses/growth/price");
+      await expect(
+        page.getByRole("heading", { name: "Price on value: the lesson" }),
+      ).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText("Then write it down.")).toBeVisible();
+      await expect(page.locator(".co-frame-lesson")).toContainText("Saved");
+      const note = page.locator(".ol-note");
+      await expect(note).toContainText(
+        "You're offline. This lesson is saved on this phone",
+      );
+      // A saved video's bytes, a range at a time, from the worker.
+      const range = await page.evaluate(async (id) => {
+        const response = await fetch(`/media/${id}/original.mp4`, {
+          headers: { Range: "bytes=10-19" },
+        });
+        return {
+          status: response.status,
+          range: response.headers.get("Content-Range"),
+          bytes: (await response.arrayBuffer()).byteLength,
+        };
+      }, videoId);
+      expect(range).toEqual({
+        status: 206,
+        range: "bytes 10-19/1000",
+        bytes: 10,
+      });
+
+      // Finished offline: the tick stays, and waits. (The lesson's header
+      // has the button on a wide screen; on a phone, the lesson itself.)
+      await page.getByRole("button", { name: "Mark complete" }).first().click();
+      await expect(
+        page.getByRole("button", { name: "Completed" }).first(),
+      ).toBeVisible();
+      await expect(note).toContainText("1 change waiting to send");
+      await expect(page.locator(".co-problem")).toHaveCount(0);
+      await note.scrollIntoViewIfNeeded();
+      await shot(page, "offline-lesson");
+      expect(state.writes).toEqual([]);
+
+      // Back online: sent once, and the syllabus has it.
+      state.offline = false;
+      await context.setOffline(false);
+      await expect
+        .poll(() => state.writes.length, { timeout: 30_000 })
+        .toBeGreaterThan(0);
+      await expect(note).toHaveCount(0, { timeout: 30_000 });
+      await expect(
+        (await syllabus(page)).getByRole("link", { name: /Price on value/ }),
+      ).toHaveAttribute("data-done", "true");
+      expect(
+        state.writes.filter(
+          (write) =>
+            write.lesson === "lesson_2" && write.body.complete === true,
+        ),
+      ).toHaveLength(1);
+
+      // Everything saved, on its own page: removed there.
+      await page.goto("/account/offline");
+      const item = page.getByRole("listitem").filter({
+        hasText: "Growth for challengers",
+      });
+      await expect(item).toContainText("2 lessons");
+      await expect(item).toContainText("with videos");
+      await shot(page, "saved-list");
+      await item.getByRole("button", { name: "Remove" }).click();
+      await expect(page.getByText("Nothing saved yet.")).toBeVisible();
+      expect(errors).toEqual([]);
     });
-
-    // Finished offline: the tick stays, and waits.
-    await page
-      .locator(".co-frame-actions")
-      .getByRole("button", { name: "Mark complete" })
-      .click();
-    await expect(
-      page
-        .locator(".co-frame-actions")
-        .getByRole("button", { name: "Completed" }),
-    ).toBeVisible();
-    await expect(note).toContainText("1 change waiting to send");
-    await expect(page.locator(".co-problem")).toHaveCount(0);
-    await shot(page, "offline-lesson-1440");
-    expect(state.writes).toEqual([]);
-
-    // Back online: sent once, and the syllabus has it.
-    state.offline = false;
-    await context.setOffline(false);
-    await expect
-      .poll(() => state.writes.length, { timeout: 30_000 })
-      .toBeGreaterThan(0);
-    await expect(note).toHaveCount(0, { timeout: 30_000 });
-    await expect(
-      syllabus(page).getByRole("link", { name: /Price on value/ }),
-    ).toHaveAttribute("data-done", "true");
-    expect(
-      state.writes.filter(
-        (write) => write.lesson === "lesson_2" && write.body.complete === true,
-      ),
-    ).toHaveLength(1);
-
-    // Everything saved, on its own page: removed there.
-    await page.goto("/account/offline");
-    const item = page.getByRole("listitem").filter({
-      hasText: "Growth for challengers",
-    });
-    await expect(item).toContainText("2 lessons");
-    await expect(item).toContainText("with videos");
-    await shot(page, "saved-list-1440");
-    await item.getByRole("button", { name: "Remove" }).click();
-    await expect(page.getByText("Nothing saved yet.")).toBeVisible();
-    expect(errors).toEqual([]);
   });
-});
+}

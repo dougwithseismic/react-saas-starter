@@ -250,6 +250,10 @@
     display: grid;
     gap: 2px;
   }
+  /* A save's name reads as a heading, as the page's own does. */
+  .ol-item-head h2 {
+    color: var(--neutral);
+  }
   .ol-item .ol-actions {
     margin-top: 0;
   }
