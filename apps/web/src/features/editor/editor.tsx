@@ -84,6 +84,7 @@ import {
   MousePointer2,
   Plus,
   Redo2,
+  SlidersHorizontal,
   Trash2,
   Undo2,
 } from "lucide-react";
@@ -325,7 +326,10 @@ export type VariantMode = {
   noGroup?: string;
   /** Why a layer stays as it is (an email's footer), or null. */
   kept?: (id: string) => string | null;
-  /** Nothing on the canvas changes (a sent email, or a viewer). */
+  /**
+   * Nothing on the canvas changes (a sent email, or a viewer): it's shut,
+   * and the panels stay to read.
+   */
   readOnly?: boolean;
 };
 
@@ -346,7 +350,23 @@ export type VariantChrome = {
   /** The left panel's tab, and a way to show another. */
   tab: string;
   setTab: (tab: string) => void;
+  /**
+   * On a screen too narrow for it, shows a panel as a sheet over the
+   * canvas (`left` below 810px, `right` below 1024px), or closes it.
+   */
+  sheet: (side: PanelSheet) => void;
 };
+
+/** A panel shown as a sheet on a narrow screen. */
+export type PanelSheet = "left" | "right" | null;
+/** Where each panel is hidden for want of room. */
+const sheetQuery = {
+  left: "(max-width: 809px)",
+  right: "(max-width: 1023px)",
+} as const;
+const narrow = (side: Exclude<PanelSheet, null>) =>
+  typeof window !== "undefined" &&
+  !!window.matchMedia?.(sheetQuery[side]).matches;
 
 const VariantChromeContext = createContext<VariantChrome | null>(null);
 export const useVariantChrome = () =>
@@ -393,6 +413,9 @@ export function InsertTab({
     .filter(([, names]) => names.length > 0);
   // A click adds into the selected container (or next to the selected block).
   const insert = useInsertBlock();
+  // On a phone the panel is a sheet over the canvas: out of the way of what
+  // was added.
+  const chrome = useContext(VariantChromeContext);
   // Only "Loading components…" until the site's components are in, so the
   // blocks never move under the pointer as they arrive.
   const listed = useComponentsListed();
@@ -417,7 +440,10 @@ export function InsertTab({
                 iconClassName="text-tint"
                 label={blockLabel(name)}
                 trailing={<Plus className="size-3" />}
-                onClick={() => insert(name)}
+                onClick={() => {
+                  insert(name);
+                  chrome?.sheet(null);
+                }}
               />
             );
           })}
@@ -1661,11 +1687,18 @@ function EditorChrome({
   );
   const backLabel =
     variant?.backLabel ?? (overlay ? "Back to overlays" : "Back to pages");
-  const preview = !enabled;
-  const setPreview = (on: boolean) =>
-    actions.setOptions((options) => {
-      options.enabled = !on;
-    });
+  // A read-only canvas (a sent email, a viewer's) stays shut with its panels
+  // open, to read; Preview then only hides the panels, never opens it.
+  const readOnly = !!variant?.readOnly;
+  const [readingPreview, setReadingPreview] = useState(false);
+  const preview = readOnly ? readingPreview : !enabled;
+  const setPreview = (on: boolean) => {
+    if (readOnly) setReadingPreview(on);
+    else
+      actions.setOptions((options) => {
+        options.enabled = !on;
+      });
+  };
 
   const translationSave = useTranslationSave(page.id, language ?? "");
   // A newer draft from elsewhere (an agent) replaces the canvas once this
@@ -1770,6 +1803,22 @@ function EditorChrome({
   const view = useRef<CanvasView | null>(null);
   const [palette, setPalette] = useState(false);
   const [sheet, setSheet] = useState(false);
+  // A phone has no room for the panels beside the canvas: one at a time
+  // comes up over it as a sheet.
+  const [panelSheet, setPanelSheet] = useState<PanelSheet>(null);
+  const showSheet = useCallback((side: PanelSheet) => {
+    setPanelSheet(side && narrow(side) ? side : null);
+  }, []);
+  useEffect(() => {
+    if (!panelSheet) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setPanelSheet(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [panelSheet]);
   const [renaming, setRenaming] = useState<string | null>(null);
   const shortcutsSeen = useUiStore((state) => state.shortcutsSeen);
   // Reusable components (PRD 78): made, placed and detached on a page's own
@@ -1992,6 +2041,7 @@ function EditorChrome({
                   onClick={() => {
                     setPreview(false);
                     setTab("insert");
+                    showSheet("left");
                   }}
                 >
                   <Plus />
@@ -2204,7 +2254,7 @@ function EditorChrome({
                 // nothing moves as it starts or ends.
                 inert={lock.locked}
                 className={cn(
-                  "max-[809px]:hidden",
+                  panelSheet === "left" ? leftSheet : "max-[809px]:hidden",
                   lock.locked && "opacity-60",
                 )}
               >
@@ -2326,25 +2376,38 @@ function EditorChrome({
               <BreakpointContext.Provider value={viewportId}>
                 <div
                   inert={lock.locked}
-                  className={cn("contents", lock.locked && "[&>*]:opacity-60")}
-                >
-                  {writer ? (
-                    <ContentPanel rootLabel={variant?.rootLabel} />
-                  ) : (
-                    <StylePanel
-                      page={page}
-                      variant={!!variant}
-                      panels={variant?.panels}
-                      rootLabel={variant?.rootLabel}
-                      translation={language}
-                      saveDraft={autosave.save}
-                      kept={variant?.kept}
-                    />
+                  className={cn(
+                    "contents",
+                    lock.locked && "[&>*]:opacity-60",
+                    panelSheet === "right" && rightSheet,
                   )}
+                >
+                  {/* A read-only canvas's settings read, and don't change. */}
+                  <fieldset disabled={readOnly} className="contents">
+                    {writer ? (
+                      <ContentPanel rootLabel={variant?.rootLabel} />
+                    ) : (
+                      <StylePanel
+                        page={page}
+                        variant={!!variant}
+                        panels={variant?.panels}
+                        rootLabel={variant?.rootLabel}
+                        translation={language}
+                        saveDraft={autosave.save}
+                        kept={variant?.kept}
+                      />
+                    )}
+                  </fieldset>
                 </div>
               </BreakpointContext.Provider>
             )}
           </div>
+          {panelSheet && !preview && (
+            <SheetBackdrop
+              side={panelSheet}
+              onClose={() => setPanelSheet(null)}
+            />
+          )}
         </FormScreenScope.Provider>
       </StyleStateProvider>
       {!preview && (
@@ -2437,6 +2500,19 @@ function EditorChrome({
               disabled={!editable}
             />
           )}
+          {/* Nor the Style panel beside it: it comes up as a sheet. */}
+          <Tooltip content={writer ? "Content" : "Style"} side="top">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={writer ? "Content" : "Style"}
+              aria-expanded={panelSheet === "right"}
+              className="min-[1024px]:hidden"
+              onClick={() => showSheet(panelSheet === "right" ? null : "right")}
+            >
+              <SlidersHorizontal />
+            </Button>
+          </Tooltip>
           {/* Phones have no keyboard to speak of. */}
           <span
             aria-hidden
@@ -2508,8 +2584,9 @@ function EditorChrome({
       saved: autosave.state === "saved",
       tab,
       setTab,
+      sheet: showSheet,
     }),
-    [autosave.save, reloadDraft, autosave.state, tab],
+    [autosave.save, reloadDraft, autosave.state, tab, showSheet],
   );
   return (
     <LayerToolsContext.Provider value={tools}>
@@ -2521,6 +2598,46 @@ function EditorChrome({
         )}
       </VariantChromeContext.Provider>
     </LayerToolsContext.Provider>
+  );
+}
+
+// A panel as a sheet: up from the bottom, over the canvas and its toolbar,
+// on the screens that hide it. Wider screens keep it beside the canvas.
+const leftSheet =
+  "max-[809px]:fixed max-[809px]:inset-x-0 max-[809px]:bottom-0 max-[809px]:z-40 max-[809px]:h-[min(70dvh,560px)] max-[809px]:w-auto max-[809px]:animate-in-rise max-[809px]:rounded-t-2xl max-[809px]:border-r-0 max-[809px]:pb-[env(safe-area-inset-bottom)] max-[809px]:shadow-popover";
+const rightSheet =
+  "max-[1023px]:fixed max-[1023px]:inset-x-0 max-[1023px]:bottom-0 max-[1023px]:z-40 max-[1023px]:flex max-[1023px]:h-[min(70dvh,560px)] max-[1023px]:animate-in-rise max-[1023px]:overflow-hidden max-[1023px]:rounded-t-2xl max-[1023px]:shadow-popover max-[1023px]:[&_[data-slot=side-panel]]:flex! max-[1023px]:[&_[data-slot=side-panel]]:w-auto max-[1023px]:[&_[data-slot=side-panel]]:flex-1 max-[1023px]:[&_[data-slot=side-panel]]:border-l-0 max-[1023px]:[&_[data-slot=side-panel]]:pb-[env(safe-area-inset-bottom)]";
+
+/** The canvas behind a panel's sheet: dimmed, and a tap closes the sheet. */
+function SheetBackdrop({
+  side,
+  onClose,
+}: {
+  side: Exclude<PanelSheet, null>;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className={cn(
+        "fixed inset-0 z-30 animate-in-fade bg-black/30",
+        side === "left" ? "min-[810px]:hidden" : "min-[1024px]:hidden",
+      )}
+    >
+      <button
+        type="button"
+        aria-label="Close the panel"
+        className="absolute inset-0 size-full cursor-default"
+        onClick={onClose}
+      />
+      <Button
+        variant="secondary"
+        size="sm"
+        className="absolute right-3 bottom-[calc(min(70dvh,560px)+10px)] shadow-toolbar"
+        onClick={onClose}
+      >
+        Done
+      </Button>
+    </div>
   );
 }
 
