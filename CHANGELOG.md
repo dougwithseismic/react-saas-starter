@@ -2,6 +2,20 @@
 
 ## 2026-12-09
 
+### Campaigns: one email to a segment of people (PRD 145) · New
+- **Admin → Emails → Campaigns** sends one email to a segment of people, now or at a time you
+  pick: a launch to everyone on a trial, an offer to people who haven't bought.
+- Start one from a template, write it in the newsletter's editor, and see who it goes to before
+  it goes: how many people, the first few by name, and how many in the segment it leaves out
+  and why.
+- It goes only to people who agreed to marketing email by subscribing to your newsletter, each
+  with one-click unsubscribe. Anyone else in the segment is left out: an account that doesn't
+  subscribe, someone who never confirmed, someone who unsubscribed, or an address that bounced.
+- Once it's sent, the list shows how many it went to, opens, clicks and unsubscribes, and the
+  campaign's **Results** show what a newsletter post's do, revenue included.
+- A segment now says which unsent campaigns use it, and can't be deleted from under one.
+- Try it: open **Admin → Emails → Campaigns** and choose **New campaign**.
+
 ### Export your orders, customers, students and members as CSV (PRD 134) · New
 - **Export orders** gives a spreadsheet with a row for every line of every paid order: the
   buyer, what they bought, the price, discount codes, refunds, and when it was fulfilled,

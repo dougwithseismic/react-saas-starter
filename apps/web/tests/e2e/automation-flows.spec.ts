@@ -126,6 +126,7 @@ const vips: PeopleSegment = {
   usedBy: {
     automations: [{ id: "flow_thanks", name: "Thank buyers" }],
     posts: [],
+    campaigns: [],
   },
 };
 
@@ -473,7 +474,7 @@ async function stub(
           updatedBy: "Grace",
           createdAt: now,
           updatedAt: now,
-          usedBy: { automations: [], posts: [] },
+          usedBy: { automations: [], posts: [], campaigns: [] },
         };
         segments.set(id, made);
         return route.fulfill({ status: 201, json: made });

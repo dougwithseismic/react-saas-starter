@@ -15,7 +15,8 @@ Part C2 adds posts translated into the site's other languages and recommendation
 newsletters. Part C3 moves imported paid subscribers' Stripe subscriptions to them here. PRD 122 part A makes
 a post with audio a podcast episode, with a public feed and a private feed for each paying
 member.
-PRD 120 adds a poll to a post.
+PRD 120 adds a poll to a post. PRD 145 part C adds **campaigns**: one email to a segment of
+people, now or at a set time, in Admin → Emails → Campaigns.
 
 Admins can, in Admin → Newsletter (`/admin/newsletter`):
 
@@ -234,6 +235,16 @@ vote. The patch says
 "Polls: added a poll to the end of the newsletter's first issue, …" or why not;
 `--skip poll-samples` leaves it out, and the community's sample poll too.
 
+**Campaigns (PRD 145, part C).** Admin → Emails → Campaigns (`/admin/email/campaigns`) lists
+them with their segment, status, recipients, opens, clicks and unsubscribes. **New campaign**
+takes a name, the segment (Admin → Automations → Segments, PRD 123 part B) and a template to
+start from; the editor (`/admin/email/campaigns/<id>`) has the name, subject, preview line, the
+email and the segment, with its **reach**: how many it goes to, the first ten by name and
+address, and how many in the segment are left out and why (an account that doesn't subscribe to
+the newsletter, signed up but never confirmed, unsubscribed, or an address that bounced or
+complained). **Send** sends it now and **Schedule** at a time, through the same dialogs, check
+and test send as a post; once sent, **Results** has what a post's has, revenue included.
+
 **Agents** draft and edit posts, ask for a time to send, and read results and sending health
 (see [Agent tools](agent-tools)). They never send: `schedule_post` only puts a time forward,
 and an admin confirms it in the editor.
@@ -312,6 +323,24 @@ blocks (`::button`, `::card`, `:::columns`) are drawn by `renderNewsletterEmail`
 post or product is looked up when the send is queued, kept with the send's content so every
 copy shows the same. The post's page, the RSS summary and the admin's web preview show the
 blocks as plain links (`plainEmailMarkdown`). [Email](email) has the syntax and the rules.
+
+**Campaigns (PRD 145, part C).** A campaign is a row in `newsletter_posts` with `kind`
+`campaign` (migration 0154; posts are `post`), so the posts service saves, schedules, sends and
+reports on it, and `/api/admin/newsletter/posts/<id>/…` serves both. `create` and `update`
+hold it to an email: `delivery` is `email` (so no public read, feed, sitemap or search finds
+it), with no lock, paid part, episode, poll or comments, and its segment is everyone in the
+newsletter narrowed to `segment.segmentId`. `postIssues` with `campaign` refuses a send with
+no name, words or segment, and a scheduled or sent campaign can't drop its segment (unschedule
+it first), so it never widens to the whole list. The posts list (`kind = 'post'`) leaves
+campaigns out; `campaigns.ts` lists them (`GET /api/admin/newsletter/campaigns`), creates one
+(`POST`, audited as `newsletter.campaign_created`) and works out the reach
+(`GET …/campaigns/<id>/reach?segmentId=`): the recipients are `recipientsOf`, exactly who the
+send would email; who's left out pages through the subscribers who aren't confirmed or are
+suppressed, and the verified accounts with no subscriber row, matched against the segment's
+rules with `matchByPlan`. A pending row with consent is "never confirmed"; one without (a
+download only) counts as not subscribed. The segment's **Used by** names an unsent campaign,
+and the segment can't be deleted while one uses it. Admin search finds campaigns and opens
+them at their own address.
 
 **Each email** has an HTML and a plain-text part, alt text on images, the postal address, why
 the reader gets it, "Manage what you get", and the headers `List-Unsubscribe` (the audience's
@@ -595,7 +624,10 @@ of members with a private feed (a count, never who).
 | `apps/server/src/modules/newsletter/revenue.ts` | Newsletter visits, and revenue per post and welcome email, first and last touch. |
 | `apps/server/src/modules/newsletter/service.ts` | Posts: saves, publishing, scheduling, the archive and what a reader sees. |
 | `apps/server/src/modules/newsletter/sending.ts` | The block, settings, the queue, tests, webhooks' effects, tracking, results, health and suppressions. |
-| `apps/server/src/modules/newsletter/recipients.ts` | Who a segment emails, and which copy each gets. |
+| `apps/server/src/modules/newsletter/recipients.ts` | Who a segment emails, and which copy each gets; `matchByPlan`, a segment's rules read with each person's plan. |
+| `packages/contracts/src/campaigns.ts` | PRD 145 part C: a new campaign, the list's rows, the reach and the reasons someone is left out. |
+| `apps/server/src/modules/newsletter/campaigns.ts`, `campaign-routes.ts` | The campaigns list, creating one, its reach and who's left out, and their admin routes. |
+| `apps/web/src/features/email/campaigns/` | Admin → Emails → Campaigns: the list, New campaign, the segment picker and the reach; the editor is the post editor's campaign mode (`AdminCampaignPage` in `newsletter/admin/editor.tsx`). |
 | `apps/server/src/modules/email/transport.ts` | The provider adapter, shared with account mail: Resend, SES, the development log and the tests' fake. |
 | `apps/server/src/modules/newsletter/dns.ts` | The records to add and their live checks. |
 | `apps/server/src/modules/newsletter/webhooks.ts` | Svix and SNS verification, and each provider's events with their stream. |
@@ -669,7 +701,8 @@ warning is the writer's call.
 ## Rules
 
 - Only confirmed subscribers are emailed. Never add members or form answers to the list
-  without their double opt-in. The one exception is an import of people who subscribed to this
+  without their double opt-in. A campaign follows the same rule: it reaches the confirmed
+  subscribers in its segment, and names how many it leaves out and why, never who. The one exception is an import of people who subscribed to this
   newsletter on Substack, beehiiv, Ghost or Kit, on the admin's word: they join confirmed, with
   no email, and unsubscribes, bounces and complaints there stay off the list.
 - Imports never email anyone and never call the signup or confirmation listeners. Imported
@@ -828,6 +861,24 @@ server render test checks the French post's alternates and topic links, the Fren
 cards and the block. The Playwright specs drive the Translations panel (`newsletter.spec.ts`),
 Grow's Recommendations as an admin and a viewer, and the block and the list after a signup
 (`newsletter-grow.spec.ts`).
+
+Campaigns (PRD 145, part C):
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/campaigns.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/newsletter-campaigns.test.ts
+WEB_PORT=<port> pnpm --filter @repo/web exec playwright test tests/e2e/campaigns.spec.ts
+```
+
+The unit test covers a new campaign's input, what stops a send and the left-out reasons. The
+integration test, with the fake transport and a DNS table, refuses members and no one, creates
+one from a template's words (and refuses a segment that's gone), keeps it out of the posts
+list, counts its reach with a reason for each person left out, refuses a send without a
+segment, keeps it email only, names it on its segment and refuses deleting the segment, keeps
+the segment while it's scheduled, sends it to exactly the confirmed subscribers in the segment
+with one-click unsubscribe, and shows the unsubscribe in the list and results. The Playwright
+spec drives the list, New campaign from a template, the editor's reach, a change of segment
+and the send, and the demo login reading only.
 
 In the app: set the domain to one you control, check the records, send a test to yourself,
 then open `/newsletter` signed out and signed in as a member.

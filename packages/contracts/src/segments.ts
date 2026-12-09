@@ -99,6 +99,8 @@ const usedBySchema = z.object({
   automations: z.array(z.object({ id: z.string(), name: z.string() })),
   /** Posts not sent yet. */
   posts: z.array(z.object({ id: z.string(), title: z.string() })),
+  /** Campaigns not sent yet (PRD 145, part C). */
+  campaigns: z.array(z.object({ id: z.string(), title: z.string() })),
 });
 
 export const peopleSegmentSchema = z.object({

@@ -93,7 +93,7 @@ A segment is a group of people by rules: **all of these** or **any of these**, f
 - **Newsletter**: under a post's audience, **Only people in a segment** sends it only to the subscribers in it (on top of the audience and topics you picked). The count in the send dialog uses the same rules, so it's who gets it.
 - **Automations**: a condition or a branch can ask "They're in the segment".
 
-Each segment says what uses it. One that an automation or an unsent post uses (including a send that's paused before it started) can't be deleted; change those first. If a segment is gone by the time a post sends, the post goes to nobody rather than everyone. Viewers can read segments but not change them.
+Each segment says what uses it. One that an automation, an unsent post or an unsent [campaign](/docs/email#campaigns) uses (including a send that's paused before it started) can't be deleted; change those first. If a segment is gone by the time a post sends, the post goes to nobody rather than everyone. Viewers can read segments but not change them.
 
 ## The recipes
 

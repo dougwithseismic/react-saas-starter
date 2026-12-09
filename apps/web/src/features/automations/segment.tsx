@@ -136,13 +136,13 @@ function CountCard({ rules }: { rules: PeopleSegmentInput["rules"] }) {
 }
 
 function UsedByCard({ segment }: { segment: PeopleSegment }) {
-  const { automations, posts } = segment.usedBy;
+  const { automations, posts, campaigns } = segment.usedBy;
   return (
     <SettingsCard
       title="Used by"
       description="While anything uses it, it can't be deleted. A change counts from the next time each of them checks it."
     >
-      {!automations.length && !posts.length ? (
+      {!automations.length && !posts.length && !campaigns.length ? (
         <p className="text-(--fr-text-muted)">Nothing uses it yet.</p>
       ) : (
         <ul aria-label="Used by" className="grid gap-1.5">
@@ -164,6 +164,18 @@ function UsedByCard({ segment }: { segment: PeopleSegment }) {
               <Link
                 to="/admin/newsletter/$postId"
                 params={{ postId: each.id }}
+                className="text-foreground underline underline-offset-2"
+              >
+                {each.title || "Untitled"}
+              </Link>
+            </li>
+          ))}
+          {campaigns.map((each) => (
+            <li key={each.id}>
+              <span className="text-(--fr-text-muted)">Unsent campaign: </span>
+              <Link
+                to="/admin/email/campaigns/$campaignId"
+                params={{ campaignId: each.id }}
                 className="text-foreground underline underline-offset-2"
               >
                 {each.title || "Untitled"}

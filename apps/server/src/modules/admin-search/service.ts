@@ -122,6 +122,7 @@ export function createAdminSearch(
           title: newsletterPosts.title,
           slug: newsletterPosts.slug,
           status: newsletterPosts.status,
+          postKind: newsletterPosts.kind,
         })
         .from(newsletterPosts)
         .where(
@@ -141,8 +142,15 @@ export function createAdminSearch(
           id: row.id,
           kind: "posts",
           title: row.title || row.slug,
-          detail: capitalised(row.status),
-          href: `/admin/newsletter/${encodeURIComponent(row.id)}`,
+          // A campaign (PRD 145, part C) opens in Admin → Emails.
+          detail:
+            row.postKind === "campaign"
+              ? `Campaign · ${capitalised(row.status)}`
+              : capitalised(row.status),
+          href:
+            row.postKind === "campaign"
+              ? `/admin/email/campaigns/${encodeURIComponent(row.id)}`
+              : `/admin/newsletter/${encodeURIComponent(row.id)}`,
         })),
       );
     },

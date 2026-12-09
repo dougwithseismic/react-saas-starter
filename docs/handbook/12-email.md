@@ -45,7 +45,8 @@ or with images off.
 shows a live render, who it goes to, what sends it and whether it's on (or why it's off: email
 isn't set up, the newsletter has no provider, a recipe is off), opens its editor or the page
 that owns it, and has **Send me a test**, which sends it to you with sample values or says
-email isn't set up.
+email isn't set up. Its **Campaigns** tab (PRD 145, part C) sends one email to a segment of
+people from the newsletter's sender; [Newsletter](newsletter) has how.
 
 **Templates and email blocks (PRD 145, part B).** A newsletter post or an automation's email can
 start from a template: six starting ones (an announcement, a product update with screenshots, a

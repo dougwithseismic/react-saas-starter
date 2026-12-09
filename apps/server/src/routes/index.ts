@@ -206,6 +206,8 @@ import {
 } from "../modules/members/service.js";
 import { messageRoutes } from "../modules/messages/routes.js";
 import { createMessages, type Messages } from "../modules/messages/service.js";
+import { campaignRoutes } from "../modules/newsletter/campaign-routes.js";
+import { createCampaigns } from "../modules/newsletter/campaigns.js";
 import { newsletterImportRoutes } from "../modules/newsletter/import-routes.js";
 import { createNewsletterImports } from "../modules/newsletter/imports.js";
 import {
@@ -700,6 +702,8 @@ export function apiRoutes(
     });
   // The newsletters it recommends (PRD 100, part C2).
   const recommendations = createRecommendations(db);
+  // Campaigns (PRD 145, part C): newsletter posts to a segment of people.
+  const campaigns = createCampaigns(db, { posts: newsletter.posts });
   // Community email (PRD 102, part A2) goes by the newsletter's sending.
   const mailReady = async () =>
     !!newsletter.provider.transport && !(await newsletter.sending.block());
@@ -1239,6 +1243,7 @@ export function apiRoutes(
         logger: createLogger(env),
       }),
     )
+    .route("/api", campaignRoutes(auth, campaigns))
     .route(
       "/api",
       newsletterReachRoutes(auth, {

@@ -380,6 +380,7 @@ test("a preferences link that isn't valid says so; a good one saves topics and u
 
 const adminPost: AdminPost = {
   id: "post_renewal",
+  kind: "post",
   title: post.title,
   slug: post.slug,
   subtitle: post.subtitle,

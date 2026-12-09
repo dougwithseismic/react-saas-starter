@@ -12,6 +12,7 @@ import {
   type AccessViewer,
   type EmailCopy,
   higherPlan,
+  type PeopleSegmentRules,
   type PlanId,
   passes,
   planOfSubscriptions,
@@ -115,6 +116,22 @@ const signedOut: AccessViewer = { signedIn: false, plans: [], staff: false };
 /** Their best plan across their workspaces; free without an account. */
 export const bestPlan = (viewers: Map<string, AccessViewer>, email: string) =>
   (viewers.get(email)?.plans ?? []).reduce<PlanId>(higherPlan, "free");
+
+/** The addresses (lowercased) a segment's rules match, plans read as a lock reads them. */
+export async function matchByPlan(
+  db: Pick<Database, "select" | "execute">,
+  rules: PeopleSegmentRules,
+  emails: string[],
+  now: Date,
+) {
+  return matchPeople(db, rules, emails, {
+    now,
+    plans: async (wanted) => {
+      const viewers = await viewersByEmail(db, wanted);
+      return new Map(wanted.map((email) => [email, bestPlan(viewers, email)]));
+    },
+  });
+}
 
 /**
  * Every recipient of a segment, with the copy each gets: the whole post

@@ -174,6 +174,14 @@ const AdminEmailDesignPage = lazy(
 const AdminEmailLibraryPage = lazy(
   () => import("../features/email/admin/library"),
 );
+// Campaigns: one email to a segment of people (PRD 145, part C)
+const AdminCampaignsPage = lazy(
+  () => import("../features/email/campaigns/list"),
+);
+const AdminCampaignPage = lazyRouteComponent(
+  () => import("../features/newsletter/admin/editor"),
+  "AdminCampaignPage",
+);
 // Account emails edited in the admin (PRD 116, part B)
 const AdminEmailTemplatePage = lazy(
   () => import("../features/email/admin/template"),
@@ -1793,6 +1801,17 @@ const adminEmailLibrary = createRoute({
   path: "email/library",
   component: AdminEmailLibraryPage,
 });
+const adminCampaigns = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "email/campaigns",
+  component: AdminCampaignsPage,
+});
+const adminCampaign = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "email/campaigns/$campaignId",
+  component: AdminCampaignPage,
+  validateSearch: (search) => newsletterPostSearch.parse(search),
+});
 // The list's address before PRD 145, in bookmarks.
 const adminEmailTemplates = createRoute({
   getParentRoute: () => adminRoute,
@@ -2345,6 +2364,8 @@ const routeTree = root.addChildren([
     adminEmails,
     adminEmailDesign,
     adminEmailLibrary,
+    adminCampaigns,
+    adminCampaign,
     adminEmailTemplates,
     adminEmailTemplate,
     adminCommunity,

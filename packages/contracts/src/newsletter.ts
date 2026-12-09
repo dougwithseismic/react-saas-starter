@@ -62,6 +62,13 @@ export const postStatusLabels: Record<PostStatus, string> = {
   archived: "Archived",
 };
 
+/**
+ * A post, or a campaign (PRD 145, part C): one email to a segment of
+ * people, email only, kept out of the posts list and off the site.
+ */
+export const postKinds = ["post", "campaign"] as const;
+export type PostKind = (typeof postKinds)[number];
+
 /** Where a post goes when it's published. */
 export const postDeliveries = ["both", "web", "email"] as const;
 export type PostDelivery = (typeof postDeliveries)[number];
@@ -275,7 +282,15 @@ export function postIssues(post: {
   subjectB?: string;
   subjectTest?: SubjectTest | null;
   episode?: { paid: boolean } | null;
+  /** A campaign needs the segment it goes to. */
+  campaign?: { segmentId: string | null };
 }): string | null {
+  if (post.campaign) {
+    if (!post.title.trim()) return "Name the campaign before sending it.";
+    if (!post.body.trim()) return "Write the email before sending it.";
+    if (!post.campaign.segmentId)
+      return "Pick the segment it goes to before sending it.";
+  }
   if (!post.title.trim()) return "Give the post a title before publishing.";
   // An episode's audio is the post: its words may be a line of notes.
   if (!post.body.trim() && !post.paidBody.trim() && !post.episode)
@@ -347,6 +362,7 @@ export type SendSummary = z.infer<typeof sendSummarySchema>;
 
 export const adminPostSchema = postInputSchema.extend({
   id: z.string(),
+  kind: z.enum(postKinds),
   /** As kept: the poll and each answer have their ids. */
   poll: pollSchema.nullable(),
   status: z.enum(postStatuses),

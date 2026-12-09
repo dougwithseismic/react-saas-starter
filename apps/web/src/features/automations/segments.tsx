@@ -44,8 +44,11 @@ export function usedByText(usedBy: PeopleSegment["usedBy"]) {
     usedBy.automations.length &&
       plural(usedBy.automations.length, "automation"),
     usedBy.posts.length && plural(usedBy.posts.length, "unsent post"),
+    usedBy.campaigns.length &&
+      plural(usedBy.campaigns.length, "unsent campaign"),
   ].filter(Boolean);
-  return parts.length ? parts.join(" and ") : null;
+  const last = parts.pop();
+  return last ? [parts.join(", "), last].filter(Boolean).join(" and ") : null;
 }
 
 function SegmentRow({

@@ -40,6 +40,9 @@ export const newsletterPosts = pgTable(
     poll: jsonb("poll"),
     // The break's lock: { rule, paywall } (PRD 94's rules). Null: no break.
     access: jsonb("access"),
+    // post, or campaign (PRD 145, part C): one email to a segment of
+    // people, always email only, kept out of the posts list.
+    kind: text("kind").default("post").notNull(),
     // draft, scheduled, published or archived.
     status: text("status").default("draft").notNull(),
     // both (web and email), web or email.
@@ -98,6 +101,7 @@ export const newsletterPosts = pgTable(
   },
   (t) => [
     index("newsletter_posts_status_idx").on(t.status, t.publishedAt),
+    index("newsletter_posts_kind_idx").on(t.kind, t.updatedAt),
     index("newsletter_posts_scheduled_idx").on(t.scheduledAt),
   ],
 );
