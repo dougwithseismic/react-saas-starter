@@ -26,7 +26,6 @@
 - The chat bubble rises above the "Add to home screen" card instead of hiding under it, and
   notifications stack above the bubble rather than over it.
 - Try it: open the chat bubble on your phone and write a message over two lines.
-||||||| 5ed26b9f2
 
 ### Tidier footer, Store tabs and Pages list on a phone · Fixed
 - The footer no longer links to X's or LinkedIn's home page while your social links are still
@@ -100,7 +99,6 @@
   your office hours.
 - **Right now** on **Overview** shows how many chats are waiting and opens **Support**.
 - Try it: open **Admin → Live** and choose **Say hi** on a row.
-||||||| parent of 09c31673f (On-brand email: one design for every email (PRD 145 A))
 
 ### Customers can keep several support chats, with one open at a time (PRD 140) · Improved
 - Once a chat is resolved, the bubble keeps it on screen with its whole history, and offers
