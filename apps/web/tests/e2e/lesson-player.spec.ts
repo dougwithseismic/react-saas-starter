@@ -9,7 +9,7 @@ import {
   type PublicCourse,
   type PublicModule,
   sampleCourse,
-  sampleVideoLesson,
+  sampleLessonClip,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
@@ -22,8 +22,8 @@ import { stubShell } from "./shell";
 // and the controls drive YouTube's player by message. Both fit a phone.
 // Media is faked: play, pause, time and speed on the page's elements, and
 // YouTube's player is a page that answers its messages. The sample
-// course's first lesson, as the template has it, plays the courses clip
-// with its chapters.
+// course's free lesson, as the template has it, plays its own clip once
+// it's recorded, with the chapters an admin gives it.
 const now = "2026-12-01T10:00:00.000Z";
 const videoId = "c".repeat(32);
 const posterId = "d".repeat(32);
@@ -661,13 +661,22 @@ test("a visitor's YouTube lesson starts at a ?t= link and its controls drive You
   expect(errors).toEqual([]);
 });
 
-test("the sample course's free lesson plays the courses clip, with its chapters", async ({
+test("the sample course's free lesson plays its own clip once it's recorded, with the chapters an admin gives it", async ({
   page,
 }) => {
   const sample = sampleCourse.modules[0]?.lessons[0];
   if (!sample) throw new Error("No sample lesson");
-  const clip = demoClipId(sampleVideoLesson.demo);
-  const clipPoster = demoClipId(sampleVideoLesson.demo, "poster");
+  // The template gives it none: there's no clip to put them on yet.
+  expect(sample.chapters).toEqual([]);
+  const sampleChapters: LessonChapter[] = [
+    { at: 0, title: "Why narrow wins" },
+    { at: 4, title: "Score the segments you could serve" },
+    { at: 8, title: "Two worked examples" },
+    { at: 13, title: "Check it against the customers you have" },
+  ];
+  const key = sampleLessonClip(sample.name);
+  const clip = demoClipId(key);
+  const clipPoster = demoClipId(key, "poster");
   const clipMedia: MediaManifest = {
     [clip]: {
       width: null,
@@ -701,7 +710,7 @@ test("the sample course's free lesson plays the courses clip, with its chapters"
     lesson: "lesson_1",
     sample: {
       content: sample.content,
-      chapters: sample.chapters,
+      chapters: sampleChapters,
       media: clipMedia,
     },
   });
@@ -709,6 +718,17 @@ test("the sample course's free lesson plays the courses clip, with its chapters"
   await expect(
     page.getByRole("heading", { level: 1, name: sample.title }),
   ).toBeVisible();
+  // Its exercise worked through: the oat milk brand's scores, in a table
+  // and in a spreadsheet.
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Two worked examples" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "Independent coffee shops" }),
+  ).toBeVisible();
+  await expect(
+    page.locator('.co-lesson img[src="/site/course-scoring-sheet.webp"]'),
+  ).toHaveAttribute("alt", /=SUM\(B3:F3\)/);
   // The clip's own poster, not the lesson's picture that stood in for it.
   const video = page.locator(".co-lesson .lp-video");
   await expect(video.locator(`img[src*="${clipPoster}"]`)).toBeVisible();
@@ -719,9 +739,9 @@ test("the sample course's free lesson plays the courses clip, with its chapters"
   // Each chapter, a link to its second.
   const links = deck.getByRole("link");
   await expect(links).toHaveText(
-    sampleVideoLesson.chapters.map((chapter) => new RegExp(chapter.title)),
+    sampleChapters.map((chapter) => new RegExp(chapter.title)),
   );
-  for (const [index, chapter] of sampleVideoLesson.chapters.entries())
+  for (const [index, chapter] of sampleChapters.entries())
     await expect(links.nth(index)).toHaveAttribute(
       "href",
       new RegExp(`[?&]t=${chapter.at}$`),
@@ -742,7 +762,7 @@ test("the sample course's free lesson plays the courses clip, with its chapters"
   }
   await targets(deck);
   // A chapter plays the clip from there.
-  await deck.getByRole("link", { name: /A lesson in the player/ }).click();
+  await deck.getByRole("link", { name: /Two worked examples/ }).click();
   await expect.poll(async () => (await element(page, "video"))?.time).toBe(8);
   await expect(controls.getByRole("button", { name: "Pause" })).toBeVisible();
   await shot(page, "lesson-deck-sample");

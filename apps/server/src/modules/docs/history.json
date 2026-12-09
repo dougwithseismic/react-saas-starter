@@ -66,9 +66,9 @@
       "commit": "64319c035e"
     },
     "docs/public/24-courses.md": {
-      "hash": "87175aa09e7871745442dccfe9b675f5bb650231",
-      "date": "2026-12-07T10:56:34.000Z",
-      "commit": "f1e94882bc"
+      "hash": "435b44f5f43d729ea7391a88b56f594c575565a6",
+      "date": "2026-12-09T03:40:10.598Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
       "hash": "dd1f4742ff9860f4478127f085c0380a3c1b18d4",
@@ -282,6 +282,13 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-09T03:40:10.598Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
     {
       "file": "docs/public/10-sign-in-and-accounts.md",
       "date": "2026-12-09T02:59:26.000Z",

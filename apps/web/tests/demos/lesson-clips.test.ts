@@ -4,54 +4,56 @@
  * clip of its own, with its poster to show until the clip is published,
  * and has a recipe that records it, its narration as the captions. They're
  * apart from the feature catalogue's clips and use none of their keys. The
- * video lesson (PRD 128) plays the courses feature's published clip
- * instead, with chapters at its scenes.
+ * free lesson, the first, is a lesson like the others, no longer PRD 128's
+ * tour of the course page: its own clip and no chapters, and its exercise
+ * worked through for two made-up businesses, each total adding up, with a
+ * picture from the site's images.
  */
+import { statSync } from "node:fs";
 import {
   demoFeatureSchema,
   demoKeysIn,
   featureClipKeys,
-  lessonChaptersSchema,
+  freeLessonPath,
   pageContentSchema,
+  pagePath,
   sampleCourse,
   sampleLessonClip,
-  sampleVideoLesson,
 } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
-import published from "../../../../demos/published.json" with { type: "json" };
 import { lessonRecipes, recipes } from "./recipes";
 
 const lessons = sampleCourse.modules.flatMap((module) => module.lessons);
-const own = lessons.filter((lesson) => lesson.id !== sampleVideoLesson.id);
+const free = lessons[0];
+
+type Node = { type: { resolvedName: string }; props: Record<string, unknown> };
+const nodesOf = (content: unknown) =>
+  Object.values(pageContentSchema.parse(content)) as Node[];
+const markdownOf = (content: unknown) =>
+  String(
+    nodesOf(content).find((node) => node.type.resolvedName === "Article")?.props
+      .markdown ?? "",
+  );
 
 describe("the sample course's lesson clips", () => {
   it("puts a clip at the top of every lesson, its poster until it's out", () => {
     expect(lessons.length).toBeGreaterThan(0);
     for (const lesson of lessons) {
       const content = pageContentSchema.parse(lesson.content);
-      const video = lesson.id === sampleVideoLesson.id;
-      const key = video
-        ? sampleVideoLesson.demo
-        : sampleLessonClip(lesson.name);
+      const key = sampleLessonClip(lesson.name);
       expect(demoFeatureSchema.safeParse(key).success, key).toBe(true);
       expect(demoKeysIn(content)).toEqual([key]);
-      const nodes = Object.values(content) as {
-        type: { resolvedName: string };
-        props: Record<string, unknown>;
-      }[];
+      const nodes = nodesOf(content);
       const block = nodes.find(
         (node) => node.type.resolvedName === "VideoEmbed",
       );
       expect(block?.props).toMatchObject({
         demo: key,
-        title: video ? sampleVideoLesson.title : lesson.title,
+        title: lesson.title,
         poster: { src: expect.stringMatching(/^\//), alt: expect.any(String) },
       });
       // The article no longer opens with the poster as an image.
-      const article = nodes.find(
-        (node) => node.type.resolvedName === "Article",
-      );
-      expect(String(article?.props.markdown)).not.toMatch(/^!\[/);
+      expect(markdownOf(content)).not.toMatch(/^!\[/);
     }
   });
 
@@ -66,28 +68,19 @@ describe("the sample course's lesson clips", () => {
     }
   });
 
-  it("gives the first free lesson the courses clip, a chapter at each of its scenes", () => {
-    const lesson = lessons.find((each) => each.id === sampleVideoLesson.id);
-    expect(lesson?.preview).toBe(true);
-    expect(lesson?.chapters).toEqual(sampleVideoLesson.chapters);
-    expect(lessonChaptersSchema.parse(lesson?.chapters)).toEqual(
-      sampleVideoLesson.chapters,
-    );
-    // A published clip, so production plays it; every chapter inside it.
-    const clip = (
-      published as Record<string, { duration: number } | undefined>
-    )[sampleVideoLesson.demo];
-    expect(clip).toBeDefined();
-    for (const chapter of sampleVideoLesson.chapters)
-      expect(chapter.at).toBeLessThan(clip?.duration ?? 0);
-    expect(featureClipKeys).toContain(sampleVideoLesson.demo);
-    // The other lessons have none.
-    for (const each of own) expect(each.chapters).toEqual([]);
+  it("makes the free lesson a lesson like the others, with no feature's clip or chapters", () => {
+    expect(free?.preview).toBe(true);
+    expect(freeLessonPath).toBe(pagePath(free?.slug ?? ""));
+    for (const lesson of lessons) {
+      expect(lesson.chapters, lesson.name).toEqual([]);
+      for (const key of demoKeysIn(lesson.content))
+        expect(featureClipKeys, lesson.name).not.toContain(key);
+    }
   });
 
-  it("has a recipe for every lesson with a clip of its own, apart from the feature clips", () => {
+  it("has a recipe for every lesson, apart from the feature clips", () => {
     expect(lessonRecipes.map((recipe) => recipe.feature)).toEqual(
-      own.map((lesson) => sampleLessonClip(lesson.name)),
+      lessons.map((lesson) => sampleLessonClip(lesson.name)),
     );
     const features = new Set<string>([
       ...featureClipKeys,
@@ -97,6 +90,65 @@ describe("the sample course's lesson clips", () => {
       expect(features.has(recipe.feature), recipe.feature).toBe(false);
       expect(recipe.docs).toBeNull();
       expect(recipe.stub).toBeUndefined();
+    }
+  });
+});
+
+describe("the free lesson's worked examples", () => {
+  const markdown = markdownOf(free?.content);
+  // Each filled-in scoring table: a row with a number in every score.
+  const rows = markdown
+    .split("\n")
+    .filter((line) => /^\| [^|]+ \|( \d+ \|){6}$/.test(line))
+    .map((line) =>
+      line
+        .slice(1, -1)
+        .split("|")
+        .map((cell) => cell.trim()),
+    );
+
+  it("scores both made-up businesses, each total the sum of its row", () => {
+    const segments = rows.map(([segment]) => segment);
+    expect(segments).toEqual(
+      expect.arrayContaining([
+        "Chains",
+        "Independent coffee shops",
+        "Offices",
+        "Bakeries",
+        "Delis",
+        "Physiotherapy clinics",
+      ]),
+    );
+    for (const [segment, ...cells] of rows) {
+      const scores = cells.slice(0, -1).map(Number);
+      for (const score of scores) expect(score, segment).toBeGreaterThan(0);
+      for (const score of scores) expect(score, segment).toBeLessThan(6);
+      expect(Number(cells.at(-1)), segment).toBe(
+        scores.reduce((sum, score) => sum + score, 0),
+      );
+    }
+  });
+
+  it("shows pictures from the site's own images", () => {
+    const pictures = lessons.flatMap((lesson) =>
+      [...markdownOf(lesson.content).matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)].map(
+        ([, alt, src]) => ({ alt: alt ?? "", src: src ?? "" }),
+      ),
+    );
+    expect(pictures.map((picture) => picture.src)).toEqual([
+      "/site/course-scoring-sheet.webp",
+    ]);
+    for (const { alt, src } of pictures) {
+      expect(alt.length, src).toBeGreaterThan(20);
+      const file = new URL(`../../public${src}`, import.meta.url);
+      expect(statSync(file).size, src).toBeGreaterThan(1000);
+    }
+  });
+
+  it("keeps every lesson's minutes within the course's 4 to 12", () => {
+    for (const lesson of lessons) {
+      expect(lesson.minutes, lesson.name).toBeGreaterThanOrEqual(4);
+      expect(lesson.minutes, lesson.name).toBeLessThanOrEqual(12);
     }
   });
 });

@@ -2,6 +2,20 @@
 
 ## 2026-12-09
 
+### The free lesson teaches, with worked examples · Fixed
+- **Start the free lesson** used to open a short recording of the course page you had just
+  left, with chapters about that page. The sample course's first lesson now shows its picture
+  where its own clip will play once one is recorded, like every other lesson, and gets straight
+  to the lesson.
+- The scoring exercise is worked through for two made-up businesses: an oat milk brand's five
+  kinds of customer scored and totalled, with why the top total still isn't the answer on its
+  own, and a shorter example for a small booking software team.
+- The oat milk scores also appear as a spreadsheet, with the formula that adds them up.
+- If your site already has the sample course and you haven't changed that lesson, it gets the
+  new version too. Its old copy stays in the page's history.
+- Try it: on the home page, press **Start the free lesson** and scroll to **Two worked
+  examples**.
+
 ### Bring your support history in, take it with you, and forget a customer who leaves (PRD 143) · New
 - **Download all conversations**, under **Admin → Support → Reports**, builds a zip of every
   conversation since the first: contacts, messages with your team's notes, and ratings, as

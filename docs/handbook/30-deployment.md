@@ -213,6 +213,11 @@ emailed), the sample polls, the sample components, MCP analytics' sample calls a
 support conversation (labelled Sample data in Admin → Support; no email goes out). Each has a line in the report,
 and all but the course have their own `--skip` (`community-samples`, `event-samples`, `newsletter-samples`, `poll-samples`,
 `sample-components`, `agent-samples`, `store-samples`, `support-samples`).
+A site that had the sample course before its free lesson worked the exercise through gets the
+new lesson once, only where the lesson is still as the template or the earlier video-lesson
+patch left it: the tour of the course page and its chapters go, the old copy stays in the page's
+history, and the report's line says what it did or why it left the lesson alone.
+`--skip free-lesson` leaves it be.
 
 ### Change browser analytics settings
 

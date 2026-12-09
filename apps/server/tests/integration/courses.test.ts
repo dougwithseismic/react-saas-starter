@@ -10,7 +10,7 @@ import {
   coursePageSlugs,
   sampleCourse,
   sampleCourseId,
-  sampleVideoLesson,
+  sampleLessonClip,
 } from "@repo/contracts";
 import {
   and,
@@ -29,14 +29,16 @@ import { createEventStore } from "../../src/modules/analytics/store.js";
 import { createAnswers } from "../../src/modules/answers/service.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import {
-  describeSampleLessonVideo,
-  installSampleLessonVideo,
+  describeSampleFreeLesson,
+  formerFreeLesson,
+  updateSampleFreeLesson,
 } from "../../src/modules/courses/samples.js";
 import { installSampleCourse } from "../../src/modules/courses/service.js";
 import {
   describeSitePatch,
   runSitePatch,
 } from "../../src/modules/pages/template-patch.js";
+import { recordVersion } from "../../src/modules/pages/versions.js";
 import { testIp } from "./client-ip.js";
 
 /*
@@ -1218,12 +1220,14 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
 });
 
 // The sample course on a new, empty database: the site patch adds it once,
-// published, with its teacher from the answers library and its first
-// lesson's video chapters; again, nothing; and once an admin deletes it, it
-// stays deleted. PRD 128: a site that had the course before gets the video
-// lesson once, only while the lesson is as it was added (not saved since,
-// still free), with its old copy kept as a version.
-test("the site patch adds the sample course to a site without courses, once, and its video lesson to one that had it (PRD 128)", {
+// published, with its teacher from the answers library and its free lesson
+// as the template has it (a place for its own clip, the worked examples, no
+// chapters); again, nothing; and once an admin deletes it, it stays
+// deleted. A site that had the course before gets the free lesson's worked
+// examples once, only while the lesson is as the template or PRD 128's step
+// left it (not saved since, still free, no chapters but the course tour's),
+// with its old copy kept as a version and the tour's chapters cleared.
+test("the site patch adds the sample course to a site without courses, once, and the free lesson's worked examples to one that had it", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async (t) => {
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
@@ -1254,13 +1258,13 @@ test("the site patch adds the sample course to a site without courses, once, and
         (await createAnswers(tx as Database).installTemplate(null)).created;
       const courses = (tx: unknown, options: { apply: boolean; at: Date }) =>
         installSampleCourse(tx as Database, { actorId: null, ...options });
-      // The video lesson (PRD 128), as the site patch runs it.
-      const videoLesson = async (
+      // The free lesson's worked examples, as the site patch runs them.
+      const freeLesson = async (
         tx: unknown,
         options: { apply: boolean; at: Date },
       ) =>
-        describeSampleLessonVideo(
-          await installSampleLessonVideo(tx as Database, options),
+        describeSampleFreeLesson(
+          await updateSampleFreeLesson(tx as Database, options),
           options.apply,
         );
       const path = `/courses/${sampleCourse.slug}`;
@@ -1268,7 +1272,7 @@ test("the site patch adds the sample course to a site without courses, once, and
         apply: false,
         answers,
         courses,
-        lessons: videoLesson,
+        lessons: freeLesson,
       });
       assert.deepEqual(dry.courses, [path]);
       // The course comes with it, so there's nothing to say about it.
@@ -1282,7 +1286,7 @@ test("the site patch adds the sample course to a site without courses, once, and
         apply: true,
         answers,
         courses,
-        lessons: videoLesson,
+        lessons: freeLesson,
       });
       assert.deepEqual(applied.courses, [path]);
       assert.equal(applied.lessons, undefined);
@@ -1320,11 +1324,13 @@ test("the site patch adds the sample course to a site without courses, once, and
           ),
         );
       assert.equal(versions.length, count);
-      // The first lesson comes with its video's chapters (PRD 128).
-      const video = lessons.find((one) => one.id === sampleVideoLesson.id);
-      assert.deepEqual(video?.chapters, sampleVideoLesson.chapters);
-      for (const lesson of lessons)
-        if (lesson !== video) assert.deepEqual(lesson.chapters, []);
+      // No lesson has chapters: none has a clip recorded yet, the free one
+      // included.
+      const template = sampleCourse.modules[0]?.lessons[0];
+      const free = lessons.find((one) => one.id === template?.id);
+      assert.ok(free && template);
+      assert.equal(free.minutes, template.minutes);
+      for (const lesson of lessons) assert.deepEqual(lesson.chapters, []);
       // The template's Course and Course list pages came with the patch.
       const system = await db
         .select({ slug: schema.pages.slug })
@@ -1338,85 +1344,125 @@ test("the site patch adds the sample course to a site without courses, once, and
         .where(eq(schema.auditLog.action, "course.created"));
       assert.equal(entry?.actorId, "site-patch");
 
-      // Again: nothing to add, and the lesson has its video already.
+      // Again: nothing to add, and the free lesson is the template's.
       const again = await runSitePatch(db, {
         apply: true,
         answers,
         courses,
-        lessons: videoLesson,
+        lessons: freeLesson,
       });
       assert.deepEqual(again.courses, []);
-      assert.match(again.lessons ?? "", /it has its video already/);
+      assert.match(again.lessons ?? "", /it has the worked examples already/);
       assert.equal((await db.select().from(schema.courses)).length, 1);
 
-      // A site that had the course before PRD 128: its first lesson is as
-      // part A added it, with no video and no chapters.
-      const template = sampleCourse.modules[0]?.lessons[0];
-      assert.equal(template?.id, sampleVideoLesson.id);
-      const oldCopy = {
-        title: template?.title ?? "",
-        description: template?.description ?? "",
+      // A site that had the course before: its free lesson plays the
+      // courses clip as a tour of the course, with its five chapters, as
+      // the template or PRD 128's step left it.
+      const tourCopy = {
+        title: template.title,
+        description: "A tour of the course page.",
         content: { ROOT: { type: { resolvedName: "Page" }, nodes: [] } },
       };
       const added = new Date("2026-12-01T09:00:00.000Z");
-      const pageId = video?.pageId ?? "";
-      const asAdded = () =>
-        db
+      const pageId = free.pageId;
+      const asAdded = async (updatedAt = added) => {
+        await db
           .update(schema.pages)
           .set({
-            ...oldCopy,
-            published: oldCopy,
+            ...tourCopy,
+            published: tourCopy,
             createdAt: added,
-            updatedAt: added,
+            updatedAt,
+            updatedBy: null,
           })
           .where(eq(schema.pages.id, pageId));
+        await db
+          .update(schema.courseLessons)
+          .set({
+            preview: true,
+            minutes: formerFreeLesson.minutes,
+            chapters: formerFreeLesson.chapters,
+          })
+          .where(eq(schema.courseLessons.id, free.id));
+      };
+      const lessonLine = async () =>
+        (await runSitePatch(db, { apply: false, answers, lessons: freeLesson }))
+          .lessons ?? "";
+      // As the template added it, a dry run would change it.
       await asAdded();
-      await db
-        .update(schema.courseLessons)
-        .set({ chapters: [] })
-        .where(eq(schema.courseLessons.id, sampleVideoLesson.id));
+      assert.match(
+        await lessonLine(),
+        /gives the free lesson "Pick the customer you can win first" its worked examples and a place for its own clip, in place of the course tour and its 5 chapters/,
+      );
       // Saved since it was added: the owner's.
-      await db
-        .update(schema.pages)
-        .set({ updatedAt: new Date(added.getTime() + 60_000) })
-        .where(eq(schema.pages.id, pageId));
-      const edited = await runSitePatch(db, {
-        apply: false,
-        answers,
-        lessons: videoLesson,
-      });
-      assert.match(edited.lessons ?? "", /edited since it was added/);
+      await asAdded(new Date(added.getTime() + 60_000));
+      assert.match(
+        await lessonLine(),
+        /left as it is, because the sample lesson has been edited since it was added/,
+      );
       // Paid since: the owner's too.
       await asAdded();
       await db
         .update(schema.courseLessons)
         .set({ preview: false })
-        .where(eq(schema.courseLessons.id, sampleVideoLesson.id));
-      const paid = await runSitePatch(db, {
-        apply: false,
-        answers,
-        lessons: videoLesson,
-      });
-      assert.match(paid.lessons ?? "", /isn't a free preview/);
+        .where(eq(schema.courseLessons.id, free.id));
+      assert.match(await lessonLine(), /isn't a free preview any more/);
+      // Chapters an admin gave it: the owner's.
+      await asAdded();
       await db
         .update(schema.courseLessons)
-        .set({ preview: true })
-        .where(eq(schema.courseLessons.id, sampleVideoLesson.id));
-      // As it was added: a dry run says so and writes nothing.
+        .set({ chapters: [{ at: 0, title: "Welcome" }] })
+        .where(eq(schema.courseLessons.id, free.id));
+      assert.match(await lessonLine(), /has chapters of its own/);
+      // As PRD 128's step left it: written by nobody, when its audit entry
+      // says, its copy kept as a version. Saved at any other time, it's the
+      // owner's.
+      const video = new Date("2026-12-03T10:00:00.000Z");
+      await asAdded(video);
+      assert.match(await lessonLine(), /edited since it was added/);
+      await db.transaction((tx) =>
+        recordVersion(
+          tx,
+          {
+            id: pageId,
+            slug: template.slug,
+            published: {
+              title: template.title,
+              description: template.description,
+              content: template.content,
+            },
+            publishedAt: added,
+          },
+          tourCopy,
+          { actorId: null, at: video },
+        ),
+      );
+      await db.insert(schema.auditLog).values({
+        id: crypto.randomUUID(),
+        createdAt: video,
+        actorId: "site-patch",
+        actorEmail: "Site patch",
+        action: "course.sample_lesson_video_added",
+        targetType: "course",
+        targetId: sampleCourseId,
+        targetLabel: template.title,
+        details: { sitePatch: true, lesson: free.id, page: pageId },
+      });
       const would = await runSitePatch(db, {
         apply: false,
         answers,
-        lessons: videoLesson,
+        lessons: freeLesson,
       });
       assert.match(
         describeSitePatch(would.actions, { apply: false, ...would }),
-        /gives the sample lesson "Pick the customer you can win first" the courses clip and 5 chapters/,
+        /Courses: gives the free lesson "Pick the customer you can win first" its worked examples/,
       );
+      // A dry run writes nothing.
       const [untouched] = await db
         .select({ chapters: schema.courseLessons.chapters })
         .from(schema.courseLessons)
-        .where(eq(schema.courseLessons.id, sampleVideoLesson.id));
-      assert.deepEqual(untouched?.chapters, []);
+        .where(eq(schema.courseLessons.id, free.id));
+      assert.deepEqual(untouched?.chapters, formerFreeLesson.chapters);
       const versionsBefore = await db
         .select({ id: schema.pageVersions.id })
         .from(schema.pageVersions)
@@ -1424,54 +1470,71 @@ test("the site patch adds the sample course to a site without courses, once, and
       const gave = await runSitePatch(db, {
         apply: true,
         answers,
-        lessons: videoLesson,
+        lessons: freeLesson,
       });
-      assert.match(gave.lessons ?? "", /gave the sample lesson/);
+      assert.match(
+        gave.lessons ?? "",
+        /gave the free lesson .* in place of the course tour and its 5 chapters \(its old copy kept as a version\)/,
+      );
       const [patched] = await db
         .select({
           chapters: schema.courseLessons.chapters,
+          minutes: schema.courseLessons.minutes,
           content: schema.pages.content,
           published: schema.pages.published,
+          description: schema.pages.description,
         })
         .from(schema.courseLessons)
         .innerJoin(
           schema.pages,
           eq(schema.pages.id, schema.courseLessons.pageId),
         )
-        .where(eq(schema.courseLessons.id, sampleVideoLesson.id));
-      assert.deepEqual(patched?.chapters, sampleVideoLesson.chapters);
-      assert.deepEqual(patched?.content, template?.content);
-      assert.deepEqual(patched?.published?.content, template?.content);
-      assert.ok(
-        Object.values(patched?.content ?? {}).some(
-          (node) =>
-            (node as { props?: { demo?: string } }).props?.demo ===
-            sampleVideoLesson.demo,
-        ),
+        .where(eq(schema.courseLessons.id, free.id));
+      assert.deepEqual(patched?.chapters, []);
+      assert.equal(patched?.minutes, template.minutes);
+      assert.equal(patched?.description, template.description);
+      assert.deepEqual(patched?.content, template.content);
+      assert.deepEqual(patched?.published?.content, template.content);
+      // Its own clip's place, the tour gone.
+      const demos = Object.values(patched?.content ?? {}).map(
+        (node) => (node as { props?: { demo?: string } }).props?.demo,
       );
-      // The old copy is in its history to restore.
-      const versionsAfter = await db
-        .select({ id: schema.pageVersions.id })
+      assert.ok(demos.includes(sampleLessonClip(template.name)));
+      assert.ok(!demos.includes("courses"));
+      // The old copy is in its history to restore, the new one after it.
+      const history = await db
+        .select({ snapshot: schema.pageVersions.snapshot })
         .from(schema.pageVersions)
-        .where(eq(schema.pageVersions.pageId, pageId));
-      assert.equal(versionsAfter.length, versionsBefore.length + 1);
-      const [audit] = await db
+        .where(eq(schema.pageVersions.pageId, pageId))
+        .orderBy(schema.pageVersions.number);
+      assert.equal(history.length, versionsBefore.length + 1);
+      assert.deepEqual(history.at(-2)?.snapshot, tourCopy);
+      assert.deepEqual(history.at(-1)?.snapshot.content, template.content);
+      const audits = await db
         .select()
         .from(schema.auditLog)
-        .where(eq(schema.auditLog.action, "course.sample_lesson_video_added"));
-      assert.equal(audit?.actorId, "site-patch");
-      // Once: taken off again, it isn't put back.
+        .where(eq(schema.auditLog.action, "course.sample_free_lesson_updated"));
+      assert.equal(audits.length, 1);
+      assert.equal(audits[0]?.actorId, "site-patch");
+      assert.equal(audits[0]?.targetId, sampleCourseId);
+      assert.equal(audits[0]?.details.chaptersCleared, 5);
+      // Again: it's the template's now.
+      assert.match(await lessonLine(), /it was updated before/);
+      // Once: put back as it was, it isn't changed again.
       await asAdded();
-      await db
-        .update(schema.courseLessons)
-        .set({ chapters: [] })
-        .where(eq(schema.courseLessons.id, sampleVideoLesson.id));
-      const once = await runSitePatch(db, {
-        apply: false,
-        answers,
-        lessons: videoLesson,
-      });
-      assert.match(once.lessons ?? "", /it was added before/);
+      assert.match(await lessonLine(), /it was updated before/);
+      await runSitePatch(db, { apply: true, answers, lessons: freeLesson });
+      assert.equal(
+        (
+          await db
+            .select({ id: schema.auditLog.id })
+            .from(schema.auditLog)
+            .where(
+              eq(schema.auditLog.action, "course.sample_free_lesson_updated"),
+            )
+        ).length,
+        1,
+      );
 
       // An admin deletes it: it isn't added back.
       await db.delete(schema.courses);

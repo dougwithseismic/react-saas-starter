@@ -5,8 +5,9 @@
 // (a new, empty database) it adds every page and the answers library, as
 // Admin → Pages → Install site template does. A site without courses gets
 // the sample course (PRD 99), one that has had it since before its first
-// lesson's video and chapters where that lesson is still as it was added
-// (PRD 128), a store that has had the sample products since before the
+// lesson's worked examples, in place of PRD 128's tour of the course page,
+// where that lesson is still as it was added, a store that has had the
+// sample products since before the
 // payment plan and the order bump two of them show (PRD 126), on each that
 // is still as it was added, a community with no spaces the sample spaces
 // and posts (PRD 102, part A1 follow-up), a calendar with no events weekly
@@ -35,6 +36,7 @@
 //   node apps/server/dist/site-patch.mjs --skip agent-samples  # no sample agent calls
 //   node apps/server/dist/site-patch.mjs --skip support-samples  # no sample conversation
 //   node apps/server/dist/site-patch.mjs --skip content-fixes  # leave old words be
+//   node apps/server/dist/site-patch.mjs --skip free-lesson  # leave the free lesson be
 //   node apps/server/dist/site-patch.mjs --replace home   # over its edits
 //
 // `--skip <slug>` and `--replace <slug>` (or its address, like /pricing)
@@ -63,8 +65,8 @@ import {
   skippedSampleComponents,
 } from "./modules/components/samples.js";
 import {
-  describeSampleLessonVideo,
-  installSampleLessonVideo,
+  describeSampleFreeLesson,
+  updateSampleFreeLesson,
 } from "./modules/courses/samples.js";
 import { installSampleCourse } from "./modules/courses/service.js";
 import {
@@ -132,8 +134,9 @@ for (let index = 0; index < args.length; index++) {
 // `--skip poll-samples` the sample polls (PRD 120, part B),
 // `--skip sample-components` the sample components (PRD 78, part A2),
 // `--skip agent-samples` the sample agent activity (PRD 113, part A2),
-// `--skip support-samples` the sample support conversation (PRD 140, part B2) and
-// `--skip content-fixes` the content fixes (PRD 133).
+// `--skip support-samples` the sample support conversation (PRD 140, part B2),
+// `--skip content-fixes` the content fixes (PRD 133) and
+// `--skip free-lesson` the sample course's free lesson's worked examples.
 const steps = [
   "glossary",
   "store-samples",
@@ -145,6 +148,7 @@ const steps = [
   "agent-samples",
   "support-samples",
   "content-fixes",
+  "free-lesson",
 ] as const;
 const skipped = (step: (typeof steps)[number]) => lists.skip.includes(step);
 const skipGlossary = skipped("glossary");
@@ -157,6 +161,7 @@ const skipComponents = skipped("sample-components");
 const skipAgents = skipped("agent-samples");
 const skipSupport = skipped("support-samples");
 const skipFixes = skipped("content-fixes");
+const skipFreeLesson = skipped("free-lesson");
 // The rest are pages.
 const skip = lists.skip.filter(
   (slug) => !(steps as readonly string[]).includes(slug),
@@ -237,13 +242,15 @@ try {
     // The sample course (PRD 99), on a site that has no courses.
     courses: (tx, { apply, at }) =>
       installSampleCourse(tx, { actorId: null, at, apply }),
-    // Its first lesson's video and chapters (PRD 128), on a site that has
-    // had it since before, where the lesson is still as it was added.
-    lessons: async (tx, { apply, at }) =>
-      describeSampleLessonVideo(
-        await installSampleLessonVideo(tx, { apply, at }),
-        apply,
-      ),
+    // Its free lesson's worked examples, on a site that has had it since
+    // before, where the lesson is still as it was added.
+    lessons: skipFreeLesson
+      ? undefined
+      : async (tx, { apply, at }) =>
+          describeSampleFreeLesson(
+            await updateSampleFreeLesson(tx, { apply, at }),
+            apply,
+          ),
     // The sample spaces and posts (PRD 102, part A1 follow-up), on a
     // community with no spaces, by the first admin; then the sample events
     // (part E) in those spaces, on a calendar with no events, and the
@@ -355,7 +362,10 @@ try {
         ? "Store: sample products left out, as --skip store-samples asks."
         : patch.store,
       courses: patch.courses,
-      lessons: patch.lessons,
+      lessons:
+        skipFreeLesson && !patch.courses?.length
+          ? "Courses: the free lesson left as it is, as --skip free-lesson asks."
+          : patch.lessons,
       community:
         skipCommunity && skipEvents && skipPolls
           ? "Community: sample spaces, events and poll left out, as --skip community-samples, --skip event-samples and --skip poll-samples ask."
