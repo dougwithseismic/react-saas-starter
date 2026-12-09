@@ -10,8 +10,10 @@
  */
 import {
   type EmailCardData,
+  type EmailTree,
   emailCardKey,
   emailCardsIn,
+  emailTreeCards,
   formatPrice,
   type PostCard,
   postPath,
@@ -56,13 +58,14 @@ export function setEmailCards(
 }
 
 /**
- * The cards some Markdown names, looked up; none when nothing is set, and
- * undefined when the lookup failed.
+ * The cards some Markdown names, and a design's (PRD 146), looked up; none
+ * when nothing is set, and undefined when the lookup failed.
  */
 export async function emailCardsFor(
   markdown: readonly string[],
+  design?: EmailTree | null,
 ): Promise<Record<string, EmailCardData> | undefined> {
-  const cards = markdown.flatMap(emailCardsIn);
+  const cards = [...markdown.flatMap(emailCardsIn), ...emailTreeCards(design)];
   if (!sources || !cards.length) return {};
   const key = [...new Set(cards.map(emailCardKey))].sort().join("\n");
   const hit = kept.get(key);

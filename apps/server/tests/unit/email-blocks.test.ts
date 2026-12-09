@@ -465,6 +465,8 @@ test("a template fits an automation's email, or says why not", () => {
       subject: "s".repeat(flowLimits.subjectMax),
       preheader: "p".repeat(flowLimits.preheaderMax),
       body: "Short.",
+      // Written, it turns a designed email back to written (PRD 146).
+      design: null,
     },
   );
   assert.match(

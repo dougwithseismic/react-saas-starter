@@ -17,6 +17,7 @@ import {
   dnsBlock,
   dnsCheckSchema,
   type EmailCardData,
+  type EmailTree,
   type Episode,
   episodeAudioPath,
   episodeSchema,
@@ -132,6 +133,15 @@ export const refused = (message: string, code = "INVALID") =>
   new HTTPException(400, { message, cause: { code } });
 
 /** The post as it went out, which a send renders from. */
+/** A campaign's design (PRD 146) as saved; only a campaign has one. */
+export const designOf = (found: {
+  kind: string;
+  design: Record<string, unknown> | null;
+}): EmailTree | null =>
+  found.kind === "campaign" && found.design
+    ? (found.design as EmailTree)
+    : null;
+
 export type SendContent = {
   slug: string;
   subject: string;
@@ -158,6 +168,8 @@ export type SendContent = {
    * copy of one send shows the same; looked up when drawn if missing.
    */
   cards?: Record<string, EmailCardData>;
+  /** A campaign built in Design (PRD 146): drawn in place of the body. */
+  design?: EmailTree | null;
 };
 
 /**
@@ -475,6 +487,7 @@ export function createNewsletterPosts(
       comments: found.comments,
       episode: episodeOf(found),
       poll: readPoll(found.poll),
+      design: designOf(found),
       agentDrafted: !!found.agentDraftedAt,
       scheduleRequest: found.scheduleRequestedAt
         ? { at: found.scheduleRequestedAt.toISOString() }
@@ -545,6 +558,7 @@ export function createNewsletterPosts(
         found.kind === "campaign"
           ? { segmentId: segmentOf(found.segment).segmentId }
           : undefined,
+      design: designOf(found),
     });
   }
 
@@ -574,10 +588,11 @@ export function createNewsletterPosts(
         : {}),
       poll: readPoll(found.poll),
       ...(found.kind === "campaign" && { campaign: true }),
-      cards: await emailCardsFor([
-        found.body,
-        hasPaidPart(found) ? found.paidBody : "",
-      ]),
+      ...(designOf(found) && { design: designOf(found) }),
+      cards: await emailCardsFor(
+        [found.body, hasPaidPart(found) ? found.paidBody : ""],
+        designOf(found),
+      ),
     };
   }
 
@@ -781,6 +796,9 @@ export function createNewsletterPosts(
                 slug,
                 title: input.title,
                 ...input.start,
+                // Only a campaign is built in Design (PRD 146); a post
+                // started from a designed template takes its words.
+                design: (campaign && input.start?.design) || null,
                 ...(campaign && {
                   kind: "campaign",
                   delivery: "email",
@@ -858,6 +876,10 @@ export function createNewsletterPosts(
         // the site, no paywall, episode or poll, and once it's scheduled
         // it can't be widened to every subscriber.
         const campaign = found.kind === "campaign";
+        if (!campaign && given.design)
+          throw refused(
+            "Only a campaign can be built in Design for now. Write the post instead.",
+          );
         const savedSegment = segmentOf(found.segment).segmentId;
         if (campaign && given.segment) {
           if (found.publishedAt && given.segment.segmentId !== savedSegment)

@@ -25,6 +25,8 @@ const readPosts = [
   /^\/api\/admin\/analytics\/conversion$/,
   /^\/api\/admin\/email\/design\/preview$/,
   /^\/api\/admin\/newsletter\/email-preview$/,
+  // An automation email's preview in Design (PRD 146), which only draws.
+  /^\/api\/admin\/automations\/email-preview$/,
 ];
 const reads = (method: string, path: string) =>
   readMethods.has(method) ||

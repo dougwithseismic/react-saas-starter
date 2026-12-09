@@ -11,6 +11,7 @@ import {
   type EmailSavedTemplateInput,
   type EmailStarterContent,
   type EmailTemplateLibrary,
+  type EmailTree,
   emailStarterKeys,
   emailStarters,
   emailTemplateLimits,
@@ -34,8 +35,12 @@ export type EmailLibraryDeps = {
 const notFound = () =>
   new HTTPException(404, { message: "That template isn't there any more" });
 
-/** A template's words as a post to draw: no page on the web, no byline. */
+/**
+ * A template's words, or its design (PRD 146), as a post to draw: no page
+ * on the web, no byline.
+ */
 const asPost = (content: EmailStarterContent): SendContent => ({
+  ...(content.design ? { design: content.design } : {}),
   slug: "template",
   subject: content.subject,
   preheader: content.preheader,
@@ -76,6 +81,7 @@ export function createEmailLibrary({
         subject: emailSavedTemplates.subject,
         preheader: emailSavedTemplates.preheader,
         body: emailSavedTemplates.body,
+        design: emailSavedTemplates.design,
         updatedAt: emailSavedTemplates.updatedAt,
         updatedBy: user.name,
       })
@@ -86,6 +92,7 @@ export function createEmailLibrary({
       : query.orderBy(desc(emailSavedTemplates.updatedAt)));
     return rows.map((row) => ({
       ...row,
+      design: (row.design as EmailTree | null) ?? null,
       updatedBy: row.updatedBy ?? null,
       updatedAt: row.updatedAt.toISOString(),
     }));

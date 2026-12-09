@@ -52,6 +52,8 @@ const allowed = [
   // which only draw an email.
   /^\/api\/admin\/email\/design\/preview$/,
   /^\/api\/admin\/newsletter\/email-preview$/,
+  // An automation email's preview in Design (PRD 146), which only draws.
+  /^\/api\/admin\/automations\/email-preview$/,
   /^\/api\/mcp$/,
   /^\/api\/agent\/tools\/[^/]+$/,
 ];

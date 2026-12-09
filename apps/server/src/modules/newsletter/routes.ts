@@ -848,7 +848,9 @@ export function newsletterRoutes(
                 })),
               },
               slug: "",
-              subject: post.title,
+              // A campaign's email is titled by its subject, as it sends.
+              subject: post.subject?.trim() || post.title,
+              campaign: post.campaign || undefined,
               webPath,
             },
             copy,
