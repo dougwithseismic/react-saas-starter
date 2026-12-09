@@ -43,6 +43,7 @@ import { renderFlowEmail } from "../automations/flow-mail.js";
 import type { Newsletter } from "../newsletter/index.js";
 import {
   broadcastsOf,
+  engagementOf,
   readSettings,
   type SendRow,
   segmentOf,
@@ -50,6 +51,7 @@ import {
 import { contentOf as welcomeContent } from "../newsletter/welcome.js";
 import type { EmailCatalog } from "./catalog.js";
 import type { EmailLibrary } from "./library.js";
+import type { EmailTemplates } from "./templates.js";
 
 const {
   automationFlows: flows,
@@ -69,6 +71,7 @@ export type EmailListDeps = {
   env: { APP_ORIGIN: string; APP_NAME: string };
   catalog: Pick<EmailCatalog, "list" | "preview">;
   library: Pick<EmailLibrary, "list" | "preview">;
+  templates: Pick<EmailTemplates, "list">;
   newsletter: {
     posts: Pick<Newsletter["posts"], "row" | "contentOf">;
     sending: Pick<Newsletter["sending"], "block" | "previewHtml">;
@@ -102,13 +105,21 @@ const rendered = (subject: string, html: string): EmailRendered => ({
 
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** The catalog's "Off: why" as the why alone. */
 const why = (entry: EmailCatalogEntry) =>
-  entry.on ? null : entry.status.replace(/^Off: /, "");
+  entry.on ? null : capital(entry.status.replace(/^Off: /, ""));
+/**
+ * What sending's block means for marketing mail, in a row: Admin →
+ * Sending's alert says why and how to lift it.
+ */
+const blocked = "Only your test list gets it until sending is set up";
 
-type Draft = Omit<EmailListItem, "id">;
+type Draft = Omit<EmailListItem, "id" | "results"> &
+  Partial<Pick<EmailListItem, "results">>;
 const item = (draft: Draft): EmailListItem => ({
   id: emailListId(draft.ref),
+  results: null,
   ...draft,
 });
 
@@ -134,9 +145,23 @@ function sendState(
 }
 
 export function createEmailList(deps: EmailListDeps) {
-  const { db, env, catalog, library, newsletter } = deps;
+  const {
+    db,
+    env,
+    catalog,
+    library,
+    templates: accountWords,
+    newsletter,
+  } = deps;
   const origin = env.APP_ORIGIN.replace(/\/+$/, "");
 
+  /** Posts or campaigns that go by email: the list's and its count's. */
+  const byEmail = (kind: "post" | "campaign") =>
+    and(
+      eq(posts.kind, kind),
+      ne(posts.delivery, "web"),
+      ne(posts.status, "archived"),
+    );
   /** Posts and campaigns that go by email, newest edits first. */
   const emailPosts = (kind: "post" | "campaign") =>
     db
@@ -150,44 +175,40 @@ export function createEmailList(deps: EmailListDeps) {
         updatedAt: posts.updatedAt,
       })
       .from(posts)
-      .where(
-        and(
-          eq(posts.kind, kind),
-          ne(posts.delivery, "web"),
-          ne(posts.status, "archived"),
-        ),
-      )
+      .where(byEmail(kind))
       .orderBy(desc(posts.updatedAt))
       .limit(emailListLimits.posts);
 
   async function list(): Promise<EmailList> {
+    // How each post's and campaign's last send went, asked as soon as
+    // they're read rather than after everything else.
+    const sent = Promise.all([emailPosts("post"), emailPosts("campaign")]).then(
+      async ([postRows, campaignRows]) => ({
+        postRows,
+        campaignRows,
+        broadcasts: await broadcastsOf(db, [
+          ...postRows.map((row) => row.id),
+          ...campaignRows.map((row) => row.id),
+        ]),
+      }),
+    );
     const [
       known,
       templates,
-      postRows,
+      { postRows, campaignRows, broadcasts },
       [postTotal],
-      campaignRows,
       welcomeRows,
       welcomeSent,
       flowRows,
       flowSent,
       reportSent,
       block,
+      words,
     ] = await Promise.all([
       catalog.list(),
       library.list(),
-      emailPosts("post"),
-      db
-        .select({ n: count() })
-        .from(posts)
-        .where(
-          and(
-            eq(posts.kind, "post"),
-            ne(posts.delivery, "web"),
-            ne(posts.status, "archived"),
-          ),
-        ),
-      emailPosts("campaign"),
+      sent,
+      db.select({ n: count() }).from(posts).where(byEmail("post")),
       db.select().from(welcomeEmails),
       db
         .select({ id: sends.welcomeEmailId, at: max(deliveries.sentAt) })
@@ -217,35 +238,40 @@ export function createEmailList(deps: EmailListDeps) {
         )
         .groupBy(runs.recipe),
       newsletter.sending.block(),
+      accountWords.list(),
     ]);
-    const broadcasts = await broadcastsOf(db, [
-      ...postRows.map((row) => row.id),
-      ...campaignRows.map((row) => row.id),
-    ]);
+    // What each send that went did; and the segments campaigns go to.
+    const gone = new Set(
+      [...broadcasts.values()].filter(
+        (send) => send.status !== "cancelled" && send.startedAt,
+      ),
+    );
     const segmentIds = campaignRows
       .map((row) => segmentOf(row.segment).segmentId)
       .filter((id): id is string => !!id);
-    const segmentNames = new Map(
+    const [engagement, segmentRows] = await Promise.all([
+      engagementOf(db, [...gone]),
       segmentIds.length
-        ? (
-            await db
-              .select({ id: segments.id, name: segments.name })
-              .from(segments)
-              .where(inArray(segments.id, segmentIds))
-          ).map((row) => [row.id, row.name])
+        ? db
+            .select({ id: segments.id, name: segments.name })
+            .from(segments)
+            .where(inArray(segments.id, segmentIds))
         : [],
-    );
+    ]);
+    const segmentNames = new Map(segmentRows.map((row) => [row.id, row.name]));
     const byId = new Map(known.emails.map((entry) => [entry.id, entry]));
+    // An account email's last edit, so its preview redraws after one.
+    const editedAt = new Map(
+      words.templates.map((each) => [each.kind, each.updatedAt]),
+    );
 
     const account = known.emails
       .filter((entry) => entry.stream === "account")
-      .map((entry) =>
-        item({
+      .map((entry) => {
+        const emailKind = entry.id.slice("account.".length) as EmailKind;
+        return item({
           stream: "account",
-          ref: {
-            kind: "account",
-            emailKind: entry.id.slice("account.".length) as EmailKind,
-          },
+          ref: { kind: "account", emailKind },
           name: entry.label,
           subject: "",
           context: entry.sentBy,
@@ -255,10 +281,10 @@ export function createEmailList(deps: EmailListDeps) {
           scheduledAt: null,
           lastSentAt: null,
           logged: false,
-          updatedAt: null,
+          updatedAt: editedAt.get(emailKind) ?? null,
           edited: entry.edited,
-        }),
-      );
+        });
+      });
 
     const sentPost = (row: (typeof postRows)[number]) => {
       const send = broadcasts.get(row.id);
@@ -269,6 +295,14 @@ export function createEmailList(deps: EmailListDeps) {
         logged: true,
         updatedAt: iso(row.updatedAt),
         edited: false,
+        results:
+          send && gone.has(send)
+            ? {
+                recipients: send.recipients,
+                opens: engagement.get(send.id)?.opens ?? 0,
+                clicks: engagement.get(send.id)?.clicks ?? 0,
+              }
+            : null,
       };
     };
     const newsletterPosts = postRows.map((row) => {
@@ -311,7 +345,7 @@ export function createEmailList(deps: EmailListDeps) {
           context: `${paid ? "Paid welcome" : "Welcome"} email ${step}, ${when}`,
           to: paid ? "New paid subscribers" : "New subscribers",
           state: row.enabled && !block ? "on" : "off",
-          note: !row.enabled ? "Turned off" : block,
+          note: !row.enabled ? "Turned off" : block ? blocked : null,
           scheduledAt: null,
           lastSentAt: iso(welcomeAt.get(row.id)),
           logged: true,
@@ -347,7 +381,7 @@ export function createEmailList(deps: EmailListDeps) {
         const { state, note } =
           flow.status === "on"
             ? block
-              ? { state: "off" as const, note: block }
+              ? { state: "off" as const, note: blocked }
               : { state: "on" as const, note: null }
             : flow.status === "draft"
               ? { state: "draft" as const, note: null }

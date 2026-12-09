@@ -1,6 +1,6 @@
 ---
 title: Email
-summary: Every email through one provider, Resend by default or Amazon SES, and every email drawn in one design set in Admin → Emails → Design. Account mail (resets, verification, sign-in links, invitations, orders, forms, courses and the rest) goes from EMAIL_FROM on a mail. subdomain, each kind a React Email template in packages/emails that admins can reword, and the newsletter from news.; bounces for both come back on one webhook. Admin → Emails lists every email the product sends, and its Templates tab the templates newsletter posts and automation emails start from, written with buttons, cards and two columns. Also how to change a template or add a kind.
+summary: Every email through one provider, Resend by default or Amazon SES, and every email drawn in one design set in Admin → Emails → Design. Account mail (resets, verification, sign-in links, invitations, orders, forms, courses and the rest) goes from EMAIL_FROM on a mail. subdomain, each kind a React Email template in packages/emails that admins can reword, and the newsletter from news.; bounces for both come back on one webhook. Admin → Emails lists every email the product sends in one list, laid out like Admin → Pages: account mail, newsletter, campaigns, automations and templates, each row with who it goes to, whether it's on and when it last went, or a grid drawing each email live. Campaigns and Templates are views of it; templates are what posts, campaigns and automation emails start from, written with buttons, cards and two columns. Also how to change a template or add a kind.
 area: Platform
 order: 12
 ---
@@ -41,19 +41,35 @@ refused with the reason ("Text on the card is 1.58:1; it needs 4.5:1 to read…"
 beside the form redraws as it changes, on whichever email is picked, in light mode, dark mode,
 or with images off.
 
-**Admin → Emails** lists every email by stream (account, newsletter, automations, reports). Each
-shows a live render, who it goes to, what sends it and whether it's on (or why it's off: email
-isn't set up, the newsletter has no provider, a recipe is off), opens its editor or the page
-that owns it, and has **Send me a test**, which sends it to you with sample values or says
-email isn't set up. Its **Campaigns** tab (PRD 145, part C) sends one email to a segment of
-people from the newsletter's sender; [Newsletter](newsletter) has how.
+**Admin → Emails** (PRD 146, part B) lists every email the product sends in one list, with the
+same table, toolbar and grid as Admin → Pages, grouped by stream: **account mail** (resets,
+sign-in links, receipts and the other kinds), the **newsletter** (posts and welcome emails),
+**campaigns**, **automations** (each journey's emails and the reports recipes send admins) and
+**templates**. Each row says who it goes to, whether it's on (or why it's off: email isn't set
+up, sending isn't set up yet so only the test list gets it, a recipe is off), and when it last
+went, with a sent post's or campaign's people, opens and clicks. Account mail says "Not tracked"
+there: it goes the moment someone needs it and its sends aren't kept one by one. When every
+email in a stream is off for the same reason, the stream's heading says it once. A row opens
+where its email is edited: an account email's words, a post in the newsletter's editor, a
+campaign, an automation, a recipe, the welcome emails or a template in the email builder. Its
+**⋯** menu has **Send me a test** (account mail and reports), which sends it to you with sample
+values or says email isn't set up, and a saved template's **Rename** and **Delete**. The grid
+draws each email live in the design as it scrolls near, four at a time. The tabs above the list
+show one stream alone; **Campaigns** and **Templates** are two of them, and the view, the search
+and the grid are kept in the address (`/admin/email?view=campaigns&layout=grid`).
+`/admin/email/campaigns` and `/admin/email/library`, their old pages, lead to those views.
+**New** starts a campaign, a newsletter post, an automation or a template (in Campaigns or
+Templates it makes one of those straight away). A campaign (PRD 145, part C) sends one email
+to a segment of people from the newsletter's sender; [Newsletter](newsletter) has how. The demo
+login reads the list and the grid, with no New or ⋯ menus.
 
 **Templates and email blocks (PRD 145, part B).** A newsletter post or an automation's email can
 start from a template: six starting ones (an announcement, a product update with screenshots, a
 digest of the latest posts, an offer with a code, an event invite and a plain letter), drawn
 from what the site has, and any email an admin saved with **Save as a template** (a post's More
-actions menu, or the button on an automation's email). One list serves both, at **Admin →
-Emails → Templates**, each drawn live in the design, where a saved one is renamed or deleted.
+actions menu, or the button on an automation's email), or made from **New → Template** in
+Admin → Emails. Both are in Admin → Emails' **Templates** view, each drawn live in the design,
+where a saved one is renamed or deleted.
 Changing a template later never changes what started from it. Their words, and any post's or
 automation email's, can hold email blocks beside Markdown's own image, quote and divider: a
 **button**, a **card** for a published post or a product on sale (its picture, name, summary or
@@ -340,6 +356,30 @@ ask once typing settles, well inside it. Saves,
 resets and tests are in the audit log (`email.design_saved`, `email.design_reset`,
 `email.test_sent` with the email's id).
 
+**One list (PRD 146, part B).** `createEmailList` (`apps/server/src/modules/email/list.ts`)
+puts every email in one list (`emailListSchema` in `packages/contracts/src/email-list.ts`):
+the 17 account kinds and the three reports from the catalog, the newest 200 newsletter posts
+sent by email (`morePosts` counts the rest) and the welcome emails, campaigns, each email step of
+each automation, and the starting and saved templates. Each item's `ref` says where it lives,
+and its id (`emailListId`: `account.<kind>`, `reports.*`, `post:<id>`, `welcome:<id>`,
+`campaign:<id>`, `flow:<flowId>:<stepId>`, `starter:<key>`, `saved:<id>`) is also its preview's.
+A post's or campaign's last send gives `lastSentAt` and `results` (its recipients, opens and
+clicks, from `engagementOf`); account mail and templates aren't `logged`. Marketing mail held
+back by sending's block says "Only your test list gets it until sending is set up" rather than
+repeating Admin → Sending's reason. The preview draws each with the renderer that sends it, in
+the saved design.
+
+| Route | Does |
+| --- | --- |
+| `GET /api/admin/email/list` | every email, by stream, with who it goes to, its state and its last send |
+| `GET /api/admin/email/list/{id}/preview` | that email's subject and HTML, drawn as it sends; 404 for an id that isn't one |
+
+Both are behind `requireAdmin` and only read, so the demo login can use them. The web app asks
+for a preview only once a card is near the screen, in the four turns every drawn frame shares
+(`frameLoads` in `features/design/frames.ts`), and keys each by the email's `updatedAt` under the
+catalog's query key, so saving the design redraws them. An account email's `updatedAt` is its
+template's last edit, so editing its words redraws it too.
+
 **Email blocks (PRD 145, part B).** The blocks are Markdown lines of their own, read in one
 place (`emailPartsOf` in `packages/contracts/src/email-blocks.ts`) by the renderer, the editor,
 the pre-send check and the site:
@@ -473,15 +513,18 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 - `apps/server/src/modules/email/templates.ts`: `createEmailTemplates` (list, detail, preview,
   save, reset, test send); `edits.ts`: `setTemplateEdits` and `templateEdit`; `routes.ts`: the
   editor's API; `brand.ts`: `createEmailBrand`, `setEmailDesign` and `currentEmailDesign`;
-  `catalog.ts` and `catalog-routes.ts`: Admin → Emails' list, previews, tests and the design's
-  API; `cards.ts`: `setEmailCards` and `emailCardsFor`; `library.ts` and `library-routes.ts`:
+  `catalog.ts` and `catalog-routes.ts`: the catalog, previews, tests and the design's API;
+  `list.ts` and `list-routes.ts`: Admin → Emails' one list and its previews; `cards.ts`: `setEmailCards` and `emailCardsFor`; `library.ts` and `library-routes.ts`:
   the templates' API.
-- `apps/web/src/features/email/admin/`: the list (`emails.tsx`, at `/admin/email`), the design
+- `apps/web/src/features/email/admin/`: the list (`emails.tsx`, at `/admin/email`, its views in
+  `list-search.ts`), its queries and where each row opens (`list-queries.ts`), the grid's live
+  preview (`list-preview.tsx`), New and each row's ⋯ menu (`list-actions.tsx`), the design
   (`design.tsx`, at `/admin/email/design`), the editor (`template.tsx`) and React Email's editor
-  with variable chips (`body-editor.tsx`), and the Templates tab (`library.tsx`, at
-  `/admin/email/library`). `/admin/email/templates`, the list's old address, leads to
-  `/admin/email`. `features/email/templates.tsx` has the template chooser, Use a template and
-  Save as a template; `card-picker.tsx` the card picker.
+  with variable chips (`body-editor.tsx`). `/admin/email/templates` leads to `/admin/email`,
+  and `/admin/email/campaigns` and `/admin/email/library` to its Campaigns and Templates views.
+  `features/email/campaigns/new-campaign.tsx` has New campaign's dialog;
+  `features/email/templates.tsx` the template chooser, Use a template and Save as a template;
+  `card-picker.tsx` the card picker.
 - `apps/web/src/components/rich-text/email-blocks.tsx`: the blocks in the visual editor (a
   button and a card edited in place, two columns), on with `emailBlocks`.
 - `apps/server/src/modules/auth/email.ts`: `TransactionalEmail`, `createEmailSender`,
@@ -684,8 +727,13 @@ Easy DKIM, and add the three DKIM records SES shows for it.
   leaving it be), the catalog and its statuses, previews (a reworded email's with its words),
   the previews' limit, test sends (and "Email isn't set up"), the newsletter preview, Reset, the
   demo login's access and the audit log.
-- `pnpm --filter @repo/web exec playwright test tests/e2e/email-design.spec.ts`: the list, the
-  Design page and the Templates tab against a stubbed API.
+- `tests/integration/email-list.test.ts` (needs `TEST_DATABASE_URL`): the one list, each
+  stream's rows, states and notes, a sent campaign's last send and results, every preview, an
+  unknown id's 404 and the demo login's access.
+- `pnpm --filter @repo/web exec playwright test tests/e2e/email-design.spec.ts`: the list by
+  stream, tests, rows opening where they're edited, the Campaigns and Templates views and the
+  grid in the address, the old addresses, renaming and deleting a saved template, the demo
+  login, and the Design page, against a stubbed API.
 - `tests/unit/email-blocks.test.ts`: the blocks parsed (problems by line, code left alone),
   buttons' addresses, the site's plain links, the dialect, blocks drawn with links in reading
   order, a missing card left out and warned about, card lookups, an

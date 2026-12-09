@@ -2,6 +2,22 @@
 
 ## 2026-12-09
 
+### Every email in one list (PRD 146) · Improved
+- **Admin → Emails** now shows every email your site sends in one list, laid out like Admin →
+  Pages: account mail, newsletter posts and welcome emails, campaigns, automation emails and
+  reports, and templates, each group folding away.
+- Each row says who it goes to, whether it's on (or why it's off), and when it last went, with
+  how many people a sent post or campaign reached, opened and clicked.
+- Switch to the grid to see each email drawn as it arrives, in your design.
+- Campaigns and Templates are now tabs of the list, with the search and the grid kept in the
+  address, so a link opens the same view. Old links to their pages still work.
+- Click a row to open the email where it's edited. **New** starts a campaign, a newsletter
+  post, an automation or a template, and each row's **⋯** menu sends you a test, or renames or
+  deletes a saved template.
+- On the read-only demo you see the list and the grid, without New or the row menus.
+- Try it: open **Admin → Emails**, pick the **Campaigns** tab, then the grid button beside the
+  search.
+
 ### Export everything your site owns as one zip (PRD 134) · New
 - **Export everything** builds one zip of your whole business: the orders, customers, students
   and members spreadsheets, your products, your courses with every lesson's words, your pages,

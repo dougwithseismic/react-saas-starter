@@ -933,6 +933,7 @@ export function createApp(
         env,
         catalog: emailCatalog,
         library: emailLibrary,
+        templates: emailTemplates,
         newsletter,
       }),
     ),

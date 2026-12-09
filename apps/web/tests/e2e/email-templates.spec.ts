@@ -1,6 +1,7 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import type {
   EmailCatalog,
+  EmailList,
   EmailTemplateDetail,
   EmailTemplateDraft,
   EmailTemplateSummary,
@@ -79,7 +80,33 @@ async function signedIn(page: BrowserPage, role: "admin" | "viewer") {
   await page.route("**/api/admin/email/templates", (route) =>
     route.fulfill({ json: { templates: [summary(false, null)] } }),
   );
-  // Admin → Emails lists it among every email (PRD 145).
+  // Admin → Emails lists it among every email (PRD 146).
+  await page.route("**/api/admin/email/list", (route) =>
+    route.fulfill({
+      json: {
+        emails: [
+          {
+            id: "account.resetPassword",
+            stream: "account",
+            ref: { kind: "account", emailKind: "resetPassword" },
+            name: "Reset password",
+            subject: "Reset your Acme password",
+            context: "Forgot password, on the sign-in page",
+            to: "The member who asked",
+            state: "on",
+            note: null,
+            scheduledAt: null,
+            lastSentAt: null,
+            logged: false,
+            updatedAt: null,
+            edited: false,
+            results: null,
+          },
+        ],
+        morePosts: 0,
+      } satisfies EmailList,
+    }),
+  );
   await page.route("**/api/admin/email/catalog", (route) =>
     route.fulfill({
       json: {
@@ -162,8 +189,8 @@ test("an admin edits an email's words, previews the draft and saves it", async (
   await page.goto("/admin/email/templates");
   await expect(page).toHaveURL(/\/admin\/email$/);
   await page
-    .getByRole("article", { name: "Reset password" })
-    .getByRole("link", { name: "Edit the words" })
+    .locator("tr[data-email]")
+    .filter({ hasText: "Reset password" })
     .click();
   await expect(page).toHaveURL(/\/admin\/email\/templates\/resetPassword$/);
 

@@ -105,6 +105,16 @@ export const emailListStateLabels: Record<EmailListState, string> = {
   saved: "Saved",
 };
 
+/** What a post's or campaign's send did: who it went to, who opened and clicked. */
+export const emailListResultsSchema = z.object({
+  recipients: z.number().int(),
+  /** Apple Mail's privacy opens included. */
+  opens: z.number().int(),
+  /** People who clicked a link, scanners left out. */
+  clicks: z.number().int(),
+});
+export type EmailListResults = z.infer<typeof emailListResultsSchema>;
+
 export const emailListItemSchema = z.object({
   /** Unique in the list, and its preview's id (`emailListId`). */
   id: z.string(),
@@ -131,6 +141,8 @@ export const emailListItemSchema = z.object({
   updatedAt: z.string().nullable(),
   /** An account email whose words an admin changed. */
   edited: z.boolean(),
+  /** A post's or campaign's send, once it has gone; null for the rest. */
+  results: emailListResultsSchema.nullable(),
 });
 export type EmailListItem = z.infer<typeof emailListItemSchema>;
 

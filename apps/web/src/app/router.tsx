@@ -171,14 +171,7 @@ const AdminEmailsPage = lazy(() => import("../features/email/admin/emails"));
 const AdminEmailDesignPage = lazy(
   () => import("../features/email/admin/design"),
 );
-// What posts and automation emails start from (PRD 145, part B)
-const AdminEmailLibraryPage = lazy(
-  () => import("../features/email/admin/library"),
-);
 // Campaigns: one email to a segment of people (PRD 145, part C)
-const AdminCampaignsPage = lazy(
-  () => import("../features/email/campaigns/list"),
-);
 const AdminCampaignPage = lazyRouteComponent(
   () => import("../features/newsletter/admin/editor"),
   "AdminCampaignPage",
@@ -452,6 +445,7 @@ import {
   loadDocsChanges,
 } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
+import { emailListSearch } from "../features/email/admin/list-search";
 import { useMetaPixel } from "../features/feeds/pixel";
 import { formSearch, newFormSearch } from "../features/forms/search";
 import {
@@ -1815,26 +1809,43 @@ const adminNewsletterPost = createRoute({
   component: AdminNewsletterPostPage,
   validateSearch: (search) => newsletterPostSearch.parse(search),
 });
-// Admin → Emails and its Design (PRD 145, part A).
+// Admin → Emails and its Design (PRD 145, part A): every email in one
+// list, by stream, with Campaigns and Templates as its views (PRD 146,
+// part B).
 const adminEmails = createRoute({
   getParentRoute: () => adminRoute,
   path: "email",
   component: AdminEmailsPage,
+  validateSearch: (search) => emailListSearch.parse(search),
 });
 const adminEmailDesign = createRoute({
   getParentRoute: () => adminRoute,
   path: "email/design",
   component: AdminEmailDesignPage,
 });
+// Templates' and Campaigns' own addresses before PRD 146, in bookmarks
+// and links: the list's view of each.
 const adminEmailLibrary = createRoute({
   getParentRoute: () => adminRoute,
   path: "email/library",
-  component: AdminEmailLibraryPage,
+  beforeLoad: () => {
+    throw redirect({
+      to: "/admin/email",
+      search: { view: "templates" },
+      replace: true,
+    });
+  },
 });
 const adminCampaigns = createRoute({
   getParentRoute: () => adminRoute,
   path: "email/campaigns",
-  component: AdminCampaignsPage,
+  beforeLoad: () => {
+    throw redirect({
+      to: "/admin/email",
+      search: { view: "campaigns" },
+      replace: true,
+    });
+  },
 });
 const adminCampaign = createRoute({
   getParentRoute: () => adminRoute,

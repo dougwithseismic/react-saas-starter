@@ -111,6 +111,49 @@ test("every email in one list, each drawn as it sends", {
       }),
       201,
     );
+    // A campaign that went yesterday to two people, one of whom opened
+    // it and clicked.
+    const gone = await ok<{ id: string }>(
+      await call(admin.cookie, "POST", "/admin/newsletter/campaigns", {
+        title: `Sent offer ${suffix}`,
+        segmentId: null,
+      }),
+      201,
+    );
+    const startedAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    await db
+      .update(schema.newsletterPosts)
+      .set({ status: "published", publishedAt: startedAt })
+      .where(eq(schema.newsletterPosts.id, gone.id));
+    await db.insert(schema.newsletterSends).values({
+      id: `send_${suffix}`,
+      postId: gone.id,
+      kind: "broadcast",
+      status: "sent",
+      segment: { audience: "all", topics: [] },
+      content: {},
+      recipients: 2,
+      startedAt,
+      finishedAt: startedAt,
+    });
+    await db.insert(schema.newsletterDeliveries).values([
+      {
+        id: `delivery_a_${suffix}`,
+        sendId: `send_${suffix}`,
+        email: `a-${suffix}@example.com`,
+        status: "delivered",
+        sentAt: startedAt,
+        openedAt: startedAt,
+        clickedAt: startedAt,
+      },
+      {
+        id: `delivery_b_${suffix}`,
+        sendId: `send_${suffix}`,
+        email: `b-${suffix}@example.com`,
+        status: "delivered",
+        sentAt: startedAt,
+      },
+    ]);
     await db.insert(schema.automationFlows).values({
       id: flowId,
       name: `Onboarding ${suffix}`,
@@ -176,6 +219,13 @@ test("every email in one list, each drawn as it sends", {
     assert.equal(campaignRow?.state, "draft");
     assert.equal(campaignRow?.to, "No segment picked yet");
     assert.equal(campaignRow?.lastSentAt, null);
+    assert.equal(campaignRow?.results, null);
+    const goneRow = list.emails.find(
+      (email) => email.id === `campaign:${gone.id}`,
+    );
+    assert.equal(goneRow?.state, "sent");
+    assert.equal(goneRow?.lastSentAt, startedAt.toISOString());
+    assert.deepEqual(goneRow?.results, { recipients: 2, opens: 1, clicks: 1 });
 
     const flowRow = byStream("automations").find(
       (email) => email.id === `flow:${flowId}:hello`,
