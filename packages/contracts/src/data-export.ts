@@ -12,11 +12,18 @@ export const dataExportLimits = {
 } as const;
 
 /**
- * Whose data: a person's own, an organisation's, or (PRD 143) every support
- * conversation, for an admin. One of each is built at a time: per person,
- * per organisation, and one support export for the whole site.
+ * Whose data: a person's own, an organisation's, (PRD 143) every support
+ * conversation, for an admin, or (PRD 134, part B) everything the site
+ * owns, for its admins. One of each is built at a time: per person, per
+ * organisation, and one support export and one site export for the whole
+ * site.
  */
-export const dataExportKinds = ["account", "organization", "support"] as const;
+export const dataExportKinds = [
+  "account",
+  "organization",
+  "support",
+  "site",
+] as const;
 export type DataExportKind = (typeof dataExportKinds)[number];
 
 export const dataExportStatuses = [
