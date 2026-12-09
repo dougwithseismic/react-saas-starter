@@ -44,6 +44,7 @@ import type { Nodes } from "mdast";
 import { Fragment, type ReactNode } from "react";
 import { Heading, Img, Link, render, Text } from "react-email";
 import {
+  DesignedCard,
   type DesignKit,
   designedFooterNote,
   designedFooterText,
@@ -347,88 +348,6 @@ function element(node: Nodes, ctx: Ctx, key: number | string): ReactNode {
   }
 }
 
-/** A post or a product, as a card that links to it. */
-function Card({
-  data,
-  href,
-  image,
-  narrow,
-}: {
-  data: EmailCardData;
-  href: string;
-  image: { src: string; alt: string } | null;
-  narrow: boolean;
-}) {
-  const look = useLook();
-  return (
-    <table
-      role="presentation"
-      width="100%"
-      className={dark.border}
-      style={{
-        border: `1px solid ${look.palette.border}`,
-        borderCollapse: "separate",
-        borderRadius: "8px",
-        margin: "0 0 16px",
-      }}
-    >
-      <tbody>
-        <tr>
-          <td style={{ padding: "16px" }}>
-            {image ? (
-              <a href={href}>
-                <Img
-                  src={image.src}
-                  alt={image.alt}
-                  width={narrow ? "222" : "502"}
-                  style={{
-                    border: 0,
-                    borderRadius: "4px",
-                    display: "block",
-                    height: "auto",
-                    margin: "0 0 12px",
-                    maxWidth: "100%",
-                  }}
-                />
-              </a>
-            ) : null}
-            <a
-              href={href}
-              className={dark.text}
-              style={{
-                color: look.palette.text,
-                fontFamily: look.heading,
-                fontSize: "18px",
-                fontWeight: 700,
-                lineHeight: "24px",
-                textDecoration: "none",
-              }}
-            >
-              {data.title}
-            </a>
-            {data.detail ? (
-              <p
-                className={dark.muted}
-                style={{
-                  color: look.palette.muted,
-                  fontSize: "15px",
-                  lineHeight: "22px",
-                  margin: "4px 0 0",
-                }}
-              >
-                {data.detail}
-              </p>
-            ) : null}
-            <p style={{ margin: "10px 0 0" }}>
-              <TextLink href={href}>{data.action}</TextLink>
-            </p>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  );
-}
-
 /** A card's look-up, its link and picture registered as met. */
 function cardParts(ctx: Ctx, kind: EmailCardKind, ref: string) {
   const data = ctx.cards[emailCardKey({ kind, ref })];
@@ -461,7 +380,7 @@ function designKit(ctx: Ctx, frame: EmailFrame): DesignKit {
     },
     card: (kind, ref, narrow) => {
       const found = cardParts(ctx, kind, ref);
-      return found ? <Card {...found} narrow={narrow} /> : null;
+      return found ? <DesignedCard {...found} narrow={narrow} /> : null;
     },
     cardText: (kind, ref) => cardText(ctx, kind, ref),
     socials: (frame.design ?? defaultEmailDesign).footer.socials,
@@ -490,7 +409,7 @@ function blocks(
       case "card": {
         const found = cardParts(ctx, part.kind, part.ref);
         if (!found) return null;
-        return <Card key={at} {...found} narrow={!!ctx.narrow} />;
+        return <DesignedCard key={at} {...found} narrow={!!ctx.narrow} />;
       }
       case "columns": {
         const narrow = { ...ctx, narrow: true };
@@ -917,7 +836,10 @@ export async function renderNewsletterEmail(
     sealed ? `\n---- ${paywallBreakLine} ----\n\n${action}: ${upgrade}` : "",
     "",
     "----",
-    footer && kit ? designedFooterText(footer.text, kit) : "",
+    // A design's footer note, when it has one: no blank line otherwise.
+    ...(footer && kit
+      ? [designedFooterText(footer.text, kit)].filter(Boolean)
+      : []),
     reason,
     frame.postalAddress,
     ...(frame.referrals && !lifecycle

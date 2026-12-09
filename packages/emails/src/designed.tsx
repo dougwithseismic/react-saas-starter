@@ -15,6 +15,7 @@
 import {
   type EmailAlign,
   type EmailBlockView,
+  type EmailCardData,
   type EmailCardKind,
   type EmailLeafView,
   type EmailSectionView,
@@ -60,6 +61,17 @@ export type DesignKit = {
 const cardWidth = 600;
 const side = 32;
 const columnGap = 24;
+
+/**
+ * The width a section's blocks have, and each column's in a row of
+ * `count`: what images and cards are sized to.
+ */
+export function designedWidths(padding: number, count = 1) {
+  const width = padding ? cardWidth - side * 2 : cardWidth;
+  return count > 1
+    ? Math.floor((width - columnGap * (count - 1)) / count)
+    : width;
+}
 
 /* Words --------------------------------------------------------------- */
 
@@ -144,7 +156,7 @@ function phrasingText(
 }
 
 /** A text's paragraphs: each its own line of words, with the room between kept. */
-function paragraphs(markdown: string, kit: DesignKit) {
+export function designedParagraphs(markdown: string, kit: DesignKit) {
   return inlineMarkdownRuns(markdown).map((run, index) => ({
     gap: index ? run.gap.length : 0,
     parts: phrasing(run.children, kit, `p${index}`),
@@ -166,7 +178,7 @@ const headingStyles = {
   h3: { fontSize: "18px", lineHeight: "1.35" },
 } as const;
 
-function DesignedHeading({
+export function DesignedHeading({
   level,
   align,
   children,
@@ -194,7 +206,7 @@ function DesignedHeading({
   );
 }
 
-function DesignedText({
+export function DesignedText({
   style,
   align,
   paragraphs: runs,
@@ -253,7 +265,7 @@ function DesignedText({
   );
 }
 
-function DesignedButton({
+export function DesignedButton({
   href,
   align,
   full,
@@ -292,7 +304,7 @@ function DesignedButton({
   );
 }
 
-function DesignedImage({
+export function DesignedImage({
   src,
   alt,
   width,
@@ -342,7 +354,7 @@ function DesignedImage({
   );
 }
 
-function DesignedDivider() {
+export function DesignedDivider() {
   const look = useLook();
   return (
     <Hr
@@ -352,7 +364,7 @@ function DesignedDivider() {
   );
 }
 
-function Spacer({ height }: { height: number }) {
+export function DesignedSpacer({ height }: { height: number }) {
   return (
     <table
       role="presentation"
@@ -379,7 +391,7 @@ function Spacer({ height }: { height: number }) {
   );
 }
 
-function SocialLinks({
+export function DesignedSocialLinks({
   align,
   links,
 }: {
@@ -410,7 +422,11 @@ function SocialLinks({
 }
 
 /** One block, its links and images registered as it's met. */
-function leaf(block: EmailLeafView, kit: DesignKit, width: number): ReactNode {
+export function designedLeaf(
+  block: EmailLeafView,
+  kit: DesignKit,
+  width: number,
+): ReactNode {
   const key = block.id;
   switch (block.name) {
     case "EmailHeading":
@@ -426,7 +442,7 @@ function leaf(block: EmailLeafView, kit: DesignKit, width: number): ReactNode {
       );
     case "EmailText":
     case "EmailFooter": {
-      const runs = paragraphs(block.props.text, kit);
+      const runs = designedParagraphs(block.props.text, kit);
       if (!runs.length) return null;
       return (
         <DesignedText
@@ -473,14 +489,22 @@ function leaf(block: EmailLeafView, kit: DesignKit, width: number): ReactNode {
     case "EmailDivider":
       return <DesignedDivider key={key} />;
     case "EmailSpacer":
-      return <Spacer key={key} height={emailSpacerPx[block.props.size]} />;
+      return (
+        <DesignedSpacer key={key} height={emailSpacerPx[block.props.size]} />
+      );
     case "EmailSocial": {
       if (!kit.socials.length) return null;
       const links = kit.socials.map((social) => ({
         label: emailSocialNetworks[social.network],
         href: kit.link(social.url),
       }));
-      return <SocialLinks key={key} align={block.props.align} links={links} />;
+      return (
+        <DesignedSocialLinks
+          key={key}
+          align={block.props.align}
+          links={links}
+        />
+      );
     }
     case "EmailCard":
       if (!block.props.ref.trim()) return null;
@@ -494,14 +518,10 @@ function leaf(block: EmailLeafView, kit: DesignKit, width: number): ReactNode {
   }
 }
 
-function block(view: EmailBlockView, kit: DesignKit, width: number): ReactNode {
-  if (view.name !== "EmailColumns") return leaf(view, kit, width);
-  const count = view.columns.length;
-  const share = Math.floor(100 / count);
-  const columnWidth = Math.floor((width - columnGap * (count - 1)) / count);
+/** A row of columns: a table whose cells stack on a phone. */
+export function DesignedColumns({ children }: { children: ReactNode }) {
   return (
     <table
-      key={view.id}
       role="presentation"
       width="100%"
       border={0}
@@ -510,24 +530,120 @@ function block(view: EmailBlockView, kit: DesignKit, width: number): ReactNode {
       style={{ borderCollapse: "collapse" }}
     >
       <tbody>
+        <tr>{children}</tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** The cell's attributes for column `index` of `count`. */
+export function designedColumnCell(index: number, count: number) {
+  const share = Math.floor(100 / count);
+  return {
+    className: columnClass,
+    width: `${share}%`,
+    valign: "top" as const,
+    style: {
+      paddingLeft: index ? `${columnGap / 2}px` : 0,
+      paddingRight: index < count - 1 ? `${columnGap / 2}px` : 0,
+      verticalAlign: "top" as const,
+      width: `${share}%`,
+    },
+  };
+}
+
+function block(view: EmailBlockView, kit: DesignKit, width: number): ReactNode {
+  if (view.name !== "EmailColumns") return designedLeaf(view, kit, width);
+  const count = view.columns.length;
+  const columnWidth = Math.floor((width - columnGap * (count - 1)) / count);
+  return (
+    <DesignedColumns key={view.id}>
+      {view.columns.map((column, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the row's own columns
+        <td key={index} {...designedColumnCell(index, count)}>
+          {column.map((each) => designedLeaf(each, kit, columnWidth))}
+        </td>
+      ))}
+    </DesignedColumns>
+  );
+}
+
+/** A post or a product, as a card that links to it. */
+export function DesignedCard({
+  data,
+  href,
+  image,
+  narrow,
+}: {
+  data: EmailCardData;
+  href: string;
+  image: { src: string; alt: string } | null;
+  narrow: boolean;
+}) {
+  const look = useLook();
+  return (
+    <table
+      role="presentation"
+      width="100%"
+      className={dark.border}
+      style={{
+        border: `1px solid ${look.palette.border}`,
+        borderCollapse: "separate",
+        borderRadius: "8px",
+        margin: "0 0 16px",
+      }}
+    >
+      <tbody>
         <tr>
-          {view.columns.map((column, index) => (
-            <td
-              // biome-ignore lint/suspicious/noArrayIndexKey: the row's own columns
-              key={index}
-              className={columnClass}
-              width={`${share}%`}
-              valign="top"
+          <td style={{ padding: "16px" }}>
+            {image ? (
+              <a href={href}>
+                <Img
+                  src={image.src}
+                  alt={image.alt}
+                  width={narrow ? "222" : "502"}
+                  style={{
+                    border: 0,
+                    borderRadius: "4px",
+                    display: "block",
+                    height: "auto",
+                    margin: "0 0 12px",
+                    maxWidth: "100%",
+                  }}
+                />
+              </a>
+            ) : null}
+            <a
+              href={href}
+              className={dark.text}
               style={{
-                paddingLeft: index ? `${columnGap / 2}px` : 0,
-                paddingRight: index < count - 1 ? `${columnGap / 2}px` : 0,
-                verticalAlign: "top",
-                width: `${share}%`,
+                color: look.palette.text,
+                fontFamily: look.heading,
+                fontSize: "18px",
+                fontWeight: 700,
+                lineHeight: "24px",
+                textDecoration: "none",
               }}
             >
-              {column.map((each) => leaf(each, kit, columnWidth))}
-            </td>
-          ))}
+              {data.title}
+            </a>
+            {data.detail ? (
+              <p
+                className={dark.muted}
+                style={{
+                  color: look.palette.muted,
+                  fontSize: "15px",
+                  lineHeight: "22px",
+                  margin: "4px 0 0",
+                }}
+              >
+                {data.detail}
+              </p>
+            ) : null}
+            <p style={{ margin: "10px 0 0" }}>
+              <TextLink href={href}>{data.action}</TextLink>
+            </p>
+          </td>
         </tr>
       </tbody>
     </table>
@@ -551,7 +667,7 @@ export function accentLook(look: Look): Look {
   };
 }
 
-function Section({
+export function DesignedSection({
   ground,
   padding,
   children,
@@ -609,9 +725,13 @@ export function designedParts(
     const width = padding ? cardWidth - side * 2 : cardWidth;
     const parts = section.blocks.map((each) => block(each, kit, width));
     return (
-      <Section key={section.id} ground={section.props.ground} padding={padding}>
+      <DesignedSection
+        key={section.id}
+        ground={section.props.ground}
+        padding={padding}
+      >
         {parts}
-      </Section>
+      </DesignedSection>
     );
   });
 }
@@ -630,7 +750,7 @@ function AccentLook({ children }: { children: ReactNode }) {
  * links tracked like the rest.
  */
 export function designedFooterNote(markdown: string, kit: DesignKit) {
-  const runs = paragraphs(markdown, kit);
+  const runs = designedParagraphs(markdown, kit);
   if (!runs.length) return null;
   return (
     <>

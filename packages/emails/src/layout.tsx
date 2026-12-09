@@ -128,9 +128,60 @@ export const accentClass = "eb-accent";
 const absolute = (origin: string, src: string) =>
   src.startsWith("/") ? `${origin.replace(/\/$/, "")}${src}` : src;
 
-function styleSheet(look: Look, origin: string, designed = false) {
-  const { palette, design } = look;
-  const faces = [design.fonts.heading, design.fonts.body]
+type DarkPart = { color?: string; ground?: string; border?: string };
+
+const declare = (part: DarkPart) =>
+  [
+    part.ground ? `background-color:${part.ground}!important` : "",
+    part.color ? `color:${part.color}!important` : "",
+    part.border ? `border-color:${part.border}!important` : "",
+  ]
+    .filter(Boolean)
+    .join(";");
+
+/** Each class's colours in dark mode: its text, its ground, its rules. */
+function darkLooks(look: Look): [string, DarkPart][] {
+  const { palette } = look;
+  const d = palette.dark;
+  return [
+    [dark.bg, { ground: d.background }],
+    [dark.card, { ground: d.card, border: d.border }],
+    [dark.text, { color: d.text }],
+    [dark.muted, { color: d.muted }],
+    [dark.footer, { color: d.footer }],
+    [dark.link, { color: d.link }],
+    [dark.border, { border: d.border }],
+    [dark.code, { color: d.text, ground: d.border }],
+    [dark.button, { color: palette.label, ground: palette.accent }],
+  ];
+}
+
+/**
+ * Dark mode's rules, each selector under `scope` (the style block's own
+ * are under none; the editor's canvas puts them under its dark view).
+ */
+function darkRules(look: Look, designed: boolean, scope = "") {
+  const { palette } = look;
+  const at = (selector: string) => (scope ? `${scope} ${selector}` : selector);
+  const rules = darkLooks(look)
+    .map(([name, part]) => `${at(`.${name}`)}{${declare(part)}}`)
+    .join("");
+  if (!designed) return rules;
+  // Only a designed email (PRD 146) has accent sections.
+  const onAccent = [dark.text, dark.muted, dark.link]
+    .map((name) => at(`.${accentClass} .${name}`))
+    .join(",");
+  return `${rules}${at(`.${accentClass}`)}{background-color:${palette.accent}!important;color:${palette.label}!important}${onAccent}{color:${palette.label}!important}${at(`.${accentClass} .${dark.border}`)}{border-color:${palette.label}!important}${at(`.${accentClass} .${dark.button}`)}{background-color:${palette.label}!important;color:${palette.accent}!important}`;
+}
+
+/** Columns one under the other, as on a phone. */
+const stackedColumns = (scope = "") =>
+  `${scope ? `${scope} ` : ""}.${columnClass}{display:block!important;width:100%!important;padding:0!important}`;
+
+/** The brand's own fonts, where it has them. */
+function fontFaces(look: Look, origin: string) {
+  const { design } = look;
+  return [design.fonts.heading, design.fonts.body]
     .filter(
       (font, index, all) =>
         font.family &&
@@ -142,37 +193,11 @@ function styleSheet(look: Look, origin: string, designed = false) {
         `@font-face{font-family:'${font.family}';src:url('${absolute(origin, font.src)}') format('${font.src.split("?")[0]?.endsWith(".woff2") ? "woff2" : "woff"}');font-weight:400 700;font-style:normal;}`,
     )
     .join("");
-  const d = palette.dark;
-  // Each class's colours in dark mode: its text, its ground, its rules.
-  const looks: [
-    string,
-    { color?: string; ground?: string; border?: string },
-  ][] = [
-    [dark.bg, { ground: d.background }],
-    [dark.card, { ground: d.card, border: d.border }],
-    [dark.text, { color: d.text }],
-    [dark.muted, { color: d.muted }],
-    [dark.footer, { color: d.footer }],
-    [dark.link, { color: d.link }],
-    [dark.border, { border: d.border }],
-    [dark.code, { color: d.text, ground: d.border }],
-    [dark.button, { color: palette.label, ground: palette.accent }],
-  ];
-  const declare = (part: {
-    color?: string;
-    ground?: string;
-    border?: string;
-  }) =>
-    [
-      part.ground ? `background-color:${part.ground}!important` : "",
-      part.color ? `color:${part.color}!important` : "",
-      part.border ? `border-color:${part.border}!important` : "",
-    ]
-      .filter(Boolean)
-      .join(";");
-  const rules = looks
-    .map(([name, part]) => `.${name}{${declare(part)}}`)
-    .join("");
+}
+
+function styleSheet(look: Look, origin: string, designed = false) {
+  const { palette } = look;
+  const looks = darkLooks(look);
   // Outlook.com marks its dark mode with data-ogsc (text) and data-ogsb
   // (grounds).
   const outlook = looks
@@ -183,18 +208,28 @@ function styleSheet(look: Look, origin: string, designed = false) {
       ground ? `[data-ogsb] .${name}{${declare({ ground, border })}}` : "",
     ])
     .join("");
-  const phone = `@media (max-width:600px){.${columnClass}{display:block!important;width:100%!important;padding:0!important}}`;
-  // Only a designed email (PRD 146) has accent sections.
-  const onAccent = [dark.text, dark.muted, dark.link]
-    .map((name) => `.${accentClass} .${name}`)
-    .join(",");
-  const accent = designed
-    ? {
-        dark: `.${accentClass}{background-color:${palette.accent}!important;color:${palette.label}!important}${onAccent}{color:${palette.label}!important}.${accentClass} .${dark.border}{border-color:${palette.label}!important}.${accentClass} .${dark.button}{background-color:${palette.label}!important;color:${palette.accent}!important}`,
-        outlook: `[data-ogsb] .${accentClass}{background-color:${palette.accent}!important}${[dark.text, dark.muted, dark.link].map((name) => `[data-ogsc] .${accentClass} .${name}`).join(",")}{color:${palette.label}!important}[data-ogsb] .${accentClass} .${dark.button}{background-color:${palette.label}!important}[data-ogsc] .${accentClass} .${dark.button}{color:${palette.accent}!important}`,
-      }
-    : { dark: "", outlook: "" };
-  return `${faces}:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){${rules}${accent.dark}}${outlook}${accent.outlook}${phone}`;
+  const phone = `@media (max-width:600px){${stackedColumns()}}`;
+  const accentOutlook = designed
+    ? `[data-ogsb] .${accentClass}{background-color:${palette.accent}!important}${[dark.text, dark.muted, dark.link].map((name) => `[data-ogsc] .${accentClass} .${name}`).join(",")}{color:${palette.label}!important}[data-ogsb] .${accentClass} .${dark.button}{background-color:${palette.label}!important}[data-ogsc] .${accentClass} .${dark.button}{color:${palette.accent}!important}`
+    : "";
+  return `${fontFaces(look, origin)}:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){${darkRules(look, designed)}}${outlook}${accentOutlook}${phone}`;
+}
+
+/**
+ * The editor's canvas (PRD 146): the brand's fonts, and dark mode's
+ * colours or a phone's stacked columns when its view shows them, under
+ * `scope` so nothing else on the page changes.
+ */
+export function emailCanvasStyles(
+  look: Look,
+  {
+    origin,
+    scope,
+    darkMode,
+    phone,
+  }: { origin: string; scope: string; darkMode: boolean; phone: boolean },
+) {
+  return `${fontFaces(look, origin)}${darkMode ? darkRules(look, true, scope) : ""}${phone ? stackedColumns(scope) : ""}`;
 }
 
 export type FooterLink = { href: string; label: string };
