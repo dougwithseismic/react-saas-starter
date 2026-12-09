@@ -277,6 +277,7 @@ test("an admin designs every email in the editor's Styles: contrast is checked, 
   if (isMobile) await page.getByRole("button", { name: "Insert" }).click();
   await page.getByRole("tab", { name: "Styles" }).click();
   await page.getByRole("radio", { name: "Square" }).click();
+  if (isMobile) await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Back to Emails" }).click();
   const leave = page.getByRole("alertdialog", {
     name: "Leave without saving your styles?",
