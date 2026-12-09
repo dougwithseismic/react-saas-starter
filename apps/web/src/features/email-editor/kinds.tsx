@@ -9,6 +9,7 @@ import {
   adminPostSchema,
   type EmailSavedTemplate,
   type EmailTree,
+  emailKey,
   emailSavedTemplateSchema,
   emailTreeBuilder,
   emailTreeFromMarkdown,
@@ -296,6 +297,8 @@ function CampaignEditor({ initial }: { initial: AdminPost }) {
       kind: "campaign",
       id: initial.id,
       name: live.title,
+      emailKey: emailKey("post", initial.id),
+      share: true,
       initial: {
         design: initial.design ?? emailTreeFromMarkdown(initial.body),
         subject: initial.subject,
@@ -635,6 +638,9 @@ function TemplateEditor({
       kind: "template",
       id,
       name,
+      // A starting template has no history: its copy does.
+      emailKey: saved ? emailKey("template", saved.id) : undefined,
+      share: !!saved,
       initial: {
         design,
         subject: source.subject,
@@ -789,6 +795,8 @@ function AutomationEmailEditor({
     () => ({
       kind: "automation",
       id: `${flow.id}-${step.id}`,
+      emailKey: emailKey("automation", flow.id, step.id),
+      share: true,
       name: `${live.name} · ${place}`,
       initial: {
         design:

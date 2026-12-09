@@ -9,7 +9,9 @@ import { ROOT_NODE, useEditor } from "@craftjs/core";
 import {
   type EmailDesign,
   type EmailTree,
+  type EmailTreeSlots,
   emailFooterSlot,
+  emailNodeSlot,
   emailTreeCardKeys,
   fromAddress,
   type Page,
@@ -50,8 +52,10 @@ import {
   EmailCardsContext,
   EmailFrameContext,
   type EmailFrameInfo,
+  type EmailVariable,
   type EmailView,
   emailViews,
+  firstNameVariable,
   useEmailCardsLookup,
 } from "./canvas";
 import {
@@ -61,11 +65,18 @@ import {
   useCanvasTree,
   useJumpToCheck,
 } from "./checks";
+import { EmailHistoryActions } from "./history";
 import { EmailInsertTab } from "./insert";
 import { EmailBrandContext, EmailStylesGuard, EmailStylesTab } from "./styles";
 import { EmailEnvelope, EnvelopeButton, InboxPreview } from "./top-bar";
 
-export type EmailKind = "campaign" | "template" | "automation" | "design";
+export type EmailKind =
+  | "campaign"
+  | "post"
+  | "template"
+  | "automation"
+  | "design"
+  | "account";
 
 /** What an email is made of, as the editor saves it. */
 export type EmailDraft = {
@@ -107,6 +118,23 @@ export type EmailEditorSpec = {
   tab?: string;
   /** The top bar's last word: Schedule and Send, or Save. */
   primary?: (go: EmailGo) => ReactNode;
+  /**
+   * Its key among emails (`account:passwordReset`, `post:<id>`): it has
+   * History, pinned comments and share links (PRD 146, part C).
+   */
+  emailKey?: string;
+  /** The `{{name}}` values its words can hold, drawn as samples. */
+  variables?: readonly EmailVariable[];
+  /** What the message block draws (account mail). */
+  message?: ReactNode;
+  /** What it needs to send: Checks says when one's missing. */
+  slots?: EmailTreeSlots;
+  /** The footer's reason is a link (account mail). */
+  reasonLink?: boolean;
+  /** Post and product cards can go in it (not in account mail). */
+  cards?: boolean;
+  /** A link to it can be shared, to see it signed out. */
+  share?: boolean;
 };
 
 /** What a primary action reaches: the checks, and getting it ready. */
@@ -173,6 +201,46 @@ function useSerial() {
 
 const footerReason =
   "The footer stays on every email: it says why they're getting it and holds the unsubscribe link.";
+
+/** Why a slot's layer stays: it's what the email is for. */
+const slotReasons = {
+  url: "The action button stays: it carries the email's link (resetting the password, confirming the address).",
+  body: "The message stays: it's where the email's words go as it sends.",
+} as const;
+
+type CraftQuery = ReturnType<typeof useEditor>["query"];
+
+/** Hands the canvas's query out, for what's decided outside it. */
+function QueryBridge({ into }: { into: { current: CraftQuery | null } }) {
+  const { query } = useEditor();
+  into.current = query;
+  return null;
+}
+
+/**
+ * Why a layer stays: the footer, a slot's layer, or a section or column
+ * holding one (removing it would take the slot too).
+ */
+function keptLayer(
+  query: CraftQuery | null,
+  id: string,
+  footerId: string | undefined,
+): string | null {
+  if (id === footerId) return footerReason;
+  if (!query) return null;
+  try {
+    const own = emailNodeSlot(query.node(id).get()?.data);
+    if (own) return slotReasons[own];
+    for (const inner of query.node(id).descendants(true)) {
+      const slot = emailNodeSlot(query.node(inner).get()?.data);
+      if (slot)
+        return `It holds ${slot === "url" ? "the action button" : "the message"}, which stays: move that out first.`;
+    }
+  } catch {
+    // A layer that's gone keeps nothing.
+  }
+  return null;
+}
 
 /* The editor ------------------------------------------------------------- */
 
@@ -312,9 +380,22 @@ function EmailState({
       reason: spec.footer.reason,
       links: spec.footer.links,
       postalAddress: design.footer.postalAddress,
-      personalise: spec.kind === "automation",
+      variables:
+        spec.variables ??
+        (spec.kind === "automation" ? [firstNameVariable] : []),
+      message: spec.message,
+      reasonLink: spec.reasonLink,
     }),
-    [view, design, siteName, spec.footer, spec.kind],
+    [
+      view,
+      design,
+      siteName,
+      spec.footer,
+      spec.kind,
+      spec.variables,
+      spec.message,
+      spec.reasonLink,
+    ],
   );
   const brandValue = useMemo(
     () => ({
@@ -371,6 +452,7 @@ function EmailShell({ spec }: { spec: EmailEditorSpec }) {
   const { flush } = useEmailDraft();
   const footerId =
     spec.initial.design[ROOT_NODE]?.linkedNodes?.[emailFooterSlot];
+  const query = useRef<CraftQuery | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once
   const page = useMemo<Page>(
     () => ({
@@ -435,7 +517,8 @@ function EmailShell({ spec }: { spec: EmailEditorSpec }) {
       components: false,
       noGroup:
         "Blocks in an email aren't grouped: put them in a section, or in columns.",
-      kept: (id) => (id === footerId ? footerReason : null),
+      kept: (id) => keptLayer(query.current, id, footerId),
+      comments: spec.emailKey,
       readOnly,
       done: false,
       canvas: {
@@ -460,6 +543,7 @@ function EmailShell({ spec }: { spec: EmailEditorSpec }) {
       actions: <EmailActions />,
       inside: (
         <>
+          <QueryBridge into={query} />
           <EmailWatcher />
           <OpenOnTab />
         </>
@@ -567,9 +651,10 @@ function EmailWatcher() {
             design,
             bytes,
             needsSubject: spec.envelope,
+            slots: spec.slots,
           })
         : [],
-    [tree, subject, preheader, design, bytes, spec.envelope],
+    [tree, subject, preheader, design, bytes, spec.envelope, spec.slots],
   );
   const cards = emailTreeCardKeys(tree).join("\n");
   const drawing = drawn.isFetching;
@@ -617,7 +702,11 @@ function EmailInsert() {
   const chrome = useVariantChrome();
   return (
     <EmailInsertTab
-      personalise={spec.kind === "automation"}
+      variables={
+        spec.variables ??
+        (spec.kind === "automation" ? [firstNameVariable] : [])
+      }
+      cards={spec.cards ?? true}
       selectFooter={() => {
         const id = query.node(ROOT_NODE).get().data.linkedNodes[
           emailFooterSlot
@@ -735,8 +824,27 @@ function EmailActions() {
     onSuccess: (to) => toast.success(`Sent to ${to}. It may take a minute.`),
     onError: (error) => toast.error(error.message),
   });
+  const { query } = useEditor();
+  const preview = spec.preview;
   return (
     <>
+      {spec.emailKey && (
+        <EmailHistoryActions
+          emailKey={spec.emailKey}
+          readOnly={viewer || !!spec.readOnly}
+          canShare={!!spec.share}
+          now={
+            preview
+              ? () =>
+                  preview({
+                    design: query.getSerializedNodes() as unknown as EmailTree,
+                    subject: draft.subject,
+                    preheader: draft.preheader,
+                  })
+              : undefined
+          }
+        />
+      )}
       {spec.envelope && <EnvelopeButton />}
       {spec.envelope && <InboxPreview />}
       {spec.envelope && spec.test && !viewer && (

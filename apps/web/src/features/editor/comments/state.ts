@@ -1,4 +1,8 @@
-import type { CommentAnchor, PageCommentThread } from "@repo/contracts";
+import {
+  type CommentAnchor,
+  isEmailKey,
+  type PageCommentThread,
+} from "@repo/contracts";
 import { toast } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
@@ -115,13 +119,25 @@ export function useComments({
   const go = useCallback(
     (id: string | undefined, replace: boolean) => {
       expect(id);
-      void navigate({
-        to: "/admin/pages/$pageId/edit",
-        params: { pageId },
-        search: (prev) => ({ ...prev, comment: id }),
-        replace,
-        viewTransition: false,
-      });
+      // An email's editor keeps its own address, the thread added to it.
+      if (isEmailKey(pageId))
+        void navigate({
+          to: ".",
+          search: (prev: Record<string, unknown>) => ({
+            ...prev,
+            comment: id,
+          }),
+          replace,
+          viewTransition: false,
+        } as never);
+      else
+        void navigate({
+          to: "/admin/pages/$pageId/edit",
+          params: { pageId },
+          search: (prev) => ({ ...prev, comment: id }),
+          replace,
+          viewTransition: false,
+        });
     },
     [navigate, pageId, expect],
   );

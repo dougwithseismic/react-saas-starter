@@ -49,6 +49,13 @@ export function parseEmailKey(
   return { kind: kind as EmailKeyKind, ids };
 }
 
+/**
+ * An email's key rather than a page's id, where both reach the same
+ * comment and share-link screens: a key always holds a colon, and a
+ * page's id never does.
+ */
+export const isEmailKey = (id: string) => parseEmailKey(id) !== null;
+
 /* Versions ---------------------------------------------------------------- */
 
 /** Versions kept per email; older ones go as new ones come. */

@@ -13,8 +13,11 @@ import {
   emailCardKey,
   emailTreeBuilder,
   emailTreeFooter,
+  emailTreeFromMarkdown,
+  emailTreeFromTemplateHtml,
   emailTreeRoot,
   emailTreeView,
+  fillEmailTree,
 } from "@repo/contracts";
 import {
   designedFooterNote,
@@ -22,6 +25,7 @@ import {
   FooterLines,
   LookContext,
   lookOf,
+  Words,
 } from "@repo/emails/canvas";
 import { act, render } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -134,7 +138,7 @@ const frame: EmailFrameInfo = {
     { href: "#", label: "Unsubscribe" },
   ],
   postalAddress: "",
-  personalise: false,
+  variables: [],
 };
 
 /**
@@ -170,9 +174,15 @@ function normalise(root: Element) {
   return [...root.childNodes].map(write).join("");
 }
 
+/** An account email's message, as the server writes it and the canvas samples it. */
+const message = <Words body={"Thanks for writing in.\n\nWe've fixed it."} />;
+
 function serverMarkup(tree: EmailTree) {
   const look = lookOf(design);
-  const kit = canvasKit({ origin, cards, design });
+  const kit = {
+    ...canvasKit({ origin, cards, design }),
+    message: () => message,
+  };
   const footer = emailTreeFooter(tree);
   const html = renderToStaticMarkup(
     <LookContext.Provider value={look}>
@@ -203,7 +213,7 @@ function serverMarkup(tree: EmailTree) {
 
 async function canvasMarkup(tree: EmailTree) {
   const view = render(
-    <EmailFrameContext.Provider value={frame}>
+    <EmailFrameContext.Provider value={{ ...frame, message }}>
       <EmailCardsContext.Provider value={{ cards, loading: false }}>
         <Editor resolver={emailResolver} enabled={false}>
           <Frame data={JSON.stringify(tree)} />
@@ -253,6 +263,75 @@ describe("the email editor's canvas", () => {
       expect(server.sections).toContain(words);
     expect(canvas.sections).toBe(server.sections);
     expect(server.footer).toContain("Read our terms");
+    expect(canvas.footer).toBe(server.footer);
+  });
+
+  it("draws a newsletter post's design, made from its Markdown, as the server sends it", async () => {
+    // A post designed on the canvas (PRD 146, part C) starts from its words.
+    const tree = emailTreeFromMarkdown(
+      [
+        "## Notes from our first renewal season",
+        "Renewal emails went out **thirty days** early, [as planned](/newsletter/plans).",
+        "> Renewals are a second sale.",
+        "![A desk calendar](/media/renewal.png)",
+        "::button[Read the plans](/pricing)",
+        '::card[]{post="how-we-price"}',
+        ":::columns\nOn the left.\n+++\nOn the right.\n:::",
+        "---",
+      ].join("\n\n"),
+    );
+    const canvas = await canvasMarkup(tree);
+    const server = serverMarkup(tree);
+    for (const words of [
+      "Notes from our first renewal season",
+      "thirty days",
+      "Renewals are a second sale.",
+      "A desk calendar",
+      "Read the plans",
+      "How we price",
+      "On the right.",
+    ])
+      expect(server.sections).toContain(words);
+    expect(canvas.sections).toBe(server.sections);
+    expect(canvas.footer).toBe(server.footer);
+  });
+
+  it("draws an account email's design, made from its template, as the server sends it", async () => {
+    // An account email on the canvas (PRD 146, part C): its template's
+    // words become blocks, the action button and the message locked; as it
+    // sends, each {{name}} is filled and the message drawn in its place.
+    const made = emailTreeFromTemplateHtml(
+      [
+        "<h1>Reset your password</h1>",
+        "<p>Hi {{name}}, someone asked to reset the password for <strong>{{email}}</strong>.</p>",
+        '<a href="{{url}}">Choose a new password</a>',
+        "<p>{{body}}</p>",
+        "<blockquote>Not you? You can ignore this email.</blockquote>",
+        "<hr>",
+      ].join(""),
+    );
+    const values: Record<string, string> = {
+      name: "Sam",
+      email: "sam@example.com",
+      url: "https://acme.example/reset?token=abc",
+    };
+    const tree = fillEmailTree(made, (value) =>
+      value.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (whole, name: string) =>
+        name in values ? (values[name] as string) : whole,
+      ),
+    );
+    const canvas = await canvasMarkup(tree);
+    const server = serverMarkup(tree);
+    for (const words of [
+      "Reset your password",
+      "sam@example.com",
+      "Choose a new password",
+      "https://acme.example/reset?token=abc",
+      "fixed it.",
+      "Not you?",
+    ])
+      expect(server.sections).toContain(words);
+    expect(canvas.sections).toBe(server.sections);
     expect(canvas.footer).toBe(server.footer);
   });
 });

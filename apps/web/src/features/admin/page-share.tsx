@@ -11,6 +11,7 @@
 import {
   type ComparePageSide,
   compareLinkCreatedSchema,
+  isEmailKey,
   type PagePreviewLink,
   type PagePreviewLinkCreated,
   type PreviewExpiryDays,
@@ -169,6 +170,8 @@ function ShareBody({
   const limit = query.data?.limit ?? previewLinkLimits.livePerPage;
   const full = links.length >= limit;
   const address = (path: string) => `${path}${compare?.view ?? ""}`;
+  // An email's draft is shared the same way (PRD 146, part C).
+  const noun = isEmailKey(pageId) ? "email" : "page";
   const url = made ? `${siteOrigin()}${address(made.path)}` : "";
   async function make() {
     try {
@@ -201,7 +204,9 @@ function ShareBody({
         <DialogDescription>
           {compare
             ? `Anyone with the link sees ${compare.labels.before} and ${compare.labels.after} of this page, side by side, as they are when they open it, without signing in. The link shows these two and nothing else. Search engines never list it.`
-            : "Anyone with the link sees this page's draft, as it is when they open it, without signing in. Search engines never list it."}
+            : noun === "email"
+              ? "Anyone with the link sees this email as it would arrive, as it is when they open it, without signing in. Search engines never list it."
+              : "Anyone with the link sees this page's draft, as it is when they open it, without signing in. Search engines never list it."}
         </DialogDescription>
       </div>
       {!readOnly && (
@@ -236,7 +241,7 @@ function ShareBody({
           </div>
           {full && (
             <p className="text-(--fr-text-muted) leading-[1.6]">
-              {limit} links are live, the most a page can have. Revoke one to
+              {limit} links are live, the most a {noun} can have. Revoke one to
               make another.
             </p>
           )}

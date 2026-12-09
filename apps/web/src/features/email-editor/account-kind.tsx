@@ -1,0 +1,366 @@
+/*
+ * An account email on the canvas (PRD 146, part C): Reset password, Verify
+ * email, an order's receipt… each opens as itself, its template in code
+ * (or the words an admin wrote for it) made into blocks. Its action
+ * button and its message block are what it's for, so they're locked in
+ * place and Checks holds Publish without them. Changes are a draft until
+ * Publish: nothing half-made sends, and Discard goes back to what does.
+ */
+import {
+  type AccountEmailDesign,
+  accountEmailDesignSchema,
+  accountEmailRenderedSchema,
+  accountEmailSavedSchema,
+  accountEmailSlots,
+  type EmailKind,
+  emailKey,
+  emailKinds,
+  emailTemplateTestResultSchema,
+} from "@repo/contracts";
+import { Words } from "@repo/emails/canvas";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Badge,
+  Button,
+  PanelSection,
+  PropertyRow,
+  toast,
+} from "@repo/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { RotateCcw, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loading, QueryError } from "../../components/query-state";
+import { api, post } from "../../lib/api";
+import { ApiError } from "../../lib/auth-client";
+import { relativeTime } from "../account/shared";
+import { useReadOnly } from "../admin/export-link";
+import { useVariantChrome } from "../editor/editor";
+import { emailTemplatesKey, templateApi } from "../email/queries";
+import type { EmailVariable } from "./canvas";
+import {
+  EmailEditor,
+  type EmailEditorSpec,
+  type EmailGo,
+} from "./email-editor";
+
+const designApi = (kind: EmailKind) => `${templateApi(kind)}/design`;
+
+const accountDesignOptions = (kind: EmailKind) => ({
+  queryKey: [...emailTemplatesKey, kind, "design"],
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    api(designApi(kind), accountEmailDesignSchema, signal),
+  staleTime: 0,
+});
+
+/** A version clash, as the editor's autosave knows it. */
+const clash = (error: unknown) =>
+  error instanceof ApiError && error.status === 409
+    ? new ApiError(error.message, 409, "CONFLICT")
+    : error;
+
+const isEmailKind = (kind: string): kind is EmailKind =>
+  (emailKinds as readonly string[]).includes(kind);
+
+const liveCopy: Record<AccountEmailDesign["live"], string> = {
+  design: "Its design",
+  words: "Its written words",
+  code: "The template it came with",
+};
+
+export function AccountEmailPage() {
+  const { kind } = useParams({ strict: false }) as { kind?: string };
+  const back = <Link to="/admin/email">Back to emails</Link>;
+  if (!kind || !isEmailKind(kind))
+    return (
+      <main
+        id="main-content"
+        className="grid h-dvh place-content-center gap-2.5 bg-panel text-center"
+      >
+        <p>There's no such email.</p>
+        {back}
+      </main>
+    );
+  return <AccountEmailLoader key={kind} kind={kind} />;
+}
+
+function AccountEmailLoader({ kind }: { kind: EmailKind }) {
+  const design = useQuery(accountDesignOptions(kind));
+  if (design.isPending) return <Loading page />;
+  if (design.error || !design.data)
+    return (
+      <main
+        id="main-content"
+        className="grid h-dvh place-content-center gap-2.5 bg-panel"
+      >
+        <QueryError error={design.error} retry={() => design.refetch()} />
+        <Link to="/admin/email" className="text-center">
+          Back to emails
+        </Link>
+      </main>
+    );
+  return <AccountEmailEditor kind={kind} initial={design.data} />;
+}
+
+/** One request at a time, in the order asked. */
+function useSerial() {
+  const last = useRef<Promise<unknown>>(Promise.resolve());
+  return useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
+    const next = last.current.then(run, run);
+    last.current = next.catch(() => undefined);
+    return next;
+  }, []);
+}
+
+function AccountEmailEditor({
+  kind,
+  initial,
+}: {
+  kind: EmailKind;
+  initial: AccountEmailDesign;
+}) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const serial = useSerial();
+  // What the server has now: its draft's stamp, and whether it differs
+  // from what sends.
+  const [state, setState] = useState(initial);
+  const base = useRef(initial.draft.updatedAt);
+  const adopt = useCallback((next: AccountEmailDesign) => {
+    base.current = next.draft.updatedAt;
+    setState(next);
+  }, []);
+  const refetch = useCallback(async () => {
+    const next = await api(designApi(kind), accountEmailDesignSchema);
+    adopt(next);
+    return next;
+  }, [kind, adopt]);
+  useEffect(
+    () => () => {
+      void queryClient.invalidateQueries({ queryKey: emailTemplatesKey });
+    },
+    [queryClient],
+  );
+  const variables = useMemo<EmailVariable[]>(
+    () =>
+      initial.variables.map((variable) => ({
+        name: variable.name,
+        label: variable.label,
+        sample: initial.sample.values[variable.name] ?? "",
+      })),
+    [initial],
+  );
+  const message = useMemo(
+    () =>
+      initial.sample.message.body || initial.sample.message.html ? (
+        <Words
+          body={initial.sample.message.body}
+          html={initial.sample.message.html}
+        />
+      ) : undefined,
+    [initial],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once per email
+  const spec = useMemo<EmailEditorSpec>(
+    () => ({
+      kind: "account",
+      id: kind,
+      name: initial.label,
+      initial: initial.draft,
+      readOnly: null,
+      backLabel: "Back to emails",
+      back: () => navigate({ to: "/admin/email" }),
+      save: (patch) =>
+        serial(async () => {
+          try {
+            const saved = await post(
+              designApi(kind),
+              accountEmailSavedSchema,
+              { ...patch, baseUpdatedAt: base.current },
+              "PUT",
+            );
+            base.current = saved.updatedAt;
+            setState((current) => ({
+              ...current,
+              changed: true,
+              draft: { ...current.draft, ...patch, updatedAt: saved.updatedAt },
+            }));
+          } catch (error) {
+            throw clash(error);
+          }
+        }),
+      reload: async () => (await refetch()).draft,
+      conflict:
+        "This email's draft changed elsewhere (an agent or another tab may have saved it).",
+      preview: (draft) =>
+        post(
+          `${designApi(kind)}/preview`,
+          accountEmailRenderedSchema,
+          draft,
+        ).then((drawn) => drawn.html),
+      test: () =>
+        post(`${designApi(kind)}/test`, emailTemplateTestResultSchema, {}).then(
+          (sent) => sent.to,
+        ),
+      limits: { subject: 300, preheader: 300 },
+      envelope: true,
+      footer: initial.footer,
+      emailKey: emailKey("account", kind),
+      variables,
+      message,
+      slots: accountEmailSlots(kind),
+      cards: false,
+      share: true,
+      settings: <AccountSettings state={state} />,
+      primary: (go) => (
+        <AccountPrimary kind={kind} go={go} state={state} adopt={adopt} />
+      ),
+    }),
+    [kind, state, adopt, refetch, variables, message],
+  );
+  return <EmailEditor spec={spec} />;
+}
+
+/** The right panel with nothing chosen: what it is and what sends now. */
+function AccountSettings({ state }: { state: AccountEmailDesign }) {
+  return (
+    <PanelSection title="Account email">
+      <p className="px-2.5 text-(--fr-text-muted) leading-[1.6]">
+        {state.description}
+      </p>
+      <PropertyRow label="Sends">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-foreground">
+            {liveCopy[state.live]}
+          </span>
+          {state.changed && <Badge variant="tint">Draft</Badge>}
+        </span>
+      </PropertyRow>
+      {state.publishedAt && (
+        <PropertyRow label="Published">
+          <span className="block min-w-0 truncate text-foreground">
+            {relativeTime(state.publishedAt)}
+            {state.publishedBy ? `, ${state.publishedBy}` : ""}
+          </span>
+        </PropertyRow>
+      )}
+      <p className="px-2.5 pt-1.5 text-(--fr-text-muted) leading-[1.6]">
+        {state.changed
+          ? "Your changes are a draft: the email sends as it was until you publish."
+          : "Changes you make are a draft until you publish them."}
+      </p>
+    </PanelSection>
+  );
+}
+
+/** Publish, Discard and going back to the template. */
+function AccountPrimary({
+  kind,
+  go,
+  state,
+  adopt,
+}: {
+  kind: EmailKind;
+  go: EmailGo;
+  state: AccountEmailDesign;
+  adopt: (next: AccountEmailDesign) => void;
+}) {
+  const { changed } = state;
+  const chrome = useVariantChrome();
+  const viewer = useReadOnly();
+  const [confirm, setConfirm] = useState<"discard" | "reset" | null>(null);
+  const after = async (next: AccountEmailDesign) => {
+    adopt(next);
+    await chrome.reload();
+  };
+  const publish = useMutation({
+    mutationFn: async () => {
+      if (!(await go.ready())) return null;
+      return post(`${designApi(kind)}/publish`, accountEmailDesignSchema, {});
+    },
+    onSuccess: async (next) => {
+      if (!next) return;
+      await after(next);
+      toast.success(
+        `Published. The next “${next.label}” email sends like this.`,
+      );
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const undo = useMutation({
+    mutationFn: async (what: "discard" | "reset") => {
+      await go.flush().catch(() => undefined);
+      return post(`${designApi(kind)}/${what}`, accountEmailDesignSchema, {});
+    },
+    onSuccess: async (next, what) => {
+      await after(next);
+      toast.success(
+        what === "discard"
+          ? "Draft discarded: this is what sends."
+          : "Back to the template it came with: it sends like this now.",
+      );
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  if (viewer) return null;
+  // Nothing to undo: no draft, and it sends the template it came with.
+  const undoable = changed || state.live !== "code";
+  return (
+    <>
+      {undoable && (
+        <Button
+          variant="ghost"
+          className="max-md:hidden"
+          disabled={undo.isPending}
+          onClick={() => setConfirm(changed ? "discard" : "reset")}
+        >
+          <RotateCcw />
+          {changed ? "Discard changes" : "Start over"}
+        </Button>
+      )}
+      <Button
+        disabled={!changed || publish.isPending}
+        loading={publish.isPending}
+        title={changed ? undefined : "Nothing to publish: it sends as it is"}
+        onClick={() => publish.mutate()}
+      >
+        <Upload />
+        Publish
+      </Button>
+      <AlertDialog
+        open={confirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirm(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogTitle>
+            {confirm === "discard"
+              ? "Discard your changes?"
+              : "Start over from the template?"}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {confirm === "discard"
+              ? "The canvas goes back to what sends now. Your draft stays in History."
+              : `The next ${state.label.toLowerCase()} email sends the template that ships with the site. What it sends now stays in History.`}
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (confirm) undo.mutate(confirm);
+              }}
+            >
+              {confirm === "discard" ? "Discard" : "Start over"}
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}

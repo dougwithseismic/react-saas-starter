@@ -5,13 +5,14 @@ import type { Logger } from "../lib/logger.js";
 // A preview link's token is its whole secret (PRD 81, part B): the shell
 // Caddy forwards (/preview/<token>) and the draft it loads
 // (/api/preview/<token>) are logged without it, as are a compare share
-// link's (PRD 110, part B: /preview/compare/<token>). So is a product
+// link's (PRD 110, part B: /preview/compare/<token>) and a shared email's
+// (PRD 146, part C: /preview/email/<token>). So is a product
 // feed's (PRD 103): /feeds/<id>/<token>.xml is logged as
 // /feeds/<id>/:token.xml. And a member's private podcast feed (PRD 122):
 // /newsletter/podcast/<token>.xml and its audio, /newsletter/podcast/
 // <token>/<file>. A gift's link (PRD 121) is the secret that redeems it:
 // /gift/<token> and /api/gifts/redeem/<token> are logged as :token.
-const previewToken = /^(\/api)?\/preview\/(compare\/)?[^/]+/;
+const previewToken = /^(\/api)?\/preview\/(compare\/|email\/)?[^/]+/;
 const feedToken = /^\/feeds\/([^/]+)\/[^/]*?(\.(xml|csv|tsv))?$/;
 const podcastToken =
   /^\/newsletter\/podcast\/(?!audio\/|artwork\/)[^/]+?(\.xml)?(?=\/|$)/;

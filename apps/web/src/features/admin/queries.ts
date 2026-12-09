@@ -21,6 +21,7 @@ import {
   handbookSearchSchema,
   hookRunDetailSchema,
   hookRunListSchema,
+  isEmailKey,
   type JobRunQuery,
   jobRunListSchema,
   liveLimits,
@@ -391,8 +392,9 @@ export const pageVersionOptions = (pageId: string, versionId: string) =>
     staleTime: Number.POSITIVE_INFINITY,
   });
 /** A page's live preview links (PRD 81, part B), newest first. */
+/** A page's, or an email's by its key (PRD 146, part C). */
 export const previewLinksPath = (pageId: string) =>
-  `/api/admin/pages/${encodeURIComponent(pageId)}/preview-links`;
+  `/api/admin/${isEmailKey(pageId) ? "emails" : "pages"}/${encodeURIComponent(pageId)}/preview-links`;
 export const previewLinksOptions = (pageId: string) =>
   queryOptions({
     queryKey: [...pagesKey, pageId, "preview-links"],

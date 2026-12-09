@@ -8,6 +8,7 @@ import { ROOT_NODE, useEditor } from "@craftjs/core";
 import {
   type EmailDesign,
   type EmailTree,
+  type EmailTreeSlots,
   emailDesignProblems,
   emailTreeProblems,
   newsletterLimits,
@@ -50,6 +51,7 @@ export function emailChecks({
   design,
   bytes,
   needsSubject,
+  slots,
 }: {
   tree: EmailTree;
   subject: string;
@@ -58,6 +60,8 @@ export function emailChecks({
   /** The email's size as the server draws it; null till it's drawn. */
   bytes: number | null;
   needsSubject: boolean;
+  /** What an account email needs to send: its action link, its message. */
+  slots?: EmailTreeSlots;
 }): EmailCheck[] {
   const checks: EmailCheck[] = [];
   if (needsSubject && !subject.trim())
@@ -75,7 +79,7 @@ export function emailChecks({
         "It has no preview text, so inboxes show its first words after the subject.",
       field: "preheader",
     });
-  emailTreeProblems(tree).forEach((problem, index) => {
+  emailTreeProblems(tree, slots).forEach((problem, index) => {
     checks.push({
       id: `tree-${index}`,
       level: problem.level,

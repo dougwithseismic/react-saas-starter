@@ -2,6 +2,7 @@ import {
   type CommentAnchor,
   type CommentPeople,
   commentPeopleSchema,
+  isEmailKey,
   mentionedIds,
   type PageComment,
   type PageCommentList,
@@ -22,8 +23,9 @@ import { z } from "zod";
 import { api, post, remove } from "../../../lib/api";
 import { adminKey } from "../../admin/queries";
 
+/** A page's API, or an email's by its key (PRD 146, part C). */
 const base = (pageId: string) =>
-  `/api/admin/pages/${encodeURIComponent(pageId)}`;
+  `/api/admin/${isEmailKey(pageId) ? "emails" : "pages"}/${encodeURIComponent(pageId)}`;
 const beat = presenceLimits.beatSeconds * 1000;
 
 /** A page's comment threads; refreshed with the heartbeat, so others' show. */
