@@ -2368,6 +2368,15 @@ export const auditRules: AuditRule[] = [
     action: "support.exported",
     routeDetails: true,
   },
+  // Everything the site owns as a zip (PRD 134, part B): who asked, and
+  // which export; never what's in it. Downloading it is a read, as with
+  // the other exports, and isn't recorded.
+  {
+    method: "POST",
+    path: "/api/admin/exports/site",
+    action: "site.exported",
+    routeDetails: true,
+  },
   // The import of past conversations (PRD 143, part B2): its counts, never
   // the file (words, names and emails). Its check writes nothing and isn't
   // recorded (`auditSkip`).

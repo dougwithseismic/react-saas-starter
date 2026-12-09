@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
-import { dataExportStateSchema } from "@repo/contracts";
+import { dataExportStateSchema, siteZipPath } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -28,10 +28,14 @@ const asked = {
   429: errorResponse("That's today's exports"),
 };
 
+/** The site's export of everything, under the /api mount. */
+const siteZipRoute = siteZipPath.replace(/^\/api/, "");
+
 /**
  * Export your data (PRD 71): a person's own data from Account → Privacy, an
  * organisation's records for its owners, an admin's support export of every
- * conversation (PRD 143), and the download.
+ * conversation (PRD 143), the site's export of everything for its admins
+ * (PRD 134, part B), and the download.
  */
 export function dataExportRoutes(auth: Auth, exports: DataExports) {
   const app = new OpenAPIHono<AppEnv>({
@@ -47,6 +51,15 @@ export function dataExportRoutes(auth: Auth, exports: DataExports) {
     userId: c.get("session").user.id,
     organizationId: null,
     kind: "support" as const,
+  });
+  // Everything the site owns, likewise: admins only, and refused to the
+  // read-only demo (`csvExports.people`). It's every admin's, so each sees
+  // the newest and any of them downloads it.
+  app.use(siteZipRoute, requireAdmin(auth));
+  const siteExport = (c: Context<AppEnv>) => ({
+    userId: c.get("session").user.id,
+    organizationId: null,
+    kind: "site" as const,
   });
 
   // Asking and downloading are refused while impersonating
@@ -189,6 +202,53 @@ export function dataExportRoutes(auth: Auth, exports: DataExports) {
     .openapi(
       createRoute({
         method: "get",
+        path: siteZipRoute,
+        tags: ["Admin: Exports"],
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "The site's newest export of everything, if any (whichever admin asked), and how many more may be asked for today",
+            content: json(dataExportStateSchema),
+          },
+          401: errorResponse("Sign in to continue"),
+          403: errorResponse("Only admins can export everything"),
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        return c.json(await exports.state(siteExport(c)), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: siteZipRoute,
+        tags: ["Admin: Exports"],
+        security: signedIn,
+        responses: {
+          ...asked,
+          202: {
+            description:
+              "Queued: one zip of the orders, customers, students and members lists, products, courses with their lessons' words, pages, the newsletter's posts and subscribers, affiliates and commissions, the community's posts and support; built off the request, then emailed to the admin who asked",
+            content: json(dataExportStateSchema),
+          },
+          403: errorResponse("Only admins can export everything"),
+          409: errorResponse(
+            "An export of everything is already being built, by this admin or another",
+          ),
+          429: errorResponse("That's the site's three exports today"),
+        },
+      }),
+      async (c) => {
+        const state = await exports.request(siteExport(c));
+        c.set("auditDetails", { exportId: state.export?.id });
+        return c.json(state, 202);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
         path: "/data-exports/{id}/download",
         tags: ["Account"],
         security: signedIn,
@@ -196,7 +256,7 @@ export function dataExportRoutes(auth: Auth, exports: DataExports) {
         responses: {
           200: {
             description:
-              "The zip, for the person who asked or the organisation's owners",
+              "The zip, for the person who asked, the organisation's owners, or any admin for the site's export of everything",
             content: {
               "application/zip": {
                 schema: { type: "string" as const, format: "binary" },

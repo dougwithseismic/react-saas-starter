@@ -23,7 +23,7 @@ export type ExportTable = { name: string; rows: Record<string, unknown>[] };
 
 type Row = Record<string, unknown>;
 type Column = { key: string; name: string; column: AnyPgColumn };
-type TableInfo = {
+export type TableInfo = {
   name: string;
   table: PgTable;
   columns: Column[];
@@ -90,7 +90,8 @@ function tables() {
   return infos;
 }
 
-function info(name: string) {
+/** A table of the schema, by its database name. */
+export function info(name: string) {
   const found = tables().find((table) => table.name === name);
   if (!found) throw new Error(`No table is called ${name}`);
   return found;
@@ -105,7 +106,7 @@ export function isSecretColumn(name: string) {
  * A row as exported: database column names, dates as ISO text, secrets and
  * binary left out, and `hide`'s columns emptied.
  */
-function shape(
+export function shape(
   table: TableInfo,
   row: Row,
   keep: (column: Column) => boolean = () => true,
@@ -467,8 +468,8 @@ const supportFileColumns = new Set([
 ]);
 
 /**
- * Every support conversation (PRD 143), for an admin's support export and,
- * when it ships, PRD 134's owner zip: contacts, conversations, every message
+ * Every support conversation (PRD 143), for an admin's support export and
+ * the site's zip of everything (PRD 134): contacts, conversations, every message
  * (notes and events too) and ratings, with each sent file listed by name,
  * kind and size and no bytes. Support is the site's, not an organisation's,
  * so only an admin asks for it. The site template's sample conversation is

@@ -8,6 +8,7 @@ import {
   dataExportLimits,
   hasFeature,
   isOwnerRole,
+  siteZipFileName,
   templateSupport,
 } from "@repo/contracts";
 import {
@@ -41,17 +42,19 @@ import {
   collectOrganization,
   collectSupport,
 } from "./collect.js";
-import { zipExport } from "./zip.js";
+import { collectSite } from "./collect-site.js";
+import { zipExport, zipWriter } from "./zip.js";
 
 /**
- * Whose data: a person's own (no organisation), an organisation's, or
+ * Whose data: a person's own (no organisation), an organisation's,
  * (`kind: "support"`, PRD 143) every support conversation, for the admin
- * who asked.
+ * who asked, or (`kind: "site"`, PRD 134) everything the site owns, for
+ * its admins.
  */
 type ExportSubject = {
   userId: string;
   organizationId: string | null;
-  kind?: "support";
+  kind?: "support" | "site";
 };
 const kindOf = (subject: ExportSubject): DataExportKind =>
   subject.kind ?? (subject.organizationId ? "organization" : "account");
@@ -80,14 +83,31 @@ type Names = {
   person: { email: string; verified: boolean };
   organization?: { id: string; name: string; slug: string };
   support?: boolean;
+  site?: boolean;
 };
 
 /** The README at the top of the zip: whose it is and what's left out. */
 function readmeFor(
-  { appName, person, organization, support }: Names,
+  { appName, person, organization, support, site }: Names,
   at: Date,
   notes: string[],
 ) {
+  if (site)
+    return [
+      `Everything ${appName} holds for your site, exported ${at.toUTCString()} by ${person.email}.`,
+      "",
+      "orders.csv, customers.csv, students.csv and members.csv are the lists the Export buttons on Store → Orders, Courses and Community give: a row per order line, buyer, enrolment and community member. Their amounts are decimals in the currency each was paid in, never converted.",
+      "",
+      "courses.json has each course with its modules and lessons in order. courses/ has each lesson's words as its draft reads, a file per lesson, named by its module and place.",
+      "",
+      "The rest are tables, each in json/ and csv/, named as they are in the database: store_products, store_variants and store_bundle_items; pages (lessons too, with their blocks as the editor saves them); newsletter_posts and subscribers; affiliates (with each one's name and email) and affiliate_commissions; community_posts (with the space and the author); and every support conversation (support_contacts, support_conversations, support_messages with the team's notes, support_ratings, and support_attachments listing files by name). Their amounts are in the currency's smallest unit (cents), as stored. Dates are ISO 8601 in UTC.",
+      "",
+      "manifest.json lists every file and table with how many rows it has; one with none has no file.",
+      "",
+      "Passwords, tokens, keys and secrets are left out, and so is the demo's sample data (rows whose id starts sample_, and what belongs to them).",
+      "",
+      "It's personal data about your customers, members and affiliates: keep it somewhere only your team can read, and delete it when you're done.",
+    ].join("\n");
   if (support)
     return [
       `Every support conversation on ${appName}, exported ${at.toUTCString()} by ${person.email}.`,
@@ -121,7 +141,19 @@ function readmeFor(
 }
 
 /** The "ready" email's subject, words and link. */
-function readyEmail({ appName, appOrigin, organization, support }: Names) {
+function readyEmail({
+  appName,
+  appOrigin,
+  organization,
+  support,
+  site,
+}: Names) {
+  if (site)
+    return {
+      subject: "Your export of everything is ready",
+      body: `The zip of everything on ${appName} you asked for is ready: orders, customers, students, members, products, courses, pages, the newsletter, affiliates, the community and support.\nDownload it from Admin → Site settings → Export while you're signed in, within ${dataExportLimits.hours} hours; after that it's deleted.`,
+      url: `${appOrigin}/admin/site/export`,
+    };
   if (support)
     return {
       subject: "Your support export is ready",
@@ -173,15 +205,22 @@ export function createDataExports(
   const logger = options.logger;
   const audit = options.audit ?? createAudit(db);
 
+  // The site's export is its admins', not the one who asked: every admin
+  // sees the newest, and the day's three are the site's.
   const whose = (subject: ExportSubject) =>
-    and(
-      eq(exportsTable.kind, kindOf(subject)),
-      subject.organizationId
-        ? eq(exportsTable.organizationId, subject.organizationId)
-        : eq(exportsTable.userId, subject.userId),
-    );
+    kindOf(subject) === "site"
+      ? eq(exportsTable.kind, "site")
+      : and(
+          eq(exportsTable.kind, kindOf(subject)),
+          subject.organizationId
+            ? eq(exportsTable.organizationId, subject.organizationId)
+            : eq(exportsTable.userId, subject.userId),
+        );
   const live = () => gt(exportsTable.expiresAt, now());
-  /** Whether the person is an admin now (a support export is theirs). */
+  /**
+   * Whether the person is an admin now (a support export is theirs, and a
+   * site export any admin's).
+   */
   async function isAdmin(userId: string) {
     const [person] = await db
       .select({ role: schema.user.role })
@@ -259,6 +298,96 @@ export function createDataExports(
     return { person, organization };
   }
 
+  /**
+   * Everything the site owns (PRD 134, part B), written a file at a time
+   * (collect-site.ts): the README first, the manifest of what's in it last.
+   */
+  async function zipSite(row: Row, about: Names, renew: () => Promise<void>) {
+    const at = now();
+    const zip = zipWriter(at);
+    zip.add("README.txt", readmeFor(about, at, []));
+    const files = await collectSite(db, zip, renew);
+    zip.add(
+      "manifest.json",
+      `${JSON.stringify(
+        {
+          kind: row.kind,
+          exportedAt: at.toISOString(),
+          expiresAt: row.expiresAt.toISOString(),
+          subject: "site",
+          files,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    return { file: zip.finish(), fileName: siteZipFileName(at), at };
+  }
+
+  /** A person's, an organisation's or support's tables, read whole. */
+  async function zipTables(
+    row: Row,
+    about: Names,
+    {
+      auditRows,
+      invoices,
+    }: {
+      // Null when the plan has no audit log, or Stripe couldn't be read.
+      auditRows: Record<string, unknown>[] | null;
+      invoices: Record<string, unknown>[] | null | undefined;
+    },
+  ) {
+    const { organizationId } = row;
+    const { organization, support, person } = about;
+    const notes: string[] = [];
+    if (organizationId && !auditRows)
+      notes.push(
+        "The audit log isn't included: it comes with plans that have the audit log.",
+      );
+    if (invoices === null)
+      notes.push(
+        "Invoices aren't included: they're kept by Stripe, which couldn't be read (billing may be off).",
+      );
+    const tables = support
+      ? await collectSupport(db)
+      : organizationId
+        ? await collectOrganization(db, organizationId, {
+            auditLog: auditRows ?? undefined,
+            invoices: invoices ?? undefined,
+          })
+        : await collectAccount(db, {
+            userId: row.userId,
+            // Records kept under an address (newsletter, forms, guest
+            // orders) are only theirs once they've proved it's theirs.
+            email: person.verified ? person.email : null,
+          });
+    const at = now();
+    const day = at.toISOString().slice(0, 10);
+    const fileName = support
+      ? `support-export-${day}.zip`
+      : organization
+        ? `${organization.slug}-export-${day}.zip`
+        : `my-data-${day}.zip`;
+    const zipped = zipExport({
+      tables,
+      readme: readmeFor(about, at, notes),
+      at,
+      manifest: {
+        kind: row.kind,
+        exportedAt: at.toISOString(),
+        expiresAt: row.expiresAt.toISOString(),
+        subject: support ? "support" : (organizationId ?? row.userId),
+        notes,
+      },
+    });
+    const file = Buffer.from(
+      zipped.buffer,
+      zipped.byteOffset,
+      zipped.byteLength,
+    );
+    return { file, fileName, at };
+  }
+
   async function build(row: Row, token: string) {
     const held = and(
       eq(exportsTable.id, row.id),
@@ -268,6 +397,7 @@ export function createDataExports(
     try {
       const organizationId = row.organizationId;
       const support = row.kind === "support";
+      const site = row.kind === "site";
       const readInvoices = options.invoices;
       // Null when the plan has no audit log, or Stripe couldn't be read.
       const [{ person, organization }, auditRows, invoices] = await Promise.all(
@@ -287,59 +417,24 @@ export function createDataExports(
         ],
       );
       if (!person || (organizationId && !organization)) throw new Error("Gone");
-      const notes: string[] = [];
-      if (organizationId && !auditRows)
-        notes.push(
-          "The audit log isn't included: it comes with plans that have the audit log.",
-        );
-      if (invoices === null)
-        notes.push(
-          "Invoices aren't included: they're kept by Stripe, which couldn't be read (billing may be off).",
-        );
-      const tables = support
-        ? await collectSupport(db)
-        : organizationId
-          ? await collectOrganization(db, organizationId, {
-              auditLog: auditRows ?? undefined,
-              invoices: invoices ?? undefined,
-            })
-          : await collectAccount(db, {
-              userId: row.userId,
-              // Records kept under an address (newsletter, forms, guest
-              // orders) are only theirs once they've proved it's theirs.
-              email: person.verified ? person.email : null,
-            });
-      const at = now();
-      const day = at.toISOString().slice(0, 10);
-      const fileName = support
-        ? `support-export-${day}.zip`
-        : organization
-          ? `${organization.slug}-export-${day}.zip`
-          : `my-data-${day}.zip`;
       const about: Names = {
         appName: options.appName,
         appOrigin: options.appOrigin,
         person,
         organization,
         support,
+        site,
       };
-      const zipped = zipExport({
-        tables,
-        readme: readmeFor(about, at, notes),
-        at,
-        manifest: {
-          kind: row.kind,
-          exportedAt: at.toISOString(),
-          expiresAt: row.expiresAt.toISOString(),
-          subject: support ? "support" : (organizationId ?? row.userId),
-          notes,
-        },
-      });
-      const file = Buffer.from(
-        zipped.buffer,
-        zipped.byteOffset,
-        zipped.byteLength,
-      );
+      // A big site takes a while: each table read holds the lease longer.
+      const renew = async () => {
+        await db
+          .update(exportsTable)
+          .set({ leaseUntil: new Date(now().getTime() + leaseMs) })
+          .where(held);
+      };
+      const { file, fileName, at } = site
+        ? await zipSite(row, about, renew)
+        : await zipTables(row, about, { auditRows, invoices });
       const [kept] = await db
         .update(exportsTable)
         .set({
@@ -461,9 +556,12 @@ export function createDataExports(
         // each admin sees only their own: the one building may be another's.
         throw new HTTPException(409, {
           message:
-            kindOf(subject) === "support" && !dataExportBuilding(before.export)
-              ? "Another admin's export of every conversation is being built. Ask again once it's done."
-              : "An export is already being built. It'll be ready soon.",
+            kindOf(subject) === "site"
+              ? "An export of everything is already being built. It'll be ready soon; ask again once it's done."
+              : kindOf(subject) === "support" &&
+                  !dataExportBuilding(before.export)
+                ? "Another admin's export of every conversation is being built. Ask again once it's done."
+                : "An export is already being built. It'll be ready soon.",
         });
       }
       void kick();
@@ -472,8 +570,9 @@ export function createDataExports(
 
     /**
      * A ready, live export's zip, for the person who asked for their own
-     * data, any owner of the organisation exported, or the admin who asked
-     * for a support export while they're still an admin. Null otherwise.
+     * data, any owner of the organisation exported, the admin who asked
+     * for a support export while they're still an admin, or any admin for
+     * the site's export of everything. Null otherwise.
      */
     async download(id: string, userId: string) {
       const found = and(
@@ -493,11 +592,13 @@ export function createDataExports(
         .where(found);
       if (!row) return null;
       const allowed =
-        row.kind === "support"
-          ? row.userId === userId && (await isAdmin(userId))
-          : row.organizationId
-            ? await this.owns(row.organizationId, userId)
-            : row.userId === userId;
+        row.kind === "site"
+          ? await isAdmin(userId)
+          : row.kind === "support"
+            ? row.userId === userId && (await isAdmin(userId))
+            : row.organizationId
+              ? await this.owns(row.organizationId, userId)
+              : row.userId === userId;
       if (!allowed) return null;
       const [kept] = await db
         .select({ file: exportsTable.file })

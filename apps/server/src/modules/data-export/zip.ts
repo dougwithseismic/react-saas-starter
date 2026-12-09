@@ -1,22 +1,28 @@
 import { toCsv } from "@repo/contracts";
-import { strToU8, zipSync } from "fflate";
+import { strToU8, Zip, ZipDeflate, zipSync } from "fflate";
 import type { ExportTable } from "./collect.js";
 
-const cell = (value: unknown) =>
+/**
+ * A value as a CSV cell holds it: dates as ISO strings, other objects as
+ * JSON, numbers as they are.
+ */
+export const cellOf = (value: unknown) =>
   value === null || value === undefined
     ? null
-    : typeof value === "object"
-      ? JSON.stringify(value)
-      : typeof value === "number"
-        ? value
-        : String(value);
+    : value instanceof Date
+      ? value.toISOString()
+      : typeof value === "object"
+        ? JSON.stringify(value)
+        : typeof value === "number"
+          ? value
+          : String(value);
 
 /** A table's rows as CSV, with every column any row has. */
 function csvOf(rows: Record<string, unknown>[]) {
   const header = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   return toCsv([
     header,
-    ...rows.map((row) => header.map((key) => cell(row[key]))),
+    ...rows.map((row) => header.map((key) => cellOf(row[key]))),
   ]);
 }
 
@@ -55,3 +61,51 @@ export function zipExport(input: {
   }
   return zipSync(files, { level: 6, mtime: input.at });
 }
+
+/** One file in a `zipWriter`, written a piece at a time. */
+export type ZipFile = { write: (text: string) => void; close: () => void };
+
+/**
+ * A zip written a file at a time, each piece compressed as it's written, so
+ * only the compressed bytes are held, never a whole table's text (PRD 134,
+ * part B: the site's zip). Files come out in the order they're opened; one
+ * opened while another is still being written waits, compressed, for it.
+ */
+export function zipWriter(at: Date) {
+  const chunks: Uint8Array[] = [];
+  let failure: Error | null = null;
+  let done = false;
+  const zip = new Zip((error, chunk, final) => {
+    if (error) failure = error;
+    else chunks.push(chunk);
+    if (final) done = true;
+  });
+  return {
+    open(name: string): ZipFile {
+      const file = new ZipDeflate(name, { level: 6 });
+      file.mtime = at;
+      zip.add(file);
+      return {
+        write: (text) => {
+          if (text) file.push(strToU8(text));
+        },
+        close: () => file.push(new Uint8Array(0), true),
+      };
+    },
+    /** A whole file at once. */
+    add(name: string, text: string) {
+      const file = this.open(name);
+      file.write(text);
+      file.close();
+    },
+    /** The finished zip, once every file opened is closed. */
+    finish() {
+      zip.end();
+      if (failure) throw failure;
+      if (!done) throw new Error("A file in the zip was left open");
+      return Buffer.concat(chunks);
+    },
+  };
+}
+
+export type ZipWriter = ReturnType<typeof zipWriter>;
