@@ -26,6 +26,7 @@ import {
   experimentIdsFor,
   previewFromSearch,
   referrerHost,
+  takeLinkToken,
 } from "../experiments/runtime";
 import { formIdsIn, publicFormOptions } from "../forms/api";
 import {
@@ -231,6 +232,9 @@ export async function loadSite(
       .ensureQueryData(assignOptions(ids, previewFromSearch(search)))
       .then(preloadBlocks)
       .catch(() => undefined);
+  // A short link's token is for the page it opened: one without a test
+  // drops it, so a later page's test isn't credited to the link (PRD 149).
+  else if (!preload && !ssrContext()) takeLinkToken();
   // Likewise an audience's content: the server render holds the page until
   // it's drawn, and a failure shows the page as published.
   if (data?.personalised && !preload && !ssrContext())

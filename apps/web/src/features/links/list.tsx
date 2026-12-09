@@ -241,6 +241,8 @@ export default function AdminLinksPage() {
   const open = (link: ShortLink) =>
     void go({ to: "/admin/links/$linkId", params: { linkId: link.id } });
   const broken = links.filter((link) => link.health.state === "broken").length;
+  // Links whose variant pin opens the page as published now (PRD 149).
+  const stalePins = links.filter((link) => link.pinProblem).length;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -375,6 +377,20 @@ export default function AdminLinksPage() {
             {broken === 1
               ? "1 link goes somewhere broken"
               : `${broken} links go somewhere broken`}
+          </span>
+        )}
+        {stalePins > 0 && (
+          <span
+            data-stale-pins=""
+            className={cn(
+              "flex items-center gap-1.5 text-(--fr-warning)",
+              broken === 0 && "ml-auto",
+            )}
+          >
+            <AlertTriangle aria-hidden className="size-3.5" />
+            {stalePins === 1
+              ? "1 link's variant test ended"
+              : `${stalePins} links' variant tests ended`}
           </span>
         )}
       </div>

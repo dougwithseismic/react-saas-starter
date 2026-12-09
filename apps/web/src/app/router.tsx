@@ -577,7 +577,11 @@ import {
   pageEditorSearch,
   variantEditorSearch,
 } from "../features/editor/search";
-import { reportVisit, watchGoalClicks } from "../features/experiments/runtime";
+import {
+  captureLinkToken,
+  reportVisit,
+  watchGoalClicks,
+} from "../features/experiments/runtime";
 import {
   organisationSearch,
   workspaceAuditSearch,
@@ -2419,6 +2423,8 @@ if (isBrowser) {
     send: sendReferralVisit,
     track: (event) => analytics.track(event),
   });
+  // A short link's token (?lt=, PRD 149), kept for the page's assign.
+  captureLinkToken({ location: window.location, history: window.history });
   // A newsletter referral link (?friend=<code>, PRD 100 part B), kept for
   // the signup. Separate from affiliates: it never earns a commission.
   rememberFriend();

@@ -43,6 +43,19 @@ test.beforeEach(async ({ page }) => {
       },
     }),
   );
+  // Results by link (PRD 149) and the pinned note read this on every
+  // running test's page; the By link test routes its own.
+  await page.route("**/api/admin/experiments/*/links", (route) =>
+    route.fulfill({
+      json: {
+        experimentId: "exp_1",
+        assignments: 0,
+        pinned: 0,
+        links: [],
+        pinnedLinks: [],
+      },
+    }),
+  );
   // Opportunities also reads the agent tools, for the draft tool's mode.
   // Unstubbed, that call fails and is tried again a second later; a reload
   // that lands while it's out cancels it, which WebKit reports as a page
@@ -554,6 +567,114 @@ test("results split by device show where the leaders differ", async ({
   // The choice is in the address, so a reload keeps it.
   await page.reload();
   await expect(audience.getByRole("region", { name: "Search" })).toBeVisible();
+});
+
+test("results by link show each link's people, and those a link pinned apart", async ({
+  page,
+}) => {
+  await adminApi(page, "running");
+  const variants = (a: [number, number], b: [number, number]) => [
+    {
+      variantId: "var_a",
+      key: "a",
+      name: "Control",
+      visitors: a[0],
+      conversions: a[1],
+      rate: a[0] ? a[1] / a[0] : 0,
+    },
+    {
+      variantId: "var_b",
+      key: "b",
+      name: "Variant B",
+      visitors: b[0],
+      conversions: b[1],
+      rate: b[0] ? b[1] / b[0] : 0,
+    },
+  ];
+  await page.route("**/api/admin/experiments/exp_1/links", (route) =>
+    route.fulfill({
+      json: {
+        experimentId: "exp_1",
+        assignments: 800,
+        pinned: 160,
+        links: [
+          {
+            linkId: "link_menu",
+            key: "spring-menu",
+            title: "Table cards, spring",
+            visitors: 120,
+            conversions: 14,
+            variants: variants([60, 4], [60, 10]),
+          },
+          {
+            linkId: "link_long",
+            key: "a-very-long-key-for-the-winter-newsletter-campaign",
+            title: "",
+            visitors: 40,
+            conversions: 3,
+            variants: variants([22, 1], [18, 2]),
+          },
+        ],
+        pinnedLinks: [
+          {
+            linkId: "link_flyer",
+            key: "flyer",
+            title: "Flyers at the station, for the whole winter campaign",
+            variantId: "var_b",
+            variantKey: "b",
+            variantName: "Variant B",
+            visitors: 160,
+            conversions: 22,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/admin/experiments/exp_1");
+  // More than a tenth of the test's people came by a pinning link.
+  await expect(page.locator("[data-pinned-note]")).toContainText(
+    "20% of this test's visitors came by a link that opens one variant.",
+    { timeout: 30_000 },
+  );
+  const audience = page.getByRole("region", { name: "By audience" });
+  await audience.getByRole("radio", { name: "Link" }).click();
+  await expect(page).toHaveURL(/segment=link/);
+  const menu = audience.getByRole("region", { name: "Table cards, spring" });
+  await expect(menu).toContainText("120 visitors");
+  await expect(menu).toContainText("19% of the test");
+  await expect(
+    audience.getByRole("region", {
+      name: "/go/a-very-long-key-for-the-winter-newsletter-campaign",
+    }),
+  ).toBeVisible();
+  const pinned = audience.locator("[data-pinned-links]");
+  await expect(
+    pinned.getByRole("heading", { name: "Pinned by links (not in the test)" }),
+  ).toBeVisible();
+  await expect(pinned).toContainText("→ Variant B");
+  await expect(pinned).toContainText("160");
+  // The choice is in the address.
+  await page.reload();
+  await expect(menu).toBeVisible({ timeout: 30_000 });
+
+  // Nothing runs off the side, and the split control fits its line.
+  const segmented = audience.locator('[data-slot="segmented"]');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(menu).toBeVisible();
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+      `page overflow at ${width}px`,
+    ).toBeLessThanOrEqual(0);
+    expect(
+      await segmented.evaluate((el) => el.scrollWidth - el.clientWidth),
+      `split control overflow at ${width}px`,
+    ).toBeLessThanOrEqual(0);
+  }
 });
 
 test("a bandit can reward revenue and learn per source", async ({ page }) => {

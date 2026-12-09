@@ -44,6 +44,7 @@ import { count, percent } from "../experiments/queries";
 import { DestinationPicker } from "./destination";
 import { linkRotationOptions } from "./queries";
 import { shortText } from "./shared";
+import { pinAfter, VariantSelect } from "./variant";
 
 /** "A" to "E", as the letters read on the card. */
 const letter = (key: string) => key.toUpperCase();
@@ -308,7 +309,14 @@ export function RotationCard({
               // A second destination to start from, empty to fill in.
               arms:
                 on && rotation.arms.length === 0
-                  ? [{ key: "b", destination: "", weight: rotation.weight }]
+                  ? [
+                      {
+                        key: "b",
+                        destination: "",
+                        weight: rotation.weight,
+                        pin: null,
+                      },
+                    ]
                   : rotation.arms,
             })
           }
@@ -346,15 +354,33 @@ export function RotationCard({
                   <label htmlFor={`${id}-arm-${arm.key}`} className="sr-only">
                     Where {letter(arm.key)} goes
                   </label>
-                  <DestinationPicker
-                    id={`${id}-arm-${arm.key}`}
-                    value={arm.destination}
-                    disabled={readOnly}
-                    describedBy={`${id}-error`}
-                    onChange={(value) =>
-                      setArm(arm.key, { destination: value })
-                    }
-                  />
+                  <span className="grid gap-1.5">
+                    <DestinationPicker
+                      id={`${id}-arm-${arm.key}`}
+                      value={arm.destination}
+                      disabled={readOnly}
+                      describedBy={`${id}-error`}
+                      onChange={(value) =>
+                        setArm(arm.key, {
+                          destination: value,
+                          // A new page drops the arm's variant.
+                          pin: pinAfter(
+                            arm.pin ?? null,
+                            arm.destination,
+                            value,
+                          ),
+                        })
+                      }
+                    />
+                    <VariantSelect
+                      compact
+                      label={`Variant ${letter(arm.key)} opens`}
+                      destination={arm.destination}
+                      pin={arm.pin ?? null}
+                      disabled={readOnly}
+                      onChange={(pin) => setArm(arm.key, { pin })}
+                    />
+                  </span>
                 </span>
                 <Weight
                   id={`${id}-weight-${arm.key}`}
@@ -390,7 +416,7 @@ export function RotationCard({
                 onClick={() =>
                   set("arms", [
                     ...rotation.arms,
-                    { key: nextKey, destination: "", weight: 50 },
+                    { key: nextKey, destination: "", weight: 50, pin: null },
                   ])
                 }
               >

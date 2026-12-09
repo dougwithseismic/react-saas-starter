@@ -709,7 +709,13 @@ export function createOpportunities(
         schema.firstTouches,
         eq(schema.firstTouches.visitorId, experimentAssignments.visitorId),
       )
-      .where(inArray(experimentAssignments.experimentId, ids))
+      // A short link's pinned visitors aren't the test's (PRD 149).
+      .where(
+        and(
+          inArray(experimentAssignments.experimentId, ids),
+          eq(experimentAssignments.pinned, false),
+        ),
+      )
       .groupBy(
         experimentAssignments.experimentId,
         experimentAssignments.variantId,

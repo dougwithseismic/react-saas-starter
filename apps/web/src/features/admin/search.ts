@@ -299,9 +299,15 @@ export const newExperimentSearch = z.object({
   product: z.string().max(200).optional().catch(undefined),
 });
 
-/** An experiment's page: which audience split the results show (PRD 44). */
+/**
+ * An experiment's page: which audience split the results show (PRD 44), or
+ * the short links its visitors came by (PRD 149).
+ */
 export const experimentSearch = z.object({
-  segment: experimentSegmentSchema.optional().catch(undefined),
+  segment: z
+    .enum([...experimentSegmentSchema.options, "link"])
+    .optional()
+    .catch(undefined),
 });
 
 // Compare variants: the variant on each side and the width they're shown at,

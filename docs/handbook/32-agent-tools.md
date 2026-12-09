@@ -300,10 +300,13 @@ archived? }`) returns up to 200 links with where each goes, its tags, health, sw
 all) returns the stats page's numbers; `get_link_qr_code` (`{ link, size? }`) returns what the
 code encodes, the SVG as text when it's small, the download addresses, and over MCP the PNG
 itself as an image. They read counts only, so viewers get them. The writes `create_link`
-(`{ destination, key?, title?, tags?, utm? }`; no QR design, share card, devices or rotation)
-and `set_link_destination` (`{ link, destination, at? }`: now, through the link's history, or
-a scheduled swap at `at`) are off until an admin turns them on, and audited as `link.created`,
-`link.updated` or `link.swap_scheduled`. See [Short links and QR codes](short-links).
+(`{ destination, key?, title?, tags?, utm?, variant?, experiment? }`; no QR design, share
+card, devices or rotation) and `set_link_destination` (`{ link, destination, at?, variant?,
+experiment? }`: now, through the link's history, or a scheduled swap at `at`) are off until an admin turns them on, and audited as `link.created`,
+`link.updated` or `link.swap_scheduled`. `variant` (PRD 149) pins the page's test to one
+variant (`pinFor`; `experiment` names the test when the page has more than one), refused with
+the test's variants listed when it doesn't fit; links read back their `variant` and a
+`variantProblem` once its test ended. See [Short links and QR codes](short-links).
 
 `ad_returns` (PRD 103, part B, `modules/agent-tools/ad-tools.ts`, read-only, `{ days? }` of 7,
 30 or 90) returns Admin → Analytics → Ads: Meta ad spend beside the Stripe revenue credited to

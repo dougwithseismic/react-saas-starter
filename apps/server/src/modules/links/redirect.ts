@@ -6,14 +6,18 @@ import { createHash } from "node:crypto";
 import {
   isOnSite,
   type LinkDevice,
+  type LinkPin,
   type LinkPreview,
-  type LinkRotation,
+  type LinkTargetPins,
   type LinkTargets,
   type LinkUtm,
   linkDevices,
+  linkPinSchema,
+  linkTokenParam,
   linkUtmKeys,
   linkVisitTags,
   type RotationArmKey,
+  type RotationInput,
   rotationArms,
   withUtm,
 } from "@repo/contracts";
@@ -30,16 +34,23 @@ export type ResolvedLink = {
   total: number;
   /** Part B: a destination per device, rotation, and the share card. */
   targets?: LinkTargets;
-  rotation?: Pick<LinkRotation, "on" | "weight" | "arms"> | null;
+  rotation?: Pick<RotationInput, "on" | "weight" | "arms"> | null;
   /** A bandit's shares of new visitors by arm; null while weights decide. */
   shares?: Record<string, number> | null;
   preview?: LinkPreview;
   /** The stored destination, when the thing it follows has moved from it. */
   movedFrom?: string | null;
+  /** PRD 149: the variant the destination opens, and each device's. */
+  pin?: LinkPin | null;
+  targetPins?: LinkTargetPins;
 };
 
-/** Where one visit goes, and which rotating arm took it. */
-export type Route = { destination: string; arm: RotationArmKey | null };
+/** Where one visit goes, which rotating arm took it, and the variant it pins. */
+export type Route = {
+  destination: string;
+  arm: RotationArmKey | null;
+  pin: LinkPin | null;
+};
 
 export type ClickKind = "click" | "scan";
 
@@ -94,28 +105,41 @@ export function routeFor(
   now: Date,
 ): Route {
   if (isExpired(link, now))
-    return { destination: link.fallback ?? "/", arm: null };
+    return { destination: link.fallback ?? "/", arm: null, pin: null };
   const target = visit.device ? link.targets?.[visit.device] : undefined;
-  if (target) return { destination: target, arm: null };
+  if (target && visit.device)
+    return {
+      destination: target,
+      arm: null,
+      pin: link.targetPins?.[visit.device] ?? null,
+    };
   const rotation = link.rotation;
   if (rotation?.on && rotation.arms.length > 0) {
     const shares = link.shares;
-    const arms = rotationArms(rotation, link.destination).map((arm) => ({
-      ...arm,
-      weight: shares ? (shares[arm.key] ?? 0) : arm.weight,
-    }));
+    const arms = rotationArms(rotation, link.destination, link.pin).map(
+      (arm) => ({
+        ...arm,
+        weight: shares ? (shares[arm.key] ?? 0) : arm.weight,
+      }),
+    );
     const arm = pickArm(arms, unitOf(`${link.id}|${visit.seed}`));
-    if (arm) return { destination: arm.destination, arm: arm.key };
+    if (arm)
+      return { destination: arm.destination, arm: arm.key, pin: arm.pin };
   }
-  return { destination: link.destination, arm: null };
+  return { destination: link.destination, arm: null, pin: link.pin ?? null };
 }
 
-/** The address to send the visitor to, tags and all, for a destination. */
+/**
+ * The address to send the visitor to, tags and all, for a destination. A
+ * page of the site also gets the link token (`lt`, PRD 149) when there is
+ * one.
+ */
 export function locationOf(
   link: Pick<ResolvedLink, "key" | "utm">,
   destination: string,
   kind: ClickKind,
   origin: string,
+  token?: string,
 ) {
   const url = withUtm(
     destination,
@@ -126,6 +150,7 @@ export function locationOf(
   // of the site's addresses the visitor used.
   if (!isOnSite(destination)) return url;
   const parsed = new URL(url);
+  if (token) parsed.searchParams.set(linkTokenParam, token);
   return `${parsed.pathname}${parsed.search}${parsed.hash}`;
 }
 
@@ -141,6 +166,25 @@ export function locationFor(
   },
 ) {
   return locationOf(link, routeFor(link, visit, now).destination, kind, origin);
+}
+
+/** A stored pin, or null for a missing or broken one. */
+export const storedPin = (
+  experimentId: string | null | undefined,
+  variantKey: string | null | undefined,
+): LinkPin | null =>
+  linkPinSchema.safeParse({ experimentId, variantKey }).data ?? null;
+
+/** Stored device pins: only known devices with a pin that parses. */
+export function storedTargetPins(value: unknown): LinkTargetPins {
+  const pins: LinkTargetPins = {};
+  if (!value || typeof value !== "object") return pins;
+  const record = value as Record<string, unknown>;
+  for (const device of linkDevices) {
+    const pin = linkPinSchema.safeParse(record[device]);
+    if (pin.success) pins[device] = pin.data;
+  }
+  return pins;
 }
 
 /** Stored device destinations: only known devices with values. */

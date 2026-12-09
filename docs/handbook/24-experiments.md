@@ -135,6 +135,23 @@ year, no personal data. It stores one row per experiment and visitor in
   value as an uppercase ISO 3166-1 alpha-2 code (`normaliseCountry` in contracts,
   `visitorCountry` in `country.ts`). Missing, `XX`, `T1` and anything else that isn't a known
   code store null, shown as Not recorded. See [Turn on country targeting](#turn-on-country-targeting).
+- **Short links** (PRD 149, part A). A short link sending someone to a page of the site adds a
+  signed `lt` token naming the link and, if its destination pins one, a test and variant (see
+  [Short links](53-short-links.md)). The site sends it as `linkToken`; the route reads it with
+  `readLinkToken` (a bad, tampered or expired token is null, and ignored) and passes
+  `link: { linkId, pin }` to `assign`. For a running test: a visitor not yet assigned, with a pin
+  for this test, gets the pinned variant, stored with `pinned = true` and the link
+  (`experiment_assignments.link_id`); a pin whose variant is gone answers the control, unstored.
+  Someone already assigned keeps their variant and gains the link only if theirs is empty. With
+  no pin the test picks as usual and the link is stored. Draft, paused and completed tests answer
+  as they would for anyone; bots and admins are unchanged. The link id is inserted through a
+  subquery, so a link deleted meanwhile stores null rather than failing.
+- **Pinned assignments are never in the test.** Every count the test is judged on filters
+  `pinned = false` (`counted` in `service.ts`): `sumsOf` (so results, bandit draws, allocation and
+  the suggested winner), the daily series, segments, refunds, the dashboard and opportunities.
+  Pinned people still convert and earn revenue as anyone does, so their conversions credit the
+  site and the link; `linkResults` shows them apart. Speed by variant (Core Web Vitals) keeps
+  them, since they saw that variant; it judges nothing.
 
 **Allocation** (`chooseArm` in `stats.ts`):
 
@@ -241,6 +258,15 @@ applies `clearLead` to the same `leaderId`, so the two never name different lead
 opens on that dimension. Revenue tests add revenue per group and per visitor. The Country view
 is a table (`CountryTable` in `segments.tsx`: flag and name, visitors and share, conversion rate,
 leader); "Best per audience" leaves out Other countries, since a bandit learns per real country.
+
+**Results by link** (PRD 149, `linkResults()` in `service.ts`,
+`GET /api/admin/experiments/{id}/links`). By audience's **Link** view (`?segment=link`, an extra
+value of `experimentSearch` beside the three segments) shows `LinkResults`
+(`link-results.tsx`): a card per short link with the visitors it brought into the test (not
+pinned) by variant, then "Pinned by links (not in the test)" listing each link's pinned
+visitors and conversions with the variant it opens. The test's results page shows
+`PinnedNote` above the variants once pinned assignments pass `experimentLimits.pinnedNote`
+(10%) of the test's, since the test has that many fewer people to judge by.
 
 **Showing a variant to an audience** (PRD 49, `modules/personalisation`). The demo tour's sample
 test (id `sample_…`, PRD 56) is refused here with 409, and its screens are labelled "Sample data".
@@ -577,6 +603,9 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/web/src/features/admin/search.ts`: `experimentListSearch`, `experimentSortKeys` and `compareSearch`.
 - `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate, seeded from the measured baseline; `estimateDays` feeds the suggested stop.
 - `apps/web/src/features/experiments/segments.tsx`: `SegmentResults`, the By audience section.
+- `apps/web/src/features/experiments/link-results.tsx`: `LinkResults` (By audience → Link) and
+  `PinnedNote` (PRD 149); `captureLinkToken` in `runtime.ts`; `packages/db/drizzle/0163_variant-links.sql`
+  (`experiment_assignments.link_id`, `pinned`).
 - Opportunities (PRD 65): `packages/contracts/src/opportunities.ts` (`opportunityLimits`,
   `opportunityWeights`, `opportunityKindLabel`, the DTOs); `apps/server/src/modules/experiments/opportunities.ts`
   (`rankOpportunities`, `createOpportunities`); the route in `routes.ts`; the tool in
@@ -695,6 +724,9 @@ button opens it.
   asked for either is 400, and switching a draft to a fixed split resets them.
 - Bots and admins are never assigned or counted. Keep `isBot` and the `admin` check in
   `assign` and `convert`. Viewers aren't admins there: they're counted as visitors.
+- A pinned assignment never counts for the test. Any new query that judges a test (a total, a
+  chance, a bandit draw, a flag) filters `pinned = false`; a short link pins only a visitor not
+  yet assigned, and only from a token that verifies.
 - One conversion per visitor per test: `convert` and `convertUsers` only update rows where
   `converted_at` is null.
 - `exp_vid` holds a random id only. Keep it HttpOnly and first-party.
@@ -727,7 +759,7 @@ pnpm --filter @repo/server exec tsx --test tests/unit/revenue-bandits.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/countries.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/refunds-in-tests.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/opportunities.test.ts
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts tests/integration/experiment-segments.test.ts tests/integration/experiment-revenue.test.ts tests/integration/experiment-refunds.test.ts tests/integration/country-targeting.test.ts tests/integration/opportunities.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts tests/integration/experiment-segments.test.ts tests/integration/experiment-revenue.test.ts tests/integration/experiment-refunds.test.ts tests/integration/country-targeting.test.ts tests/integration/opportunities.test.ts tests/integration/variant-links.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 ```
 
@@ -766,6 +798,11 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 - `experiment-segments.test.ts` splits a running test by device and by source (desktop from
   search, phones from social, older visitors unknown), checks the totals, conversions and that
   each group's chances sum to one, a thin group isn't readable, and 404 for an unknown test.
+- `variant-links.test.ts` (PRD 149) assigns through a short link's token: a new visitor gets the
+  pinned variant, stored pinned with the link; an assigned one keeps theirs and gains the link
+  once; no pin stores the link only; bad, expired and other-test tokens, a gone variant, bots,
+  admins, paused, draft and completed tests answer as for anyone. Pinned people are left out of
+  results, segments and the winner, and `GET …/links` lists them apart.
 - `countries.test.ts` covers the normaliser (case, spaces, `XX`, `T1`, three letters, lists,
   emoji), the code list, names and flags, the header name setting, reading only the named header
   (and unknown when settings fail), country rules and their schema, country as a segment and a

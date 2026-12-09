@@ -10,8 +10,10 @@
 import {
   createShortLinkSchema,
   linkDestinationSchema,
+  linkPinProblemText,
   linkStatRanges,
   type ShortLink,
+  variantKeySchema,
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -65,9 +67,26 @@ const statsInputSchema = z
   })
   .strict();
 
+/** Which variant of the destination page's test it opens (PRD 149). */
+const variantInput = {
+  variant: variantKeySchema
+    .optional()
+    .describe(
+      "Which variant of the destination page's test it opens, by key (a is the control, then b, c...). Leave out for whatever the test shows. Only for a page of this site with a test that isn't completed. People a variant link sends are kept out of the test's results.",
+    ),
+  experiment: z
+    .string()
+    .max(100)
+    .optional()
+    .describe(
+      "The test's id, when the page has more than one test. Leave out otherwise.",
+    ),
+};
+
 const createInputSchema = createShortLinkSchema
   .pick({ key: true, destination: true, title: true, tags: true, utm: true })
   .partial({ key: true, title: true, tags: true, utm: true })
+  .extend(variantInput)
   .strict();
 
 const destinationInputSchema = z
@@ -82,6 +101,7 @@ const destinationInputSchema = z
       .describe(
         "When to swap, in the future (ISO 8601 with an offset). Leave out to swap now.",
       ),
+    ...variantInput,
   })
   .strict();
 
@@ -130,6 +150,10 @@ const summary = (link: ShortLink) => ({
   expired: link.expired,
   health: link.health.state,
   ...(link.health.reason ? { healthReason: link.health.reason } : {}),
+  ...(link.pin ? { variant: link.pin } : {}),
+  ...(link.pinProblem
+    ? { variantProblem: linkPinProblemText[link.pinProblem] }
+    : {}),
   swapsWaiting: link.swaps,
   last30Days: link.recent,
   clicksAndScansEver: link.total,
@@ -194,19 +218,30 @@ export function linkTools({
       name: "create_link",
       title: "Make a short link",
       description:
-        "Makes a short link: /go/<key> on the site's own domain, sent on to a page of this site (a path like /pricing) or any https:// address, with a QR code in the site's brand. Give a key (3 to 32 lowercase letters, digits or -) or leave it out for a random six-character one; keys are unique across short links and affiliate links. A name, up to 10 tags and UTM tags (source, medium, campaign, term, content; no email addresses) are optional. Returns the link, its QR code's address and where it opens in Admin → Links.",
+        "Makes a short link: /go/<key> on the site's own domain, sent on to a page of this site (a path like /pricing) or any https:// address, with a QR code in the site's brand. Give a key (3 to 32 lowercase letters, digits or -) or leave it out for a random six-character one; keys are unique across short links and affiliate links. A name, up to 10 tags and UTM tags (source, medium, campaign, term, content; no email addresses) are optional. When the page has a test, `variant` makes the link open one of its variants (the café poster always shows the café version); people it sends are kept out of the test's results. Returns the link, its QR code's address and where it opens in Admin → Links.",
       audience: "admin",
       input: createInputSchema,
       annotations: writes,
       async handler(input, { session, auditAlso }) {
         return asTool(async () => {
-          const { link } = await service().create(input, session.user.id);
+          const { variant, experiment, ...fields } = input;
+          const pin = variant
+            ? await service().pinFor(input.destination, variant, experiment)
+            : null;
+          const { link } = await service().create(
+            { ...fields, pin },
+            session.user.id,
+          );
           auditAlso({
             action: "link.created",
             targetType: "short_link",
             targetId: link.id,
             targetLabel: link.title || link.key,
-            details: { key: link.key, tags: link.tags.length },
+            details: {
+              key: link.key,
+              tags: link.tags.length,
+              ...(pin ? { variant: pin.variantKey } : {}),
+            },
           });
           return {
             ...summary(link),
@@ -219,22 +254,29 @@ export function linkTools({
       name: "set_link_destination",
       title: "Swap where a short link goes",
       description:
-        "Sends a short link somewhere new, now or at a time in the future (a scheduled swap; up to 20 can wait). The key, and every printed QR code, keep working; the old destination stays in the link's history so an admin can send it back. A link made with Share stops following its page once sent elsewhere. Name the link by its key or id.",
+        "Sends a short link somewhere new, now or at a time in the future (a scheduled swap; up to 20 can wait). The key, and every printed QR code, keep working; the old destination stays in the link's history so an admin can send it back. A link made with Share stops following its page once sent elsewhere. `variant` makes it open one variant of the page's test (leave it out for whatever the test shows; a variant it opened before is dropped). Name the link by its key or id.",
       audience: "admin",
       input: destinationInputSchema,
       annotations: writes,
       async handler(input, { session, auditAlso }) {
         return asTool(async () => {
           const id = await service().idOf(input.link);
+          const pin = input.variant
+            ? await service().pinFor(
+                input.destination,
+                input.variant,
+                input.experiment,
+              )
+            : null;
           const { link, swaps } = input.at
             ? await service().addSwap(
                 id,
-                { at: input.at, destination: input.destination },
+                { at: input.at, destination: input.destination, pin },
                 session.user.id,
               )
             : await service().update(
                 id,
-                { destination: input.destination },
+                { destination: input.destination, pin },
                 session.user.id,
               );
           auditAlso({
@@ -243,8 +285,12 @@ export function linkTools({
             targetId: link.id,
             targetLabel: link.title || link.key,
             details: input.at
-              ? { at: input.at, destination: input.destination }
-              : { changed: ["destination"] },
+              ? {
+                  at: input.at,
+                  destination: input.destination,
+                  ...(pin ? { variant: pin.variantKey } : {}),
+                }
+              : { changed: pin ? ["destination", "pin"] : ["destination"] },
           });
           return {
             ...summary(link),
@@ -253,6 +299,7 @@ export function linkTools({
                   scheduled: swaps.map((swap) => ({
                     at: swap.at,
                     destination: swap.to,
+                    ...(swap.pin ? { variant: swap.pin } : {}),
                   })),
                 }
               : {}),

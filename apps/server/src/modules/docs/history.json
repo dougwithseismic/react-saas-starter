@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "1095c192b3",
-    "date": "2026-12-09T18:49:45.000Z"
+    "commit": "17d4eb10ae",
+    "date": "2026-12-09T19:37:51.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -126,9 +126,9 @@
       "commit": "79f17bee42"
     },
     "docs/public/40-ab-and-bandit-tests.md": {
-      "hash": "7b49efe48e42c602b0caf224a1159b96de780d64",
-      "date": "2026-12-05T12:49:51.000Z",
-      "commit": "7d54b94f29"
+      "hash": "4b2c8335e3f7eae570c90dd3c192d9ad22cc3d44",
+      "date": "2026-12-09T20:10:40.000Z",
+      "commit": null
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "c0311982ffb6ce273fcd4cede0f9a4b36b8d8937",
@@ -181,9 +181,9 @@
       "commit": "617f17e78d"
     },
     "docs/public/51-agents-and-the-api.md": {
-      "hash": "b4c5006b92d217660c8682580a1248c8b8061ee0",
-      "date": "2026-12-09T18:22:30.000Z",
-      "commit": "49ff76408c"
+      "hash": "a5e4fc437e75275ed1a74c4fdf8a7c3b1e6bbe2b",
+      "date": "2026-12-09T20:10:40.000Z",
+      "commit": null
     },
     "docs/public/52-automations.md": {
       "hash": "a4422fef7f18fa8299f0e31f3d50fc0cca62a9dd",
@@ -242,8 +242,8 @@
     },
     "docs/public/63-events.md": {
       "hash": "d86ff78d2c500c3352e0f08a4cfd9f1f79286611",
-      "date": "2026-12-09T19:01:50.000Z",
-      "commit": null
+      "date": "2026-12-09T19:27:52.000Z",
+      "commit": "a74b1b0655"
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -281,17 +281,38 @@
       "commit": "9d05153858"
     },
     "docs/public/71-short-links-and-qr-codes.md": {
-      "hash": "008ba9ae74d1060dcfa4f91f6db032d7ebeedf5a",
-      "date": "2026-12-09T18:22:30.000Z",
-      "commit": "49ff76408c"
+      "hash": "eb8884141fd7e0020aeed3fddca839437d51fd04",
+      "date": "2026-12-09T20:10:40.000Z",
+      "commit": null
     }
   },
   "changes": [
     {
-      "file": "docs/public/63-events.md",
-      "date": "2026-12-09T19:01:50.000Z",
+      "file": "docs/public/40-ab-and-bandit-tests.md",
+      "date": "2026-12-09T20:10:40.000Z",
       "commit": null,
-      "line": "Tickets for events: tiers in Admin → Events, sold on the event's page through the store's checkout, with a ticket email and page with QR",
+      "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-09T20:10:40.000Z",
+      "commit": null,
+      "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
+      "added": false
+    },
+    {
+      "file": "docs/public/71-short-links-and-qr-codes.md",
+      "date": "2026-12-09T20:10:40.000Z",
+      "commit": null,
+      "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-09T19:27:52.000Z",
+      "commit": "a74b1b0655",
+      "line": "Tickets for events: kinds, checkout, the ticket email and page",
       "added": false
     },
     {
@@ -3020,6 +3041,13 @@
     ],
     "docs/public/10-sign-in-and-accounts.md": [
       {
+        "commit": "a74b1b0655",
+        "date": "2026-12-09T19:27:52.000Z",
+        "line": "Tickets for events: kinds, checkout, the ticket email and page",
+        "files": ["apps/web/src/features/account/orders.tsx"],
+        "more": 0
+      },
+      {
         "commit": "316b2ec136",
         "date": "2026-12-09T15:58:32.000Z",
         "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
@@ -3051,6 +3079,30 @@
       }
     ],
     "docs/public/12-email.md": [
+      {
+        "commit": "d914430812",
+        "date": "2026-12-09T19:27:53.000Z",
+        "line": "Admin → Emails, refined: the list, an account email's editor and Styles (craft)",
+        "files": [
+          "apps/web/src/features/email/admin/emails.tsx",
+          "apps/web/src/features/email/admin/list-preview.tsx",
+          "apps/web/src/features/email/admin/list-search.ts",
+          "apps/web/src/features/email/admin/shared.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "a74b1b0655",
+        "date": "2026-12-09T19:27:52.000Z",
+        "line": "Tickets for events: kinds, checkout, the ticket email and page",
+        "files": [
+          "packages/contracts/src/emails.ts",
+          "packages/emails/src/index.ts",
+          "packages/emails/src/layout.tsx",
+          "packages/emails/src/templates/ticket.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "0994e73428",
         "date": "2026-12-09T16:47:53.000Z",
@@ -3174,6 +3226,17 @@
     ],
     "docs/public/25-the-community.md": [
       {
+        "commit": "a74b1b0655",
+        "date": "2026-12-09T19:27:52.000Z",
+        "line": "Tickets for events: kinds, checkout, the ticket email and page",
+        "files": [
+          "apps/server/src/modules/community/events.ts",
+          "apps/server/src/modules/community/privacy.ts",
+          "packages/contracts/src/community-events.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "0994e73428",
         "date": "2026-12-09T16:47:53.000Z",
         "line": "Demo privacy and email editor fixes: sample events read whole, event words and email authors masked, no words over a canvas design",
@@ -3182,6 +3245,17 @@
       }
     ],
     "docs/public/30-edit-pages-in-place.md": [
+      {
+        "commit": "d914430812",
+        "date": "2026-12-09T19:27:53.000Z",
+        "line": "Admin → Emails, refined: the list, an account email's editor and Styles (craft)",
+        "files": [
+          "apps/web/src/features/editor/autosave.tsx",
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/site-styles/styles-tab.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "5d5a380a4a",
         "date": "2026-12-09T17:35:23.000Z",
@@ -3210,6 +3284,13 @@
       }
     ],
     "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "a74b1b0655",
+        "date": "2026-12-09T19:27:52.000Z",
+        "line": "Tickets for events: kinds, checkout, the ticket email and page",
+        "files": ["packages/contracts/src/seo.ts"],
+        "more": 0
+      },
       {
         "commit": "bde953eb25",
         "date": "2026-12-09T12:47:26.000Z",
@@ -3365,25 +3446,6 @@
         "more": 0
       }
     ],
-    "docs/public/40-ab-and-bandit-tests.md": [
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": ["apps/web/src/features/admin/site-country.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "f719113f33",
-        "date": "2026-12-07T18:52:26.000Z",
-        "line": "Yearly on the pricing page now carries through sign-up to checkout",
-        "files": [
-          "apps/web/src/features/admin/experiment.tsx",
-          "apps/web/src/features/experiments/queries.ts"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/41-analytics-and-the-audience.md": [
       {
         "commit": "316b2ec136",
@@ -3463,6 +3525,20 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "d914430812",
+        "date": "2026-12-09T19:27:53.000Z",
+        "line": "Admin → Emails, refined: the list, an account email's editor and Styles (craft)",
+        "files": ["apps/web/src/features/media/picker.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "a74b1b0655",
+        "date": "2026-12-09T19:27:52.000Z",
+        "line": "Tickets for events: kinds, checkout, the ticket email and page",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "5d5a380a4a",
         "date": "2026-12-09T17:35:23.000Z",
@@ -3857,6 +3933,13 @@
     ],
     "docs/public/56-the-newsletter.md": [
       {
+        "commit": "d914430812",
+        "date": "2026-12-09T19:27:53.000Z",
+        "line": "Admin → Emails, refined: the list, an account email's editor and Styles (craft)",
+        "files": ["apps/web/src/features/newsletter/admin/shared.tsx"],
+        "more": 0
+      },
+      {
         "commit": "5d5a380a4a",
         "date": "2026-12-09T17:35:23.000Z",
         "line": "Share everywhere: the Share button, share cards, device targets and rotation",
@@ -3874,6 +3957,26 @@
       }
     ],
     "docs/public/59-the-store.md": [
+      {
+        "commit": "a74b1b0655",
+        "date": "2026-12-09T19:27:52.000Z",
+        "line": "Tickets for events: kinds, checkout, the ticket email and page",
+        "files": [
+          "apps/server/src/modules/store/bundles.ts",
+          "apps/server/src/modules/store/cart.ts",
+          "apps/server/src/modules/store/checkout.ts",
+          "apps/server/src/modules/store/order-admin.ts",
+          "apps/server/src/modules/store/orders.ts",
+          "apps/server/src/modules/store/samples.ts",
+          "apps/server/src/modules/store/service.ts",
+          "apps/web/src/features/store/admin/order.tsx",
+          "apps/web/src/features/store/cart/checkout-page.tsx",
+          "apps/web/src/features/store/cart/complete-page.tsx",
+          "apps/web/src/features/store/cart/stripe-form.tsx",
+          "packages/contracts/src/store-checkout.ts"
+        ],
+        "more": 1
+      },
       {
         "commit": "5d5a380a4a",
         "date": "2026-12-09T17:35:23.000Z",

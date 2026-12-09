@@ -9,6 +9,7 @@ import {
   type ExperimentGoal,
   experimentAssignResponseSchema,
   isPreviewLinkPath,
+  linkTokenParam,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { post } from "../../lib/api";
@@ -45,6 +46,39 @@ export function referrerHost() {
   }
 }
 
+/*
+ * A short link's token (`lt`, PRD 149): /go/ adds it when it sends someone
+ * to a page of the site. It's taken out of the address before the router
+ * reads it, so it isn't bookmarked, shared on or sent to analytics, and
+ * goes with the next assign only: the server checks it.
+ */
+let linkToken: string | undefined;
+export function captureLinkToken({
+  location,
+  history,
+}: {
+  location: Pick<Location, "href">;
+  history: Pick<History, "replaceState" | "state">;
+}) {
+  const url = new URL(location.href);
+  const token = url.searchParams.get(linkTokenParam);
+  if (token === null) return null;
+  url.searchParams.delete(linkTokenParam);
+  history.replaceState(
+    history.state,
+    "",
+    `${url.pathname}${url.search}${url.hash}`,
+  );
+  linkToken = token && token.length <= 500 ? token : undefined;
+  return linkToken ?? null;
+}
+/** The token, once: the next assign sends it, or a page without a test drops it. */
+export const takeLinkToken = () => {
+  const token = linkToken;
+  linkToken = undefined;
+  return token;
+};
+
 export const assignOptions = (
   experimentIds: string[],
   preview?: Record<string, string>,
@@ -60,7 +94,12 @@ export const assignOptions = (
       const { assignments } = await post(
         "/api/experiments/assign",
         experimentAssignResponseSchema,
-        { experimentIds, preview, referrer: referrerHost() },
+        {
+          experimentIds,
+          preview,
+          referrer: referrerHost(),
+          linkToken: takeLinkToken(),
+        },
       );
       rememberGoals(assignments);
       // For overlay rules on a variant (PRD 88, part B); not a preview's.
