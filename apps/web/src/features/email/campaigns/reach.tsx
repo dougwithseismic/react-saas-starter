@@ -123,8 +123,10 @@ export function CampaignReach({
       </span>
       {sample.length > 0 && (
         <ul aria-label="Some of them" className="grid gap-0.5">
-          {sample.map((each) => (
-            <li key={each.email} className="truncate text-foreground">
+          {sample.map((each, index) => (
+            // Masked for a read-only account, two addresses can read alike.
+            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed, sorted list
+            <li key={index} className="truncate text-foreground">
               {each.name ? `${each.name} · ` : ""}
               <span className="text-muted-foreground">{each.email}</span>
             </li>

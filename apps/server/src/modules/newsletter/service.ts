@@ -252,7 +252,7 @@ const campaignSegment = (segmentId: string | null): Segment => ({
   segmentId,
 });
 
-const segmentOf = (value: unknown): Segment => {
+export const segmentOf = (value: unknown): Segment => {
   const parsed = segmentSchema.safeParse(value);
   return parsed.success ? parsed.data : everyoneSegment;
 };
@@ -809,15 +809,17 @@ export function createNewsletterPosts(
         // the site, no paywall, episode or poll, and once it's scheduled
         // it can't be widened to every subscriber.
         const campaign = found.kind === "campaign";
-        if (
-          campaign &&
-          found.status !== "draft" &&
-          given.segment &&
-          !given.segment.segmentId
-        )
-          throw refused(
-            "A scheduled or sent campaign keeps a segment. Unschedule it to change who it goes to.",
-          );
+        const savedSegment = segmentOf(found.segment).segmentId;
+        if (campaign && given.segment) {
+          if (found.publishedAt && given.segment.segmentId !== savedSegment)
+            throw refused(
+              "This campaign has been sent, so who it went to can't change.",
+            );
+          if (found.status !== "draft" && !given.segment.segmentId)
+            throw refused(
+              "A scheduled or sent campaign keeps a segment. Unschedule it to change who it goes to.",
+            );
+        }
         const fields: typeof given = campaign
           ? {
               ...given,

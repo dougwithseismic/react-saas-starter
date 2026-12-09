@@ -15,6 +15,7 @@ import test from "node:test";
 import { and, createDatabase, eq, inArray, like, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
+import { maskEmail } from "../../src/lib/demo-privacy.js";
 import { createAudience } from "../../src/modules/audience/service.js";
 import { createAudit } from "../../src/modules/audit/service.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
@@ -112,7 +113,7 @@ test("campaigns: one email to a segment, its reach and its results", {
     assert.equal(response.status, status, await response.clone().text());
     return response.json();
   }
-  async function signup(name: string, role?: "admin") {
+  async function signup(name: string, role?: "admin" | "viewer") {
     const email = `${name}-${suffix}@example.com`;
     const response = await auth.api.signUpEmail({
       body: { email, name, password: "correct-horse-battery-staple" },
@@ -208,7 +209,7 @@ test("campaigns: one email to a segment, its reach and its results", {
 
     // The segment: everyone tagged. In it, two confirmed subscribers (one
     // with an account), and five it can't email, each for a reason.
-    const buyer = await signup("cmp-buyer");
+    await signup("cmp-buyer");
     const buyerSub = await subscriber("cmp-buyer", "confirmed");
     const reader = await subscriber("cmp-reader", "confirmed");
     await subscriber("cmp-pending", "pending");
@@ -316,6 +317,20 @@ test("campaigns: one email to a segment, its reach and its results", {
       { reason: "unconfirmed", count: 1 },
       { reason: "unsubscribed", count: 1 },
       { reason: "suppressed", count: 1 },
+    ]);
+    // The demo login (read-only) sees the few masked (PRD 114).
+    const viewer = await signup("cmp-viewer", "viewer");
+    const masked = await ok(
+      await call(
+        "GET",
+        `/api/admin/newsletter/campaigns/${created.id}/reach`,
+        viewer.cookie,
+      ),
+    );
+    assert.equal(masked.total, 2);
+    assert.deepEqual(masked.sample, [
+      { email: maskEmail(buyerSub.email), name: "C." },
+      { email: maskEmail(reader.email), name: null },
     ]);
     // While a segment is being picked, its reach before it's saved.
     const picking = await ok(
@@ -492,6 +507,14 @@ test("campaigns: one email to a segment, its reach and its results", {
       await call("GET", `${postPath}/results`, admin.cookie),
     );
     assert.equal(results.unsubscribes, 1);
+    // Sent, who it went to can't change.
+    const afterSend = await ok(await call("GET", postPath, admin.cookie));
+    const moved = await call("PUT", postPath, admin.cookie, {
+      baseUpdatedAt: afterSend.updatedAt,
+      segment: { audience: "all", topics: [], segmentId: null },
+    });
+    assert.equal(moved.status, 400);
+    assert.match((await moved.json()).error.message, /has been sent/);
   } finally {
     await db
       .delete(schema.newsletterPosts)

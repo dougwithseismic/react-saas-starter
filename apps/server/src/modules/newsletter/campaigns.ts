@@ -29,12 +29,14 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { fullView, type Privacy } from "../../lib/demo-privacy.js";
 import { segmentRules } from "../automations/segment-match.js";
 import { matchByPlan, recipientsOf } from "./recipients.js";
 import {
   broadcastsOf,
   engagementOf,
   type NewsletterPosts,
+  segmentOf,
   summariesOf,
 } from "./service.js";
 
@@ -70,8 +72,7 @@ export function createCampaigns(
     return new Map(rows.map((row) => [row.id, row.name]));
   }
 
-  const segmentIdOf = (segment: unknown) =>
-    (segment as { segmentId?: string | null } | null)?.segmentId ?? null;
+  const segmentIdOf = (segment: unknown) => segmentOf(segment).segmentId;
 
   /**
    * Who in a segment isn't a confirmed subscriber it can reach, by why:
@@ -151,8 +152,10 @@ export function createCampaigns(
         rows.map((row) => row.email.toLowerCase()),
         at,
       );
-      for (let index = 0; index < matched.size; index += 1)
-        add("not_subscribed");
+      counts.set(
+        "not_subscribed",
+        (counts.get("not_subscribed") ?? 0) + matched.size,
+      );
       if (rows.length < chunk) break;
     }
     return leftOutReasons
@@ -218,9 +221,14 @@ export function createCampaigns(
     /**
      * Who a campaign goes to now (its saved segment, or `segmentId` while
      * it's being picked): exactly the send's recipients, a few of them by
-     * address, and who in the segment it leaves out and why.
+     * address, and who in the segment it leaves out and why. A read-only
+     * account sees the few masked, as everywhere (PRD 114).
      */
-    async reach(id: string, given?: string): Promise<CampaignReach> {
+    async reach(
+      id: string,
+      given?: string,
+      privacy: Privacy = fullView,
+    ): Promise<CampaignReach> {
       const [found] = await db
         .select({ kind: posts.kind, segment: posts.segment })
         .from(posts)
@@ -240,26 +248,39 @@ export function createCampaigns(
         leftOutOf(segmentId),
       ]);
       const first = recipients
-        .map((recipient) => recipient.email)
-        .sort()
+        .map(({ email, subscriberId }) => ({ email, subscriberId }))
+        .sort((a, b) => (a.email < b.email ? -1 : a.email > b.email ? 1 : 0))
         .slice(0, campaignSampleSize);
       const accounts = first.length
         ? await db
             .select({
+              id: users.id,
               email: sql<string>`lower(${users.email})`,
               name: users.name,
             })
             .from(users)
-            .where(inArray(sql`lower(${users.email})`, first))
+            .where(
+              inArray(
+                sql`lower(${users.email})`,
+                first.map((each) => each.email),
+              ),
+            )
         : [];
-      const nameOf = new Map(accounts.map((row) => [row.email, row.name]));
+      const accountOf = new Map(accounts.map((row) => [row.email, row]));
       return {
         segment: { id: segmentId, name },
         total: recipients.length,
-        sample: first.map((email) => ({
-          email,
-          name: nameOf.get(email) || null,
-        })),
+        sample: first.map(({ email, subscriberId }) => {
+          const account = accountOf.get(email);
+          return {
+            email: privacy.email(email, subscriberId, account?.id),
+            name: privacy.name(
+              account?.name || null,
+              subscriberId,
+              account?.id,
+            ),
+          };
+        }),
         leftOut,
       };
     },

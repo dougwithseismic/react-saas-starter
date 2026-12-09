@@ -13,6 +13,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -109,6 +110,7 @@ export function campaignRoutes(auth: Auth, campaigns: Campaigns) {
           await campaigns.reach(
             c.req.valid("param").campaignId,
             c.req.valid("query").segmentId,
+            privacyOf(c),
           ),
           200,
         ),
