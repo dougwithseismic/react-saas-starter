@@ -873,6 +873,12 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
     tables: [[schema.mediaReplacements, ["from_id", "to_id"]]],
   },
   {
+    why: "The short domain's setting (PRD 148, part C): whether it's live, the DNS records the host asks for, why the last check didn't pass and the host's id for it. None of it is something an admin writes or a page shows.",
+    tables: [
+      [schema.shortLinkDomains, ["state", "records", "reason", "provider_ref"]],
+    ],
+  },
+  {
     why: "History and copies of what was sent or shipped. Nothing renders from them until someone restores or resends, and searching them would keep a file for ever. A page's or a component's old version is put through the replacements made since when it's restored, and the restore says which of its files have been deleted.",
     tables: [
       [schema.pageVersions, ["slug", "snapshot", "changes"]],

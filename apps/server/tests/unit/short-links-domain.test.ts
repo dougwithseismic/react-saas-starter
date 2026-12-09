@@ -350,7 +350,10 @@ test("each tool's CSV export imports, saying which old links can keep working", 
     linkMoveText(own, null),
     /can keep working: make go\.acme-shop\.example your short domain/,
   );
-  assert.match(linkMoveText(own, "go.acme-shop.example"), /keep working/);
+  assert.match(
+    linkMoveText(own, "go.acme-shop.example"),
+    /1 link on go\.acme-shop\.example keeps working: it.s your short domain/,
+  );
 
   const rebrandly = parseLinkCsv(fixture("rebrandly-export.csv"));
   assert.ok(rebrandly.ok);

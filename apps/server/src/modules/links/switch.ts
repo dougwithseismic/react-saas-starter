@@ -27,7 +27,7 @@ export type ToolLink = {
   tags: string[];
 };
 
-type Read = { links: ToolLink[]; more: boolean; note?: string };
+type Read = { links: ToolLink[]; note?: string };
 
 const text = z.string().nullish();
 
@@ -172,7 +172,7 @@ export function createLinkSwitch({
         after = answer.pagination?.search_after ?? "";
         if (!after || answer.links.length === 0) break;
       }
-      return { links, more: false };
+      return { links };
     },
 
     async rebrandly(key) {
@@ -227,7 +227,6 @@ export function createLinkSwitch({
         );
       return {
         links: wanted.map((each) => each.link),
-        more: false,
         note:
           missed > 0
             ? `Rebrandly didn't give the tags of ${missed} link${missed === 1 ? "" : "s"}; they come in without them.`
@@ -277,7 +276,7 @@ export function createLinkSwitch({
         }
         if (links.length > limit) break;
       }
-      return { links, more: false };
+      return { links };
     },
 
     async dub(key) {
@@ -304,7 +303,7 @@ export function createLinkSwitch({
         after = answer.at(-1)?.id ?? "";
         if (answer.length < 100) break;
       }
-      return { links, more: false };
+      return { links };
     },
   };
 
@@ -313,12 +312,9 @@ export function createLinkSwitch({
      * An account's links from a tool, as the import's CSV: at most one
      * import's worth, saying when there were more.
      */
-    async read(
-      tool: LinkTool,
-      apiKey: string,
-    ): Promise<LinkToolFetchResult & { note?: string }> {
+    async read(tool: LinkTool, apiKey: string): Promise<LinkToolFetchResult> {
       const read = await readers[tool](apiKey);
-      const more = read.more || read.links.length > limit;
+      const more = read.links.length > limit;
       const links = read.links.slice(0, limit);
       const csv = `${toCsv([
         linkToolCsvHeader,
