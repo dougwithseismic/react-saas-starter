@@ -21,8 +21,9 @@
   address. It can't be deleted.
 - Your email styles (colours, fonts, logo, button shape and footer) are the editor's **Styles**
   tab, shown on the email you have open.
-- An email you wrote as words opens as blocks, ready to change. A template built with blocks
-  gives every email started from it a copy of them.
+- An email you wrote as words opens as blocks, ready to change, and stays words until you
+  change it there. A template built with blocks gives every email started from it a copy of
+  them, and a newsletter post started from it their words.
 - On a phone, Insert and the Style panel come up as sheets over the email, and over your page
   in the page editor too.
 - Try it: open **Admin → Emails → Campaigns**, choose **New campaign**, then add a button from

@@ -346,7 +346,8 @@ everyone who signs up, so they work on any site, with no billing or courses.
   (`emailCardsFor`). **Start from a template** puts a starting or saved template's subject,
   preview line and words in the step (`templateForFlowEmail` trims them to the step's limits,
   and a template whose words are too long for a step can't be chosen); **Save as a template**
-  keeps the step's for posts and other automations (PRD 145, part B; [Email](email) has how).
+  keeps the step's, its blocks too when it has them, for posts and other automations (PRD 145,
+  part B; [Email](email) has how).
   **Build it with blocks** (or **Edit email** once it has them, PRD 146) opens the step's email
   in the email editor at `/admin/automations/people/<flowId>/emails/<stepId>`, with a
   `{{first_name}}` chip under Insert → Personalise; it saves the step's `design`, subject and

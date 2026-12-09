@@ -27,8 +27,9 @@ Admins can, in Admin → Newsletter (`/admin/newsletter`):
   starting templates (announcement, product update with screenshots, digest of recent posts,
   offer with a code, event invite, plain letter) and any saved ones, each drawn in the email
   design; **Save as a template…** in a post's More actions menu keeps its subject, preview line
-  and words (above the paywall break) for later posts and automation emails. Admin → Emails →
-  Templates lists them all ([Email](email) has how);
+  and words (above the paywall break) for later posts and automation emails. A template built
+  with blocks starts a post with its blocks' words, written as Markdown (`emailTreeMarkdown`).
+  Admin → Emails → Templates lists them all ([Email](email) has how);
 - add **email blocks** to the body: type `/` for a **button**, a **card** for a published post
   or a product on sale, or **two columns**, beside the editor's images, quotes and dividers. In
   the email they're drawn in the design; on the post's page they read as plain links;

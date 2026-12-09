@@ -2210,7 +2210,9 @@ pick them up.
   saying why, the header and footer blocks, a variant without its split test, a split test of
   an experiment (on another page, or already on this one), a Close link outside an overlay and
   going over `pageLimits.nodes`. Native copy and paste are left alone in a field, inline text
-  and a text selection outside the canvas. ⌘D duplicates the selection in place. Plain text
+  and a text selection outside the canvas. ⌘D duplicates the selection in place, once the
+  parent's `canMoveIn` takes each copy (a row of email columns takes no extra column) and
+  leaving out a `kept` layer. Plain text
   from anywhere else (`readClip`, `textLayers`) pastes as one new Text layer (body preset, a
   `p`) in the same place, its line breaks kept, so a blank line still parts paragraphs; past
   `pageLimits.string` characters a toast says to paste it in parts. "Nothing to paste" shows
@@ -3495,14 +3497,15 @@ lazy chunk, so the site never loads them); `canvas` sets the frame (`viewport`: 
 icon per view, plus a `toolbar` of the feature's own view buttons and a `note`) and leaves out
 the site's breakpoints and image drops; `pageLevel` names the blocks that sit on the root (an
 email's sections) and `noGroup` says why layers can't be grouped there; `kept(id)` names a
-layer that is never deleted, cut or moved, with the reason said when it's tried (an email's
-footer, a linked node of its root); `rootLabel` names the root in Layers; `center` replaces
+layer that is never deleted, cut, moved or duplicated, with the reason said when it's tried (an
+email's footer, a linked node of its root); `rootLabel` names the root in Layers; `center` replaces
 the title in the top bar (an email's subject line and preview text); `tabs` add tabs to the
 left panel and `tab` opens on one; `styles` replaces the Styles tab; `insert` replaces Insert;
 `panels.page` is the Style panel with nothing chosen; `inside` renders inside the editor, where
 it can read the canvas; `components: false` leaves out reusable components. `readOnly` shuts
 the canvas (a sent email, the demo login) and keeps the panels open to read, with the Style
-panel's controls disabled; Preview then only hides the panels and never opens the canvas.
+panel's controls and Undo and Redo disabled; its keys only move the selection or copy a style
+(`shutKeys` in `editor.tsx`), and Preview then only hides the panels and never opens the canvas.
 
 **Sample components (PRD 78, part A2).** The site template ships two components, so Insert →
 Components has something to show on a new site and on the read-only demo, and Edit component

@@ -57,13 +57,18 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   "Hi {{first_name}},". Text and headings are typed in place (double-click); a block's other
   settings are in the Style panel.
 - Every email ends with **the footer**: why they're getting it, Unsubscribe and the postal
-  address. It's never deleted, cut or moved; double-click it to add a note of your own.
+  address. It's never deleted, cut, moved or duplicated; double-click it to add a note of your
+  own. Duplicate asks the parent first, as paste does, so a row's column isn't duplicated into a
+  fourth (a row with more than three columns is a check that stops the send, since an email
+  draws three).
 - The top bar has the **subject line** and **preview text**, typed in place with how many
   characters are left, **From** (read-only, set in Newsletter → Sending, in the Style panel
   with nothing chosen), **Inbox preview** (the email as Gmail and Apple Mail list it) and
   **Send me a test** (with "Test" in the subject). A campaign has **Schedule** and **Send**
   (and **Unschedule** once scheduled); a template and an automation's email **Save**.
-  Everything else saves as you go.
+  Everything else saves as you go: the subject line a moment after typing stops, and at once on
+  Back or when the editor closes (leaving the page while it waits asks first). Email styles
+  changed and not saved ask before leaving too.
 - **Checks** lists what stops it sending (no subject line, a button without words or a link, a
   link or picture that isn't a page on the site or an `https://` address, an empty email) and
   what's worth a look (no preview text, an image without a picture or alt text, a card with
@@ -71,11 +76,17 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   off at 102KB). Each row goes to the block or
   field. Schedule and Send refuse while a check stands, say which and go to it.
 - An email that was words only (Markdown) opens as blocks made from its words
-  (`emailTreeFromMarkdown`), and is sent as blocks once saved. Using a template that was built
-  with blocks starts the campaign, post or automation email with a copy of them.
+  (`emailTreeFromMarkdown`: every word kept, `{{first_name}}` still filled, long writing over
+  sections of up to 60 blocks), and is saved as blocks once the canvas changes; a new name or
+  subject alone leaves it words. Using a template that was built with blocks starts the
+  campaign or automation email with a copy of them, and a newsletter post (written, not built)
+  with their words: a designed template's Markdown is written from its blocks
+  (`emailTreeMarkdown`) when it's saved and read.
 - A scheduled campaign opens shut ("Unschedule it to change it"), a sent one shut with its
   **Results** tab, a starting template shut with **Save a copy**, and an automation's email
-  shut while the automation is on. The demo login reads everything and changes nothing.
+  shut while the automation is on. The demo login reads everything and changes nothing: its
+  subject line, Results and canvas are shut too. A shut canvas takes only the keys that move
+  the selection or copy a style.
 - On a phone the panels come up as sheets over the canvas (Insert from the top bar, Style from
   the canvas toolbar), and the subject line is behind the envelope button.
 
