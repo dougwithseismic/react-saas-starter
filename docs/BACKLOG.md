@@ -602,6 +602,26 @@ events code it absorbs; it touches the store only to register the `ticket` kind 
 can run beside PRD 146 (emails), which owns `packages/emails` and the editor's email mode; event
 emails go in after 146's look lands.
 
+### Wave: short links and QR codes (planned 2026-12-09, the user's brief: "Shareable short links & QR sharing with link tracking, hotswappable.")
+
+Short links on the site's own domain to anywhere, a brand QR code for each, destinations that can
+be swapped at any time without reprinting, and every click and scan traced to the signups, orders
+and revenue it brought. Spec in `docs/prds/148-short-links-and-qr-codes.md`; market notes in
+`docs/MARKET.md`, "Short links and QR codes".
+
+- [~] (part A building since 2026-12-09, a side session for the lead, migration 0158 reserved, db prefix `_b148`, ports 4404/4405) PRD 148 — Short links and QR codes: part A, links and QR codes (Admin → Links, `/go/<key>`
+  with hot-swap, history, scheduled swaps and expiry with a fallback, the UTM builder, the brand
+  QR designer with downloads and a print sheet, click and scan tracking without bots, link
+  health, attribution of signups, orders and revenue, the link's page and Analytics → Links);
+  part B, share everywhere (a Share button across the editor and admin, link previews, device
+  targeting, rotation won by revenue, bulk CSV, agent tools and the API); part C, your own short
+  domain (needs DNS), affiliates' links on the same system, import from Bitly, Rebrandly,
+  Short.io and Dub. M–L.
+
+Lanes: part A owns a new `links` module (server, contracts, db, web feature and Admin → Links);
+it reads analytics' sessions and the affiliates' key space but doesn't change them. It runs beside
+PRD 147 (events) and PRD 146 (emails).
+
 ## UX
 
 Deep pass on production, 2026-12-07 (desktop and iPhone 13; evidence in the lead's scratchpad `uxpass/`). Worst first:
