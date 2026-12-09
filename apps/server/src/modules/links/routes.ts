@@ -10,6 +10,8 @@ import {
   linkDestinationListSchema,
   linkDetailSchema,
   linkDeviceOf,
+  linkImportResultSchema,
+  linkImportSchema,
   linkLimits,
   linkStatRanges,
   linkStatsSchema,
@@ -50,6 +52,7 @@ import { referrerHost } from "../analytics/store.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import { ensureVisitor } from "../experiments/visitor.js";
+import type { LinkBulk } from "./bulk.js";
 import type { QrCodes } from "./codes.js";
 import { qrPng, qrSheet, sized } from "./qr.js";
 import {
@@ -267,7 +270,7 @@ export function linkAdminRoutes(
   auth: Auth,
   links: Links,
   codes: QrCodes,
-  { origin }: { origin: string },
+  { origin, bulk }: { origin: string; bulk: LinkBulk },
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -348,6 +351,58 @@ export function linkAdminRoutes(
         // A random key is as long as any other, so a stand-in checks it.
         await assertScans(input.key || randomLinkKey(), input.qr ?? {});
         return c.json(await links.create(input, actor(c)), 201);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("post", "/admin/links/import"),
+        request: {
+          body: { required: true, content: json(linkImportSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Makes the links in a CSV: a header row naming the columns (Destination, or URL, at least; Key, Title, Tags and the five UTM tags are read too), then a link a row. A blank key gets a random one. Rows it can't use (a bad destination, a key that's taken or used twice) are listed with their line and why; the rest are made together. The export's file has the same columns.",
+            content: json(linkImportResultSchema),
+          },
+          400: errorResponse(
+            "No Destination column, or more than 1,000 links in the file",
+          ),
+          409: errorResponse(
+            "Another link took one of the file's keys meanwhile: none were made",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const done = await bulk.import(c.req.valid("json").csv, actor(c));
+        // Counts only: never a row's contents.
+        c.set("auditDetails", {
+          added: done.added,
+          refused: done.refused.length,
+        });
+        return c.json(done, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/export.csv"),
+        responses: {
+          200: {
+            description:
+              "Every link, live then archived, as CSV: the import's columns (Key, Destination, Title, Tags, UTM source, medium, campaign, term and content), then its short link, clicks, scans and revenue over the last 30 days, clicks and scans ever, health, whether it's archived and the day it was made. Values a spreadsheet would run as formulas start with '.",
+            content: { "text/csv": { schema: z.string() } },
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const day = new Date().toISOString().slice(0, 10);
+        return c.body(
+          await bulk.csv(),
+          200,
+          fileHeaders("text/csv; charset=utf-8", `links-${day}.csv`),
+        ) as never;
       },
     )
     .openapi(

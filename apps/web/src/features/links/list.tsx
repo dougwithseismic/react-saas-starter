@@ -3,7 +3,8 @@
  * last 30 days (clicks, scans, revenue), searched and filtered by tag and
  * archived in the address. Shown as the Pages list's table or its grid,
  * where each card is the link's QR code. New link asks where it goes and
- * opens the link.
+ * opens the link; Import makes many from a CSV, and Export downloads every
+ * link with its numbers (part B2).
  */
 import {
   type LinkDetail,
@@ -39,19 +40,23 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   AlertTriangle,
   CalendarClock,
+  Download,
   LayoutGrid,
   List,
   Plus,
+  Upload,
 } from "lucide-react";
 import { useId, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
+import { ExportLink } from "../admin/export-link";
 import { ClickableRow, EmptyRow, ListToolbar } from "../admin/list";
 import { GridCard, GridSection } from "../admin/pages-grid";
 import { count } from "../experiments/queries";
 import { DestinationPicker } from "./destination";
+import { ImportLinksDialog } from "./import";
 import { linkListOptions, linkOptions, qrFile, refreshLinks } from "./queries";
 import {
   CopyIcon,
@@ -224,6 +229,7 @@ export default function AdminLinksPage() {
     go({ ...options, viewTransition: false });
   const readOnly = useReadOnly();
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [gridOpen, setGridOpen] = useState(true);
   const archived = search.archived === true;
   const list = useQuery(
@@ -280,6 +286,25 @@ export default function AdminLinksPage() {
             <LayoutGrid />
           </SegmentedItem>
         </Segmented>
+        {!readOnly && (
+          <Button
+            variant="secondary"
+            aria-label="Import links"
+            title="Import links from a CSV"
+            onClick={() => setImporting(true)}
+          >
+            <Upload />
+            <span className="max-lg:hidden">Import</span>
+          </Button>
+        )}
+        <ExportLink
+          href="/api/admin/links/export.csv"
+          hint="Every link and its numbers, as CSV"
+        >
+          <Download />
+          <span className="max-lg:hidden">Export</span>
+          <span className="sr-only lg:hidden">Export links</span>
+        </ExportLink>
         {!readOnly && (
           <Button data-find="new.link" onClick={() => setCreating(true)}>
             <Plus />
@@ -500,6 +525,7 @@ export default function AdminLinksPage() {
         )}
       </div>
       <NewLinkDialog open={creating} onOpenChange={setCreating} />
+      <ImportLinksDialog open={importing} onOpenChange={setImporting} />
     </div>
   );
 }

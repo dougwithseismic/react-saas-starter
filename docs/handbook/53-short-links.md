@@ -69,6 +69,27 @@ Part B:
   everyone** moves the link to an arm and stops the rotation (a `winner` change); with "Send
   everyone to the winner" on, the tick does it once one is 95% likely best.
 
+Part B2:
+
+- **Import.** Admin → Links → Import takes a CSV (chosen or pasted, up to 1,000 links): a header
+  row naming the columns, then a link a row. Destination (or URL, Long URL…) is needed; Key,
+  Title, Tags (split at commas, semicolons or `|`) and the five UTM tags are read too. A blank
+  key gets a random one. Rows that can't be links, a key used twice in the file and a key
+  another link or an affiliate has are refused with their line and why; the rest are made
+  together, each with a `created` change. The dialog counts as you paste, with the server's
+  parser; only the server knows which keys are taken.
+- **Export.** Every link, live then archived, as CSV: the import's columns first (so the file
+  is a template), then the short link, clicks, scans and revenue over 30 days, clicks and
+  scans ever, health, archived and the day it was made. A content export: the demo viewer
+  downloads it too.
+- **Agent tools.** `list_links`, `get_link_stats` and `get_link_qr_code` read (viewers too);
+  `create_link` and `set_link_destination` (now, or a scheduled swap with `at`) write, off
+  until an admin turns them on, and are audited as the admin's change. A tool names a link by
+  its key or id. Over MCP the QR code comes back as a PNG image beside its JSON.
+- **The API.** The admin routes (`/api/admin/links/**`, tagged "Short links admin" in
+  `/api/openapi.json`) are the public API for a signed-in admin. A personal access token
+  reaches the same operations through MCP's tools; tokens don't open the REST routes.
+
 ## How it works
 
 ### The redirect
@@ -156,6 +177,25 @@ Part B's cards in the editor are `preview-card.tsx` (Share card), `devices.tsx` 
 `rotation.tsx` (with its results and Send everyone), all part of the same draft and PATCH.
 `share.tsx` is the Share button: it reads `GET /api/admin/links/share` and, for an admin with
 no link yet, makes one with one `POST`.
+`import.tsx` is the Import dialog (`parseLinkCsv` counts as you paste; `POST
+/api/admin/links/import` makes them), and the list's Export is an `ExportLink` to
+`/api/admin/links/export.csv`.
+
+### Bulk and agents
+
+`bulk.ts` (`createLinkBulk(db, links)`) imports and exports. The import parses with
+`parseLinkCsv` (`packages/contracts/src/link-csv.ts`, over the shared `parseCsv`), refuses keys
+taken in `short_links`, `affiliate_links` or `affiliates` in three queries, draws random keys
+in batches, then inserts the links and their `created` changes in one transaction, 200 a
+statement. A key taken meanwhile fails the lot (409). The audit entry (`link.imported`)
+holds counts, never the file. A cell the export guarded with `'` is read back as typed. The
+export reads `links.list` twice (live, archived) and writes `toCsv` (formula-guarded), revenue
+as `12.50 GBP; 3.00 USD` (`moneyCell`).
+
+`agent-tools/link-tools.ts` calls the same service: `idOf(keyOrId)` finds a link,
+`create`, `update` and `addSwap` change it, `stats` and `detail` read it, and
+`qrCodes.draw` draws the code (`withImages` adds the PNG for MCP; the SVG comes back as text
+when it's under 64 KB).
 
 ## Where it lives
 
@@ -165,21 +205,25 @@ no link yet, makes one with one `POST`.
 | `packages/db/drizzle/0158_short-links.sql` | The migration. |
 | `packages/db/drizzle/0161_share-links.sql` | Part B: subject, preview, targets, rotation, shares, the click's arm. |
 | `packages/contracts/src/links.ts` | DTOs, limits, keys, UTM, QR design and its checks, stat ranges, `linkVisitTags`, `linkFinalUrl`; part B's subjects, `shareKey`, previews, devices, rotation and its results. |
+| `packages/contracts/src/link-csv.ts` | Part B2: the CSV's columns, `parseLinkCsv`, the import's limits and result, `moneyCell`. |
 | `apps/server/src/modules/links/service.ts` | Create, update, restore, swaps, list, detail, resolve, record a visit; share, follow, rotation results, pick a winner, the tick's rotations. |
 | `apps/server/src/modules/links/redirect.ts` | Pure: where a visit goes (`routeFor`: device, arm), expiry, the visitor key, scan or click, stored UTM and targets, share-card bots and page. |
 | `apps/server/src/modules/links/stats.ts` | Series, uniques, top lists, conversions, Analytics → Links, `rotationResults`. |
 | `apps/server/src/modules/links/qr.ts` | Drawing, contrast and read-back checks, PNG, the PDF sheet. |
 | `apps/server/src/modules/links/codes.ts` | QR codes with the site's brand; `siteQrBrand`. |
 | `apps/server/src/modules/links/health.ts` | The minute tick: swaps, rotations every ten minutes, and the daily health check. |
+| `apps/server/src/modules/links/bulk.ts` | Part B2: the CSV import and export. |
+| `apps/server/src/modules/agent-tools/link-tools.ts` | Part B2: `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`. |
 | `apps/server/src/modules/links/routes.ts` | `/go/{key}` and `/api/admin/links/**`, `/api/admin/analytics/links`. |
 | `apps/server/src/modules/affiliates/links.ts` | `keyTaken` also reads `short_links`. |
 | `apps/server/src/modules/automations/report.ts` | Broken links in the weekly report. |
 | `packages/contracts/src/alerts.ts` | The `link.broken` alert. |
-| `apps/web/src/features/links/` | List, editor, destination picker, QR designer, stats, queries; the Share button, share card, devices and rotation. |
+| `apps/web/src/features/links/` | List, editor, destination picker, QR designer, stats, queries; the Share button, share card, devices and rotation; the Import dialog. |
 | `apps/web/src/features/{editor,newsletter/admin,store/admin,courses/admin,events/admin}` | Where the Share button sits. |
 | `apps/web/src/features/admin/links-report.tsx` | Analytics → Links. |
 | `apps/server/tests/unit/short-links.test.ts`, `apps/server/tests/integration/short-links.test.ts` | Pure rules, QR decoding, the redirect, attribution, swaps, health. |
 | `apps/server/tests/unit/short-links-share.test.ts`, `apps/server/tests/integration/short-links-share.test.ts` | Part B: keys, devices, arms, cards; share, follow, targets, cards, rotation, the bandit and the winner. |
+| `apps/server/tests/integration/short-links-bulk.test.ts` | Part B2: import, export, the agent tools over REST and MCP, and their audit entries. |
 
 ## Change it
 
@@ -204,6 +248,20 @@ no link yet, makes one with one `POST`.
    (`service.ts`), both returning its title or slug and path kind.
 3. Put `<ShareButton kind="…" id={…} title={…} />` in its admin header.
 
+### Read another CSV column
+
+1. Add the field and its header names (as `headerKey` makes them) to `linkCsvColumns`, and
+   read it in `parseLinkCsv` into the `createShortLinkSchema` input.
+2. Insert it in `bulk.ts`, and add it to `linkCsvHeader` and the export's row so the export
+   stays a template.
+
+### Add a link tool
+
+Add it to `link-tools.ts` with `defineTool`, calling the links service, never the database. A
+write is `annotations: writes` with an `auditAlso` entry using a `link.*` action; add its name
+to `apps/server/tests/unit/agent-tools.test.ts`, the tool tables in
+`docs/handbook/32-agent-tools.md` and `covers-tools` in the public page.
+
 ### Add a QR style
 
 1. Add the id and label to `qrDotStyles` or `qrEyeStyles` in contracts.
@@ -226,14 +284,20 @@ no link yet, makes one with one `POST`.
 - A rotation keeps each person on one arm (the seeded hash). Don't pick at random per visit.
 - Picking a winner changes the destination through history (`winner`), like any change, so
   it can be restored.
-- Part B's bulk CSV, agent tools and public API, and part C (a short domain, affiliates on
-  this system, imports) build on these tables: keep the redirect in `routes.ts` and the
-  target in `redirect.ts` so they can extend them.
+- An import is all its good rows or none: refused rows are reported, and a key taken
+  meanwhile fails the lot. Record counts, never a row, in the audit log.
+- The export carries no one's details; keep it that way (it's in `csvExports.content`, so
+  the demo viewer downloads it).
+- Agent tools call the service, so a tool's change follows the editor's rules (history,
+  swaps, unfollowing). A link tool's write is off until an admin turns it on.
+- Part C (a short domain, affiliates on this system, imports from other tools) builds on
+  these tables: keep the redirect in `routes.ts` and the target in `redirect.ts` so it can
+  extend them.
 
 ## Check it
 
 ```bash
-cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/unit/short-links-share.test.ts tests/integration/short-links.test.ts tests/integration/short-links-share.test.ts
+cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/unit/short-links-share.test.ts tests/integration/short-links.test.ts tests/integration/short-links-share.test.ts tests/integration/short-links-bulk.test.ts
 ```
 
 ```bash
@@ -242,4 +306,5 @@ cd apps/web && pnpm exec playwright test tests/e2e/links.spec.ts
 
 Then open Admin → Links, make a link to `/pricing`, open `/go/<key>` in a private window and
 see the click in its stats; add `?qr` and see a scan. Press Share on a course, change the
-course's address and open the link again: it follows.
+course's address and open the link again: it follows. Export the list, add a row to the file
+and import it: one link made, the rest refused as taken.

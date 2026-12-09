@@ -5,6 +5,10 @@ import {
   defaultQrDesign,
   isOnSite,
   linkDestinationSchema,
+  linkImportLimits,
+  linkImportNoDestination,
+  moneyCell,
+  parseLinkCsv,
   qrContent,
   qrDesignProblems,
   qrDesignSchema,
@@ -192,6 +196,74 @@ test("destinations, keys and what's kept about a visit", () => {
   assert.equal(isBot("facebookexternalhit/1.1"), true);
   assert.equal(isBot("Slackbot-LinkExpanding 1.0"), true);
   assert.equal(isBot(iphone), false);
+});
+
+test("a CSV of links: its columns, its rows and why a row can't be a link", () => {
+  // Another tool's export: its short address isn't where a link goes.
+  const other = parseLinkCsv(
+    [
+      "Short URL;Long URL;Custom back-half;Tags;Campaign",
+      "https://sho.rt/abc;https://example.org/a;Spring-Menu;print | menu;spring",
+    ].join("\n"),
+  );
+  assert.equal(other.ok, true);
+  assert.deepEqual(other.ok && other.rows[0], {
+    line: 2,
+    text: "https://sho.rt/abc, https://example.org/a, Spring-Menu, print | menu, spring",
+    input: {
+      ...(other.ok ? other.rows[0]?.input : {}),
+      key: "spring-menu",
+      destination: "https://example.org/a",
+      title: "",
+      tags: ["print", "menu"],
+      utm: { campaign: "spring" },
+    },
+  });
+  const rows = parseLinkCsv(
+    [
+      "key,url,name,tags,utm_source",
+      "ok-one,/menu,Menu,,",
+      "no,/menu,Too short,,",
+      "mail,/menu,Mail,,someone@example.com",
+      `tags,/menu,Tags,${"x".repeat(33)},`,
+      ",/menu?ref=1,Random key,MENU; menu,",
+      "ok-one,/again,Twice,,",
+    ].join("\n"),
+  );
+  assert.ok(rows.ok);
+  assert.deepEqual(
+    rows.rows.map((row) => [row.line, row.input.key, row.input.tags]),
+    [
+      [2, "ok-one", []],
+      [6, "", ["MENU"]],
+    ],
+  );
+  assert.deepEqual(
+    rows.refused.map((row) => [row.line, row.reason]),
+    [
+      [
+        3,
+        "Key: Use 3 to 32 lowercase letters, digits or -, starting and ending with a letter or digit",
+      ],
+      [4, "UTM: Leave email addresses out of tags"],
+      [5, "Tags: Keep tags under 32 characters"],
+      [7, 'Line 2 has the key "ok-one" already'],
+    ],
+  );
+  assert.deepEqual(parseLinkCsv("Name,Notes\nA,B"), {
+    ok: false,
+    message: linkImportNoDestination,
+  });
+  assert.equal(parseLinkCsv("x".repeat(linkImportLimits.csv + 1)).ok, false);
+  assert.equal(
+    moneyCell([
+      { currency: "gbp", amount: 1250 },
+      { currency: "jpy", amount: 500 },
+      { currency: "usd", amount: 0 },
+    ]),
+    "12.50 GBP; 500 JPY",
+  );
+  assert.equal(moneyCell([]), "");
 });
 
 test("a broken destination is one that answers 404, 410 or 5xx, or doesn't answer", () => {

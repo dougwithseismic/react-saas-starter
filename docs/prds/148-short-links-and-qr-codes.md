@@ -184,3 +184,21 @@ working, no meters, and revenue attribution with no pixel.
   OpenAPI and the public doc) is building. "The admin API gets the same" is met by part A's
   session routes plus the tools; personal access tokens stay MCP-only (an auth change for its own
   row).
+
+### Part B2 (built, in review)
+
+- Bulk: `POST /api/admin/links/import` makes up to 1,000 links from a CSV (key, destination,
+  title, tags, the five UTM tags; other tools' header names read too), refusing bad rows, keys
+  repeated in the file and keys another link or an affiliate has, each by line; the rest go in
+  one transaction. `GET /api/admin/links/export.csv` writes every link with its 30-day clicks,
+  scans and revenue in the import's columns, so the file is a template. The export is a content
+  export (no one's details), so the demo viewer downloads it; only admins import.
+- Agent tools: `list_links`, `get_link_stats` and `get_link_qr_code` read (viewers too);
+  `create_link` and `set_link_destination` (now, or a scheduled swap) write, off until an admin
+  turns them on, audited as the admin's change. All of them call the links service.
+- "The admin API gets the same" is met by part A's session routes (`/api/admin/links/**`, in
+  OpenAPI as "Short links admin") plus these tools, reachable at `/api/agent/tools/{name}` and
+  over MCP, and covered in the public doc. Token access to the REST routes is out of scope here:
+  personal access tokens stay MCP-only, and opening them to REST is an auth change for its own
+  row.
+- No migration.

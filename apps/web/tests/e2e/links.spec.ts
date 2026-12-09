@@ -209,6 +209,43 @@ async function stub(page: Page, role: "admin" | "viewer" = "admin") {
       ]);
       return route.fulfill({ status: 201, json: detail(made.id) });
     }
+    if (path === "/import") {
+      const { csv } = request.postDataJSON() as { csv: string };
+      // The server's say: "deck" is taken; the rest of the file's good rows
+      // are made.
+      const made = csv
+        .split("\n")
+        .slice(1)
+        .map((line) => line.split(","))
+        .filter(
+          ([key, destination]) =>
+            key && key !== "deck" && destination?.startsWith("/"),
+        );
+      for (const [key, destination, title] of made) {
+        const id = `link_${key}`;
+        links.set(id, link({ id, key: key as string, destination, title }));
+      }
+      return route.fulfill({
+        json: {
+          added: made.length,
+          refused: [
+            {
+              line: 3,
+              text: "deck, /elsewhere, Taken",
+              reason: 'Key: "deck" is taken by another link',
+            },
+          ],
+        },
+      });
+    }
+    if (path === "/export.csv")
+      return route.fulfill({
+        body: "Key,Destination\r\nspring-menu,/pricing\r\n",
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": 'attachment; filename="links-2026-12-09.csv"',
+        },
+      });
     if (path === "/share") {
       const subject = {
         kind: "course" as const,
@@ -558,11 +595,70 @@ test("a link's stats and Analytics → Links", async ({ page }) => {
   await expect(page).toHaveURL(/\/admin\/links\/link_menu\/stats$/);
 });
 
+test("an admin imports links from a CSV and exports them with their numbers", async ({
+  page,
+}) => {
+  const { writes } = await stub(page, "admin");
+  await page.goto("/admin/links");
+  await expect(page.locator('[data-link-row="spring-menu"]')).toBeVisible();
+
+  await page.getByRole("button", { name: "Import links" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import links" });
+  const template = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Template" }).click();
+  expect((await template).suggestedFilename()).toBe("links-template.csv");
+  await dialog
+    .getByLabel("Links as CSV")
+    .fill(
+      [
+        "Key,Destination,Title,Tags",
+        "spring-flyer,/menu,Flyer,print",
+        "deck,/elsewhere,Taken,",
+        "bad-one,ftp://example.com,Bad,",
+      ].join("\n"),
+    );
+  // Counted as it's typed, with the parser the server uses.
+  await expect(dialog.locator("[data-import-count]")).toHaveText(
+    "2 links ready, 1 row can't be used:",
+  );
+  await expect(dialog.getByText("Line 4: bad-one")).toBeVisible();
+  await expect(
+    dialog.getByText(
+      "Destination: Use a page on this site (starting with /) or an https:// address, not another short link",
+    ),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Import 2 links" }).click();
+  // The server refuses a key another link has; the rest are made.
+  await expect(dialog.getByText("1 link made. 1 row wasn't:")).toBeVisible();
+  await expect(
+    dialog.getByText('Key: "deck" is taken by another link'),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('[data-link-row="spring-flyer"]')).toBeVisible();
+  expect(writes.filter((write) => write.path === "/import")).toHaveLength(1);
+
+  const exported = page.waitForEvent("download");
+  await page.getByRole("link", { name: /Export/ }).click();
+  // Its filename comes from the server (tested in apps/server).
+  expect(new URL((await exported).url()).pathname).toBe(
+    "/api/admin/links/export.csv",
+  );
+});
+
 test("the demo viewer sees links but can't change them", async ({ page }) => {
   const { writes } = await stub(page, "viewer");
   await page.goto("/admin/links");
   await expect(page.locator('[data-link-row="spring-menu"]')).toBeVisible();
   await expect(page.getByRole("button", { name: "New link" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Import links" })).toHaveCount(
+    0,
+  );
+  // Links carry no one's details, so the export is the viewer's too.
+  await expect(page.getByRole("link", { name: /Export/ })).toHaveAttribute(
+    "href",
+    "/api/admin/links/export.csv",
+  );
 
   await page.goto(`/admin/links/${menu.id}`);
   await expect(page.getByLabel("Name")).toBeDisabled();

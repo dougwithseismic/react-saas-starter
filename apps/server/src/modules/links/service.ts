@@ -61,6 +61,7 @@ import {
   isNull,
   lt,
   lte,
+  or,
   type SQL,
   schema,
   sql,
@@ -653,6 +654,17 @@ export function createLinks(db: Database, options: LinksOptions) {
     },
     redirected: (path: string) => redirects(path),
     keyTaken,
+
+    /** A link's id from its id or its key (as agents name one), or a 404. */
+    async idOf(ref: string) {
+      const [row] = await db
+        .select({ id: links.id })
+        .from(links)
+        .where(or(eq(links.id, ref), eq(links.key, ref.trim().toLowerCase())))
+        .limit(1);
+      if (!row) throw notFound();
+      return row.id;
+    },
 
     /**
      * One indexed lookup, for the redirect: the link and, when it follows a

@@ -4,7 +4,8 @@ summary: Make a short link and a QR code for any page, post, product, course or 
 section: Growth
 covers-screens: /admin/links, /admin/links/$linkId, /admin/links/$linkId/stats
 covers-api: Short links, Short links admin
-sources: apps/server/src/modules/links/**, packages/contracts/src/links.ts, packages/db/src/schema/links.ts, apps/web/src/features/links/**, apps/web/src/features/admin/links-report.tsx
+covers-tools: list_links, get_link_stats, create_link, set_link_destination, get_link_qr_code
+sources: apps/server/src/modules/links/**, apps/server/src/modules/agent-tools/link-tools.ts, packages/contracts/src/links.ts, packages/contracts/src/link-csv.ts, packages/db/src/schema/links.ts, apps/web/src/features/links/**, apps/web/src/features/admin/links-report.tsx
 ---
 
 A short link is an address on your own domain, like `yoursite.com/go/spring-menu`, that sends people wherever you choose. Each one has a QR code. Print it on a table card, a flyer or a slide, and change where it goes later: the printed code keeps working, because it holds the short link, not the page.
@@ -30,6 +31,24 @@ The dialog has the QR code, the short link with **Copy** (and **Share…** on a 
 A link made with Share follows what it was made for: change the page's address, or move a product onto a page of its own, and the link goes to the new address by itself. Send the link somewhere else and it stops following.
 
 Events get the button once they're public with an address of their own. A space's event is shared in its space.
+
+## Make many at once
+
+Press **Import** in Admin → Links and choose a CSV file, or paste its rows. Start with a header row naming the columns:
+
+| Column | |
+| --- | --- |
+| **Destination** | Needed. A path on your site (`/menu`) or an `https://` address. A column called URL or Long URL works too. |
+| **Key** | The part after `/go/`. Leave it blank for a random one. |
+| **Title** | The link's name. |
+| **Tags** | Separate several with commas, semicolons or `\|`. |
+| **UTM source**, **UTM medium**, **UTM campaign**, **UTM term**, **UTM content** | Tags added to the address people land on. |
+
+The dialog counts the links as you paste and lists any row that can't be one, with its line and why. Press **Import** and up to 1,000 links are made at once. A key another link already has is listed too, and that row is skipped. **Template** downloads a file with just the header row.
+
+## Export your links
+
+**Export** downloads every link, live and archived, as a CSV: the same columns the import reads, then each link's short link, its clicks, scans and revenue over the last 30 days, its clicks and scans ever, whether it goes somewhere broken, whether it's archived and the day it was made. Edit the file and import it again to make more like them.
 
 ## Change where it goes
 
@@ -116,9 +135,13 @@ Bots and link previews (a link pasted into Slack or iMessage, say) are sent on b
 
 Once a day, every live link's destination is checked. A page of your site must be published; an address elsewhere must answer. A link that goes somewhere broken is flagged in the list and on its page, raises the **A short link is broken** alert (route it to Slack in **Admin → Alerts**) and is listed in the weekly report email.
 
+## Agents and the API
+
+Connected agents can work with your links too. `list_links` lists them with their numbers, `get_link_stats` reads one link's stats, and `get_link_qr_code` returns its QR code as an image. With the writing tools switched on in Admin → Agent tools, `create_link` makes a link and `set_link_destination` sends one somewhere new, now or at a time you choose; each change is in the audit log as yours. Every screen here also has an API route, listed under "Short links admin" in the API reference. See [Agents and the API](/docs/agents-and-the-api).
+
 ## Who can do what
 
-Admins make and change links, and make them with Share. Viewers, like the public demo's account, can open every link, its QR code, its stats and its rotation's results, and see a thing's link in its Share dialog, but can't make or change anything.
+Admins make and change links, make them with Share and import them. Viewers, like the public demo's account, can open every link, its QR code, its stats and its rotation's results, see a thing's link in its Share dialog and export the list, but can't make or change anything.
 
 A link's key can't be one an affiliate's referral link already uses, and the other way round.
 
