@@ -208,7 +208,21 @@ working, no meters, and revenue attribution with no pixel.
   feature-pages and admin 66 passed.
 - Next: part C (your own short domain), after PRD 149 A, which builds on the links' destinations.
 
-### Part C1 (built 2026-12-09, branch claude/148c-short-domain)
+### Part C1 (LIVE 2026-12-10, a9fda4a93, #328)
+
+- Verified in production as the demo viewer: Admin → Links shows the Short domain button (read
+  only: the dialog has Done alone), `GET /api/admin/links/domain` answers
+  `{ domain: null, host: "manual" }` (no Railway token set yet), the probe path answers 404 on
+  the site's own host, and an unknown `/go/<key>` still answers 404. Site patch dry run: 0 to
+  add, 0 to replace.
+- Fixed at the merge, from the security review: the short domain can't be one of the site's own
+  addresses (its host, apex or `www.` twin, `api.` and `mcp.` on its apex, `MCP_URL`'s host);
+  the router takes a host over only once it's live, not while it's waiting; the Railway adapter
+  keeps no id for a domain that was already on the service, so Remove never deletes one this
+  didn't add; and Remove clears the setting even when the host refuses.
+- Open: no scheduled re-check of a live domain (it stays live until someone checks again);
+  Rebrandly's import makes one tag call per link with no overall deadline; a deleted affiliate
+  key answers 404 on the short host where `/r/` on the site sends people home.
 
 - Short domain: Admin → Links → Short domain sets one host (`short_link_domains`). Saving adds it
   at the host through an adapter (`DomainHost`): Railway's GraphQL API for the `web` service when
