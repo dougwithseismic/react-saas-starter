@@ -6,6 +6,8 @@
  */
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  emailCardLookupResultSchema,
+  emailCardLookupSchema,
   emailCatalogIdSchema,
   emailCatalogSchema,
   emailDesignPreviewSchema,
@@ -26,6 +28,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import type { EmailBrandStore } from "./brand.js";
+import { emailCardsLookup } from "./cards.js";
 import type { EmailCatalog } from "./catalog.js";
 import { spendEmailPreview } from "./preview-limit.js";
 
@@ -210,6 +213,35 @@ export function emailCatalogRoutes(
           ),
           200,
         );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/email/cards",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(emailCardLookupSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "What each card shows in an email (PRD 146), by `kind:ref`, as a send would draw it: a published post or a product on sale. One that isn't there is left out. For the email editor's canvas.",
+            content: json(emailCardLookupResultSchema),
+          },
+          503: errorResponse("The cards couldn't be looked up just now"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { cards } = c.req.valid("json");
+        const found = await emailCardsLookup(cards);
+        if (!found)
+          throw new HTTPException(503, {
+            message: "The cards couldn't be looked up just now. Try again.",
+          });
+        return c.json({ cards: found }, 200);
       },
     );
 }

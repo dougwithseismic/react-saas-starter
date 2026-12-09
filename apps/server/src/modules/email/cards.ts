@@ -9,6 +9,7 @@
  * at startup, as the email design is.
  */
 import {
+  type EmailCard,
   type EmailCardData,
   type EmailTree,
   emailCardKey,
@@ -65,7 +66,16 @@ export async function emailCardsFor(
   markdown: readonly string[],
   design?: EmailTree | null,
 ): Promise<Record<string, EmailCardData> | undefined> {
-  const cards = [...markdown.flatMap(emailCardsIn), ...emailTreeCards(design)];
+  return emailCardsLookup([
+    ...markdown.flatMap(emailCardsIn),
+    ...emailTreeCards(design),
+  ]);
+}
+
+/** These cards looked up, as `emailCardsFor` does (the email editor's canvas). */
+export async function emailCardsLookup(
+  cards: readonly Pick<EmailCard, "kind" | "ref">[],
+): Promise<Record<string, EmailCardData> | undefined> {
   if (!sources || !cards.length) return {};
   const key = [...new Set(cards.map(emailCardKey))].sort().join("\n");
   const hit = kept.get(key);

@@ -1030,3 +1030,31 @@ export function emailTreeFromMarkdown(markdown: string): EmailTree {
 /** Where a card in a design is looked up, by its key. */
 export const emailTreeCardKeys = (tree: EmailTree | null | undefined) =>
   emailTreeCards(tree).map(emailCardKey);
+
+/* Cards on the canvas ---------------------------------------------------- */
+
+/** Cards the editor's canvas (PRD 146) draws, looked up as a send would. */
+export const emailCardLookupSchema = z.object({
+  cards: z
+    .array(
+      z.object({
+        kind: z.enum(["post", "product"]),
+        ref: z.string().trim().min(1).max(200),
+      }),
+    )
+    .max(emailTreeLimits.nodes),
+});
+export type EmailCardLookup = z.infer<typeof emailCardLookupSchema>;
+
+export const emailCardDataSchema = z.object({
+  title: z.string(),
+  detail: z.string(),
+  image: z.object({ src: z.string(), alt: z.string() }).nullable(),
+  path: z.string(),
+  action: z.string(),
+});
+
+/** What each card shows, by its key; one that isn't there is left out. */
+export const emailCardLookupResultSchema = z.object({
+  cards: z.record(z.string(), emailCardDataSchema),
+});

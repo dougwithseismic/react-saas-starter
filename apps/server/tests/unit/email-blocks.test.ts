@@ -31,7 +31,11 @@ import {
 } from "@repo/contracts";
 import { renderNewsletterEmail } from "@repo/emails";
 import { renderFlowEmail } from "../../src/modules/automations/flow-mail.js";
-import { emailCardsFor, setEmailCards } from "../../src/modules/email/cards.js";
+import {
+  emailCardsFor,
+  emailCardsLookup,
+  setEmailCards,
+} from "../../src/modules/email/cards.js";
 import { episodeNotes } from "../../src/modules/newsletter/podcast.js";
 
 const origin = "https://example.com";
@@ -355,6 +359,16 @@ test("cards are looked up from the posts and the shop, and a failed lookup is to
     "/newsletter/spring-pricing",
   );
   assert.equal(found["product:field-notebook"]?.action, "View the product");
+  // The email editor's canvas asks for cards by kind and slug, the same way.
+  assert.deepEqual(
+    Object.keys(
+      (await emailCardsLookup([
+        { kind: "product", ref: "field-notebook" },
+        { kind: "product", ref: "gone" },
+      ])) ?? {},
+    ),
+    ["product:field-notebook"],
+  );
 
   setEmailCards({
     posts: async () => {

@@ -439,6 +439,24 @@ test("emails built in Design: templates, campaigns, previews and sends", {
     );
     assert.equal(badStep.status, 400);
 
+    // The editor's canvas looks cards up as a send would; the demo login
+    // may, to draw them. One that isn't there is left out.
+    const looked = await ok(
+      await call("POST", "/api/admin/email/cards", viewer.cookie, {
+        cards: [{ kind: "post", ref: `not-a-post-${suffix}` }],
+      }),
+    );
+    assert.deepEqual(looked, { cards: {} });
+    const badLookup = await call(
+      "POST",
+      "/api/admin/email/cards",
+      admin.cookie,
+      {
+        cards: [{ kind: "course", ref: "x" }],
+      },
+    );
+    assert.equal(badLookup.status, 400);
+
     // A design naming a block after a name every object has is refused,
     // not a crash; one saved before that check, due to send, is held
     // saying why, and the scheduler carries on past it.
