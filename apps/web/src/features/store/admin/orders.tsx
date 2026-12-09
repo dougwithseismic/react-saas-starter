@@ -16,6 +16,7 @@ import {
   orderPlanStateLabels,
   orderStageLabels,
   orderStatusLabels,
+  siteExportPaths,
 } from "@repo/contracts";
 import {
   Badge,
@@ -30,8 +31,9 @@ import {
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Receipt } from "lucide-react";
+import { Download, Receipt } from "lucide-react";
 import { Loading, QueryError } from "../../../components/query-state";
+import { ExportLink } from "../../admin/export-link";
 import { ClickableRow, EmptyRow, ListToolbar, Pager } from "../../admin/list";
 import { adminOrdersOptions } from "../order-queries";
 import { StoreTabs } from "./shared";
@@ -157,7 +159,7 @@ export default function AdminStoreOrdersPage() {
           <EmptyState />
         ) : (
           <>
-            <div className="overflow-x-auto px-5 pt-4 pb-1">
+            <div className="flex items-center gap-2.5 overflow-x-auto px-5 pt-4 pb-1">
               <Segmented
                 type="single"
                 aria-label="Show"
@@ -190,6 +192,24 @@ export default function AdminStoreOrdersPage() {
                   </SegmentedItem>
                 ))}
               </Segmented>
+              <div className="flex-1" />
+              {/* Every paid order, whatever the filter (PRD 134). */}
+              <ExportLink
+                href={siteExportPaths.orders}
+                hint="A row per line of every paid order, as CSV"
+                buttonClassName="shrink-0 gap-1.5 px-2"
+              >
+                <Download />
+                Export orders
+              </ExportLink>
+              <ExportLink
+                href={siteExportPaths.customers}
+                hint="A row per buyer and currency across paid orders, as CSV"
+                buttonClassName="shrink-0 gap-1.5 px-2"
+              >
+                <Download />
+                Export customers
+              </ExportLink>
             </div>
             <Table>
               <TableHeader>

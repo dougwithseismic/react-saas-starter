@@ -311,6 +311,8 @@ import { setupRoutes } from "../modules/setup/routes.js";
 import { createSetup } from "../modules/setup/service.js";
 import { shipRoutes } from "../modules/ship/routes.js";
 import { createShip, type Ship } from "../modules/ship/service.js";
+import { siteExportRoutes } from "../modules/site-export/routes.js";
+import { createSiteExport } from "../modules/site-export/service.js";
 import { type SiteGate, siteGate } from "../modules/site-status/gate.js";
 import { siteStatusRoutes } from "../modules/site-status/routes.js";
 import {
@@ -1200,6 +1202,7 @@ export function apiRoutes(
     )
     .route("/api", storeRoutes(auth, store, pages, { stockAlerts }))
     .route("/api", orderRoutes(auth, storeOrders))
+    .route("/api", siteExportRoutes(auth, createSiteExport(db)))
     .route("/api", membersRoutes(auth, membersHome, viewers, siteSettings))
     .route("/api", memberProfileRoutes(auth, profiles))
     .route(

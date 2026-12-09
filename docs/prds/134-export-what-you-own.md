@@ -13,15 +13,19 @@ comes in through imports can also go out.
 
 - **Admins only.** A user whose role is `admin`. Never the read-only demo (`viewer`) or a content
   editor: these files hold customers' names and email addresses. The server checks the role on
-  every export; the panel hides the buttons from the others and says why.
+  every export (`requireAdmin`; the four paths are in `csvExports.people`, so the viewer is
+  refused too); for the viewer the buttons are off and say why (`ExportLink`).
 - **CSV cells go through `lib/csv.ts`**, so a name that starts with `=` can't run as a formula.
-- **Every export is audited with counts only** (`site.export_downloaded` with the kind and the
-  number of rows), never what's in it.
-- **One place to find them**: Admin → Settings → Export, with the four CSVs and, in part B, the
-  zip. The Orders and course Students screens link to the same downloads.
+- **Not audited.** A download is a read and changes nothing, like the site's other CSV exports.
+- **The buttons are where the data lives**: Export orders and Export customers on Store →
+  Orders, Export students on the Courses list, Export members on Admin → Community. Part B's
+  zip gets its own place when it's built.
+- **Sample data is left out.** Rows whose id starts `sample_` (the demo's orders, made-up people
+  and their enrolments) are never in a file.
 - **Part A has no migration.** The CSVs are built on the request from what's stored.
-- **Money is in the currency it was paid in**, as a decimal amount with its currency code, never
-  converted.
+- **Money is in the currency it was paid in**, as a decimal amount (`decimalAmount`) with its
+  currency code in upper case, never converted. Dates are ISO 8601 in UTC. Headers are
+  snake_case.
 
 ## Acceptance criteria
 
@@ -41,9 +45,11 @@ comes in through imports can also go out.
 4. WHEN an admin downloads **Community members** THE system SHALL return one row per person who
    has posted, replied, reacted or visited the community: name, email, handle, level, points,
    posts, replies, first and last visit, banned.
-5. WHEN a `viewer` or content editor asks for any export THE server SHALL answer 403 with the
-   read-only message, and the panel SHALL show the Export screen's note instead of buttons.
-6. THE files SHALL be named `<site>-<kind>-<YYYY-MM-DD>.csv` and served `private, no-store`.
+5. WHEN a `viewer` asks for any export THE server SHALL answer 403 with the read-only message,
+   and the panel's buttons SHALL be off with the reason; WHEN a content editor or member asks THE
+   server SHALL answer 403, and signed out 401.
+6. THE files SHALL be named `<kind>-<YYYY-MM-DD>.csv` (the UTC date) and served
+   `private, no-store`.
 
 ### Part B — the owner zip
 
@@ -56,11 +62,13 @@ comes in through imports can also go out.
 
 ## Tasks
 
-- A1. `modules/site-export/` (server): `GET /api/admin/exports/{kind}.csv` for `orders`,
-  `customers`, `students`, `members`; admin-only guard; audit; tests in
-  `tests/integration/site-export.test.ts` with seeded rows and a viewer's 403.
-- A2. Web: Admin → Settings → Export (the four downloads with row counts from
-  `GET /api/admin/exports`), links from Orders and course Students. Handbook 22-admin-panel.
+- A1. `modules/site-export/` (server): `GET /api/admin/exports/{orders,customers,students,members}`
+  (paths in `packages/contracts/src/site-export.ts`, listed in `csvExports.people`);
+  `requireAdmin`; tests in `tests/integration/site-export.test.ts` with seeded rows beside
+  sample ones, and 401/403 for signed out, a member, a content editor and the viewer.
+- A2. Web: `ExportLink` buttons on Store → Orders (orders, customers), the Courses list
+  (students) and Admin → Community (members). Handbook 22-admin-panel, 39-store, 40-courses,
+  45-community.
 - B1. Migration: `data_exports.kind` gains `site`; `collectSite` in `modules/data-export/`;
   `POST /api/admin/exports/site`; the Export screen's "Everything" card.
 

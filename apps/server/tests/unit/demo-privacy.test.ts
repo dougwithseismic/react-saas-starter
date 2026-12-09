@@ -1180,6 +1180,11 @@ test("an export of people is told from one of content or counts by its declarati
     "/api/admin/forms/form_1/submissions/export",
     "/api/admin/affiliates/statements/2026-11/export",
     "/api/organizations/org%201/audit.csv?actor=u",
+    // The site's own (PRD 134).
+    "/api/admin/exports/orders",
+    "/api/admin/exports/customers",
+    "/api/admin/exports/students",
+    "/api/admin/exports/members",
   ])
     assert.ok(exportsPeople(href), href);
   for (const href of [
@@ -1188,6 +1193,7 @@ test("an export of people is told from one of content or counts by its declarati
     "/api/admin/overlays/page_1/results/export?days=30",
     "/api/admin/forms/a/b/submissions/export",
     "/api/admin/audience/subscribers/export/more",
+    "/api/admin/exports/orders/more",
   ])
     assert.equal(exportsPeople(href), false, href);
 });

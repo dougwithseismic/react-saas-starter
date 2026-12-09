@@ -21,6 +21,7 @@ import {
   joinOff,
   type SpaceAccess,
   type SpaceType,
+  siteExportPaths,
   slowModeChoices,
   slowModeLabel,
   spaceTypeHints,
@@ -47,10 +48,11 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { MessagesSquare, Plus } from "lucide-react";
+import { Download, MessagesSquare, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { ApiError } from "../../../lib/auth-client";
+import { ExportLink } from "../../admin/export-link";
 import { slugify } from "../../admin/pages";
 import { RuleFields } from "../../paywalls/access";
 import { useReadOnly } from "../../store/admin/shared";
@@ -907,6 +909,16 @@ export default function AdminCommunityPage() {
     <div className="flex-1 overflow-y-auto">
       <SettingsPage
         title="Community"
+        actions={
+          // Everyone who took part (PRD 134); off for the read-only demo.
+          <ExportLink
+            href={siteExportPaths.members}
+            hint="A row per person who has posted, replied, reacted or visited, as CSV"
+          >
+            <Download />
+            Export members
+          </ExportLink>
+        }
         description={
           <>
             Spaces for your members to post and reply in, and who moderates

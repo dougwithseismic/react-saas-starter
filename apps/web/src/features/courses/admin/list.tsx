@@ -9,6 +9,7 @@ import {
   courseAccessSentence,
   courseLimits,
   coursePath,
+  siteExportPaths,
 } from "@repo/contracts";
 import {
   Alert,
@@ -32,11 +33,12 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { FileUp, GraduationCap, ImageOff, Plus } from "lucide-react";
+import { Download, FileUp, GraduationCap, ImageOff, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
+import { ExportLink } from "../../admin/export-link";
 import { ClickableRow, EmptyRow, ListToolbar } from "../../admin/list";
 import { slugify } from "../../admin/pages";
 import { finalSlug, typedSlug, useReadOnly } from "../../store/admin/shared";
@@ -308,6 +310,16 @@ export default function AdminCoursesPage() {
             : undefined
         }
       >
+        {/* Every course's students (PRD 134); off for the read-only demo. */}
+        {!!data?.courses.length && (
+          <ExportLink
+            href={siteExportPaths.students}
+            hint="A row per enrolment across every course, as CSV"
+          >
+            <Download />
+            <span className="max-sm:sr-only">Export students</span>
+          </ExportLink>
+        )}
         {!readOnly && (
           <>
             <Button asChild variant="secondary" aria-label="Import courses">

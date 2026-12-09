@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { planIdSchema } from "./billing.js";
 import { isSampleData } from "./sample-data.js";
+import { siteExportPaths } from "./site-export.js";
 
 // "viewer" sees everything an admin sees and changes nothing: a shared demo
 // account, or someone who only needs the reports. "content-editor" changes
@@ -69,6 +70,8 @@ export const csvExports = {
     "/api/organizations/{organizationId}/audit.csv",
     // Every support conversation (PRD 143), a zip built off the request.
     "/api/admin/support/export",
+    // The site's orders, customers, students and members (PRD 134).
+    ...Object.values(siteExportPaths),
   ],
   content: [
     "/api/admin/glossary/export.csv",
