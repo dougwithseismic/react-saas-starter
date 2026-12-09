@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "2e5e0636b5",
-    "date": "2026-12-09T06:34:48.000Z"
+    "commit": "2ed5662b73",
+    "date": "2026-12-09T13:17:21.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -37,8 +37,8 @@
     },
     "docs/public/12-email.md": {
       "hash": "2c4276f513f3c8053afa68da340d319a588ee4b0",
-      "date": "2026-12-09T07:05:25.000Z",
-      "commit": null
+      "date": "2026-12-09T07:07:32.000Z",
+      "commit": "cd8ec2fdf8"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -66,9 +66,9 @@
       "commit": "64319c035e"
     },
     "docs/public/24-courses.md": {
-      "hash": "435b44f5f43d729ea7391a88b56f594c575565a6",
-      "date": "2026-12-09T05:55:54.000Z",
-      "commit": "c48480018a"
+      "hash": "9ad1764d926d1b709cf549c03904e5bd516dbeb3",
+      "date": "2026-12-09T14:10:42.000Z",
+      "commit": null
     },
     "docs/public/25-the-community.md": {
       "hash": "dd1f4742ff9860f4478127f085c0380a3c1b18d4",
@@ -187,8 +187,8 @@
     },
     "docs/public/52-automations.md": {
       "hash": "a4422fef7f18fa8299f0e31f3d50fc0cca62a9dd",
-      "date": "2026-12-09T07:05:25.000Z",
-      "commit": null
+      "date": "2026-12-09T07:07:32.000Z",
+      "commit": "cd8ec2fdf8"
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
@@ -283,16 +283,23 @@
   },
   "changes": [
     {
-      "file": "docs/public/12-email.md",
-      "date": "2026-12-09T07:05:25.000Z",
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-09T14:10:42.000Z",
       "commit": null,
+      "line": "Saving a course for offline",
+      "added": false
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-09T07:07:32.000Z",
+      "commit": "cd8ec2fdf8",
       "line": "Campaigns: one email to a segment, with its reach, who's left out and results",
       "added": false
     },
     {
       "file": "docs/public/52-automations.md",
-      "date": "2026-12-09T07:05:25.000Z",
-      "commit": null,
+      "date": "2026-12-09T07:07:32.000Z",
+      "commit": "cd8ec2fdf8",
       "line": "Campaigns: one email to a segment, with its reach, who's left out and results",
       "added": false
     },
@@ -2878,6 +2885,53 @@
         "more": 0
       }
     ],
+    "docs/public/10-sign-in-and-accounts.md": [
+      {
+        "commit": "f04ae22f8e",
+        "date": "2026-12-09T09:03:48.000Z",
+        "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
+        "files": [
+          "apps/web/src/features/auth/step-up-dialog.tsx",
+          "apps/web/src/features/auth/step-up-prompt.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "30d26f1195",
+        "date": "2026-12-09T08:08:57.000Z",
+        "line": "Owners download one zip of the whole business",
+        "files": [
+          "apps/server/src/modules/data-export/collect-site.ts",
+          "apps/server/src/modules/data-export/collect.ts",
+          "apps/server/src/modules/data-export/routes.ts",
+          "apps/server/src/modules/data-export/service.ts",
+          "apps/server/src/modules/data-export/zip.ts"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/12-email.md": [
+      {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": [
+          "apps/server/src/modules/email/cards.ts",
+          "apps/server/src/modules/email/catalog-routes.ts",
+          "apps/server/src/modules/email/fonts.ts",
+          "apps/server/src/modules/email/library.ts",
+          "apps/web/src/features/email/admin/design.tsx",
+          "apps/web/src/features/email/campaigns/list.tsx",
+          "apps/web/src/features/email/templates.tsx",
+          "packages/emails/package.json",
+          "packages/emails/src/canvas.ts",
+          "packages/emails/src/designed.tsx",
+          "packages/emails/src/index.ts",
+          "packages/emails/src/layout.tsx"
+        ],
+        "more": 1
+      }
+    ],
     "docs/public/20-plans-and-billing.md": [
       {
         "commit": "140f3846ac",
@@ -2920,6 +2974,13 @@
     ],
     "docs/public/22-members-only-content.md": [
       {
+        "commit": "f04ae22f8e",
+        "date": "2026-12-09T09:03:48.000Z",
+        "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
+        "files": ["apps/web/src/features/site/paywall/code.tsx"],
+        "more": 0
+      },
+      {
         "commit": "fa8b6be117",
         "date": "2026-12-09T01:16:16.000Z",
         "line": "Course revenue you can trust",
@@ -2952,16 +3013,17 @@
         "more": 0
       }
     ],
-    "docs/public/24-courses.md": [
-      {
-        "commit": "11e6231c25",
-        "date": "2026-12-09T06:31:02.000Z",
-        "line": "Owners export their orders, customers, students and members as CSV",
-        "files": ["apps/web/src/features/courses/admin/list.tsx"],
-        "more": 0
-      }
-    ],
     "docs/public/25-the-community.md": [
+      {
+        "commit": "f04ae22f8e",
+        "date": "2026-12-09T09:03:48.000Z",
+        "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
+        "files": [
+          "apps/web/src/features/community/live-host.tsx",
+          "apps/web/src/features/community/live.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "11e6231c25",
         "date": "2026-12-09T06:31:02.000Z",
@@ -3035,6 +3097,18 @@
     ],
     "docs/public/30-edit-pages-in-place.md": [
       {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": [
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/editor/layer-actions.tsx",
+          "apps/web/src/features/editor/layers.tsx",
+          "apps/web/src/features/site-styles/styles-tab.tsx"
+        ],
+        "more": 0
+      },
+      {
         "commit": "6576d043b2",
         "date": "2026-12-08T23:56:57.000Z",
         "line": "Hide placeholder social links, wrap the Store tabs, page address under the title on a phone",
@@ -3096,6 +3170,16 @@
     ],
     "docs/public/31-answers-comparisons-and-free-tools.md": [
       {
+        "commit": "f04ae22f8e",
+        "date": "2026-12-09T09:03:48.000Z",
+        "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
+        "files": [
+          "apps/web/src/features/answers/queries.ts",
+          "apps/web/src/features/tools/routes.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "752cd3aa15",
         "date": "2026-12-08T17:08:32.000Z",
         "line": "Support: your own agent answers, with drafts, a person on request and answers from conversations",
@@ -3104,6 +3188,20 @@
       }
     ],
     "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": ["apps/server/src/modules/seo/og.ts"],
+        "more": 0
+      },
+      {
+        "commit": "30d26f1195",
+        "date": "2026-12-09T08:08:57.000Z",
+        "line": "Owners download one zip of the whole business",
+        "files": ["apps/web/src/features/admin/site-settings.tsx"],
+        "more": 0
+      },
       {
         "commit": "676a0bc741",
         "date": "2026-12-08T18:31:23.000Z",
@@ -3259,6 +3357,15 @@
         "more": 0
       }
     ],
+    "docs/public/43-overlays.md": [
+      {
+        "commit": "f04ae22f8e",
+        "date": "2026-12-09T09:03:48.000Z",
+        "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
+        "files": ["apps/web/src/features/site/overlays/room.tsx"],
+        "more": 0
+      }
+    ],
     "docs/public/46-comments-and-presence.md": [
       {
         "commit": "349c9612e4",
@@ -3407,6 +3514,34 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
+        "commit": "30d26f1195",
+        "date": "2026-12-09T08:08:57.000Z",
+        "line": "Owners download one zip of the whole business",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/admin/nav.ts",
+          "packages/contracts/src/admin.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "cd8ec2fdf8",
+        "date": "2026-12-09T07:07:32.000Z",
+        "line": "Campaigns: one email to a segment, with its reach, who's left out and results",
+        "files": [
+          "apps/server/src/modules/admin-search/service.ts",
+          "apps/web/src/features/admin-search/registry.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "11e6231c25",
         "date": "2026-12-09T06:31:02.000Z",
         "line": "Owners export their orders, customers, students and members as CSV",
@@ -3475,6 +3610,20 @@
     ],
     "docs/public/51-agents-and-the-api.md": [
       {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": ["apps/server/src/modules/agent-tools/automation-tools.ts"],
+        "more": 0
+      },
+      {
+        "commit": "f04ae22f8e",
+        "date": "2026-12-09T09:03:48.000Z",
+        "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
+        "files": ["apps/web/src/features/agent-tools/host.tsx"],
+        "more": 0
+      },
+      {
         "commit": "29208398a7",
         "date": "2026-12-09T04:14:53.000Z",
         "line": "Onboarding starter, a They've done something condition and marketing-only automation emails",
@@ -3523,6 +3672,23 @@
         "more": 0
       }
     ],
+    "docs/public/52-automations.md": [
+      {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": [
+          "apps/server/src/modules/automations/flow-engine.ts",
+          "apps/server/src/modules/automations/flow-mail.ts",
+          "apps/server/src/modules/automations/flow-routes.ts",
+          "apps/server/src/modules/automations/flows.ts",
+          "apps/web/src/features/automations/editor.tsx",
+          "apps/web/src/features/automations/fields.tsx",
+          "packages/contracts/src/automation-flows.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/53-webhooks-and-alerts.md": [
       {
         "commit": "04b9b8e24c",
@@ -3564,6 +3730,38 @@
       }
     ],
     "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "bde953eb25",
+        "date": "2026-12-09T12:47:26.000Z",
+        "line": "Build emails in the page editor, in the site's look",
+        "files": [
+          "apps/server/src/modules/newsletter/routes.ts",
+          "apps/server/src/modules/newsletter/sending.ts",
+          "apps/server/src/modules/newsletter/service.ts",
+          "apps/web/src/features/newsletter/admin/editor.tsx",
+          "apps/web/src/features/newsletter/admin/posts.tsx",
+          "packages/contracts/src/newsletter-email.ts",
+          "packages/contracts/src/newsletter.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "cd8ec2fdf8",
+        "date": "2026-12-09T07:07:32.000Z",
+        "line": "Campaigns: one email to a segment, with its reach, who's left out and results",
+        "files": [
+          "apps/server/src/modules/newsletter/campaign-routes.ts",
+          "apps/server/src/modules/newsletter/campaigns.ts",
+          "apps/server/src/modules/newsletter/recipients.ts",
+          "apps/server/src/modules/newsletter/sending.ts",
+          "apps/server/src/modules/newsletter/service.ts",
+          "apps/web/src/features/newsletter/admin/editor.tsx",
+          "apps/web/src/features/newsletter/admin/send-dialog.tsx",
+          "packages/contracts/src/newsletter-email.ts",
+          "packages/contracts/src/newsletter.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "9d05153858",
         "date": "2026-12-09T03:37:34.000Z",
@@ -3649,6 +3847,13 @@
     ],
     "docs/public/64-comments.md": [
       {
+        "commit": "f04ae22f8e",
+        "date": "2026-12-09T09:03:48.000Z",
+        "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
+        "files": ["apps/web/src/features/comments/queries.ts"],
+        "more": 0
+      },
+      {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
@@ -3667,10 +3872,32 @@
     ],
     "docs/public/69-verified-reviews.md": [
       {
+        "commit": "f04ae22f8e",
+        "date": "2026-12-09T09:03:48.000Z",
+        "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
+        "files": ["apps/web/src/features/reviews/queries.ts"],
+        "more": 0
+      },
+      {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/reviews/admin.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/70-support-chat.md": [
+      {
+        "commit": "30d26f1195",
+        "date": "2026-12-09T08:08:57.000Z",
+        "line": "Owners download one zip of the whole business",
+        "files": [
+          "apps/server/src/modules/data-export/collect-site.ts",
+          "apps/server/src/modules/data-export/collect.ts",
+          "apps/server/src/modules/data-export/routes.ts",
+          "apps/server/src/modules/data-export/service.ts",
+          "apps/server/src/modules/data-export/zip.ts"
+        ],
         "more": 0
       }
     ]
