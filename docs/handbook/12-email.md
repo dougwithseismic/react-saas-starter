@@ -32,9 +32,10 @@ rest are all on together. Account mail never adds anyone to a marketing list.
 **One design for every email (PRD 145, part A).** Every email the product sends is drawn in one
 frame: the 17 account kinds, newsletter posts and welcome emails, automations' emails, and the
 reports and audits that go to admins. **Admin → Emails → Design** sets it for the site: a logo,
-an accent colour for buttons and links, background and card colours, text colour, heading and
-body fonts (each with an email-safe fallback stack), the buttons' shape (square, rounded or
-pill), and a footer with the postal address and up to eight social links. Until an admin saves
+an accent colour for buttons (links take the site's primary colour, or the accent where it
+reads), background and card colours, text colour, heading and body fonts (each with an
+email-safe fallback stack), the buttons' shape (square, rounded or pill), and a footer with the
+postal address and up to eight social links. Until an admin saves
 one, it's made from the site's own published styles and app icon, so a new site's emails already
 look like it; **Use the site's styles** goes back to that. A colour that wouldn't read is
 refused with the reason ("Text on the card is 1.58:1; it needs 4.5:1 to read…"). The preview
@@ -269,7 +270,10 @@ migration `0150_email-brand`); no row means "follow the site". `createEmailBrand
   a logo and a font are each one field, and colours that no longer read together are all the
   default's), or `emailDesignFromSite(styles,
   { logo, postalAddress })` from the published site styles, the app icon and the newsletter's
-  postal address. It's kept for 10 seconds per process; a save or reset clears it.
+  postal address: the site's accent for buttons, its primary for links, its heading and body
+  fonts, pill buttons, and the icon shown as a 28 px mark beside the name. A saved design keeps
+  its own colours and fonts, and is drawn in the same frame; one saved before the link colour
+  existed links in its accent where that reads. It's kept for 10 seconds per process; a save or reset clears it.
 - `save(actorId, design)` refuses a design `emailDesignProblems` finds a problem with (400, with
   its message). The postal address lives in the newsletter's settings, so Newsletter → Sending
   and the Design page edit one address: the save (`emailDesignSaveSchema`) carries it only when
@@ -287,27 +291,70 @@ stops a password reset.
 The frame is `Layout` in `packages/emails/src/layout.tsx`, which every account template, the
 newsletter renderer (`renderNewsletterEmail` in `packages/emails/src/newsletter.tsx`) and the
 reports use. `lookOf(design)` turns the design into `emailPalette(design)`'s colours (link,
-muted, footer, a button label that reads on the accent, and dark mode's), the font stacks and
-the button radius. The frame:
+body, muted, footer, border, tint, a button label that reads on the accent, and dark mode's),
+the font stacks and the button radius.
+
+**The look (PRD 146).** An email is drawn the way the site is (the Operator Stack's design at
+https://starter.withseismic.com), with nothing that looks like a stock email template:
+
+- a white card 600 px wide with 16 px corners and a hairline, on the site's grey (`#f5f6f8`),
+  its words 40 px in from the edges (24 px on a phone);
+- a header band across the top of the card: the logo, or the site's round mark drawn in cells,
+  beside the name in Geist 600, over a hairline. A logo wider than 48 px is shown alone. A
+  newsletter post's **Read it on the web** sits at the band's right, under the name on a phone;
+- titles in the heading font. Tanker has capitals only, so a heading set in it (or with the
+  `condensed` fallback, Impact first) is set in capitals at weight 400, 40/44 px (32/36 on a
+  phone), as on the site; another heading font is bold, 32/40;
+- body words in Geist at 16/26 in the body grey (`#565b6c` on white), muted words for notes;
+- buttons as the site's: a pill in the accent (yellow, `#ffe270`) with the label in ink, Geist
+  500 15 px, 48 px tall. Outlook on Windows draws a VML `roundrect` of the same colour and shape
+  instead, sized from the label's length; every other client gets the link;
+- links in the design's link colour (the site's primary blue, `#2f6bff`), else the accent where
+  it reads on the card, else the text colour;
+- quotes and panels as tinted cards (12 and 16 px corners), code on ink, tables with hairline
+  rows, pictures with 12 px corners, a card for a post or product as a white card with its
+  picture across the top (in a column) or inset beside its words (across the section, stacked
+  on a phone), social links and poll answers as outlined pills;
+- the footer under the card, left-aligned in the footer grey, with the reason, address and
+  links.
+
+The site's own faces are linked, never inlined: `fontFaces` writes `@font-face` rules inside
+`@media screen{}` (so Outlook on Windows doesn't fall back to Times) pointing at
+`GET /api/email/fonts/<file>` on the site's origin (`apps/server/src/modules/email/fonts.ts`:
+Tanker from `apps/server/assets/fonts`, Geist from Fontsource, cached for a year, readable from
+any origin). Apple Mail, iOS Mail and Thunderbird show them; Gmail and Outlook show the
+fallback stack, which is why Tanker's is condensed and the headings are capitals either way. A
+design with fonts of its own links their files instead.
+
+`renderEmail` and `renderNewsletterEmail` finish with `withOutlook(html)` (`layout.tsx`): it adds
+the VML namespaces, Outlook's 96 dpi setting, and a 600 px ghost table around the card, which
+Outlook needs because it ignores `max-width`. React can't write HTML comments, so Outlook-only
+markup is written as text inside `OutlookOnly`, and the link the others see inside
+`NotOutlook`. A slot in a button's VML repeats its link; `fillEmail` fills every copy.
+
+The frame:
 
 - shows the logo with the site's name as its alt text, or the site's name as text when there's
   no logo, so images off still says who it's from; every image carries alt text;
 - writes `<meta name="color-scheme" content="light dark">` and a
   `@media (prefers-color-scheme:dark)` block (with Outlook's `[data-ogsc]` and `[data-ogsb]`
-  selectors) that swaps the background, card and text for dark ones, keeping the accent and its
-  label. It finds elements by the `eb-*` classes in `dark` (`layout.tsx`), so every element with
-  a text colour or ground of its own carries one: `eb-text`, `eb-muted`, `eb-link` and
-  `eb-footer` for words, `eb-code` for code and its ground, `eb-button` for the button, `eb-bg`,
-  `eb-card` and `eb-border` for the frame. An element without one keeps its light colours in
+  selectors) that swaps the background and card for the site's night (`#0b1226`) and deep ink
+  (`#1c2440`), the words for white and light greys, keeping the accent and its label, so the
+  yellow button stays yellow. It finds elements by the `eb-*` classes in `dark` (`layout.tsx`),
+  so every element with a text colour or ground of its own carries one: `eb-text`, `eb-body`,
+  `eb-muted`, `eb-link` and `eb-footer` for words, `eb-code` and `eb-pre` for code and its
+  ground, `eb-tint` for quotes and panels, `eb-mark` for the drawn mark, `eb-button` for the
+  button, `eb-bg`, `eb-card` and `eb-border` for the frame. An element without one keeps its light colours in
   dark mode. The frame draws its own `<body>` and outer table rather than React Email's `Body`,
   which copies its style onto a cell without the class;
-- draws buttons in the accent, with the shape's radius, and links in the accent only where it
-  reads on the card (else the text colour);
+- draws buttons in the accent, with the shape's radius, and links in the link colour;
+- on a phone (`max-width:600px`), stacks columns, the header band and a wide card's picture
+  (`eb-col`, `eb-stack`, `eb-inset`), narrows the inset (`eb-pad`) and the title (`eb-h1`);
 - ends with the footer: why the email came, the postal address, the social links.
 
 Contrast is checked in one place, `emailDesignProblems`, used by the form, the server and the
-tests: text on the card, the footer's text on the background and a button's label on the accent
-must each be 4.5:1 (`textContrast`). Dark mode's colours are the renderer's and always pass.
+tests: text on the card, the footer's text on the background, a button's label on the accent
+and a link colour on the card must each be 4.5:1 (`textContrast`). Dark mode's colours are the renderer's and always pass.
 
 **Admin → Emails (PRD 145, part A).** `createEmailCatalog` (`apps/server/src/modules/email/
 catalog.ts`) lists 23 emails (`emailCatalogIds`): `account.<kind>` for the 17 kinds, plus
@@ -673,7 +720,11 @@ Easy DKIM, and add the three DKIM records SES shows for it.
   uses, the test send, Reset, a failing lookup still sending, and the audit log.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/email-templates.spec.ts`: the editor
   against a stubbed API.
-- `tests/unit/email-design.test.ts`: contrast for the default, site-made and branded designs,
+- `tests/unit/email-fonts.test.ts`: the email fonts route serves each face as woff2 to any
+  origin, cached for a year, and nothing else.
+- `tests/unit/email-design.test.ts`: the site-made design's yellow pill and blue links, Outlook's
+  VML pill and 600 px table, linked faces with capitals for Tanker headings, contrast for the
+  default, site-made and branded designs,
   a stored design resolved field by field, every kind drawn with the brand (logo, fonts,
   colours, footer, dark mode, alt text), every element with a colour of its own having a
   dark-mode rule (every kind, plain and reworded, a report, and a post's full and free copies

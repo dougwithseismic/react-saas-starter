@@ -2,6 +2,24 @@
 
 ## 2026-12-09
 
+### Emails look like your site · Improved
+- Every email the site sends, from a password reset to a newsletter issue or a campaign, is
+  now drawn the way the site is: a white card with soft corners on the site's grey, your logo
+  or mark beside your name across the top, headlines in the site's display type, and buttons as
+  the site's yellow pills with dark words.
+- Links are in the site's blue. Quotes and panels are soft grey cards, pictures have rounded
+  corners, and cards for a post or product, social links and poll answers look like the site's.
+- In dark mode the email turns to the site's night blue, and the yellow buttons stay yellow.
+- On a phone the words come in closer to the edges, the headline gets smaller, and columns,
+  the header and wide cards go one under the other.
+- Apple Mail, iPhones and Thunderbird show the site's own fonts. Gmail and Outlook show the
+  nearest fonts they have, with the headlines still in capitals. Outlook on Windows gets
+  rounded buttons too.
+- If you've saved your own design, its colours and fonts stay as they are in the new layout.
+  The plain-text version of every email reads exactly as before.
+- Try it: open **Admin → Emails**, pick **Sign-in link** or a newsletter post, and choose
+  **Send me a test**. Open it on your phone, then again with your phone in dark mode.
+
 ### Export everything your site owns as one zip (PRD 134) · New
 - **Export everything** builds one zip of your whole business: the orders, customers, students
   and members spreadsheets, your products, your courses with every lesson's words, your pages,
