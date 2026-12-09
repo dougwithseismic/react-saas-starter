@@ -15,6 +15,7 @@ import {
   qrPreviewSchema,
   rotationResultsSchema,
   shortLinkListSchema,
+  variantLinksSchema,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -100,6 +101,18 @@ export const qrPreviewOptions = (key: string, design: QrDesign) =>
       ),
     placeholderData: keepPreviousData,
     staleTime: Number.POSITIVE_INFINITY,
+  });
+
+/** A test's link per variant (PRD 149 part B), for its page in Experiments. */
+export const variantLinksOptions = (experimentId: string) =>
+  queryOptions({
+    queryKey: [...linksKey, "variant-links", experimentId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/links/variant-links${queryString({ experimentId })}`,
+        variantLinksSchema,
+        signal,
+      ),
   });
 
 export const linksReportOptions = (days: AnalyticsWindow) =>

@@ -930,6 +930,53 @@ export const shareLinkSchema = z.object({
 });
 export type ShareLink = z.infer<typeof shareLinkSchema>;
 
+/* Links for each variant (PRD 149 part B) ----------------------------- */
+
+/**
+ * A variant link's key: the page's share key and the variant's letter
+ * ("menu-b"), or none when that isn't a valid key, and a random one is made.
+ */
+export function variantLinkKey(slug: string, variantKey: string) {
+  let base = shareKey(slug);
+  if (base.length > 30) base = base.slice(0, 30).replace(/-[^-]*$/, "");
+  const key = `${base.replace(/-+$/, "")}-${variantKey}`;
+  return base && shortLinkKeySchema.safeParse(key).success ? key : "";
+}
+
+/** A variant link's tags: the page's campaign, and the variant as content. */
+export const variantLinkUtm = (slug: string, variantKey: string): LinkUtm => ({
+  ...shareUtm(slug),
+  content: `variant-${variantKey}`,
+});
+
+/**
+ * One pinned link and QR code per variant of a page's test: print one per
+ * flyer and see which works. A variant's link is the oldest live one to
+ * the test's page that pins it, however it was made.
+ */
+export const variantLinksSchema = z.object({
+  experimentId: z.string(),
+  /** The test's page, where each link goes. */
+  destination: z.string(),
+  /** Why links can't be made for this test now, or null when they can. */
+  problem: z.string().nullable(),
+  variants: z.array(
+    z.object({
+      variantId: z.string(),
+      key: z.string(),
+      name: z.string(),
+      link: shortLinkSchema.nullable(),
+      /** People the link sent to this variant, and how many reached the goal. */
+      visitors: z.number().int(),
+      conversions: z.number().int(),
+    }),
+  ),
+});
+export type VariantLinks = z.infer<typeof variantLinksSchema>;
+export const variantLinksRequestSchema = z.object({
+  experimentId: z.string().min(1).max(100),
+});
+
 /** The QR designer's live preview: the code, and why it won't scan if it won't. */
 export const qrPreviewSchema = z.object({
   svg: z.string(),

@@ -122,6 +122,7 @@ import {
 import { ScheduleFields } from "../experiments/schedule";
 import { AudienceLeaders, SegmentResults } from "../experiments/segments";
 import { useTestPath } from "../experiments/test-path";
+import { VariantLinks } from "../links/variant-links";
 import { ExperimentStatusBadge } from "./experiments";
 import { pageOptions } from "./queries";
 import { VariantSpeed } from "./speed-report";
@@ -500,6 +501,12 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
         )}
       </section>
 
+      {/* One pinned link and QR code per variant (PRD 149 part B), while
+          the test runs; a product page's test says why it has none. */}
+      {(experiment.status === "running" || experiment.status === "paused") &&
+        !isSampleData(experiment.id) && (
+          <VariantLinks experiment={experiment} />
+        )}
       {measured && !isSampleData(experiment.id) && (
         <VariantSpeed experimentId={experiment.id} />
       )}

@@ -96,6 +96,10 @@ A short link or QR code that goes to the test's page can leave the variant to th
 
 People sent by a link that opens one variant aren't in the test: they don't count in its visitors, conversions, chances or winner. **Pinned by links (not in the test)** lists them with the variant each link opens. Once they're more than a tenth of the test's visitors, the results say so, since the test has fewer people to judge by.
 
+**Links for each variant**, on a running or paused page test, makes a short link and QR code for every variant in one click, or finds the ones you've already made. Put one on each flyer, poster or table card to see which works. Each shows its QR code with **SVG**, **PNG** and **Print sheet** downloads, its scans and clicks over the last 30 days, and the visitors and sign-ups it sent to its variant. A test on a product's page says why it has none.
+
+A bandit can learn per link: set **Learn per** to **Link** and it finds the best variant for the people each short link or QR code sends, such as "Best for visitors from Table cards: Variant B". People who came another way learn from everyone.
+
 ## Finish a test
 
 Pausing keeps showing returning visitors their variant and assigns nobody new. Completing records a winner, or none to keep the control. **Apply winner to page** copies the winning variant into the page's draft (for a section test, it replaces the Split test block with the winning version). Publish the page to make it live.
@@ -122,7 +126,7 @@ Each rule is listed under **Shown to audiences** in the page's details in Admin 
 
 The **Country** view lists the eight biggest countries with at least 2% of the visitors whose country is known, and adds the rest up as **Other countries**. Below it, **Show a variant to a country** picks any variant and any country, even one too small for the table, so a market you know is different needn't wait for traffic.
 
-A bandit can learn per audience too: set **Learn per** to **Device**, **Source** or **Country** and it finds the best variant for each one, such as "Best for phones: Variant B".
+A bandit can learn per audience too: set **Learn per** to **Device**, **Source**, **Country** or **Link** and it finds the best variant for each one, such as "Best for phones: Variant B".
 
 ### Turn on countries
 

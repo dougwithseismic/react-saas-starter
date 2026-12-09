@@ -58,10 +58,16 @@ A multi-armed bandit has two more choices (PRD 53). **Reward**: Conversions (the
 Revenue, the money each new customer's first payment brings in after tax, read from billing. A
 revenue bandit sends more visitors to the variant that earns the most per visitor, and its
 results add revenue and revenue per visitor. Refunds and lost chargebacks come back out of that
-revenue (PRD 62), and the results say how much they took. **Learn per**: Everyone, Device, Source or Country
-(PRD 61). A contextual bandit learns a best variant for each device (or each source, or each
-country) once that audience has enough visitors, and the results say "Best for phones: Variant B". Fixed splits always count
+revenue (PRD 62), and the results say how much they took. **Learn per**: Everyone, Device, Source, Country
+(PRD 61) or Link (PRD 149). A contextual bandit learns a best variant for each device (or each source, each
+country, or each short link or QR code that sends people) once that audience has enough visitors, and the results say "Best for phones: Variant B". Fixed splits always count
 conversions for everyone.
+
+A running or paused page test also has **Links for each variant** (PRD 149, part B): one click
+makes a short link and QR code per variant, each pinned to its variant, or finds the ones that
+already exist. Each shows its QR code with SVG, PNG and print-sheet downloads, scans and clicks
+over 30 days, and the visitors and conversions it sent to its variant. Print one on each flyer
+to see which works.
 
 ## How it works
 
@@ -146,6 +152,14 @@ year, no personal data. It stores one row per experiment and visitor in
   no pin the test picks as usual and the link is stored. Draft, paused and completed tests answer
   as they would for anyone; bots and admins are unchanged. The link id is inserted through a
   subquery, so a link deleted meanwhile stores null rather than failing.
+- **Learn per link** (PRD 149, part B). `context = "link"` (`experimentAudienceSchema`: the three
+  segments plus `link`; the column is text, so no migration). At assign time the visitor's
+  group is `assignments.link_id` and its value the link they came by; someone no link brought
+  learns from everyone (`chooseInContext` with no segment). Pinned visitors still never teach it.
+  `segments(id, "link")` groups the test's counted people by link, busiest first and "unknown"
+  last, each with its `label` (the link's title, else `/go/<key>`), so "Best per audience" reads
+  "Best for visitors from Table cards: Variant B" (the first six; the rest under By link), and
+  each card under By audience → Link adds "Best for this link".
 - **Pinned assignments are never in the test.** Every count the test is judged on filters
   `pinned = false` (`counted` in `service.ts`): `sumsOf` (so results, bandit draws, allocation and
   the suggested winner), the daily series, segments, refunds, the dashboard and opportunities.
@@ -267,6 +281,15 @@ pinned) by variant, then "Pinned by links (not in the test)" listing each link's
 visitors and conversions with the variant it opens. The test's results page shows
 `PinnedNote` above the variants once pinned assignments pass `experimentLimits.pinnedNote`
 (10%) of the test's, since the test has that many fewer people to judge by.
+
+**Links for each variant** (PRD 149, part B; `VariantLinks` in
+`apps/web/src/features/links/variant-links.tsx`, the routes in [Short links](53-short-links.md)).
+On a running or paused test that isn't a product's or the demo sample, under Variants: a card
+per variant with its QR code, short address and Copy link, SVG, PNG and Print sheet, Stats,
+scans and clicks over 30 days, and the visitors and conversions its link pinned to that
+variant. "Make links" (or "Make the missing link") makes what's missing, once; read-only
+demo visitors don't see it. A product page's test says why it has none (the routes also refuse
+an ended one).
 
 **Showing a variant to an audience** (PRD 49, `modules/personalisation`). The demo tour's sample
 test (id `sample_…`, PRD 56) is refused here with 409, and its screens are labelled "Sample data".
@@ -603,9 +626,11 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/web/src/features/admin/search.ts`: `experimentListSearch`, `experimentSortKeys` and `compareSearch`.
 - `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate, seeded from the measured baseline; `estimateDays` feeds the suggested stop.
 - `apps/web/src/features/experiments/segments.tsx`: `SegmentResults`, the By audience section.
-- `apps/web/src/features/experiments/link-results.tsx`: `LinkResults` (By audience → Link) and
-  `PinnedNote` (PRD 149); `captureLinkToken` in `runtime.ts`; `packages/db/drizzle/0163_variant-links.sql`
-  (`experiment_assignments.link_id`, `pinned`).
+- `apps/web/src/features/experiments/link-results.tsx`: `LinkResults` (By audience → Link, with
+  each link's leader when the test learns per link) and `PinnedNote` (PRD 149);
+  `captureLinkToken` in `runtime.ts`; `packages/db/drizzle/0163_variant-links.sql`
+  (`experiment_assignments.link_id`, `pinned`). `apps/web/src/features/links/variant-links.tsx`:
+  Links for each variant (part B).
 - Opportunities (PRD 65): `packages/contracts/src/opportunities.ts` (`opportunityLimits`,
   `opportunityWeights`, `opportunityKindLabel`, the DTOs); `apps/server/src/modules/experiments/opportunities.ts`
   (`rankOpportunities`, `createOpportunities`); the route in `routes.ts`; the tool in
@@ -642,7 +667,7 @@ needs fewer visitors than the estimate, a test with more variants needs more.
    button label or highlight label) or a blank test. Choose a name, a hypothesis, the page, what
    to test ("The whole page" or "One section", blank tests only), the goal events, and the
    allocation ("Fixed split" or "Multi-armed bandit"). A bandit also takes a Reward
-   (Conversions or Revenue) and Learn per (Everyone, Device or Source). Check "How long it takes", which starts
+   (Conversions or Revenue) and Learn per (Everyone, Device, Source, Country or Link). Check "How long it takes", which starts
    from the page's measured rate, before you commit to a lift.
 3. Page test: on the detail page, click **Edit page** beside Variant B (or Edit Variant B in the
    list's Actions menu). It opens the full editor on that variant's copy of the page; make the
@@ -759,7 +784,7 @@ pnpm --filter @repo/server exec tsx --test tests/unit/revenue-bandits.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/countries.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/refunds-in-tests.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/opportunities.test.ts
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts tests/integration/experiment-segments.test.ts tests/integration/experiment-revenue.test.ts tests/integration/experiment-refunds.test.ts tests/integration/country-targeting.test.ts tests/integration/opportunities.test.ts tests/integration/variant-links.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts tests/integration/experiment-segments.test.ts tests/integration/experiment-revenue.test.ts tests/integration/experiment-refunds.test.ts tests/integration/country-targeting.test.ts tests/integration/opportunities.test.ts tests/integration/variant-links.test.ts tests/integration/variant-links-each.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 ```
 
@@ -803,6 +828,12 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
   once; no pin stores the link only; bad, expired and other-test tokens, a gone variant, bots,
   admins, paused, draft and completed tests answer as for anyone. Pinned people are left out of
   results, segments and the winner, and `GET …/links` lists them apart.
+- `variant-links-each.test.ts` (PRD 149, part B) makes a link per variant: admins only, reuses
+  a link made by hand, keys `<slug>-a`, title, pin and UTM, nothing new the second time, a
+  random key when the slug's is taken, an archived link replaced, the numbers from pinned
+  assignments, and 422 once the test ends. A bandit learning per link sends a poster's people
+  to their best variant and everyone else to theirs, `segments?segment=link` names each link,
+  and pinned visitors don't move it.
 - `countries.test.ts` covers the normaliser (case, spaces, `XX`, `T1`, three letters, lists,
   emoji), the code list, names and flags, the header name setting, reading only the named header
   (and unknown when settings fail), country rules and their schema, country as a segment and a
@@ -845,7 +876,10 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
   scheduled on the New experiment page (the next whole hour, a 28-day stop), says when it
   starts, and drops its stop from the Setup panel; and that By audience names different leaders,
   hides the chance for a thin group, and keeps Source in the address across a reload; that a bandit
-  sends Reward: Revenue and Learn per: Source from the New experiment page; and that a revenue
+  sends Reward: Revenue and Learn per: Source from the New experiment page (and describes Link); that a running
+  test makes the missing variant link, shows each QR code with its downloads, Stats and numbers, with nothing
+  off the side at either width; that a bandit learning per link names each link's best variant and
+  splits a thin one; and that a revenue
   bandit shows revenue per visitor, "Best for phones: Variant B" and its settings read-only, and
   notes refunds only when there are some; that
 results by country add small countries up as Other countries, name the leader per country, and

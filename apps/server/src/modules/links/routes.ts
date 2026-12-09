@@ -32,6 +32,8 @@ import {
   shortLinkUrl,
   systemOf,
   updateShortLinkSchema,
+  variantLinksRequestSchema,
+  variantLinksSchema,
 } from "@repo/contracts";
 import { getSessionCookie } from "better-auth/cookies";
 import type { Context, MiddlewareHandler } from "hono";
@@ -476,6 +478,55 @@ export function linkAdminRoutes(
           actor(c),
         );
         return made ? c.json(shared, 201) : c.json(shared, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/variant-links"),
+        request: { query: variantLinksRequestSchema },
+        responses: {
+          200: {
+            description:
+              "Links for each variant of a page's test (PRD 149): each variant's link, the oldest live one to the test's page that pins it, or null; its clicks and scans over the last 30 days; and the people it sent to the variant and how many reached the goal. `problem` says why links can't be made for this test (a product page's test, or one that has ended).",
+            content: json(variantLinksSchema),
+          },
+          404: errorResponse("No such experiment"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await links.variantLinks(c.req.valid("query").experimentId),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("post", "/admin/links/variant-links"),
+        request: {
+          body: { required: true, content: json(variantLinksRequestSchema) },
+        },
+        responses: {
+          200: {
+            description: "Every variant already had its link.",
+            content: json(variantLinksSchema),
+          },
+          201: {
+            description:
+              "A link made for each variant that had none, pinned to it: the page's slug and the variant's letter as the key when that's free (else a random one), the page and variant as its name, and the page's slug as the campaign tag with `variant-<key>` as content. People a pinned link sends are kept out of the test's results.",
+            content: json(variantLinksSchema),
+          },
+          404: errorResponse("No such experiment"),
+          422: errorResponse("The test is on a product's page, or has ended"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { made, ...found } = await links.makeVariantLinks(
+          c.req.valid("json").experimentId,
+          actor(c),
+        );
+        return made > 0 ? c.json(found, 201) : c.json(found, 200);
       },
     )
     .openapi(

@@ -2,6 +2,14 @@
 
 ## 2026-12-09
 
+### A link and QR code for each variant of a running A/B test (PRD 149, part B) · New
+- On a running test's page in **Admin → Experiments**, **Make links** gives every variant its
+  own short link and QR code, each opening its variant, and reuses any you've already made.
+  Each shows its QR code with SVG, PNG and print-sheet downloads, its scans and clicks, and
+  the visitors and sign-ups it sent.
+- A bandit can now learn per link: set **Learn per** to **Link** and it finds the best variant
+  for the people each short link or QR code sends.
+
 ### Point a short link or QR code at one variant of a page's A/B test (PRD 149, part A) · New
 - When a link goes to a page with an A/B test on it, a **Variant** field lets it open one
   variant for everyone it sends, or leave the choice to the test. Device destinations,

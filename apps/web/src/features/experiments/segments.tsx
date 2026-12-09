@@ -37,7 +37,13 @@ import { siteCountryOptions } from "../admin/queries";
 import { formatMoney } from "../billing/copy";
 import { ShowToAudience, ShowToCountry } from "./audience-rules";
 import { LinkResults } from "./link-results";
-import { count, percent, segmentsOptions, signedPercent } from "./queries";
+import {
+  count,
+  percent,
+  plural,
+  segmentsOptions,
+  signedPercent,
+} from "./queries";
 
 // "Best for phones", "Best for visitors from search".
 const audienceName: Record<string, string> = {
@@ -49,6 +55,9 @@ const audienceName: Record<string, string> = {
   direct: "direct visitors",
   other: "visitors from other sites",
 };
+
+/** How many links "Learning per link" names before pointing to By link. */
+const linkLeaders = 6;
 
 /**
  * The variant a contextual bandit steers each audience to (PRD 53): the
@@ -63,13 +72,18 @@ export function AudienceLeaders({ experiment }: { experiment: Experiment }) {
   });
   // Small countries are added up for the table, but the bandit learns per
   // country, so "Other countries" has no leader of its own.
-  const groups = (query.data?.groups ?? []).filter(
+  const all = (query.data?.groups ?? []).filter(
     (group) =>
       group.value !== "unknown" &&
       !(segment === "country" && group.value === "other"),
   );
-  if (!segment || groups.length === 0) return null;
-  const label = (value: string) => segmentValueLabel(segment, value);
+  if (!segment || all.length === 0) return null;
+  // Links can be many: the busiest here, the rest under By audience → Link.
+  const groups = segment === "link" ? all.slice(0, linkLeaders) : all;
+  const label = (group: ExperimentSegmentGroup) =>
+    segment === "link"
+      ? (group.label ?? "A link")
+      : segmentValueLabel(segment, group.value);
   return (
     <section
       aria-label="Best per audience"
@@ -89,7 +103,9 @@ export function AudienceLeaders({ experiment }: { experiment: Experiment }) {
             const who =
               segment === "country"
                 ? `visitors in ${countryName(group.value)}`
-                : (audienceName[group.value] ?? label(group.value));
+                : segment === "link"
+                  ? `visitors from ${label(group)}`
+                  : (audienceName[group.value] ?? label(group));
             return (
               <li key={group.value}>
                 {leader ? (
@@ -102,7 +118,7 @@ export function AudienceLeaders({ experiment }: { experiment: Experiment }) {
                   </>
                 ) : (
                   <>
-                    {label(group.value)}:{" "}
+                    {label(group)}:{" "}
                     <span className="text-(--fr-text-muted)">
                       splitting traffic until each variant has{" "}
                       {experimentLimits.minVisitors} visitors here
@@ -113,6 +129,12 @@ export function AudienceLeaders({ experiment }: { experiment: Experiment }) {
             );
           })}
         </ul>
+        {all.length > groups.length && (
+          <p className="text-(--fr-text-muted)">
+            And {plural(all.length - groups.length, "more link")}: By link,
+            under By audience, shows each.
+          </p>
+        )}
       </div>
     </section>
   );
@@ -441,9 +463,7 @@ export function SegmentResults({ experiment }: { experiment: Experiment }) {
   const view = search.segment ?? experiment.context ?? "device";
   const byLink = view === "link";
   // By link (PRD 149) has its own numbers; the rest split the test's.
-  const segment: ExperimentSegment = byLink
-    ? (experiment.context ?? "device")
-    : view;
+  const segment: ExperimentSegment = byLink ? "device" : view;
   const query = useQuery({
     ...segmentsOptions(experiment.id, segment, experiment.status),
     enabled: !byLink,

@@ -1,10 +1,10 @@
 import {
   describeGoal,
   type Experiment,
+  type ExperimentAudience,
   type ExperimentContext,
   type ExperimentGoal,
   type ExperimentReward,
-  type ExperimentSegment,
   type ExperimentStatus,
   type ExperimentVariant,
   type ExperimentVariantInput,
@@ -98,7 +98,7 @@ export const experimentLinksOptions = (id: string, status: ExperimentStatus) =>
 
 export const segmentsOptions = (
   id: string,
-  segment: ExperimentSegment,
+  segment: ExperimentAudience,
   status: ExperimentStatus,
 ) =>
   queryOptions({
@@ -183,6 +183,7 @@ export const contextOptions = [
   "device",
   "source",
   "country",
+  "link",
 ] as const;
 export type ContextOption = (typeof contextOptions)[number];
 export const contextOption = (context: ExperimentContext): ContextOption =>
@@ -206,6 +207,10 @@ export const contextCopy: Record<
   country: {
     label: "Country",
     line: "Learns a best variant for each country, from the country header named in Site settings. Visitors without one learn from everyone.",
+  },
+  link: {
+    label: "Link",
+    line: "Learns a best variant for each short link or QR code that sends people here, each splitting its own visitors until every variant has enough of them. Visitors who came another way learn from everyone.",
   },
 };
 

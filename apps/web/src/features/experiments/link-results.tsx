@@ -7,15 +7,22 @@
 import {
   type Experiment,
   type ExperimentLinkResults,
+  type ExperimentSegmentGroup,
   experimentLimits,
 } from "@repo/contracts";
 import { SeriesSwatch } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Link2, Pin } from "lucide-react";
+import { Compass, Link2, Pin } from "lucide-react";
 import { Loading, QueryError } from "../../components/query-state";
 import { linkName } from "../links/shared";
-import { count, experimentLinksOptions, percent, plural } from "./queries";
+import {
+  count,
+  experimentLinksOptions,
+  percent,
+  plural,
+  segmentsOptions,
+} from "./queries";
 
 function LinkName({
   link,
@@ -33,12 +40,41 @@ function LinkName({
   );
 }
 
+/**
+ * For a bandit that learns per link (PRD 149 part B): the variant it steers
+ * this link's visitors to, or that it's still splitting them.
+ */
+function LinkLeader({ group }: { group: ExperimentSegmentGroup }) {
+  const leader = group.variants.find(
+    (variant) => variant.variantId === group.leaderId,
+  );
+  return (
+    <p className="flex items-start gap-2 text-(--fr-text-muted) leading-[1.6]">
+      <Compass aria-hidden className="mt-1 size-3.5 shrink-0" />
+      {leader ? (
+        <span>
+          Best for this link:{" "}
+          <strong className="font-[550] text-foreground">{leader.name}</strong>{" "}
+          ({percent(leader.best, 0)} likely)
+        </span>
+      ) : (
+        <span>
+          Splitting this link's visitors until each variant has{" "}
+          {experimentLimits.minVisitors} of them
+        </span>
+      )}
+    </p>
+  );
+}
+
 function LinkCard({
   link,
   total,
+  group,
 }: {
   link: ExperimentLinkResults["links"][number];
   total: number;
+  group?: ExperimentSegmentGroup;
 }) {
   return (
     <section
@@ -73,6 +109,7 @@ function LinkCard({
           </li>
         ))}
       </ul>
+      {group && <LinkLeader group={group} />}
     </section>
   );
 }
@@ -125,11 +162,19 @@ export function LinkResults({ experiment }: { experiment: Experiment }) {
   const query = useQuery(
     experimentLinksOptions(experiment.id, experiment.status),
   );
+  // A bandit learning per link: what it steers each link's visitors to.
+  const learning = useQuery({
+    ...segmentsOptions(experiment.id, "link", experiment.status),
+    enabled: experiment.context === "link",
+  });
   if (query.isPending) return <Loading />;
   if (query.isError)
     return <QueryError error={query.error} retry={() => query.refetch()} />;
   const { links, pinnedLinks, assignments, pinned } = query.data;
   const total = assignments - pinned;
+  const groups = new Map(
+    (learning.data?.groups ?? []).map((group) => [group.value, group]),
+  );
   return (
     <>
       {links.length === 0 && pinnedLinks.length === 0 ? (
@@ -139,7 +184,12 @@ export function LinkResults({ experiment }: { experiment: Experiment }) {
       ) : links.length > 0 ? (
         <div className="grid grid-cols-2 gap-2.5 max-lg:grid-cols-1">
           {links.map((link) => (
-            <LinkCard key={link.linkId} link={link} total={total} />
+            <LinkCard
+              key={link.linkId}
+              link={link}
+              total={total}
+              group={groups.get(link.linkId)}
+            />
           ))}
         </div>
       ) : null}

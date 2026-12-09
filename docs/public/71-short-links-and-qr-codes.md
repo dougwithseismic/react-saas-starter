@@ -88,6 +88,8 @@ Device destinations, each destination in a rotation, scheduled changes and the *
 
 When the test ends, the link opens the page as published. It's marked **Variant ended** in the list and on its page until you pick another variant or **Whatever the test shows**.
 
+To give every variant its own link at once, open the test in **Admin → Experiments** and choose **Make links** under **Links for each variant**. Each link is named after the page and its variant, like `/go/pricing-b`, and shows its QR code and numbers there (see [A/B and bandit tests](/docs/ab-and-bandit-tests)).
+
 ### Devices
 
 Send iPhones and iPads, Android phones and computers somewhere of their own: the App Store, Google Play and your web page, from one link and one QR code. Leave one empty and that device goes where the link goes. Other phones always do.

@@ -8,6 +8,7 @@ import {
   type Experiment,
   type ExperimentAction,
   type ExperimentAssignment,
+  type ExperimentAudience,
   type ExperimentContext,
   type ExperimentDashboard,
   type ExperimentDay,
@@ -17,7 +18,6 @@ import {
   type ExperimentLinkResults,
   type ExperimentResults,
   type ExperimentReward,
-  type ExperimentSegment,
   type ExperimentSegmentResults,
   type ExperimentStatus,
   type ExperimentSummary,
@@ -72,7 +72,7 @@ import { refuseUnsafeInstanceLinks } from "../components/links.js";
 import { settleDeleted } from "../components/settle.js";
 import { keepOverlayPause } from "../overlays/site.js";
 import { refuseUnsafeLinks } from "../pages/links.js";
-import { groupCountries } from "./country.js";
+import { groupCountries, rankByVisitors } from "./country.js";
 import { afterRefund, netAfterRefunds, nothingTaken } from "./refunds.js";
 import {
   type Arm,
@@ -857,11 +857,12 @@ export function createExperiments(
     };
   }
 
-  // Results split by device, by where visitors first came from (PRD 44) or
-  // by country (PRD 61), each group computed the same way as the whole test.
+  // Results split by device, by where visitors first came from (PRD 44),
+  // by country (PRD 61) or by the short link that brought them (PRD 149
+  // part B), each group computed the same way as the whole test.
   async function segments(
     id: string,
-    segment: ExperimentSegment,
+    segment: ExperimentAudience,
   ): Promise<ExperimentSegmentResults> {
     const { experiment } = await findRow(id); // 404 for an unknown test
     const list = (await variantsOf([id])).get(id) ?? [];
@@ -880,61 +881,80 @@ export function createExperiments(
           Number,
         ),
     };
+    // Device, country and link (PRD 149 part B) group on one column; a
+    // visitor without a value is "unknown".
+    const byColumn = async (
+      column:
+        | typeof assignments.device
+        | typeof assignments.country
+        | typeof assignments.linkId,
+    ) =>
+      (
+        await db
+          .select({
+            variantId: assignments.variantId,
+            value: column,
+            ...counts,
+          })
+          .from(assignments)
+          .where(inTest(id))
+          .groupBy(assignments.variantId, column)
+      ).map((row) => ({ ...row, value: row.value ?? "unknown" }));
     const rows =
       segment === "device"
+        ? await byColumn(assignments.device)
+        : segment === "country"
+          ? await byColumn(assignments.country)
+          : segment === "link"
+            ? await byColumn(assignments.linkId)
+            : // The first touch (PRD 44), else the source stored at assignment
+              // from the browser's referrer (PRD 53). Both read the same
+              // referrer, so they agree once the first touch is stored.
+              (
+                await db
+                  .select({
+                    variantId: assignments.variantId,
+                    source: assignments.source,
+                    touched: sql<boolean>`${firstTouches.visitorId} is not null`,
+                    referrer: firstTouches.referrer,
+                    ...counts,
+                  })
+                  .from(assignments)
+                  .leftJoin(
+                    firstTouches,
+                    eq(firstTouches.visitorId, assignments.visitorId),
+                  )
+                  .where(inTest(id))
+                  .groupBy(
+                    assignments.variantId,
+                    assignments.source,
+                    sql`${firstTouches.visitorId} is not null`,
+                    firstTouches.referrer,
+                  )
+              ).map((row) => ({
+                ...row,
+                value: row.touched
+                  ? referrerSource(row.referrer)
+                  : (row.source ?? "unknown"),
+              }));
+    // By link, each group is named by its link: its title, else its address.
+    const linkIds = [
+      ...new Set(rows.map((row) => row.value).filter((v) => v !== "unknown")),
+    ];
+    const labels = new Map(
+      segment === "link" && linkIds.length
         ? (
             await db
               .select({
-                variantId: assignments.variantId,
-                device: assignments.device,
-                ...counts,
+                id: schema.shortLinks.id,
+                key: schema.shortLinks.key,
+                title: schema.shortLinks.title,
               })
-              .from(assignments)
-              .where(inTest(id))
-              .groupBy(assignments.variantId, assignments.device)
-          ).map((row) => ({ ...row, value: row.device ?? "unknown" }))
-        : segment === "country"
-          ? (
-              await db
-                .select({
-                  variantId: assignments.variantId,
-                  country: assignments.country,
-                  ...counts,
-                })
-                .from(assignments)
-                .where(inTest(id))
-                .groupBy(assignments.variantId, assignments.country)
-            ).map((row) => ({ ...row, value: row.country ?? "unknown" }))
-          : // The first touch (PRD 44), else the source stored at assignment
-            // from the browser's referrer (PRD 53). Both read the same
-            // referrer, so they agree once the first touch is stored.
-            (
-              await db
-                .select({
-                  variantId: assignments.variantId,
-                  source: assignments.source,
-                  touched: sql<boolean>`${firstTouches.visitorId} is not null`,
-                  referrer: firstTouches.referrer,
-                  ...counts,
-                })
-                .from(assignments)
-                .leftJoin(
-                  firstTouches,
-                  eq(firstTouches.visitorId, assignments.visitorId),
-                )
-                .where(inTest(id))
-                .groupBy(
-                  assignments.variantId,
-                  assignments.source,
-                  sql`${firstTouches.visitorId} is not null`,
-                  firstTouches.referrer,
-                )
-            ).map((row) => ({
-              ...row,
-              value: row.touched
-                ? referrerSource(row.referrer)
-                : (row.source ?? "unknown"),
-            }));
+              .from(schema.shortLinks)
+              .where(inArray(schema.shortLinks.id, linkIds))
+          ).map((row) => [row.id, row.title || `/go/${row.key}`])
+        : [],
+    );
     const totals = new Map<string, Map<string, Sum>>();
     for (const row of rows) {
       const group = totals.get(row.value) ?? new Map<string, Sum>();
@@ -951,11 +971,17 @@ export function createExperiments(
       group.set(row.variantId, sum);
       totals.set(row.value, group);
     }
-    // Countries come largest first, the small ones added up (PRD 61).
+    // Countries come largest first, the small ones added up (PRD 61);
+    // links most visitors first, and those no link brought last.
     const values: readonly string[] =
       segment === "country"
         ? groupCountries(totals)
-        : experimentSegmentValues[segment];
+        : segment === "link"
+          ? [
+              ...rankByVisitors(totals, ["unknown"]),
+              ...(totals.has("unknown") ? ["unknown"] : []),
+            ]
+          : experimentSegmentValues[segment];
     const groups = values.flatMap((value) => {
       const group = totals.get(value);
       if (!group) return [];
@@ -981,9 +1007,11 @@ export function createExperiments(
             undefined,
           )
         : undefined;
+      const label = labels.get(value);
       return [
         {
           value,
+          ...(label === undefined ? {} : { label }),
           visitors: inputs.reduce((sum, arm) => sum + arm.visitors, 0),
           conversions: inputs.reduce((sum, arm) => sum + arm.conversions, 0),
           readable,
@@ -2423,27 +2451,20 @@ export function createExperiments(
         const context = bandit
           ? (experiment.context as ExperimentContext)
           : null;
-        const value =
-          context === "device"
-            ? (input.device ?? null)
-            : context === "source"
-              ? visitorSource
-              : context === "country"
-                ? (input.country ?? null)
-                : null;
+        // The visitor's audience: its column and their value in it. Per link
+        // (PRD 149 part B), someone no link brought learns from everyone,
+        // as a visitor with no device or country does.
+        const [column, value] = context
+          ? {
+              device: [assignments.device, input.device ?? null] as const,
+              source: [assignments.source, visitorSource] as const,
+              country: [assignments.country, input.country ?? null] as const,
+              link: [assignments.linkId, link?.linkId ?? null] as const,
+            }[context]
+          : [];
         // One query for everyone and, when learning per audience, the
         // visitor's own audience; a split test needs no numbers.
-        const audience =
-          context && value
-            ? eq(
-                context === "device"
-                  ? assignments.device
-                  : context === "source"
-                    ? assignments.source
-                    : assignments.country,
-                value,
-              )
-            : undefined;
+        const audience = column && value ? eq(column, value) : undefined;
         // The link's pinned variant, or the test's pick.
         let pick = pinned;
         if (!pick) {

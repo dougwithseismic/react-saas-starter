@@ -57,9 +57,16 @@ export type ExperimentSegment = z.infer<typeof experimentSegmentSchema>;
 // count conversions.
 export const experimentRewardSchema = z.enum(["conversions", "revenue"]);
 export type ExperimentReward = z.infer<typeof experimentRewardSchema>;
+// The audiences a bandit can learn per: the segments, or the short link or
+// QR code that brought the visitor (PRD 149 part B).
+export const experimentAudienceSchema = z.enum([
+  ...experimentSegmentSchema.options,
+  "link",
+]);
+export type ExperimentAudience = z.infer<typeof experimentAudienceSchema>;
 // A bandit that learns a best arm per audience: one dimension at a time,
 // or null for one best arm for everyone (PRD 53).
-export const experimentContextSchema = experimentSegmentSchema.nullable();
+export const experimentContextSchema = experimentAudienceSchema.nullable();
 export type ExperimentContext = z.infer<typeof experimentContextSchema>;
 
 /** Reward and context are bandit settings; a split test keeps the defaults. */
@@ -494,13 +501,17 @@ export const experimentSegmentGroupSchema = z.object({
   // A readable group's arm most likely to be best: for a test that learns
   // per this audience, the arm the bandit steers the group to (PRD 53).
   leaderId: z.string().nullable().optional(),
+  // By link: the link's name, as the group's value is its id.
+  label: z.string().optional(),
 });
 export type ExperimentSegmentGroup = z.infer<
   typeof experimentSegmentGroupSchema
 >;
 export const experimentSegmentResultsSchema = z.object({
   experimentId: z.string(),
-  segment: experimentSegmentSchema,
+  // By link, each group is a link that brought visitors, most first, and
+  // "unknown" those no link brought.
+  segment: experimentAudienceSchema,
   groups: z.array(experimentSegmentGroupSchema),
   currency: z.string().nullable().optional(),
 });

@@ -585,6 +585,8 @@ export const auditActions = {
   "link.swap_scheduled": "Scheduled a short link's swap",
   "link.swap_removed": "Removed a short link's scheduled swap",
   "link.shared": "Made a short link with Share",
+  "link.variant_links_made":
+    "Made a short link for each variant of an A/B test",
   "link.winner_picked": "Sent everyone to a short link's winning destination",
   "link.imported": "Made short links from a CSV",
   // A write under /api/admin with no mapping yet. The route test keeps this
