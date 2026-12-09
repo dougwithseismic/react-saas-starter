@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "17d4eb10ae",
-    "date": "2026-12-09T19:37:51.000Z"
+    "commit": "421f7802d3",
+    "date": "2026-12-09T21:13:22.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -126,8 +126,8 @@
       "commit": "79f17bee42"
     },
     "docs/public/40-ab-and-bandit-tests.md": {
-      "hash": "4b2c8335e3f7eae570c90dd3c192d9ad22cc3d44",
-      "date": "2026-12-09T20:10:40.000Z",
+      "hash": "683856347333f0fec523e2aa727e080173b057dc",
+      "date": "2026-12-09T21:18:59.000Z",
       "commit": null
     },
     "docs/public/41-analytics-and-the-audience.md": {
@@ -182,8 +182,8 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "a5e4fc437e75275ed1a74c4fdf8a7c3b1e6bbe2b",
-      "date": "2026-12-09T20:10:40.000Z",
-      "commit": null
+      "date": "2026-12-09T20:22:20.000Z",
+      "commit": "c25f733854"
     },
     "docs/public/52-automations.md": {
       "hash": "a4422fef7f18fa8299f0e31f3d50fc0cca62a9dd",
@@ -281,30 +281,44 @@
       "commit": "9d05153858"
     },
     "docs/public/71-short-links-and-qr-codes.md": {
-      "hash": "eb8884141fd7e0020aeed3fddca839437d51fd04",
-      "date": "2026-12-09T20:10:40.000Z",
+      "hash": "739f9984377cc357a72f8bc2dc8ac1c4fd0e7695",
+      "date": "2026-12-09T21:18:59.000Z",
       "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/40-ab-and-bandit-tests.md",
-      "date": "2026-12-09T20:10:40.000Z",
+      "date": "2026-12-09T21:18:59.000Z",
       "commit": null,
+      "line": "A link and QR code for each variant of a running test, and bandits that learn per link",
+      "added": false
+    },
+    {
+      "file": "docs/public/71-short-links-and-qr-codes.md",
+      "date": "2026-12-09T21:18:59.000Z",
+      "commit": null,
+      "line": "A link and QR code for each variant of a running test, and bandits that learn per link",
+      "added": false
+    },
+    {
+      "file": "docs/public/40-ab-and-bandit-tests.md",
+      "date": "2026-12-09T20:22:20.000Z",
+      "commit": "c25f733854",
       "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
       "added": false
     },
     {
       "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-09T20:10:40.000Z",
-      "commit": null,
+      "date": "2026-12-09T20:22:20.000Z",
+      "commit": "c25f733854",
       "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
       "added": false
     },
     {
       "file": "docs/public/71-short-links-and-qr-codes.md",
-      "date": "2026-12-09T20:10:40.000Z",
-      "commit": null,
+      "date": "2026-12-09T20:22:20.000Z",
+      "commit": "c25f733854",
       "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
       "added": false
     },
@@ -3526,6 +3540,13 @@
     ],
     "docs/public/47-the-media-library.md": [
       {
+        "commit": "c25f733854",
+        "date": "2026-12-09T20:22:20.000Z",
+        "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
         "commit": "d914430812",
         "date": "2026-12-09T19:27:53.000Z",
         "line": "Admin → Emails, refined: the list, an account email's editor and Styles (craft)",
@@ -3885,6 +3906,13 @@
       }
     ],
     "docs/public/53-webhooks-and-alerts.md": [
+      {
+        "commit": "c25f733854",
+        "date": "2026-12-09T20:22:20.000Z",
+        "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
+        "files": ["packages/contracts/src/alerts.ts"],
+        "more": 0
+      },
       {
         "commit": "f7365d4860",
         "date": "2026-12-09T15:33:36.000Z",

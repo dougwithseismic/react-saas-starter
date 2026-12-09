@@ -54,6 +54,9 @@ import {
   shortLinkUrl,
   type UpdateShortLink,
   updateShortLinkSchema,
+  type VariantLinks,
+  variantLinkKey,
+  variantLinkUtm,
 } from "@repo/contracts";
 import {
   and,
@@ -103,6 +106,11 @@ import {
   linksReport,
   rotationResults,
 } from "./stats.js";
+import {
+  pinnedByLink,
+  type VariantLinkTest,
+  variantLinkTest,
+} from "./variant-links.js";
 
 const {
   shortLinks: links,
@@ -672,6 +680,119 @@ export function createLinks(db: Database, options: LinksOptions) {
     };
   }
 
+  /**
+   * Makes a link under `preferred` when that key is free, else under a
+   * random one. False when a click at the same moment got there first.
+   */
+  async function createPreferring(
+    preferred: string,
+    input: Omit<CreateShortLink, "key">,
+    by: string | null,
+    subject?: LinkSubject,
+  ) {
+    const key = preferred && !(await keyTaken(preferred)) ? preferred : "";
+    try {
+      await createLink({ ...input, key }, by, subject);
+      return true;
+    } catch (error) {
+      if (error instanceof HTTPException && error.status === 409) return false;
+      throw error;
+    }
+  }
+
+  /**
+   * Links for each variant (PRD 149 part B): each variant's link, by its
+   * key, the oldest live one to the test's page that pins it. Only a link
+   * that sends everyone there counts: one that rotates or sends some
+   * devices elsewhere isn't a variant's flyer.
+   */
+  async function variantLinkRows(test: VariantLinkTest) {
+    const rows = await db
+      .select()
+      .from(links)
+      .where(and(eq(links.pinExperimentId, test.id), isNull(links.archivedAt)))
+      .orderBy(asc(links.createdAt), asc(links.id));
+    const byKey = new Map<string, Row>();
+    for (const row of rows)
+      if (
+        row.pinVariantKey &&
+        !byKey.has(row.pinVariantKey) &&
+        linkPageSlug(row.destination) === test.pageSlug &&
+        !rotationOf(row.rotation).on &&
+        Object.keys(row.targets).length === 0
+      )
+        byKey.set(row.pinVariantKey, row);
+    return byKey;
+  }
+
+  /** Each variant's link, its numbers, and what the people it sent did. */
+  async function variantLinksOf(
+    test: VariantLinkTest,
+    now: Date,
+  ): Promise<VariantLinks> {
+    const byKey = await variantLinkRows(test);
+    const chosen = [...byKey.values()];
+    const [extra, numbers] = await Promise.all([
+      recentOf(chosen, now),
+      pinnedByLink(
+        db,
+        test.id,
+        chosen.map((row) => row.id),
+      ),
+    ]);
+    return {
+      experimentId: test.id,
+      destination: test.path,
+      problem: test.problem,
+      variants: test.variants.map((variant) => {
+        const row = byKey.get(variant.key);
+        const sent = row ? numbers.get(`${row.id}:${variant.id}`) : undefined;
+        return {
+          variantId: variant.id,
+          key: variant.key,
+          name: variant.name,
+          link: row ? shape(row, extra(row), now) : null,
+          visitors: sent?.visitors ?? 0,
+          conversions: sent?.conversions ?? 0,
+        };
+      }),
+    };
+  }
+
+  /**
+   * Makes a link for each variant that has none: the page's slug and the
+   * variant's letter as the key when that's free, the page and variant as
+   * its name, and the page's campaign tag with the variant as content.
+   */
+  async function makeVariantLinks(
+    experimentId: string,
+    by: string | null,
+    now = new Date(),
+  ) {
+    const test = await variantLinkTest(db, experimentId);
+    if (test.problem) throw unprocessable(test.problem);
+    const existing = await variantLinkRows(test);
+    let made = 0;
+    for (const variant of test.variants) {
+      if (existing.has(variant.key)) continue;
+      const fresh = await createPreferring(
+        variantLinkKey(test.pageSlug, variant.key),
+        {
+          title: `${test.pageTitle || test.name} · ${variant.name}`.slice(
+            0,
+            linkLimits.title,
+          ),
+          destination: test.path,
+          utm: variantLinkUtm(test.pageSlug, variant.key),
+          pin: { experimentId: test.id, variantKey: variant.key },
+        },
+        by,
+      );
+      if (fresh) made += 1;
+    }
+    return { ...(await variantLinksOf(test, now)), made };
+  }
+
   /** How each destination of a rotating link is doing. */
   async function rotationFor(
     id: string,
@@ -942,6 +1063,11 @@ export function createLinks(db: Database, options: LinksOptions) {
     detail,
     create: createLink,
     shareFor,
+    /** Each variant's link, read-only (PRD 149 part B). */
+    async variantLinks(experimentId: string, now = new Date()) {
+      return variantLinksOf(await variantLinkTest(db, experimentId), now);
+    },
+    makeVariantLinks,
     rotation: rotationFor,
     pickWinner,
 
@@ -1137,24 +1263,17 @@ export function createLinks(db: Database, options: LinksOptions) {
       const existing = await shareFor(subject, now);
       if (existing.link) return { ...existing, made: false };
       const row = (await subjectOf(subject)) as SubjectRow;
-      const preferred = shareKey(row.slug);
-      const key = preferred && !(await keyTaken(preferred)) ? preferred : "";
-      try {
-        await createLink(
-          {
-            key,
-            title: row.title.slice(0, linkLimits.title),
-            destination: subjectPathOf(row),
-            utm: shareUtm(row.slug),
-          },
-          by,
-          subject,
-        );
-      } catch (error) {
-        // Two clicks at once: the other made it.
-        if (!(error instanceof HTTPException && error.status === 409))
-          throw error;
-      }
+      // Two clicks at once: the other made it, and it's found below.
+      await createPreferring(
+        shareKey(row.slug),
+        {
+          title: row.title.slice(0, linkLimits.title),
+          destination: subjectPathOf(row),
+          utm: shareUtm(row.slug),
+        },
+        by,
+        subject,
+      );
       const made = await shareFor(subject, now);
       if (!made.link) throw conflict("Couldn't make the link. Try again.");
       return { ...made, made: true };

@@ -5,6 +5,9 @@ import {
   linkTokenParam,
   rotationArms,
   samePage,
+  shortLinkKeySchema,
+  variantLinkKey,
+  variantLinkUtm,
 } from "@repo/contracts";
 import {
   locationOf,
@@ -190,4 +193,21 @@ test("stored pins read back safely, and pages compare by slug", () => {
   assert.ok(samePage("/menu", "/menu?utm_source=x"));
   assert.ok(!samePage("/menu", "/menu/winter"));
   assert.ok(!samePage("/menu", "https://other.example/menu"));
+});
+
+// Part B: a link for each variant.
+test("a variant's link is keyed and tagged by its page and variant", () => {
+  assert.equal(variantLinkKey("spring-menu", "b"), "spring-menu-b");
+  assert.equal(variantLinkKey("about/Our Team", "a"), "our-team-a");
+  const long = variantLinkKey("a-very-long-page-name-for-the-spring-menu", "c");
+  assert.equal(long, "a-very-long-page-name-for-the-c");
+  assert.ok(shortLinkKeySchema.safeParse(long).success);
+  assert.ok(long.length <= 32);
+  // Nothing usable from the slug: the server picks a random key.
+  assert.equal(variantLinkKey("", "a"), "");
+  assert.equal(variantLinkKey("%%%", "a"), "");
+  assert.deepEqual(variantLinkUtm("spring-menu", "b"), {
+    campaign: "spring-menu",
+    content: "variant-b",
+  });
 });

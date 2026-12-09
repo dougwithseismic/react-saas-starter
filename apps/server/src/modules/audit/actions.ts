@@ -2818,6 +2818,13 @@ export const auditRules: AuditRule[] = [
     action: "link.shared",
     target: { type: "short_link", response: "link.id" },
   },
+  // PRD 149 part B: a link for each variant of a test, on the test.
+  {
+    method: "POST",
+    path: "/api/admin/links/variant-links",
+    action: "link.variant_links_made",
+    target: { type: "experiment", body: "experimentId" },
+  },
   {
     method: "POST",
     path: "/api/admin/links/{linkId}/rotation/winner",

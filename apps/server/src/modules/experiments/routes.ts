@@ -7,6 +7,7 @@ import {
   experimentApplySchema,
   experimentAssignRequestSchema,
   experimentAssignResponseSchema,
+  experimentAudienceSchema,
   experimentConvertResponseSchema,
   experimentConvertSchema,
   experimentCreateSchema,
@@ -18,7 +19,6 @@ import {
   experimentResultsSchema,
   experimentSchema,
   experimentSegmentResultsSchema,
-  experimentSegmentSchema,
   experimentUpdateSchema,
   experimentVariantContentSchema,
   growthOpportunitiesSchema,
@@ -578,12 +578,12 @@ export function experimentRoutes(
         security: signedIn,
         request: {
           params: experimentParams,
-          query: z.object({ segment: experimentSegmentSchema }),
+          query: z.object({ segment: experimentAudienceSchema }),
         },
         responses: {
           200: {
             description:
-              "The results split by device (from the user agent at assignment), by where visitors first came from (search, social, direct, other), or by country (from the proxy header named in Site settings; small countries added up as other), each group with the same per-variant numbers as the whole test and whether every arm has enough visitors to read",
+              "The results split by device (from the user agent at assignment), by where visitors first came from (search, social, direct, other), by country (from the proxy header named in Site settings; small countries added up as other), or by the short link or QR code that brought them (each link's id, with its name as `label`, most visitors first; `unknown` for visitors no link brought), each group with the same per-variant numbers as the whole test and whether every arm has enough visitors to read",
             content: json(experimentSegmentResultsSchema),
           },
           404: errorResponse("No such experiment"),

@@ -1,8 +1,13 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import {
+  defaultLinkRotation,
+  defaultQrDesign,
+  emptyLinkPreview,
   type PageContent,
   type SerializedTree,
+  type ShortLink,
   starterPageContent,
+  type VariantLinks,
   wrapInSplitTest,
 } from "@repo/contracts";
 import { cancelledApiFetch } from "./page-errors";
@@ -55,6 +60,11 @@ test.beforeEach(async ({ page }) => {
         pinnedLinks: [],
       },
     }),
+  );
+  // Links for each variant (PRD 149 part B) reads this on a running test's
+  // page; the test of that section routes its own.
+  await page.route("**/api/admin/links/variant-links*", (route) =>
+    route.fulfill({ json: variantLinks([]) }),
   );
   // Opportunities also reads the agent tools, for the draft tool's mode.
   // Unstubbed, that call fails and is tried again a second later; a reload
@@ -120,6 +130,63 @@ const pricing = {
   updatedAt: now,
   updatedBy: null,
 };
+
+/** A test's link per variant (PRD 149 part B): links for the keys given. */
+function variantLinks(made: string[]): VariantLinks {
+  const link = (key: string, scans: number, clicks: number): ShortLink => ({
+    id: `link_${key}`,
+    key: `pricing-${key}`,
+    url: `http://localhost:4432/go/pricing-${key}`,
+    qrUrl: `http://localhost:4432/go/pricing-${key}?qr`,
+    title: `Pricing · ${key === "a" ? "Control" : "Variant B"}`,
+    destination: "/pricing",
+    utm: { campaign: "pricing", content: `variant-${key}` },
+    finalUrl: `http://localhost:4432/pricing?utm_campaign=pricing&utm_content=variant-${key}`,
+    tags: [],
+    expiresAt: null,
+    maxClicks: null,
+    fallback: null,
+    expired: false,
+    archived: false,
+    qr: defaultQrDesign,
+    preview: emptyLinkPreview,
+    targets: {},
+    rotation: defaultLinkRotation,
+    pin: { experimentId: "exp_1", variantKey: key },
+    targetPins: {},
+    pinProblem: null,
+    follows: null,
+    health: { state: "ok", status: 200, reason: null, checkedAt: now },
+    total: scans + clicks,
+    swaps: 0,
+    recent: { clicks, scans, revenue: [] },
+    createdAt: now,
+    updatedAt: now,
+  });
+  return {
+    experimentId: "exp_1",
+    destination: "/pricing",
+    problem: null,
+    variants: [
+      {
+        variantId: "var_a",
+        key: "a",
+        name: "Control",
+        link: made.includes("a") ? link("a", 84, 12) : null,
+        visitors: made.includes("a") ? 90 : 0,
+        conversions: made.includes("a") ? 9 : 0,
+      },
+      {
+        variantId: "var_b",
+        key: "b",
+        name: "Variant B",
+        link: made.includes("b") ? link("b", 140, 21) : null,
+        visitors: made.includes("b") ? 150 : 0,
+        conversions: made.includes("b") ? 24 : 0,
+      },
+    ],
+  };
+}
 
 function experiment(status: "draft" | "running" | "completed") {
   return {
@@ -677,6 +744,187 @@ test("results by link show each link's people, and those a link pinned apart", a
   }
 });
 
+test("a running test makes a link and QR code for each variant, with their numbers", async ({
+  page,
+}) => {
+  await adminApi(page, "running");
+  const posted: unknown[] = [];
+  let made: string[] = ["b"];
+  await page.route("**/api/admin/links/variant-links*", (route) => {
+    if (route.request().method() === "POST") {
+      posted.push(route.request().postDataJSON());
+      made = ["a", "b"];
+      return route.fulfill({ status: 201, json: variantLinks(made) });
+    }
+    return route.fulfill({ json: variantLinks(made) });
+  });
+  await page.route("**/api/admin/links/*/qr.svg*", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><rect width="4" height="4" fill="#141b33"/></svg>',
+    }),
+  );
+  await page.goto("/admin/experiments/exp_1");
+  const section = page.getByRole("region", { name: "Links for each variant" });
+  // One variant has its link already; the other has none yet.
+  await expect(section).toContainText("No link for Control yet.", {
+    timeout: 30_000,
+  });
+  const b = section.getByRole("region", { name: "Variant B's link" });
+  await expect(b).toContainText("localhost:4432/go/pricing-b");
+  await section.getByRole("button", { name: "Make the missing link" }).click();
+  await expect.poll(() => posted).toEqual([{ experimentId: "exp_1" }]);
+  const a = section.getByRole("region", { name: "Control's link" });
+  await expect(a).toContainText("localhost:4432/go/pricing-a");
+  await expect(
+    section.getByRole("button", { name: /Make the missing/ }),
+  ).toHaveCount(0);
+  // Its QR code with downloads, and its numbers.
+  await expect(a.getByRole("img", { name: /QR code for/ })).toBeVisible();
+  await expect(a.getByRole("link", { name: "SVG" })).toHaveAttribute(
+    "href",
+    "/api/admin/links/link_a/qr.svg?download=1",
+  );
+  await expect(a.getByRole("link", { name: "PNG" })).toHaveAttribute(
+    "href",
+    /link_a\/qr\.png/,
+  );
+  await expect(a.getByRole("link", { name: "Print sheet" })).toHaveAttribute(
+    "href",
+    /link_a\/qr\.pdf/,
+  );
+  await expect(a.getByRole("link", { name: "Stats" })).toHaveAttribute(
+    "href",
+    "/admin/links/link_a/stats",
+  );
+  await expect(a).toContainText("Scans, 30 days84");
+  await expect(a).toContainText("Visitors90");
+  await expect(b).toContainText("24 · 16.0%");
+
+  // Nothing runs off the side.
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(a).toBeVisible();
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+      `page overflow at ${width}px`,
+    ).toBeLessThanOrEqual(0);
+  }
+});
+
+test("a bandit that learns per link names each link's best variant", async ({
+  page,
+}) => {
+  await adminApi(page, "running");
+  await page.route("**/api/admin/experiments/exp_1", (route) =>
+    route.fulfill({
+      json: { ...experiment("running"), allocation: "bandit", context: "link" },
+    }),
+  );
+  const arms = (leader: "var_a" | "var_b" | null) =>
+    (["var_a", "var_b"] as const).map((variantId, index) => ({
+      variantId,
+      key: index ? "b" : "a",
+      name: index ? "Variant B" : "Control",
+      visitors: leader ? 120 : 20,
+      conversions: variantId === leader ? 30 : 6,
+      rate: variantId === leader ? 0.25 : 0.05,
+      low: 0,
+      high: 1,
+      best: variantId === leader ? 0.97 : 0.03,
+      share: 0.5,
+      uplift: null,
+      beatControl: null,
+    }));
+  await page.route("**/api/admin/experiments/exp_1/segments*", (route) =>
+    route.fulfill({
+      json: {
+        experimentId: "exp_1",
+        segment: "link",
+        groups: [
+          {
+            value: "link_menu",
+            label: "Table cards, spring",
+            visitors: 240,
+            conversions: 36,
+            readable: true,
+            leaderId: "var_b",
+            variants: arms("var_b"),
+          },
+          {
+            value: "link_flyer",
+            label: "Flyers at the station",
+            visitors: 40,
+            conversions: 12,
+            readable: false,
+            leaderId: null,
+            variants: arms(null),
+          },
+          {
+            value: "unknown",
+            visitors: 400,
+            conversions: 40,
+            readable: true,
+            leaderId: "var_a",
+            variants: arms("var_a"),
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/admin/experiments/exp_1/links", (route) =>
+    route.fulfill({
+      json: {
+        experimentId: "exp_1",
+        assignments: 680,
+        pinned: 0,
+        links: [
+          {
+            linkId: "link_menu",
+            key: "spring-menu",
+            title: "Table cards, spring",
+            visitors: 240,
+            conversions: 36,
+            variants: arms("var_b").map(
+              ({ variantId, key, name, visitors, conversions, rate }) => ({
+                variantId,
+                key,
+                name,
+                visitors,
+                conversions,
+                rate,
+              }),
+            ),
+          },
+        ],
+        pinnedLinks: [],
+      },
+    }),
+  );
+  await page.goto("/admin/experiments/exp_1");
+  const learning = page.getByRole("region", { name: "Best per audience" });
+  await expect(learning).toContainText("Learning per link", {
+    timeout: 30_000,
+  });
+  await expect(learning).toContainText(
+    "Best for visitors from Table cards, spring: Variant B (97% likely)",
+  );
+  await expect(learning).toContainText(
+    "Flyers at the station: splitting traffic",
+  );
+  // Everyone no link brought learns from the whole test: not listed here.
+  await expect(learning.getByRole("listitem")).toHaveCount(2);
+  const audience = page.getByRole("region", { name: "By audience" });
+  await audience.getByRole("radio", { name: "Link" }).click();
+  await expect(
+    audience.getByRole("region", { name: "Table cards, spring" }),
+  ).toContainText("Best for this link: Variant B (97% likely)");
+});
+
 test("a bandit can reward revenue and learn per source", async ({ page }) => {
   const actions = await adminApi(page, "draft");
   await page.goto("/admin/experiments/new");
@@ -698,6 +946,10 @@ test("a bandit can reward revenue and learn per source", async ({ page }) => {
   await traffic.getByRole("radio", { name: "Revenue" }).click();
   await expect(
     traffic.getByText(/the most money per visitor, from each new customer/),
+  ).toBeVisible();
+  await traffic.getByRole("radio", { name: "Link" }).click();
+  await expect(
+    traffic.getByText(/best variant for each short link or QR code/),
   ).toBeVisible();
   await traffic.getByRole("radio", { name: "Source" }).click();
   await expect(

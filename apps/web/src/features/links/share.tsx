@@ -59,7 +59,7 @@ const shareOptions = (kind: LinkSubjectKind, id: string) =>
   });
 
 /** The short link, copied with one click. */
-function CopyLink({ url }: { url: string }) {
+export function CopyLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
@@ -77,6 +77,32 @@ function CopyLink({ url }: { url: string }) {
       {copied ? <Check /> : <Copy />}
       {copied ? "Copied" : "Copy link"}
     </Button>
+  );
+}
+
+/** A link's QR code as an SVG, a PNG and a printable sheet. */
+export function QrDownloads({ linkId }: { linkId: string }) {
+  return (
+    <>
+      <Button asChild variant="ghost" size="sm">
+        <a href={qrFile(linkId, "qr.svg", { download: 1 })} download>
+          <Download />
+          SVG
+        </a>
+      </Button>
+      <Button asChild variant="ghost" size="sm">
+        <a href={qrFile(linkId, "qr.png", { size: 1024 })} download>
+          <Download />
+          PNG
+        </a>
+      </Button>
+      <Button asChild variant="ghost" size="sm">
+        <a href={qrFile(linkId, "qr.pdf", { paper: "a5" })} download>
+          <Printer />
+          Print sheet
+        </a>
+      </Button>
+    </>
   );
 }
 
@@ -221,24 +247,7 @@ function ShareBody({
           )}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <Button asChild variant="ghost" size="sm">
-            <a href={qrFile(link.id, "qr.svg", { download: 1 })} download>
-              <Download />
-              SVG
-            </a>
-          </Button>
-          <Button asChild variant="ghost" size="sm">
-            <a href={qrFile(link.id, "qr.png", { size: 1024 })} download>
-              <Download />
-              PNG
-            </a>
-          </Button>
-          <Button asChild variant="ghost" size="sm">
-            <a href={qrFile(link.id, "qr.pdf", { paper: "a5" })} download>
-              <Printer />
-              Print sheet
-            </a>
-          </Button>
+          <QrDownloads linkId={link.id} />
           <Button asChild variant="ghost" size="sm">
             <Link to="/admin/links/$linkId" params={{ linkId: link.id }}>
               <Settings2 />

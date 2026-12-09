@@ -113,6 +113,13 @@ PRD 149, part A (links that pick a page's variant):
   page has more than one test, `experiment`; `set_link_destination` without `variant` leaves
   it to the test.
 
+PRD 149, part B:
+
+- **Links for each variant.** On a running or paused test's page in Admin → Experiments, one
+  click makes a pinned link and QR code per variant, or reuses one that already exists, and
+  shows each with its downloads and numbers (see [Experiments](24-experiments.md)).
+- **Learn per link.** A contextual bandit can learn a best variant per link that sends people.
+
 ## How it works
 
 ### The redirect
@@ -207,6 +214,21 @@ variant key (and optional test id) into a pin. `pinProblemOf` names a stale pin 
 the list, detail and `stalePins()` read. `linkVariantResults` reads one link's assignments
 (`experiment_assignments.link_id`) by test and variant for the stats page.
 
+**A link for each variant** (part B, `variant-links.ts` and `variantLinks` /
+`makeVariantLinks` in `service.ts`). `variantLinkTest` reads the test, its page and variants;
+it has a `problem` (and `POST` answers 422) for a product's test or a completed one. A
+variant's link is the oldest live (not archived) link pinned to that test and variant whose
+destination is the test's page, by `linkPageSlug`, whatever its query; links made by hand
+count, but not one that rotates or has device destinations. `makeVariantLinks` makes the
+missing ones through `createPreferring` (as Share does): key `variantLinkKey`
+(`<slug>-<variant>`, from `shareKey`, cut to fit 32), or a random key if that's taken; title
+"<page title> · <variant>"; destination the page's path; UTM `variantLinkUtm` (the page's
+`shareUtm` plus `content: variant-<key>`); the pin. They don't follow a subject, since a page's
+Share link is its one subject link; a renamed page still redirects. `pinnedByLink` counts each
+link's pinned assignments and conversions in the test. `GET /api/admin/links/variant-links
+?experimentId=` reads them; `POST` with `{ experimentId }` makes what's missing (201 when it
+made any, else 200).
+
 Columns: `short_links.pin_experiment_id` and `pin_variant_key`, `short_links.target_pins`
 (jsonb by device), a `pin` inside each rotation arm, `short_link_swaps.pin_experiment_id` and
 `pin_variant_key` (migration `0163_variant-links.sql`). No foreign key on the test: a deleted
@@ -235,7 +257,8 @@ own calls and apply at once. `qr-designer.tsx` previews through
 Part B's cards in the editor are `preview-card.tsx` (Share card), `devices.tsx` and
 `rotation.tsx` (with its results and Send everyone), all part of the same draft and PATCH.
 `share.tsx` is the Share button: it reads `GET /api/admin/links/share` and, for an admin with
-no link yet, makes one with one `POST`.
+no link yet, makes one with one `POST`. Its `CopyLink` and `QrDownloads` are shared with
+`variant-links.tsx`, Links for each variant on a test's page (part B).
 `variant.tsx` is the Variant field (`VariantSelect`, shown only where the destination's page has
 a test or a pin is saved; `pinAfter` drops a pin when its destination changes page), used by
 the editor, `devices.tsx`, `rotation.tsx`, the scheduled change form and the Share dialog
@@ -279,6 +302,7 @@ when it's under 64 KB).
 | `apps/server/src/modules/links/bulk.ts` | Part B2: the CSV import and export. |
 | `apps/server/src/modules/links/pins.ts` | PRD 149: the tests on a page, checking and settling pins, stale pins, a link's results by variant. |
 | `apps/server/src/modules/links/token.ts` | PRD 149: signing and reading the `lt` link token. |
+| `apps/server/src/modules/links/variant-links.ts` | PRD 149 part B: a test for its variant links, and each link's pinned visitors. |
 | `apps/server/src/modules/agent-tools/link-tools.ts` | Part B2: `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`. |
 | `apps/server/src/modules/links/routes.ts` | `/go/{key}` and `/api/admin/links/**`, `/api/admin/analytics/links`. |
 | `apps/server/src/modules/affiliates/links.ts` | `keyTaken` also reads `short_links`. |
@@ -290,7 +314,8 @@ when it's under 64 KB).
 | `apps/server/tests/unit/short-links.test.ts`, `apps/server/tests/integration/short-links.test.ts` | Pure rules, QR decoding, the redirect, attribution, swaps, health. |
 | `apps/server/tests/unit/short-links-share.test.ts`, `apps/server/tests/integration/short-links-share.test.ts` | Part B: keys, devices, arms, cards; share, follow, targets, cards, rotation, the bandit and the winner. |
 | `apps/server/tests/integration/short-links-bulk.test.ts` | Part B2: import, export, the agent tools over REST and MCP, and their audit entries. |
-| `apps/server/tests/unit/variant-links.test.ts`, `apps/server/tests/integration/variant-links.test.ts`, `apps/web/tests/link-token.test.ts` | PRD 149: the token, routes' pins, pin rules, every assign rule, exclusion from results, by-link results, stale pins and the agent tools. |
+| `apps/server/tests/unit/variant-links.test.ts`, `apps/server/tests/integration/variant-links.test.ts`, `apps/web/tests/link-token.test.ts` | PRD 149: the token, routes' pins, pin rules, every assign rule, exclusion from results, by-link results, stale pins and the agent tools; variant link keys. |
+| `apps/server/tests/integration/variant-links-each.test.ts` | PRD 149 part B: a link for each variant, and a bandit learning per link. |
 
 ## Change it
 
@@ -369,7 +394,7 @@ to `apps/server/tests/unit/agent-tools.test.ts`, the tool tables in
 ## Check it
 
 ```bash
-cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/unit/short-links-share.test.ts tests/integration/short-links.test.ts tests/integration/short-links-share.test.ts tests/integration/short-links-bulk.test.ts tests/unit/variant-links.test.ts tests/integration/variant-links.test.ts
+cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/unit/short-links-share.test.ts tests/integration/short-links.test.ts tests/integration/short-links-share.test.ts tests/integration/short-links-bulk.test.ts tests/unit/variant-links.test.ts tests/integration/variant-links.test.ts tests/integration/variant-links-each.test.ts
 ```
 
 ```bash
@@ -382,3 +407,5 @@ course's address and open the link again: it follows. Export the list, add a row
 and import it: one link made, the rest refused as taken. Start a test on `/pricing`, set the
 link's Variant to B, open `/go/<key>` in a private window: B shows, `lt` is gone from the
 address, and the test's **By audience → Link** lists the visitor under "Pinned by links".
+On the test's page, **Make the missing link** under Links for each variant: A's link appears
+beside the one you pinned to B, each with its QR code.

@@ -35,6 +35,25 @@ type Counts = {
   revenue: number;
 };
 
+/** A group's visitors, across its variants. */
+const visitorsIn =
+  (totals: Map<string, Map<string, Counts>>) => (value: string) =>
+    [...(totals.get(value)?.values() ?? [])].reduce(
+      (sum, part) => sum + part.visitors,
+      0,
+    );
+
+/** Groups but those left out, most visitors first, then by name. */
+export function rankByVisitors(
+  totals: Map<string, Map<string, Counts>>,
+  leaveOut: string[],
+) {
+  const visitorsOf = visitorsIn(totals);
+  return [...totals.keys()]
+    .filter((value) => !leaveOut.includes(value))
+    .sort((a, b) => visitorsOf(b) - visitorsOf(a) || a.localeCompare(b));
+}
+
 /**
  * Results by country, readable: the largest countries keep a group each
  * (at most `countryBreakdown.rows`, each with at least `minShare` of the
@@ -46,19 +65,13 @@ type Counts = {
 export function groupCountries(
   totals: Map<string, Map<string, Counts>>,
 ): string[] {
-  const visitorsOf = (value: string) =>
-    [...(totals.get(value)?.values() ?? [])].reduce(
-      (sum, part) => sum + part.visitors,
-      0,
-    );
+  const visitorsOf = visitorsIn(totals);
   // Shares count visitors whose country is known: a test that ran before
   // the header was named shouldn't fold every country into Other.
   const all = [...totals.keys()]
     .filter((value) => value !== "unknown")
     .reduce((sum, value) => sum + visitorsOf(value), 0);
-  const ranked = [...totals.keys()]
-    .filter((value) => value !== "unknown" && value !== "other")
-    .sort((a, b) => visitorsOf(b) - visitorsOf(a) || a.localeCompare(b));
+  const ranked = rankByVisitors(totals, ["unknown", "other"]);
   const kept = ranked.filter(
     (value, index) =>
       index < countryBreakdown.rows &&
