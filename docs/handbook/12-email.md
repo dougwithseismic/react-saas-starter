@@ -66,8 +66,9 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   Everything else saves as you go.
 - **Checks** lists what stops it sending (no subject line, a button without words or a link, a
   link or picture that isn't a page on the site or an `https://` address, an empty email) and
-  what's worth a look (no preview text, an image without a picture, colours that don't read,
-  and an email over 90KB, near where Gmail cuts it off at 102KB). Each row goes to the block or
+  what's worth a look (no preview text, an image without a picture or alt text, a card with
+  nothing chosen, colours that don't read, and an email over 90KB, near where Gmail cuts it
+  off at 102KB). Each row goes to the block or
   field. Schedule and Send refuse while a check stands, say which and go to it.
 - An email that was words only (Markdown) opens as blocks made from its words
   (`emailTreeFromMarkdown`), and is sent as blocks once saved. Using a template that was built
