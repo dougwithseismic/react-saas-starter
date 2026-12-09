@@ -34,6 +34,8 @@ import {
   lessonCreateSchema,
   lessonProgressInputSchema,
   lessonUpdateSchema,
+  offlinePlanQuerySchema,
+  offlinePlanSchema,
   opensAdmin,
   ownCertificateSchema,
   type PageAlternate,
@@ -370,6 +372,47 @@ export function courseRoutes(
               c.req.valid("param").slug,
               viewer,
               learning ? learnerOf(learning) : null,
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/courses/{slug}/offline",
+          tags,
+          security: signedIn,
+          request: { params: slugParams, query: offlinePlanQuerySchema },
+          responses: {
+            200: {
+              description:
+                "What the signed-in member may save of the course, or of one module with `module`, for offline (PRD 137): the published lessons whose timer has opened for them, each with when its page was last published and its quiz's form; lessons still timed are listed apart with when they open. Only to someone the course is open to. Never cached.",
+              content: json(offlinePlanSchema),
+            },
+            401: errorResponse("Sign in to continue"),
+            403: errorResponse("The course isn't open to this account"),
+            404: errorResponse(
+              "No published course has that address, or it has no such module",
+            ),
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          const session = await requestSession(c, auth);
+          if (!session)
+            throw new HTTPException(401, { message: "Sign in to continue" });
+          // The shared demo (PRD 106) keeps nothing, offline included.
+          if (isReadOnly(session.user.role))
+            throw new HTTPException(403, {
+              message: "The course isn't open to this account",
+            });
+          return c.json(
+            await courses.offlinePlan(
+              c.req.valid("param").slug,
+              await viewers.of(c),
+              learnerOf(session.user),
+              c.req.valid("query").module,
             ),
             200,
           );
