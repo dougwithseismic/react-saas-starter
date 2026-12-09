@@ -197,6 +197,9 @@ const dateText = (iso: string) =>
     timeZone: "UTC",
   });
 
+/** "Rent" and its forms, as a word, not inside "current" or "parent". */
+const rentWord = /\brent(?:s|ed|ing|al)?\b/i;
+
 /**
  * What's wrong with a competitor entry, a line each: an address that isn't
  * one, a clip the catalogue doesn't have, a matrix that doesn't give the
@@ -266,6 +269,22 @@ export function competitorIssues(entry: Competitor): string[] {
       issues.push(`${at}: with more than one plan, each bar needs its name`);
     if (!entry.sources.some((source) => source.fees))
       issues.push(`${at}: its fees need a source marked fees: true`);
+  }
+  // Another starter kit's code is owned too, so neither of its pages says
+  // "rent", and its licence grid labels its own columns.
+  if (entry.group === "kits") {
+    const page = versusPage(entry);
+    if (rentWord.test(JSON.stringify([page, alternativesPage(entry, [entry])])))
+      issues.push(
+        `${at}: a starter kit's code is owned too, so its pages can't say "rent"`,
+      );
+    const grid = page.sections.find(
+      (section) => section.block === "OwnVsRent",
+    )?.props;
+    if (!grid?.themLabel || !grid?.usLabel)
+      issues.push(
+        `${at}: its licence grid needs its own column labels, or they read "you rent"`,
+      );
   }
   return issues;
 }
@@ -377,8 +396,28 @@ const faqBlock = (intro: string, items: object[]): BlockSpec => ({
 });
 
 /** The page for one platform, at /compare/starter-vs-<key>. */
+/** The own-or-rent grid's head on a platform you'd rent. */
+const platformOwnHead = (name: string) => ({
+  kicker: "Own or rent",
+  title: `What you rent on ${name}, and own here.`,
+  text: "The code, the members, the payments and the roadmap: who holds each one, and what happens when you want to change it.",
+});
+
+/**
+ * The same grid on another starter kit's page: both give you code you own,
+ * so it compares the licence and the upkeep, and never says "rent".
+ */
+const kitOwnHead = (name: string) => ({
+  kicker: "Licence and upkeep",
+  title: `What comes with ${name}, and what comes with WithSeismic Starter.`,
+  text: "Both give you code you own. What differs is what the licence lets you do with it, what it's built on and who keeps it up to date.",
+  themLabel: `On ${name}…`,
+  usLabel: "Here…",
+});
+
 export function versusPage(entry: Competitor): TemplatePage {
   const { name } = entry;
+  const kit = entry.group === "kits";
   const session = entry.session ?? defaultSession;
   const wins = theirWins(entry);
   const cost = costCurve(
@@ -411,9 +450,7 @@ export function versusPage(entry: Competitor): TemplatePage {
       {
         block: "OwnVsRent",
         props: {
-          kicker: "Own or rent",
-          title: `What you rent on ${name}, and own here.`,
-          text: "The code, the members, the payments and the roadmap: who holds each one, and what happens when you want to change it.",
+          ...(kit ? kitOwnHead(name) : platformOwnHead(name)),
           them: name,
           items: entry.rent.map((item) => ({
             topic: item.topic,
@@ -431,7 +468,7 @@ export function versusPage(entry: Competitor): TemplatePage {
         props: {
           kicker: "Row by row",
           title: `WithSeismic Starter and ${name}, row by row.`,
-          text: `${name} wins ${wins} of these rows, and we've said so. The rest is where owning it pays.`,
+          text: `${name} wins ${wins} of these rows, and we've said so. ${kit ? "The rest is what comes built here." : "The rest is where owning it pays."}`,
           us,
           them: name,
           rows: entry.rows,

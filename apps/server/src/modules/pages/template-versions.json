@@ -1,11 +1,38 @@
 {
-  "commits": 354,
-  "point": 83,
+  "commits": 355,
+  "point": 84,
   "earlier": [
     "about",
     "account/member-profile",
     "account/members-home",
     "alternatives",
+    "alternatives/beehiiv",
+    "alternatives/bolt",
+    "alternatives/bubble",
+    "alternatives/circle",
+    "alternatives/framer",
+    "alternatives/ghost",
+    "alternatives/gumroad",
+    "alternatives/kajabi",
+    "alternatives/kit",
+    "alternatives/lovable",
+    "alternatives/makerkit",
+    "alternatives/mighty-networks",
+    "alternatives/open-saas",
+    "alternatives/patreon",
+    "alternatives/podia",
+    "alternatives/shipfast",
+    "alternatives/shopify",
+    "alternatives/skool",
+    "alternatives/squarespace",
+    "alternatives/substack",
+    "alternatives/supastarter",
+    "alternatives/teachable",
+    "alternatives/thinkific",
+    "alternatives/v0",
+    "alternatives/webflow",
+    "alternatives/wix",
+    "alternatives/wordpress",
     "blog",
     "blog/affiliate-program-built-in",
     "blog/one-admin-panel",
@@ -13,16 +40,33 @@
     "changelog",
     "community/home",
     "compare",
+    "compare/starter-vs-beehiiv",
+    "compare/starter-vs-bolt",
+    "compare/starter-vs-bubble",
     "compare/starter-vs-building-it-yourself",
     "compare/starter-vs-circle",
     "compare/starter-vs-framer",
     "compare/starter-vs-ghost",
+    "compare/starter-vs-gumroad",
     "compare/starter-vs-kajabi",
+    "compare/starter-vs-kit",
     "compare/starter-vs-lovable",
+    "compare/starter-vs-makerkit",
+    "compare/starter-vs-mighty-networks",
+    "compare/starter-vs-open-saas",
+    "compare/starter-vs-patreon",
+    "compare/starter-vs-podia",
+    "compare/starter-vs-shipfast",
     "compare/starter-vs-shopify",
     "compare/starter-vs-skool",
+    "compare/starter-vs-squarespace",
     "compare/starter-vs-substack",
+    "compare/starter-vs-supastarter",
+    "compare/starter-vs-teachable",
+    "compare/starter-vs-thinkific",
+    "compare/starter-vs-v0",
     "compare/starter-vs-webflow",
+    "compare/starter-vs-wix",
     "compare/starter-vs-wordpress",
     "contact",
     "courses/course",
@@ -619,12 +663,12 @@
       "9e3876f0962d901f",
       "e95e373fd64142ed"
     ],
-    "compare/starter-vs-makerkit": ["eea7939aca43d5ef"],
+    "compare/starter-vs-makerkit": ["267cc48234bc9fab", "eea7939aca43d5ef"],
     "compare/starter-vs-mighty-networks": ["a486df05907e6121"],
-    "compare/starter-vs-open-saas": ["3dc09028ae8e626c"],
+    "compare/starter-vs-open-saas": ["3dc09028ae8e626c", "a6fb6a4f35ba13fc"],
     "compare/starter-vs-patreon": ["352ed2a21ccdbc80"],
     "compare/starter-vs-podia": ["b14e8eced34f99d5"],
-    "compare/starter-vs-shipfast": ["8f7ccd064fbfd9ec"],
+    "compare/starter-vs-shipfast": ["32b24b4cd6e53954", "8f7ccd064fbfd9ec"],
     "compare/starter-vs-shopify": [
       "11b96a139faf3e66",
       "ab1e33d59a32a75f",
@@ -663,7 +707,7 @@
       "f28fba75e65c540f",
       "fe7990153f75e4c6"
     ],
-    "compare/starter-vs-supastarter": ["50cf5c907e88a64e"],
+    "compare/starter-vs-supastarter": ["50cf5c907e88a64e", "798c89891544f531"],
     "compare/starter-vs-teachable": ["6552c2e7ab5ae12b"],
     "compare/starter-vs-thinkific": ["c275bf09dad942cd"],
     "compare/starter-vs-v0": ["ef12fe8a5f6dc651"],
@@ -2182,13 +2226,15 @@
       "e95e373fd64142ed": 55
     },
     "compare/starter-vs-makerkit": {
+      "267cc48234bc9fab": 84,
       "eea7939aca43d5ef": 83
     },
     "compare/starter-vs-mighty-networks": {
       "a486df05907e6121": 83
     },
     "compare/starter-vs-open-saas": {
-      "3dc09028ae8e626c": 83
+      "3dc09028ae8e626c": 83,
+      "a6fb6a4f35ba13fc": 84
     },
     "compare/starter-vs-patreon": {
       "352ed2a21ccdbc80": 83
@@ -2197,6 +2243,7 @@
       "b14e8eced34f99d5": 83
     },
     "compare/starter-vs-shipfast": {
+      "32b24b4cd6e53954": 84,
       "8f7ccd064fbfd9ec": 83
     },
     "compare/starter-vs-shopify": {
@@ -2234,7 +2281,8 @@
       "fe7990153f75e4c6": 63
     },
     "compare/starter-vs-supastarter": {
-      "50cf5c907e88a64e": 83
+      "50cf5c907e88a64e": 83,
+      "798c89891544f531": 84
     },
     "compare/starter-vs-teachable": {
       "6552c2e7ab5ae12b": 83

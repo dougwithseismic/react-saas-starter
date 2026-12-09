@@ -236,13 +236,22 @@ export type OwnVsRentProps = {
   title?: string;
   text?: string;
   them?: string;
+  /** The columns' labels; "On <them> you rent…" and "Here you own…" when empty. */
+  themLabel?: string;
+  usLabel?: string;
   items?: OwnItem[];
 };
 
-function OwnVsRentView({ them = "", items = [] }: OwnVsRentProps) {
+function OwnVsRentView({
+  them = "",
+  themLabel = "",
+  usLabel = "",
+  items = [],
+}: OwnVsRentProps) {
   const editing = useEditing();
-  const rent = `On ${them.trim() || "their platform"} you rent…`;
-  const own = "Here you own…";
+  const rent =
+    themLabel.trim() || `On ${them.trim() || "their platform"} you rent…`;
+  const own = usLabel.trim() || "Here you own…";
   return (
     <Section className="mk-section bg-white">
       <div className="site-wrap">
@@ -317,6 +326,8 @@ export const OwnVsRent = defineBlock(OwnVsRentView, {
     { type: "text", key: "title", label: "Heading", multiline: true },
     { type: "text", key: "text", label: "Text", multiline: true },
     { type: "text", key: "them", label: "Their name" },
+    { type: "text", key: "themLabel", label: "Their column" },
+    { type: "text", key: "usLabel", label: "Our column" },
     {
       type: "list",
       key: "items",

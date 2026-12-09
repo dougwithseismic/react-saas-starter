@@ -450,6 +450,8 @@ export const siteBlockContent: Readonly<Record<string, readonly string[]>> = {
     "title",
     "text",
     "them",
+    "themLabel",
+    "usLabel",
     "items.*.label",
     "items.*.them",
     "items.*.us",

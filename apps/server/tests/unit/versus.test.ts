@@ -224,6 +224,44 @@ test("an alternatives page needs reasons, three to six others and only ones in t
   );
 });
 
+test("a starter kit's pages compare the licence and the upkeep, and never say rent", () => {
+  const kits = competitors.filter((entry) => entry.group === "kits");
+  assert.equal(kits.length, 4);
+  for (const kit of kits) {
+    const page = versusPage(kit);
+    const grid = page.sections.find((section) => section.block === "OwnVsRent")
+      ?.props as Record<string, unknown>;
+    assert.equal(grid.kicker, "Licence and upkeep", kit.key);
+    assert.equal(grid.themLabel, `On ${kit.name}…`, kit.key);
+    assert.equal(grid.usLabel, "Here…", kit.key);
+    assert.doesNotMatch(JSON.stringify(page), /\brent/i, kit.key);
+    assert.doesNotMatch(
+      JSON.stringify(competitorAlternativesPage(kit)),
+      /\brent/i,
+      kit.key,
+    );
+  }
+  // A platform you'd rent keeps the own-or-rent grid and its default columns.
+  const platform = versusPage(kajabi).sections.find(
+    (section) => section.block === "OwnVsRent",
+  )?.props as Record<string, unknown>;
+  assert.equal(platform.title, "What you rent on Kajabi, and own here.");
+  assert.equal(platform.themLabel, undefined);
+  // A kit entry that says "rent" anywhere is refused.
+  const shipfast = kits.find((entry) => entry.key === "shipfast");
+  assert.ok(shipfast);
+  const renting: Competitor = {
+    ...shipfast,
+    picks: { ...shipfast.picks, them: "you'd rather rent than own." },
+  };
+  assert.ok(
+    competitorIssues(renting).some((issue) =>
+      issue.includes('can\'t say "rent"'),
+    ),
+  );
+  assert.deepEqual(competitorIssues(shipfast), []);
+});
+
 test("an entry with a clip the catalogue doesn't have, too few rows it wins or an undated source is refused", () => {
   const broken: Competitor = {
     ...kajabi,
