@@ -366,7 +366,10 @@ The PRD 140 follow-up from the backlog, folded in on 2026-12-08.
 - Production, 2026-12-08 (the read-only demo): the inbox lists Open 2, Waiting, Snoozed, Resolved and Unassigned 2; `GET /api/admin/support/replies` answers 200 with none saved; `GET /api/admin/support/team` answers `assignment: none` with one admin; signed out, the admin routes answer 401. Not tried in production: assigning, snoozing or rating, which are writes the demo can't make and the owner's account needs a passkey for; the integration and e2e tests cover them.
 - Open: a greeted open chat (141 B) that's later snoozed and woken doesn't start a new wait, since the hello counts as the team's last word.
 
-### Part B2 — in review (branch `autopilot/143b2-support-data`, migration `0153_support-data`)
+### Part B2 — live 2026-12-09 (9d0515385, #304, migration `0153_support-data`)
+
+- Gate: full e2e on e08644b8 (the web side of the head) 1915 passed, 141 skipped; types clean on the merge with main.
+- Production, 2026-12-09 (the read-only demo): `GET /api/admin/support/reports?days=30` answers 200 with the counts, medians, by-day and people; `GET /api/admin/support/export` answers 403 "read-only" (admins only); `GET /api/admin/support/settings` answers 200.
 
 - The support export is `data_exports.kind = 'support'`, one building at a time site-wide (a partial unique index per kind; the migration fills `kind` from `organization_id`). The route is `GET|POST /api/admin/support/export` in the data export module, listed in `csvExports.people`, so the read-only demo is refused its state as well as asking, and the card doesn't read it for the demo. The download also checks the asker is still an admin.
 - Account deletion runs from Better Auth's user delete hook (`databaseHooks.user.delete.before`) rather than `deleteUser.beforeDelete`, so an admin's removal (the admin plugin's `remove-user`) forgets support data too. The plan's "messages lose their words" is stored as `supportErasedText`; an event keeps its wording without a name (`eventText(event, null)`), and the conversation's subject is replaced, since it's the customer's first words. The agent's waiting draft goes too. Files' bytes are removed after the transaction commits; on a storage failure the rows stay unsent for the hourly sweep.
