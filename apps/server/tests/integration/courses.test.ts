@@ -1414,6 +1414,18 @@ test("the site patch adds the sample course to a site without courses, once, and
         .set({ chapters: [{ at: 0, title: "Welcome" }] })
         .where(eq(schema.courseLessons.id, free.id));
       assert.match(await lessonLine(), /has chapters of its own/);
+      // A site PRD 128's step never reached: the old copy, no chapters.
+      await asAdded();
+      await db
+        .update(schema.courseLessons)
+        .set({ chapters: [] })
+        .where(eq(schema.courseLessons.id, free.id));
+      const plain = await lessonLine();
+      assert.match(
+        plain,
+        /gives the free lesson "Pick the customer you can win first" its worked examples and a place for its own clip \(its old copy kept as a version\)/,
+      );
+      assert.doesNotMatch(plain, /course tour/);
       // As PRD 128's step left it: written by nobody, when its audit entry
       // says, its copy kept as a version. Saved at any other time, it's the
       // owner's.
@@ -1448,6 +1460,18 @@ test("the site patch adds the sample course to a site without courses, once, and
         targetLabel: template.title,
         details: { sitePatch: true, lesson: free.id, page: pageId },
       });
+      // Published or locked since by an admin names them without moving its
+      // updated time: its words are still as PRD 128's step left them.
+      const publisher = crypto.randomUUID();
+      await db.insert(schema.user).values({
+        id: publisher,
+        name: "Publisher",
+        email: `publisher-${publisher}@example.com`,
+      });
+      await db
+        .update(schema.pages)
+        .set({ updatedBy: publisher })
+        .where(eq(schema.pages.id, pageId));
       const would = await runSitePatch(db, {
         apply: false,
         answers,
@@ -1472,6 +1496,7 @@ test("the site patch adds the sample course to a site without courses, once, and
         answers,
         lessons: freeLesson,
       });
+      await db.delete(schema.user).where(eq(schema.user.id, publisher));
       assert.match(
         gave.lessons ?? "",
         /gave the free lesson .* in place of the course tour and its 5 chapters \(its old copy kept as a version\)/,

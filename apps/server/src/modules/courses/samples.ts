@@ -12,13 +12,14 @@
  * patch, and only to the lesson as the template or PRD 128's step left it:
  * still in the sample course at its address, free, with no chapters or
  * the tour's, and its page published, never saved since (its updated time
- * is still its created time, or the time PRD 128's step wrote it, by
- * nobody) with no agent draft and nothing waiting on it (a test, audience
- * rules, translations or a scheduled change). The page's old copy is kept
+ * is still its created time, or the time PRD 128's step wrote it) with no
+ * agent draft and nothing waiting on it (a test, audience rules,
+ * translations or a scheduled change). The page's old copy is kept
  * as a version to restore. Anything else is the owner's, and stays as it
  * is.
  */
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   type AuditAction,
   type LessonChapter,
@@ -29,7 +30,6 @@ import {
 import { type Database, eq, schema, sql, type Transaction } from "@repo/db";
 import {
   busyPages,
-  componentFingerprint,
   pageFingerprint,
   sitePatchActor,
 } from "../pages/template-patch.js";
@@ -95,7 +95,10 @@ export async function updateSampleFreeLesson(
       .select({ lesson: courseLessons, page: pages })
       .from(courseLessons)
       .innerJoin(pages, eq(pages.id, courseLessons.pageId))
-      .where(eq(courseLessons.id, target.id));
+      .where(eq(courseLessons.id, target.id))
+      // Held until the write, so an admin's or an agent's save in between
+      // waits for it and isn't overwritten.
+      .for("update");
     if (!found || found.lesson.courseId !== sampleCourseId)
       return refused("the sample lesson isn't there");
     const page = found.page;
@@ -107,11 +110,12 @@ export async function updateSampleFreeLesson(
       content: target.content,
     };
     const chapters = found.lesson.chapters;
+    const templateCopy = pageFingerprint(copy);
     if (
       !chapters.length &&
-      pageFingerprint(page) === pageFingerprint(copy) &&
+      pageFingerprint(page) === templateCopy &&
       page.published &&
-      pageFingerprint(page.published) === pageFingerprint(copy)
+      pageFingerprint(page.published) === templateCopy
     )
       // Installed with it (a site that got the course after this change).
       return refused("it has the worked examples already");
@@ -119,17 +123,18 @@ export async function updateSampleFreeLesson(
       return refused("the sample lesson isn't a free preview any more");
     if (
       chapters.length &&
-      componentFingerprint(chapters) !==
-        componentFingerprint(formerFreeLesson.chapters)
+      !isDeepStrictEqual(chapters, formerFreeLesson.chapters)
     )
       return refused("the sample lesson has chapters of its own");
     if (!page.published || !page.publishedAt)
       return refused("the sample lesson isn't published");
-    // As the template added it, or as PRD 128's step wrote it.
+    // As the template added it, or as PRD 128's step wrote it. Its updated
+    // time is the content's clock: publishing it, or locking it, names who
+    // did so without moving it, and leaves its words as they were.
     const video = await done(videoAdded);
     const untouched =
       page.updatedAt.getTime() === page.createdAt.getTime() ||
-      (!page.updatedBy && page.updatedAt.getTime() === video?.at.getTime());
+      page.updatedAt.getTime() === video?.at.getTime();
     if (!untouched || page.agentDraftedAt)
       return refused("the sample lesson has been edited since it was added");
     const busy = (await busyPages(tx, [page.id])).get(page.id);

@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "17c70d4fb8",
-    "date": "2026-12-09T02:58:20.000Z"
+    "commit": "d976bd7470",
+    "date": "2026-12-09T03:41:55.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -16,9 +16,9 @@
       "commit": "64319c035e"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "0473854a2dd0944c6a5eacca74c7491441ed90f7",
-      "date": "2026-12-08T20:45:04.000Z",
-      "commit": "c0fd11ab46"
+      "hash": "1e92c242bf733ad64eed1a79bf0d37d50118a492",
+      "date": "2026-12-09T04:17:53.742Z",
+      "commit": null
     },
     "docs/public/04-take-new-features.md": {
       "hash": "b8e1b6fa99ef00953bcae5953809f88dbfb5895e",
@@ -27,8 +27,8 @@
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "3458a3f53233cc7b97106d7eaa9e38c0552b60d6",
-      "date": "2026-12-09T02:59:26.000Z",
-      "commit": null
+      "date": "2026-12-09T03:37:34.000Z",
+      "commit": "9d05153858"
     },
     "docs/public/11-organisations-members-and-roles.md": {
       "hash": "6935f386a2a0f61cc690d55161a8cf8b7901f6a6",
@@ -67,7 +67,7 @@
     },
     "docs/public/24-courses.md": {
       "hash": "435b44f5f43d729ea7391a88b56f594c575565a6",
-      "date": "2026-12-09T03:40:10.598Z",
+      "date": "2026-12-09T03:42:58.000Z",
       "commit": null
     },
     "docs/public/25-the-community.md": {
@@ -277,30 +277,37 @@
     },
     "docs/public/70-support-chat.md": {
       "hash": "2fd178f71f3aab3a70b73d16e1f21c46c51be2ed",
-      "date": "2026-12-09T02:59:26.000Z",
-      "commit": null
+      "date": "2026-12-09T03:37:34.000Z",
+      "commit": "9d05153858"
     }
   },
   "changes": [
     {
-      "file": "docs/public/24-courses.md",
-      "date": "2026-12-09T03:40:10.598Z",
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-09T04:17:53.742Z",
       "commit": null,
       "line": "Updated",
       "added": false
     },
     {
-      "file": "docs/public/10-sign-in-and-accounts.md",
-      "date": "2026-12-09T02:59:26.000Z",
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-09T03:42:58.000Z",
       "commit": null,
-      "line": "Support data: export every conversation, forget a deleted account, import past conversations from a CSV",
+      "line": "Make the free lesson a real lesson with worked examples",
+      "added": false
+    },
+    {
+      "file": "docs/public/10-sign-in-and-accounts.md",
+      "date": "2026-12-09T03:37:34.000Z",
+      "commit": "9d05153858",
+      "line": "Support data: import, export and reports",
       "added": false
     },
     {
       "file": "docs/public/70-support-chat.md",
-      "date": "2026-12-09T02:59:26.000Z",
-      "commit": null,
-      "line": "Support data: export every conversation, forget a deleted account, import past conversations from a CSV",
+      "date": "2026-12-09T03:37:34.000Z",
+      "commit": "9d05153858",
+      "line": "Support data: import, export and reports",
       "added": false
     },
     {
@@ -2924,38 +2931,6 @@
         "more": 0
       }
     ],
-    "docs/public/24-courses.md": [
-      {
-        "commit": "fa8b6be117",
-        "date": "2026-12-09T01:16:16.000Z",
-        "line": "Course revenue you can trust",
-        "files": [
-          "apps/server/src/modules/agent-tools/course-tools.ts",
-          "apps/server/src/modules/courses/funnel.ts",
-          "apps/server/src/modules/courses/routes.ts",
-          "apps/server/src/modules/courses/service.ts",
-          "apps/web/src/features/courses/admin/analytics.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": ["apps/web/src/features/courses/admin/list.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "f719113f33",
-        "date": "2026-12-07T18:52:26.000Z",
-        "line": "Yearly on the pricing page now carries through sign-up to checkout",
-        "files": [
-          "apps/web/src/features/courses/courses.css",
-          "apps/web/src/features/courses/deck.tsx"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/25-the-community.md": [
       {
         "commit": "c0fd11ab46",
@@ -3215,6 +3190,20 @@
         "more": 0
       }
     ],
+    "docs/public/41-analytics-and-the-audience.md": [
+      {
+        "commit": "e05c7bb971",
+        "date": "2026-12-09T03:36:22.000Z",
+        "line": "Newsletter sample issues and the demo's sample traffic report",
+        "files": [
+          "apps/server/src/modules/analytics/routes.ts",
+          "apps/server/src/modules/analytics/sample-overview.ts",
+          "apps/web/src/features/admin/analytics.tsx",
+          "packages/contracts/src/analytics.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/46-comments-and-presence.md": [
       {
         "commit": "349c9612e4",
@@ -3232,6 +3221,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "9d05153858",
+        "date": "2026-12-09T03:37:34.000Z",
+        "line": "Support data: import, export and reports",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "17c70d4fb8",
         "date": "2026-12-09T02:58:20.000Z",
@@ -3355,6 +3351,13 @@
       }
     ],
     "docs/public/50-the-admin-panel.md": [
+      {
+        "commit": "9d05153858",
+        "date": "2026-12-09T03:37:34.000Z",
+        "line": "Support data: import, export and reports",
+        "files": ["packages/contracts/src/admin.ts"],
+        "more": 0
+      },
       {
         "commit": "17c70d4fb8",
         "date": "2026-12-09T02:58:20.000Z",
@@ -3496,6 +3499,13 @@
     ],
     "docs/public/54-the-glossary.md": [
       {
+        "commit": "9d05153858",
+        "date": "2026-12-09T03:37:34.000Z",
+        "line": "Support data: import, export and reports",
+        "files": ["packages/contracts/src/glossary-import.ts"],
+        "more": 0
+      },
+      {
         "commit": "e20a72d192",
         "date": "2026-12-06T14:59:51.000Z",
         "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
@@ -3515,6 +3525,22 @@
           "apps/web/src/features/markdown/markdown-editor.tsx",
           "packages/contracts/src/markdown.ts"
         ],
+        "more": 0
+      }
+    ],
+    "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "9d05153858",
+        "date": "2026-12-09T03:37:34.000Z",
+        "line": "Support data: import, export and reports",
+        "files": ["packages/contracts/src/newsletter-import.ts"],
+        "more": 0
+      },
+      {
+        "commit": "e05c7bb971",
+        "date": "2026-12-09T03:36:22.000Z",
+        "line": "Newsletter sample issues and the demo's sample traffic report",
+        "files": ["apps/server/src/modules/newsletter/samples.ts"],
         "more": 0
       }
     ],
