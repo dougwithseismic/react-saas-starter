@@ -382,7 +382,7 @@ export const eventSeriesTemplateSchema = z.object({
 });
 export type EventSeriesTemplate = z.infer<typeof eventSeriesTemplateSchema>;
 
-/** How a new event repeats, from Admin → Community → Events. */
+/** How a new event repeats, from Admin → Events. */
 export const eventRepeatSchema = z.strictObject({
   every: z.enum(eventRepeats),
   /** The last day a date can fall on, in the event's zone; null for no end. */
@@ -670,7 +670,7 @@ export type CommunityEventInput = z.input<typeof communityEventInputSchema>;
 
 /**
  * An agent's event (`create_community_event`): in a space by its address,
- * and always a draft an admin publishes from Admin → Community.
+ * and always a draft an admin publishes from Admin → Events.
  */
 export const communityEventDraftSchema = z
   .strictObject({

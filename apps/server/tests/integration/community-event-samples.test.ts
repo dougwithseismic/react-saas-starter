@@ -186,7 +186,7 @@ test("the sample events: office hours and a past live lesson, added once by the 
     // The dry run counts the spaces it would add, and writes nothing.
     assert.equal(
       await patch(false),
-      `Events: adds weekly office hours and a past live lesson with its notes, hosted by ${first.name}, online with no meeting link yet. Add yours in Admin → Community → Events.`,
+      `Events: adds weekly office hours and a past live lesson with its notes, hosted by ${first.name}, online with no meeting link yet. Add yours in Admin → Events.`,
     );
     assert.equal(await eventCount(), 0);
 

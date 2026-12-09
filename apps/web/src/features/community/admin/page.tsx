@@ -958,7 +958,7 @@ export default function AdminCommunityPage() {
               </p>
             )}
             <SpacesCard data={data} readOnly={readOnly} />
-            <EventsCard community={data} readOnly={readOnly} />
+            <EventsCard />
             <LevelsCard readOnly={readOnly} />
             <PointsCard readOnly={readOnly} />
             <ModeratorsCard data={data} readOnly={readOnly} />

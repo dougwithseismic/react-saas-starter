@@ -249,5 +249,5 @@ export function describeEventSamples(
   ]
     .filter(Boolean)
     .join(" and ");
-  return `Events: ${verb} ${what}, hosted by ${result.host}, online with no meeting link yet. Add yours in Admin → Community → Events.`;
+  return `Events: ${verb} ${what}, hosted by ${result.host}, online with no meeting link yet. Add yours in Admin → Events.`;
 }

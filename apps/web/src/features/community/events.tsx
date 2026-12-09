@@ -172,9 +172,14 @@ function EventCard({ event, at }: { event: CommunityEvent; at?: number }) {
           {event.series && <> · {event.series.label}</>}
         </p>
         <p className="cm-meta-text">
-          {event.space.emoji ? `${event.space.emoji} ` : ""}
-          {event.space.name}
-          {event.status !== "cancelled" && <> · {counts(event)}</>}
+          {event.space &&
+            `${event.space.emoji ? `${event.space.emoji} ` : ""}${event.space.name}`}
+          {event.status !== "cancelled" && (
+            <>
+              {event.space && " · "}
+              {counts(event)}
+            </>
+          )}
         </p>
       </div>
     </article>
@@ -944,12 +949,14 @@ export function EventPage({
               Hosted by {event.host.name}
             </Fact>
           )}
-          <Fact icon={<span>#</span>} label="Space">
-            <SiteLink href={communityHref.space(base, event.space.slug)}>
-              {event.space.emoji ? `${event.space.emoji} ` : ""}
-              {event.space.name}
-            </SiteLink>
-          </Fact>
+          {event.space && (
+            <Fact icon={<span>#</span>} label="Space">
+              <SiteLink href={communityHref.space(base, event.space.slug)}>
+                {event.space.emoji ? `${event.space.emoji} ` : ""}
+                {event.space.name}
+              </SiteLink>
+            </Fact>
+          )}
         </dl>
         <EventStage event={event} overview={overview} />
         {event.description && (

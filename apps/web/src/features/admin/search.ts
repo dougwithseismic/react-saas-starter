@@ -8,6 +8,7 @@ import {
   commissionSorts,
   commissionStatusSchema,
   docsCoverageKinds,
+  eventAudiences,
   experimentSegmentSchema,
   experimentStatusSchema,
   experimentTemplateIdSchema,
@@ -135,6 +136,23 @@ export const pagesSearch = adminListSearch.extend({
   folder: pagesFolder,
 });
 export type PagesSearch = z.infer<typeof pagesSearch>;
+
+/**
+ * Admin → Events (PRD 147, part A): the search, rows or a grid of covers,
+ * which events (upcoming, unless set) and who they're for.
+ */
+export const adminEventsShows = ["upcoming", "past", "drafts"] as const;
+export type AdminEventsShow = (typeof adminEventsShows)[number];
+export const adminEventsSearch = adminListSearch.extend({
+  layout: pagesLayout,
+  show: z.enum(adminEventsShows).optional().catch(undefined),
+  audience: z.enum(eventAudiences).optional().catch(undefined),
+});
+export type AdminEventsSearch = z.infer<typeof adminEventsSearch>;
+/** An event's page in Admin → Events: editing it, or who registered. */
+export const adminEventSearch = z.object({
+  tab: z.enum(["people"]).optional().catch(undefined),
+});
 
 /** The new-overlay gallery's filters: what it's for and how it shows. */
 // In the order the gallery groups them (PRD 95), then the blanks.
