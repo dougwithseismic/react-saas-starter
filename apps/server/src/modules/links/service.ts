@@ -24,13 +24,16 @@ import {
   type LinkDetail,
   type LinkFollows,
   type LinkHealth,
+  type LinkPin,
   type LinkPreview,
   type LinkRotation,
   type LinkStatRange,
   type LinkSubject,
   type LinkSubjectKind,
+  linkDevices,
   linkFinalUrl,
   linkLimits,
+  linkPageSlug,
   linkPreviewSchema,
   linkRotationSchema,
   linkSubjectKinds,
@@ -45,6 +48,7 @@ import {
   type ShareLink,
   type ShortLink,
   type ShortLinkList,
+  samePage,
   shareKey,
   shareUtm,
   shortLinkUrl,
@@ -71,9 +75,23 @@ import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { SeoEntry, SeoSource } from "../seo/files.js";
 import {
+  armPinSlots,
+  devicePinSlots,
+  devicePinsOf,
+  linkPinProblem,
+  linkVariantResults,
+  livePins,
+  pinFor,
+  settlePins,
+  testsById,
+  testsOnPages,
+} from "./pins.js";
+import {
   type ClickKind,
   isExpired,
   type ResolvedLink,
+  storedPin,
+  storedTargetPins,
   storedTargets,
   storedUtm,
 } from "./redirect.js";
@@ -147,6 +165,14 @@ const unchecked = {
   healthCheckedAt: null,
 } as const;
 
+/** A pin as the link's columns keep it. */
+const pinColumns = (pin: LinkPin | null) => ({
+  pinExperimentId: pin?.experimentId ?? null,
+  pinVariantKey: pin?.variantKey ?? null,
+});
+const pinOf = (row: Pick<Row, "pinExperimentId" | "pinVariantKey">) =>
+  storedPin(row.pinExperimentId, row.pinVariantKey);
+
 const designOf = (value: unknown): QrDesign => {
   const parsed = qrDesignSchema.safeParse(value ?? {});
   return parsed.success ? parsed.data : qrDesignSchema.parse({});
@@ -165,6 +191,18 @@ const rotationOf = (value: unknown): LinkRotation => {
   });
   return off.success ? off.data : defaultLinkRotation;
 };
+
+/** How many slots the devices take in a list of pins to settle. */
+const deviceSlots = linkDevices.length;
+
+/** A rotation with its arms' settled pins. */
+const withArmPins = (rotation: LinkRotation, pins: (LinkPin | null)[]) => ({
+  ...rotation,
+  arms: rotation.arms.map((arm, index) => ({
+    ...arm,
+    pin: pins[index] ?? null,
+  })),
+});
 
 const isSubjectKind = (value: string | null): value is LinkSubjectKind =>
   (linkSubjectKinds as readonly string[]).includes(value ?? "");
@@ -236,6 +274,8 @@ export function createLinks(db: Database, options: LinksOptions) {
       maxClicks: row.maxClicks,
       fallback: row.fallback,
       total: row.total,
+      pin: pinOf(row),
+      targetPins: storedTargetPins(row.targetPins),
     };
   }
 
@@ -245,6 +285,7 @@ export function createLinks(db: Database, options: LinksOptions) {
       swaps: number;
       recent: ShortLink["recent"];
       follows?: LinkFollows | null;
+      pinProblem?: ShortLink["pinProblem"];
     },
     now = new Date(),
   ): ShortLink {
@@ -268,6 +309,9 @@ export function createLinks(db: Database, options: LinksOptions) {
       preview: previewOf(row.preview),
       targets: storedTargets(row.targets),
       rotation: rotationOf(row.rotation),
+      pin: resolved.pin ?? null,
+      targetPins: resolved.targetPins ?? {},
+      pinProblem: extra.pinProblem ?? null,
       follows: extra.follows ?? null,
       health: healthOf(row),
       total: row.total,
@@ -395,19 +439,46 @@ export function createLinks(db: Database, options: LinksOptions) {
     };
   }
 
+  /** Every pin a visit to this link can reach now. */
+  const livePinsOf = (
+    row: Pick<
+      Row,
+      | "destination"
+      | "pinExperimentId"
+      | "pinVariantKey"
+      | "targets"
+      | "targetPins"
+      | "rotation"
+    >,
+  ) =>
+    livePins({
+      destination: row.destination,
+      pin: pinOf(row),
+      targets: storedTargets(row.targets),
+      targetPins: storedTargetPins(row.targetPins),
+      rotation: rotationOf(row.rotation),
+    });
+
   async function recentOf(rows: Row[], now: Date) {
     const since = new Date(now.getTime() - 29 * dayMs);
     const ids = rows.map((row) => row.id);
-    const [counts, converted, waiting, subjects] = await Promise.all([
+    const pins = new Map(rows.map((row) => [row.id, livePinsOf(row)]));
+    const [counts, converted, waiting, subjects, tests] = await Promise.all([
       countsByLink(db, since, ids),
       conversionsByLink(db, since, ids),
       waitingSwaps(ids),
       subjectsOf(
         rows.map((row) => ({ kind: row.subjectKind, id: row.subjectId })),
       ),
+      testsById(
+        db,
+        [...pins.values()].flat().map((pin) => pin.experimentId),
+      ),
     ]);
     return (row: Row) => ({
       follows: followsOf(row, subjects),
+      pinProblem:
+        linkPinProblem(pins.get(row.id) ?? [], tests)?.problem ?? null,
       swaps: waiting.get(row.id) ?? 0,
       recent: {
         clicks: counts.get(row.id)?.clicks ?? 0,
@@ -438,7 +509,8 @@ export function createLinks(db: Database, options: LinksOptions) {
 
   /**
    * Sends the link somewhere new, kept in its history. A link that follows
-   * a thing stops following it unless `to` is the thing's address.
+   * a thing stops following it unless `to` is the thing's address, and its
+   * pin goes unless `to` opens the same page (or `extra` sets one).
    */
   async function moveTo(
     row: Row,
@@ -455,6 +527,7 @@ export function createLinks(db: Database, options: LinksOptions) {
         destination: to,
         ...unchecked,
         ...(follows ? {} : unfollowed),
+        ...(samePage(row.destination, to) ? {} : pinColumns(null)),
         ...extra,
       })
       .where(eq(links.id, row.id));
@@ -485,6 +558,8 @@ export function createLinks(db: Database, options: LinksOptions) {
           id: swaps.id,
           at: swaps.at,
           to: swaps.toDestination,
+          pinExperimentId: swaps.pinExperimentId,
+          pinVariantKey: swaps.pinVariantKey,
           createdAt: swaps.createdAt,
           name: user.name,
           email: user.email,
@@ -510,6 +585,7 @@ export function createLinks(db: Database, options: LinksOptions) {
         id: entry.id,
         at: entry.at.toISOString(),
         to: entry.to,
+        pin: pinOf(entry),
         createdAt: entry.createdAt.toISOString(),
         by: actor(entry),
       })),
@@ -532,6 +608,13 @@ export function createLinks(db: Database, options: LinksOptions) {
         if (tries > 20) throw conflict("Couldn't find a free key. Type one.");
       }
     }
+    const [pin, ...rest] = await settlePins(db, [
+      { destination: parsed.destination, pin: parsed.pin },
+      ...devicePinSlots(parsed.targets, parsed.targetPins, null),
+      ...armPinSlots(parsed.rotation, null),
+    ]);
+    const devices = rest.slice(0, deviceSlots);
+    const arms = rest.slice(deviceSlots);
     const id = randomUUID();
     try {
       await db.insert(links).values({
@@ -539,6 +622,8 @@ export function createLinks(db: Database, options: LinksOptions) {
         key,
         title: parsed.title,
         destination: parsed.destination,
+        ...pinColumns(pin ?? null),
+        targetPins: devicePinsOf(devices),
         utm: parsed.utm,
         tags: parsed.tags,
         expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null,
@@ -547,7 +632,7 @@ export function createLinks(db: Database, options: LinksOptions) {
         qr: parsed.qr,
         preview: parsed.preview,
         targets: parsed.targets,
-        rotation: parsed.rotation,
+        rotation: withArmPins(parsed.rotation, arms),
         rotationStartedAt: parsed.rotation.on ? new Date() : null,
         subjectKind: subject?.kind ?? null,
         subjectId: subject?.id ?? null,
@@ -621,22 +706,21 @@ export function createLinks(db: Database, options: LinksOptions) {
   ): Promise<LinkDetail> {
     const row = await find(id);
     const rotation = rotationOf(row.rotation);
-    const chosen = rotationArms(rotation, row.destination).find(
+    const chosen = rotationArms(rotation, row.destination, pinOf(row)).find(
       (each) => each.key === arm,
     );
     if (!rotation.on || !chosen)
       throw unprocessable("That destination isn't part of a rotation now.");
-    const stopped = { ...rotation, on: false };
+    // The winner's variant, if it pinned one, is the link's from now on.
+    const stopped = {
+      rotation: { ...rotation, on: false },
+      rotationShares: null,
+      ...pinColumns(chosen.pin),
+    };
     if (chosen.destination === row.destination)
-      await db
-        .update(links)
-        .set({ rotation: stopped, rotationShares: null })
-        .where(eq(links.id, id));
+      await db.update(links).set(stopped).where(eq(links.id, id));
     else
-      await moveTo(row, chosen.destination, "winner", by, new Date(), {
-        rotation: stopped,
-        rotationShares: null,
-      });
+      await moveTo(row, chosen.destination, "winner", by, new Date(), stopped);
     return detail(id);
   }
 
@@ -684,12 +768,16 @@ export function createLinks(db: Database, options: LinksOptions) {
         rotation: unknown;
         rotation_shares: Record<string, number> | null;
         preview: unknown;
+        pin_experiment_id: string | null;
+        pin_variant_key: string | null;
+        target_pins: unknown;
         path_kind: LinkSubjectKind | null;
         slug: string | null;
       }>(sql`
         select l.id, l.key, l.destination, l.utm, l.expires_at, l.max_clicks,
           l.fallback, l.total, l.targets, l.rotation, l.rotation_shares,
-          l.preview, s.path_kind, s.slug
+          l.preview, l.pin_experiment_id, l.pin_variant_key, l.target_pins,
+          s.path_kind, s.slug
         from short_links l
         left join lateral (
           select 'page' as path_kind, p.slug from pages p
@@ -735,6 +823,8 @@ export function createLinks(db: Database, options: LinksOptions) {
         shares: row.rotation_shares,
         preview: previewOf(row.preview),
         movedFrom: moved ? row.destination : null,
+        pin: storedPin(row.pin_experiment_id, row.pin_variant_key),
+        targetPins: storedTargetPins(row.target_pins),
       };
     },
 
@@ -882,12 +972,42 @@ export function createLinks(db: Database, options: LinksOptions) {
       if (patch.qr !== undefined) set.qr = patch.qr;
       if (patch.preview !== undefined) set.preview = patch.preview;
       if (patch.targets !== undefined) set.targets = patch.targets;
+      // Pins: a new one is checked against its destination's page; one
+      // kept from before goes once its destination opens another page.
+      // Untouched unless the change is to a destination or a pin.
+      const storedRotation = rotationOf(row.rotation);
+      if (
+        patch.destination !== undefined ||
+        patch.pin !== undefined ||
+        patch.targets !== undefined ||
+        patch.targetPins !== undefined ||
+        patch.rotation !== undefined
+      ) {
+        const storedTargetsNow = storedTargets(row.targets);
+        const storedPinsNow = storedTargetPins(row.targetPins);
+        const [pin, ...rest] = await settlePins(db, [
+          {
+            destination: patch.destination ?? row.destination,
+            pin: patch.pin !== undefined ? patch.pin : pinOf(row),
+            stored: { destination: row.destination, pin: pinOf(row) },
+          },
+          ...devicePinSlots(
+            patch.targets ?? storedTargetsNow,
+            patch.targetPins ?? storedPinsNow,
+            { targets: storedTargetsNow, pins: storedPinsNow },
+          ),
+          ...armPinSlots(patch.rotation ?? storedRotation, storedRotation),
+        ]);
+        Object.assign(set, pinColumns(pin ?? null));
+        set.targetPins = devicePinsOf(rest.slice(0, deviceSlots));
+        if (patch.rotation !== undefined)
+          set.rotation = withArmPins(patch.rotation, rest.slice(deviceSlots));
+      }
       if (patch.rotation !== undefined) {
-        set.rotation = patch.rotation;
         // A bandit works its shares out again from the new arms.
         set.rotationShares = null;
-        const was = rotationOf(row.rotation).on;
-        if (patch.rotation.on && !was) set.rotationStartedAt = new Date();
+        if (patch.rotation.on && !storedRotation.on)
+          set.rotationStartedAt = new Date();
       }
       if (patch.archived !== undefined)
         set.archivedAt = patch.archived ? (row.archivedAt ?? new Date()) : null;
@@ -929,11 +1049,14 @@ export function createLinks(db: Database, options: LinksOptions) {
 
     async addSwap(
       id: string,
-      input: { at: string; destination: string },
+      input: { at: string; destination: string; pin?: LinkPin | null },
       by: string | null,
       now = new Date(),
     ) {
       await find(id);
+      const [pin = null] = await settlePins(db, [
+        { destination: input.destination, pin: input.pin ?? null },
+      ]);
       const at = new Date(input.at);
       if (at.getTime() <= now.getTime())
         throw unprocessable("Pick a time in the future.");
@@ -950,6 +1073,7 @@ export function createLinks(db: Database, options: LinksOptions) {
         linkId: id,
         at,
         toDestination: input.destination,
+        ...pinColumns(pin),
         createdBy: by,
       });
       return detail(id);
@@ -986,14 +1110,20 @@ export function createLinks(db: Database, options: LinksOptions) {
           .select()
           .from(links)
           .where(eq(links.id, swap.linkId));
-        if (!row || row.destination === swap.toDestination) continue;
-        await moveTo(
-          row,
-          swap.toDestination,
-          "schedule",
-          swap.createdBy,
-          swap.at,
-        );
+        if (!row) continue;
+        // The swap's variant (or none) is the link's from now on.
+        const pin = pinColumns(pinOf(swap));
+        if (row.destination === swap.toDestination)
+          await db.update(links).set(pin).where(eq(links.id, row.id));
+        else
+          await moveTo(
+            row,
+            swap.toDestination,
+            "schedule",
+            swap.createdBy,
+            swap.at,
+            pin,
+          );
       }
       return due.length;
     },
@@ -1074,6 +1204,64 @@ export function createLinks(db: Database, options: LinksOptions) {
       return { rotating: rows.length, picked };
     },
 
+    /** The link's page tests, by variant (PRD 149). */
+    async variants(id: string) {
+      const row = await find(id);
+      const rotation = rotationOf(row.rotation);
+      const targets = storedTargets(row.targets);
+      return linkVariantResults(db, id, {
+        destinations: [
+          row.destination,
+          ...Object.values(targets),
+          ...(rotation.on ? rotation.arms.map((arm) => arm.destination) : []),
+        ],
+        pins: livePinsOf(row),
+      });
+    },
+
+    /** The pin an agent names by variant key, on a destination's page. */
+    pinFor: (destination: string, variant: string, experimentId?: string) =>
+      pinFor(db, destination, variant, experimentId),
+
+    /**
+     * Live links with a pin whose test ended or whose variant is gone, for
+     * the daily health check: each one's first such pin.
+     */
+    async stalePins() {
+      // Only links that could hold a pin, and only what pins need.
+      const rows = (
+        await db
+          .select({
+            id: links.id,
+            key: links.key,
+            title: links.title,
+            destination: links.destination,
+            pinExperimentId: links.pinExperimentId,
+            pinVariantKey: links.pinVariantKey,
+            targets: links.targets,
+            targetPins: links.targetPins,
+            rotation: links.rotation,
+          })
+          .from(links)
+          .where(
+            and(
+              isNull(links.archivedAt),
+              sql`(${links.pinExperimentId} is not null or ${links.targetPins} <> '{}'::jsonb or ${links.rotation}->>'on' = 'true')`,
+            ),
+          )
+      ).map((row) => ({ row, pins: livePinsOf(row) }));
+      const tests = await testsById(
+        db,
+        rows.flatMap((each) => each.pins.map((pin) => pin.experimentId)),
+      );
+      return rows.flatMap(({ row, pins }) => {
+        const stale = linkPinProblem(pins, tests);
+        return stale
+          ? [{ id: row.id, key: row.key, title: row.title, ...stale }]
+          : [];
+      });
+    },
+
     stats(id: string, range: LinkStatRange, now = new Date()) {
       return find(id).then(() => linkStats(db, id, range, now));
     },
@@ -1108,7 +1296,17 @@ export function createLinks(db: Database, options: LinksOptions) {
             kind,
           });
         }
-      return { destinations };
+      // Each page's tests, for the Variant field.
+      const tests = await testsOnPages(
+        db,
+        destinations.flatMap((each) => linkPageSlug(each.path) ?? []),
+      );
+      return {
+        destinations: destinations.map((each) => ({
+          ...each,
+          tests: tests.get(linkPageSlug(each.path) ?? "") ?? [],
+        })),
+      };
     },
 
     /** Every live link's destination, for the health check. */

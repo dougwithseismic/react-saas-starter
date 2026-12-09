@@ -22,6 +22,9 @@ export const experimentLimits = {
   winnerChance: 0.95,
   // Experiments a page can ask for at once.
   perPage: 10,
+  // Past this share of a test's assignments, the visitors links pinned to
+  // a variant (PRD 149) are called out on its results.
+  pinnedNote: 0.1,
 } as const;
 
 // page: each variant is a whole page tree. block: a SplitTest block on the
@@ -505,6 +508,53 @@ export type ExperimentSegmentResults = z.infer<
   typeof experimentSegmentResultsSchema
 >;
 
+/**
+ * Results by link (PRD 149): for each short link that brought visitors
+ * into the test, its visitors and conversions per variant; and apart, the
+ * visitors links pinned to a variant, who are never in the test's results.
+ */
+export const experimentLinkResultsSchema = z.object({
+  experimentId: z.string(),
+  // Every assignment of the test, the pinned ones included.
+  assignments: z.number().int(),
+  // Of them, the ones a link pinned.
+  pinned: z.number().int(),
+  // Links whose visitors the test assigned, most visitors first.
+  links: z.array(
+    z.object({
+      linkId: z.string(),
+      key: z.string(),
+      title: z.string(),
+      visitors: z.number().int(),
+      conversions: z.number().int(),
+      variants: z.array(
+        z.object({
+          variantId: z.string(),
+          key: z.string(),
+          name: z.string(),
+          visitors: z.number().int(),
+          conversions: z.number().int(),
+          rate: z.number(),
+        }),
+      ),
+    }),
+  ),
+  // Pinned visitors by link and variant, most visitors first.
+  pinnedLinks: z.array(
+    z.object({
+      linkId: z.string(),
+      key: z.string(),
+      title: z.string(),
+      variantId: z.string(),
+      variantKey: z.string(),
+      variantName: z.string(),
+      visitors: z.number().int(),
+      conversions: z.number().int(),
+    }),
+  ),
+});
+export type ExperimentLinkResults = z.infer<typeof experimentLinkResultsSchema>;
+
 // Promote one variant of a completed test (left out: the winner).
 export const experimentApplyRequestSchema = z
   .object({ variantId: z.string().min(1).max(100).optional() })
@@ -526,6 +576,10 @@ export const experimentAssignRequestSchema = z.object({
   // document.referrer's host, for a first visit with no first touch yet:
   // where the visitor came from, for tests that learn per source (PRD 53).
   referrer: z.string().max(253).nullable().optional(),
+  // The signed token a short link adds (`lt`, PRD 149): which link brought
+  // the visitor, and the variant it pins, if any. Ignored when it doesn't
+  // verify.
+  linkToken: z.string().max(500).optional(),
 });
 export type ExperimentAssignRequest = z.infer<
   typeof experimentAssignRequestSchema

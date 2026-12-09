@@ -1142,6 +1142,13 @@
       "when": 1796841344490,
       "tag": "0162_tickets",
       "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1796846115102,
+      "tag": "0163_variant-links",
+      "breakpoints": true
     }
   ]
 }

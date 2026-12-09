@@ -1330,7 +1330,11 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
         schema.shortLinkChanges,
         ["from_destination", "to_destination", "source"],
       ],
-      [schema.shortLinkSwaps, ["to_destination"]],
+      // With the test and variant a waiting one opens (PRD 149).
+      [
+        schema.shortLinkSwaps,
+        ["to_destination", "pin_experiment_id", "pin_variant_key"],
+      ],
       [schema.firstTouches, ["landing_path", "referrer", "utm"]],
       [schema.adAccounts, ["currency", "error"]],
       [

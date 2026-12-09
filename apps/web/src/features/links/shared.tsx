@@ -1,5 +1,5 @@
 /* What Admin → Links' screens share (PRD 148). */
-import type { ShortLink } from "@repo/contracts";
+import { linkPinProblemText, type ShortLink } from "@repo/contracts";
 import { Badge, Button, cn } from "@repo/ui";
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
@@ -16,12 +16,15 @@ export const shortText = (url: string) => url.replace(/^https?:\/\//, "");
 export const linkName = (link: Pick<ShortLink, "title" | "key">) =>
   link.title || `/go/${link.key}`;
 
-/** Broken, expired or archived, if it's any; nothing for a working link. */
+/**
+ * Broken, expired, opening its page as published (a variant pin whose test
+ * ended, PRD 149) or archived, if it's any; nothing for a working link.
+ */
 export function LinkState({
   link,
   className,
 }: {
-  link: Pick<ShortLink, "health" | "expired" | "archived">;
+  link: Pick<ShortLink, "health" | "expired" | "archived" | "pinProblem">;
   className?: string;
 }) {
   if (link.health.state === "broken")
@@ -38,6 +41,16 @@ export function LinkState({
     return (
       <Badge variant="warning" className={className}>
         Expired
+      </Badge>
+    );
+  if (link.pinProblem)
+    return (
+      <Badge
+        variant="warning"
+        className={className}
+        title={linkPinProblemText[link.pinProblem]}
+      >
+        Variant ended
       </Badge>
     );
   if (link.archived)

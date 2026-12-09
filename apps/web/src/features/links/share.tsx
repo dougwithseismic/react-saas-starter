@@ -7,7 +7,9 @@
  * one and makes nothing.
  */
 import {
+  type LinkPin,
   type LinkSubjectKind,
+  linkDetailSchema,
   linkSubjectLabels,
   shareLinkSchema,
 } from "@repo/contracts";
@@ -37,6 +39,7 @@ import { api, post } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
 import { qrFile, refreshLinks } from "./queries";
 import { shortText, useReadOnly } from "./shared";
+import { VariantSelect } from "./variant";
 
 /**
  * The thing and its short link, if it has one. Outside the links' key, so
@@ -98,6 +101,34 @@ function ShareBody({
     },
   });
   const { mutate } = make;
+  // Which variant of the page's test the link opens (PRD 149), saved at once.
+  const pin = useMutation({
+    mutationFn: ({
+      linkId,
+      value,
+    }: {
+      linkId: string;
+      value: LinkPin | null;
+    }) =>
+      post(
+        `/api/admin/links/${encodeURIComponent(linkId)}`,
+        linkDetailSchema,
+        { pin: value },
+        "PATCH",
+      ),
+    onSuccess: (next) => {
+      queryClient.setQueryData(options.queryKey, (current) =>
+        current ? { ...current, link: next.link } : current,
+      );
+      void refreshLinks();
+      toast.success(
+        next.link.pin
+          ? `It opens variant ${next.link.pin.variantKey.toUpperCase()} now`
+          : "It opens whatever the test shows",
+      );
+    },
+    onError: (error) => toast.error(error.message),
+  });
   const asked = useRef(false);
   const missing = shared.data !== undefined && shared.data.link === null;
   useEffect(() => {
@@ -164,6 +195,14 @@ function ShareBody({
               : "."}
           </span>
         </div>
+        <VariantSelect
+          label="Opens"
+          destination={link.destination}
+          pin={link.pin}
+          problem={link.pinProblem}
+          disabled={readOnly || pin.isPending}
+          onChange={(value) => pin.mutate({ linkId: link.id, value })}
+        />
         <div className="flex flex-wrap gap-2">
           <CopyLink url={link.url} />
           {canShare && (

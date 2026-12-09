@@ -36,6 +36,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { siteCountryOptions } from "../admin/queries";
 import { formatMoney } from "../billing/copy";
 import { ShowToAudience, ShowToCountry } from "./audience-rules";
+import { LinkResults } from "./link-results";
 import { count, percent, segmentsOptions, signedPercent } from "./queries";
 
 // "Best for phones", "Best for visitors from search".
@@ -437,11 +438,16 @@ function CountryNote({ groups }: { groups: ExperimentSegmentGroup[] }) {
 export function SegmentResults({ experiment }: { experiment: Experiment }) {
   const search = useSearch({ from: "/admin/experiments/$experimentId" });
   const navigate = useNavigate({ from: "/admin/experiments/$experimentId" });
-  const segment: ExperimentSegment =
-    search.segment ?? experiment.context ?? "device";
-  const query = useQuery(
-    segmentsOptions(experiment.id, segment, experiment.status),
-  );
+  const view = search.segment ?? experiment.context ?? "device";
+  const byLink = view === "link";
+  // By link (PRD 149) has its own numbers; the rest split the test's.
+  const segment: ExperimentSegment = byLink
+    ? (experiment.context ?? "device")
+    : view;
+  const query = useQuery({
+    ...segmentsOptions(experiment.id, segment, experiment.status),
+    enabled: !byLink,
+  });
   const groups = query.data?.groups ?? [];
   const total = groups.reduce((sum, group) => sum + group.visitors, 0);
   return (
@@ -453,13 +459,13 @@ export function SegmentResults({ experiment }: { experiment: Experiment }) {
         <Segmented
           type="single"
           aria-label="Split results by"
-          value={segment}
+          value={view}
           onValueChange={(value) =>
             value &&
             void navigate({
               search: (prev) => ({
                 ...prev,
-                segment: value as ExperimentSegment,
+                segment: value as ExperimentSegment | "link",
               }),
               replace: true,
               resetScroll: false,
@@ -476,9 +482,14 @@ export function SegmentResults({ experiment }: { experiment: Experiment }) {
           <SegmentedItem value="country" className="px-2.5">
             Country
           </SegmentedItem>
+          <SegmentedItem value="link" className="px-2.5">
+            Link
+          </SegmentedItem>
         </Segmented>
       </div>
-      {query.isPending ? (
+      {byLink ? (
+        <LinkResults experiment={experiment} />
+      ) : query.isPending ? (
         <Loading />
       ) : query.isError ? (
         <QueryError error={query.error} retry={() => query.refetch()} />

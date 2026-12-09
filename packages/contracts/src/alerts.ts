@@ -39,7 +39,7 @@ export const alertEvents = {
   "link.broken": {
     label: "A short link is broken",
     description:
-      "A link's destination answered 404 or 5xx, or its page isn't published.",
+      "A link's destination answered 404 or 5xx, or its page isn't published, or the test variant it opens ended or is gone.",
   },
 } as const;
 export type AlertEvent = keyof typeof alertEvents;

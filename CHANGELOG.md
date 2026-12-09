@@ -2,6 +2,22 @@
 
 ## 2026-12-09
 
+### Point a short link or QR code at one variant of a page's A/B test (PRD 149, part A) · New
+- When a link goes to a page with an A/B test on it, a **Variant** field lets it open one
+  variant for everyone it sends, or leave the choice to the test. Device destinations,
+  rotations, scheduled changes and the **Share** dialog have it too.
+- People a link sends to one variant are left out of the test's results, so a poster or a
+  campaign can't skew the winner. Their sign-ups and purchases still count for the link.
+- Under **By audience**, a test's results show each link's visitors and conversions by
+  variant, with the people links sent to one variant listed apart. The results say so when
+  those are more than a tenth of the test's visitors.
+- A link's stats page shows the people it brought into each test by variant.
+- When a test ends, its links are marked **Variant ended** and raise the broken-link alert,
+  and open the page as published until you pick again.
+- Connected agents can choose a link's variant when they make it or change where it goes.
+- Try it: start a test on a page, open a link to that page in **Admin → Links**, set its
+  **Variant** to B and scan its code.
+
 ### Admin → Emails is easier to read and safer to edit · Improved
 - Each group of emails says under its heading what it is, and why it's off when it is. Click
   anywhere on a row or card to open the email; folded groups stay folded while you work.

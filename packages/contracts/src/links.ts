@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { type EventGoal, eventGoalSchema } from "./analytics.js";
 import { contrastRatio } from "./email-design.js";
+import { experimentStatusSchema, variantKeySchema } from "./experiments.js";
 import { moneyTotalsSchema } from "./newsletter.js";
+import { decodedPath, slugFromPath } from "./site.js";
 import { hexColorPattern } from "./site-styles.js";
 
 /*
@@ -428,6 +430,53 @@ export const linkTargetsSchema = z
   });
 export type LinkTargets = Partial<Record<LinkDevice, string>>;
 
+/*
+ * Variants (PRD 149). A destination that's a page of the site with a test
+ * on it can open one of the test's variants: the pin. People a pin sends
+ * are kept out of the test's results and reported apart. /go/ hands the
+ * site a signed token in `lt` naming the link (and the pin); the site
+ * passes it to assign and takes it out of the address.
+ */
+export const linkTokenParam = "lt";
+/** Which variant of its page's test a destination opens. */
+export const linkPinSchema = z.object({
+  experimentId: z.string().min(1).max(100),
+  variantKey: variantKeySchema,
+});
+export type LinkPin = z.infer<typeof linkPinSchema>;
+/** Each device destination's pin, by device. */
+export const linkTargetPinsSchema = z.partialRecord(
+  z.enum(linkDevices),
+  linkPinSchema,
+);
+export type LinkTargetPins = Partial<Record<LinkDevice, LinkPin>>;
+/** Why a pin no longer opens its variant: the test ended, or it's gone. */
+export const linkPinProblems = ["ended", "gone"] as const;
+export type LinkPinProblem = (typeof linkPinProblems)[number];
+export const linkPinProblemText: Record<LinkPinProblem, string> = {
+  ended: "The test ended, so this link opens the page as published",
+  gone: "Its variant is gone, so this link opens the page as published",
+};
+/** A page's test a pin can name: any but a completed one. */
+export const linkPageTestSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: experimentStatusSchema,
+  /** The control first. */
+  variants: z.array(z.object({ key: z.string(), name: z.string() })),
+});
+export type LinkPageTest = z.infer<typeof linkPageTestSchema>;
+/** The page a destination opens, as tests name it: its slug, or null elsewhere. */
+export function linkPageSlug(destination: string) {
+  if (!isOnSite(destination)) return null;
+  return slugFromPath(
+    decodedPath(new URL(destination, "https://site.invalid").pathname),
+  );
+}
+/** Whether two destinations open the same page (a pin stays with its page). */
+export const samePage = (a: string, b: string) =>
+  linkPageSlug(a) !== null && linkPageSlug(a) === linkPageSlug(b);
+
 /**
  * Rotation: people split between destinations by weight. The link's own
  * destination is arm "a"; up to four more are "b" to "e". A fixed split
@@ -456,6 +505,8 @@ export const linkRotationSchema = z
           key: z.enum(rotationArmKeys),
           destination: linkDestinationSchema,
           weight,
+          /** The variant of its page's test it opens (PRD 149). */
+          pin: linkPinSchema.nullable().default(null),
         }),
       )
       .max(rotationArmKeys.length, "Use up to five destinations")
@@ -494,16 +545,25 @@ export const linkRotationSchema = z
 export type LinkRotation = z.infer<typeof linkRotationSchema>;
 export const defaultLinkRotation: LinkRotation = linkRotationSchema.parse({});
 
+/** A rotation as code passes it around: arms made before pins have none. */
+export type RotationInput = Omit<LinkRotation, "arms"> & {
+  arms: Array<
+    Omit<LinkRotation["arms"][number], "pin"> & { pin?: LinkPin | null }
+  >;
+};
+
 /** A rotating link's arms with their weights, its own destination first. */
 export const rotationArms = (
-  rotation: Pick<LinkRotation, "weight" | "arms">,
+  rotation: Pick<RotationInput, "weight" | "arms">,
   destination: string,
+  pin: LinkPin | null = null,
 ) => [
-  { key: "a" as RotationArmKey, destination, weight: rotation.weight },
+  { key: "a" as RotationArmKey, destination, weight: rotation.weight, pin },
   ...rotation.arms.map((arm) => ({
     key: arm.key as RotationArmKey,
     destination: arm.destination,
     weight: arm.weight,
+    pin: arm.pin ?? null,
   })),
 ];
 
@@ -581,6 +641,10 @@ const linkFieldsSchema = z.object({
   preview: linkPreviewSchema.default(emptyLinkPreview),
   targets: linkTargetsSchema.default({}),
   rotation: linkRotationSchema.default(defaultLinkRotation),
+  /** The variant of its page's test the destination opens (PRD 149). */
+  pin: linkPinSchema.nullable().default(null),
+  /** Each device destination's variant. */
+  targetPins: linkTargetPinsSchema.default({}),
 });
 
 /** A new link. Without a key, a random one is made. */
@@ -604,6 +668,8 @@ export const updateShortLinkSchema = z
     preview: linkPreviewSchema,
     targets: linkTargetsSchema,
     rotation: linkRotationSchema,
+    pin: linkPinSchema.nullable(),
+    targetPins: linkTargetPinsSchema,
     archived: z.boolean(),
   })
   .partial();
@@ -640,6 +706,11 @@ export const shortLinkSchema = z.object({
   preview: linkPreviewSchema,
   targets: z.partialRecord(z.enum(linkDevices), z.string()),
   rotation: linkRotationSchema,
+  /** The variant of its page's test the destination opens (PRD 149). */
+  pin: linkPinSchema.nullable(),
+  targetPins: linkTargetPinsSchema,
+  /** A pin anywhere on the link whose test ended or whose variant is gone. */
+  pinProblem: z.enum(linkPinProblems).nullable(),
   /** The page, post, product, course or event it follows, if it was shared from one. */
   follows: linkFollowsSchema.nullable(),
   health: linkHealthSchema,
@@ -692,6 +763,8 @@ export const linkSwapSchema = z.object({
   id: z.string(),
   at: z.string(),
   to: z.string(),
+  /** The variant it opens once applied (PRD 149). */
+  pin: linkPinSchema.nullable(),
   createdAt: z.string(),
   by: actorSchema,
 });
@@ -699,6 +772,7 @@ export type LinkSwap = z.infer<typeof linkSwapSchema>;
 export const createSwapSchema = z.object({
   at: z.iso.datetime({ offset: true }),
   destination: linkDestinationSchema,
+  pin: linkPinSchema.nullable().default(null),
 });
 
 export const linkDetailSchema = z.object({
@@ -758,6 +832,35 @@ export const linkStatsSchema = z.object({
 });
 export type LinkStats = z.infer<typeof linkStatsSchema>;
 
+/**
+ * A link's visitors to tests on its pages (PRD 149), by variant: everyone
+ * the link brought into each test, how many converted, and how many of
+ * them it pinned.
+ */
+export const linkVariantResultsSchema = z.object({
+  tests: z.array(
+    z.object({
+      experimentId: z.string(),
+      name: z.string(),
+      status: experimentStatusSchema,
+      pageSlug: z.string(),
+      /** The variant the link opens now, if it pins one of this test's. */
+      pinned: z.string().nullable(),
+      variants: z.array(
+        z.object({
+          key: z.string(),
+          name: z.string(),
+          visitors: z.number().int(),
+          conversions: z.number().int(),
+          /** Of the visitors, those the link pinned (not in the test). */
+          pinnedVisitors: z.number().int(),
+        }),
+      ),
+    }),
+  ),
+});
+export type LinkVariantResults = z.infer<typeof linkVariantResultsSchema>;
+
 /** Analytics → Links: the top links in a window. */
 export const linksReportSchema = z.object({
   days: z.number().int(),
@@ -813,6 +916,8 @@ export const linkDestinationListSchema = z.object({
       /** What its share card says, the default for a link's own. */
       description: z.string().default(""),
       kind: z.enum(linkDestinationKinds),
+      /** Its tests that aren't completed, for the Variant field (PRD 149). */
+      tests: z.array(linkPageTestSchema).default([]),
     }),
   ),
 });

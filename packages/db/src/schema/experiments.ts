@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   index,
   integer,
   jsonb,
@@ -11,6 +12,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
+import { shortLinks } from "./links.js";
 import { pages } from "./pages.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -128,6 +130,14 @@ export const experimentAssignments = pgTable(
     // The invoice that paid it (PRD 62), so a refund finds what it booked;
     // null before PRD 62 and for assignments that never paid.
     revenueInvoiceId: text("revenue_invoice_id"),
+    // The short link that brought the visitor (PRD 149): set at assignment,
+    // or later if empty, from the signed token /go/ adds.
+    linkId: text("link_id").references(() => shortLinks.id, {
+      onDelete: "set null",
+    }),
+    // The link chose the variant, not the test: kept out of the test's
+    // results, allocation, bandits and winner, though it still converts.
+    pinned: boolean("pinned").default(false).notNull(),
     assignedAt: at("assigned_at").defaultNow().notNull(),
     convertedAt: at("converted_at"),
   },
@@ -153,6 +163,10 @@ export const experimentAssignments = pgTable(
     index("experiment_assignments_invoice_idx")
       .on(t.revenueInvoiceId)
       .where(sql`${t.revenueInvoiceId} is not null`),
+    // Results by link, and a link's split by variant (PRD 149).
+    index("experiment_assignments_link_idx")
+      .on(t.linkId, t.experimentId)
+      .where(sql`${t.linkId} is not null`),
   ],
 );
 

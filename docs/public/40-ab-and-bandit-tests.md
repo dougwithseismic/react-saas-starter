@@ -90,6 +90,12 @@ Admin → Experiments opens on a dashboard: tests running, visitors and conversi
 
 Below it, **All tests** lists every test with what it needs in words. Filter it by **All**, **Running**, **Drafts**, **Paused** or **Completed**, each with its count; the filter is kept in the address, so a reload or a shared link opens the same list. On a phone the filter takes its own line and fits the screen.
 
+### Short links and QR codes
+
+A short link or QR code that goes to the test's page can leave the variant to the test or open one variant (see [Short links and QR codes](/docs/short-links-and-qr-codes)). Under **By audience**, choose **Link** to see each link's visitors and conversions by variant.
+
+People sent by a link that opens one variant aren't in the test: they don't count in its visitors, conversions, chances or winner. **Pinned by links (not in the test)** lists them with the variant each link opens. Once they're more than a tenth of the test's visitors, the results say so, since the test has fewer people to judge by.
+
 ## Finish a test
 
 Pausing keeps showing returning visitors their variant and assigns nobody new. Completing records a winner, or none to keep the control. **Apply winner to page** copies the winning variant into the page's draft (for a section test, it replaces the Split test block with the winning version). Publish the page to make it live.

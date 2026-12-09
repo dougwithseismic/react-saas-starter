@@ -11,6 +11,7 @@ import {
   experimentConvertSchema,
   experimentCreateSchema,
   experimentDashboardSchema,
+  experimentLinkResultsSchema,
   experimentListSchema,
   experimentRebaseResponseSchema,
   experimentRebaseSchema,
@@ -40,6 +41,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import { readLinkToken } from "../links/token.js";
 import { type CountryHeader, visitorCountry } from "./country.js";
 import type { Opportunities } from "./opportunities.js";
 import type { Experiments } from "./service.js";
@@ -81,7 +83,10 @@ async function applyVariant(c: Context) {
 export function experimentRoutes(
   auth: Auth,
   experiments: Experiments,
-  env: Pick<Environment, "NODE_ENV">,
+  // The server secret verifies a short link's token (PRD 149); without it
+  // tokens are ignored.
+  env: Pick<Environment, "NODE_ENV"> &
+    Partial<Pick<Environment, "BETTER_AUTH_SECRET">>,
   limits: { limit: number; windowMs: number } = publicLimit,
   // The proxy's country header named in Site settings (PRD 61).
   countryHeader?: CountryHeader,
@@ -146,7 +151,7 @@ export function experimentRoutes(
         responses: {
           200: {
             description:
-              "The visitor's variant of each running experiment, the same one every time. Sets the exp_vid cookie when missing. Bots and admins are never counted; admins may preview a variant by key. A read-only account is counted as a signed-out visitor, except while it previews. Public.",
+              "The visitor's variant of each running experiment, the same one every time. Sets the exp_vid cookie when missing. Bots and admins are never counted; admins may preview a variant by key. A read-only account is counted as a signed-out visitor, except while it previews. With `linkToken` (the `lt` a short link adds), the assignment keeps the link; a new visitor to a running test the link pins sees the pinned variant and is kept out of the test's results, while someone already assigned keeps their variant. A bad or expired token is ignored. Public.",
             content: json(experimentAssignResponseSchema),
           },
           400: errorResponse("The request is not valid"),
@@ -168,6 +173,11 @@ export function experimentRoutes(
           device: deviceClass(c.req.header("user-agent")),
           referrer: body.referrer,
           country: await visitorCountry(c.req.raw.headers, countryHeader),
+          // The short link that sent them; a bad or expired token is an
+          // ordinary visit.
+          link: env.BETTER_AUTH_SECRET
+            ? readLinkToken(body.linkToken, env.BETTER_AUTH_SECRET)
+            : null,
         });
         if (sealVariant)
           for (const assignment of assignments)
@@ -586,6 +596,29 @@ export function experimentRoutes(
             c.req.valid("param").experimentId,
             c.req.valid("query").segment,
           ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/experiments/{experimentId}/links",
+        tags,
+        security: signedIn,
+        request: { params: experimentParams },
+        responses: {
+          200: {
+            description:
+              "Results by link (PRD 149): for each short link that brought visitors the test assigned, its visitors, conversions and rate per variant, most visitors first; apart, the visitors links pinned to a variant (never in the test's results), by link and variant; and how many of the test's assignments were pinned.",
+            content: json(experimentLinkResultsSchema),
+          },
+          404: errorResponse("No such experiment"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await experiments.linkResults(c.req.valid("param").experimentId),
           200,
         ),
     )

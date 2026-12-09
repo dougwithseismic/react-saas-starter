@@ -90,6 +90,29 @@ Part B2:
   `/api/openapi.json`) are the public API for a signed-in admin. A personal access token
   reaches the same operations through MCP's tools; tokens don't open the REST routes.
 
+PRD 149, part A (links that pick a page's variant):
+
+- **Variant.** Wherever a destination is a page of the site with a test on it that isn't
+  completed (the link's own destination, each device's, each rotation arm's, a scheduled
+  change's, and the Share dialog), a **Variant** field offers "Whatever the test shows" (the
+  default) and each test's variants, control first. A variant pins it: everyone that
+  destination sends sees that variant and is kept out of the test's results. Product-page
+  tests aren't offered.
+- **Pins follow their page.** Saved as the test's id and the variant's key. A destination
+  moved to another page drops its pin; the same page with another query or hash keeps it.
+  A scheduled change carries its pin to the link when it applies; **Send everyone** gives the
+  link the arm's pin.
+- **Stale pins.** Once the test completes, or the variant is gone, the pin opens the page as
+  published. The link says so in the list (a **Variant ended** badge and a count), on its page
+  and in the Share dialog; the daily check raises `link.broken` once per pin; saving the link
+  unchanged keeps the pin, and a new pin on an ended test is refused.
+- **Results.** The link's stats page splits the people it brought into each test on its pages
+  by variant, and says whether it pins one. The experiment's **By audience** has a **Link**
+  view (see [Experiments](24-experiments.md)).
+- **Agents.** `create_link` and `set_link_destination` take `variant` (a key) and, when the
+  page has more than one test, `experiment`; `set_link_destination` without `variant` leaves
+  it to the test.
+
 ## How it works
 
 ### The redirect
@@ -120,6 +143,17 @@ Telegram and the like, not search engines) for a link with a card of its own get
 `previewPage` (Open Graph and Twitter tags, `noindex`, a meta refresh to the target) with 200
 and isn't counted. A followed thing that moved is written back in the background
 (`service.follow`, conditional on the old destination).
+
+PRD 149's `Route` also carries the pin of the destination it took (the device's from
+`target_pins`, an arm's from its JSON, else the link's columns; the fallback has none). For a
+visitor (not a bot) sent to a page of the site, `locationOf` adds `lt`, a token from `token.ts`:
+base64url JSON of the link id, the pin's test and variant and an expiry a day out, signed with
+HMAC-SHA256 under `BETTER_AUTH_SECRET` (22 characters of it). It's an address parameter, not a
+cookie, so it keeps working on a short domain later. The site's router strips it before the
+page reads the address (`captureLinkToken` in `features/experiments/runtime.ts`, beside
+`captureReferral`) and sends it with the next `POST /api/experiments/assign` as `linkToken`,
+once. `readLinkToken` ignores anything that doesn't verify, has expired or is over 500
+characters; the assign rules are in [Experiments](24-experiments.md).
 
 Caddy (`deploy/Caddyfile`) and the Vite dev server proxy `/go/*` to the API; `/go` is in
 `reservedPaths` and `backendPath` in `packages/contracts/src/site.ts`, so no site page can take
@@ -155,6 +189,29 @@ reads the code back with `qr/decode.js` (`scanProblems`) and writes the PDF by h
 (`siteQrBrand`: ink from the published site styles, mark from site settings, images from the
 media library). The preview route draws an unsaved design; the file routes draw the saved one.
 
+### Variant pins
+
+`pins.ts` holds the rules. `testsOnPages` reads the tests (not completed, `product_id` null) on
+destinations' page slugs (`linkPageSlug`, the slug pages are stored under), for the
+destination list's `tests` and the editor's Variant field. `settlePins` checks every slot a
+save touches (main, devices, arms, a swap) in one read: a pin equal to the slot's stored one is
+kept while the page is the same (stale or not, so an unrelated edit never fails); a new one must
+name a test on that page that isn't completed and one of its variant keys, or the save is a 422
+saying why. A device's pin needs a device destination; one without is dropped. `moveTo` drops
+the link's pin unless the page is the same or the caller passes one. An applied swap gives the
+link the swap's pin, none meaning "Whatever the test shows", even when it lands on the
+destination the link already has. Restoring a past destination from the history resets the
+variant: `short_link_changes` keeps no pins. `pinFor` turns an agent's
+variant key (and optional test id) into a pin. `pinProblemOf` names a stale pin `ended` or
+`gone`; `livePins` lists the pins a visitor can still reach (arms only while rotating), which
+the list, detail and `stalePins()` read. `linkVariantResults` reads one link's assignments
+(`experiment_assignments.link_id`) by test and variant for the stats page.
+
+Columns: `short_links.pin_experiment_id` and `pin_variant_key`, `short_links.target_pins`
+(jsonb by device), a `pin` inside each rotation arm, `short_link_swaps.pin_experiment_id` and
+`pin_variant_key` (migration `0163_variant-links.sql`). No foreign key on the test: a deleted
+test makes the pin `gone`, not an error.
+
 ### Jobs
 
 `health.ts` exports `createLinkJobs(db, links, deps)`, ticked every minute from
@@ -163,7 +220,9 @@ media library). The preview route draws an unsaved design; the file routes draw 
 screen or a redirect; an address elsewhere goes through the site audit's probe
 (`automations/links.ts`: public addresses only, no redirects followed), broken on 404, 410, 5xx
 or no answer. Results land on the link (`health_state`, `health_status`, `health_reason`,
-`health_checked_at`). The weekly report (`automations/report.ts`) adds `brokenLinks`.
+`health_checked_at`). The weekly report (`automations/report.ts`) adds `brokenLinks`. The same
+daily run then reads `links.stalePins()` and enqueues `link.broken` keyed
+`link.pin:<link>:<test>:<variant>`, so each stale pin alerts once, ever.
 
 ### Admin screens
 
@@ -177,6 +236,10 @@ Part B's cards in the editor are `preview-card.tsx` (Share card), `devices.tsx` 
 `rotation.tsx` (with its results and Send everyone), all part of the same draft and PATCH.
 `share.tsx` is the Share button: it reads `GET /api/admin/links/share` and, for an admin with
 no link yet, makes one with one `POST`.
+`variant.tsx` is the Variant field (`VariantSelect`, shown only where the destination's page has
+a test or a pin is saved; `pinAfter` drops a pin when its destination changes page), used by
+the editor, `devices.tsx`, `rotation.tsx`, the scheduled change form and the Share dialog
+(which saves its choice at once with a PATCH).
 `import.tsx` is the Import dialog (`parseLinkCsv` counts as you paste; `POST
 /api/admin/links/import` makes them), and the list's Export is an `ExportLink` to
 `/api/admin/links/export.csv`.
@@ -204,6 +267,7 @@ when it's under 64 KB).
 | `packages/db/src/schema/links.ts` | `short_links`, `short_link_changes`, `short_link_swaps`, `short_link_clicks`, `short_link_days`. |
 | `packages/db/drizzle/0158_short-links.sql` | The migration. |
 | `packages/db/drizzle/0161_share-links.sql` | Part B: subject, preview, targets, rotation, shares, the click's arm. |
+| `packages/db/drizzle/0163_variant-links.sql` | PRD 149: link, device, arm and swap pins; the assignment's link and `pinned`. |
 | `packages/contracts/src/links.ts` | DTOs, limits, keys, UTM, QR design and its checks, stat ranges, `linkVisitTags`, `linkFinalUrl`; part B's subjects, `shareKey`, previews, devices, rotation and its results. |
 | `packages/contracts/src/link-csv.ts` | Part B2: the CSV's columns, `parseLinkCsv`, the import's limits and result, `moneyCell`. |
 | `apps/server/src/modules/links/service.ts` | Create, update, restore, swaps, list, detail, resolve, record a visit; share, follow, rotation results, pick a winner, the tick's rotations. |
@@ -213,6 +277,8 @@ when it's under 64 KB).
 | `apps/server/src/modules/links/codes.ts` | QR codes with the site's brand; `siteQrBrand`. |
 | `apps/server/src/modules/links/health.ts` | The minute tick: swaps, rotations every ten minutes, and the daily health check. |
 | `apps/server/src/modules/links/bulk.ts` | Part B2: the CSV import and export. |
+| `apps/server/src/modules/links/pins.ts` | PRD 149: the tests on a page, checking and settling pins, stale pins, a link's results by variant. |
+| `apps/server/src/modules/links/token.ts` | PRD 149: signing and reading the `lt` link token. |
 | `apps/server/src/modules/agent-tools/link-tools.ts` | Part B2: `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`. |
 | `apps/server/src/modules/links/routes.ts` | `/go/{key}` and `/api/admin/links/**`, `/api/admin/analytics/links`. |
 | `apps/server/src/modules/affiliates/links.ts` | `keyTaken` also reads `short_links`. |
@@ -224,6 +290,7 @@ when it's under 64 KB).
 | `apps/server/tests/unit/short-links.test.ts`, `apps/server/tests/integration/short-links.test.ts` | Pure rules, QR decoding, the redirect, attribution, swaps, health. |
 | `apps/server/tests/unit/short-links-share.test.ts`, `apps/server/tests/integration/short-links-share.test.ts` | Part B: keys, devices, arms, cards; share, follow, targets, cards, rotation, the bandit and the winner. |
 | `apps/server/tests/integration/short-links-bulk.test.ts` | Part B2: import, export, the agent tools over REST and MCP, and their audit entries. |
+| `apps/server/tests/unit/variant-links.test.ts`, `apps/server/tests/integration/variant-links.test.ts`, `apps/web/tests/link-token.test.ts` | PRD 149: the token, routes' pins, pin rules, every assign rule, exclusion from results, by-link results, stale pins and the agent tools. |
 
 ## Change it
 
@@ -290,6 +357,11 @@ to `apps/server/tests/unit/agent-tools.test.ts`, the tool tables in
   the demo viewer downloads it).
 - Agent tools call the service, so a tool's change follows the editor's rules (history,
   swaps, unfollowing). A link tool's write is off until an admin turns it on.
+- A pin is only ever a variant of a test on its destination's page. Check it on every save
+  path (editor, swaps, Share, agents) through `settlePins` or `pinFor`, never in the browser
+  alone.
+- The link token is the only way a pin reaches assignment: signed, a day long, and never
+  trusted when it doesn't verify. Don't put pins in cookies or unsigned parameters.
 - Part C (a short domain, affiliates on this system, imports from other tools) builds on
   these tables: keep the redirect in `routes.ts` and the target in `redirect.ts` so it can
   extend them.
@@ -297,7 +369,7 @@ to `apps/server/tests/unit/agent-tools.test.ts`, the tool tables in
 ## Check it
 
 ```bash
-cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/unit/short-links-share.test.ts tests/integration/short-links.test.ts tests/integration/short-links-share.test.ts tests/integration/short-links-bulk.test.ts
+cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/unit/short-links-share.test.ts tests/integration/short-links.test.ts tests/integration/short-links-share.test.ts tests/integration/short-links-bulk.test.ts tests/unit/variant-links.test.ts tests/integration/variant-links.test.ts
 ```
 
 ```bash
@@ -307,4 +379,6 @@ cd apps/web && pnpm exec playwright test tests/e2e/links.spec.ts
 Then open Admin → Links, make a link to `/pricing`, open `/go/<key>` in a private window and
 see the click in its stats; add `?qr` and see a scan. Press Share on a course, change the
 course's address and open the link again: it follows. Export the list, add a row to the file
-and import it: one link made, the rest refused as taken.
+and import it: one link made, the rest refused as taken. Start a test on `/pricing`, set the
+link's Variant to B, open `/go/<key>` in a private window: B shows, `lt` is gone from the
+address, and the test's **By audience → Link** lists the visitor under "Pinned by links".

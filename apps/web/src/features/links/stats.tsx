@@ -9,6 +9,7 @@ import {
   countryName,
   type LinkStatRange,
   type LinkStats,
+  type LinkVariantResults,
   linkStatRangeLabels,
   linkStatRanges,
 } from "@repo/contracts";
@@ -37,7 +38,7 @@ import { ArrowLeft } from "lucide-react";
 import { Loading, QueryError } from "../../components/query-state";
 import { EmptyRow, Tile } from "../admin/list";
 import { count, percent, shortDay } from "../experiments/queries";
-import { linkOptions, linkStatsOptions } from "./queries";
+import { linkOptions, linkStatsOptions, linkVariantsOptions } from "./queries";
 import { LinkState, linkName, moneyText, shortText } from "./shared";
 
 /** "Mar 2026" from a YYYY-MM month. */
@@ -90,6 +91,94 @@ function Top({
         </TableBody>
       </Table>
     </section>
+  );
+}
+
+/**
+ * The tests on the link's pages (PRD 149), by variant: the people it
+ * brought to each, how many converted, how many it pinned, and whether it
+ * opens one variant. All time, as tests count.
+ */
+function PageTest({ test }: { test: LinkVariantResults["tests"][number] }) {
+  const pinned = test.variants.find((variant) => variant.key === test.pinned);
+  return (
+    <section
+      aria-label={`Test: ${test.name}`}
+      data-link-variants=""
+      className="grid min-w-0 gap-2"
+    >
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <Link
+          to="/admin/experiments/$experimentId"
+          params={{ experimentId: test.experimentId }}
+          className="min-w-0 truncate font-[550] text-foreground hover:underline"
+        >
+          Test: {test.name}
+        </Link>
+        <span className="text-(--fr-text-muted)">
+          {test.status === "running" ? "" : `${test.status} · `}
+          {pinned
+            ? `This link opens ${pinned.key.toUpperCase()} · ${pinned.name}: the people it sends are left out of the test's results.`
+            : test.pinned
+              ? `This link opens variant ${test.pinned.toUpperCase()}, which is gone.`
+              : "This link leaves the variant to the test."}
+        </span>
+      </div>
+      <div className="min-w-0 overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Variant</TableHead>
+              <TableHead className="w-20 text-right">People</TableHead>
+              <TableHead className="w-24 text-right">Converted</TableHead>
+              <TableHead className="w-16 text-right">Rate</TableHead>
+              <TableHead className="w-20 text-right">Pinned</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {test.variants.map((variant) => (
+              <TableRow key={variant.key}>
+                <TableCell className="max-w-0 truncate text-foreground">
+                  {variant.key.toUpperCase()} · {variant.name}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {count(variant.visitors)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {count(variant.conversions)}
+                </TableCell>
+                <TableCell className="text-right text-(--fr-text-muted) tabular-nums">
+                  {variant.visitors
+                    ? percent(variant.conversions / variant.visitors, 1)
+                    : "—"}
+                </TableCell>
+                <TableCell className="text-right text-(--fr-text-muted) tabular-nums">
+                  {count(variant.pinnedVisitors)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  );
+}
+
+function PageTests({ linkId }: { linkId: string }) {
+  const results = useQuery(linkVariantsOptions(linkId));
+  const tests = results.data?.tests ?? [];
+  if (tests.length === 0) return null;
+  return (
+    <div className="grid gap-4">
+      {tests.map((test) => (
+        <PageTest key={test.experimentId} test={test} />
+      ))}
+      <p className="text-(--fr-text-muted)">
+        People this link brought into each test, by variant, and how many
+        reached the test's goal. Pinned people saw the variant the link opens,
+        not the test's pick, so the test's own results leave them out.
+      </p>
+    </div>
   );
 }
 
@@ -279,6 +368,7 @@ export default function AdminLinkStatsPage() {
           ) : (
             <Loading />
           )}
+          <PageTests linkId={linkId} />
         </div>
       </div>
     </div>

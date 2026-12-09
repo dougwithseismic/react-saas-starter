@@ -193,8 +193,12 @@ test("short links: redirect, count, swap, expire, attribute and draw", {
     const first = await visit(`/go/${key}`);
     assert.equal(first.status, 302);
     assert.equal(first.headers.get("cache-control"), "no-store");
+    // A page of the site also gets the link's token (PRD 149).
+    const location = new URL(first.headers.get("location") ?? "", "http://x");
+    assert.match(location.searchParams.get("lt") ?? "", /^[\w-]+\.[\w-]{22}$/);
+    location.searchParams.delete("lt");
     assert.equal(
-      first.headers.get("location"),
+      `${location.pathname}${location.search}`,
       `/menu?utm_source=link&utm_medium=short-link&utm_campaign=${key}&utm_content=table-card`,
     );
     const visitor = visitorOf(first);

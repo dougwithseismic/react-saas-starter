@@ -10,6 +10,7 @@ import {
   linkDetailSchema,
   linkStatsSchema,
   linksReportSchema,
+  linkVariantResultsSchema,
   type QrDesign,
   qrPreviewSchema,
   rotationResultsSchema,
@@ -68,6 +69,18 @@ export const linkRotationOptions = (linkId: string) =>
     placeholderData: keepPreviousData,
   });
 
+/** The tests on a link's pages, by variant (PRD 149). */
+export const linkVariantsOptions = (linkId: string) =>
+  queryOptions({
+    queryKey: [...linksKey, "variants", linkId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/links/${encodeURIComponent(linkId)}/variants`,
+        linkVariantResultsSchema,
+        signal,
+      ),
+  });
+
 export const linkDestinationsOptions = queryOptions({
   queryKey: [...linksKey, "destinations"],
   queryFn: ({ signal }) =>
@@ -102,7 +115,10 @@ export const linksReportOptions = (days: AnalyticsWindow) =>
 export const refreshLinks = (except?: string) =>
   queryClient.invalidateQueries({
     queryKey: linksKey,
+    // The destinations list is the site's content, not the links: a save
+    // doesn't change it (the Variant field reads it on every link form).
     predicate: (query) =>
+      query.queryKey[2] !== "destinations" &&
       !(except && query.queryKey[2] === "one" && query.queryKey[3] === except),
   });
 

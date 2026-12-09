@@ -10,14 +10,17 @@
 import {
   type LinkChange,
   type LinkDetail,
+  type LinkPin,
   type LinkPreview,
   type LinkRotation,
+  type LinkTargetPins,
   type LinkUtmKey,
   linkDestinationSchema,
   linkDetailSchema,
   linkDevices,
   linkFinalUrl,
   linkLimits,
+  linkPinProblemText,
   linkSubjectLabels,
   linkUtmKeys,
   linkUtmLabels,
@@ -73,6 +76,7 @@ import {
   shortText,
   useReadOnly,
 } from "./shared";
+import { pinAfter, VariantSelect } from "./variant";
 
 type Draft = {
   key: string;
@@ -90,6 +94,9 @@ type Draft = {
   preview: LinkPreview;
   targets: DeviceDraft;
   rotation: LinkRotation;
+  /** The variant of its page's test the destination opens (PRD 149). */
+  pin: LinkPin | null;
+  targetPins: LinkTargetPins;
 };
 
 /** An ISO time as a datetime-local field shows it, in the browser's zone. */
@@ -122,6 +129,8 @@ function draftOf(detail: LinkDetail): Draft {
     preview: link.preview,
     targets: deviceDraftOf(link.targets),
     rotation: link.rotation,
+    pin: link.pin,
+    targetPins: link.targetPins,
   };
 }
 
@@ -155,6 +164,10 @@ function changesOf(saved: Draft, draft: Draft): UpdateShortLink {
     patch.targets = draft.targets;
   if (JSON.stringify(draft.rotation) !== JSON.stringify(saved.rotation))
     patch.rotation = draft.rotation;
+  if (JSON.stringify(draft.pin) !== JSON.stringify(saved.pin))
+    patch.pin = draft.pin;
+  if (JSON.stringify(draft.targetPins) !== JSON.stringify(saved.targetPins))
+    patch.targetPins = draft.targetPins;
   return patch;
 }
 
@@ -192,6 +205,8 @@ const fieldIds = [
   "fallback",
   "swapAt",
   "swapTo",
+  "swapPin",
+  "pin",
   "utm",
 ] as const;
 
@@ -204,6 +219,7 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [swapAt, setSwapAt] = useState("");
   const [swapTo, setSwapTo] = useState("");
+  const [swapPin, setSwapPin] = useState<LinkPin | null>(null);
   const [archiving, setArchiving] = useState(false);
   const id = useId();
   const ids = Object.fromEntries(
@@ -302,8 +318,13 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
     onSuccess: (next) => {
       apply(next, `Goes to ${next.link.destination} again`);
       const fresh = draftOf(next);
-      setBase((current) => ({ ...current, destination: fresh.destination }));
-      setDraft((current) => ({ ...current, destination: fresh.destination }));
+      const take = (current: Draft) => ({
+        ...current,
+        destination: fresh.destination,
+        pin: fresh.pin,
+      });
+      setBase(take);
+      setDraft(take);
     },
     onError: (error) => toast.error(error.message),
   });
@@ -315,6 +336,7 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
       ...current,
       destination: fresh.destination,
       rotation: fresh.rotation,
+      pin: fresh.pin,
     });
     setBase(take);
     setDraft(take);
@@ -324,14 +346,23 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
       post(linkUrl("swaps"), linkDetailSchema, {
         at: fromLocal(swapAt),
         destination: swapTo,
+        pin: swapPin,
       }),
     onSuccess: (next) => {
       apply(next, "Change scheduled");
       setSwapAt("");
       setSwapTo("");
+      setSwapPin(null);
     },
     onError: (error) => toast.error(error.message),
   });
+  // The Variant field follows its destination: a new page drops the pin.
+  const setDestination = (destination: string) =>
+    setDraft((current) => ({
+      ...current,
+      destination,
+      pin: pinAfter(current.pin, current.destination, destination),
+    }));
   const unschedule = useMutation({
     mutationFn: (swapId: string) =>
       remove(linkUrl("swaps", swapId), linkDetailSchema),
@@ -420,6 +451,12 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
                 ? `Checked ${when(link.health.checkedAt)}. `
                 : ""}
               Change where it goes; its printed codes follow.
+            </Alert>
+          )}
+          {link.pinProblem && (
+            <Alert tone="warning" title="It opens the page as published">
+              {linkPinProblemText[link.pinProblem]}. Pick another variant, or
+              “Whatever the test shows”.
             </Alert>
           )}
           {link.expired && (
@@ -519,9 +556,21 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
                   value={draft.destination}
                   invalid={!!issue("destination")}
                   disabled={readOnly}
-                  onChange={(value) => set("destination", value)}
+                  onChange={setDestination}
                 />
               </Field>
+              <VariantSelect
+                id={ids.pin}
+                destination={draft.destination}
+                pin={draft.pin}
+                onChange={(pin) => set("pin", pin)}
+                disabled={readOnly}
+                problem={
+                  JSON.stringify(draft.pin) === JSON.stringify(base.pin)
+                    ? link.pinProblem
+                    : null
+                }
+              />
               <fieldset className="grid gap-2.5">
                 <legend className="mb-1.5 text-foreground">UTM tags</legend>
                 <div className="grid grid-cols-3 gap-2.5 max-md:grid-cols-2">
@@ -683,7 +732,10 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
             >
               <DeviceTargets
                 targets={draft.targets}
-                onChange={(targets) => set("targets", targets)}
+                pins={draft.targetPins}
+                onChange={(targets, targetPins) =>
+                  setDraft((current) => ({ ...current, targets, targetPins }))
+                }
                 readOnly={readOnly}
                 error={(device) => issue("targets", device)}
               />
@@ -722,6 +774,9 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
                     </span>
                     <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
                       → {swap.to}
+                      {swap.pin
+                        ? ` · variant ${swap.pin.variantKey.toUpperCase()}`
+                        : ""}
                     </span>
                     {!readOnly && (
                       <Button
@@ -752,7 +807,10 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
                   <DestinationPicker
                     id={ids.swapTo}
                     value={swapTo}
-                    onChange={setSwapTo}
+                    onChange={(value) => {
+                      setSwapPin((pin) => pinAfter(pin, swapTo, value));
+                      setSwapTo(value);
+                    }}
                   />
                 </Field>
                 <Button
@@ -764,6 +822,15 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
                 >
                   Schedule
                 </Button>
+                <div className="col-span-full">
+                  <VariantSelect
+                    id={ids.swapPin}
+                    label="Opens"
+                    destination={swapTo}
+                    pin={swapPin}
+                    onChange={setSwapPin}
+                  />
+                </div>
               </div>
             )}
             {readOnly && saved.swaps.length === 0 && (

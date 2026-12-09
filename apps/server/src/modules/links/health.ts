@@ -5,13 +5,16 @@
  * site audit's probe (public addresses only, redirects never followed) and
  * is flagged when it answers 404, 410 or 5xx or doesn't answer at all. A
  * newly broken link raises an admin alert; the weekly report lists every
- * broken one.
+ * broken one. A link whose variant pin no longer opens its variant (the
+ * test ended, or the variant is gone: PRD 149) raises the same alert, once
+ * per pin.
  */
 import {
   analyticsLimits,
   appAliases,
   appPaths,
   isOnSite,
+  linkPinProblemText,
 } from "@repo/contracts";
 import { type Database, eq, schema, sql } from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
@@ -151,7 +154,18 @@ export async function checkLinkHealth(
         })
         .catch(() => undefined);
   }
-  return { checked: all.length, broken };
+  // Pins that open the page as published now: said once per pin.
+  const stale = await links.stalePins();
+  for (const link of stale)
+    await alerts
+      ?.enqueue("link.broken", {
+        key: `link.pin:${link.id}:${link.pin.experimentId}:${link.pin.variantKey}`,
+        title: `A short link no longer opens its variant: /go/${link.key}`,
+        body: `${link.title || `/go/${link.key}`}: ${linkPinProblemText[link.problem]}. Pick another variant, or “Whatever the test shows”.`,
+        url: `/admin/links/${link.id}`,
+      })
+      .catch(() => undefined);
+  return { checked: all.length, broken, stalePins: stale.length };
 }
 
 const jobName = "links.daily";

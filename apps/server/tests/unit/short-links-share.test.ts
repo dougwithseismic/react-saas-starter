@@ -108,6 +108,7 @@ test("a device's own destination comes before the link's", () => {
   assert.deepEqual(routeFor(targeted, { device: "ios", seed: "v" }, now), {
     destination: "https://apps.apple.com/app/id1",
     arm: null,
+    pin: null,
   });
   assert.equal(
     routeFor(targeted, { device: "desktop", seed: "v" }, now).destination,
@@ -172,7 +173,7 @@ test("rotation: each visitor keeps an arm, and the split follows the weights", (
   for (let at = 0; at < 50; at++)
     assert.deepEqual(
       routeFor(shifted, { device: null, seed: `v:${at}` }, now),
-      { destination: "/menu", arm: "a" },
+      { destination: "/menu", arm: "a", pin: null },
     );
   // A device's own destination still comes first; off, it doesn't rotate.
   assert.equal(
@@ -189,14 +190,14 @@ test("rotation: each visitor keeps an arm, and the split follows the weights", (
       { device: null, seed: "v:one" },
       now,
     ),
-    { destination: "/menu", arm: null },
+    { destination: "/menu", arm: null, pin: null },
   );
 });
 
 test("a rotation needs a second destination and some traffic when it's on", () => {
   assert.equal(linkRotationSchema.safeParse({}).success, true);
   assert.deepEqual(rotationArms(defaultLinkRotation, "/menu"), [
-    { key: "a", destination: "/menu", weight: 50 },
+    { key: "a", destination: "/menu", weight: 50, pin: null },
   ]);
   const lonely = linkRotationSchema.safeParse({ on: true });
   assert.equal(lonely.success, false);

@@ -1,6 +1,6 @@
 ---
 title: Short links and QR codes
-summary: Make a short link and a QR code for any page, post, product, course or address, or press Share on the thing itself, change where it goes whenever you like without reprinting anything, send phones to their app store, split people between pages until one wins, and see the clicks, scans, sign-ups and revenue each one brings in.
+summary: Make a short link and a QR code for any page, post, product, course or address, or press Share on the thing itself, change where it goes whenever you like without reprinting anything, send phones to their app store, split people between pages until one wins, open one variant of a page's A/B test, and see the clicks, scans, sign-ups and revenue each one brings in.
 section: Growth
 covers-screens: /admin/links, /admin/links/$linkId, /admin/links/$linkId/stats
 covers-api: Short links, Short links admin
@@ -75,6 +75,19 @@ What Facebook, X, LinkedIn, Slack, WhatsApp and other apps show when someone pas
 
 Search engines aren't shown the card: they're sent on to the page like everyone else.
 
+### Variant
+
+When a link goes to a page with an A/B test on it, a **Variant** field appears under the destination.
+
+- **Whatever the test shows** (the default): each person sees the variant the test picks, and counts in the test like anyone else. The test's results show how the link's people did.
+- **A variant**, like **B · Shorter headline**: everyone the link sends sees that variant. They're left out of the test's results, so a QR code on a poster can't skew it, and the test shows them apart under **Pinned by links**. Their sign-ups and purchases still count for the link and the site.
+
+Someone who already saw the test keeps the variant they saw. A test that hasn't started, or is paused, shows them the page as everyone sees it. Send the link to another page and the variant is cleared.
+
+Device destinations, each destination in a rotation, scheduled changes and the **Share** dialog have the same field.
+
+When the test ends, the link opens the page as published. It's marked **Variant ended** in the list and on its page until you pick another variant or **Whatever the test shows**.
+
 ### Devices
 
 Send iPhones and iPads, Android phones and computers somewhere of their own: the App Store, Google Play and your web page, from one link and one QR code. Leave one empty and that device goes where the link goes. Other phones always do.
@@ -121,7 +134,8 @@ The list shows each link's last 30 days: clicks, scans and revenue. Press **Stat
 - clicks and scans each day (or month), and the share that came from the QR code;
 - how many different visitors;
 - sign-ups, subscriptions and orders (products, courses and tickets), and the revenue they brought in;
-- the top referrers, countries, devices, systems and browsers.
+- the top referrers, countries, devices, systems and browsers;
+- for a page with an A/B test, the people the link brought into the test by variant, how many reached its goal, and whether the link opens one variant.
 
 A sign-up, subscription or order counts for the link someone followed last, within 30 days before it. Revenue is what they paid, less refunds.
 
@@ -133,11 +147,11 @@ Bots and link previews (a link pasted into Slack or iMessage, say) are sent on b
 
 ## Broken links
 
-Once a day, every live link's destination is checked. A page of your site must be published; an address elsewhere must answer. A link that goes somewhere broken is flagged in the list and on its page, raises the **A short link is broken** alert (route it to Slack in **Admin → Alerts**) and is listed in the weekly report email.
+Once a day, every live link's destination is checked. A page of your site must be published; an address elsewhere must answer. A link that goes somewhere broken is flagged in the list and on its page, raises the **A short link is broken** alert (route it to Slack in **Admin → Alerts**) and is listed in the weekly report email. A link whose variant's test has ended raises the same alert, once.
 
 ## Agents and the API
 
-Connected agents can work with your links too. `list_links` lists them with their numbers, `get_link_stats` reads one link's stats, and `get_link_qr_code` returns its QR code as an image. With the writing tools switched on in Admin → Agent tools, `create_link` makes a link and `set_link_destination` sends one somewhere new, now or at a time you choose; each change is in the audit log as yours. Every screen here also has an API route, listed under "Short links admin" in the API reference. See [Agents and the API](/docs/agents-and-the-api).
+Connected agents can work with your links too. `list_links` lists them with their numbers, `get_link_stats` reads one link's stats, and `get_link_qr_code` returns its QR code as an image. With the writing tools switched on in Admin → Agent tools, `create_link` makes a link and `set_link_destination` sends one somewhere new, now or at a time you choose; both take a `variant` (like `b`) to open one variant of the page's test. Each change is in the audit log as yours. Every screen here also has an API route, listed under "Short links admin" in the API reference. See [Agents and the API](/docs/agents-and-the-api).
 
 ## Who can do what
 

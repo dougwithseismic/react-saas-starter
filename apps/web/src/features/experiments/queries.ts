@@ -10,6 +10,7 @@ import {
   type ExperimentVariantInput,
   experimentDashboardSchema,
   experimentLimits,
+  experimentLinkResultsSchema,
   experimentListSchema,
   experimentResultsSchema,
   experimentSchema,
@@ -84,6 +85,15 @@ export const resultsOptions = (id: string, status: ExperimentStatus) =>
       api(`${experimentPath(id)}/results`, experimentResultsSchema, signal),
     // Running tests move; refresh while the page is open.
     refetchInterval: status === "running" ? 30_000 : false,
+  });
+
+/** Results by link (PRD 149): who each short link brought, and who it pinned. */
+export const experimentLinksOptions = (id: string, status: ExperimentStatus) =>
+  queryOptions({
+    queryKey: [...experimentsKey, id, "links"],
+    queryFn: ({ signal }) =>
+      api(`${experimentPath(id)}/links`, experimentLinkResultsSchema, signal),
+    refetchInterval: status === "running" ? 60_000 : false,
   });
 
 export const segmentsOptions = (

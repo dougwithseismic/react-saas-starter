@@ -7,6 +7,7 @@ import {
   type LinkDetail,
   type LinkStats,
   type LinksReport,
+  type LinkVariantResults,
   type RotationResults,
   type ShareLink,
   type ShortLink,
@@ -40,6 +41,9 @@ function link(overrides: Partial<ShortLink> & Pick<ShortLink, "id" | "key">) {
     preview: emptyLinkPreview,
     targets: {},
     rotation: defaultLinkRotation,
+    pin: null,
+    targetPins: {},
+    pinProblem: null,
     follows: null,
     health: { state: "ok", status: 200, reason: null, checkedAt: now },
     total: 0,
@@ -122,7 +126,11 @@ const course: AdminCourse = {
   publishedAt: now,
 };
 
-async function stub(page: Page, role: "admin" | "viewer" = "admin") {
+async function stub(
+  page: Page,
+  role: "admin" | "viewer" = "admin",
+  extra: ShortLink[] = [],
+) {
   await stubShell(page);
   await page.route("**/api/admin/**", (route) =>
     route.fulfill({ status: 404, json: { message: "Not stubbed" } }),
@@ -136,6 +144,7 @@ async function stub(page: Page, role: "admin" | "viewer" = "admin") {
   const links = new Map<string, ShortLink>([
     [menu.id, menu],
     [deck.id, deck],
+    ...extra.map((each) => [each.id, each] as const),
   ]);
   const history = new Map<string, LinkDetail["history"]>([
     [
@@ -345,6 +354,18 @@ async function stub(page: Page, role: "admin" | "viewer" = "admin") {
               title: "Pricing",
               description: "Plans for every size of team",
               kind: "page",
+              // Its running test, for the Variant field (PRD 149).
+              tests: [
+                {
+                  id: "exp_pricing",
+                  name: "Pricing headline",
+                  status: "running",
+                  variants: [
+                    { key: "a", name: "Control" },
+                    { key: "b", name: "Shorter headline" },
+                  ],
+                },
+              ],
             },
             { path: "/blog/launch", title: "We launched", kind: "post" },
             { path: "/products/mug", title: "Mug", kind: "product" },
@@ -388,6 +409,40 @@ async function stub(page: Page, role: "admin" | "viewer" = "admin") {
             revenue: [{ currency: "gbp", amount: 12_900 }],
           },
         } satisfies LinkStats,
+      });
+    }
+    const variants = path.match(/^\/([^/]+)\/variants$/);
+    if (variants) {
+      const pin = links.get(variants[1] as string)?.pin ?? null;
+      return route.fulfill({
+        json: {
+          tests: [
+            {
+              experimentId: "exp_pricing",
+              name: "Pricing headline",
+              status: "running",
+              pageSlug: "pricing",
+              pinned:
+                pin?.experimentId === "exp_pricing" ? pin.variantKey : null,
+              variants: [
+                {
+                  key: "a",
+                  name: "Control",
+                  visitors: 40,
+                  conversions: 2,
+                  pinnedVisitors: 0,
+                },
+                {
+                  key: "b",
+                  name: "Shorter headline, with a name long enough to wrap on a phone",
+                  visitors: 55,
+                  conversions: 8,
+                  pinnedVisitors: 31,
+                },
+              ],
+            },
+          ],
+        } satisfies LinkVariantResults,
       });
     }
     const restore = path.match(/^\/([^/]+)\/history\/([^/]+)\/restore$/);
@@ -780,6 +835,101 @@ test("a link's share card, a destination for iPhones, and a rotation that picks 
     "Winner took everyone:",
   );
   await expect(page.getByText("All changes saved.")).toBeVisible();
+});
+
+test("a link opens one variant of its page's test, and says when the test ended", async ({
+  page,
+}) => {
+  // Its test ended, so it opens the page as published (PRD 149).
+  const flyer = link({
+    id: "link_flyer",
+    key: "flyer",
+    title: "Station flyers",
+    destination: "/pricing",
+    pin: { experimentId: "exp_old", variantKey: "b" },
+    pinProblem: "ended",
+  });
+  const { writes } = await stub(page, "admin", [flyer]);
+  await page.goto("/admin/links");
+  await expect(page.locator('[data-link-row="flyer"]')).toContainText(
+    "Variant ended",
+    { timeout: 30_000 },
+  );
+  await expect(page.locator("[data-stale-pins]")).toHaveText(
+    "1 link's variant test ended",
+  );
+
+  await page.goto(`/admin/links/${menu.id}`);
+  const variant = page.getByRole("combobox", { name: "Variant", exact: true });
+  await expect(variant).toContainText("Whatever the test shows", {
+    timeout: 30_000,
+  });
+  await variant.click();
+  await page.getByRole("option", { name: "B · Shorter headline" }).click();
+  await expect(page.getByText(/left out of the test's results/)).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+  expect(writes.at(-1)).toMatchObject({
+    method: "PATCH",
+    path: `/${menu.id}`,
+    body: { pin: { experimentId: "exp_pricing", variantKey: "b" } },
+  });
+
+  // Its stats split the test's people by variant and say which it opens.
+  await page.goto(`/admin/links/${menu.id}/stats`);
+  const split = page.getByRole("region", { name: "Test: Pricing headline" });
+  await expect(split).toContainText("This link opens B · Shorter headline", {
+    timeout: 30_000,
+  });
+  await expect(split.getByRole("row")).toHaveCount(3);
+
+  // Another page drops the pin.
+  await page.goto(`/admin/links/${menu.id}`);
+  await expect(variant).toContainText("B · Shorter headline", {
+    timeout: 30_000,
+  });
+  await page.getByLabel("Destination", { exact: true }).click();
+  await page.getByRole("option", { name: /We launched/ }).click();
+  await expect(variant).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+  expect(writes.at(-1)).toMatchObject({
+    method: "PATCH",
+    body: { destination: "/blog/launch", pin: null },
+  });
+
+  // The ended pin: said above the form, and kept as a choice until changed.
+  await page.goto(`/admin/links/${flyer.id}`);
+  await expect(page.getByText("It opens the page as published")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(variant).toContainText("Variant B of an ended test");
+  await variant.click();
+  await page.getByRole("option", { name: "Whatever the test shows" }).click();
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+  expect(writes.at(-1)).toMatchObject({
+    method: "PATCH",
+    path: `/${flyer.id}`,
+    body: { pin: null },
+  });
+
+  // Nothing runs off the side, on a laptop or a phone.
+  const sideways = () =>
+    page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/admin/links/${menu.id}/stats`);
+    await expect(split).toBeVisible({ timeout: 30_000 });
+    expect(await sideways(), `stats at ${width}px`).toBeLessThanOrEqual(0);
+    await page.goto(`/admin/links/${flyer.id}`);
+    await expect(variant).toBeVisible({ timeout: 30_000 });
+    expect(await sideways(), `editor at ${width}px`).toBeLessThanOrEqual(0);
+  }
 });
 
 test("the demo viewer reads a thing's short link but can't make one", async ({

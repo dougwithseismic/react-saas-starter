@@ -100,6 +100,7 @@ import {
   goalProblem,
   useGoalNames,
 } from "../experiments/goal-builder";
+import { PinnedNote } from "../experiments/link-results";
 import { PromoteDialog, type Promoted } from "../experiments/promote";
 import {
   count,
@@ -339,6 +340,7 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
             </Link>
           </Button>
         </div>
+        {measured && <PinnedNote experiment={experiment} />}
         <div className="overflow-x-auto rounded-(--fr-radius) border border-border">
           <Table>
             <TableHeader>

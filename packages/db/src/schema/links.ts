@@ -65,6 +65,16 @@ export const shortLinks = pgTable(
     // A bandit's shares of new visitors by arm, worked out by the minute
     // tick; null while the weights decide.
     rotationShares: jsonb("rotation_shares").$type<Record<string, number>>(),
+    // PRD 149: the variant of its page's test the destination opens, by the
+    // test's id and the variant's key; null opens what the test shows.
+    // Dropped when the destination's page changes. A device destination's
+    // pin is in target_pins and a rotation arm's in its rotation entry.
+    pinExperimentId: text("pin_experiment_id"),
+    pinVariantKey: text("pin_variant_key"),
+    targetPins: jsonb("target_pins")
+      .$type<Record<string, { experimentId: string; variantKey: string }>>()
+      .default({})
+      .notNull(),
     // Clicks and scans ever, counted on the redirect: expiry by click count
     // reads it without counting rows.
     total: integer("total").default(0).notNull(),
@@ -134,6 +144,9 @@ export const shortLinkSwaps = pgTable(
       .references(() => shortLinks.id, { onDelete: "cascade" }),
     at: at("at").notNull(),
     toDestination: text("to_destination").notNull(),
+    // The variant it opens once applied (PRD 149).
+    pinExperimentId: text("pin_experiment_id"),
+    pinVariantKey: text("pin_variant_key"),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),

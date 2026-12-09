@@ -17,6 +17,7 @@ import {
   linkStatsSchema,
   linkSubjectSchema,
   linksReportSchema,
+  linkVariantResultsSchema,
   pickWinnerSchema,
   qrDesignSchema,
   qrPngSizes,
@@ -65,6 +66,7 @@ import {
   visitorKey,
 } from "./redirect.js";
 import type { Links } from "./service.js";
+import { signLinkToken } from "./token.js";
 
 const tags = ["Short links"];
 const adminTags = ["Short links admin"];
@@ -170,7 +172,7 @@ export function goRoutes(auth: Auth, links: Links, options: GoOptions) {
         },
         302: {
           description:
-            "Sent on to the link's destination with its UTM tags (a page of the site also gets the link as its source): a device's own destination (iPhone and iPad, Android, computers) if it has one, else a rotating link's destination for this visitor (by weight, or a bandit's shares), or its fallback once it has expired. A link made with the Share button follows its page, post, product, course or event to a new address. `Cache-Control: no-store`. Public.",
+            "Sent on to the link's destination with its UTM tags (a page of the site also gets the link as its source, and a person sent there gets `lt`, a signed token good for a day naming the link and any variant of the page's test it opens, which the site hands to `POST /api/experiments/assign`): a device's own destination (iPhone and iPad, Android, computers) if it has one, else a rotating link's destination for this visitor (by weight, or a bandit's shares), or its fallback once it has expired. A link made with the Share button follows its page, post, product, course or event to a new address. `Cache-Control: no-store`. Public.",
         },
         404: { description: "No link has this key: a page saying so." },
       },
@@ -200,11 +202,20 @@ export function goRoutes(auth: Auth, links: Links, options: GoOptions) {
         { device: linkDeviceOf(userAgent), seed: key },
         now,
       );
+      // A person sent to a page of the site carries the link token, so the
+      // page's test knows the link and any variant it pins (PRD 149).
       const location = locationOf(
         link,
         route.destination,
         kind,
         options.origin,
+        !bot && isOnSite(route.destination)
+          ? signLinkToken(
+              { linkId: link.id, pin: route.pin },
+              options.secret,
+              now,
+            )
+          : undefined,
       );
       // The thing it follows moved: the link goes there from now on.
       if (link.movedFrom)
@@ -338,11 +349,13 @@ export function linkAdminRoutes(
         responses: {
           201: {
             description:
-              "The link, made. Without a key, a random six-character one. Keys are unique across short links and affiliate links.",
+              "The link, made. Without a key, a random six-character one. Keys are unique across short links and affiliate links. A destination that's a page of the site with a test on it can open one variant of that test (`pin`, `targetPins` for device destinations, and each rotation arm's `pin`): the test's id and the variant's key. People a pin sends are kept out of the test's results.",
             content: json(linkDetailSchema),
           },
           409: errorResponse("The key is taken"),
-          422: errorResponse("The QR design won't scan"),
+          422: errorResponse(
+            "The QR design won't scan, or a pin names a test that isn't on its destination's page, has ended, or has no such variant",
+          ),
           ...adminErrors,
         },
       }),
@@ -411,7 +424,7 @@ export function linkAdminRoutes(
         responses: {
           200: {
             description:
-              "The site's published pages, posts, products and courses, for the destination picker.",
+              "The site's published pages, posts, products and courses, for the destination picker, with each page's tests that aren't completed and their variants (control first), for the Variant field.",
             content: json(linkDestinationListSchema),
           },
           ...adminErrors,
@@ -529,11 +542,13 @@ export function linkAdminRoutes(
         responses: {
           200: {
             description:
-              "The link, changed. A new destination is kept in its history; the key changes only while nothing has used the link; `archived` hides it from the list without stopping it.",
+              "The link, changed. A new destination is kept in its history; the key changes only while nothing has used the link; `archived` hides it from the list without stopping it. A new `pin` (or device or arm pin) is checked against its destination's page; one kept from before is dropped once its destination opens another page, and stays (flagged by `pinProblem`) once its test ends.",
             content: json(linkDetailSchema),
           },
           409: errorResponse("The key is taken, or fixed by use"),
-          422: errorResponse("The QR design won't scan"),
+          422: errorResponse(
+            "The QR design won't scan, or a new pin doesn't fit its destination",
+          ),
           ...notFound,
           ...adminErrors,
         },
@@ -583,10 +598,12 @@ export function linkAdminRoutes(
         responses: {
           201: {
             description:
-              "A swap set: at that time the link starts going to the new destination (checked every minute).",
+              "A swap set: at that time the link starts going to the new destination (checked every minute), opening the variant `pin` names, or whatever the page's test shows without one.",
             content: json(linkDetailSchema),
           },
-          422: errorResponse("The time has passed, or too many swaps wait"),
+          422: errorResponse(
+            "The time has passed, too many swaps wait, or the pin doesn't fit the destination",
+          ),
           ...notFound,
           ...adminErrors,
         },
@@ -668,6 +685,23 @@ export function linkAdminRoutes(
     )
     .openapi(
       createRoute({
+        ...adminRoute("get", "/admin/links/{linkId}/variants"),
+        request: { params: linkParam },
+        responses: {
+          200: {
+            description:
+              "The tests on the link's pages, by variant (PRD 149): every test it brought people into and any test on its pages that isn't completed, with the people it brought to each variant, how many converted, how many it pinned (kept out of the test's results), and which variant it pins now, if any.",
+            content: json(linkVariantResultsSchema),
+          },
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(await links.variants(c.req.valid("param").linkId), 200),
+    )
+    .openapi(
+      createRoute({
         ...adminRoute("post", "/admin/links/{linkId}/rotation/winner"),
         request: {
           params: linkParam,
@@ -676,7 +710,7 @@ export function linkAdminRoutes(
         responses: {
           200: {
             description:
-              "Everyone sent to one destination of the rotation: the link goes there (kept in its history) and stops rotating.",
+              "Everyone sent to one destination of the rotation: the link goes there (kept in its history), opening the variant that destination pinned, if any, and stops rotating.",
             content: json(linkDetailSchema),
           },
           422: errorResponse("It isn't rotating, or has no such destination"),
