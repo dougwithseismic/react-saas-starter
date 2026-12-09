@@ -825,6 +825,18 @@ export function starterEmailTree(): EmailTree {
   return tree;
 }
 
+/**
+ * Words escaped as inline Markdown, with a `{{slot}}` left whole: escaping
+ * its underscore (`{{first\_name}}`) would stop it being filled, and the
+ * reader would get the braces.
+ */
+function escapeWords(text: string) {
+  return text
+    .split(/(\{\{\s*[a-z_][a-z0-9_]*\s*\}\})/gi)
+    .map((part, index) => (index % 2 ? part : escapeInlineMarkdown(part)))
+    .join("");
+}
+
 /** Inline Markdown from Markdown's phrasing: what a design's text keeps. */
 function inlineOf(nodes: readonly PhrasingContent[]): string {
   return nodes
@@ -832,7 +844,7 @@ function inlineOf(nodes: readonly PhrasingContent[]): string {
       switch (node.type) {
         case "text":
           // A soft break in Markdown reads as a space.
-          return escapeInlineMarkdown(node.value.replace(/\s*\n\s*/g, " "));
+          return escapeWords(node.value.replace(/\s*\n\s*/g, " "));
         case "strong":
           return `**${inlineOf(node.children)}**`;
         case "emphasis":
@@ -841,16 +853,16 @@ function inlineOf(nodes: readonly PhrasingContent[]): string {
           return inlineOf(node.children);
         case "inlineCode":
           return node.value.includes("`")
-            ? escapeInlineMarkdown(node.value)
+            ? escapeWords(node.value)
             : `\`${node.value}\``;
         case "break":
           return "\n";
         case "link":
-          return `[${inlineOf(node.children) || escapeInlineMarkdown(node.url)}](${node.url})`;
+          return `[${inlineOf(node.children) || escapeWords(node.url)}](${node.url})`;
         case "image":
-          return node.alt ? escapeInlineMarkdown(node.alt) : "";
+          return node.alt ? escapeWords(node.alt) : "";
         case "html":
-          return escapeInlineMarkdown(node.value);
+          return escapeWords(node.value);
         default:
           return "children" in node
             ? inlineOf(node.children as PhrasingContent[])
@@ -875,10 +887,81 @@ function wordsOf(node: Nodes): string {
     .join(node.type === "tableRow" ? " | " : node.type === "table" ? "\n" : "");
 }
 
-type Add = ReturnType<typeof emailTreeBuilder>["add"];
+/** A block the writing becomes, before it's placed in a section. */
+type Item =
+  | {
+      name: Exclude<EmailBlockName, "EmailColumns" | "EmailColumn">;
+      props: Record<string, unknown>;
+    }
+  | { name: "EmailColumns"; columns: Item[][] };
 
-/** Markdown's blocks as a design's blocks, added to `parent`. */
-function addMarkdown(add: Add, parent: string, markdown: string) {
+const isText = (item: Item): item is Item & { name: "EmailText" } =>
+  item.name === "EmailText";
+
+/**
+ * Inline Markdown in pieces of at most `max` characters, split where a
+ * paragraph, then a line, then a space falls (outside a link's brackets),
+ * so long writing becomes several texts and no word is cut off.
+ */
+function splitInline(text: string, max: number): string[] {
+  if (text.length <= max) return [text];
+  const cut = (() => {
+    const window = text.slice(0, max + 1);
+    for (const gap of ["\n\n", "\n"]) {
+      const at = window.lastIndexOf(gap);
+      if (at > 0) return { at, skip: gap.length };
+    }
+    // A space outside [words](address), so a link stays whole.
+    let depth = 0;
+    let best = -1;
+    for (let index = 0; index < window.length; index++) {
+      const char = window[index];
+      if (char === "\\") index++;
+      else if (char === "[" || char === "(") depth++;
+      else if ((char === "]" || char === ")") && depth > 0) depth--;
+      else if (char === " " && depth === 0) best = index;
+    }
+    if (best <= 0) best = window.lastIndexOf(" ");
+    return best > 0 ? { at: best, skip: 1 } : { at: max, skip: 0 };
+  })();
+  return [
+    text.slice(0, cut.at),
+    ...splitInline(text.slice(cut.at + cut.skip), max),
+  ].filter((piece) => piece.trim());
+}
+
+const textItems = (text: string, props: Record<string, unknown> = {}) =>
+  splitInline(text, emailTreeLimits.text).map(
+    (piece): Item => ({ name: "EmailText", props: { ...props, text: piece } }),
+  );
+
+const imageItem = (image: { url: string; alt?: string | null }, href = "") =>
+  ({
+    name: "EmailImage",
+    props: {
+      src: image.url.slice(0, emailBlockLimits.href),
+      alt: (image.alt ?? "").slice(0, emailTreeLimits.alt),
+      href: href.slice(0, emailBlockLimits.href),
+    },
+  }) satisfies Item;
+
+/** A picture, or a picture that's a link, standing alone in a paragraph. */
+function pictureOf(node: PhrasingContent): Item[] | null {
+  if (node.type === "image") return [imageItem(node)];
+  if (
+    node.type === "link" &&
+    node.children.length > 0 &&
+    node.children.every((child) => child.type === "image")
+  )
+    return node.children.map((child) =>
+      imageItem(child as Extract<PhrasingContent, { type: "image" }>, node.url),
+    );
+  return null;
+}
+
+/** Markdown's blocks as a design's blocks. */
+function markdownItems(markdown: string): Item[] {
+  const items: Item[] = [];
   const list = (
     node: Extract<Nodes, { type: "list" }>,
     depth: number,
@@ -893,136 +976,199 @@ function addMarkdown(add: Add, parent: string, markdown: string) {
           ? [`${at ? "  ".repeat(depth + 1) : lead}${inlineOf(child.children)}`]
           : child.type === "list"
             ? list(child, depth + 1)
-            : [
-                `${"  ".repeat(depth + 1)}${escapeInlineMarkdown(wordsOf(child))}`,
-              ],
+            : [`${"  ".repeat(depth + 1)}${escapeWords(wordsOf(child))}`],
       );
     });
   for (const node of markdownTree(markdown).children) {
     switch (node.type) {
-      case "heading":
-        add("EmailHeading", parent, {
-          text: inlineMarkdownPlain(inlineOf(node.children)).slice(
-            0,
-            emailTreeLimits.heading,
-          ),
-          level: node.depth <= 1 ? "h1" : node.depth === 2 ? "h2" : "h3",
-        });
-        break;
-      case "paragraph": {
-        const images = node.children.filter((child) => child.type === "image");
-        const rest = node.children.filter(
-          (child) =>
-            child.type !== "image" &&
-            !(child.type === "text" && !child.value.trim()),
-        );
-        // A picture on its own line is an image block.
-        if (images.length && !rest.length) {
-          for (const image of images)
-            add("EmailImage", parent, {
-              src: image.url.slice(0, emailBlockLimits.href),
-              alt: (image.alt ?? "").slice(0, emailTreeLimits.alt),
-            });
+      case "heading": {
+        const words = inlineMarkdownPlain(inlineOf(node.children));
+        // A heading too long for one stays whole, as bold words.
+        if (words.length > emailTreeLimits.heading) {
+          items.push(...textItems(`**${inlineOf(node.children)}**`));
           break;
         }
-        add("EmailText", parent, {
-          text: inlineOf(node.children).slice(0, emailTreeLimits.text),
+        items.push({
+          name: "EmailHeading",
+          props: {
+            text: words,
+            level: node.depth <= 1 ? "h1" : node.depth === 2 ? "h2" : "h3",
+          },
         });
+        break;
+      }
+      case "paragraph": {
+        // Pictures become image blocks, the words around them texts.
+        let run: PhrasingContent[] = [];
+        const flush = () => {
+          const text = inlineOf(run).trim();
+          if (text) items.push(...textItems(text));
+          run = [];
+        };
+        for (const child of node.children) {
+          const picture = pictureOf(child);
+          if (!picture) {
+            run.push(child);
+            continue;
+          }
+          flush();
+          items.push(...picture);
+        }
+        flush();
         break;
       }
       case "blockquote":
-        add("EmailText", parent, {
-          style: "quote",
-          text: node.children
-            .map((child) =>
-              child.type === "paragraph"
-                ? inlineOf(child.children)
-                : escapeInlineMarkdown(wordsOf(child)),
-            )
-            .join("\n\n")
-            .slice(0, emailTreeLimits.text),
-        });
+        items.push(
+          ...textItems(
+            node.children
+              .map((child) =>
+                child.type === "paragraph"
+                  ? inlineOf(child.children)
+                  : escapeWords(wordsOf(child)),
+              )
+              .join("\n\n"),
+            { style: "quote" },
+          ),
+        );
         break;
       case "list":
-        add("EmailText", parent, {
-          text: list(node, 0).join("\n").slice(0, emailTreeLimits.text),
-        });
+        items.push(...textItems(list(node, 0).join("\n")));
         break;
       case "thematicBreak":
-        add("EmailDivider", parent);
-        break;
-      case "code":
-      case "table":
-      case "html":
-        // No block for these in an email: their words, as a text.
-        if (wordsOf(node).trim())
-          add("EmailText", parent, {
-            text: escapeInlineMarkdown(wordsOf(node)).slice(
-              0,
-              emailTreeLimits.text,
-            ),
-          });
+        items.push({ name: "EmailDivider", props: {} });
         break;
       default:
+        // No block for code, tables or HTML in an email: their words.
         if (wordsOf(node).trim())
-          add("EmailText", parent, {
-            text: escapeInlineMarkdown(wordsOf(node)).slice(
-              0,
-              emailTreeLimits.text,
-            ),
-          });
+          items.push(...textItems(escapeWords(wordsOf(node))));
     }
   }
+  return items;
 }
 
-function addParts(
-  add: Add,
-  parent: string,
-  parts: readonly EmailPart[],
-  inColumn: boolean,
-) {
-  for (const part of parts) {
+function partItems(parts: readonly EmailPart[], inColumn: boolean): Item[] {
+  return parts.flatMap((part): Item[] => {
     switch (part.type) {
       case "markdown":
-        addMarkdown(add, parent, part.markdown);
-        break;
+        return markdownItems(part.markdown);
       case "button":
-        add("EmailButton", parent, { label: part.label, href: part.href });
-        break;
+        return [
+          {
+            name: "EmailButton",
+            props: { label: part.label, href: part.href },
+          },
+        ];
       case "card":
-        add("EmailCard", parent, {
-          kind: part.kind,
-          ref: part.ref,
-          label: part.label,
-        });
-        break;
-      case "columns": {
+        return [
+          {
+            name: "EmailCard",
+            props: { kind: part.kind, ref: part.ref, label: part.label },
+          },
+        ];
+      default:
         // Columns don't nest: inside one, the other's words follow on.
-        if (inColumn) {
-          for (const side of part.columns) addParts(add, parent, side, true);
-          break;
-        }
-        const row = add("EmailColumns", parent);
-        for (const side of part.columns)
-          addParts(add, add("EmailColumn", row), side, true);
-        break;
-      }
+        return inColumn
+          ? part.columns.flatMap((side) => partItems(side, true))
+          : [
+              {
+                name: "EmailColumns",
+                columns: part.columns
+                  .slice(0, emailTreeLimits.columns.max)
+                  .map((side) => partItems(side, true)),
+              },
+            ];
     }
+  });
+}
+
+/** Nodes the items make: each block, and a row's columns. */
+const nodesOf = (items: readonly Item[]): number =>
+  items.reduce(
+    (sum, item) =>
+      sum +
+      1 +
+      (item.name === "EmailColumns"
+        ? item.columns.reduce((all, side) => all + 1 + nodesOf(side), 0)
+        : 0),
+    0,
+  );
+
+/** Neighbouring texts of one style joined, while they fit in one text. */
+function joinTexts(items: readonly Item[]): Item[] {
+  const out: Item[] = [];
+  for (const item of items) {
+    const last = out.at(-1);
+    if (
+      last &&
+      isText(last) &&
+      isText(item) &&
+      (last.props.style ?? "body") === (item.props.style ?? "body") &&
+      String(last.props.text).length + String(item.props.text).length + 2 <=
+        emailTreeLimits.text
+    ) {
+      out[out.length - 1] = {
+        ...last,
+        props: {
+          ...last.props,
+          text: `${last.props.text}\n\n${item.props.text}`,
+        },
+      };
+      continue;
+    }
+    out.push(
+      item.name === "EmailColumns"
+        ? { ...item, columns: item.columns.map(joinTexts) }
+        : item,
+    );
   }
+  return out;
 }
 
 /**
- * Writing as a design, one way (PRD 146): one section holding a block for
- * each part, in order. Headings, paragraphs, pictures on a line of their
- * own, quotes, lists (as lines of a text), dividers, buttons, cards and two
- * columns come across as blocks; code and tables keep their words as text.
- * Empty writing starts the starter design.
+ * Writing as a design, one way (PRD 146), with none of its words lost:
+ * headings, paragraphs, pictures (inline ones too), quotes, lists (as lines
+ * of a text), dividers, buttons, cards and columns come across as blocks;
+ * code and tables keep their words as text, and struck-through words keep
+ * their words. The blocks fill sections of up to 60 each, so a long post
+ * still saves; when there are more blocks than a design holds, neighbouring
+ * paragraphs share a text. Empty writing starts the starter design.
  */
 export function emailTreeFromMarkdown(markdown: string): EmailTree {
   if (!markdown.trim()) return starterEmailTree();
+  let items = partItems(emailPartsOf(markdown).parts, false);
+  const room = (count: number) =>
+    // The root, the footer and a section for every 60 blocks.
+    count + 2 + Math.ceil(items.length / emailTreeLimits.children);
+  if (room(nodesOf(items)) > emailTreeLimits.nodes) items = joinTexts(items);
   const { tree, add, footer } = emailTreeBuilder();
-  const section = add("EmailSection", emailTreeRoot);
-  addParts(add, section, emailPartsOf(markdown).parts, false);
+  let section = "";
+  let held = 0;
+  const place = () => {
+    if (!section || held >= emailTreeLimits.children) {
+      section = add("EmailSection", emailTreeRoot);
+      held = 0;
+    }
+    held++;
+    return section;
+  };
+  const put = (item: Item, parent: string) => {
+    if (item.name !== "EmailColumns") {
+      add(item.name, parent, item.props as never);
+      return;
+    }
+    const row = add("EmailColumns", parent);
+    const spill: Item[] = [];
+    for (const side of item.columns) {
+      const column = add("EmailColumn", row);
+      side.forEach((each, index) => {
+        if (index < emailTreeLimits.children) put(each, column);
+        else spill.push(each);
+      });
+    }
+    // What doesn't fit in a column follows the row.
+    for (const each of spill) put(each, place());
+  };
+  for (const item of items) put(item, place());
   footer();
   return tree;
 }

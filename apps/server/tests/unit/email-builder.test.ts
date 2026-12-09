@@ -487,6 +487,106 @@ test("an automation's designed email fills the first name and carries one-click 
   assert.doesNotMatch(message.html, /\{\{first_name\}\}/);
 });
 
+test("an automation email converted from words still fills the first name", async () => {
+  const tree = emailTreeFromMarkdown(
+    "# Welcome, {{first_name}}\n\nHi {{first_name}}, thanks for joining.\n\n- {{ first_name }}'s list",
+  );
+  // The slot stays whole: an escaped underscore would never be filled.
+  assert.doesNotMatch(JSON.stringify(tree), /first\\\\_name/);
+  const message = await renderFlowEmail({
+    step: {
+      subject: "Hi {{first_name}}",
+      preheader: "",
+      body: "",
+      design: tree,
+    },
+    name: "Ana Lima",
+    to: "ana@example.com",
+    from: "Fieldnotes <news@example.com>",
+    siteName: "Fieldnotes",
+    origin,
+    postalAddress: "1 Harbour Row",
+    links: null,
+    design: defaultEmailDesign,
+    cards: {},
+  });
+  assert.match(message.text, /Hi Ana, thanks for joining\./);
+  assert.match(message.html, /Hi Ana, thanks for joining\./);
+  assert.match(message.text, /Welcome, Ana/i);
+  assert.match(message.text, /Ana's list/);
+  assert.doesNotMatch(message.text, /first_name|first\\_name/);
+  // Other words keep their escapes, so they read back as written.
+  const marks = emailTreeFromMarkdown(
+    "A literal \\*star\\* and {{first_name}}",
+  );
+  const [text] = emailTreeView(marks)[0]?.blocks ?? [];
+  assert.equal(
+    text?.name === "EmailText" && text.props.text,
+    "A literal \\*star\\* and {{first_name}}",
+  );
+});
+
+test("long writing converts whole, into sections a design can hold", () => {
+  // 130 paragraphs: more than one section's 60 blocks.
+  const many = Array.from({ length: 130 }, (_, at) => `Paragraph ${at + 1}.`);
+  const tree = emailTreeFromMarkdown(many.join("\n\n"));
+  assert.ok(emailTreeSchema.safeParse(tree).success);
+  const sections = emailTreeView(tree);
+  assert.equal(sections.length, 3);
+  assert.ok(sections.every((section) => section.blocks.length <= 60));
+  const plain = emailTreePlain(tree);
+  for (const words of many) assert.ok(plain.includes(words), words);
+
+  // 400 paragraphs: more blocks than a design holds, so neighbours share.
+  const more = Array.from({ length: 400 }, (_, at) => `Line ${at + 1}.`);
+  const joined = emailTreeFromMarkdown(more.join("\n\n"));
+  assert.ok(emailTreeSchema.safeParse(joined).success);
+  const joinedPlain = emailTreePlain(joined);
+  for (const words of more) assert.ok(joinedPlain.includes(words), words);
+
+  // A paragraph over 5000 characters is split, not cut.
+  const sentence = "Every word of this sentence matters to someone. ";
+  const long = sentence.repeat(250).trim();
+  const split = emailTreeFromMarkdown(
+    `${long} [The end](https://example.com/the-end) is here.`,
+  );
+  assert.ok(emailTreeSchema.safeParse(split).success);
+  const texts = (emailTreeView(split)[0]?.blocks ?? []).flatMap((block) =>
+    block.name === "EmailText" ? [block.props.text] : [],
+  );
+  assert.ok(texts.length > 2);
+  assert.ok(texts.every((text) => text.length <= 5000));
+  assert.equal(
+    texts.join(" ").replace(/\s+/g, " "),
+    `${long} [The end](https://example.com/the-end) is here.`,
+  );
+
+  // A picture inside a paragraph stays a picture, and a linked one keeps
+  // its link; struck-through words keep their words.
+  const inline = emailTreeFromMarkdown(
+    "Before ![A chart](/media/chart.png) after, and ~~not this~~ but this.\n\n[![Logo](/media/logo.png)](https://example.com)",
+  );
+  const blocks = emailTreeView(inline)[0]?.blocks ?? [];
+  assert.deepEqual(
+    blocks.map((block) => block.name),
+    ["EmailText", "EmailImage", "EmailText", "EmailImage"],
+  );
+  const [before, chart, after, logo] = blocks;
+  assert.equal(before?.name === "EmailText" && before.props.text, "Before");
+  assert.deepEqual(
+    chart?.name === "EmailImage" && [chart.props.src, chart.props.alt],
+    ["/media/chart.png", "A chart"],
+  );
+  assert.equal(
+    after?.name === "EmailText" && after.props.text,
+    "after, and not this but this.",
+  );
+  assert.deepEqual(
+    logo?.name === "EmailImage" && [logo.props.src, logo.props.href],
+    ["/media/logo.png", "https://example.com"],
+  );
+});
+
 /*
  * Ids that every object already has (`constructor`, `__proto__`, ...): a
  * tree that names one is refused, never crashes the check, and a tree
