@@ -1,0 +1,288 @@
+/*
+ * Saving courses for offline (PRD 137), in the courses' language: hairline
+ * strokes, 8px and 16px corners, the accent only on what can be done. The
+ * sheet is a dialog centred on a laptop and pinned to the bottom on a
+ * phone, with 44px targets.
+ */
+@layer components {
+  .ol-muted {
+    color: var(--muted);
+  }
+  .ol-save {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: 8px;
+    min-height: 40px;
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius);
+    padding: 0 14px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    transition: background-color 0.2s var(--ease-out-quad);
+  }
+  .ol-save:hover {
+    background: var(--field);
+  }
+  .ol-save:disabled {
+    opacity: 0.5;
+  }
+  .ol-save svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+  .ol-save[data-variant="module"] {
+    justify-content: center;
+    width: 36px;
+    min-height: 36px;
+    margin: -8px -6px -8px 0;
+    border-color: transparent;
+    padding: 0;
+    background: transparent;
+    color: var(--muted);
+  }
+  .ol-save[data-variant="module"]:hover {
+    background: var(--field);
+    color: var(--ink);
+  }
+
+  .ol-sheet {
+    width: min(520px, calc(100% - 32px));
+    margin: auto;
+    border: 0;
+    border-radius: var(--radius-m);
+    padding: 0;
+    background: #fff;
+    color: var(--ink);
+    box-shadow: 0 24px 80px rgb(17 17 17 / 0.25);
+  }
+  .ol-sheet::backdrop {
+    background: rgb(17 17 17 / 0.45);
+  }
+  .ol-sheet-box {
+    display: grid;
+    gap: 16px;
+    padding: 24px 24px 28px;
+  }
+  .ol-sheet-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ol-sheet-top h2 {
+    padding-top: 8px;
+    overflow-wrap: anywhere;
+  }
+  .ol-icon-btn {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -4px -8px 0 0;
+    border-radius: var(--radius);
+  }
+  .ol-icon-btn:hover {
+    background: var(--field);
+  }
+  .ol-icon-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+  .ol-sheet-body {
+    display: grid;
+    gap: 14px;
+  }
+  .ol-size {
+    display: grid;
+    gap: 2px;
+  }
+  .ol-check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius);
+    padding: 8px 14px;
+    cursor: pointer;
+  }
+  .ol-check input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--primary);
+  }
+  .ol-notes {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0 0 0 18px;
+    color: var(--muted);
+    list-style: disc;
+  }
+  .ol-warn {
+    font-weight: 600;
+  }
+  .ol-problem {
+    color: #b42318;
+  }
+  .ol-progress {
+    width: 100%;
+    height: 6px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 999px;
+    background: var(--card);
+    accent-color: var(--primary);
+    appearance: none;
+  }
+  .ol-progress::-webkit-progress-bar {
+    background: var(--card);
+  }
+  .ol-progress::-webkit-progress-value {
+    border-radius: 999px;
+    background: var(--primary);
+    transition: width 0.3s var(--ease-out-quad);
+  }
+  .ol-progress::-moz-progress-bar {
+    border-radius: 999px;
+    background: var(--primary);
+  }
+  .ol-done {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .ol-done svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin-top: 3px;
+    color: var(--primary);
+  }
+  .ol-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 4px;
+  }
+  .ol-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--stroke);
+    text-underline-offset: 4px;
+  }
+
+  /* The player offline (the frame's mark, the note, the syllabus) */
+  .ol-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .ol-mark svg {
+    width: 14px;
+    height: 14px;
+    color: var(--primary);
+  }
+  .ol-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 16px;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    background: var(--field);
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .ol-note svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+  }
+  .ol-unsaved {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .co-rail-lesson[data-unsaved] .co-rail-mark,
+  .co-rail-lesson[data-unsaved] .co-rail-minutes {
+    opacity: 0.45;
+  }
+  .ol-module-end {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* /account/offline */
+  .ol-list {
+    display: grid;
+    width: 100%;
+    margin: 0;
+    border-top: 1px solid var(--line-soft);
+    padding: 0;
+    list-style: none;
+  }
+  .ol-item {
+    display: grid;
+    gap: 10px;
+    border-bottom: 1px solid var(--line-soft);
+    padding-block: 16px;
+  }
+  .ol-item-head {
+    display: grid;
+    gap: 2px;
+  }
+  /* A save's name reads as a heading, as the page's own does. */
+  .ol-item-head h2 {
+    color: var(--neutral);
+  }
+  .ol-item .ol-actions {
+    margin-top: 0;
+  }
+  .ol-item .site-btn {
+    min-height: 40px;
+  }
+
+  /* After the other icons: a saved button's tick in the accent. */
+  .ol-save[data-saved] svg {
+    color: var(--primary);
+  }
+
+  @media (max-width: 767px) {
+    .ol-sheet {
+      width: 100%;
+      max-width: 100%;
+      margin: auto 0 0;
+      border-radius: var(--radius-m) var(--radius-m) 0 0;
+    }
+    .ol-sheet-box {
+      padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
+    }
+    .ol-actions .site-btn {
+      flex: 1 1 auto;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ol-progress::-webkit-progress-value {
+      transition: none;
+    }
+  }
+}

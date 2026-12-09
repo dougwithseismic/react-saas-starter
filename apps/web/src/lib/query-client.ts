@@ -33,6 +33,10 @@ export function createQueryClient() {
     mutationCache: new MutationCache({ onError: handleUnauthorized }),
     defaultOptions: {
       queries: {
+        // Asked once even when the browser says it's offline: the service
+        // worker may answer from a course saved for offline (PRD 137).
+        // Retries still wait for the connection.
+        networkMode: "offlineFirst",
         staleTime: 30_000,
         gcTime: 300_000,
         retry: (count, error) =>

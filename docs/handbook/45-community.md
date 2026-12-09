@@ -1037,11 +1037,21 @@ reaction cap and the leaderboard switch); `readCommunityLevels` falls back to th
   icons are fetched fresh and kept as a fallback; only `offline.html` must be there for the
   worker to install. What the server answers (`serverPaths`: Caddy's `@backend` list, `/mcp`
   and `/preview`) is never touched, navigations to it included, nor is anything else. A new
-  `version` drops the old caches.
+  `version` drops the old caches. Courses saved for offline (PRD 137, see [Courses](courses))
+  live in their own cache, `offline-courses`, which no `version` drops and signing out doesn't
+  empty (the page decides, with `forgetUnlessOwner`). The worker reads the saves' index from the
+  `offline-courses` IndexedDB (never creating it) at start and on `offline-saved`, and answers a
+  saved request from it only when the network fails or answers 5xx: a saved lesson's pages API
+  copy (by its path alone), the course's progress, a quiz's form and the files the save holds,
+  with a byte range (206) for a saved video. A navigation to a saved lesson, or to
+  `/account/offline` with anything saved, gets the saved `/index.html` before a kept page or
+  the offline page. Nothing else changes: what isn't saved goes through as before.
 - **The offline page** (`public/offline.html`) is static: it reads the lesson from
   `localStorage["offline-lesson"]` (written by `rememberLesson` from the site page, for a lesson
   with nothing sealed and not a preview), the kept pages' titles from `pages-v1`, and the
-  site's name and colour from the kept manifest, all written with `textContent`.
+  site's name and colour from the kept manifest, all written with `textContent`. With courses
+  saved for offline it lists them too (**Saved on this phone**, from the IndexedDB, opened
+  without creating it), each linking to its first lesson, and links to `/account/offline`.
 - **Signing out, or in.** `useResetAuthState` (after sign-out, sign-in, sign-up, two-factor and
   switching account) calls `forgetThisDevice`: the lesson goes and the worker is told
   `signed-out` and empties `pages-v1`. Push stays only when the member who turned it on
@@ -1511,7 +1521,11 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
 - A private profile field shows to admins and the member only: keep it out of the page, the
   directory's cards, its filters and its search.
 - The service worker keeps only what the server let be stored. A personal render must keep
-  `Cache-Control: private, no-store`, and the worker must keep refusing those.
+  `Cache-Control: private, no-store`, and the worker must keep refusing those. The one
+  exception is a course saved for offline (PRD 137): the page stores it, after the server's
+  plan said those lessons are open to the member, and the worker only reads it, network first.
+  Never let the worker write to `offline-courses` or answer a saved copy while the network
+  answers.
 - Nobody on the team reads members' messages. Only a reported message's excerpt reaches the
   moderation queue, and only admins and moderators of every space see it.
 - Never tell a blocked member they're blocked: keep `withheld` messages out of every read,

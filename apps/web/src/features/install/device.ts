@@ -105,7 +105,8 @@ export function notePushOwner(userId: string) {
 
 /**
  * Forgets what this browser kept for the member who's leaving: their last
- * lesson and the pages the service worker kept. Push stays on only while
+ * lesson, the pages the service worker kept and, unless they're the one
+ * signed in now, the courses they saved for offline (PRD 137). Push stays on only while
  * the member who turned it on is the one signed in now (`stillOwner`, so
  * signing in again after a session ran out keeps it); otherwise it's
  * turned off here, and the push service then tells the server it's gone.
@@ -118,6 +119,9 @@ export async function forgetThisDevice(
   } catch {
     // Nothing kept.
   }
+  await import("../offline/store")
+    .then(({ forgetUnlessOwner }) => forgetUnlessOwner(stillOwner))
+    .catch(() => undefined);
   const owner = pushOwner();
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator))
     return;

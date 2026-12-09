@@ -53,6 +53,28 @@
   them.
 - Try it: open **Admin → Emails**, choose **Reset password**, change the button's words, then
   choose **Publish**.
+### Save a course for offline on your phone (PRD 137) · New
+- Students can now save a whole course, or one module, to their phone and take the lessons
+  where there's no signal. **Save for offline** is in the course's syllabus, and each module
+  has its own save button.
+- Before anything is stored, it says how many lessons it will save and roughly how much space
+  they take, and how much is free on the phone. Then it shows the files as they save.
+- The lesson's words, pictures and files are saved. Videos from your media library are saved
+  only if the student ticks **Include videos**, up to 500 MB in all, with a warning to use
+  Wi-Fi from 100 MB. Videos from YouTube, Vimeo or Loom are never saved and say they need a
+  connection.
+- Offline, a saved lesson opens in the same player with a **Saved** mark. Lessons that aren't
+  saved say **Not saved** in the syllabus.
+- Ticks and quiz answers made offline are kept on the phone and sent when the connection comes
+  back, counted once. A quiz with a file upload or a bot check waits until they're online.
+- **Saved on this phone** lists each save with its size and date, with **Update** and
+  **Remove**. Saves are checked against the course every few hours online, so a changed lesson
+  is saved again.
+- Only lessons the student can open are saved: a lesson that hasn't opened yet, or that their
+  plan doesn't include, never is. A refund, an ended plan or signing out removes the save, and
+  so does someone else signing in on the phone.
+- Try it: enrol in a course, choose **Save for offline** in its syllabus, then turn on
+  airplane mode and open a lesson.
 
 ### Every email in one list (PRD 146) · Improved
 - **Admin → Emails** now shows every email your site sends in one list, laid out like Admin →

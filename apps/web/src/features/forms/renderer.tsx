@@ -20,6 +20,7 @@ import {
   type FormLayout,
   type FormScreenAction,
   type FormScreens,
+  type FormSubmitInput,
   type FormValue,
   formOtherLabel,
   formOtherMax,
@@ -116,6 +117,11 @@ type Props = {
   quiz?: PublicQuiz | null;
   /** A try was scored: the lesson player hears it to update progress. */
   onQuizScored?: (result: QuizResult) => void;
+  /**
+   * A send failed: true when the caller kept the answers to send later
+   * (a quiz taken offline, PRD 137), so no Error screen shows.
+   */
+  onSendFailed?: (error: unknown, input: FormSubmitInput) => boolean;
 };
 
 export function FormRenderer({
@@ -131,6 +137,7 @@ export function FormRenderer({
   failSends = false,
   quiz = null,
   onQuizScored,
+  onSendFailed,
 }: Props) {
   const id = useId();
   // In an overlay (PRD 79, part C), answers name it; its preview sends nothing.
@@ -249,25 +256,31 @@ export function FormRenderer({
   );
 
   const mutation = useMutation({
-    mutationFn: (turnstileToken: string | undefined) =>
-      submitForm(formId ?? "", {
-        answers: Object.fromEntries(
-          Object.entries(answers).filter(([, value]) => value !== undefined),
-        ) as Record<string, FormValue>,
-        ...visitContext(),
-        title: document.title.slice(0, 300),
-        locale: navigator.language?.slice(0, 20),
-        clickIds: clickIds(),
-        nickname:
-          root.current?.querySelector<HTMLInputElement>("input[name=nickname]")
-            ?.value ?? "",
-        elapsedMs: elapsed(),
-        turnstileToken,
-        ...(overlay ? { overlay: overlay.id } : {}),
-        attempt: attempt.current,
-        referral: friendCode(),
-      }),
+    mutationFn: (input: FormSubmitInput) => submitForm(formId ?? "", input),
+    // Offline, a send fails at once (for `onSendFailed`), never waits.
+    networkMode: "offlineFirst",
   });
+
+  /** What a send posts, with this send's Turnstile token. */
+  function inputFor(turnstileToken: string | undefined): FormSubmitInput {
+    return {
+      answers: Object.fromEntries(
+        Object.entries(answers).filter(([, value]) => value !== undefined),
+      ) as Record<string, FormValue>,
+      ...visitContext(),
+      title: document.title.slice(0, 300),
+      locale: navigator.language?.slice(0, 20),
+      clickIds: clickIds(),
+      nickname:
+        root.current?.querySelector<HTMLInputElement>("input[name=nickname]")
+          ?.value ?? "",
+      elapsedMs: elapsed(),
+      turnstileToken,
+      ...(overlay ? { overlay: overlay.id } : {}),
+      attempt: attempt.current,
+      referral: friendCode(),
+    };
+  }
 
   function set(key: string, value: FormValue | undefined) {
     if (mode === "editing") return;
@@ -344,13 +357,15 @@ export function FormRenderer({
     setQueued(false);
     setScreen(null);
     attempt.current ??= globalThis.crypto?.randomUUID?.();
-    mutation.mutate(token, {
+    const input = inputFor(token);
+    mutation.mutate(input, {
       onSettled: () => {
         setToken(undefined);
         setWidget((value) => value + 1);
       },
       onError: (error) => {
         moved.current = true;
+        if (onSendFailed?.(error, input)) return;
         // A quiz try refused (sign in first, every try used, too many at
         // once, its lesson not open): said in the quiz, answers kept,
         // never the Thank you screen.

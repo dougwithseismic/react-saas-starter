@@ -48,9 +48,12 @@ import {
   lessonReleasedFor,
   lessonSlug,
   nextLesson,
+  type OfflinePlan,
   type OwnCertificate,
+  offlineLessonsOf,
   opensCourse,
   opensOn,
+  outlineVersion,
   type PageContent,
   type PageLesson,
   type PublicCourse,
@@ -2252,6 +2255,60 @@ export function createCourses(
     async progress(slug: string, viewer: AccessViewer, user: Learner | null) {
       const { row, course } = await shownCourse(slug, viewer.staff);
       return progressOf(row, course, viewer, user);
+    },
+
+    /**
+     * What a member may save of a published course, or one module of it,
+     * for offline (PRD 137): the published lessons whose timer has opened
+     * for them, each with when its page was last published and its quiz;
+     * timed lessons apart, never saved. Refused (403) unless the course is
+     * open to them, and 404 for a course that isn't published or a module
+     * it doesn't have. Each lesson is then fetched through the pages API,
+     * which seals what they can't open as it always does.
+     */
+    async offlinePlan(
+      slug: string,
+      viewer: AccessViewer,
+      user: Learner,
+      moduleId?: string,
+    ): Promise<OfflinePlan> {
+      const { row, course } = await shownCourse(slug, false);
+      const progress = await progressOf(row, course, viewer, user);
+      if (progress.state !== "open")
+        throw new HTTPException(403, {
+          message: "The course isn't open to this account",
+        });
+      const picked = offlineLessonsOf(course, progress, moduleId);
+      if (!picked)
+        throw new HTTPException(404, {
+          message: "The course has no module with that id",
+        });
+      const ids = picked.lessons.map((lesson) => lesson.id);
+      const published = ids.length
+        ? await db
+            .select({ id: courseLessons.id, at: pages.publishedAt })
+            .from(courseLessons)
+            .innerJoin(pages, eq(pages.id, courseLessons.pageId))
+            .where(inArray(courseLessons.id, ids))
+        : [];
+      const versionOf = new Map(
+        published.map((one) => [one.id, iso(one.at) ?? ""]),
+      );
+      return {
+        course: {
+          id: row.id,
+          slug: row.slug,
+          title: course.title,
+          path: coursePath(row.slug),
+        },
+        module: picked.module,
+        outline: outlineVersion(course),
+        lessons: picked.lessons.map((lesson) => ({
+          ...lesson,
+          version: versionOf.get(lesson.id) ?? "",
+        })),
+        timed: picked.timed,
+      };
     },
 
     /**

@@ -40,6 +40,7 @@ import {
   courseWords,
   fillWord,
   formatMinutes,
+  isReadOnly,
   type LessonChapter,
   linkStart,
   type PublicCourse,
@@ -59,6 +60,7 @@ import {
   ChevronRight,
   CircleCheck,
   Clock,
+  CloudOff,
   ListOrdered,
   Lock,
   PlayCircle,
@@ -73,7 +75,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { useOnline } from "../../lib/online";
+import { sessionOptions } from "../auth/queries";
 import { Comments } from "../comments/section";
+import { waitingLabel } from "../offline/queue";
+import { SaveButton } from "../offline/save-sheet";
+import { useOffline } from "../offline/state";
+import { supported } from "../offline/store";
 import {
   begun,
   EmbedMedia,
@@ -225,6 +233,44 @@ function Player({
   const [finished, setFinished] = useState(false);
   const [said, setSaid] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+
+  // Saved for offline (PRD 137): the lesson's mark, and offline, which
+  // lessons open and the note that progress waits for the connection.
+  const online = useOnline();
+  const offline = useOffline();
+  const session = useQuery(sessionOptions);
+  const courseSaves = useMemo(
+    () => offline.saves.filter((one) => one.course.slug === course.slug),
+    [offline.saves, course.slug],
+  );
+  const savedPaths = useMemo(
+    () => new Set(courseSaves.flatMap((one) => one.paths)),
+    [courseSaves],
+  );
+  const savedHere = savedPaths.has(lesson.path);
+  const saver = session.data?.user.id ?? courseSaves[0]?.userId ?? null;
+  const saves =
+    open &&
+    !!saver &&
+    !isReadOnly(session.data?.user.role) &&
+    offline.ready &&
+    supported();
+  const waitingNote = waitingLabel(
+    offline.queue.filter((entry) => entry.slug === course.slug).length,
+  );
+  const saveCourse = saves && saver && (
+    <SaveButton course={course} userId={saver} />
+  );
+  const saveModule =
+    saves && saver && course.modules.length > 1
+      ? (one: PublicCourse["modules"][number]) => (
+          <SaveButton
+            course={course}
+            module={{ id: one.id, title: one.title }}
+            userId={saver}
+          />
+        )
+      : undefined;
 
   // Opened: enrols someone with access, once, and keeps it as their place.
   const opened = useRef<string | null>(null);
@@ -544,6 +590,14 @@ function Player({
                 {where}
                 {lesson.minutes ? ` · ${formatMinutes(lesson.minutes)}` : ""}
                 {lesson.preview && !open ? ` · ${words.freePreview}` : ""}
+                {savedHere && (
+                  <>
+                    {" · "}
+                    <span className="ol-mark">
+                      <CircleCheck aria-hidden="true" /> Saved
+                    </span>
+                  </>
+                )}
               </span>
             </div>
             <div className="co-frame-actions">
@@ -582,6 +636,17 @@ function Player({
               </Go>
             </p>
           )}
+          {!online && (saves || courseSaves.length > 0) && (
+            <p className="ol-note" role="status">
+              <CloudOff aria-hidden="true" />
+              <span>
+                {savedHere
+                  ? "You're offline. This lesson is saved on this phone; your progress is sent when you're back online."
+                  : "You're offline, and this lesson isn't saved on this phone, so some of it may not show."}
+                {waitingNote ? ` ${waitingNote}.` : ""}
+              </span>
+            </p>
+          )}
           {resumeAt !== null && (
             <p className="co-resumed" role="status">
               {fillWord(words.pickedUp, { time: clock(resumeAt) })}
@@ -596,6 +661,8 @@ function Player({
           </div>
           {quizLesson && !sealed && (
             <LessonQuiz
+              slug={course.slug}
+              lessonId={lesson.id}
               formId={quizFormId}
               signedIn={signedIn}
               loading={!state && !progress.isError}
@@ -639,7 +706,7 @@ function Player({
             )}
           </div>
           {/* Members' comments (PRD 101, part B), behind the lesson's access. */}
-          {!sealed && <Comments kind="lesson" id={lesson.id} />}
+          {!sealed && online && <Comments kind="lesson" id={lesson.id} />}
           <p className="co-sr" aria-live="polite">
             {said}
           </p>
@@ -656,6 +723,7 @@ function Player({
               count={count}
               share={share}
               words={words}
+              save={saveCourse}
             />
             <Syllabus
               course={course}
@@ -664,6 +732,8 @@ function Player({
               open={open}
               opensAt={opensAt}
               words={words}
+              saved={online ? null : savedPaths}
+              moduleAction={saveModule}
               onPrefetch={prefetch}
             />
           </div>
@@ -728,7 +798,13 @@ function Player({
         title={course.title}
         words={words}
       >
-        <RailHead course={course} count={count} share={share} words={words} />
+        <RailHead
+          course={course}
+          count={count}
+          share={share}
+          words={words}
+          save={saveCourse}
+        />
         <Syllabus
           course={course}
           current={lesson.id}
@@ -736,6 +812,8 @@ function Player({
           open={open}
           opensAt={opensAt}
           words={words}
+          saved={online ? null : savedPaths}
+          moduleAction={saveModule}
           onPrefetch={prefetch}
           onPick={() => setSheet(false)}
         />
@@ -791,11 +869,14 @@ function RailHead({
   count,
   share,
   words,
+  save,
 }: {
   course: PublicCourse;
   count: string | null;
   share: number;
   words: CourseWords;
+  /** Save for offline (PRD 137), for a member it's open to. */
+  save?: ReactNode;
 }) {
   return (
     <div className="co-rail-head">
@@ -817,6 +898,7 @@ function RailHead({
             : ""}
         </span>
       )}
+      {save}
     </div>
   );
 }
@@ -828,6 +910,8 @@ function Syllabus({
   open,
   opensAt,
   words,
+  saved,
+  moduleAction,
   onPrefetch,
   onPick,
 }: {
@@ -838,6 +922,10 @@ function Syllabus({
   /** Lessons on a timer not open to them yet (part B1), with when. */
   opensAt: Record<string, string | null>;
   words: CourseWords;
+  /** Offline: the pages saved on this device (PRD 137); null online. */
+  saved: Set<string> | null;
+  /** Beside each module's name: its Save for offline. */
+  moduleAction?: (module: PublicCourse["modules"][number]) => ReactNode;
   onPrefetch: (path: string) => void;
   onPick?: () => void;
 }) {
@@ -854,8 +942,11 @@ function Syllabus({
               <span>
                 {index + 1}. {module.title}
               </span>
-              <span className="co-muted">
-                {finished}/{module.lessons.length}
+              <span className="ol-module-end">
+                <span className="co-muted">
+                  {finished}/{module.lessons.length}
+                </span>
+                {moduleAction?.(module)}
               </span>
             </p>
             <ol className="co-rail-lessons">
@@ -865,6 +956,7 @@ function Syllabus({
                 const ticked = done.has(lesson.id);
                 const waiting = lesson.id in opensAt;
                 const playable = (open || lesson.preview) && !waiting;
+                const unsaved = saved !== null && !saved.has(lesson.path);
                 const mark = ticked ? (
                   <CircleCheck aria-label={words.done} />
                 ) : waiting ? (
@@ -882,6 +974,7 @@ function Syllabus({
                       aria-current={here ? "page" : undefined}
                       data-done={ticked || undefined}
                       data-locked={playable ? undefined : ""}
+                      data-unsaved={unsaved || undefined}
                       onMouseEnter={() => onPrefetch(lesson.path)}
                       onClick={() => onPick?.()}
                     >
@@ -893,6 +986,9 @@ function Syllabus({
                           <span className="co-rail-opens">
                             {opensLabel(opensAt[lesson.id] ?? null)}
                           </span>
+                        )}
+                        {unsaved && playable && (
+                          <span className="ol-unsaved">Not saved</span>
                         )}
                       </span>
                       {lesson.minutes ? (
