@@ -74,4 +74,28 @@ comes in through imports can also go out.
 
 ## Implementation Notes
 
-(Filled in after shipping.)
+**Part A, live 2026-12-09, 11e6231c2 (#308), no migration.**
+
+- `packages/contracts/src/site-export.ts` names the four kinds, their paths and file names
+  (`<kind>-YYYY-MM-DD.csv`). The paths sit in `csvExports.people`, so the read-only middleware
+  refuses them to viewers and the web's `ExportLink` disables them there.
+- `apps/server/src/modules/site-export/`: `GET /api/admin/exports/{orders,customers,students,members}`,
+  `requireAdmin`, `private, no-store`, CSV attachments.
+  - Sample rows are left out.
+  - Paid orders are the ones with `paidAt`, and money goes through `decimalAmount`.
+  - Members' standing comes from `standingsOf` in batches of 500.
+  - Posts count only when live (not hidden, deleted or held).
+- Buttons:
+  - Export orders and Export customers on the Store orders filter row;
+  - Export students on the courses list;
+  - Export members in the community admin's header.
+- Production, checked as the read-only demo: all four paths answer 403 with the read-only
+  message, and 401 signed out. On Store → Orders both buttons are disabled, with "Only admins can
+  export: this read-only account shows people masked." The courses and community buttons use the
+  same component and are covered by the e2e specs; they weren't opened in production (the browser
+  pane's background tab didn't draw those routes).
+- Gate: server 1,620+, web unit 1,592, full e2e 1,924 passed. Three unrelated specs failed under
+  load and passed on rerun.
+
+**Open: part B**, the owner zip of the whole business (a `data_exports` kind `site`, with its
+migration numbered when it's built).
