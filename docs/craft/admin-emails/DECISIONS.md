@@ -295,3 +295,36 @@ Was: "Discard changes" in words (136px) squeezed the saved state to one letter a
 and even as an icon the end column was 2–5px short. Now: an icon with its name and a tooltip,
 and the subject block is `100vw−730px` (`−920px` at xl), 10px narrower. Evidence: with a draft,
 "Saved" is whole (45px) at 1024, 1280 and 1440.
+
+## D47 (r8) A field's focus is the product's token: yours to call (F69)
+The list search and every other field show focus as `--fr-input-border-active`, a 7% border
+(#00000012, #ffffff12 dark), and drop the outline; the caret is the rest. Pages' search is the
+same field. Raising it changes every input in the product, which is a call on the look, not
+polish inside this scope. Revisit if: the owner wants a visible field focus; then it's one
+token in `packages/ui/src/tokens.css`.
+
+## D48 (r8) A focused row has the system's ring, inside it (F70)
+Was: `ClickableRow` showed focus as a 1.15:1 tint only. Now: the tint plus the 2px `--fr-tint`
+outline at −2px, as a grid card's inset ring. Shared: every admin list with clickable rows
+(Users, Forms, Newsletter checked) gains it. Evidence: computed `rgb(0,153,255) solid` on each.
+
+## D49 (r8) The grid card's ⋯ chip and a long line's ellipsis (F78, F86)
+Was: the chip's radius was `--fr-radius-control`, a token that doesn't exist (0), on `bg-card/90`
+(3% white in dark: see-through over the render); an email's "goes to" line ended in the
+detail's monospace ellipsis. Now: `rounded-(--fr-radius)` (8px, the button's own) on
+`bg-panel`; the line truncates in its own sans face. GridCard is Pages' too. The r8 diff's
+"cut off" 2 → 4 at 1440 is these two lines, cut before too: the measurement now sees them
+because the span with the words truncates; the list shows them whole.
+
+## D50 (r8) The current tab's count steps up a fill (F79)
+Was: the count's `bg-muted` on the current tab's `bg-muted`, so it vanished. Now: `bg-button`
+on the current tab only (#f3f3f3 → 5% black over it; #1f1f1f → 6% white).
+
+## D51 (r8) Address stacks like Shape; the subject labels sit on their values' baseline (F80, F81)
+Was: Address's label centred on a two-line field; Subject and Preview text sat 2.5px above
+their values. Now: Address is label over field at x20 (`grid gap-1.5 py-1.25 pl-2.5`); the top
+bar's rows align `items-baseline`. The r8 diff's extra "spacing a hair" at 375 is the 5px
+count (20, unchanged since r6) now a third of the 6px count (58 → 60 with Address's gap).
+
+## D52 (r8) Save styles stays small (F85)
+Declined: Pages' Styles tab saves with "Publish styles", also `size="sm"`. Same size as the bar.

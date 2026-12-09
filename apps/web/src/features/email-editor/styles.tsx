@@ -496,7 +496,11 @@ export function EmailStylesTab() {
       </PanelSection>
 
       <PanelSection title="Footer">
-        <PropertyRow label="Address" htmlFor={ids.address}>
+        {/* Stacked, as Shape is: a field of two lines under its label. */}
+        <div className="grid gap-1.5 py-1.25 pl-2.5">
+          <label htmlFor={ids.address} className="text-label">
+            Address
+          </label>
           <Textarea
             id={ids.address}
             rows={2}
@@ -510,7 +514,7 @@ export function EmailStylesTab() {
               }))
             }
           />
-        </PropertyRow>
+        </div>
         <p className="px-2.5 pb-1 text-(--fr-text-muted) text-[11px] leading-[1.5]">
           Under every email; the law asks for one in marketing email. Newsletter
           → Sending shows the same.

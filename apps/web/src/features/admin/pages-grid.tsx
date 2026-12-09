@@ -150,7 +150,7 @@ export function GridCard({
         className="absolute inset-0 rounded-(--fr-radius-card) outline-none focus-visible:ring-2 focus-visible:ring-tint focus-visible:ring-inset"
       />
       {menu && (
-        <div className="absolute top-2 right-2 rounded-(--fr-radius-control) bg-card/90 shadow-card">
+        <div className="absolute top-2 right-2 rounded-(--fr-radius) bg-panel shadow-card">
           {menu}
         </div>
       )}

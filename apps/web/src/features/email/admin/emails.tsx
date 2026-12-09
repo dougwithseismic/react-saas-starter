@@ -431,7 +431,8 @@ export default function AdminEmailsPage() {
                       key={email.id}
                       title={email.name}
                       detail={
-                        <span className="font-sans text-[12px]">
+                        // Cut short in its own face, not the detail's mono.
+                        <span className="block truncate font-sans text-[12px]">
                           {email.to}
                         </span>
                       }
@@ -569,7 +570,11 @@ function ViewTabs({
         >
           {view ? emailListStreamLabels[view].label : "All"}
           {counts && (
-            <Badge variant="count" className="tabular-nums">
+            <Badge
+              variant="count"
+              // On the current tab's fill, a step up so it still reads.
+              className={cn("tabular-nums", view === current && "bg-button")}
+            >
               {count(counts.get(view) ?? 0)}
             </Badge>
           )}

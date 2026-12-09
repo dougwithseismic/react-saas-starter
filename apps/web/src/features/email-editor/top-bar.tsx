@@ -39,7 +39,7 @@ function Line({
 }) {
   const near = value.length > max * 0.9;
   return (
-    <label className="group flex h-6 min-w-0 items-center gap-2 rounded-md px-1.5 focus-within:bg-input hover:bg-(--fr-input)">
+    <label className="group flex h-6 min-w-0 items-baseline gap-2 rounded-md px-1.5 focus-within:bg-input hover:bg-(--fr-input)">
       <span className="w-[4.75rem] shrink-0 text-[11px] text-muted-foreground">
         {label}
       </span>

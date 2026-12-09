@@ -1,7 +1,7 @@
 # Craft: Admin → Emails
 
-Status: Running
-Rounds: 7 of 8     Rung: 3 (r7 took the keyboard and focus findings; 4 and 5 have 2s open)
+Status: Stopped (the cap), 2026-12-09
+Rounds: 8 of 8     Stopped: the cap (r8 closed rungs 3–5 as found; F69 yours to call)
 
 ## What's in
 

@@ -169,7 +169,8 @@ export function ClickableRow({
         }
       }}
       className={cn(
-        "cursor-default outline-none focus-visible:bg-muted",
+        // The system's focus ring, inside the row as on a grid card.
+        "cursor-default outline-none focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-tint focus-visible:outline-solid focus-visible:-outline-offset-2",
         className,
       )}
       {...props}
