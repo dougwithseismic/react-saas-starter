@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "59a93564c3",
-    "date": "2026-12-09T15:58:02.000Z"
+    "commit": "f61216b456",
+    "date": "2026-12-09T16:51:41.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -37,8 +37,8 @@
     },
     "docs/public/12-email.md": {
       "hash": "a3a49df6f7a57d9cb68071d69570b4b5a40fefb7",
-      "date": "2026-12-09T15:25:38.000Z",
-      "commit": null
+      "date": "2026-12-09T15:58:26.000Z",
+      "commit": "24ab450a1c"
     },
     "docs/public/13-single-sign-on-and-the-audit-log.md": {
       "hash": "b2844a4b257ed247ba7e1ece35d61d3cc80a28b5",
@@ -67,18 +67,18 @@
     },
     "docs/public/24-courses.md": {
       "hash": "9ad1764d926d1b709cf549c03904e5bd516dbeb3",
-      "date": "2026-12-09T14:10:42.000Z",
-      "commit": null
+      "date": "2026-12-09T15:59:44.000Z",
+      "commit": "0622d98182"
     },
     "docs/public/25-the-community.md": {
       "hash": "780721945b07b8f1833b5c2bff346120cf13f4bf",
-      "date": "2026-12-09T13:59:12.000Z",
-      "commit": null
+      "date": "2026-12-09T15:58:32.000Z",
+      "commit": "316b2ec136"
     },
     "docs/public/30-edit-pages-in-place.md": {
       "hash": "c37e86bc32d03e9cbe015640c493a68b3f25bc6c",
-      "date": "2026-12-09T14:17:30.000Z",
-      "commit": null
+      "date": "2026-12-09T15:58:32.000Z",
+      "commit": "316b2ec136"
     },
     "docs/public/31-answers-comparisons-and-free-tools.md": {
       "hash": "d3a02cef288ad78d922ff22fb96158062e9e862e",
@@ -152,8 +152,8 @@
     },
     "docs/public/45-preview-links-and-scheduling.md": {
       "hash": "bd91d9699ce18b5e9808c1f9282f17a66990108b",
-      "date": "2026-12-09T13:57:00.000Z",
-      "commit": null
+      "date": "2026-12-09T15:58:32.000Z",
+      "commit": "316b2ec136"
     },
     "docs/public/46-comments-and-presence.md": {
       "hash": "ec62458fd678aa994d5891a34a550fa5177b2566",
@@ -182,8 +182,8 @@
     },
     "docs/public/51-agents-and-the-api.md": {
       "hash": "7c3eb6022ffe86497431b6cd869001a8eb495860",
-      "date": "2026-12-09T15:25:38.000Z",
-      "commit": null
+      "date": "2026-12-09T15:58:26.000Z",
+      "commit": "24ab450a1c"
     },
     "docs/public/52-automations.md": {
       "hash": "a4422fef7f18fa8299f0e31f3d50fc0cca62a9dd",
@@ -208,7 +208,7 @@
     "docs/public/56-the-newsletter.md": {
       "hash": "5c6124a08dc9451c1cd960e814610b97106ac883",
       "date": "2026-12-09T15:58:32.000Z",
-      "commit": null
+      "commit": "316b2ec136"
     },
     "docs/public/57-hooks.md": {
       "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
@@ -281,17 +281,73 @@
       "commit": "9d05153858"
     },
     "docs/public/71-short-links-and-qr-codes.md": {
-      "hash": "2a49c459fa91be560871d89ce99ef895ef1f9ec4",
-      "date": "2026-12-09T15:33:36.000Z",
-      "commit": "f7365d4860"
+      "hash": "5f3aefd5a7ba9171c1a0dccd0b8f687e12670b8d",
+      "date": "2026-12-09T17:00:14.000Z",
+      "commit": null
     }
   },
   "changes": [
     {
+      "file": "docs/public/71-short-links-and-qr-codes.md",
+      "date": "2026-12-09T17:00:14.000Z",
+      "commit": null,
+      "line": "Share button, share cards, device targets and rotation for short links",
+      "added": false
+    },
+    {
+      "file": "docs/public/24-courses.md",
+      "date": "2026-12-09T15:59:44.000Z",
+      "commit": "0622d98182",
+      "line": "Courses saved for offline on a phone: a module or a whole course, kept in step and cleared when you leave",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-09T15:58:32.000Z",
+      "commit": "316b2ec136",
+      "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
+      "added": false
+    },
+    {
+      "file": "docs/public/30-edit-pages-in-place.md",
+      "date": "2026-12-09T15:58:32.000Z",
+      "commit": "316b2ec136",
+      "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
+      "added": false
+    },
+    {
+      "file": "docs/public/45-preview-links-and-scheduling.md",
+      "date": "2026-12-09T15:58:32.000Z",
+      "commit": "316b2ec136",
+      "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
+      "added": false
+    },
+    {
       "file": "docs/public/56-the-newsletter.md",
       "date": "2026-12-09T15:58:32.000Z",
-      "commit": null,
+      "commit": "316b2ec136",
       "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
+      "added": false
+    },
+    {
+      "file": "docs/public/12-email.md",
+      "date": "2026-12-09T15:58:26.000Z",
+      "commit": "24ab450a1c",
+      "line": "Every email opens as itself in the editor: account emails on the canvas, styles inside each email, posts, history, comments and share links",
+      "added": false
+    },
+    {
+      "file": "docs/public/51-agents-and-the-api.md",
+      "date": "2026-12-09T15:58:26.000Z",
+      "commit": "24ab450a1c",
+      "line": "Every email opens as itself in the editor: account emails on the canvas, styles inside each email, posts, history, comments and share links",
+      "added": false
+    },
+    {
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-09T15:58:26.000Z",
+      "commit": "24ab450a1c",
+      "line": "Every email opens as itself in the editor: account emails on the canvas, styles inside each email, posts, history, comments and share links",
       "added": false
     },
     {
@@ -302,52 +358,10 @@
       "added": true
     },
     {
-      "file": "docs/public/12-email.md",
-      "date": "2026-12-09T15:25:38.000Z",
-      "commit": null,
-      "line": "No email styles screen to cover, and the email design tools counted as documented",
-      "added": false
-    },
-    {
-      "file": "docs/public/51-agents-and-the-api.md",
-      "date": "2026-12-09T15:25:38.000Z",
-      "commit": null,
-      "line": "No email styles screen to cover, and the email design tools counted as documented",
-      "added": false
-    },
-    {
       "file": "docs/public/63-events.md",
       "date": "2026-12-09T14:40:53.000Z",
       "commit": "9e22987102",
       "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
-      "added": false
-    },
-    {
-      "file": "docs/public/30-edit-pages-in-place.md",
-      "date": "2026-12-09T14:17:30.000Z",
-      "commit": null,
-      "line": "Simplify: shared conflict message and banner, usage list with links, one stale-marking helper",
-      "added": false
-    },
-    {
-      "file": "docs/public/24-courses.md",
-      "date": "2026-12-09T14:10:42.000Z",
-      "commit": null,
-      "line": "Saving a course for offline",
-      "added": false
-    },
-    {
-      "file": "docs/public/25-the-community.md",
-      "date": "2026-12-09T13:59:12.000Z",
-      "commit": null,
-      "line": "Keep community point totals, and give agents tools for levels",
-      "added": false
-    },
-    {
-      "file": "docs/public/45-preview-links-and-scheduling.md",
-      "date": "2026-12-09T13:57:00.000Z",
-      "commit": null,
-      "line": "Check a colour's uses before removing it, refuse stale style saves, and preview draft styles",
       "added": false
     },
     {
@@ -2955,6 +2969,13 @@
     ],
     "docs/public/03-deploy-to-railway.md": [
       {
+        "commit": "316b2ec136",
+        "date": "2026-12-09T15:58:32.000Z",
+        "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
+        "files": ["apps/server/src/modules/pages/template-patch.ts"],
+        "more": 0
+      },
+      {
         "commit": "9e22987102",
         "date": "2026-12-09T14:40:53.000Z",
         "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
@@ -2978,6 +2999,13 @@
     ],
     "docs/public/10-sign-in-and-accounts.md": [
       {
+        "commit": "316b2ec136",
+        "date": "2026-12-09T15:58:32.000Z",
+        "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
+        "files": ["apps/server/src/modules/auth/auth.ts"],
+        "more": 0
+      },
+      {
         "commit": "f04ae22f8e",
         "date": "2026-12-09T09:03:48.000Z",
         "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
@@ -2997,6 +3025,20 @@
           "apps/server/src/modules/data-export/routes.ts",
           "apps/server/src/modules/data-export/service.ts",
           "apps/server/src/modules/data-export/zip.ts"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/12-email.md": [
+      {
+        "commit": "0994e73428",
+        "date": "2026-12-09T16:47:53.000Z",
+        "line": "Demo privacy and email editor fixes: sample events read whole, event words and email authors masked, no words over a canvas design",
+        "files": [
+          "apps/server/src/modules/email/catalog-routes.ts",
+          "apps/server/src/modules/email/library-routes.ts",
+          "apps/server/src/modules/email/routes.ts",
+          "apps/server/src/modules/email/templates.ts"
         ],
         "more": 0
       }
@@ -3050,6 +3092,17 @@
     ],
     "docs/public/22-members-only-content.md": [
       {
+        "commit": "316b2ec136",
+        "date": "2026-12-09T15:58:32.000Z",
+        "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
+        "files": [
+          "apps/server/src/modules/paywalls/readers.ts",
+          "apps/web/src/features/site/paywall/email.tsx",
+          "packages/contracts/src/paywalls.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "f04ae22f8e",
         "date": "2026-12-09T09:03:48.000Z",
         "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
@@ -3086,6 +3139,15 @@
         "date": "2026-12-06T14:59:51.000Z",
         "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
         "files": ["apps/web/src/features/site/paywall/paywall.css"],
+        "more": 0
+      }
+    ],
+    "docs/public/25-the-community.md": [
+      {
+        "commit": "0994e73428",
+        "date": "2026-12-09T16:47:53.000Z",
+        "line": "Demo privacy and email editor fixes: sample events read whole, event words and email authors masked, no words over a canvas design",
+        "files": ["apps/server/src/modules/community/privacy.ts"],
         "more": 0
       }
     ],
@@ -3189,6 +3251,13 @@
     ],
     "docs/public/33-forms.md": [
       {
+        "commit": "0622d98182",
+        "date": "2026-12-09T15:59:44.000Z",
+        "line": "Courses saved for offline on a phone: a module or a whole course, kept in step and cleared when you leave",
+        "files": ["apps/web/src/features/forms/renderer.tsx"],
+        "more": 0
+      },
+      {
         "commit": "c0fd11ab46",
         "date": "2026-12-08T20:45:04.000Z",
         "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
@@ -3245,6 +3314,18 @@
         "more": 0
       }
     ],
+    "docs/public/39-embeds-tabs-and-slideshows.md": [
+      {
+        "commit": "0622d98182",
+        "date": "2026-12-09T15:59:44.000Z",
+        "line": "Courses saved for offline on a phone: a module or a whole course, kept in step and cleared when you leave",
+        "files": [
+          "apps/web/src/features/site/kit/video.tsx",
+          "apps/web/src/features/site/primitives/embeds.tsx"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/40-ab-and-bandit-tests.md": [
       {
         "commit": "04b9b8e24c",
@@ -3265,6 +3346,17 @@
       }
     ],
     "docs/public/41-analytics-and-the-audience.md": [
+      {
+        "commit": "316b2ec136",
+        "date": "2026-12-09T15:58:32.000Z",
+        "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
+        "files": [
+          "apps/server/src/modules/audience/service.ts",
+          "apps/web/src/features/audience/api.ts",
+          "packages/contracts/src/audience.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "f7365d4860",
         "date": "2026-12-09T15:33:36.000Z",
@@ -3294,7 +3386,28 @@
         "more": 0
       }
     ],
+    "docs/public/44-page-history.md": [
+      {
+        "commit": "24ab450a1c",
+        "date": "2026-12-09T15:58:26.000Z",
+        "line": "Every email opens as itself in the editor: account emails on the canvas, styles inside each email, posts, history, comments and share links",
+        "files": ["packages/contracts/src/page-versions.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/46-comments-and-presence.md": [
+      {
+        "commit": "24ab450a1c",
+        "date": "2026-12-09T15:58:26.000Z",
+        "line": "Every email opens as itself in the editor: account emails on the canvas, styles inside each email, posts, history, comments and share links",
+        "files": [
+          "apps/server/src/modules/pages/comment-routes.ts",
+          "apps/server/src/modules/pages/comments.ts",
+          "apps/web/src/features/editor/comments/queries.ts",
+          "apps/web/src/features/editor/comments/state.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "349c9612e4",
         "date": "2026-12-08T14:37:17.000Z",
@@ -3311,6 +3424,20 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "0622d98182",
+        "date": "2026-12-09T15:59:44.000Z",
+        "line": "Courses saved for offline on a phone: a module or a whole course, kept in step and cleared when you leave",
+        "files": ["packages/contracts/src/media.ts"],
+        "more": 0
+      },
+      {
+        "commit": "24ab450a1c",
+        "date": "2026-12-09T15:58:26.000Z",
+        "line": "Every email opens as itself in the editor: account emails on the canvas, styles inside each email, posts, history, comments and share links",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "f7365d4860",
         "date": "2026-12-09T15:33:36.000Z",
@@ -3456,6 +3583,16 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "24ab450a1c",
+        "date": "2026-12-09T15:58:26.000Z",
+        "line": "Every email opens as itself in the editor: account emails on the canvas, styles inside each email, posts, history, comments and share links",
+        "files": [
+          "apps/web/src/features/admin-search/places.ts",
+          "apps/web/src/features/admin-search/registry.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "f7365d4860",
         "date": "2026-12-09T15:33:36.000Z",
         "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
@@ -3577,7 +3714,26 @@
         "more": 0
       }
     ],
+    "docs/public/51-agents-and-the-api.md": [
+      {
+        "commit": "316b2ec136",
+        "date": "2026-12-09T15:58:32.000Z",
+        "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
+        "files": [
+          "apps/server/src/modules/agent-tools/community-tools.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/52-automations.md": [
+      {
+        "commit": "24ab450a1c",
+        "date": "2026-12-09T15:58:26.000Z",
+        "line": "Every email opens as itself in the editor: account emails on the canvas, styles inside each email, posts, history, comments and share links",
+        "files": ["apps/server/src/modules/automations/flow-routes.ts"],
+        "more": 0
+      },
       {
         "commit": "f7365d4860",
         "date": "2026-12-09T15:33:36.000Z",
@@ -3757,6 +3913,13 @@
       }
     ],
     "docs/public/65-the-design-workspace.md": [
+      {
+        "commit": "316b2ec136",
+        "date": "2026-12-09T15:58:32.000Z",
+        "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
+        "files": ["apps/web/src/features/design/feature-workshops.ts"],
+        "more": 0
+      },
       {
         "commit": "9e22987102",
         "date": "2026-12-09T14:40:53.000Z",

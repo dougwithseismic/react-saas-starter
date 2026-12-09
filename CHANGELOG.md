@@ -2,6 +2,23 @@
 
 ## 2026-12-09
 
+### Share anything with a short link, send phones to their app store, and let links pick a winner (PRD 148, part B) · New
+- Pages and posts have a **Share** button in the editor, and products, courses and events have
+  one in their header. One press makes a short link and QR code for it, named after it; every
+  press after shows the same one, ready to copy, share from your phone or download.
+- A link made with Share follows what it was made for: change the page's address and the link
+  goes to the new one by itself.
+- Choose the title, description and image people see when the link is pasted into Facebook,
+  X, LinkedIn, Slack or WhatsApp. Leave them empty to use the page's own.
+- Send iPhones, Android phones and computers somewhere of their own, like the App Store, Google
+  Play and your website, from one link and one printed code.
+- Split people between up to five destinations, each person always landing on the same one.
+  Let it shift people to whichever gets the most sign-ups (or any goal you pick) or the most
+  revenue, and send everyone to the winner with a click, or by itself once it's clear.
+- On the read-only demo you can see every link's card, devices and results, but not change them.
+- Try it: open a course in **Admin → Courses**, press **Share** and scan the code. Then open
+  the link from **Admin → Links** and turn on **Split people between destinations**.
+
 ### The demo shows the sample events, and keeps an owner's event details private · Fixed
 - In the demo, the two sample events in Admin → Events show their real titles, venues, agendas
   and questions instead of "Hidden in the demo".

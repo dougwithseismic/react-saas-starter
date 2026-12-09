@@ -2,17 +2,23 @@
  * Admin → Links → a link (PRD 148): its short address and key, where it
  * goes with its UTM tags and the address people land on, when it expires
  * and where it goes then, changes scheduled for later, every change of
- * where it went (each one restorable) and its QR code. The fields save at
- * once (⌘S); swaps, restores and archiving apply straight away.
+ * where it went (each one restorable) and its QR code. Part B adds its
+ * share card, a destination per device and a rotation between several.
+ * The fields save at once (⌘S); swaps, restores, archiving and picking a
+ * rotation's winner apply straight away.
  */
 import {
   type LinkChange,
   type LinkDetail,
+  type LinkPreview,
+  type LinkRotation,
   type LinkUtmKey,
   linkDestinationSchema,
   linkDetailSchema,
+  linkDevices,
   linkFinalUrl,
   linkLimits,
+  linkSubjectLabels,
   linkUtmKeys,
   linkUtmLabels,
   type QrDesign,
@@ -55,8 +61,11 @@ import { count } from "../experiments/queries";
 import { fromLocalInput, toLocalInput } from "../experiments/schedule";
 import { TagInput } from "../store/admin/shared";
 import { DestinationPicker } from "./destination";
+import { type DeviceDraft, DeviceTargets, deviceDraftOf } from "./devices";
+import { PreviewCard } from "./preview-card";
 import { QrDesigner } from "./qr-designer";
 import { linkOptions, refreshLinks } from "./queries";
+import { RotationCard } from "./rotation";
 import {
   CopyIcon,
   LinkState,
@@ -78,6 +87,9 @@ type Draft = {
   /** Empty for the home page. */
   fallback: string;
   qr: QrDesign;
+  preview: LinkPreview;
+  targets: DeviceDraft;
+  rotation: LinkRotation;
 };
 
 /** An ISO time as a datetime-local field shows it, in the browser's zone. */
@@ -107,6 +119,9 @@ function draftOf(detail: LinkDetail): Draft {
     maxClicks: link.maxClicks === null ? "" : String(link.maxClicks),
     fallback: link.fallback ?? "",
     qr: link.qr,
+    preview: link.preview,
+    targets: deviceDraftOf(link.targets),
+    rotation: link.rotation,
   };
 }
 
@@ -130,6 +145,16 @@ function changesOf(saved: Draft, draft: Draft): UpdateShortLink {
     patch.fallback = draft.fallback || null;
   if (JSON.stringify(draft.qr) !== JSON.stringify(saved.qr))
     patch.qr = draft.qr;
+  if (JSON.stringify(draft.preview) !== JSON.stringify(saved.preview))
+    patch.preview = draft.preview;
+  if (
+    linkDevices.some(
+      (device) => draft.targets[device] !== saved.targets[device],
+    )
+  )
+    patch.targets = draft.targets;
+  if (JSON.stringify(draft.rotation) !== JSON.stringify(saved.rotation))
+    patch.rotation = draft.rotation;
   return patch;
 }
 
@@ -149,7 +174,11 @@ const changeText = (change: LinkChange) =>
       ? "Restored to"
       : change.source === "schedule"
         ? "Scheduled change to"
-        : "Changed to";
+        : change.source === "follow"
+          ? "Followed its move to"
+          : change.source === "winner"
+            ? "Winner took everyone:"
+            : "Changed to";
 
 const fieldIds = [
   "key",
@@ -191,10 +220,11 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
   const patch = useMemo(() => changesOf(base, draft), [base, draft]);
   const dirty = Object.keys(patch).length > 0;
   const parsed = updateShortLinkSchema.safeParse(patch);
-  const issue = (path: string) =>
+  const issue = (...path: string[]) =>
     attempted && !parsed.success
-      ? (parsed.error.issues.find((each) => each.path[0] === path)?.message ??
-        null)
+      ? (parsed.error.issues.find((each) =>
+          path.every((part, at) => each.path[at] === part),
+        )?.message ?? null)
       : null;
   const finalUrl = linkFinalUrl(
     {
@@ -277,6 +307,18 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
     },
     onError: (error) => toast.error(error.message),
   });
+  /** A rotation's winner took everyone: the link goes there, not rotating. */
+  const picked = (next: LinkDetail) => {
+    apply(next);
+    const fresh = draftOf(next);
+    const take = (current: Draft) => ({
+      ...current,
+      destination: fresh.destination,
+      rotation: fresh.rotation,
+    });
+    setBase(take);
+    setDraft(take);
+  };
   const schedule = useMutation({
     mutationFn: () =>
       post(linkUrl("swaps"), linkDetailSchema, {
@@ -460,6 +502,13 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
               title="Where it goes"
               description="Changing where it goes never changes the printed code."
             >
+              {link.follows && draft.destination === base.destination && (
+                <p data-link-follows="" className="text-muted-foreground">
+                  {link.follows.path
+                    ? `Follows the ${linkSubjectLabels[link.follows.kind]} ${link.follows.title}: when its address changes, the link goes to the new one.`
+                    : `Made for the ${linkSubjectLabels[link.follows.kind]} ${link.follows.title}, which is gone.`}
+                </p>
+              )}
               <Field
                 label="Destination"
                 htmlFor={ids.destination}
@@ -612,6 +661,48 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
                   </Field>
                 </>
               )}
+            </SettingsCard>
+
+            <SettingsCard
+              title="Share card"
+              description="What social apps and chats show when the link is pasted."
+            >
+              <PreviewCard
+                preview={draft.preview}
+                onChange={(preview) => set("preview", preview)}
+                destination={draft.destination}
+                origin={origin}
+                readOnly={readOnly}
+                error={(field) => issue("preview", field)}
+              />
+            </SettingsCard>
+
+            <SettingsCard
+              title="Devices"
+              description="Send phones somewhere of their own, like the App Store and Google Play."
+            >
+              <DeviceTargets
+                targets={draft.targets}
+                onChange={(targets) => set("targets", targets)}
+                readOnly={readOnly}
+                error={(device) => issue("targets", device)}
+              />
+            </SettingsCard>
+
+            <SettingsCard
+              title="Rotation"
+              description="Split people between destinations, or let the best one win."
+            >
+              <RotationCard
+                linkId={link.id}
+                rotation={draft.rotation}
+                onChange={(rotation) => set("rotation", rotation)}
+                destination={draft.destination}
+                rotating={link.rotation.on}
+                readOnly={readOnly}
+                error={issue("rotation")}
+                onPicked={picked}
+              />
             </SettingsCard>
           </fieldset>
 

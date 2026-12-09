@@ -1,11 +1,17 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  type AdminCourse,
+  defaultLinkRotation,
   defaultQrDesign,
+  emptyLinkPreview,
   type LinkDetail,
   type LinkStats,
   type LinksReport,
+  type RotationResults,
+  type ShareLink,
   type ShortLink,
 } from "@repo/contracts";
+import { stubShell } from "./shell";
 
 // The API is stubbed: the redirect, attribution, swaps, QR decoding and
 // health are tested against a database in apps/server
@@ -31,6 +37,10 @@ function link(overrides: Partial<ShortLink> & Pick<ShortLink, "id" | "key">) {
     expired: false,
     archived: false,
     qr: defaultQrDesign,
+    preview: emptyLinkPreview,
+    targets: {},
+    rotation: defaultLinkRotation,
+    follows: null,
     health: { state: "ok", status: 200, reason: null, checkedAt: now },
     total: 0,
     swaps: 0,
@@ -87,7 +97,42 @@ const session = (role: "admin" | "viewer") => ({
   },
 });
 
+/** A course whose Share button the specs press. */
+const course: AdminCourse = {
+  id: "course_pricing",
+  slug: "pricing-for-founders",
+  title: "Pricing for founders",
+  summary: "Price an offer people say yes to.",
+  about: "",
+  cover: null,
+  teachers: [],
+  outcomes: [],
+  faq: [],
+  followUp: null,
+  certificates: false,
+  seoTitle: "",
+  seoDescription: "",
+  status: "published",
+  access: { free: true, email: false, plans: [], feature: null, level: null },
+  modules: [],
+  sample: false,
+  enrolments: 0,
+  createdAt: now,
+  updatedAt: now,
+  publishedAt: now,
+};
+
 async function stub(page: Page, role: "admin" | "viewer" = "admin") {
+  await stubShell(page);
+  await page.route("**/api/admin/**", (route) =>
+    route.fulfill({ status: 404, json: { message: "Not stubbed" } }),
+  );
+  await page.route("**/api/admin/courses", (route) =>
+    route.fulfill({ json: { courses: [] } }),
+  );
+  await page.route(`**/api/admin/courses/${course.id}`, (route) =>
+    route.fulfill({ json: course }),
+  );
   const links = new Map<string, ShortLink>([
     [menu.id, menu],
     [deck.id, deck],
@@ -164,11 +209,106 @@ async function stub(page: Page, role: "admin" | "viewer" = "admin") {
       ]);
       return route.fulfill({ status: 201, json: detail(made.id) });
     }
+    if (path === "/share") {
+      const subject = {
+        kind: "course" as const,
+        id: course.id,
+        title: course.title,
+        path: `/courses/${course.slug}`,
+      };
+      const shared = links.get("link_share") ?? null;
+      if (method === "GET" || shared)
+        return route.fulfill({
+          json: { subject, link: shared } satisfies ShareLink,
+        });
+      const made = link({
+        id: "link_share",
+        key: course.slug,
+        title: course.title,
+        destination: subject.path,
+        utm: { campaign: course.slug },
+        follows: subject,
+      });
+      links.set(made.id, made);
+      history.set(made.id, []);
+      return route.fulfill({
+        status: 201,
+        json: { subject, link: made } satisfies ShareLink,
+      });
+    }
+    const rotation = path.match(/^\/([^/]+)\/rotation(\/winner)?$/);
+    if (rotation) {
+      const id = rotation[1] as string;
+      const current = links.get(id) as ShortLink;
+      if (rotation[2]) {
+        const { arm } = request.postDataJSON() as { arm: string };
+        const to =
+          current.rotation.arms.find((each) => each.key === arm)?.destination ??
+          current.destination;
+        links.set(id, {
+          ...current,
+          destination: to,
+          rotation: { ...current.rotation, on: false },
+        });
+        history.set(id, [
+          {
+            id: `change_${Date.now()}`,
+            from: current.destination,
+            to,
+            source: "winner",
+            at: now,
+            by: { name: "Grace", email: "admin@example.com" },
+          },
+          ...(history.get(id) ?? []),
+        ]);
+        return route.fulfill({ json: detail(id) });
+      }
+      const arms = [
+        {
+          key: "a",
+          destination: current.destination,
+          visitors: 240,
+          conversions: 12,
+        },
+        ...current.rotation.arms.map((arm) => ({
+          key: arm.key,
+          destination: arm.destination,
+          visitors: 236,
+          conversions: 31,
+        })),
+      ];
+      return route.fulfill({
+        json: {
+          on: current.rotation.on,
+          allocation: current.rotation.allocation,
+          reward: current.rotation.reward,
+          startedAt: now,
+          currency: null,
+          arms: arms.map((arm, index) => ({
+            ...arm,
+            weight: 50,
+            rate: arm.conversions / arm.visitors,
+            payers: 0,
+            revenue: 0,
+            revenuePerVisitor: 0,
+            best: index === 0 ? 0.02 : 0.98,
+            share: 0.5,
+          })),
+          winner: arms.length > 1 ? "b" : null,
+          minVisitors: 100,
+        } satisfies RotationResults,
+      });
+    }
     if (path === "/destinations")
       return route.fulfill({
         json: {
           destinations: [
-            { path: "/pricing", title: "Pricing", kind: "page" },
+            {
+              path: "/pricing",
+              title: "Pricing",
+              description: "Plans for every size of team",
+              kind: "page",
+            },
             { path: "/blog/launch", title: "We launched", kind: "post" },
             { path: "/products/mug", title: "Mug", kind: "product" },
           ],
@@ -340,7 +480,7 @@ test("an admin makes a link, sends it somewhere else and puts it back", async ({
     page.getByText("Changing where it goes never changes the printed code."),
   ).toBeVisible();
 
-  await page.getByLabel("Destination").click();
+  await page.getByLabel("Destination", { exact: true }).click();
   await page.keyboard.type("https://example.org/menu");
   await page.getByRole("option", { name: "https://example.org/menu" }).click();
   await page.getByLabel("Source", { exact: true }).fill("flyer");
@@ -358,7 +498,9 @@ test("an admin makes a link, sends it somewhere else and puts it back", async ({
   const history = page.getByRole("list", { name: "History" });
   await expect(history).toContainText("Changed to");
   await history.getByRole("button", { name: "Restore" }).click();
-  await expect(page.getByLabel("Destination")).toContainText("/pricing");
+  await expect(page.getByLabel("Destination", { exact: true })).toContainText(
+    "/pricing",
+  );
   expect(writes.at(-1)?.path).toBe("/link_new/history/change_new/restore");
 });
 
@@ -432,5 +574,133 @@ test("the demo viewer sees links but can't change them", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Archive link" })).toHaveCount(
     0,
   );
+  expect(writes).toEqual([]);
+});
+
+test("Share on a course makes its short link once, with its QR code", async ({
+  page,
+}) => {
+  const { writes } = await stub(page);
+  await page.goto(`/admin/courses/${course.id}`);
+  await page.getByRole("button", { name: "Share" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: `Share ${course.title}` });
+  await expect(dialog.locator("[data-share-url]")).toHaveText(
+    "localhost:4404/go/pricing-for-founders",
+  );
+  await expect(dialog).toContainText(
+    "Goes to /courses/pricing-for-founders. If the course's address changes, the link follows it.",
+  );
+  await expect(
+    dialog.getByRole("img", { name: /QR code for/ }),
+  ).toHaveAttribute("src", "/api/admin/links/link_share/qr.svg");
+  await expect(dialog.getByRole("link", { name: "PNG" })).toHaveAttribute(
+    "href",
+    "/api/admin/links/link_share/qr.png?size=1024",
+  );
+  expect(writes).toEqual([
+    { method: "POST", path: "/share", body: { kind: "course", id: course.id } },
+  ]);
+  // Opened again, it's the same link.
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Share" }).click();
+  await expect(dialog.locator("[data-share-url]")).toBeVisible();
+  expect(writes.filter((write) => write.path === "/share")).toHaveLength(1);
+  await dialog.getByRole("link", { name: "Edit link" }).click();
+  await expect(page).toHaveURL(/\/admin\/links\/link_share$/);
+  await expect(page.locator("[data-link-follows]")).toContainText(
+    "Follows the course Pricing for founders",
+  );
+});
+
+test("a link's share card, a destination for iPhones, and a rotation that picks its winner", async ({
+  page,
+}) => {
+  const { writes } = await stub(page);
+  await page.goto(`/admin/links/${menu.id}`);
+  const card = page.locator("[data-share-card]");
+  // Empty fields are the page's own.
+  await expect(card).toContainText("Pricing", { timeout: 30_000 });
+  await expect(card).toContainText("Plans for every size of team");
+  await expect(card.locator("img")).toHaveAttribute("src", "/og/pricing.png");
+  await page.getByRole("textbox", { name: /^Title/ }).fill("Spring menu");
+  await expect(card).toContainText("Spring menu");
+
+  await page.getByRole("combobox", { name: /^iPhone and iPad/ }).click();
+  await page.keyboard.type("https://apps.apple.com/app/id1");
+  await page
+    .getByRole("option", { name: "https://apps.apple.com/app/id1" })
+    .click();
+
+  await page.getByLabel("Split people between destinations").click();
+  await page.getByRole("combobox", { name: "Where B goes" }).click();
+  await page.getByRole("option", { name: /We launched/ }).click();
+  await expect(page.getByLabel("Weight of B")).toHaveValue("50");
+  await page.getByLabel("Weight of B").fill("25");
+  await expect(page.getByText("33%")).toBeVisible();
+  await page.getByRole("radio", { name: "Shift to the best" }).click();
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+  expect(writes.at(-1)).toMatchObject({
+    method: "PATCH",
+    path: `/${menu.id}`,
+    body: {
+      preview: { title: "Spring menu", description: "", image: "" },
+      targets: {
+        ios: "https://apps.apple.com/app/id1",
+        android: "",
+        desktop: "",
+      },
+      rotation: {
+        on: true,
+        allocation: "bandit",
+        weight: 50,
+        arms: [{ key: "b", destination: "/blog/launch", weight: 25 }],
+      },
+    },
+  });
+
+  const results = page.locator("[data-rotation-results]");
+  await expect(results).toContainText("B is clearly best.");
+  await results.getByRole("button", { name: "Send everyone" }).nth(1).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Send everyone" })
+    .click();
+  await expect(
+    page.getByText("Everyone goes to /blog/launch now"),
+  ).toBeVisible();
+  expect(writes.at(-1)).toMatchObject({
+    method: "POST",
+    path: `/${menu.id}/rotation/winner`,
+    body: { arm: "b" },
+  });
+  await expect(page.getByLabel("Destination", { exact: true })).toContainText(
+    "/blog/launch",
+  );
+  await expect(
+    page.getByLabel("Split people between destinations"),
+  ).not.toBeChecked();
+  await expect(page.getByRole("list", { name: "History" })).toContainText(
+    "Winner took everyone:",
+  );
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+});
+
+test("the demo viewer reads a thing's short link but can't make one", async ({
+  page,
+}) => {
+  const { writes } = await stub(page, "viewer");
+  await page.goto(`/admin/courses/${course.id}`);
+  await page.getByRole("button", { name: "Share" }).click({ timeout: 30_000 });
+  await expect(
+    page.getByText(
+      "No short link for this course yet. An admin makes one with Share.",
+    ),
+  ).toBeVisible();
+  await page.goto(`/admin/links/${menu.id}`);
+  await expect(page.getByRole("textbox", { name: /^Title/ })).toBeDisabled();
+  await expect(
+    page.getByLabel("Split people between destinations"),
+  ).toBeDisabled();
   expect(writes).toEqual([]);
 });

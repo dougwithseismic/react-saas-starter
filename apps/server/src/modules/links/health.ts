@@ -157,9 +157,9 @@ export async function checkLinkHealth(
 const jobName = "links.daily";
 
 /**
- * The server's minute tick: swaps that are due, then once a day (claimed
- * in job_runs, so one replica runs it) the health check and pruning raw
- * clicks past Analytics' retention.
+ * The server's minute tick: swaps that are due, rotations every ten
+ * minutes, then once a day (claimed in job_runs, so one replica runs it)
+ * the health check and pruning raw clicks past Analytics' retention.
  */
 export function createLinkJobs(
   db: Database,
@@ -202,6 +202,15 @@ export function createLinkJobs(
       } catch (error) {
         failed(error, "Applying short link swaps");
       }
+      // Every ten minutes: bandits' shares, and winners taking everyone
+      // where a link asks for that (part B).
+      if (now.getUTCMinutes() % 10 === 0)
+        try {
+          const { picked } = await links.updateRotations();
+          if (picked) deps.logger?.info({ picked }, "Rotation winners picked");
+        } catch (error) {
+          failed(error, "Updating rotating short links");
+        }
       let claimed = false;
       try {
         claimed = await claim(now);

@@ -15,18 +15,38 @@ import { randomUUID } from "node:crypto";
 import {
   type CreateShortLink,
   createShortLinkSchema,
+  defaultLinkRotation,
+  emptyLinkPreview,
+  isModePageSlug,
+  isOverlaySlug,
+  isPartSlug,
   type LinkDestinationKind,
   type LinkDetail,
+  type LinkFollows,
   type LinkHealth,
+  type LinkPreview,
+  type LinkRotation,
   type LinkStatRange,
+  type LinkSubject,
+  type LinkSubjectKind,
   linkFinalUrl,
   linkLimits,
+  linkPreviewSchema,
+  linkRotationSchema,
+  linkSubjectKinds,
+  linkSubjectLabels,
+  linkSubjectPath,
   type QrDesign,
   qrContent,
   qrDesignSchema,
+  type RotationResults,
   randomLinkKey,
+  rotationArms,
+  type ShareLink,
   type ShortLink,
   type ShortLinkList,
+  shareKey,
+  shareUtm,
   shortLinkUrl,
   type UpdateShortLink,
   updateShortLinkSchema,
@@ -41,17 +61,19 @@ import {
   isNull,
   lt,
   lte,
+  type SQL,
   schema,
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
-import type { SeoSource } from "../seo/files.js";
+import type { SeoEntry, SeoSource } from "../seo/files.js";
 import {
   type ClickKind,
   isExpired,
   type ResolvedLink,
+  storedTargets,
   storedUtm,
 } from "./redirect.js";
 import {
@@ -60,6 +82,7 @@ import {
   dayMs,
   linkStats,
   linksReport,
+  rotationResults,
 } from "./stats.js";
 
 const {
@@ -89,6 +112,8 @@ export type Visit = {
   visitorId: string | null;
   visitorKey: string;
   userId: string | null;
+  /** The rotating arm it went to, if it was rotating. */
+  arm?: string | null;
 };
 
 export type LinksOptions = {
@@ -126,10 +151,79 @@ const designOf = (value: unknown): QrDesign => {
   return parsed.success ? parsed.data : qrDesignSchema.parse({});
 };
 
+const previewOf = (value: unknown): LinkPreview =>
+  linkPreviewSchema.safeParse(value ?? {}).data ?? emptyLinkPreview;
+
+/** A stored rotation, read leniently: one that no longer parses is off. */
+const rotationOf = (value: unknown): LinkRotation => {
+  const parsed = linkRotationSchema.safeParse(value ?? {});
+  if (parsed.success) return parsed.data;
+  const off = linkRotationSchema.safeParse({
+    ...(value as object),
+    on: false,
+  });
+  return off.success ? off.data : defaultLinkRotation;
+};
+
+const isSubjectKind = (value: string | null): value is LinkSubjectKind =>
+  (linkSubjectKinds as readonly string[]).includes(value ?? "");
+
+/** A shared thing as the database has it: its title and where it lives. */
+type SubjectRow = {
+  kind: LinkSubjectKind;
+  id: string;
+  title: string;
+  slug: string;
+  /** "page" for a product with a page of its own. */
+  path_kind: LinkSubjectKind;
+};
+
+const textArray = (values: string[]) =>
+  values.length
+    ? sql`array[${sql.join(
+        values.map((value) => sql`${value}`),
+        sql`, `,
+      )}]::text[]`
+    : sql`array[]::text[]`;
+
+/**
+ * The things with these ids, by kind, in one statement: pages, posts (not
+ * campaigns), products (a product with a page of its own is that page),
+ * courses and events with an address (a space's event has none).
+ */
+function subjectsSql(ids: Record<LinkSubjectKind, string[]>): SQL {
+  return sql`
+    select 'page' as kind, p.id, p.title, p.slug, 'page' as path_kind
+      from pages p where p.id = any(${textArray(ids.page)})
+    union all
+    select 'post', n.id, n.title, n.slug, 'post'
+      from newsletter_posts n
+      where n.id = any(${textArray(ids.post)}) and n.kind = 'post'
+    union all
+    select 'product', sp.id, sp.title, coalesce(pg.slug, sp.slug),
+      case when pg.slug is null then 'product' else 'page' end
+      from store_products sp left join pages pg on pg.id = sp.page_id
+      where sp.id = any(${textArray(ids.product)})
+    union all
+    select 'course', c.id, c.title, c.slug, 'course'
+      from courses c where c.id = any(${textArray(ids.course)})
+    union all
+    select 'event', e.id, e.title, e.slug, 'event'
+      from community_events e
+      where e.id = any(${textArray(ids.event)}) and e.slug is not null`;
+}
+
+const subjectPathOf = (row: Pick<SubjectRow, "path_kind" | "slug">) =>
+  linkSubjectPath(row.path_kind, row.slug);
+
 export function createLinks(db: Database, options: LinksOptions) {
   const { origin, logger } = options;
   let sources: SeoSource[] = [];
   let redirects: (path: string) => Promise<boolean> = async () => false;
+  let entryCache: {
+    at: number;
+    entries: Promise<Map<string, SeoEntry>>;
+  } | null = null;
 
   function resolvedOf(row: Row): ResolvedLink {
     return {
@@ -149,6 +243,7 @@ export function createLinks(db: Database, options: LinksOptions) {
     extra: {
       swaps: number;
       recent: ShortLink["recent"];
+      follows?: LinkFollows | null;
     },
     now = new Date(),
   ): ShortLink {
@@ -169,6 +264,10 @@ export function createLinks(db: Database, options: LinksOptions) {
       expired: isExpired(resolved, now),
       archived: row.archivedAt !== null,
       qr: designOf(row.qr),
+      preview: previewOf(row.preview),
+      targets: storedTargets(row.targets),
+      rotation: rotationOf(row.rotation),
+      follows: extra.follows ?? null,
       health: healthOf(row),
       total: row.total,
       swaps: extra.swaps,
@@ -216,15 +315,98 @@ export function createLinks(db: Database, options: LinksOptions) {
     return new Map(rows.map((row) => [row.linkId, row.count]));
   }
 
+  /** The things these links follow, by "kind:id". */
+  async function subjectsOf(
+    pairs: { kind: string | null; id: string | null }[],
+  ) {
+    const ids = Object.fromEntries(
+      linkSubjectKinds.map((kind) => [kind, [] as string[]]),
+    ) as Record<LinkSubjectKind, string[]>;
+    for (const pair of pairs)
+      if (isSubjectKind(pair.kind) && pair.id) ids[pair.kind].push(pair.id);
+    if (Object.values(ids).every((list) => list.length === 0))
+      return new Map<string, SubjectRow>();
+    const result = await db.execute<SubjectRow>(subjectsSql(ids));
+    return new Map(result.rows.map((row) => [`${row.kind}:${row.id}`, row]));
+  }
+
+  /** What a link follows, named, or null for a link made by hand. */
+  const followsOf = (row: Row, subjects: Map<string, SubjectRow>) => {
+    if (!isSubjectKind(row.subjectKind) || !row.subjectId) return null;
+    const found = subjects.get(`${row.subjectKind}:${row.subjectId}`);
+    return {
+      kind: row.subjectKind,
+      id: row.subjectId,
+      title:
+        found?.title ?? `A ${linkSubjectLabels[row.subjectKind]} since removed`,
+      path: found ? subjectPathOf(found) : null,
+    };
+  };
+
+  /** One thing, if it exists and has an address people can open. */
+  async function subjectOf(subject: LinkSubject) {
+    const ids = Object.fromEntries(
+      linkSubjectKinds.map((kind) => [
+        kind,
+        kind === subject.kind ? [subject.id] : [],
+      ]),
+    ) as Record<LinkSubjectKind, string[]>;
+    const result = await db.execute<SubjectRow>(subjectsSql(ids));
+    return result.rows[0] ?? null;
+  }
+
+  /**
+   * Whether a link that follows a thing still does once it goes to
+   * `destination`: only while that's the thing's address.
+   */
+  async function stillFollows(row: Row, destination: string) {
+    if (!isSubjectKind(row.subjectKind) || !row.subjectId) return true;
+    const found = await subjectOf({ kind: row.subjectKind, id: row.subjectId });
+    return found !== null && subjectPathOf(found) === destination;
+  }
+  const unfollowed = { subjectKind: null, subjectId: null } as const;
+
+  /** A thing the Share button can make a link for, named; refused if not. */
+  async function shareable(subject: LinkSubject): Promise<LinkFollows> {
+    const found = await subjectOf(subject);
+    const noun = linkSubjectLabels[subject.kind];
+    if (!found)
+      throw new HTTPException(404, {
+        message:
+          subject.kind === "event"
+            ? "That event has no public address: a space's event is shared in its space."
+            : `That ${noun} doesn't exist`,
+      });
+    if (
+      subject.kind === "page" &&
+      (isPartSlug(found.slug) ||
+        isOverlaySlug(found.slug) ||
+        isModePageSlug(found.slug))
+    )
+      throw unprocessable(
+        "This page has no address of its own, so it has nothing to share.",
+      );
+    return {
+      kind: subject.kind,
+      id: subject.id,
+      title: found.title,
+      path: subjectPathOf(found),
+    };
+  }
+
   async function recentOf(rows: Row[], now: Date) {
     const since = new Date(now.getTime() - 29 * dayMs);
     const ids = rows.map((row) => row.id);
-    const [counts, converted, waiting] = await Promise.all([
+    const [counts, converted, waiting, subjects] = await Promise.all([
       countsByLink(db, since, ids),
       conversionsByLink(db, since, ids),
       waitingSwaps(ids),
+      subjectsOf(
+        rows.map((row) => ({ kind: row.subjectKind, id: row.subjectId })),
+      ),
     ]);
     return (row: Row) => ({
+      follows: followsOf(row, subjects),
       swaps: waiting.get(row.id) ?? 0,
       recent: {
         clicks: counts.get(row.id)?.clicks ?? 0,
@@ -238,7 +420,7 @@ export function createLinks(db: Database, options: LinksOptions) {
     linkId: string,
     from: string | null,
     to: string,
-    source: "created" | "edit" | "restore" | "schedule",
+    source: (typeof schema.shortLinkChanges.$inferInsert)["source"],
     by: string | null,
     at = new Date(),
   ) {
@@ -253,20 +435,29 @@ export function createLinks(db: Database, options: LinksOptions) {
     });
   }
 
-  /** Sends the link somewhere new, kept in its history. */
+  /**
+   * Sends the link somewhere new, kept in its history. A link that follows
+   * a thing stops following it unless `to` is the thing's address.
+   */
   async function moveTo(
-    id: string,
-    from: string,
+    row: Row,
     to: string,
-    source: "restore" | "schedule",
+    source: "restore" | "schedule" | "winner",
     by: string | null,
     at = new Date(),
+    extra: Partial<typeof links.$inferInsert> = {},
   ) {
+    const follows = await stillFollows(row, to);
     await db
       .update(links)
-      .set({ destination: to, ...unchecked })
-      .where(eq(links.id, id));
-    await recordChange(id, from, to, source, by, at);
+      .set({
+        destination: to,
+        ...unchecked,
+        ...(follows ? {} : unfollowed),
+        ...extra,
+      })
+      .where(eq(links.id, row.id));
+    await recordChange(row.id, row.destination, to, source, by, at);
   }
 
   async function detail(id: string, now = new Date()): Promise<LinkDetail> {
@@ -324,6 +515,130 @@ export function createLinks(db: Database, options: LinksOptions) {
     };
   }
 
+  async function createLink(
+    input: CreateShortLink,
+    by: string | null,
+    subject: LinkSubject | null = null,
+  ): Promise<LinkDetail> {
+    const parsed = createShortLinkSchema.parse(input);
+    let key = parsed.key;
+    if (key) {
+      if (await keyTaken(key)) throw conflict(keyTakenMessage);
+    } else {
+      for (let tries = 0; ; tries++) {
+        key = randomLinkKey();
+        if (!(await keyTaken(key))) break;
+        if (tries > 20) throw conflict("Couldn't find a free key. Type one.");
+      }
+    }
+    const id = randomUUID();
+    try {
+      await db.insert(links).values({
+        id,
+        key,
+        title: parsed.title,
+        destination: parsed.destination,
+        utm: parsed.utm,
+        tags: parsed.tags,
+        expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null,
+        maxClicks: parsed.maxClicks,
+        fallback: parsed.fallback,
+        qr: parsed.qr,
+        preview: parsed.preview,
+        targets: parsed.targets,
+        rotation: parsed.rotation,
+        rotationStartedAt: parsed.rotation.on ? new Date() : null,
+        subjectKind: subject?.kind ?? null,
+        subjectId: subject?.id ?? null,
+        createdBy: by,
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw conflict(keyTakenMessage);
+      throw error;
+    }
+    await recordChange(id, null, parsed.destination, "created", by);
+    return detail(id);
+  }
+
+  /**
+   * The Share button: the live link that follows this thing, if there is
+   * one. Read-only, for viewers.
+   */
+  async function shareFor(
+    subject: LinkSubject,
+    now = new Date(),
+  ): Promise<ShareLink> {
+    const found = await shareable(subject);
+    const [row] = await db
+      .select()
+      .from(links)
+      .where(
+        and(
+          eq(links.subjectKind, subject.kind),
+          eq(links.subjectId, subject.id),
+          isNull(links.archivedAt),
+        ),
+      )
+      .limit(1);
+    return {
+      subject: found,
+      link: row ? shape(row, (await recentOf([row], now))(row), now) : null,
+    };
+  }
+
+  /** How each destination of a rotating link is doing. */
+  async function rotationFor(
+    id: string,
+    random?: () => number,
+  ): Promise<RotationResults> {
+    const row = await find(id);
+    const rotation = rotationOf(row.rotation);
+    return rotationResults(
+      db,
+      {
+        linkId: row.id,
+        on: rotation.on,
+        allocation: rotation.allocation,
+        reward: rotation.reward,
+        goal: rotation.goal,
+        startedAt: row.rotationStartedAt,
+        arms: rotationArms(rotation, row.destination),
+      },
+      random,
+    );
+  }
+
+  /**
+   * Everyone to one arm of a rotation: the link goes there, kept in its
+   * history as the winner, and stops rotating. Only while it rotates
+   * (a second server's pick finds it stopped).
+   */
+  async function pickWinner(
+    id: string,
+    arm: string,
+    by: string | null,
+  ): Promise<LinkDetail> {
+    const row = await find(id);
+    const rotation = rotationOf(row.rotation);
+    const chosen = rotationArms(rotation, row.destination).find(
+      (each) => each.key === arm,
+    );
+    if (!rotation.on || !chosen)
+      throw unprocessable("That destination isn't part of a rotation now.");
+    const stopped = { ...rotation, on: false };
+    if (chosen.destination === row.destination)
+      await db
+        .update(links)
+        .set({ rotation: stopped, rotationShares: null })
+        .where(eq(links.id, id));
+    else
+      await moveTo(row, chosen.destination, "winner", by, new Date(), {
+        rotation: stopped,
+        rotationShares: null,
+      });
+    return detail(id);
+  }
+
   return {
     /**
      * The site's public pages, for the picker and the health check, and
@@ -339,23 +654,108 @@ export function createLinks(db: Database, options: LinksOptions) {
     redirected: (path: string) => redirects(path),
     keyTaken,
 
-    /** One indexed lookup, for the redirect. */
+    /**
+     * One indexed lookup, for the redirect: the link and, when it follows a
+     * thing, that thing's address now.
+     */
     async resolve(key: string): Promise<ResolvedLink | null> {
-      const [row] = await db
-        .select({
-          id: links.id,
-          key: links.key,
-          destination: links.destination,
-          utm: links.utm,
-          expiresAt: links.expiresAt,
-          maxClicks: links.maxClicks,
-          fallback: links.fallback,
-          total: links.total,
-        })
-        .from(links)
-        .where(eq(links.key, key.toLowerCase()))
-        .limit(1);
-      return row ? { ...row, utm: storedUtm(row.utm) } : null;
+      const result = await db.execute<{
+        id: string;
+        key: string;
+        destination: string;
+        utm: unknown;
+        expires_at: string | Date | null;
+        max_clicks: number | null;
+        fallback: string | null;
+        total: number;
+        targets: unknown;
+        rotation: unknown;
+        rotation_shares: Record<string, number> | null;
+        preview: unknown;
+        path_kind: LinkSubjectKind | null;
+        slug: string | null;
+      }>(sql`
+        select l.id, l.key, l.destination, l.utm, l.expires_at, l.max_clicks,
+          l.fallback, l.total, l.targets, l.rotation, l.rotation_shares,
+          l.preview, s.path_kind, s.slug
+        from short_links l
+        left join lateral (
+          select 'page' as path_kind, p.slug from pages p
+            where l.subject_kind = 'page' and p.id = l.subject_id
+          union all
+          select 'post', n.slug from newsletter_posts n
+            where l.subject_kind = 'post' and n.id = l.subject_id
+          union all
+          select case when pg.slug is null then 'product' else 'page' end,
+              coalesce(pg.slug, sp.slug)
+            from store_products sp left join pages pg on pg.id = sp.page_id
+            where l.subject_kind = 'product' and sp.id = l.subject_id
+          union all
+          select 'course', c.slug from courses c
+            where l.subject_kind = 'course' and c.id = l.subject_id
+          union all
+          select 'event', e.slug from community_events e
+            where l.subject_kind = 'event' and e.id = l.subject_id
+              and e.slug is not null
+          limit 1
+        ) s on true
+        where l.key = ${key.toLowerCase()}
+        limit 1`);
+      const row = result.rows[0];
+      if (!row) return null;
+      const followed =
+        row.path_kind && row.slug
+          ? linkSubjectPath(row.path_kind, row.slug)
+          : null;
+      const moved = followed !== null && followed !== row.destination;
+      const rotation = rotationOf(row.rotation);
+      return {
+        id: row.id,
+        key: row.key,
+        destination: moved ? followed : row.destination,
+        utm: storedUtm(row.utm),
+        expiresAt: row.expires_at ? new Date(row.expires_at) : null,
+        maxClicks: row.max_clicks,
+        fallback: row.fallback,
+        total: Number(row.total),
+        targets: storedTargets(row.targets),
+        rotation: rotation.on ? rotation : null,
+        shares: row.rotation_shares,
+        preview: previewOf(row.preview),
+        movedFrom: moved ? row.destination : null,
+      };
+    },
+
+    /**
+     * The thing a link follows moved: the link goes to its new address,
+     * kept in its history, unless it was changed meanwhile.
+     */
+    async follow(id: string, from: string, to: string) {
+      const moved = await db
+        .update(links)
+        .set({ destination: to, ...unchecked })
+        .where(and(eq(links.id, id), eq(links.destination, from)))
+        .returning({ id: links.id });
+      if (moved.length > 0) await recordChange(id, from, to, "follow", null);
+    },
+
+    /** The site's entry for a path, for a share card's defaults. */
+    async siteEntry(path: string): Promise<SeoEntry | null> {
+      const now = Date.now();
+      if (!entryCache || entryCache.at < now - 60_000)
+        entryCache = {
+          at: now,
+          entries: Promise.all(
+            sources.map((source) => source.entries().catch(() => [])),
+          ).then((lists) => {
+            const byPath = new Map<string, SeoEntry>();
+            for (const entry of lists.flat())
+              if (!byPath.has(entry.path)) byPath.set(entry.path, entry);
+            return byPath;
+          }),
+        };
+      const bare = new URL(path, "https://site.invalid").pathname;
+      return (await entryCache.entries).get(bare) ?? null;
     },
 
     /** What a link's QR code is drawn from, without its history or numbers. */
@@ -380,11 +780,11 @@ export function createLinks(db: Database, options: LinksOptions) {
         with kept as (
           insert into short_link_clicks (id, link_id, at, kind, referrer,
             country, device, system, browser, visitor_id, visitor_key,
-            user_id, first)
+            user_id, arm, first)
           values (${randomUUID()}, ${linkId}, ${visit.at}, ${visit.kind},
             ${visit.referrer}, ${visit.country}, ${visit.device},
             ${visit.system}, ${visit.browser}, ${visit.visitorId},
-            ${visit.visitorKey}, ${visit.userId},
+            ${visit.visitorKey}, ${visit.userId}, ${visit.arm ?? null},
             not exists (
               select 1 from short_link_clicks
               where link_id = ${linkId} and visitor_key = ${visit.visitorKey}
@@ -438,41 +838,10 @@ export function createLinks(db: Database, options: LinksOptions) {
     },
 
     detail,
-
-    async create(input: CreateShortLink, by: string | null) {
-      const parsed = createShortLinkSchema.parse(input);
-      let key = parsed.key;
-      if (key) {
-        if (await keyTaken(key)) throw conflict(keyTakenMessage);
-      } else {
-        for (let tries = 0; ; tries++) {
-          key = randomLinkKey();
-          if (!(await keyTaken(key))) break;
-          if (tries > 20) throw conflict("Couldn't find a free key. Type one.");
-        }
-      }
-      const id = randomUUID();
-      try {
-        await db.insert(links).values({
-          id,
-          key,
-          title: parsed.title,
-          destination: parsed.destination,
-          utm: parsed.utm,
-          tags: parsed.tags,
-          expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null,
-          maxClicks: parsed.maxClicks,
-          fallback: parsed.fallback,
-          qr: parsed.qr,
-          createdBy: by,
-        });
-      } catch (error) {
-        if (isUniqueViolation(error)) throw conflict(keyTakenMessage);
-        throw error;
-      }
-      await recordChange(id, null, parsed.destination, "created", by);
-      return detail(id);
-    },
+    create: createLink,
+    shareFor,
+    rotation: rotationFor,
+    pickWinner,
 
     /**
      * A change. A new destination is kept in the history; the key changes
@@ -499,13 +868,27 @@ export function createLinks(db: Database, options: LinksOptions) {
       if (patch.maxClicks !== undefined) set.maxClicks = patch.maxClicks;
       if (patch.fallback !== undefined) set.fallback = patch.fallback;
       if (patch.qr !== undefined) set.qr = patch.qr;
+      if (patch.preview !== undefined) set.preview = patch.preview;
+      if (patch.targets !== undefined) set.targets = patch.targets;
+      if (patch.rotation !== undefined) {
+        set.rotation = patch.rotation;
+        // A bandit works its shares out again from the new arms.
+        set.rotationShares = null;
+        const was = rotationOf(row.rotation).on;
+        if (patch.rotation.on && !was) set.rotationStartedAt = new Date();
+      }
       if (patch.archived !== undefined)
         set.archivedAt = patch.archived ? (row.archivedAt ?? new Date()) : null;
       const moved =
         patch.destination !== undefined &&
         patch.destination !== row.destination;
-      // A new destination is checked again by the next health check.
-      if (moved) Object.assign(set, unchecked);
+      // A new destination is checked again by the next health check, and
+      // a shared link sent elsewhere stops following its thing.
+      if (moved) {
+        Object.assign(set, unchecked);
+        if (patch.destination && !(await stillFollows(row, patch.destination)))
+          Object.assign(set, unfollowed);
+      }
       if (Object.keys(set).length > 0) {
         try {
           await db.update(links).set(set).where(eq(links.id, id));
@@ -528,7 +911,7 @@ export function createLinks(db: Database, options: LinksOptions) {
         .where(and(eq(changes.id, changeId), eq(changes.linkId, id)));
       if (!change) throw notFound();
       if (change.toDestination !== row.destination)
-        await moveTo(id, row.destination, change.toDestination, "restore", by);
+        await moveTo(row, change.toDestination, "restore", by);
       return detail(id);
     },
 
@@ -588,13 +971,12 @@ export function createLinks(db: Database, options: LinksOptions) {
       due.sort((a, b) => a.at.getTime() - b.at.getTime());
       for (const swap of due) {
         const [row] = await db
-          .select({ destination: links.destination })
+          .select()
           .from(links)
           .where(eq(links.id, swap.linkId));
         if (!row || row.destination === swap.toDestination) continue;
         await moveTo(
-          swap.linkId,
-          row.destination,
+          row,
           swap.toDestination,
           "schedule",
           swap.createdBy,
@@ -602,6 +984,82 @@ export function createLinks(db: Database, options: LinksOptions) {
         );
       }
       return due.length;
+    },
+
+    /**
+     * The Share button for an admin: the thing's link, made if it has none,
+     * with its slug as the key when that's free, its title as the name and
+     * its slug as the campaign tag.
+     */
+    async share(subject: LinkSubject, by: string | null, now = new Date()) {
+      const existing = await shareFor(subject, now);
+      if (existing.link) return { ...existing, made: false };
+      const row = (await subjectOf(subject)) as SubjectRow;
+      const preferred = shareKey(row.slug);
+      const key = preferred && !(await keyTaken(preferred)) ? preferred : "";
+      try {
+        await createLink(
+          {
+            key,
+            title: row.title.slice(0, linkLimits.title),
+            destination: subjectPathOf(row),
+            utm: shareUtm(row.slug),
+          },
+          by,
+          subject,
+        );
+      } catch (error) {
+        // Two clicks at once: the other made it.
+        if (!(error instanceof HTTPException && error.status === 409))
+          throw error;
+      }
+      const made = await shareFor(subject, now);
+      if (!made.link) throw conflict("Couldn't make the link. Try again.");
+      return { ...made, made: true };
+    },
+
+    /**
+     * The minute tick's rotations (every ten minutes): a bandit's shares
+     * worked out again from its results, and the winner taking everyone
+     * where the link asks for that.
+     */
+    async updateRotations(random?: () => number) {
+      const rows = await db
+        .select({ id: links.id, rotation: links.rotation })
+        .from(links)
+        .where(
+          and(
+            isNull(links.archivedAt),
+            sql`(${links.rotation}->>'on')::boolean is true`,
+          ),
+        );
+      let picked = 0;
+      for (const row of rows) {
+        const rotation = rotationOf(row.rotation);
+        if (!rotation.on) continue;
+        const results = await rotationFor(row.id, random);
+        if (rotation.autoPick && results.winner) {
+          await pickWinner(row.id, results.winner, null).catch(() => undefined);
+          picked += 1;
+          continue;
+        }
+        if (rotation.allocation !== "bandit") continue;
+        const warm = results.arms.some(
+          (arm) => arm.weight > 0 && arm.visitors < results.minVisitors,
+        );
+        await db
+          .update(links)
+          .set({
+            rotationShares: warm
+              ? null
+              : Object.fromEntries(
+                  results.arms.map((arm) => [arm.key, arm.share]),
+                ),
+            updatedAt: sql`${links.updatedAt}`,
+          })
+          .where(eq(links.id, row.id));
+      }
+      return { rotating: rows.length, picked };
     },
 
     stats(id: string, range: LinkStatRange, now = new Date()) {
@@ -624,13 +1082,19 @@ export function createLinks(db: Database, options: LinksOptions) {
       const destinations: {
         path: string;
         title: string;
+        description: string;
         kind: LinkDestinationKind;
       }[] = [];
       for (const { kind, entries } of lists)
         for (const entry of entries) {
           if (seen.has(entry.path) || entry.private) continue;
           seen.add(entry.path);
-          destinations.push({ path: entry.path, title: entry.title, kind });
+          destinations.push({
+            path: entry.path,
+            title: entry.title,
+            description: entry.description,
+            kind,
+          });
         }
       return { destinations };
     },

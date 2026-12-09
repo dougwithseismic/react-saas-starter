@@ -100,6 +100,7 @@ import {
   adminTopicsOptions,
 } from "../../answers/admin/queries";
 import { SaveTemplateDialog } from "../../email/templates";
+import { ShareButton } from "../../links/share";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { pollProblem } from "../../polls/draft";
 import {
@@ -553,6 +554,19 @@ function PostEditor({ initial }: { initial: AdminPost }) {
               <span className="sr-only">(opens in a new tab)</span>
             </a>
           </Button>
+        )}
+        {showsOnWeb(saved.delivery) && (
+          <ShareButton
+            kind="post"
+            id={saved.id}
+            title={saved.title}
+            // A draft's bar is full on a phone (Schedule, Publish and send).
+            className={
+              saved.status === "draft" && !readOnly
+                ? "max-sm:hidden"
+                : undefined
+            }
+          />
         )}
         {!readOnly && (
           <>
