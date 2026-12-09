@@ -214,29 +214,32 @@ function ChangelogFeedView({ newer, older }: ChangelogFeedProps) {
                 {months.map(({ month, days: inMonth }) => (
                   <div
                     key={month}
-                    className="flex flex-wrap items-center gap-x-1 gap-y-1"
+                    className="flex items-start gap-x-3 max-[480px]:flex-col"
                   >
-                    <span className="mr-2 font-semibold">
+                    {/* Days that wrap line up under the first, not the month. */}
+                    <span className="flex min-h-11 shrink-0 items-center font-semibold">
                       {monthName(month)}
                     </span>
-                    {inMonth.map(({ day, index }) => {
-                      const at = pages[index]?.[0] ?? 1;
-                      const here = pages[index]?.includes(page) ?? false;
-                      return (
-                        <SiteLink
-                          key={day.date}
-                          href={pageHref(at, day.date)}
-                          aria-label={longDate(day.date)}
-                          aria-current={here ? "true" : undefined}
-                          className={cx(
-                            "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[4px] tabular-nums underline-offset-4 hover:underline",
-                            here && "bg-(--neutral) text-(--off-white)",
-                          )}
-                        >
-                          {Number(day.date.slice(8))}
-                        </SiteLink>
-                      );
-                    })}
+                    <div className="flex flex-wrap gap-1">
+                      {inMonth.map(({ day, index }) => {
+                        const at = pages[index]?.[0] ?? 1;
+                        const here = pages[index]?.includes(page) ?? false;
+                        return (
+                          <SiteLink
+                            key={day.date}
+                            href={pageHref(at, day.date)}
+                            aria-label={longDate(day.date)}
+                            aria-current={here ? "true" : undefined}
+                            className={cx(
+                              "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[4px] tabular-nums underline-offset-4 hover:underline",
+                              here && "bg-(--neutral) text-(--off-white)",
+                            )}
+                          >
+                            {Number(day.date.slice(8))}
+                          </SiteLink>
+                        );
+                      })}
+                    </div>
                   </div>
                 ))}
               </nav>
