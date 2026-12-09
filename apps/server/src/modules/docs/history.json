@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "d096a1e2b5",
-    "date": "2026-12-09T21:47:21.000Z"
+    "commit": "a9fda4a93b",
+    "date": "2026-12-09T23:10:44.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -17,8 +17,8 @@
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "0d8cdc989aff4cb3d544ac4f1a27bf26639c6762",
-      "date": "2026-12-09T22:34:10.000Z",
-      "commit": null
+      "date": "2026-12-09T23:01:10.000Z",
+      "commit": "3c9f749cc3"
     },
     "docs/public/04-take-new-features.md": {
       "hash": "b8e1b6fa99ef00953bcae5953809f88dbfb5895e",
@@ -46,9 +46,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "533686a1061a11213db2f05bc21a6b68e6df70cd",
-      "date": "2026-12-07T18:52:26.000Z",
-      "commit": "f719113f33"
+      "hash": "b8c3c066163f25c2db70bace2de89a70f4e0428d",
+      "date": "2026-12-09T23:25:03.000Z",
+      "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "cde7d1b5b7d1191ddbe46890fe04ff5a0348dfa7",
@@ -241,9 +241,9 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "efc0e95b708550193d9a38029d0819b72e1d43b1",
-      "date": "2026-12-09T21:39:31.000Z",
-      "commit": "4026aebc09"
+      "hash": "c7ed5fe29bf12c0ff908c1299e05a330ee859bff",
+      "date": "2026-12-09T23:25:03.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -282,23 +282,37 @@
     },
     "docs/public/71-short-links-and-qr-codes.md": {
       "hash": "2803f22065d564208d366c0878086c0b17d32003",
-      "date": "2026-12-09T22:34:10.000Z",
-      "commit": null
+      "date": "2026-12-09T23:01:10.000Z",
+      "commit": "3c9f749cc3"
     }
   },
   "changes": [
     {
-      "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-09T22:34:10.000Z",
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-09T23:25:03.000Z",
       "commit": null,
-      "line": "Links: your own short domain, and links moved from Bitly, Rebrandly, Short.io and Dub",
+      "line": "Event tickets: members' tiers, tickets that need the host's yes, a waitlist, and refunding everyone when an event is cancelled",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-09T23:25:03.000Z",
+      "commit": null,
+      "line": "Event tickets: members' tiers, tickets that need the host's yes, a waitlist, and refunding everyone when an event is cancelled",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-09T23:01:10.000Z",
+      "commit": "3c9f749cc3",
+      "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
       "added": false
     },
     {
       "file": "docs/public/71-short-links-and-qr-codes.md",
-      "date": "2026-12-09T22:34:10.000Z",
-      "commit": null,
-      "line": "Links: your own short domain, and links moved from Bitly, Rebrandly, Short.io and Dub",
+      "date": "2026-12-09T23:01:10.000Z",
+      "commit": "3c9f749cc3",
+      "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
       "added": false
     },
     {
@@ -2986,6 +3000,13 @@
   "stale": {
     "docs/public/01-whats-in-the-starter.md": [
       {
+        "commit": "3c9f749cc3",
+        "date": "2026-12-09T23:01:10.000Z",
+        "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      },
+      {
         "commit": "f7365d4860",
         "date": "2026-12-09T15:33:36.000Z",
         "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
@@ -3015,6 +3036,13 @@
       }
     ],
     "docs/public/02-run-it-locally.md": [
+      {
+        "commit": "3c9f749cc3",
+        "date": "2026-12-09T23:01:10.000Z",
+        "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      },
       {
         "commit": "7de468e208",
         "date": "2026-12-08T15:47:58.000Z",
@@ -3138,19 +3166,6 @@
           "apps/server/src/modules/email/library-routes.ts",
           "apps/server/src/modules/email/routes.ts",
           "apps/server/src/modules/email/templates.ts"
-        ],
-        "more": 0
-      }
-    ],
-    "docs/public/20-plans-and-billing.md": [
-      {
-        "commit": "140f3846ac",
-        "date": "2026-12-07T20:53:25.000Z",
-        "line": "Simplify the code from today's five PRs, and open a content editor's grid card once",
-        "files": [
-          "apps/web/src/features/billing/page.tsx",
-          "apps/web/src/features/billing/plan-checkout.ts",
-          "apps/web/src/features/billing/queries.ts"
         ],
         "more": 0
       }
@@ -3562,6 +3577,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "3c9f749cc3",
+        "date": "2026-12-09T23:01:10.000Z",
+        "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "4026aebc09",
         "date": "2026-12-09T21:39:31.000Z",
@@ -4136,15 +4158,6 @@
         "more": 0
       }
     ],
-    "docs/public/63-events.md": [
-      {
-        "commit": "c2a533b6de",
-        "date": "2026-12-09T21:43:35.000Z",
-        "line": "A ticket's change limits are kept per link, so an old holder's link can't use up the new holder's, and an address can name a group booking's tickets",
-        "files": ["apps/server/src/modules/events/routes.ts"],
-        "more": 0
-      }
-    ],
     "docs/public/64-comments.md": [
       {
         "commit": "f04ae22f8e",
@@ -4219,6 +4232,15 @@
           "apps/server/src/modules/data-export/service.ts",
           "apps/server/src/modules/data-export/zip.ts"
         ],
+        "more": 0
+      }
+    ],
+    "docs/public/71-short-links-and-qr-codes.md": [
+      {
+        "commit": "a9fda4a93b",
+        "date": "2026-12-09T23:10:44.000Z",
+        "line": "The short domain can't be one of the site's own addresses, takes nothing over until it's live, and removing it never deletes a domain it didn't add",
+        "files": ["apps/server/src/modules/links/domain.ts"],
         "more": 0
       }
     ]
