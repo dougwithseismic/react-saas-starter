@@ -274,4 +274,9 @@ passes, the waitlist, transfers and VAT invoices are what make a ticketing tool 
 - Gates on the merge: web unit 1650, e2e 127 (events, community-events, store-checkout,
   store-orders, store-admin, store-bundles, event-room), 36 ticket/store/event/docs/audit server
   files; the tickets session's full server suite 1717/1717.
+- Production (server and web live 21:45Z, site patch dry run 0 to add, 0 to replace): as the demo
+  viewer, every event's `/api/admin/events/{id}/tickets` returns the new `settings` and `codes`
+  (migration 0164 applied); the sample workshop's Tickets tab still reads "No tickets: the event
+  takes free registrations" with no sideways scroll (Ticket options shows once an event has
+  tickets); a malformed ticket link answers 400. No tickets were made in production by the lead.
 
