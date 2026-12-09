@@ -97,7 +97,7 @@ comes in through imports can also go out.
 - Gate: server 1,620+, web unit 1,592, full e2e 1,924 passed. Three unrelated specs failed under
   load and passed on rerun.
 
-**Part B, the owner zip: built on `autopilot/134b-owner-zip` (#311), migration
+**Part B, the owner zip: LIVE 2026-12-09, merge 30d26f119 (#311), migration
 `0155_site-export`** (a partial unique index: one `site` export building at a time).
 
 - A `data_exports` row of kind `site`, built by PRD 71's worker; `collectSite`
@@ -106,6 +106,11 @@ comes in through imports can also go out.
   private download address and commissions' Stripe event ids.
 - A site build is failed, not rebuilt, when its lease runs out; it's stopped after 15 minutes,
   and a zip past 200 MB is failed rather than stored.
+
+- Production, 2026-12-09 08:10Z: server and web SUCCESS. As the read-only viewer, Admin → Site
+  settings → Export shows Export everything and the four lists disabled with "Only admins can
+  export", and `GET /api/admin/exports/site` returns 403; signed out it returns 401.
+- Gate: full e2e 1935 passed, 2 phone flakes passed on rerun; server and web unit tests green.
 
 **Open:**
 
