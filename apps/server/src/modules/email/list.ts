@@ -22,6 +22,7 @@ import {
   flowAllSteps,
   segmentAudienceLabels,
   welcomeEmailIdSchema,
+  welcomeEmailIds,
   welcomeEmailRef,
 } from "@repo/contracts";
 import {
@@ -138,7 +139,12 @@ function sendState(
     case "paused":
       return { state: "paused", note: send.pausedReason };
     case "cancelled":
-      return { state: "off", note: "Its send was cancelled" };
+      return {
+        state: "off",
+        note: send.startedAt
+          ? "Its send was cancelled part way"
+          : "Its send was cancelled",
+      };
     default:
       return { state: "sent", note: null };
   }
@@ -240,15 +246,18 @@ export function createEmailList(deps: EmailListDeps) {
       newsletter.sending.block(),
       accountWords.list(),
     ]);
-    // What each send that went did; and the segments campaigns go to.
+    // What each send that went did, a cancelled one's as far as it got;
+    // and the segments posts and campaigns go to.
     const gone = new Set(
-      [...broadcasts.values()].filter(
-        (send) => send.status !== "cancelled" && send.startedAt,
-      ),
+      [...broadcasts.values()].filter((send) => send.startedAt),
     );
-    const segmentIds = campaignRows
-      .map((row) => segmentOf(row.segment).segmentId)
-      .filter((id): id is string => !!id);
+    const segmentIds = [
+      ...new Set(
+        [...postRows, ...campaignRows]
+          .map((row) => segmentOf(row.segment).segmentId)
+          .filter((id): id is string => !!id),
+      ),
+    ];
     const [engagement, segmentRows] = await Promise.all([
       engagementOf(db, [...gone]),
       segmentIds.length
@@ -259,6 +268,9 @@ export function createEmailList(deps: EmailListDeps) {
         : [],
     ]);
     const segmentNames = new Map(segmentRows.map((row) => [row.id, row.name]));
+    /** A segment's name, or `gone` when the one picked has been deleted. */
+    const segmentName = (segmentId: string | null | undefined, gone: string) =>
+      segmentId ? (segmentNames.get(segmentId) ?? gone) : null;
     const byId = new Map(known.emails.map((entry) => [entry.id, entry]));
     // An account email's last edit, so its preview redraws after one.
     const editedAt = new Map(
@@ -310,13 +322,14 @@ export function createEmailList(deps: EmailListDeps) {
       const topics = segment.topics.length
         ? `, ${plural(segment.topics.length, "topic")}`
         : "";
+      const inSegment = segmentName(segment.segmentId, "a segment that's gone");
       return item({
         stream: "newsletter",
         ref: { kind: "post", postId: row.id },
         name: row.title || "Untitled post",
         subject: row.subject || row.title,
         context: "Newsletter post",
-        to: `${segmentAudienceLabels[segment.audience]}${topics}`,
+        to: `${segmentAudienceLabels[segment.audience]}${inSegment ? ` in ${inSegment}` : ""}${topics}`,
         ...sentPost(row),
       });
     });
@@ -328,7 +341,10 @@ export function createEmailList(deps: EmailListDeps) {
           ? [{ ...row, id: id.data }]
           : [];
       })
-      .sort((a, b) => a.id.localeCompare(b.id))
+      // As the grow page lists them: new subscribers' first, then paid.
+      .sort(
+        (a, b) => welcomeEmailIds.indexOf(a.id) - welcomeEmailIds.indexOf(b.id),
+      )
       .map((row) => {
         const { sequence, step } = welcomeEmailRef(row.id);
         const paid = sequence === "paid";
@@ -355,8 +371,10 @@ export function createEmailList(deps: EmailListDeps) {
       });
 
     const campaigns = campaignRows.map((row) => {
-      const segmentId = segmentOf(row.segment).segmentId;
-      const name = segmentId ? segmentNames.get(segmentId) : undefined;
+      const name = segmentName(
+        segmentOf(row.segment).segmentId,
+        "A segment that's gone",
+      );
       return item({
         stream: "campaigns",
         ref: { kind: "campaign", campaignId: row.id },

@@ -154,6 +154,53 @@ test("every email in one list, each drawn as it sends", {
         sentAt: startedAt,
       },
     ]);
+    // A post narrowed to a segment that's since been deleted, and a
+    // campaign whose send was cancelled after it reached one person.
+    const narrowed = await ok<{ id: string }>(
+      await call(admin.cookie, "POST", "/admin/newsletter/posts", {
+        title: `Narrowed notes ${suffix}`,
+      }),
+      201,
+    );
+    await db
+      .update(schema.newsletterPosts)
+      .set({
+        segment: {
+          audience: "paid",
+          topics: [],
+          segmentId: `seg_gone_${suffix}`,
+        },
+      })
+      .where(eq(schema.newsletterPosts.id, narrowed.id));
+    const stopped = await ok<{ id: string }>(
+      await call(admin.cookie, "POST", "/admin/newsletter/campaigns", {
+        title: `Stopped offer ${suffix}`,
+        segmentId: null,
+      }),
+      201,
+    );
+    await db
+      .update(schema.newsletterPosts)
+      .set({ status: "published", publishedAt: startedAt })
+      .where(eq(schema.newsletterPosts.id, stopped.id));
+    await db.insert(schema.newsletterSends).values({
+      id: `send_stopped_${suffix}`,
+      postId: stopped.id,
+      kind: "broadcast",
+      status: "cancelled",
+      segment: { audience: "all", topics: [] },
+      content: {},
+      recipients: 1,
+      startedAt,
+    });
+    await db.insert(schema.newsletterDeliveries).values({
+      id: `delivery_stopped_${suffix}`,
+      sendId: `send_stopped_${suffix}`,
+      email: `c-${suffix}@example.com`,
+      status: "delivered",
+      sentAt: startedAt,
+      openedAt: startedAt,
+    });
     await db.insert(schema.automationFlows).values({
       id: flowId,
       name: `Onboarding ${suffix}`,
@@ -205,11 +252,15 @@ test("every email in one list, each drawn as it sends", {
     );
 
     const postRow = list.emails.find(
-      (email) => email.name.includes(suffix) && email.stream === "newsletter",
+      (email) => email.id === emailListId({ kind: "post", postId: post.id }),
     );
     assert.equal(postRow?.id, emailListId({ kind: "post", postId: post.id }));
     assert.equal(postRow?.state, "draft");
     assert.equal(postRow?.to, "All subscribers");
+    assert.equal(
+      list.emails.find((email) => email.id === `post:${narrowed.id}`)?.to,
+      "Paid subscribers in a segment that's gone",
+    );
 
     const campaignRow = byStream("campaigns").find(
       (email) => email.id === `campaign:${campaign.id}`,
@@ -226,6 +277,17 @@ test("every email in one list, each drawn as it sends", {
     assert.equal(goneRow?.state, "sent");
     assert.equal(goneRow?.lastSentAt, startedAt.toISOString());
     assert.deepEqual(goneRow?.results, { recipients: 2, opens: 1, clicks: 1 });
+    // Cancelled part way, it still says whom it reached.
+    const stoppedRow = list.emails.find(
+      (email) => email.id === `campaign:${stopped.id}`,
+    );
+    assert.equal(stoppedRow?.state, "off");
+    assert.equal(stoppedRow?.note, "Its send was cancelled part way");
+    assert.deepEqual(stoppedRow?.results, {
+      recipients: 1,
+      opens: 1,
+      clicks: 0,
+    });
 
     const flowRow = byStream("automations").find(
       (email) => email.id === `flow:${flowId}:hello`,
