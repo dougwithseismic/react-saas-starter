@@ -486,50 +486,58 @@ test("an order's takings less refunds, split between its courses and the rest", 
     shipping: 1000,
     amountRefunded: 0,
   };
+  // What's kept by the store and the courses, and what the courses were
+  // paid and what of that came back.
+  const kept = (
+    store: number,
+    courses: number,
+    coursesPaid = 0,
+    coursesRefunded = 0,
+  ) => ({ store, courses, coursesPaid, coursesRefunded });
   // No course in it.
-  assert.deepEqual(orderSplit(order, null), { store: 12000, courses: 0 });
-  assert.deepEqual(orderSplit({ ...order, amountRefunded: 2000 }, null), {
-    store: 10000,
-    courses: 0,
-  });
+  assert.deepEqual(orderSplit(order, null), kept(12000, 0));
+  assert.deepEqual(
+    orderSplit({ ...order, amountRefunded: 2000 }, null),
+    kept(10000, 0),
+  );
   // A £60 course and a £50 mug: the course is 6/11 of what was paid less
   // shipping.
   const course = { sold: 6000, revoked: false };
-  assert.deepEqual(orderSplit(order, course), { store: 6000, courses: 6000 });
+  assert.deepEqual(orderSplit(order, course), kept(6000, 6000, 6000));
   // A refund comes off the rest first: the mug and the shipping.
-  assert.deepEqual(orderSplit({ ...order, amountRefunded: 5000 }, course), {
-    store: 1000,
-    courses: 6000,
-  });
+  assert.deepEqual(
+    orderSplit({ ...order, amountRefunded: 5000 }, course),
+    kept(1000, 6000, 6000),
+  );
   // Past the rest, it comes off the course.
-  assert.deepEqual(orderSplit({ ...order, amountRefunded: 8000 }, course), {
-    store: 0,
-    courses: 4000,
-  });
+  assert.deepEqual(
+    orderSplit({ ...order, amountRefunded: 8000 }, course),
+    kept(0, 4000, 6000, 2000),
+  );
   // The course taken back: the refund is the course's first.
   assert.deepEqual(
     orderSplit(
       { ...order, amountRefunded: 5000 },
       { ...course, revoked: true },
     ),
-    { store: 6000, courses: 1000 },
+    kept(6000, 1000, 6000, 5000),
   );
   // All of it back, and never more than was paid.
-  assert.deepEqual(orderSplit({ ...order, amountRefunded: 12000 }, course), {
-    store: 0,
-    courses: 0,
-  });
-  assert.deepEqual(orderSplit({ ...order, amountRefunded: 99000 }, course), {
-    store: 0,
-    courses: 0,
-  });
+  assert.deepEqual(
+    orderSplit({ ...order, amountRefunded: 12000 }, course),
+    kept(0, 0, 6000, 6000),
+  );
+  assert.deepEqual(
+    orderSplit({ ...order, amountRefunded: 99000 }, course),
+    kept(0, 0, 6000, 6000),
+  );
   // A course alone.
   assert.deepEqual(
     orderSplit(
       { total: 6000, subtotal: 6000, shipping: 0, amountRefunded: 1500 },
       course,
     ),
-    { store: 0, courses: 4500 },
+    kept(0, 4500, 6000, 1500),
   );
 });
 

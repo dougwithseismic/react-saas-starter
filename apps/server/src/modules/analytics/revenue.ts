@@ -48,7 +48,8 @@ const paidStatuses = sql`('paid', 'partially_refunded', 'refunded')`;
 /** How many of the latest movements the view lists. */
 export const revenueChangeLimit = 20;
 
-const planName = (plan: string) =>
+/** A plan's name as Admin → Analytics → Revenue shows it. */
+export const planName = (plan: string) =>
   plan === otherPlan
     ? "Other prices"
     : (plans[plan as PlanId]?.name ??

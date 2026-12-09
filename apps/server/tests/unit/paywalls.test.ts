@@ -673,14 +673,6 @@ test("a paywall's store sale: its products' lines, after the order's discount", 
     paywallSaleConversion(order({ paywall: sale }, 300), lines)?.sale,
     1350,
   );
-  // Started on a course's page (PRD 135): the course the order kept.
-  assert.equal(
-    paywallSaleConversion(
-      order({ paywall: { ...sale, course: "course-1" } }),
-      lines,
-    )?.course,
-    "course-1",
-  );
   // The plain message counts as "default"; no device or source, none sent.
   const plain = paywallSaleConversion(
     order({ paywall: { path: "/guide", products: ["prod_guide"] } }),

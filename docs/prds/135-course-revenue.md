@@ -64,28 +64,34 @@ store sales".
 
 - **Checkout and webhook.** `courseIdAt` in `modules/paywalls/attribution.ts` reads the course
   from the checkout's page on the server (`/courses/<slug>` or a lesson under it, with or without
-  a `/<lang>/` prefix, query and trailing slash ignored). The paywall's checkout saves it as
-  `paywallCourse` (`paywallMetadataKeys.course`); a paywall's store sale keeps it as
-  `attribution.paywall.course` (`orderPaywallSchema`, a type-only change to the JSON column).
+  a `/<lang>/` prefix, query and trailing slash ignored; `courseSlugAt` reads it with the
+  contracts' `splitLanguage`, `courseAddress` and `lessonAddress`). The paywall's checkout looks
+  it up alongside the payer and saves it as `paywallCourse` (`paywallMetadataKeys.course`).
   `paywall_converted` carries `course` and `subscription`. It now also keeps `trial`, which the
   event store's registry had been dropping.
-- **Funnel** (`modules/courses/funnel.ts`). Conversions match `course` = id, or, without one,
-  `courseAddressPattern` for each address the course had, while it had it: its current slug
+- **Funnel** (`modules/courses/funnel.ts`). Conversions match `course` = id, or, for one from
+  before this PRD (neither `course` nor `subscription`), `courseAddressPattern` for each address
+  the course had (`legacyAddresses`), while it had it: its current slug
   since it last moved, each former one (from its lessons' `page_redirects`, dated when it
   moved) from the move before, or the course's making, until it moved on. So a course made
   later with an old address, or two that had the same one at different times, don't share
   conversions. Team conversions and orders are left out by role. Cancelled, renewed and
   `unlinked` come from billing's `subscriptions` row (joined on the event's `subscription`),
-  with `subscription_changes` read once in a CTE (first heard of, latest switch of billing
-  period, and the latest status for a row deleted with its workspace). Store sales start from
-  the course's own order lines (`store_order_items_course_idx`); `courseSplit` gives each course
-  in an order its share and its part of a refund (off the rest first, then courses taken back,
-  then the others by share), adding up to `orderSplit`'s figure for Admin → Analytics →
-  Revenue. With a window, only what started in it is read, plus the purchases of the people
-  followed (for who left). Each step has `stopped` and `left`.
+  with the matched subscriptions' `subscription_changes` read once in a CTE (first heard of,
+  and by lateral joins the latest change, for a row deleted with its workspace, and the latest
+  switch of billing period). Store sales start from the course's own order lines
+  (`store_order_items_course_idx`), each order's course lines totalled once (`lines`);
+  `orderSplit` also returns what the order's courses were paid and what came back
+  (`coursesPaid`, `coursesRefunded`), and `courseSplit` shares that out (the courses taken back
+  first, then the others by share), so the courses add up to Admin → Analytics → Revenue. With
+  a window, only what started in it is read, plus the purchases of the people followed (for who
+  left), as a union of the two. `conversionsOf`, `salesOf` and the enrolment queries run
+  together; one query groups the people by the step they stopped at, and the people who left
+  are placed once they're known. Each step has `stopped` and `left`.
 - **CSV** at `GET /api/admin/courses/{courseId}/funnel/export?days=`, `requireAdmin` (viewer
   reads), listed in `csvExports.content`. Columns: `date,kind,plan_or_product,amount,currency,
-  lesson_reached`. Kinds: subscription, trial, cancellation, sale, refund.
+  lesson_reached`. Kinds: subscription, trial, cancellation, sale, refund. Plans are named as
+  Admin → Analytics → Revenue names them (`planName`).
 - **Web.** Analytics tab: stopped and left under each step, Cancelled, Store sales less refunds,
   Refunded, and Download CSV (an `ExportLink`).
 - **Agent tool.** `course_funnel` returns the same figures and `course.csv`.
@@ -120,8 +126,26 @@ store sales".
   says was paid so far; Admin → Analytics → Revenue counts each payment in its own month. The
   two differ for payment plans, by design (the course's figures are a cohort).
 - `analytics_events` are kept 400 days, so "all time" means that.
-- A paywall's store sale on a course page carries `course` even when the products it sold aren't
-  the course; only the course's own line counts as its store revenue.
+- A paywall's store sale doesn't carry `course` (the spec's criterion 1 asked for it). Nothing
+  read it: a course's store sales are its own order lines (`store_order_items.course_id`), and
+  the funnel leaves product conversions out. So the store's checkout and its order's JSON
+  column are as they were.
+- **Cleanup (PR #300).** One revenue rule (`orderSplit` returns the courses' paid and refunded;
+  `courseSplit` only shares it out), one course address parser, address matching for older
+  events only, fewer and parallel queries, and the CSV's plan names from `planName`.
 - PRD 127's open item "a course's own Analytics tab still doesn't count its store sales" is
   handled here too; PRD 127's notes weren't edited (outside this PRD's files).
 - The viewer can download this CSV (it names no one), as decided here.
+
+### Open follow-ups
+
+- Index `subscription_changes (subscription_id, at, recorded_at)` and `page_redirects (page_id)`.
+  It needs a migration; both tables are small for now, and the funnel reads each once.
+- Reuse Admin → Analytics' subscription histories (`histories()` in
+  `modules/analytics/revenue.ts`) for cancelled, paid since a
+  trial and the monthly figures, rather than reading `subscriptions` and
+  `subscription_changes` here.
+- Store `subscription_id` and `billing_reason` on `paid_invoices`, so renewals are exact and a
+  subscription's refunds can come off its course.
+- A one-off backfill of `course` on older `paywall_converted` events, so address matching can
+  go.

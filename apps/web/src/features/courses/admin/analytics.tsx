@@ -16,7 +16,6 @@ import {
   type CourseFunnel,
   type CourseFunnelStep,
   courseRevenueCsvPath,
-  planCurrency,
 } from "@repo/contracts";
 import { Alert, Segmented, SegmentedItem } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -26,8 +25,9 @@ import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { ExportLink } from "../../admin/export-link";
 import { Tile } from "../../admin/list";
-import { formatDate, formatMoney } from "../../billing/copy";
+import { formatDate } from "../../billing/copy";
 import { count, percent, plural } from "../../experiments/queries";
+import { mrrText } from "../../paywalls/results";
 import { courseFunnelOptions } from "../queries";
 
 const share = (part: number, whole: number) =>
@@ -191,21 +191,18 @@ function Funnel({ data }: { data: CourseFunnel }) {
   );
 }
 
-/** Amounts in each currency, joined: "£98.00 + $19.00", or none. */
-const amounts = (list: { currency: string; amount: number }[]) =>
-  list.length
-    ? list.map((one) => formatMoney(one.amount, one.currency)).join(" + ")
-    : formatMoney(0, planCurrency);
-
 function Revenue({ data }: { data: CourseFunnel }) {
   const { revenue } = data;
   const { students, store } = revenue;
-  const mrr = amounts(revenue.mrr);
   const paid = revenue.subscriptions - revenue.trials;
-  const net = amounts(
-    store.amounts.map((one) => ({ currency: one.currency, amount: one.net })),
-  );
-  const refunds = store.amounts.filter((one) => one.refunded > 0);
+  // Store sales less refunds, and what came back, in each currency.
+  const net: { currency: string; amount: number }[] = [];
+  const back: { currency: string; amount: number }[] = [];
+  for (const one of store.amounts) {
+    net.push({ currency: one.currency, amount: one.net });
+    if (one.refunded > 0)
+      back.push({ currency: one.currency, amount: one.refunded });
+  }
   const known = revenue.subscriptions - revenue.unlinked;
   return (
     <div className="grid grid-cols-3 gap-2.5 max-lg:grid-cols-1">
@@ -220,7 +217,7 @@ function Revenue({ data }: { data: CourseFunnel }) {
       />
       <Tile
         label="New monthly revenue"
-        value={mrr}
+        value={mrrText(revenue.mrr)}
         hint="From those subscriptions; a trial adds none until it's paid"
       />
       <Tile
@@ -243,7 +240,7 @@ function Revenue({ data }: { data: CourseFunnel }) {
       />
       <Tile
         label="Store sales, less refunds"
-        value={net}
+        value={mrrText(net)}
         hint={
           store.orders
             ? `${plural(store.orders, "order")} for the course on its own`
@@ -254,13 +251,8 @@ function Revenue({ data }: { data: CourseFunnel }) {
         label="Refunded"
         value={count(store.refunded)}
         hint={
-          refunds.length
-            ? `${amounts(
-                refunds.map((one) => ({
-                  currency: one.currency,
-                  amount: one.refunded,
-                })),
-              )} back, in full or in part`
+          back.length
+            ? `${mrrText(back)} back, in full or in part`
             : "No sales refunded"
         }
       />

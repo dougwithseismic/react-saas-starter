@@ -484,8 +484,10 @@ viewers) left out (PRD 135):
   `modules/paywalls/attribution.ts`) and keeps its id in Stripe's metadata (`paywallCourse`),
   and the webhook's event carries it as `course`, with the Stripe subscription's id as
   `subscription`. So a conversion belongs to the course by its id, whatever its address
-  becomes. One recorded before that has no `course`, and is matched by the page it started on,
-  with or without a language prefix, while the course had that address: its address now since
+  becomes, and one since then that doesn't name the course isn't its. One recorded before that
+  has neither `course` nor `subscription`, and is matched by the page it started on
+  (`legacyAddresses`), with or without a language prefix, while the course had that address:
+  its address now since
   it last moved, and each former one (the course's lessons keep their old addresses as
   redirects when it moves, made when it moved) from the move before it, or the course's making,
   until it moved on. So a course made later with a former address, or two courses that had the
@@ -509,8 +511,10 @@ viewers) left out (PRD 135):
   chargeback comes off the rest of the order first (once every course in it was taken back, off
   the courses first), then off the courses taken back, then off the others by their share
   (`courseSplit` in `modules/courses/funnel.ts`), so the courses in an order add up to what
-  `orderSplit` in `modules/analytics/mrr.ts` gives them in Admin → Analytics → Revenue. The
-  query starts from the course's own order lines;
+  `orderSplit` in `modules/analytics/mrr.ts` gives them in Admin → Analytics → Revenue: it
+  says what the order's courses were paid and what came back (`coursesPaid`,
+  `coursesRefunded`), and `courseSplit` shares that out. The query starts from the course's own
+  order lines, so a paywall's store sale doesn't need to name the course;
 - `students`: how the people followed got in (plan, free, email, admin, and purchase, which
   counts a store order's enrolments: a bundle's, and the course bought alone).
 
@@ -518,7 +522,9 @@ A plan's revenue isn't split across the courses it includes, and neither is a bu
 of a subscription's invoices aren't tied to the course (an invoice doesn't say which
 subscription it paid), so they're not subtracted here; they're in Admin → Analytics → Revenue.
 The subscriptions and sales are those started in the window, with their cancellations and
-refunds whenever they came. A payment plan's order (PRD 126) is one sale, on the day it was
+refunds whenever they came; the funnel also reads those of the people who enrolled in the
+window, whenever they bought, for who left (a union of the two, so each uses its index). A
+payment plan's order (PRD 126) is one sale, on the day it was
 first paid, for what its order says was paid so far, less what came back; Admin → Analytics →
 Revenue counts each of its payments in its own month instead, so the two differ for payment
 plans. The Analytics tab says what's counted under the numbers.
@@ -531,7 +537,7 @@ so the read-only demo downloads it) is the same revenue row by row, oldest first
 the date in UTC (a refund's is the order's latest refund); the amount in the currency's units
 (19.00) and never negative, the kind saying which way it went: a subscription's and a
 cancellation's is its monthly revenue, a sale's the course's share, a refund's what came back
-of it. `lesson_reached` is how far the buyer got in the course (the furthest step's label, `Not
+of it. A subscription's plan is named as Admin → Analytics → Revenue names it (`planName`). `lesson_reached` is how far the buyer got in the course (the furthest step's label, `Not
 enrolled`, or empty when the conversion names no one). No names, emails or account ids. The
 file is `course-revenue-<slug>[-<days>d].csv`.
 
@@ -793,10 +799,11 @@ the route and writing nothing, a removed student's certificate gone, and a test 
 page converting on enrolment), `apps/server/tests/integration/course-revenue.test.ts` (PRD 135:
 the course's id in a paywall checkout's metadata from a lesson in French and none for a
 course that doesn't exist, the webhook's stored `paywall_converted` keeping `course`,
-`subscription` and `trial`, a paywall's store sale keeping the course, then after the course
-moves to a new address: matching by id, by its page with no language and by its old address
-in Spanish, each only while the course had it; the team's, another course's, a store sale's and
-another page's conversions left out; store sales by currency less refunds, the course's share
+`subscription` and `trial`, a paywall's store sale not naming the course, then after the
+course moves to a new address: matching by id, and from before the id was kept by its old
+address in Spanish and its page with no language, each only while the course had it; the
+team's, another course's, a store sale's, another page's and a later one's that didn't name
+the course left out; store sales by currency less refunds, the course's share
 of an order with a mug and shipping, the team's and a bundle's orders left out; a cancellation
 after a renewal, a renewal, a failed renewal and a switch to yearly not counted, a trial paid
 since at its price, a deleted workspace's cancellation, a full and a partial refund; each

@@ -33,20 +33,22 @@ import { testIp } from "./client-ip.js";
  * faked and its webhook fed signed fixtures. A paywall's checkout on a
  * lesson in French keeps the course's id in Stripe's metadata, and the
  * webhook's paywall_converted carries it and the subscription, stored; a
- * paywall's store sale on the course's page keeps it too. The course is
- * renamed, and its funnel still counts what it earned: by its id, by its
- * address with or without a language, current or former, while it had that
- * address; never the team's, another course's or a store sale's
- * conversion. Its store sales count the course's share of each paid order
- * less what came back of it, by currency, never the team's or a bundle's.
- * Of its subscriptions, which were cancelled (one whose workspace was
- * deleted too) and which renewed (a failed renewal and a switch to yearly
- * don't count), and a trial paid since at its price; of its sales, which
- * were refunded; and at each step, how many stopped there and left. Two
- * courses that had the same address at different times each keep what was
- * recorded there in their time, and two courses in one order share its
- * refund so they add up to Admin's Revenue. The CSV (admins and viewers; signed out 401, anyone else 403) has a
- * row for each, with how far the buyer got and nobody's name or email.
+ * paywall's store sale on the course's page doesn't name the course (its
+ * order lines do). The course is renamed, and its funnel still counts what
+ * it earned: by its id, and from before the id was kept, by its address
+ * with or without a language, current or former, while it had that
+ * address; never the team's, another course's, a store sale's or a later
+ * one's that didn't name it. Its store sales count the course's share of
+ * each paid order less what came back of it, by currency, never the team's
+ * or a bundle's. Of its subscriptions, which were cancelled (one whose
+ * workspace was deleted too) and which renewed (a failed renewal and a
+ * switch to yearly don't count), and a trial paid since at its price; of
+ * its sales, which were refunded; and at each step, how many stopped there
+ * and left. Two courses that had the same address at different times each
+ * keep what was recorded there in their time, and two courses in one order
+ * share its refund so they add up to Admin's Revenue. The CSV (admins and
+ * viewers; signed out 401, anyone else 403) has a row for each, with how
+ * far the buyer got and nobody's name or email.
  * course_funnel returns the same figures.
  */
 
@@ -571,7 +573,10 @@ test("course revenue: by the course's id or any of its addresses, the team left 
       .select()
       .from(schema.storeOrders)
       .where(eq(schema.storeOrders.id, session.orderId));
-    assert.equal(pending?.attribution?.paywall?.course, id);
+    // The order keeps the paywall's sale as it was sent: a course's sales
+    // are its order lines, so the sale doesn't name the course.
+    assert.equal(pending?.attribution?.paywall?.path, `/courses/${oldSlug}`);
+    assert.equal("course" in (pending?.attribution?.paywall ?? {}), false);
     const intent = `pi_revenue_${suffix}`;
     stripeEvents.push(
       `evt_revenue_paid_${suffix}`,
@@ -608,7 +613,7 @@ test("course revenue: by the course's id or any of its addresses, the team left 
         ),
       );
     assert.equal(sold?.properties.plan, "product");
-    assert.equal(sold?.properties.course, id);
+    assert.equal(sold?.properties.course, undefined);
     // £20 of it back: the course was all of the order, so off the course.
     await deliver(
       stripeEvent("charge.refunded.store", `evt_revenue_refund_${suffix}`, {
@@ -817,11 +822,12 @@ test("course revenue: by the course's id or any of its addresses, the team left 
         path: `/courses/${newSlug}/${lessonSlug}`,
         amount: 1500,
       }),
-      // On a lesson under its old address, in Spanish: by its address.
+      // By its id, on its old address in Spanish.
       conversion(
         renewer.id,
         {
           path: `/es-419/courses/${oldSlug}`,
+          course: id,
           currency: "eur",
           amount: 900,
           subscription: `sub_renewed_${suffix}`,
@@ -835,8 +841,17 @@ test("course revenue: by the course's id or any of its addresses, the team left 
         course: id,
         subscription: `sub_failed_${suffix}`,
       }),
-      // A trial two months ago, by a workspace with no one named.
-      conversion(null, { course: id, amount: 0, trial: true }, 60),
+      // A trial two months ago, by a workspace with no one named, on a
+      // lesson under its old address in Spanish: by its address.
+      conversion(
+        null,
+        {
+          path: `/es-419/courses/${oldSlug}/${lessonSlug}`,
+          amount: 0,
+          trial: true,
+        },
+        60,
+      ),
       // Switched to yearly; a trial paid since; cancelled, then their
       // workspace deleted.
       conversion(
@@ -886,6 +901,13 @@ test("course revenue: by the course's id or any of its addresses, the team left 
       // Another page altogether.
       conversion(outsider.id, {
         path: `/courses/${newSlug}-two`,
+        amount: 7000,
+      }),
+      // Since the id was kept, one that doesn't name the course isn't its,
+      // whatever its address: the checkout found no course there.
+      conversion(outsider.id, {
+        path: `/courses/${newSlug}`,
+        subscription: `sub_elsewhere_${suffix}`,
         amount: 7000,
       }),
     ]);

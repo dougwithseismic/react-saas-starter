@@ -57,7 +57,6 @@ import { payingWorkspace } from "../billing/queries.js";
 import type { Billing } from "../billing/service.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import { courseGrants } from "../courses/service.js";
-import { courseIdAt } from "../paywalls/attribution.js";
 import { loadBundles, planOf } from "./bundles.js";
 import {
   type CartOwner,
@@ -688,12 +687,6 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
                 message: `You have ${have.title} already: take it out of your cart.`,
               });
           }
-          // The course whose page or lesson the paywall's Buy was on
-          // (PRD 135), kept with its sale for the paywall's conversion.
-          const paywall = visitor.attribution.paywall;
-          const paywallCourse = paywall
-            ? await courseIdAt(tx, paywall.path)
-            : null;
           const [order] = await tx
             .insert(orders)
             .values({
@@ -716,13 +709,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               note: cart.note,
               // Held from now; set again to the session's expiry below.
               reservedUntil: new Date(Date.now() + holdFor),
-              attribution:
-                paywall && paywallCourse
-                  ? {
-                      ...visitor.attribution,
-                      paywall: { ...paywall, course: paywallCourse },
-                    }
-                  : visitor.attribution,
+              attribution: visitor.attribution,
               referral: visitor.referral ?? null,
             })
             .returning({ number: orders.number });

@@ -222,21 +222,18 @@ export const courseRevenueCsvColumns = [
   "currency",
   "lesson_reached",
 ] as const;
-export const courseRevenueRowKinds = [
-  "subscription",
-  "trial",
-  "cancellation",
-  "sale",
-  "refund",
-] as const;
-export type CourseRevenueRowKind = (typeof courseRevenueRowKinds)[number];
+/** The CSV's `kind`s. */
+export type CourseRevenueRowKind =
+  | "subscription"
+  | "trial"
+  | "cancellation"
+  | "sale"
+  | "refund";
 /** The CSV's address, beside the funnel's, for the window. */
 export const courseRevenueCsvPath = (courseId: string, days?: number | null) =>
   `/api/admin/courses/${encodeURIComponent(courseId)}/funnel/export${
     days ? `?days=${days}` : ""
   }`;
-/** What the CSV says for someone not enrolled, and for a buyer not known. */
-export const reachedLabels = { none: "Not enrolled", unknown: "" } as const;
 
 /** The biggest lesson drop in a funnel's steps, or null. */
 export function funnelDropOff(

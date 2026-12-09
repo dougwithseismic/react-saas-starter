@@ -90,8 +90,9 @@ its meaning), and `paywall_converted` (`paywall`, `plan`, `path`, `device`, `sou
 webhook sends once when a subscription a paywall's checkout started is created (see
 [Billing](billing)), or once a store order a "Bought a product" paywall's Buy started is paid
 (plan `product`, `order`, and `sale` in place of `amount`: what the paywall's products sold for,
-see [Site editor](site-editor)). Either carries `course`, the course's id, when it started on a
-course's page or one of its lessons (PRD 135; see [Courses](courses)). A paywall's results page (Admin → Overlays, a paywall's Results,
+see [Site editor](site-editor)). A subscription's carries `course`, the course's id, when it
+started on a course's page or one of its lessons (PRD 135; see [Courses](courses)); a store
+sale's doesn't, as a course's sales are its order lines. A paywall's results page (Admin → Overlays, a paywall's Results,
 `modules/paywalls/results.ts`) counts the three the same way as an overlay's: from the start of
 the window's first UTC day, so its shows, clicks, conversions (subscriptions and store sales),
 new monthly revenue and store sales match Admin → Analytics for the same window.

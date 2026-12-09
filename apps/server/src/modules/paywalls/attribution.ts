@@ -11,21 +11,24 @@
  * one too, when it's paid: plan "product", with what the paywall's
  * products sold for as its `sale` (not MRR: it's paid once).
  *
- * Both carry the course whose page or lesson the checkout started on
- * (PRD 135): its id, found here from the path when checkout starts, so a
- * course's revenue follows it through a new address or another language.
- * A subscription's carries Stripe's subscription id too, so the course's
- * Analytics tab can tell which of them were cancelled or renewed.
+ * A subscription's carries the course whose page or lesson the checkout
+ * started on (PRD 135): its id, found here from the path when checkout
+ * starts, so a course's revenue follows it through a new address or another
+ * language; and Stripe's subscription id, so the course's Analytics tab can
+ * tell which of them were cancelled or renewed. A store sale needs neither:
+ * a course's sales are its order lines.
  */
 import {
+  courseAddress,
   coursePath,
-  coursesPath,
-  orderPaywallSchema,
+  lessonAddress,
   paywallMetadataKeys,
   paywallSalePlan,
+  paywallSaleSchema,
   planCurrency,
   reservedCourseSlugs,
   siteLanguages,
+  splitLanguage,
 } from "@repo/contracts";
 import { type Database, eq, schema } from "@repo/db";
 import type Stripe from "stripe";
@@ -48,10 +51,10 @@ export function courseSlugAt(path: string): string | null {
     .replace(/[?#].*$/, "")
     .replace(/\/+$/, "")
     .toLowerCase();
-  const match = new RegExp(
-    `^${languagePrefix}${escaped(coursesPath)}/([^/]+)(/[^/]+)?$`,
-  ).exec(clean);
-  const slug = match?.[3];
+  const under = splitLanguage(clean, languageCodes).path;
+  const course = courseAddress(under);
+  if (course) return course.kind === "course" ? course.slug : null;
+  const slug = lessonAddress(under.replace(/^\/+/, ""))?.course;
   return slug && !reservedCourseSlugs.includes(slug) ? slug : null;
 }
 
@@ -241,7 +244,7 @@ export function paywallSaleConversion(
   },
   lines: SaleLine[],
 ) {
-  const read = orderPaywallSchema.safeParse(order.attribution?.paywall);
+  const read = paywallSaleSchema.safeParse(order.attribution?.paywall);
   if (!read.success) return null;
   const sale = read.data;
   const offered = new Set(sale.products);
@@ -263,7 +266,6 @@ export function paywallSaleConversion(
     paywall: sale.paywall ?? "default",
     plan: paywallSalePlan,
     path: sale.path,
-    ...(sale.course ? { course: sale.course } : {}),
     ...(sale.device ? { device: sale.device } : {}),
     ...(sale.source ? { source: sale.source } : {}),
     order: order.id,

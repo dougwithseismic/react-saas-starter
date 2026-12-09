@@ -298,16 +298,6 @@ export const paywallSaleSchema = z.strictObject({
 });
 export type PaywallSale = z.infer<typeof paywallSaleSchema>;
 
-/**
- * A paywall's sale as its order keeps it: what the browser sent, and the
- * course whose page or lesson it was on (PRD 135), which the server finds
- * from the path when checkout starts. The browser never sends it.
- */
-export const orderPaywallSchema = paywallSaleSchema.extend({
-  course: z.string().min(1).max(200).optional(),
-});
-export type OrderPaywall = z.infer<typeof orderPaywallSchema>;
-
 export const checkoutStartSchema = z.object({
   /** Where to ship, when the store has shipping zones and the cart posts. */
   country: z

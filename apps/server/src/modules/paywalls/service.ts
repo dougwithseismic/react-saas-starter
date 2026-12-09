@@ -966,7 +966,13 @@ export function createPaywalls(
       const path = withoutPaywallParams(input.path);
       if (!path)
         throw new HTTPException(400, { message: "Choose a page of the site" });
-      const paying = await payer(session);
+      // Who pays, and the course whose page or lesson it's on (PRD 135),
+      // by its id, so the subscription stays the course's whatever its
+      // address becomes.
+      const [paying, course] = await Promise.all([
+        payer(session),
+        courseIdAt(db, path),
+      ]);
       if (paying.reason || !paying.workspace)
         throw new HTTPException(409, {
           message:
@@ -975,9 +981,6 @@ export function createPaywalls(
               : "You need a workspace of your own to subscribe. Name one, and you'll come straight back here.",
           cause: { code: paywallPayerCodes[paying.reason ?? "no-workspace"] },
         });
-      // The course whose page or lesson it's on (PRD 135), by its id, so
-      // the subscription stays the course's whatever its address becomes.
-      const course = await courseIdAt(db, path);
       const url = await billing.startCheckout(
         paying.workspace.id,
         { id: session.user.id, email: session.user.email },
