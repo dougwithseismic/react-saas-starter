@@ -239,9 +239,11 @@ cancelled:
   Stripe refuses leaves a note to refund it by hand.
 
 A holder's changes are rate-limited in memory, on top of the 120 requests per address in ten
-minutes every ticket route has: 20 changes per address in ten minutes and 10 per ticket an
-hour, and of those, 5 tickets passed on per address an hour and 3 per ticket a day, so the
-"X passed you a ticket" email can't be sent to any address at will.
+minutes every ticket route has: 60 changes per address in ten minutes and 10 per link an
+hour, and of those, 10 tickets passed on per address an hour and 3 per link a day, so the
+"X passed you a ticket" email can't be sent to any address at will. The per-link budgets are
+kept by the whole link, not the ticket: passing a ticket on gives it a new link, so whoever
+held the old one can't use up the new holder's changes from it.
 
 The People tab shows each ticket's answers. The demo login sees them masked like the rest of
 a real person's row.

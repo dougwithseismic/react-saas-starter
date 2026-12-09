@@ -1007,9 +1007,11 @@ test("event tickets B2a: codes, group discount, fee, questions, transfers, cance
       {
         ...human,
         buyer: { name: "Rae Smith", email: `rae-${suffix}@example.com` },
-        lines: [{ tierId: community.id, quantity: 2 }],
+        lines: [{ tierId: community.id, quantity: 4 }],
         attendees: [
           { name: "", email: "", answers: { diet: "None" } },
+          { name: "", email: "", answers: {} },
+          { name: "", email: "", answers: {} },
           { name: "", email: "", answers: {} },
         ],
         answers: {},
@@ -1017,8 +1019,8 @@ test("event tickets B2a: codes, group discount, fee, questions, transfers, cance
       null,
     );
     assert.ok(spares.kind === "free");
-    const [one, two] = spares.tickets;
-    assert.ok(one && two);
+    const [one, two, three, four] = spares.tickets;
+    assert.ok(one && two && three && four);
     const passOn = (href: string, ip: string) =>
       app.request(`/api${href}/transfer`, {
         method: "POST",
@@ -1032,15 +1034,26 @@ test("event tickets B2a: codes, group discount, fee, questions, transfers, cance
           email: `target-${suffix}@example.com`,
         }),
       });
-    // From one address, five an hour whatever the ticket (this app can't
+    // From one address, ten an hour whatever the ticket (this app can't
     // send email, so the ones let through stop at 503).
     const here = testIp();
     const statuses: number[] = [];
-    for (const href of [one, one, one, two, two, two].map((each) => each.href))
-      statuses.push((await passOn(href, here)).status);
-    assert.deepEqual(statuses, [503, 503, 503, 503, 503, 429]);
-    // One ticket, three a day from anywhere.
+    for (const each of [one, one, one, two, two, two, three, three, three])
+      statuses.push((await passOn(each.href, here)).status);
+    statuses.push((await passOn(four.href, here)).status);
+    statuses.push((await passOn(four.href, here)).status);
+    assert.deepEqual(statuses, [...Array(10).fill(503), 429]);
+    // One link, three a day from anywhere.
     assert.equal((await passOn(one.href, testIp())).status, 429);
+    // A link that isn't the ticket's current one (an old holder's, or one
+    // made up) spends only its own budget, never the holder's.
+    const token = four.href.split("/").pop() ?? "";
+    const id = token.split(".")[0];
+    const forged: number[] = [];
+    for (let tries = 0; tries < 4; tries++)
+      forged.push((await passOn(`/tickets/${id}.7.forged`, testIp())).status);
+    assert.equal(forged.at(-1), 429);
+    assert.equal((await passOn(four.href, testIp())).status, 503);
 
     // Inside the cut-off, it can't be cancelled.
     await db

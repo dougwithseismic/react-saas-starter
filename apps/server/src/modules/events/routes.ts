@@ -166,12 +166,13 @@ export function eventRoutes(
     rateLimit({ limit: 20, windowMs: 10 * 60 * 1000 }),
   );
   app.use("/tickets/*", rateLimit({ limit: 120, windowMs: 10 * 60 * 1000 }));
-  // A holder's changes (part B2a), per address and per ticket: a name
+  // A holder's changes (part B2a), per address and per link: a name
   // fixed or a ticket passed on now and then, not a script sending "X
-  // passed you a ticket" emails to any address.
+  // passed you a ticket" emails to any address. An address gets enough to
+  // name a large group booking's tickets and pass a few on.
   const ticketBudgets = {
-    writes: fixedWindow({ limit: 20, windowMs: 10 * 60_000 }),
-    transfers: fixedWindow({ limit: 5, windowMs: 60 * 60_000 }),
+    writes: fixedWindow({ limit: 60, windowMs: 10 * 60_000 }),
+    transfers: fixedWindow({ limit: 10, windowMs: 60 * 60_000 }),
     ticketWrites: fixedWindow({ limit: 10, windowMs: 60 * 60_000 }),
     ticketTransfers: fixedWindow({ limit: 3, windowMs: 24 * 60 * 60_000 }),
   };
@@ -179,8 +180,10 @@ export function eventRoutes(
     createMiddleware(async (c, next) => {
       if (c.req.method !== method) return next();
       const address = c.req.header(CLIENT_IP_HEADER) ?? "unknown";
-      // The ticket's id, the token's first part: its version moves on.
-      const ticket = (c.req.param("token") ?? "").split(".")[0] ?? "";
+      // The whole link, not the ticket's id: passing a ticket on gives the
+      // new holder a new link, so whoever held the old one can't spend the
+      // new holder's budget from it, and a made-up link only spends its own.
+      const ticket = c.req.param("token") ?? "";
       const checks: [keyof typeof ticketBudgets, string][] = [
         ["writes", address],
         ["ticketWrites", ticket],
