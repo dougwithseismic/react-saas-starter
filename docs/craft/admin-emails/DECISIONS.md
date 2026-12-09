@@ -111,3 +111,11 @@ the panel's inset) are `StyleListRow` and `PropertyRow` from `site-styles/styles
 exactly as Pages' site Styles lays out its colours, text styles and Dark mode. One edge would mean
 changing the shared rows in both editors: a redesign of the bar, not this scope.
 Revisit if: Pages' Styles changes its rows.
+
+## D18 (r3) A block's multiline words grow to fit (F21)
+Was: the inspector's Words box was the shared Textarea at its 56px minimum, three lines, cutting
+the paragraph off mid-line. Now: the site kit's multiline field (`site/kit/fields.tsx`) is
+`field-sizing: content` up to 240px, then scrolls. Component level, so the page editor's
+multiline fields (About split's Heading and Text) show whole too; checked there, nothing worse.
+Browsers without `field-sizing` keep the old fixed box. Evidence: browser check, email Text block
+150 of 150px shown (was 54 of 150); page About split Text 227 of 227px.

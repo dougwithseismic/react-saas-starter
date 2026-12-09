@@ -1,7 +1,7 @@
 # Craft: Admin → Emails
 
 Status: Running
-Rounds: 1 of 8     Rung: 3     Branch: craft/admin-emails
+Rounds: 3 of 8     Rung: 4     Branch: craft/admin-emails
 
 ## What's in
 

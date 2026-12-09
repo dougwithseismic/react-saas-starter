@@ -445,7 +445,8 @@ React registry, and checks no path is an id, slug, address or download.
   no links, and plain text stays plain, so `format` never changes.
 - `ContentPanel` replaces Style on the right: the selected layer's name and breadcrumb, then its
   content fields. It sets `ContentPathsContext` to the layer's content paths, and `Fields`
-  (`site/kit/fields.tsx`) then shows only the fields `contentShown` passes: text and Markdown on
+  (`site/kit/fields.tsx`; a multiline text field grows to fit its words up to 240px, with
+  `field-sizing: content`) then shows only the fields `contentShown` passes: text and Markdown on
   a path, a link as its label alone, a picture where there is one (an optional picture can't be
   added or removed), and a list with items whose rows keep their words but lose Add, Move and
   Remove. A picture is chosen from the library or uploaded to it: no address, template art or
