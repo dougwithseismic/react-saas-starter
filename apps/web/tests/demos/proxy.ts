@@ -24,7 +24,7 @@ import type { AddressInfo } from "node:net";
 import { extname, join, normalize } from "node:path";
 
 const backend =
-  /^\/(api(\/|$)|r\/|media\/|docs\/api$|openapi\.json$|health(\/|$)|answers\/rss\.xml$|changelog\/rss\.xml$)/;
+  /^\/(api(\/|$)|r\/|go\/|l\/|media\/|feeds\/|docs\/api$|openapi\.json$|health(\/|$)|(answers|changelog|status|docs\/changes|newsletter)\/rss\.xml$|newsletter\/podcast(\.xml$|\/))/;
 
 const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
