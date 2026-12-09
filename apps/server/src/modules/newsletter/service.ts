@@ -129,6 +129,8 @@ const slugTaken = (error: unknown) => {
 };
 /** A scheduled post's send that waits because the post failed its check. */
 export const scheduleCheckFailed = "It was due to send, but it isn't ready:";
+export const unreadableDesign =
+  "Its design couldn't be read: open it, check it and save it again.";
 export const refused = (message: string, code = "INVALID") =>
   new HTTPException(400, { message, cause: { code } });
 
@@ -560,6 +562,19 @@ export function createNewsletterPosts(
           : undefined,
       design: designOf(found),
     });
+  }
+
+  /**
+   * A due post's check, for the scheduler: one that can't even be checked
+   * (a saved design that can't be read) is held, saying so, rather than
+   * stopping every post queued behind it.
+   */
+  function dueIssue(found: PostRow) {
+    try {
+      return issueOf(found);
+    } catch {
+      return unreadableDesign;
+    }
   }
 
   /** The post's content as a send keeps it. */
@@ -1094,7 +1109,7 @@ export function createNewsletterPosts(
           // Send runs (an emptied body): its send waits, saying why.
           const emails =
             !due.publishedAt && sendsEmail(due.delivery as PostDelivery);
-          const issue = emails ? issueOf(due) : null;
+          const issue = emails ? dueIssue(due) : null;
           const blocked = issue
             ? `${scheduleCheckFailed} ${issue}`
             : emails

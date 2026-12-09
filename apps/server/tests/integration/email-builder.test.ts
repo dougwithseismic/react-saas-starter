@@ -438,6 +438,60 @@ test("emails built in Design: templates, campaigns, previews and sends", {
       { step: { subject: "", preheader: "", body: "", design: { x: 1 } } },
     );
     assert.equal(badStep.status, 400);
+
+    // A design naming a block after a name every object has is refused,
+    // not a crash; one saved before that check, due to send, is held
+    // saying why, and the scheduler carries on past it.
+    const odd = await ok(
+      await call("POST", "/api/admin/newsletter/campaigns", admin.cookie, {
+        title: `Odd campaign ${suffix}`,
+        segmentId: segment.id,
+        start: {
+          subject: `Odd ${suffix}`,
+          preheader: "",
+          body: "",
+          design: design(suffix),
+        },
+      }),
+      201,
+    );
+    const oddPath = `/api/admin/newsletter/posts/${odd.id}`;
+    const named = structuredClone(odd.design) as EmailTree;
+    (
+      named[emailTreeRoot] as { linkedNodes: Record<string, string> }
+    ).linkedNodes.footer = "constructor";
+    const refusedName = await call("PUT", oddPath, admin.cookie, {
+      baseUpdatedAt: odd.updatedAt,
+      design: named,
+    });
+    assert.equal(refusedName.status, 400);
+    const oddScheduled = await ok(
+      await call("POST", `${oddPath}/schedule`, admin.cookie, {
+        at: new Date(clock.getTime() + 60 * 60 * 1000).toISOString(),
+      }),
+    );
+    assert.equal(oddScheduled.status, "scheduled");
+    const saved = structuredClone(odd.design) as EmailTree;
+    const firstId = saved[emailTreeRoot]?.nodes[0] as string;
+    saved[firstId]?.nodes.push("constructor");
+    await db
+      .update(schema.newsletterPosts)
+      .set({ design: saved })
+      .where(eq(schema.newsletterPosts.id, odd.id));
+    const before = clock.getTime();
+    clock.setTime(before + 2 * 60 * 60 * 1000);
+    try {
+      for (let run = 0; run < 3; run += 1) await newsletter.sending.tick();
+    } finally {
+      clock.setTime(before);
+    }
+    const oddResults = await ok(
+      await call("GET", `${oddPath}/results`, admin.cookie),
+    );
+    assert.equal(oddResults.send?.status, "paused", JSON.stringify(oddResults));
+    assert.match(oddResults.send?.pausedReason ?? "", /design can't be read/);
+    const moved = await ok(await call("GET", oddPath, admin.cookie));
+    assert.equal(moved.status, "published");
   } finally {
     await db
       .delete(schema.newsletterPosts)

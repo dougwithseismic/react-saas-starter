@@ -486,3 +486,76 @@ test("an automation's designed email fills the first name and carries one-click 
   );
   assert.doesNotMatch(message.html, /\{\{first_name\}\}/);
 });
+
+/*
+ * Ids that every object already has (`constructor`, `__proto__`, ...): a
+ * tree that names one is refused, never crashes the check, and a tree
+ * saved before the check is read as missing that block, so one bad email
+ * can't take down the lists and the scheduler that read every email.
+ */
+const objectIds = [
+  "constructor",
+  "__proto__",
+  "toString",
+  "hasOwnProperty",
+  "valueOf",
+];
+
+const treeNaming = (id: string) =>
+  JSON.parse(
+    `{"ROOT":{"type":{"resolvedName":"EmailRoot"},"nodes":["s"]},"s":{"type":{"resolvedName":"EmailSection"},"nodes":["h","${id}"],"parent":"ROOT"},"h":{"type":{"resolvedName":"EmailHeading"},"props":{"text":"Hello"},"parent":"s"}}`,
+  ) as EmailTree;
+
+for (const id of objectIds) {
+  test(`a design naming a block "${id}" is refused and read safely`, async () => {
+    const tree = treeNaming(id);
+    assert.equal(emailTreeSchema.safeParse(tree).success, false);
+    // The footer slot pointing at one is refused, not thrown.
+    const footer = JSON.parse(
+      `{"ROOT":{"type":{"resolvedName":"EmailRoot"},"nodes":[],"linkedNodes":{"footer":"${id}"}}}`,
+    );
+    assert.equal(emailTreeSchema.safeParse(footer).success, false);
+    // As a key, too.
+    const keyed = JSON.parse(
+      `{"ROOT":{"type":{"resolvedName":"EmailRoot"},"nodes":["${id}"]},"${id}":{"type":{"resolvedName":"EmailSection"},"parent":"ROOT"}}`,
+    );
+    assert.equal(emailTreeSchema.safeParse(keyed).success, false);
+
+    // Saved before the check: the readers skip the block that isn't there.
+    const view = emailTreeView(tree);
+    assert.deepEqual(
+      view[0]?.blocks.map((block) => block.id),
+      ["h"],
+    );
+    assert.equal(emailTreeFooter(footer as EmailTree).id, null);
+    assert.ok(Array.isArray(emailTreeProblems(tree)));
+    // The send check says so, rather than throwing.
+    assert.match(
+      postIssues({
+        title: "Spring",
+        body: "",
+        paidBody: "",
+        access: null,
+        campaign: { segmentId: "s1" },
+        design: tree,
+      }) ?? "",
+      /design can't be read/,
+    );
+    assert.doesNotThrow(() =>
+      flowProblem({
+        steps: [
+          {
+            id: "e1",
+            type: "email",
+            subject: "Hi",
+            preheader: "",
+            body: "",
+            design: tree,
+          },
+        ],
+      }),
+    );
+    const email = await renderNewsletterEmail(post(tree), "full", frame);
+    assert.match(email.html, /Hello/);
+  });
+}

@@ -258,11 +258,29 @@ export function emailBlockProps<N extends EmailBlockName>(
 
 /* The tree --------------------------------------------------------------- */
 
+/**
+ * Names every object already has (`constructor`, `__proto__`, ...): never
+ * a block's id, or reading the tree by id would find the object's own.
+ */
+const objectNames = new Set(Object.getOwnPropertyNames(Object.prototype));
+
 const nodeIdSchema = z
   .string()
   .min(1)
   .max(emailTreeLimits.id)
-  .regex(/^[A-Za-z0-9_-]+$/);
+  .regex(/^[A-Za-z0-9_-]+$/)
+  .refine((id) => !objectNames.has(id), "That name can't be a block's id.");
+
+/**
+ * The tree's node with this id, or undefined: only the tree's own, never
+ * a name every object has.
+ */
+export function emailTreeNode(
+  tree: Record<string, EmailTreeNode> | null | undefined,
+  id: string | null | undefined,
+): EmailTreeNode | undefined {
+  return tree && id && Object.hasOwn(tree, id) ? tree[id] : undefined;
+}
 
 /** One node, as Craft serializes it. */
 export const emailTreeNodeSchema = z.object({
@@ -309,7 +327,7 @@ export const emailTreeSchema = z
       });
       return;
     }
-    if (tree[emailTreeRoot]?.type.resolvedName !== "EmailRoot") {
+    if (emailTreeNode(tree, emailTreeRoot)?.type.resolvedName !== "EmailRoot") {
       ctx.addIssue({ code: "custom", message: "The design has no root." });
       return;
     }
@@ -321,7 +339,7 @@ export const emailTreeSchema = z
         if (
           id !== emailTreeRoot ||
           slot !== emailFooterSlot ||
-          tree[child]?.type.resolvedName !== "EmailFooter"
+          emailTreeNode(tree, child)?.type.resolvedName !== "EmailFooter"
         )
           ctx.addIssue({
             code: "custom",
@@ -335,7 +353,7 @@ export const emailTreeSchema = z
           message: "A design has one root.",
         });
       for (const child of [...node.nodes, ...Object.values(node.linkedNodes)])
-        if (!tree[child])
+        if (!emailTreeNode(tree, child))
           ctx.addIssue({
             code: "custom",
             path: [id],
@@ -388,12 +406,13 @@ export type EmailSectionView = {
 export function emailTreeView(
   tree: EmailTree | null | undefined,
 ): EmailSectionView[] {
-  if (!tree?.[emailTreeRoot]) return [];
+  const root = emailTreeNode(tree, emailTreeRoot);
+  if (!root) return [];
   const seen = new Set<string>([emailTreeRoot]);
   const take = (id: string) => {
     if (seen.has(id)) return null;
     seen.add(id);
-    const node = tree[id];
+    const node = emailTreeNode(tree, id);
     return node && !node.hidden ? node : null;
   };
   const leaves = (ids: readonly string[]): EmailLeafView[] =>
@@ -406,7 +425,7 @@ export function emailTreeView(
         { id, name, props: emailBlockProps(name, node.props) } as EmailLeafView,
       ];
     });
-  return (tree[emailTreeRoot]?.nodes ?? []).flatMap((id) => {
+  return root.nodes.flatMap((id) => {
     const node = take(id);
     if (node?.type.resolvedName !== "EmailSection") return [];
     const blocks = node.nodes.flatMap((childId): EmailBlockView[] => {
@@ -444,8 +463,12 @@ export function emailTreeView(
 export function emailTreeFooter(
   tree: EmailTree | null | undefined,
 ): EmailBlockProps<"EmailFooter"> & { id: string | null } {
-  const id = tree?.[emailTreeRoot]?.linkedNodes[emailFooterSlot] ?? null;
-  const node = id ? tree?.[id] : undefined;
+  const linked = emailTreeNode(tree, emailTreeRoot)?.linkedNodes;
+  const id =
+    linked && Object.hasOwn(linked, emailFooterSlot)
+      ? (linked[emailFooterSlot] ?? null)
+      : null;
+  const node = emailTreeNode(tree, id);
   return node?.type.resolvedName === "EmailFooter" && !node.hidden
     ? { id, ...emailBlockProps("EmailFooter", node.props) }
     : { id: null, ...emailBlockDefaults.EmailFooter };
