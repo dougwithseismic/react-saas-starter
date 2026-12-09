@@ -823,6 +823,53 @@ Short paraphrases. Trustpilot scores are self-selected and lean negative, so rea
 [tp-zendesk]: https://www.trustpilot.com/review/zendesk.com
 [macha-reddit]: https://www.getmacha.com/blog/intercom-reddit-opinions
 
+## Events and ticketing (scanned 2026-12-09, planned as PRD 147)
+
+| Tool | What an organiser pays on a paid ticket | Money | Known for |
+|---|---|---|---|
+| Ticket Tailor | £0.60 a ticket, or from £0.22 prepaid, + VAT; free tickets free up to a yearly limit ([pricing][tt-pricing]) | the organiser's own Stripe, PayPal or Square | a flat fee; G2 4.8, Capterra 4.9; complaints: unclear fees, no switching ticket type after booking |
+| Eventbrite | 3.7% + $1.79 service fee + 2.9% processing (US), buyer pays by default ([pricing][eb-pricing]) | Eventbrite holds it; paid 3 days after the event, or early with a 20% reserve ([payouts][eb-payouts]) | discovery; complaints: fees, support, weak branding; Bending Spoons took over 10 March 2026 ([10-K][eb-10k]) |
+| Luma | 5% on the free plan + Stripe; 0% on Plus at $59/mo ([pricing][luma-pricing]) | Stripe | handsome pages, subscribable calendars, approval tickets, paid waitlists that charge on approval ([tickets][luma-tickets]); embeds can't be restyled ([embed][luma-embed]) |
+| Tito | 3%, capped at €25 ([pricing][tito-pricing]) | the organiser's own Stripe or PayPal | developer conferences; pass-on and batch coupon codes ([coupons][tito-coupons]) |
+| Humanitix | 5% + $1.29 with processing (US) ([help][hx-fees]) | Humanitix's gateway, payout within 7 days | profits to charity; fee modes: pass on, absorb, split, tip ([fees][hx-who]) |
+| pretix | 2.5%, capped at €15; self-hosted edition free under AGPLv3 ([pricing][pretix-pricing]) | Stripe, PayPal, Mollie and others | depth and EU VAT invoices; buy-X-get-Y discounts ([discounts][pretix-discounts]) |
+
+Community platforms: Kajabi registers event buyers through an offer with no product and an
+automation; Circle gates spaces with Stripe paywalls and markets ticketed events; Skool has no
+paid tickets.
+
+**Table stakes.** Several ticket types, each with a capacity and sale dates (early bird); hidden
+tickets behind a code; promo codes by percent or amount with limits, dates and which tickets
+they apply to; a branded event page and buying without an account; per-attendee questions; a QR
+ticket email and a Wallet pass; a waitlist; attendee export, messages and reminders; scanning
+that copes with no signal; refunds and refund everyone on cancellation; free events at no cost.
+
+**Our wedge.** On a $50 ticket the buyer pays about $5.09 in fees on Eventbrite, $3.79 on
+Humanitix and $4.25 on Luma's free plan; on the site's own checkout, only Stripe's $1.75, and the
+money lands at purchase. The event is on the organiser's domain in their design. Every buyer
+lands in the newsletter, automations and community; members get their own tiers; the live room
+is the online venue; one checkout sells the ticket, the course and the merch with the same
+discount codes; affiliates earn real commissions. Eventbrite's new owner and Tito's relaunch give
+organisers a reason to look.
+
+**To switch to us.** Per-attendee questions, offline scanning, Wallet passes, the waitlist,
+transfers and VAT invoices; leave seating for later (Ticket Tailor charges double for seated
+tickets, pretix sells seating as a paid plugin).
+
+[tt-pricing]: https://www.tickettailor.com/pricing
+[eb-pricing]: https://www.eventbrite.com/organizer/pricing/
+[eb-payouts]: https://www.eventbrite.com/help/en-us/articles/115913/how-to-request-scheduled-payouts-for-your-events/
+[eb-10k]: https://www.sec.gov/Archives/edgar/data/1475115/000147511526000005/eb-20251231.htm
+[luma-pricing]: https://luma.com/pricing
+[luma-tickets]: https://help.luma.com/p/setting-up-ticket-types
+[luma-embed]: https://help.luma.com/p/embed-luma-on-your-website
+[tito-pricing]: https://ti.to/pricing
+[tito-coupons]: https://go.tito.io/docs/events/coupons
+[hx-fees]: https://help.humanitix.com/en/articles/9760527-how-much-does-humanitix-cost
+[hx-who]: https://help.humanitix.com/en/articles/8896961-choose-who-pays-the-fees-for-your-event
+[pretix-pricing]: https://pretix.eu/about/en/pricing
+[pretix-discounts]: https://docs.pretix.eu/guides/products/discounts/
+
 ## Sources (read 2026-11-29)
 
 - GrowthBook releases: https://www.growthbook.io/blog

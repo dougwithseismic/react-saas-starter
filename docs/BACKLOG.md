@@ -580,6 +580,28 @@ Next wave, email (user ask 2026-12-08; after the support wave):
   segment with results (part C). Checked locally and by test sends until the Resend settings in
   Needs you are set
 
+### Wave: events you can sell (planned 2026-12-09, the user's brief: "do more of a Ticket Tailor/Eventbrite thing instead of it being in community... enable a real events business to be able to run with tickets and whatnot, with ticketing tiers, discounting, etc.")
+
+One events system in place of community-only events: Admin → Events and `/events`, each event
+for anyone, unlisted or a space's members, tickets sold as store products through the existing
+checkout with no platform fee. Spec in `docs/prds/147-events-and-tickets.md`; market notes in
+`docs/MARKET.md`, "Events and ticketing".
+
+- [ ] PRD 147 — Events and tickets: part A, events of their own (the event model with its
+  audience, venue/online/hybrid, Admin → Events on the Pages list, `/events` and
+  `/events/<slug>` in the site's design with editor blocks and Event structured data, free
+  registration without an account, community events moved over unchanged); part B, tickets
+  (tiers with capacity, sale windows, access codes, pay what you want, members' tiers, approval
+  tickets, the booking fee, checkout holds, QR tickets, waitlist offers, discount codes by event
+  and tier, group discounts, transfers, refund everyone); part C, running it (offline QR
+  check-in and door sales, attendees, messages, reminders, after-event email, automation
+  triggers, VAT invoices, reports, agent tools). L.
+
+Lanes: part A owns a new `events` module (server, contracts, web feature) and the community
+events code it absorbs; it touches the store only to register the `ticket` kind in part B. It
+can run beside PRD 146 (emails), which owns `packages/emails` and the editor's email mode; event
+emails go in after 146's look lands.
+
 ## UX
 
 Deep pass on production, 2026-12-07 (desktop and iPhone 13; evidence in the lead's scratchpad `uxpass/`). Worst first:

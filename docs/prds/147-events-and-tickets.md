@@ -1,0 +1,220 @@
+# PRD 147: Events and tickets
+
+## Goal
+
+The user, 2026-12-09:
+
+- "I think events, maybe we should want to actually do more of a Ticket Tailor/Eventbrite thing
+  instead of it being in community. Maybe it can be in community, I don't know. Maybe it
+  shouldn't be. Maybe we just need to overhaul it."
+- "I want to make it really easy so that we can sell events... It's going to have a venue or
+  online links, all of this content, whatever. They might have a booking page as well, like an
+  events page, so it's not really inside community, but community does have this events thing."
+- "I want to enable a real events business to be able to run with tickets and whatnot, with
+  ticketing tiers, discounting, etc."
+
+Where things stand on 2026-12-09:
+
+- **Events live inside community spaces** (PRD 102 parts B and E, PRD 118 part C,
+  [Community](../handbook/45-community.md#events)):
+  - every event belongs to a space (`community_events.space_id` is required) and only that space's
+    members see it, at `/community/events`;
+  - members answer going, maybe or can't go, with a capacity and a waitlist;
+  - an online event has a meeting link shown 15 minutes before, or a live room with a stream,
+    chat and Q&A;
+  - events repeat weekly or monthly, send reminders, give calendar files and a private feed, and
+    a recording can become a course lesson.
+- **Nothing can be sold for an event.** A stranger can't see one, register or buy a ticket.
+- **The store already sells things** ([Store](../handbook/39-store.md)): products of several kinds
+  (physical, digital, bundle, course, page) through one cart and Stripe's embedded checkout.
+  Only the webhook marks an order paid or refunded. The store also has orders, refunds, discount
+  codes, payment plans, an order bump and affiliate commissions on each paid line.
+
+Done means a real events business can run on the site:
+- publish an event page (a venue or an online link, and everything a buyer wants to know);
+- sell ticket tiers with discounts through the site's own checkout;
+- get people in at the door;
+- follow up afterwards.
+
+It runs on its own domain and in its own design, with no per-ticket platform fee, and attendees
+flow into the newsletter, community and courses.
+
+## Locked decisions
+
+### Where events live
+- **One events system, not two.** Events become their own part of the product: **Admin → Events**
+  in the admin nav, and a public events page at `/events`. A community event is an event whose
+  audience is a space's members. It is not a separate feature. The user asked whether events
+  belong in community; the answer is both:
+  - one event model and one editor;
+  - one page per event;
+  - **who it's for** chosen per event:
+    - **Anyone**: listed on `/events`, free registration or tickets;
+    - **Unlisted**: only people with the link;
+    - **Members of a space**: today's community event, shown in that space's calendar with
+      going, maybe and can't go.
+- **Everything community events do keeps working**, and works for every event:
+  - the live room, recurring series, reminders, calendar files and the feed;
+  - replays as lessons, levels points and the automation trigger "Attends an event".
+  - Existing community events become events whose audience is their space, with no change for
+    members.
+  - `/community/events` stays as the space view of the same events.
+- **Tickets are store products.** A ticketed event sells through the store's cart and Stripe's
+  embedded checkout as a new product kind, `ticket`, one variant per ticket tier. That gives it,
+  with nothing rebuilt:
+  - orders, refunds, the webhook as the only writer of payment;
+  - discount codes, payment plans, the order bump;
+  - affiliate commissions, analytics and tax.
+  - A ticket is the order line's grant, like a course's enrolment.
+- **No platform fee.** The site pays Stripe's fee and nothing else. That is the line against
+  Eventbrite and its peers.
+
+### The event
+- **What an event has:**
+  - a title, a cover, a rich description, and a short summary for cards and sharing;
+  - when it starts and ends, in its own time zone (with "doors open" optional);
+  - **where**:
+    - a venue: name, address, a map link, directions and accessibility notes;
+    - online: a link hidden until you have a ticket or registration;
+    - or both (hybrid);
+  - hosts or speakers, each with a photo, name and line;
+  - an agenda;
+  - FAQs;
+  - a refund policy in plain words;
+  - its category and tags.
+- **An event's page** at `/events/<slug>`:
+  - server-rendered, in the site's design;
+  - designed once in the site editor like a store product page, with Event structured data
+    (schema.org `Event` with `offers`) for Google's event results;
+  - in the sitemap and site search;
+  - a share image;
+  - "Add to calendar".
+- **The events page** `/events`:
+  - upcoming events as cards, with filters by category, online or in person, and month;
+  - past events below;
+  - a page in the editor with Event card, Event list and Event details blocks, so an events
+    business can make it its home page.
+- **Free events** take a registration: name and email (and the event's questions).
+  - No account is needed.
+  - The confirmation email carries the ticket and the calendar file.
+  - Registering with the newsletter box ticked subscribes them (double opt-in as today).
+
+### Tickets (part B)
+- **Ticket tiers:**
+  - a name, a price (or free), a description;
+  - a capacity per tier and one for the event;
+  - a sale window (opens/closes: early bird is a tier that closes on a date or after N sold);
+  - min and max per order;
+  - hidden tiers that only an **access code** reveals;
+  - **pay what you want** with a minimum.
+- **Discounts** are store discount codes that can be limited to events or tiers.
+  - A **group discount** applies on its own: a percentage off from N tickets in one order.
+- **Attendees:**
+  - each ticket names a person (the buyer by default, others named at checkout or later from the
+    ticket email);
+  - the event's questions are asked per order or per ticket;
+  - a ticket can be transferred to someone else until the event starts, if the event allows it.
+- **The ticket:**
+  - an email per attendee with a QR code;
+  - a ticket page at a signed link (no account needed);
+  - the venue or link and the calendar file;
+  - tickets also in Account → Orders for signed-in buyers.
+- **Members' tiers.** A tier can be for members only (of a space, a plan or a course), so a
+  community gets a members' price or a free seat at a public event.
+- **Approval tickets.** A tier can need the host's yes: the card is authorised at checkout and
+  only captured on approval (declined or not answered in 7 days, the hold is released).
+- **Who pays the fee.** The site absorbs Stripe's fee by default, or passes a booking fee to the
+  buyer (a fixed amount, a percentage, or both), shown on the event page before checkout.
+- **Several tickets, named later.** One order can buy many tickets; the buyer names each
+  attendee at checkout or later from the ticket email, and each attendee can fix their own name
+  and answers from their ticket page without an account.
+- **Sold out** offers the waitlist.
+  - A freed ticket is offered to the next person for 24 hours with a reserved checkout link.
+- **Refunds and cancellation:**
+  - a refund in Admin → Store → Orders voids its tickets;
+  - cancelling an event offers "refund everyone" (through Stripe) and emails each attendee;
+  - buyers can cancel themselves only when the event's policy allows it, before its cut-off.
+- **Stock is held at checkout**, so two buyers can't take the last ticket:
+  - a ticket reserved for 15 minutes while the checkout is open;
+  - released when it lapses;
+  - checked again by the webhook, which refunds the order if the event filled in the meantime.
+
+### Running it (part C)
+- **Check-in:**
+  - a door page for staff (an admin role or a "door staff" invite link per event) that scans QR
+    codes with the phone camera;
+  - search by name as a fallback;
+  - each ticket admitted once, with live counts;
+  - it keeps working through a dropped connection and syncs after.
+- **At the door:**
+  - sell a ticket on the door page (cash or card, recorded as a door sale), which the store keeps
+    as a paid order.
+- **Attendees:**
+  - the list with tier, answers and check-in, filtered and exported as CSV;
+  - email attendees of the whole event or a tier, through the newsletter's sending;
+  - reminders 1 day and 1 hour before, with the venue or link.
+- **After it:**
+  - a thank-you email with the replay, a feedback question and what's next;
+  - attendees can be tagged, added to a segment or started on an automation:
+    - new triggers "Buys a ticket" and "Checks in";
+    - "Attends an event" fires on check-in for ticketed events.
+- **Reports** per event and across events:
+  - tickets sold by tier and day, revenue, discount use, where buyers came from (UTM and
+    referrer);
+  - the check-in rate and no-shows.
+- **Receipts and invoices** for each order, with the buyer's company and VAT number when given
+  (the store's tax settings decide the VAT).
+  - Agents get event tools (create, publish, read sales and attendees).
+
+### Not now (parked)
+- Reserved seating plans.
+- Apple and Google Wallet passes: table stakes at Ticket Tailor, Luma, Tito and pretix, so the
+  first follow-up after part C. They need an Apple Pass Type ID certificate and a Google Wallet
+  issuer account (Needs you).
+- Timeslot booking.
+- An embeddable widget for other sites.
+- Selling tickets for other organisers (a marketplace).
+- Multiple currencies.
+
+## Parts
+
+- **Part A: events of their own.**
+  - the event model with audience (anyone, unlisted, members of a space);
+  - the venue/online/hybrid fields;
+  - Admin → Events (built on the Pages list and grid);
+  - the editor for an event;
+  - `/events` and `/events/<slug>` in the site's design with the editor blocks, structured data,
+    sitemap and search;
+  - free registration without an account, with the confirmation email and calendar file;
+  - moving every community event over unchanged;
+  - sample events, the handbook, the public doc and the changelog.
+- **Part B: tickets.**
+  - the `ticket` product kind with tiers;
+  - capacity, sale windows, access codes, pay what you want, min/max;
+  - per-attendee details and questions;
+  - checkout holds;
+  - ticket emails and pages with QR;
+  - waitlist offers;
+  - discount codes limited to events and tiers, and the group discount;
+  - members' tiers, approval tickets, the booking fee and attendees named later;
+  - transfers, self-serve cancellation and refund everyone.
+- **Part C: running it.**
+  - the door page with QR scanning offline and door sales;
+  - the attendee list and export;
+  - messaging and reminders;
+  - after-event email;
+  - automation triggers;
+  - receipts and VAT invoices;
+  - reports and agent tools.
+
+## Market
+
+See `docs/MARKET.md`, "Events and ticketing (scanned 2026-12-09)". In short: on a $50 ticket a
+buyer pays about $5.09 in fees on Eventbrite, $3.79 on Humanitix and $4.25 on Luma's free plan;
+on the site's own checkout they pay only Stripe's $1.75, and the money lands in the organiser's
+Stripe at purchase rather than after the event. Per-attendee questions, offline scanning, Wallet
+passes, the waitlist, transfers and VAT invoices are what make a ticketing tool credible.
+
+## Implementation notes
+
+(Filled in as parts ship.)
