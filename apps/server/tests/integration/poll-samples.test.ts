@@ -16,6 +16,7 @@ import {
   type CommunityWeek,
   readPoll,
   templateCommunity,
+  templateNewsletterIssue,
   templatePolls,
 } from "@repo/contracts";
 import { createDatabase, type Database, eq, schema, sql } from "@repo/db";
@@ -89,7 +90,9 @@ test("the sample polls: a community post and the first issue's, each added once"
           describeNewsletterPollSample(
             await installNewsletterPollSample(tx, {
               ...options,
-              withIssue: !options.apply && !!issue.added,
+              withIssue:
+                !options.apply &&
+                !!issue.added?.includes(templateNewsletterIssue.title),
             }),
             options.apply,
           ),

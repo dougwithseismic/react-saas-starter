@@ -23,7 +23,7 @@ import {
   sitemap,
   siteTemplate,
   templateContent,
-  templateNewsletterIssue,
+  templateNewsletterIssues,
 } from "@repo/contracts";
 import {
   planSitePatch,
@@ -264,7 +264,7 @@ test("the header's Resources menu and the footer link the newsletter", () => {
   assert.ok(linked("site-footer"), "the footer");
 });
 
-test("the first newsletter issue links only to pages a new site has, and goes on the web", () => {
+test("the newsletter's sample issues link only to pages a new site has", () => {
   const known = new Set([
     ...siteTemplate
       .filter((page) => pageHasAddress(page.slug))
@@ -276,12 +276,18 @@ test("the first newsletter issue links only to pages a new site has, and goes on
     newsletterFeedPath,
     freeLessonPath,
   ]);
-  const post = templateNewsletterIssue;
-  assert.ok(templateOwned(post.id), post.id);
-  assert.match(post.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
-  const links = [...post.body.matchAll(/\]\(([^)]+)\)/g)].map(
-    (match) => match[1] ?? "",
+  for (const post of templateNewsletterIssues) {
+    assert.ok(templateOwned(post.id), post.id);
+    assert.match(post.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+    const links = [...post.body.matchAll(/\]\(([^)]+)\)/g)].map(
+      (match) => match[1] ?? "",
+    );
+    assert.ok(links.length > 0, post.id);
+    for (const href of links)
+      assert.ok(known.has(href), `${post.id} links to ${href}`);
+  }
+  assert.equal(
+    new Set(templateNewsletterIssues.map((post) => post.slug)).size,
+    templateNewsletterIssues.length,
   );
-  assert.ok(links.length > 0, post.id);
-  for (const href of links) assert.ok(known.has(href), `links to ${href}`);
 });

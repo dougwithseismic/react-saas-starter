@@ -428,8 +428,8 @@ export const auditActions = {
   "newsletter.subject_test_decided": "Picked a subject line test's winner",
   // Imports from Substack, beehiiv, Ghost and Kit (PRD 100, part C1).
   "newsletter.imported": "Imported newsletter posts or subscribers",
-  // The template's first issue (PRD 106, part B).
-  "newsletter.samples_added": "Added the newsletter's first issue",
+  // The template's sample issues (PRD 106, part B).
+  "newsletter.samples_added": "Added the newsletter's sample issues",
   // Hooks and jobs (PRD 105): the code is the buyer's, so only running it
   // from the admin is an admin write.
   "hook.retried": "Retried a hook run",

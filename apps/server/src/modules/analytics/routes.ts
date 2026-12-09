@@ -49,6 +49,7 @@ import { ensureVisitor, isBot, visitorId } from "../experiments/visitor.js";
 import type { Attribution } from "./attribution.js";
 import { createPresence, type LiveChat, type LivePresence } from "./live.js";
 import type { Metrics } from "./metrics.js";
+import { sampleOverview } from "./sample-overview.js";
 import type { Speed } from "./speed.js";
 import { cleanPath, clientEvents, type EventStore } from "./store.js";
 
@@ -71,7 +72,7 @@ export function analyticsRoutes(
   auth: Auth,
   store: EventStore,
   metrics: Metrics,
-  env: Pick<Environment, "NODE_ENV" | "APP_ORIGIN">,
+  env: Pick<Environment, "NODE_ENV" | "APP_ORIGIN" | "DEMO_EMAIL">,
   attribution: Pick<Attribution, "forUser" | "forOrganization">,
   speed: Pick<Speed, "record" | "assignments" | "summary" | "experiment">,
   live: {
@@ -398,7 +399,7 @@ export function analyticsRoutes(
         responses: {
           200: {
             description:
-              "Visitors, sessions, page views and bounces over the last 7, 30 or 90 UTC days, by day, by page and by referrer, and every registered event with its count",
+              "Visitors, sessions, page views and bounces over the last 7, 30 or 90 UTC days, by day, by page and by referrer, and every registered event with its count. The shared demo login gets a made-up sample report instead, marked `sample: true`",
             content: json(analyticsOverviewSchema),
           },
           ...adminErrors,
@@ -406,6 +407,15 @@ export function analyticsRoutes(
       }),
       async (c) => {
         const days = analyticsWindowSchema.parse(c.req.valid("query").days);
+        // The shared demo login (DEMO_EMAIL's, while read-only) reads a busy
+        // site's sample report; anyone else, a viewer too, the real one.
+        const user = (c.get("session") ?? c.get("requestSession"))?.user;
+        if (
+          env.DEMO_EMAIL &&
+          user?.email.toLowerCase() === env.DEMO_EMAIL.toLowerCase() &&
+          isReadOnly(user.role)
+        )
+          return c.json(sampleOverview(days, new Date()), 200);
         return c.json(await metrics.overview(days), 200);
       },
     )

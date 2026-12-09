@@ -2639,9 +2639,9 @@ terms whose names and addresses are free (see [Glossary](glossary)); `--skip glo
 them out. It lists any published page at `glossary` or under it as hidden, since the glossary
 answers at those addresses. It also adds the community's sample spaces and posts to a community
 with no spaces, once (see [Community](community)); `--skip community-samples` leaves them out.
-And it adds the newsletter's first issue, published on the web only, to a newsletter with no
-posts, once (`installNewsletterSamples`; see [Newsletter](newsletter)), with one line in the
-report. Then the sample polls, once each (`polls/samples.ts`): a post in the sample
+And it adds the newsletter's first issue and two sample issues, published on the web only, to
+a newsletter with no issue of its own beyond drafts, each once (`installNewsletterSamples`; see
+[Newsletter](newsletter)), with one line in the report. Then the sample polls, once each (`polls/samples.ts`): a post in the sample
 Announcements space, and a poll at the end of a first issue nobody has edited;
 `--skip poll-samples` leaves them out.
 It adds one sample conversation to Admin → Support, once (`installSupportSample`,
