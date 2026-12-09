@@ -5,12 +5,16 @@
  *
  * One read of the range's conversations and messages (customers' messages,
  * the team's replies and "resolved" events; never notes or other events)
- * and its ratings:
+ * and its ratings, each by its own `created_at` index (the messages twice:
+ * those of the range's conversations, and those sent in it):
  * - A day is on the office hours' clock, UTC with none.
+ * - A conversation counts once its customer has written: a hello from
+ *   Admin → Live (PRD 141, part B) nobody answered isn't one.
  * - First response runs from the customer's first message to the team's
  *   first reply after it. The agent's (PRD 142) counts: it's what the
- *   customer saw. A conversation with no reply yet is "not answered yet"
- *   and stays out of the times.
+ *   customer saw. A hello isn't a reply, here or in the replies counted. A
+ *   conversation with no reply yet is "not answered yet", unless it's been
+ *   resolved, and stays out of the times.
  * - Time to resolve runs from the customer's first message to the first
  *   "resolved" after it.
  * - Both count office-hours minutes (`supportOpenMinutes`), as median and
@@ -29,14 +33,13 @@ import {
 } from "@repo/contracts";
 import {
   and,
-  asc,
   type Database,
   eq,
   gte,
   inArray,
-  isNotNull,
   or,
   schema,
+  sql,
 } from "@repo/db";
 import { csvLines } from "../../lib/csv.js";
 import type { Privacy } from "../../lib/demo-privacy.js";
@@ -112,13 +115,34 @@ function tally(scores: string[]): SupportReportRatings {
 }
 
 type Message = {
+  id: string;
   conversationId: string;
   kind: string;
   event: string | null;
   authorId: string | null;
   agentName: string | null;
+  hello: boolean;
   createdAt: Date;
 };
+
+/** A team message that answers: anything but a hello from Live. */
+const answers = (message: Message) => message.kind === "team" && !message.hello;
+
+const messageFields = {
+  id: messages.id,
+  conversationId: messages.conversationId,
+  kind: messages.kind,
+  event: messages.event,
+  authorId: messages.authorId,
+  agentName: messages.agentName,
+  hello: messages.hello,
+  createdAt: messages.createdAt,
+};
+/** The messages Reports read: customers', the team's and "resolved". */
+const counted = or(
+  inArray(messages.kind, ["customer", "team"]),
+  and(eq(messages.kind, "event"), eq(messages.event, "resolved")),
+);
 
 /** Who a team reply is from: the agent, or the teammate who wrote it. */
 const agentKey = "agent";
@@ -150,46 +174,35 @@ export async function supportReport(
   // A day either side of the range, then each row's own day decides.
   const since = new Date(now.getTime() - (days + 1) * dayMs);
 
-  const [started, read, rated, agent] = await Promise.all([
+  const [started, ofStarted, sentSince, rated, agent] = await Promise.all([
     db
       .select({
         id: conversations.id,
         createdAt: conversations.createdAt,
         assigneeId: conversations.assigneeId,
+        status: conversations.status,
       })
       .from(conversations)
       .where(gte(conversations.createdAt, since)),
-    // The range's conversations' messages, and every message sent in it.
+    // The range's conversations' messages, whenever they were sent...
     db
-      .select({
-        conversationId: messages.conversationId,
-        kind: messages.kind,
-        event: messages.event,
-        authorId: messages.authorId,
-        agentName: messages.agentName,
-        createdAt: messages.createdAt,
-      })
+      .select(messageFields)
       .from(messages)
       .innerJoin(conversations, eq(conversations.id, messages.conversationId))
-      .where(
-        and(
-          or(
-            gte(conversations.createdAt, since),
-            gte(messages.createdAt, since),
-          ),
-          or(
-            inArray(messages.kind, ["customer", "team"]),
-            and(eq(messages.kind, "event"), eq(messages.event, "resolved")),
-          ),
-        ),
-      )
-      .orderBy(asc(messages.createdAt)),
+      .where(and(gte(conversations.createdAt, since), counted)),
+    // ...and every message sent in it, whichever conversation it's in.
+    db
+      .select(messageFields)
+      .from(messages)
+      .where(and(gte(messages.createdAt, since), counted)),
     db
       .select({
         conversationId: ratings.conversationId,
         score: ratings.score,
         assigneeId: ratings.assigneeId,
         createdAt: ratings.createdAt,
+        // Whether the agent replied there: a rating nobody had goes to it.
+        agentAnswered: sql<boolean>`exists (select 1 from ${messages} where ${messages.conversationId} = ${ratings.conversationId} and ${messages.kind} = 'team' and ${messages.agentName} is not null)`,
       })
       .from(ratings)
       .where(gte(ratings.createdAt, since)),
@@ -200,8 +213,14 @@ export async function supportReport(
       .then(([row]) => row),
   ]);
 
-  const window = started.filter(
-    (row) => !isSampleConversation(row.id) && inRange.has(dayOf(row.createdAt)),
+  // Both reads, once each, in time order.
+  const read = [
+    ...new Map(
+      [...ofStarted, ...sentSince].map((message) => [message.id, message]),
+    ).values(),
+  ].sort(
+    (a, b) =>
+      a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id),
   );
   const real = read.filter(
     (each) => !isSampleConversation(each.conversationId),
@@ -212,6 +231,16 @@ export async function supportReport(
     list.push(message);
     byConversation.set(message.conversationId, list);
   }
+  // The range's conversations: those whose customer wrote (a hello nobody
+  // answered isn't one).
+  const window = started.filter(
+    (row) =>
+      !isSampleConversation(row.id) &&
+      inRange.has(dayOf(row.createdAt)) &&
+      (byConversation.get(row.id) ?? []).some(
+        (each) => each.kind === "customer",
+      ),
+  );
 
   // Each conversation of the range: its first response and resolve.
   const firstResponses: number[] = [];
@@ -226,10 +255,12 @@ export async function supportReport(
     const asked = list.find((each) => each.kind === "customer");
     if (!asked) continue;
     const reply = list.find(
-      (each) => each.kind === "team" && each.createdAt > asked.createdAt,
+      (each) => answers(each) && each.createdAt > asked.createdAt,
     );
-    if (!reply) notAnswered++;
-    else {
+    // One the team closed without a word (spam, say) isn't waiting.
+    if (!reply) {
+      if (conversation.status !== "resolved") notAnswered++;
+    } else {
       const minutes = supportOpenMinutes(
         hours,
         asked.createdAt,
@@ -260,7 +291,7 @@ export async function supportReport(
   for (const message of real) {
     const date = dayOf(message.createdAt);
     if (!inRange.has(date)) continue;
-    if (message.kind === "team") {
+    if (answers(message)) {
       repliesOn.set(date, (repliesOn.get(date) ?? 0) + 1);
       const who = replierOf(message);
       if (who) repliesBy.set(who, (repliesBy.get(who) ?? 0) + 1);
@@ -276,28 +307,6 @@ export async function supportReport(
       !isSampleConversation(rating.conversationId) &&
       inRange.has(dayOf(rating.createdAt)),
   );
-  // Ratings nobody had the conversation for go to the agent where it
-  // replied there.
-  const unassigned = givenInRange
-    .filter((rating) => !rating.assigneeId)
-    .map((rating) => rating.conversationId);
-  const agentAnswered = new Set(
-    unassigned.length
-      ? (
-          await db
-            .selectDistinct({ id: messages.conversationId })
-            .from(messages)
-            .where(
-              and(
-                inArray(messages.conversationId, unassigned),
-                eq(messages.kind, "team"),
-                isNotNull(messages.agentName),
-              ),
-            )
-        ).map((row) => row.id)
-      : [],
-  );
-
   // Every admin, and anyone else who had, answered or was rated.
   const ids = new Set<string>([
     ...window.flatMap((each) => (each.assigneeId ? [each.assigneeId] : [])),
@@ -339,10 +348,9 @@ export async function supportReport(
         a.name.localeCompare(b.name),
     );
   const agentRatings = givenInRange
-    .filter(
-      (rating) =>
-        !rating.assigneeId && agentAnswered.has(rating.conversationId),
-    )
+    // Ratings nobody had the conversation for go to the agent where it
+    // replied there.
+    .filter((rating) => !rating.assigneeId && rating.agentAnswered)
     .map((rating) => rating.score);
   const agentReplies = repliesBy.get(agentKey) ?? 0;
   if (agentReplies || agentConversations.size || agentRatings.length)

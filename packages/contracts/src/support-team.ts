@@ -28,10 +28,17 @@ export const supportTeamLimits = {
   snoozeDays: 90,
   /** A rating's comment's characters. */
   ratingComment: 1000,
-  /** "Email me this chat" a customer may ask for in an hour (part B1). */
+  /**
+   * "Email me this chat" a customer may ask for in an hour (part B1), and
+   * one address may be sent.
+   */
   transcriptsPerHour: 3,
-  /** The messages a transcript holds, oldest first. */
+  /** And one IP address may ask for, whoever's signed in. */
+  transcriptsPerIpPerHour: 10,
+  /** The messages a transcript holds: the newest, when there are more. */
   transcriptMessages: 500,
+  /** Reports and their CSV, together, for one person on one IP address. */
+  reportsPerMinute: 20,
 } as const;
 
 // ---- Saved replies ----
@@ -170,7 +177,11 @@ export type SupportRatingInput = z.infer<typeof supportRatingInputSchema>;
 
 // ---- The transcript (part B1) ----
 
-/** "Email me this chat": a conversation of theirs, to their address. */
+/**
+ * "Email me this chat": a conversation of theirs, to their account's
+ * address, once it's confirmed. Never a visitor's: what they typed isn't
+ * checked.
+ */
 export const supportTranscriptInputSchema = z
   .object({ conversationId: z.uuid() })
   .strict();
@@ -182,3 +193,8 @@ export const supportTranscriptSchema = z.object({ email: z.string() });
 export type SupportTranscript = z.infer<typeof supportTranscriptSchema>;
 export const supportTranscriptLimitMessage =
   "You've had this chat by email 3 times in the last hour. Try again later.";
+/** Said to a visitor: only a signed-in customer's chats are emailed. */
+export const supportTranscriptSignIn = "Sign in to have a chat emailed to you.";
+/** Said when their account's address isn't confirmed yet. */
+export const supportTranscriptConfirm =
+  "Confirm your email address first: use the link we sent when you signed up.";

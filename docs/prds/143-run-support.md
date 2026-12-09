@@ -21,7 +21,9 @@ before they'd switch (`docs/MARKET.md`, Support chat).
     collector that PRD 134's owner zip calls later, and no organisation owner gets support data.
   - A person's own export (PRD 71) holds their conversations.
   - An import adds past conversations from a CSV in a documented shape.
-  - A customer can email themselves a transcript, to the address the team already has for them.
+  - A signed-in customer can email themselves a transcript, to their account's confirmed
+    address (narrowed from "the address the team already has" in #298's review, 2026-12-09:
+    a visitor's address is whatever they typed).
   - Account deletion anonymises the person's side of support and keeps the team's counts.
   (Agreed 2026-12-08.)
 - **Snooze**: a conversation can be snoozed until a time, then comes back as Open.
@@ -31,8 +33,9 @@ before they'd switch (`docs/MARKET.md`, Support chat).
 - **Part A, answering well**: saved replies, assignment and the unanswered email, snooze, and the
   "How did we do?" rating. One PR. Office hours, the composer and the customer's panel come from
   PRD 140 B1, so the pieces that need them land after it.
-- **Part B1, knowing**: Reports with CSV and the emailed transcript, with no migration. It's a
-  fresh branch from main after part A is merged. It also carries the PRD 140 follow-up: the
+- **Part B1, knowing**: Reports with CSV and the emailed transcript. Its one migration
+  (`0151_support-reports`, from #298's review) marks hellos and indexes `created_at` for
+  Reports. It's a fresh branch from main after part A is merged. It also carries the PRD 140 follow-up: the
   reply email's link opens the chat it's about.
 - **Part B2, leaving**: the support export, the CSV import, account deletion and a person's own
   export, with a migration. It goes after B1.
@@ -126,10 +129,11 @@ Part B:
   it would add and each bad row's reason, and add nothing; WHEN they import it THEN it SHALL add
   those conversations with their times, as resolved unless the file says otherwise, and importing
   the same file again SHALL add nothing twice.
-- WHEN a customer asks the panel to email them the transcript THEN the system SHALL email the
-  conversation (their messages and the team's replies, never notes) at most 3 an hour. It SHALL
-  go only to the address the team already has for them, never one typed in the panel. A contact
-  with no address SHALL NOT be offered it.
+- WHEN a signed-in customer asks the panel to email them the transcript THEN the system SHALL
+  email the conversation (their messages and the team's replies, never notes; the newest 500)
+  at most 3 an hour per account, 3 an hour per address and 10 an hour per IP address. It SHALL
+  go only to the account's confirmed address, never one a visitor typed, and its link SHALL
+  sign nobody in. A visitor, or an account with no address, SHALL NOT be offered it.
 - WHEN an account is deleted THEN nothing on the customer's side of support SHALL identify them:
   - Their contact SHALL be anonymised, not deleted: its name, email, user id and visitor id are
     cleared, and `deleted_at` is set.
@@ -159,8 +163,9 @@ code yet. B1 starts on a fresh branch from main once A is merged, and B2 starts 
 - **A person's own export left their chats out.** PRD 71's `collectAccount` reached
   `support_contacts` through `user_id`, but not the conversations under it, though PRD 140 said
   part B would add them.
-- **The transcript goes only to an address the team already has**, so it can't be used to send
-  mail to strangers.
+- **The transcript goes only to a signed-in customer's confirmed address**, so it can't be used
+  to send mail to strangers. "An address the team already has" let a visitor type anyone's
+  (#298's review).
 
 ### Reports (B1)
 
@@ -266,21 +271,24 @@ per person, so a third kind needs a migration, and B1 has none. B2 adds `data_ex
 ### Transcript (B1)
 
 - The route is `POST /api/support/transcript` with `{ conversationId }`, on the customer side.
-  The conversation must be the caller's, and there are at most 3 an hour per contact
-  (`fixedWindow` keyed by contact, then a 429 in words).
+  The conversation must be the caller's, the caller signed in with a confirmed address (409 in
+  words otherwise), and there are at most 3 an hour per account, 3 to one address and 10 from
+  one IP address (`fixedWindow`, then a 429 in words).
 - The email is built like the reply email: their messages and the team's replies, files by name
-  (`wordsOf`), and never notes or events.
+  (`wordsOf`), and never notes or events. A chat over 500 messages sends its newest 500 and says
+  so. Its link is the chat's page in the app, with no token: it signs nobody in.
 - The route isn't on the read-only allowlist, so the demo gets 403.
 - "Email me this chat" goes in the panel's conversation view and on the Support page. It's shown
-  only when the contact has an address.
+  only to a signed-in customer whose account has an address.
 
 ### The reply email's link opens its chat (B1)
 
 The PRD 140 follow-up from the backlog, folded in on 2026-12-08.
 
 - `GET /api/support/link/{token}` adds `?chat=<conversation id>` to its redirect beside
-  `?support=open`. A conversation started on the Support page already goes to
-  `/account/support/<id>`, so it gets none.
+  `?support=open`, where the browser can open it: a visitor's, or an account's signed in as
+  them. A conversation started on the Support page already goes to `/account/support/<id>`,
+  so it gets none.
 - The bubble opens that conversation. When it's the bubble's own (open, else the latest) that's
   the usual view; otherwise it opens as a past chat, to read. A past chat has no composer, so
   opening one never makes it open, and the one-open rule holds.
@@ -310,7 +318,7 @@ The PRD 140 follow-up from the backlog, folded in on 2026-12-08.
 
 - There are two PRs.
   - **B1**: Reports, the CSV, the transcript and the reply email's link opening its own chat,
-    with no migration.
+    with a small migration (the hello mark and the `created_at` indexes).
   - **B2**: the support export, the import, account deletion and a person's own export, with
     the migration (`data_exports.kind`, `import_key`, `deleted_at` and the `user_id` rule).
 - Server integration tests:
@@ -333,6 +341,16 @@ The PRD 140 follow-up from the backlog, folded in on 2026-12-08.
   - for B2, the privacy notes in `docs/handbook/11-auth-and-organisations.md`. Its **Account
     deletion** and **Export your data** paragraphs say what's anonymised, what's kept, and what
     a person's export holds.
+
+### Open items
+
+- **Reply emails still go to a visitor's typed address.** Since PRD 140, once a teammate
+  replies, an unread reply is emailed to whatever address the visitor gave, unchecked, with a
+  link that sets their visitor cookie. A visitor can't send it by themselves (it needs a team
+  reply), but the address isn't confirmed. Confirming a visitor's address first would close
+  it. Found in #298's review; not changed in B1.
+- **Hellos before `0151_support-reports` count as replies** in Reports: they weren't marked.
+  It fades as the range moves past 2026-12-09.
 
 ## Implementation Notes
 

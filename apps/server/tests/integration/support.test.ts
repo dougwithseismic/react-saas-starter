@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import {
   supportDefaultGreeting,
@@ -631,6 +632,45 @@ test("support chat: the bubble, the inbox, the stream and reply emails", {
     assert.equal(panel.panel.account.userId, ana.id);
     // The old cookie no longer opens a stream.
     assert.equal((await call("GET", "/api/realtime", anon.cookie)).status, 401);
+    // A reply email's link for an account's chat signs nobody in, so it
+    // names the chat only where the browser is signed in as them: opened
+    // on a phone that isn't, the bubble shows its own instead of a chat it
+    // can't load (PRD 143).
+    const accountToken = `account-link-${suffix}-${"x".repeat(12)}`;
+    await db.insert(schema.supportEmailLinks).values({
+      id: crypto.randomUUID(),
+      contactId: panel.panel.customer.contactId,
+      conversationId: anonConversation,
+      tokenHash: createHash("sha256").update(accountToken).digest("hex"),
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+    for (const [cookie, opens] of [
+      [undefined, false],
+      [admin.cookie, false],
+      [ana.cookie, true],
+    ] as const) {
+      const followed = await call(
+        "GET",
+        `/api/support/link/${accountToken}`,
+        cookie,
+      );
+      assert.equal(followed.status, 302);
+      const location = new URL(
+        followed.headers.get("location") ?? "",
+        "http://here",
+      );
+      assert.equal(location.searchParams.get("support"), "open");
+      assert.equal(
+        location.searchParams.get("chat"),
+        opens ? anonConversation : null,
+        cookie ?? "signed out",
+      );
+      assert.equal(
+        visitorCookie(followed),
+        null,
+        "an account's never sets one",
+      );
+    }
 
     /* Blocking ------------------------------------------------------------ */
 

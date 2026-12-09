@@ -24,6 +24,7 @@ import {
   supportTranscriptLimitMessage,
   supportTranscriptSchema,
 } from "@repo/contracts";
+import type { Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import { privacyOf } from "../../lib/demo-privacy.js";
@@ -40,6 +41,7 @@ import { supportReportCsv } from "./reports.js";
 import {
   adminOf,
   type CookieOptions,
+  ipOf,
   keyOf,
   spendFrom,
   whoOf,
@@ -76,11 +78,32 @@ export function supportTeamRoutes(
 
   // A rating is one per conversation; this stops a script trying many.
   const ratings = fixedWindow({ limit: 10, windowMs: 60_000 });
-  // "Email me this chat" sends mail: a few an hour.
+  // "Email me this chat" sends mail: a few an hour for each person and
+  // each address it goes to, and a few more for each IP address.
+  const hour = 60 * 60_000;
   const transcripts = fixedWindow({
     limit: supportTeamLimits.transcriptsPerHour,
-    windowMs: 60 * 60_000,
+    windowMs: hour,
   });
+  const transcriptsTo = fixedWindow({
+    limit: supportTeamLimits.transcriptsPerHour,
+    windowMs: hour,
+  });
+  const transcriptsFrom = fixedWindow({
+    limit: supportTeamLimits.transcriptsPerIpPerHour,
+    windowMs: hour,
+  });
+  // Reports read a range's every message: the page and its CSV share a few
+  // a minute for each person on each IP address (the demo's account is
+  // everyone's, so not for the account alone).
+  const reports = fixedWindow({
+    limit: supportTeamLimits.reportsPerMinute,
+    windowMs: 60_000,
+  });
+  const reportOf = async (c: Context<AppEnv>, days: string | undefined) => {
+    spendFrom(c, reports, `${adminOf(c)}:${ipOf(c)}`);
+    return support.report(supportReportDaysSchema.parse(days), privacyOf(c));
+  };
 
   return (
     app
@@ -124,11 +147,13 @@ export function supportTeamRoutes(
           responses: {
             200: {
               description:
-                "A conversation of theirs emailed to their own address: their messages and the team's replies, no notes",
+                "A conversation of theirs emailed to their account's confirmed address: their messages and the team's replies (the newest 500), no notes",
               content: json(supportTranscriptSchema),
             },
             404: errorResponse("No such conversation"),
-            409: errorResponse("No email address for them yet"),
+            409: errorResponse(
+              "A visitor, or an account whose address isn't confirmed yet",
+            ),
             429: errorResponse("Three already in the last hour"),
             503: errorResponse("Email isn't set up"),
           },
@@ -136,14 +161,16 @@ export function supportTeamRoutes(
         async (c) => {
           const who = await whoOf(c, auth, cookies);
           return c.json(
-            await support.emailTranscript(who, c.req.valid("json"), () =>
+            await support.emailTranscript(who, c.req.valid("json"), (email) => {
+              spendFrom(c, transcriptsFrom, ipOf(c));
               spendFrom(
                 c,
                 transcripts,
                 keyOf(c, who),
                 supportTranscriptLimitMessage,
-              ),
-            ),
+              );
+              spendFrom(c, transcriptsTo, email, supportTranscriptLimitMessage);
+            }),
             200,
           );
         },
@@ -305,16 +332,10 @@ export function supportTeamRoutes(
                 "The last 7, 30 or 90 days: conversations, first response and resolve times in office hours, ratings, and per person",
               content: json(supportReportSchema),
             },
+            429: errorResponse("Too many in the last minute"),
           },
         }),
-        async (c) =>
-          c.json(
-            await support.report(
-              supportReportDaysSchema.parse(c.req.valid("query").days),
-              privacyOf(c),
-            ),
-            200,
-          ),
+        async (c) => c.json(await reportOf(c, c.req.valid("query").days), 200),
       )
       .openapi(
         createRoute({
@@ -329,13 +350,11 @@ export function supportTeamRoutes(
                 "The same figures as CSV: the totals, a row per day, then a row per person",
               content: { "text/csv": { schema: z.string() } },
             },
+            429: errorResponse("Too many in the last minute"),
           },
         }),
         async (c) => {
-          const report = await support.report(
-            supportReportDaysSchema.parse(c.req.valid("query").days),
-            privacyOf(c),
-          );
+          const report = await reportOf(c, c.req.valid("query").days);
           c.header("content-type", "text/csv; charset=utf-8");
           c.header(
             "content-disposition",

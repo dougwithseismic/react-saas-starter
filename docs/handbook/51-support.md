@@ -203,11 +203,20 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
   (`supportReportCsv`, cells through `csvCell` in `apps/server/src/lib/csv.ts`, shared with the
   affiliate program). Shapes are in `packages/contracts/src/support-reports.ts`.
   - The range is the last N days in the office hours' time zone (UTC with none), today
-    included. A conversation counts on the day it started.
+    included. A conversation counts on the day it started, once its customer has written: a
+    hello from Live that nobody answered isn't one.
   - **First response**: the customer's first message to the team's first reply after it, the
-    agent's included (it's what the customer saw). A conversation with no reply yet is "not
-    answered yet" and stays out of the times. **Time to resolve**: the first message to the
-    first `resolved` event after it. Notes and other events never count.
+    agent's included (it's what the customer saw). A hello from Live isn't a reply, here or in
+    the replies counted (`support_messages.hello`, set by `hello()`; migration
+    `0151_support-reports`; hellos sent before it count as replies). A conversation with no
+    reply yet is "not answered yet", unless it's resolved (spam closed without a word), and
+    stays out of the times. **Time to resolve**: the first message to the first `resolved`
+    event after it. Notes and other events never count.
+  - It reads each table by a `created_at` index (the same migration): the range's
+    conversations, their messages, the messages sent in the range (for the day's replies and
+    resolves), and its ratings, with whether the agent replied in each as a subquery. 20 a
+    minute between the page and its CSV, for one person on one IP address
+    (`supportTeamLimits.reportsPerMinute`), since the demo's account is everyone's.
   - Both count office-hours minutes (`supportOpenMinutes`, which now jumps from an opening to
     its close with `supportNextClose`, falling back to a minute at a time where the clocks
     change), as a median and 90th percentile, nearest-rank.
@@ -218,19 +227,27 @@ Admins answer from **Admin → Support**. Parts A, B1 and B2 of PRD 140.
   - The sample conversation is left out. Names are masked for the read-only demo as on any
     admin read, and the CSV is listed under `csvExports.content` so the demo reads it.
 - **Email me this chat** (`POST /api/support/transcript {conversationId}`, `transcript.ts` on the
-  web) sends one of the caller's own conversations to their own address (the account's when
-  signed in, else the one they gave): their messages and the team's replies, never notes or
-  events, up to 500 messages, with a link back like the reply email's. Shown only once the
-  contact has an address. Three an hour per caller (`supportTeamLimits.transcriptsPerHour`,
-  spent only when it sends), 409 with no address, 503 without email set up, and refused to the
-  read-only demo (it isn't on the read-only allowlist). A blocked contact is told it went and
+  web) sends one of a signed-in customer's own conversations to their account's address, and
+  only once that address is confirmed: never to an address a visitor typed, which could be
+  anyone's. Their messages and the team's replies, never notes or events; the newest 500, and
+  the email says so when there are more. Its link is the chat's page in the app
+  (`/account/support/<id>`), which signs nobody in. Shown only to a signed-in customer whose
+  account has an address. 409 for a visitor (`supportTranscriptSignIn`) or an unconfirmed
+  address (`supportTranscriptConfirm`), 503 without email set up, and refused to the read-only
+  demo (it isn't on the read-only allowlist). Three an hour per account
+  (`transcriptsPerHour`), three an hour to one address, and ten an hour from one IP address
+  (`transcriptsPerIpPerHour`), spent only when it sends. A blocked contact is told it went and
   nothing is sent.
 - **The reply email's link opens its own chat** (the PRD 140 follow-up). `GET
   /api/support/link/:token` redirects with `?support=open&chat=<conversation id>`, unless the
-  conversation started on the Support page, which already gets `/account/support/<id>`. The
-  host takes `chat` off the address (`linkChat` in `state.ts`), and the panel opens it: the usual
-  view when it's the bubble's own, else as a past chat to read, with "How did we do?" when it's
-  resolved and unrated. A past chat has no composer, so opening one never reopens it.
+  conversation started on the Support page, which already gets `/account/support/<id>`. Only
+  where this browser can open it: a visitor's (the link has just set their cookie), or an
+  account's in a browser signed in as them. Elsewhere (a signed-out phone) the bubble opens on
+  its own chat. The host takes `chat` off the address (`linkChat` in `state.ts`), and the panel
+  opens it: the usual view when it's the bubble's own, else as a past chat to read, with "How
+  did we do?" when it's resolved and unrated. A past chat has no composer, so opening one never
+  reopens it. A rating link's answer is for its conversation only (`takePickedRating` in
+  `rating-pick.ts`): the bubble's latest chat, asking first, leaves it for the older one.
 - **Download all conversations** (the support export) moves to part B2: it needs a kind on
   `data_exports`, a migration this part doesn't make.
 
@@ -284,7 +301,8 @@ to the settings, and `support_saved_replies`, `support_availability` and `suppor
   /api/admin/support/replies/:id`, `GET|PUT /api/admin/support/team`. A snooze is `PATCH
   .../conversations/:id` with `status: "snoozed"` and `snoozeUntil`. Part B1 adds `GET
   /api/admin/support/reports` and `GET /api/admin/support/reports.csv` (admins and the demo
-  read), and `POST /api/support/transcript` (3 an hour).
+  read, 20 a minute between them), and `POST /api/support/transcript` (3 an hour per account
+  and per address, 10 per IP address).
 
 **The minute tick** (`support.tick()`, scheduled in `apps/server/src/index.ts`) wakes snoozed
 conversations whose time has come (`wakeSnoozed`), sends reply emails (`emailUnread`) and the
@@ -504,8 +522,12 @@ the app's Support page. `support-hours.test.ts` counts a wait's minutes in offic
 checks the jumping count against a minute at a time, across the clock changes.
 
 Reports and the transcript (PRD 143, part B1): `apps/server/tests/integration/support-reports.test.ts`
-works a week by hand (office hours and every minute, the agent's row, the sample left out),
-checks the CSV against the JSON and who may read them, and sends a transcript (no notes, someone
-else's refused, the fourth in an hour refused, the demo refused). On the web,
+works a week by hand (office hours and every minute, the agent's row, the sample left out, a
+hello that isn't an answer, an unanswered hello that isn't a conversation, a chat resolved
+without a reply that isn't waiting), checks the CSV against the JSON, who may read them and
+their limit, and sends a transcript (a visitor and an unconfirmed address refused, no notes,
+someone else's refused, the fourth in an hour refused, the per-IP limit, a long chat's newest
+500, the demo refused). `support.test.ts` checks an account's reply link names the chat only
+where it's signed in. On the web,
 `admin-support-reports.test.tsx` and `support-widget.test.tsx`; end to end,
 `admin-support-reports.spec.ts` (desktop and phone) and `support-page.spec.ts`.

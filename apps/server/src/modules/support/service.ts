@@ -58,6 +58,8 @@ import {
   supportRateParam,
   supportReplyTimeSchema,
   supportTeamLimits,
+  supportTranscriptConfirm,
+  supportTranscriptSignIn,
   templateSupport,
 } from "@repo/contracts";
 import {
@@ -1469,6 +1471,8 @@ export function createSupport(
         authorId: said.adminId,
         body: said.body,
         createdAt: now,
+        // Not an answer: Reports leave it out (PRD 143).
+        hello: true,
       });
       await teamReplied(tx, into, {
         adminId: said.adminId,
@@ -1703,17 +1707,20 @@ export function createSupport(
 
   /**
    * "Email me this chat" (PRD 143, part B1): a conversation of theirs, to
-   * their own address, as the customer saw it: their messages and the
-   * team's replies, never notes or events. A blocked contact is told it
-   * went and nothing is sent. `spend` takes one from the caller's budget
-   * (it throws when there's none left) just before it sends, so a refusal
-   * doesn't cost one.
+   * their account's address, as the customer saw it: their messages and
+   * the team's replies, never notes or events. Only a signed-in customer
+   * whose address is confirmed: a visitor's address is whatever they typed,
+   * so sending to it would let anyone mail a chat they wrote to a stranger
+   * from us. The newest messages go when it's long, and the email says it's
+   * cut short. Its link is the chat's page in the app, which signs nobody
+   * in. A blocked contact is told it went and nothing is sent. `spend`
+   * takes one from the caller's budgets for that address (it throws when
+   * there's none left) just before it sends, so a refusal doesn't cost one.
    */
   async function emailTranscript(
     who: SupportWho,
     { conversationId }: SupportTranscriptInput,
-    spend: () => void = () => {},
-    now = new Date(),
+    spend: (email: string) => void = () => {},
   ): Promise<SupportTranscript> {
     const contact = await contactOf(who, false);
     if (!contact)
@@ -1721,23 +1728,29 @@ export function createSupport(
     const conversation = await ownConversation(contact.id, conversationId);
     const [account] = contact.userId
       ? await db
-          .select({ email: user.email, name: user.name })
+          .select({
+            email: user.email,
+            name: user.name,
+            confirmed: user.emailVerified,
+          })
           .from(user)
           .where(eq(user.id, contact.userId))
           .limit(1)
       : [];
-    const email = account?.email ?? contact.email;
-    if (!email)
-      throw new HTTPException(409, {
-        message: "Add your email address first",
-      });
+    if (!account)
+      throw new HTTPException(409, { message: supportTranscriptSignIn });
+    if (!account.confirmed)
+      throw new HTTPException(409, { message: supportTranscriptConfirm });
+    const email = account.email;
     if (!emailReady || !sendEmail)
       throw new HTTPException(503, {
         message: "Email isn't set up here yet",
       });
-    spend();
+    spend(email.toLowerCase());
     if (contact.blockedAt) return { email };
-    const said = await db
+    const most = supportTeamLimits.transcriptMessages;
+    // Newest first, one past the most to know whether it's cut short.
+    const newest = await db
       .select({
         kind: messages.kind,
         body: messages.body,
@@ -1752,8 +1765,10 @@ export function createSupport(
           inArray(messages.kind, ["customer", "team"]),
         ),
       )
-      .orderBy(messages.createdAt, messages.id)
-      .limit(supportTeamLimits.transcriptMessages);
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(most + 1);
+    const cut = newest.length > most;
+    const said = newest.slice(0, most).reverse();
     const [from, people] = await Promise.all([
       teamName(),
       teamPeople(said.map((message) => message.authorId)),
@@ -1772,15 +1787,17 @@ export function createSupport(
       year: "numeric",
       timeZone: "UTC",
     });
-    const name = account?.name ?? contact.name;
+    const opening = cut
+      ? `Started ${started}. It's a long chat, so here are its last ${most.toLocaleString("en-GB")} messages; the rest are in the chat.`
+      : `Started ${started}.`;
     await sendEmail({
       kind: "notice",
       email,
-      name: name ? firstName(name) : "there",
+      name: firstName(account.name),
       subject: `Your chat with ${from}`,
       title: `Your chat with ${from}`,
-      body: `Started ${started}.\n\n${lines.join("\n\n")}\n\nOpen the chat to carry on.`,
-      url: await chatLink(contact.id, conversation.id, now),
+      body: `${opening}\n\n${lines.join("\n\n")}\n\nOpen the chat to carry on.`,
+      url: `${origin}${supportPagePath}/${conversation.id}`,
     });
     return { email };
   }
@@ -2027,6 +2044,9 @@ export function createSupport(
     return {
       conversationId: row.conversationId,
       visitorId: target && !target.userId ? target.id : null,
+      // An account's: the link signs nobody in, so only a browser signed
+      // in as them can open the chat it's about.
+      userId: target?.userId ?? null,
       // Started on the app's Support page (where the bubble doesn't show):
       // back to that conversation there.
       path:

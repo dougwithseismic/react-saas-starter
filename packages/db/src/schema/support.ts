@@ -85,6 +85,8 @@ export const supportConversations = pgTable(
     index("support_conversations_assignee_idx").on(t.assigneeId, t.status),
     // Replies to push or email: the jobs look for recent team replies.
     index("support_conversations_last_team_idx").on(t.lastTeamAt),
+    // Reports (PRD 143): the conversations started in a range.
+    index("support_conversations_created_idx").on(t.createdAt),
     // The minute tick's lookups (PRD 143): waits to email about, snoozes due.
     index("support_conversations_awaiting_idx")
       .on(t.awaitingSince)
@@ -113,12 +115,17 @@ export const supportMessages = pgTable(
     createdAt: at("created_at").defaultNow().notNull(),
     // A reply the owner's agent wrote (PRD 142), under this name.
     agentName: text("agent_name"),
+    // A hello said from Admin → Live (PRD 141, part B): a team message,
+    // but not an answer, so Reports leave it out (PRD 143).
+    hello: boolean("hello").notNull().default(false),
   },
   (t) => [
     index("support_messages_conversation_idx").on(
       t.conversationId,
       t.createdAt,
     ),
+    // Reports (PRD 143): the messages sent in a range.
+    index("support_messages_created_idx").on(t.createdAt),
   ],
 );
 

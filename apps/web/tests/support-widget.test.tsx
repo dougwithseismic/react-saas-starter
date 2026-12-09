@@ -783,10 +783,10 @@ describe("which pages (part B1)", () => {
 });
 
 describe("email me this chat (PRD 143, part B1)", () => {
-  it("emails their chat to the address they gave, and says where", async () => {
+  it("emails a signed-in customer's chat to their account, and says where", async () => {
     me = {
       widget,
-      contact: { email: "ana@example.com", name: "Ana", signedIn: false },
+      contact: { email: "ana@example.com", name: "Ana", signedIn: true },
       thread: myThread(),
     };
     const { dialog } = await openPanel();
@@ -805,7 +805,7 @@ describe("email me this chat (PRD 143, part B1)", () => {
     transcriptRefused = true;
     me = {
       widget,
-      contact: { email: "ana@example.com", name: "Ana", signedIn: false },
+      contact: { email: "ana@example.com", name: "Ana", signedIn: true },
       thread: myThread(),
     };
     const { dialog } = await openPanel();
@@ -817,10 +817,11 @@ describe("email me this chat (PRD 143, part B1)", () => {
     );
   });
 
-  it("isn't offered without an address, or before a message", async () => {
+  it("isn't offered to a visitor, or before a message", async () => {
+    // A visitor's address is only what they typed: never mailed.
     me = {
       widget,
-      contact: { email: null, name: null, signedIn: false },
+      contact: { email: "ana@example.com", name: "Ana", signedIn: false },
       thread: myThread(),
     };
     const { dialog } = await openPanel();
@@ -832,7 +833,7 @@ describe("email me this chat (PRD 143, part B1)", () => {
     calls = [];
     me = {
       widget,
-      contact: { email: "ana@example.com", name: null, signedIn: false },
+      contact: { email: "ana@example.com", name: null, signedIn: true },
       thread: null,
     };
     const second = await openPanel();
@@ -917,6 +918,31 @@ describe("a reply email's link opens the chat it's about (PRD 143, part B1)", ()
       "aria-pressed",
       "true",
     );
+    expect(asked("/api/support/rating")).toEqual([]);
+  });
+
+  it("keeps the email's answer for the older chat when the latest is resolved too", async () => {
+    // The latest chat asks first; the answer is the older one's to keep.
+    me = {
+      widget,
+      contact,
+      thread: myThread({ id: openId, status: "resolved", rating: null }),
+    };
+    pastThreads.set(pastId, pastChat());
+    renderAt(
+      `/pricing?support=open&chat=${pastId}&rate=good&rateFor=${pastId}`,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Your chat" });
+    // The older chat, once it's shown, asks with the email's answer.
+    await waitFor(() => {
+      expect(dialog).toHaveTextContent("Where is my order?");
+      const form = within(dialog).getByRole("form", {
+        name: "How did we do?",
+      });
+      expect(
+        within(form).getByRole("button", { name: "Good" }),
+      ).toHaveAttribute("aria-pressed", "true");
+    });
     expect(asked("/api/support/rating")).toEqual([]);
   });
 });

@@ -261,6 +261,12 @@ test("Say hi from Admin → Live, and the team's presence in the bubble", {
     assert.equal(last.kind, "team");
     assert.equal(last.body, liveHelloDefault);
     assert.equal(last.author?.name, `Hello-admin ${suffix}`.split(" ")[0]);
+    // Kept as a hello, so Reports don't count it as an answer (PRD 143).
+    const [stored] = await db
+      .select({ hello: schema.supportMessages.hello })
+      .from(schema.supportMessages)
+      .where(eq(schema.supportMessages.id, last.id));
+    assert.equal(stored?.hello, true);
     // Once: a second tab gets nothing, and the beat goes quiet.
     assert.equal(
       (await ok(await call("POST", "/api/support/hello", visitor.cookie)))

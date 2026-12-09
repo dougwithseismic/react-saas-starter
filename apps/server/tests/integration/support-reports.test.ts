@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type SupportHours, templateSupport } from "@repo/contracts";
+import {
+  type SupportHours,
+  supportPagePath,
+  supportTeamLimits,
+  supportTranscriptConfirm,
+  supportTranscriptSignIn,
+  templateSupport,
+} from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -106,13 +113,14 @@ test("support: reports over a week worked by hand, and transcripts", {
     cookie?: string,
     method = "GET",
     body?: unknown,
+    ip = testIp(),
   ) {
     return app.request(path, {
       method,
       headers: {
         "content-type": "application/json",
         origin: env.APP_ORIGIN,
-        [CLIENT_IP_HEADER]: testIp(),
+        [CLIENT_IP_HEADER]: ip,
         ...(cookie ? { cookie } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -179,7 +187,12 @@ test("support: reports over a week worked by hand, and transcripts", {
     conversationId: string,
     kind: "customer" | "team" | "note" | "event",
     createdAt: string,
-    extra: { authorId?: string; agentName?: string; event?: string } = {},
+    extra: {
+      authorId?: string;
+      agentName?: string;
+      event?: string;
+      hello?: boolean;
+    } = {},
   ) {
     await db.insert(schema.supportMessages).values({
       id: crypto.randomUUID(),
@@ -190,6 +203,7 @@ test("support: reports over a week worked by hand, and transcripts", {
       authorId: extra.authorId ?? null,
       agentName: extra.agentName ?? null,
       event: extra.event ?? null,
+      hello: extra.hello ?? false,
     });
   }
   async function rating(
@@ -243,6 +257,36 @@ test("support: reports over a week worked by hand, and transcripts", {
     const c = await conversation("2031-06-06T15:00:00Z", null);
     await message(c, "team", "2031-06-06T15:01:00Z", { agentName: "Ada" });
     await rating(c, "okay", null, "2031-06-06T16:00:00Z");
+    // Wednesday 12:00: a hello from Live into the open chat isn't an
+    // answer, nor a reply that day; resolved at 12:30 without a word
+    // (spam, say), so it isn't waiting either. 30 minutes to resolve.
+    const d = await conversation("2031-06-04T11:00:00Z", null);
+    await message(d, "team", "2031-06-04T11:05:00Z", {
+      authorId: admin.id,
+      hello: true,
+    });
+    await message(d, "event", "2031-06-04T11:30:00Z", { event: "resolved" });
+    await db
+      .update(schema.supportConversations)
+      .set({ status: "resolved" })
+      .where(eq(schema.supportConversations.id, d));
+    // Thursday: a hello nobody answered isn't a conversation at all.
+    const unanswered = crypto.randomUUID();
+    await db.insert(schema.supportConversations).values({
+      id: unanswered,
+      contactId,
+      assigneeId: admin.id,
+      status: "waiting",
+      surface: "site",
+      subject: "Hello",
+      createdAt: at("2031-06-05T10:00:00Z"),
+      lastMessageAt: at("2031-06-05T10:00:00Z"),
+    });
+    conversationIds.push(unanswered);
+    await message(unanswered, "team", "2031-06-05T10:00:00Z", {
+      authorId: admin.id,
+      hello: true,
+    });
     // Saturday: nobody has answered yet.
     await conversation("2031-06-07T10:00:00Z", null);
     // Started before the week: its Monday reply is a reply that day.
@@ -277,10 +321,10 @@ test("support: reports over a week worked by hand, and transcripts", {
     assert.equal(report.to, "2031-06-08");
     assert.equal(report.timezone, "Europe/London");
     assert.equal(report.officeHours, true);
-    assert.equal(report.conversations, 4);
+    assert.equal(report.conversations, 5);
     assert.equal(report.notAnswered, 1);
     assert.deepEqual(report.firstResponse, { count: 3, median: 30, p90: 45 });
-    assert.deepEqual(report.resolve, { count: 2, median: 60, p90: 90 });
+    assert.deepEqual(report.resolve, { count: 3, median: 60, p90: 90 });
     assert.deepEqual(report.ratings, {
       good: 1,
       okay: 1,
@@ -297,7 +341,7 @@ test("support: reports over a week worked by hand, and transcripts", {
       [
         ["2031-06-02", 2, 2, 1],
         ["2031-06-03", 0, 1, 1],
-        ["2031-06-04", 0, 0, 0],
+        ["2031-06-04", 1, 0, 1],
         ["2031-06-05", 0, 0, 0],
         ["2031-06-06", 1, 1, 0],
         ["2031-06-07", 1, 0, 0],
@@ -367,7 +411,7 @@ test("support: reports over a week worked by hand, and transcripts", {
     const rows = csv.trimEnd().split("\r\n");
     assert.ok(rows.includes("Support report,2031-06-02 to 2031-06-08"));
     assert.ok(rows.includes("Times counted,Office hours (Europe/London)"));
-    assert.ok(rows.includes("Conversations,4"));
+    assert.ok(rows.includes("Conversations,5"));
     assert.ok(rows.includes('"First response, median (minutes)",30'));
     assert.ok(rows.includes('"First response, 90th percentile (minutes)",45'));
     assert.ok(rows.includes('"Time to resolve, median (minutes)",60'));
@@ -417,6 +461,36 @@ test("support: reports over a week worked by hand, and transcripts", {
     );
     assert.match(download.headers.get("cache-control") ?? "", /no-store/);
     assert.match(await download.text(), /^Support report,/);
+    // Each reads a range's every message: twenty a minute between them,
+    // for one person on one IP address. Another address is its own.
+    const from = testIp();
+    for (let asks = 0; asks < supportTeamLimits.reportsPerMinute; asks++)
+      assert.equal(
+        (
+          await call(
+            asks % 2
+              ? "/api/admin/support/reports.csv?days=7"
+              : "/api/admin/support/reports?days=7",
+            viewer.cookie,
+            "GET",
+            undefined,
+            from,
+          )
+        ).status,
+        200,
+      );
+    for (const path of [
+      "/api/admin/support/reports?days=7",
+      "/api/admin/support/reports.csv?days=7",
+    ]) {
+      const refused = await call(path, viewer.cookie, "GET", undefined, from);
+      assert.equal(refused.status, 429, path);
+      assert.ok(refused.headers.get("retry-after"));
+    }
+    assert.equal(
+      (await call("/api/admin/support/reports?days=7", viewer.cookie)).status,
+      200,
+    );
 
     /* Email me this chat ------------------------------------------------ */
 
@@ -424,20 +498,51 @@ test("support: reports over a week worked by hand, and transcripts", {
       .update(schema.session)
       .set({ passkeyVerifiedAt: new Date() })
       .where(eq(schema.session.userId, admin.id));
+    const transcript = (cookie: string | undefined, id: string, ip?: string) =>
+      call(
+        "/api/support/transcript",
+        cookie,
+        "POST",
+        { conversationId: id },
+        ip,
+      );
+    const refusal = async (response: Response) => {
+      assert.equal(response.status, 409);
+      return (await response.json()).error.message as string;
+    };
+    // A visitor's address is whatever they typed: never mailed, so nobody
+    // can send a chat they wrote to a stranger.
     const first = await write(`Where is my invoice? ${suffix}`);
     const vic = first.cookie;
-    const chat = first.me.thread.id as string;
-    conversationIds.push(chat);
-    const transcript = (cookie: string | undefined, id = chat) =>
-      call("/api/support/transcript", cookie, "POST", { conversationId: id });
-    // No address yet.
-    assert.equal((await transcript(vic)).status, 409);
+    conversationIds.push(first.me.thread.id);
     await ok(
       await call("/api/support/contact", vic, "PUT", {
-        email: `vic-${suffix}@example.com`,
+        email: `stranger-${suffix}@example.com`,
         name: "Vic Report",
       }),
     );
+    sent.length = 0;
+    assert.equal(
+      await refusal(await transcript(vic, first.me.thread.id)),
+      supportTranscriptSignIn,
+    );
+    // A customer signed in, before and after their address is confirmed.
+    const customer = await signup("customer");
+    const asked = await write(
+      `Where is my invoice? ${suffix}`,
+      customer.cookie,
+    );
+    const chat = asked.me.thread.id as string;
+    conversationIds.push(chat);
+    assert.equal(
+      await refusal(await transcript(customer.cookie, chat)),
+      supportTranscriptConfirm,
+    );
+    assert.equal(sent.length, 0);
+    await db
+      .update(schema.user)
+      .set({ emailVerified: true })
+      .where(eq(schema.user.id, customer.id));
     await ok(
       await call(
         `/api/admin/support/conversations/${chat}/messages`,
@@ -454,12 +559,11 @@ test("support: reports over a week worked by hand, and transcripts", {
         { body: "It's under Billing.", kind: "team" },
       ),
     );
-    sent.length = 0;
-    const mailed = await ok(await transcript(vic));
-    assert.equal(mailed.email, `vic-${suffix}@example.com`);
+    const mailed = await ok(await transcript(customer.cookie, chat));
+    assert.equal(mailed.email, `customer-${suffix}@example.com`);
     assert.equal(sent.length, 1);
     const email = sent[0] as Json;
-    assert.equal(email.email, `vic-${suffix}@example.com`);
+    assert.equal(email.email, `customer-${suffix}@example.com`);
     assert.equal(email.subject, "Your chat with Acme");
     assert.match(
       email.body,
@@ -467,25 +571,75 @@ test("support: reports over a week worked by hand, and transcripts", {
     );
     assert.match(email.body, /Admin: It's under Billing\./);
     assert.ok(!email.body.includes("Secret note"), "no notes");
-    assert.ok(!/resolved|assigned/i.test(email.body), "no events");
-    assert.match(email.url, /\/api\/support\/link\//);
+    assert.ok(!/resolved|assigned|long chat/i.test(email.body), "no events");
+    // The chat's page, which signs nobody in: never a link that sets a
+    // cookie in whoever opens it.
+    assert.equal(email.url, `${env.APP_ORIGIN}${supportPagePath}/${chat}`);
     // Someone else's conversation, and nobody's.
-    const other = await write(`Another question ${suffix}`);
-    conversationIds.push(other.me.thread.id);
-    assert.equal((await transcript(other.cookie, chat)).status, 404);
+    assert.equal((await transcript(vic, chat)).status, 404);
     assert.equal((await transcript(undefined, chat)).status, 404);
     // Three an hour: the third is the last.
-    assert.equal((await transcript(vic)).status, 200);
-    assert.equal((await transcript(vic)).status, 200);
-    const fourth = await transcript(vic);
+    assert.equal((await transcript(customer.cookie, chat)).status, 200);
+    assert.equal((await transcript(customer.cookie, chat)).status, 200);
+    const fourth = await transcript(customer.cookie, chat);
     assert.equal(fourth.status, 429);
     assert.match(
       (await fourth.json()).error.message,
       /3 times in the last hour/,
     );
     assert.equal(sent.length, 3);
+
+    // A long chat: the newest messages, and the email says it's cut short.
+    const long = await signup("long");
+    await db
+      .update(schema.user)
+      .set({ emailVerified: true })
+      .where(eq(schema.user.id, long.id));
+    const longChat = (await write(`Line 0 ${suffix}`, long.cookie)).me.thread
+      .id as string;
+    conversationIds.push(longChat);
+    const most = supportTeamLimits.transcriptMessages;
+    const startedAt = Date.now() - 86_400_000;
+    await db.insert(schema.supportMessages).values(
+      Array.from({ length: most }, (_, index) => ({
+        id: crypto.randomUUID(),
+        conversationId: longChat,
+        kind: "customer" as const,
+        body: `Line ${index + 1} ${suffix}`,
+        createdAt: new Date(startedAt + (index + 1) * 1000),
+      })),
+    );
+    // Its first message was sent just now: make it the oldest.
+    await db
+      .update(schema.supportMessages)
+      .set({ createdAt: new Date(startedAt) })
+      .where(eq(schema.supportMessages.body, `Line 0 ${suffix}`));
+    sent.length = 0;
+    await ok(await transcript(long.cookie, longChat));
+    const longEmail = sent[0] as Json;
+    assert.match(longEmail.body, /here are its last 500 messages/);
+    assert.ok(!longEmail.body.includes(`You: Line 0 ${suffix}`), "oldest cut");
+    assert.match(longEmail.body, new RegExp(`You: Line 1 ${suffix}\n`));
+    assert.match(longEmail.body, new RegExp(`You: Line ${most} ${suffix}\n`));
+
+    // And ten an hour from one IP address, whoever asks: the customer's
+    // refused asks count, so the next person from there is refused too.
+    const ip = testIp();
+    for (
+      let tries = 0;
+      tries < supportTeamLimits.transcriptsPerIpPerHour;
+      tries++
+    )
+      assert.equal((await transcript(customer.cookie, chat, ip)).status, 429);
+    const fromThere = await transcript(long.cookie, longChat, ip);
+    assert.equal(fromThere.status, 429);
+    assert.doesNotMatch(
+      (await fromThere.json()).error.message,
+      /3 times in the last hour/,
+    );
+    assert.equal((await transcript(long.cookie, longChat)).status, 200);
     // The read-only demo writes nothing, this included.
-    assert.equal((await transcript(viewer.cookie)).status, 403);
+    assert.equal((await transcript(viewer.cookie, chat)).status, 403);
   } finally {
     await realtime.close();
     if (sampleAdded)

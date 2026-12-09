@@ -76,7 +76,7 @@ import { leftFrom, leftText, useMessageBox } from "./message-box";
 import { AskForPerson } from "./person";
 import { supportMeKey } from "./queries";
 import { RatingAsk } from "./rating";
-import { takePickedRating } from "./rating-pick";
+import { dropPickedRating } from "./rating-pick";
 import { ReplyPushOffer, ReplySoundToggle } from "./reply-alerts";
 import {
   hasLinkedChat,
@@ -237,10 +237,15 @@ export default function Panel({
   }, [view, openNow]);
   const messages = thread?.messages ?? [];
   const items = useMemo(() => arrange(messages, now), [messages, now]);
-  // Theirs emailed to the address they gave (PRD 143, part B1).
+  // Theirs emailed to their account's address (PRD 143, part B1): never
+  // a visitor's, whose address nobody checked.
   const transcript = useTranscript(thread?.id ?? null);
   const mailable =
-    !listing && !!thread && messages.length > 0 && !!me?.contact?.email;
+    !listing &&
+    !!thread &&
+    messages.length > 0 &&
+    signedIn &&
+    !!me?.contact?.email;
   // Up to three of the team's faces: the server sends none when the admin
   // doesn't show them.
   const faces = widget?.team ?? noFaces;
@@ -293,7 +298,7 @@ export default function Panel({
   const ratable = thread?.status === "resolved" && !thread.rating;
   const loadingPast = !!past && !pastQuery.data;
   useEffect(() => {
-    if (me && !ratable && !loadingPast && !hasLinkedChat()) takePickedRating();
+    if (me && !ratable && !loadingPast && !hasLinkedChat()) dropPickedRating();
   }, [me, ratable, loadingPast]);
   // A reply email's link opens the chat it's about (PRD 143, part B1): as
   // a past chat when it isn't the bubble's, which reads it and never

@@ -39,8 +39,11 @@
 - A chart shows conversations started and resolved each day. A table shows each person on the
   team, and your agent, with their conversations, replies, first reply time and ratings.
 - **Download CSV** gets the same figures for a spreadsheet.
-- Customers can choose **Email me this chat** in the chat bubble or on the app's Support page
-  to get the conversation by email, without your team's notes. They can do it 3 times an hour.
+- Signed-in customers can choose **Email me this chat** in the chat bubble or on the app's
+  Support page to get the conversation at their confirmed address, without your team's notes.
+  They can do it 3 times an hour.
+- A hello from **Admin → Live** isn't counted as a reply, and a chat you resolved without
+  answering isn't counted as waiting.
 - The link in a reply email now opens the conversation it's about, not just their latest. A
   resolved one opens to read, so it isn't reopened by accident.
 - Try it: **Admin → Support**, then the chart button at the top of the inbox.

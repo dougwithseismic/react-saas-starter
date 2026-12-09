@@ -47,7 +47,7 @@ Once you resolve a conversation, the bubble and the Support page ask "How did we
 
 ### Email me this chat
 
-A customer who has given an email address can choose **Email me this chat** (the envelope at the top of the bubble, or of a conversation on the Support page) to get the conversation by email: their messages and your team's replies, never your notes. Signed-in members get it at their account's address. This needs email to be set up.
+A signed-in customer can choose **Email me this chat** (the envelope at the top of the bubble, or of a conversation on the Support page) to get the conversation by email at their account's address, once they've confirmed it: their messages and your team's replies, never your notes. A long chat sends its newest 500 messages and says so. Visitors who haven't signed in aren't offered it, since the address they typed could be anyone's. This needs email to be set up.
 
 ### Office hours
 
@@ -81,8 +81,8 @@ From an open or waiting conversation's status, **Snooze** it for an hour, until 
 
 **Admin → Support → Reports** (the chart button at the top of the inbox) shows how your team did over the last 7, 30 or 90 days:
 
-- **Conversations** started, and how many nobody has answered yet.
-- **Median first response**: how long customers waited for your first reply, with the 90th percentile (the slowest tenth) beneath it. Your agent's replies count, since that's what the customer saw.
+- **Conversations** started, and how many nobody has answered yet. A chat you resolved without replying isn't waiting, and a hello from Live counts only once the visitor writes back.
+- **Median first response**: how long customers waited for your first reply, with the 90th percentile (the slowest tenth) beneath it. Your agent's replies count, since that's what the customer saw; a hello from Live doesn't.
 - **Median time to resolve**: from the customer's first message to the conversation being resolved.
 - **Ratings**: the share rated Good, with the counts of each answer.
 - A chart of conversations started and resolved each day.
