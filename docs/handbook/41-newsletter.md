@@ -446,9 +446,11 @@ skips what it hasn't sent.
 **Referrals** (`referrals.ts`, part B). A confirmed subscriber's code
 (`newsletter_referral_codes`) is made the first time they open their page while referrals are
 on. `rememberFriend()` keeps `?friend=` in session storage (the latest link followed wins),
-and the newsletter signup, the `NewsletterSignup` block
-and any form with the newsletter as a destination (overlays too) send it as `referral`; the
-audience hands it to `onSubscribed`. A referral (`newsletter_referrals`) is refused when the
+and the newsletter signup, the `NewsletterSignup` block, any form with the newsletter as a
+destination (overlays too), a paywall's "Free with your email" box (`/api/site/paywall-email`)
+and a free tool's "Email me this" with its consent box ticked (`emailToolResult`) send it as
+`referral` (`friendCode()`); the audience hands it to `onSubscribed`, which the tool's consent
+signup now tells too. A referral (`newsletter_referrals`) is refused when the
 newcomer's mailbox is the referrer's (`mailboxOf`: lower case, `+tags` off, Gmail's dots off)
 or its domain is a throwaway one (`isDisposableEmail`, subdomains too), and counts only once
 the newcomer confirms. A link only counts while its referrer is still subscribed. Each
@@ -478,7 +480,9 @@ on `paid_invoices` (billing's invoice listener writes them) and paid store order
 credits the newsletter visit nearest before the conversion within 30 days; first touch credits
 the post when the visitor's first visit to the site came from it. `GET
 /api/admin/newsletter/revenue?days=` feeds the Analytics view, and a post's results carry its
-own. Nothing reads Stripe.
+own. Nothing reads Stripe. The server's daily prune (`pruneVisits`, in `index.ts`'s
+`pruneEvents`) deletes visits older than Analytics' `retentionDays` (400), as it does the page
+views they came from.
 
 **Imports** (`imports.ts`, `import-routes.ts`, part C1). The browser reads the export (a zip
 is unpacked there with `fflate`, keeping only the lists, posts' pages, JSON and feeds the

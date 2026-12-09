@@ -81,6 +81,7 @@ import { mcpAnalyticsFromEnv } from "./modules/mcp-analytics/index.js";
 import { createMedia } from "./modules/media/service.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
 import { createNewsletter } from "./modules/newsletter/index.js";
+import { pruneVisits } from "./modules/newsletter/revenue.js";
 import { createPageComments } from "./modules/pages/comments.js";
 import { prunePreviewLinks } from "./modules/pages/preview-links.js";
 import { createPageSchedules } from "./modules/pages/schedules.js";
@@ -515,8 +516,8 @@ approvals.unref();
 const speed = createSpeed(db, { logger });
 const videos = createVideos(db);
 // Analytics events and speed samples past their retention windows are
-// deleted once a day, as are free reads from before last month and
-// expired readers (PRD 94, part B).
+// deleted once a day, as are free reads from before last month, expired
+// readers (PRD 94, part B) and newsletter visits as old as the events.
 async function pruneEvents() {
   try {
     await events.prune();
@@ -526,6 +527,9 @@ async function pruneEvents() {
     // Course emails' claims past 180 days (PRD 99, part B1).
     await pruneCourseEmails(db);
     await prunePaywallReaders(db);
+    // Newsletter visits, kept as long as the page views they came from
+    // (PRD 100, part B).
+    await pruneVisits(db);
     // Usage events settled more than 90 days ago (PRD 70).
     await billing.usage.prune();
   } catch (error) {

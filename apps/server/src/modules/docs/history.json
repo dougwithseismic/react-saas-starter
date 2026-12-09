@@ -72,7 +72,7 @@
     },
     "docs/public/25-the-community.md": {
       "hash": "780721945b07b8f1833b5c2bff346120cf13f4bf",
-      "date": "2026-12-09T13:58:56.397Z",
+      "date": "2026-12-09T13:59:12.000Z",
       "commit": null
     },
     "docs/public/30-edit-pages-in-place.md": {
@@ -206,9 +206,9 @@
       "commit": "79f17bee42"
     },
     "docs/public/56-the-newsletter.md": {
-      "hash": "130aabc22b28f2b2a87f270ac819313c462de2dc",
-      "date": "2026-12-09T02:58:20.000Z",
-      "commit": "17c70d4fb8"
+      "hash": "f525b74be9a6f56222de2c9332e650ed1067c0d8",
+      "date": "2026-12-09T14:03:48.551Z",
+      "commit": null
     },
     "docs/public/57-hooks.md": {
       "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
@@ -283,10 +283,17 @@
   },
   "changes": [
     {
-      "file": "docs/public/25-the-community.md",
-      "date": "2026-12-09T13:58:56.397Z",
+      "file": "docs/public/56-the-newsletter.md",
+      "date": "2026-12-09T14:03:48.551Z",
       "commit": null,
       "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/25-the-community.md",
+      "date": "2026-12-09T13:59:12.000Z",
+      "commit": null,
+      "line": "Keep community point totals, and give agents tools for levels",
       "added": false
     },
     {
@@ -3604,54 +3611,6 @@
           "apps/web/src/features/markdown/markdown-editor.tsx",
           "packages/contracts/src/markdown.ts"
         ],
-        "more": 0
-      }
-    ],
-    "docs/public/56-the-newsletter.md": [
-      {
-        "commit": "bde953eb25",
-        "date": "2026-12-09T12:47:26.000Z",
-        "line": "Build emails in the page editor, in the site's look",
-        "files": [
-          "apps/server/src/modules/newsletter/routes.ts",
-          "apps/server/src/modules/newsletter/sending.ts",
-          "apps/server/src/modules/newsletter/service.ts",
-          "apps/web/src/features/newsletter/admin/editor.tsx",
-          "apps/web/src/features/newsletter/admin/posts.tsx",
-          "packages/contracts/src/newsletter-email.ts",
-          "packages/contracts/src/newsletter.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "cd8ec2fdf8",
-        "date": "2026-12-09T07:07:32.000Z",
-        "line": "Campaigns: one email to a segment, with its reach, who's left out and results",
-        "files": [
-          "apps/server/src/modules/newsletter/campaign-routes.ts",
-          "apps/server/src/modules/newsletter/campaigns.ts",
-          "apps/server/src/modules/newsletter/recipients.ts",
-          "apps/server/src/modules/newsletter/sending.ts",
-          "apps/server/src/modules/newsletter/service.ts",
-          "apps/web/src/features/newsletter/admin/editor.tsx",
-          "apps/web/src/features/newsletter/admin/send-dialog.tsx",
-          "packages/contracts/src/newsletter-email.ts",
-          "packages/contracts/src/newsletter.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "9d05153858",
-        "date": "2026-12-09T03:37:34.000Z",
-        "line": "Support data: import, export and reports",
-        "files": ["packages/contracts/src/newsletter-import.ts"],
-        "more": 0
-      },
-      {
-        "commit": "e05c7bb971",
-        "date": "2026-12-09T03:36:22.000Z",
-        "line": "Newsletter sample issues and the demo's sample traffic report",
-        "files": ["apps/server/src/modules/newsletter/samples.ts"],
         "more": 0
       }
     ],

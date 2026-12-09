@@ -251,6 +251,9 @@
   recorded in the audit log just like changes made in Admin.
 - The levels page, the leaderboard and the member directory load faster in a busy community:
   points from reactions and answers are kept, not counted again on every visit.
+- Someone who arrives through a subscriber's referral link and gives their email to read past a
+  paywall, or ticks "send me new tools" on a free tool, now counts as that subscriber's referral.
+- Newsletter visits older than 400 days are now deleted, as old analytics events already are.
 
 ## 2026-12-08
 

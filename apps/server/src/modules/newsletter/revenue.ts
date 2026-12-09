@@ -13,6 +13,7 @@
  * a chargeback (PRD 127); orders count their total less the same.
  */
 import {
+  analyticsLimits,
   type MoneyTotals,
   type NewsletterRevenueReport,
   type NewsletterRevenueRow,
@@ -21,7 +22,16 @@ import {
   type TouchResults,
   welcomeCampaignLabel,
 } from "@repo/contracts";
-import { and, type Database, eq, gte, inArray, schema, sql } from "@repo/db";
+import {
+  and,
+  type Database,
+  eq,
+  gte,
+  inArray,
+  lt,
+  schema,
+  sql,
+} from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
 import type { StoredEvent } from "../analytics/store.js";
 
@@ -60,6 +70,23 @@ export function createVisitRecorder(
       );
     }
   };
+}
+
+/**
+ * Deletes visits older than Analytics' retention window, as the daily prune
+ * does the page views they were kept from: a conversion that old has no
+ * last touch left, and the visitor id is personal data. Returns how many
+ * went.
+ */
+export async function pruneVisits(db: Database, now: Date = new Date()) {
+  const cutoff = new Date(
+    now.getTime() - analyticsLimits.retentionDays * dayMs,
+  );
+  const removed = await db
+    .delete(visits)
+    .where(lt(visits.at, cutoff))
+    .returning({ id: visits.id });
+  return removed.length;
 }
 
 type Kind = "signup" | "paid" | "order";

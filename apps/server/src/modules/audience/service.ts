@@ -416,14 +416,18 @@ export function createAudience(
   // Told about each signup waiting on its confirmation (newsletter
   // referrals, PRD 100 part B). `fresh`: the address never consented
   // before. Must not throw.
-  const subscribeListeners: Array<
-    (signup: {
-      id: string;
-      email: string;
-      fresh: boolean;
-      referral: string | null;
-    }) => unknown
-  > = [];
+  type Signup = {
+    id: string;
+    email: string;
+    fresh: boolean;
+    referral: string | null;
+  };
+  const subscribeListeners: Array<(signup: Signup) => unknown> = [];
+  /** Tells the signup listeners, whose failures never stop a signup. */
+  async function toldSubscribed(signup: Signup) {
+    for (const listener of subscribeListeners)
+      await Promise.resolve(listener(signup)).catch(() => undefined);
+  }
   // Told when an address confirms (welcome emails and referrals, PRD 100
   // part B); must not throw.
   const confirmListeners: Array<
@@ -590,15 +594,12 @@ export function createAudience(
           updatedAt: at,
         })
         .where(eq(subscribers.id, row.id));
-      for (const listener of subscribeListeners)
-        await Promise.resolve(
-          listener({
-            id: row.id,
-            email: row.email,
-            fresh,
-            referral: input.referral || null,
-          }),
-        ).catch(() => undefined);
+      await toldSubscribed({
+        id: row.id,
+        email: row.email,
+        fresh,
+        referral: input.referral || null,
+      });
       const emailed =
         !!claimed &&
         (await deliver({
@@ -829,8 +830,9 @@ export function createAudience(
 
     /**
      * Emails a free tool's result (PRD 42): the link to the tool with the
-     * visitor's inputs. Ticking the consent box also signs the address up;
-     * then the link confirms the subscription first and goes on to the result.
+     * visitor's inputs. Ticking the consent box also signs the address up,
+     * told to the signup listeners as a signup is (a referral counts); then
+     * the link confirms the subscription first and goes on to the result.
      */
     async emailToolResult(raw: ToolResultEmailInput) {
       const input = toolResultEmailInputSchema.parse(raw);
@@ -839,7 +841,7 @@ export function createAudience(
       const row = await findOrCreate(input.email, { ...input, source });
       const at = now();
       const subscribing = Boolean(input.consent) && row.status !== "confirmed";
-      if (subscribing)
+      if (subscribing) {
         await db
           .update(subscribers)
           .set({
@@ -850,6 +852,13 @@ export function createAudience(
             updatedAt: at,
           })
           .where(eq(subscribers.id, row.id));
+        await toldSubscribed({
+          id: row.id,
+          email: row.email,
+          fresh: !row.consentAt,
+          referral: input.referral || null,
+        });
+      }
       const path = toolResultPath(input.slug, input.query);
       const link = links(row.id);
       await deliver({
