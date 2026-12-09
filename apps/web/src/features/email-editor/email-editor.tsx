@@ -1,0 +1,722 @@
+/*
+ * Emails in the site's editor (PRD 146): a campaign, a template or an
+ * automation's email opens on the same canvas, with the same Layers,
+ * Style panel, drag, undo and shortcuts as a page. The email's own parts
+ * come in through the editor's variant hooks: its blocks, its views, its
+ * Insert, its subject line in the top bar, Checks, and its brand in Styles.
+ */
+import { ROOT_NODE, useEditor } from "@craftjs/core";
+import {
+  type EmailDesign,
+  type EmailTree,
+  emailFooterSlot,
+  emailTreeCardKeys,
+  fromAddress,
+  type Page,
+  type PageContent,
+} from "@repo/contracts";
+import {
+  Badge,
+  Button,
+  PanelSection,
+  PropertyRow,
+  Tooltip,
+  toast,
+} from "@repo/ui";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { ImageOff, Monitor, Moon, Send, Smartphone } from "lucide-react";
+import {
+  type ContextType,
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Loading, QueryError } from "../../components/query-state";
+import { useReadOnly } from "../admin/export-link";
+import {
+  EditorShell,
+  useVariantChrome,
+  type VariantMode,
+} from "../editor/editor";
+import { emailDesignOptions } from "../email/queries";
+import { sendingOptions } from "../newsletter/queries";
+import { emailPageLevel, emailResolver } from "./blocks";
+import {
+  EmailCardsContext,
+  EmailFrameContext,
+  type EmailFrameInfo,
+  type EmailView,
+  emailViews,
+  useEmailCardsLookup,
+} from "./canvas";
+import {
+  ChecksTab,
+  type EmailCheck,
+  emailChecks,
+  useCanvasTree,
+  useJumpToCheck,
+} from "./checks";
+import { EmailInsertTab } from "./insert";
+import { EmailBrandContext, EmailStylesTab } from "./styles";
+import { EmailEnvelope, EnvelopeButton, InboxPreview } from "./top-bar";
+
+export type EmailKind = "campaign" | "template" | "automation" | "design";
+
+/** What an email is made of, as the editor saves it. */
+export type EmailDraft = {
+  design: EmailTree;
+  subject: string;
+  preheader: string;
+};
+
+/** What its own page gives the editor: the email and how it saves. */
+export type EmailEditorSpec = {
+  kind: EmailKind;
+  /** Unique among emails: the editor's key. */
+  id: string;
+  /** Its name, as lists show it. */
+  name: string;
+  initial: EmailDraft & { updatedAt: string };
+  /** Why nothing on it changes (sent, on, a starter), or null. */
+  readOnly: string | null;
+  backLabel: string;
+  back: () => Promise<void> | void;
+  /** Saves what changed; a version clash throws CONFLICT. */
+  save: (patch: Partial<EmailDraft>) => Promise<void>;
+  reload?: () => Promise<EmailDraft & { updatedAt: string }>;
+  conflict?: string;
+  /** The email as the server draws it, to measure for Gmail's clip. */
+  preview?: (draft: EmailDraft) => Promise<string>;
+  /** Sends the saved email to the person editing: who it went to. */
+  test?: () => Promise<string>;
+  /** Why a test can't go now, or null. */
+  testBlocked?: string | null;
+  limits: { subject: number; preheader: number };
+  /** Its subject line is edited here (all but the styles' sample). */
+  envelope: boolean;
+  /** Why they're getting it, and the footer's links, as sent. */
+  footer: { reason: string; links: { href: string; label: string }[] };
+  /** The right panel with nothing chosen: its settings. */
+  settings?: ReactNode;
+  tabs?: VariantMode["tabs"];
+  tab?: string;
+  /** The top bar's last word: Schedule and Send, or Save. */
+  primary?: (go: EmailGo) => ReactNode;
+};
+
+/** What a primary action reaches: the checks, and getting it ready. */
+export type EmailGo = {
+  /** The first error that holds it, or null. */
+  blocked: EmailCheck | null;
+  /**
+   * Saves everything, then checks: the first error is named, shown in
+   * Checks and its block chosen, and false comes back.
+   */
+  ready: () => Promise<boolean>;
+  /** Everything saved, with no check. */
+  flush: () => Promise<void>;
+};
+
+/* State outside the canvas --------------------------------------------- */
+
+type DraftState = {
+  subject: string;
+  preheader: string;
+  setSubject: (value: string) => void;
+  setPreheader: (value: string) => void;
+  /** Waits for the subject line's save, if one is due. */
+  flush: () => Promise<void>;
+  /** Puts the server's copy in, unsaved edits and all. */
+  adopt: (draft: { subject: string; preheader: string }) => void;
+  from: string;
+};
+const DraftContext = createContext<DraftState | null>(null);
+export const useEmailDraft = () => useContext(DraftContext) as DraftState;
+
+type Report = {
+  checks: EmailCheck[];
+  bytes: number | null;
+  drawing: boolean;
+  cards: string;
+};
+const ReportContext = createContext<{
+  report: Report;
+  setReport: (report: Report) => void;
+} | null>(null);
+const useReport = () =>
+  useContext(ReportContext) as NonNullable<ContextType<typeof ReportContext>>;
+
+const ViewContext = createContext<{
+  view: EmailView;
+  setView: (view: EmailView) => void;
+} | null>(null);
+const useView = () =>
+  useContext(ViewContext) as NonNullable<ContextType<typeof ViewContext>>;
+
+const SpecContext = createContext<EmailEditorSpec | null>(null);
+export const useEmailSpec = () => useContext(SpecContext) as EmailEditorSpec;
+
+/** One request at a time: the canvas's saves and the subject line's. */
+function useSerial() {
+  const last = useRef<Promise<unknown>>(Promise.resolve());
+  return useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
+    const next = last.current.then(run, run);
+    last.current = next.catch(() => undefined);
+    return next;
+  }, []);
+}
+
+const footerReason =
+  "The footer stays on every email: it says why they're getting it and holds the unsubscribe link.";
+
+/* The editor ------------------------------------------------------------- */
+
+export function EmailEditor({ spec }: { spec: EmailEditorSpec }) {
+  const brand = useQuery(emailDesignOptions);
+  const sending = useQuery(sendingOptions);
+  if (brand.isPending || sending.isPending) return <Loading page />;
+  if (brand.error || !brand.data)
+    return (
+      <main
+        id="main-content"
+        className="grid h-dvh place-content-center gap-2.5 bg-panel"
+      >
+        <QueryError error={brand.error} retry={() => brand.refetch()} />
+      </main>
+    );
+  return (
+    <EmailState spec={spec}>
+      <EmailShell spec={spec} />
+    </EmailState>
+  );
+}
+
+/** The state the email's own controls share; the canvas re-draws from it. */
+function EmailState({
+  spec,
+  children,
+}: {
+  spec: EmailEditorSpec;
+  children: ReactNode;
+}) {
+  const brand = useQuery(emailDesignOptions);
+  const sending = useQuery(sendingOptions);
+  const viewer = useReadOnly();
+  const serial = useSerial();
+  const state = brand.data as NonNullable<typeof brand.data>;
+  const [design, setDesign] = useState<EmailDesign>(state.design);
+  // A save elsewhere (another tab, an agent) shows unless it's being edited.
+  const shown = useRef(state.design);
+  if (shown.current !== state.design) {
+    const untouched = JSON.stringify(design) === JSON.stringify(shown.current);
+    shown.current = state.design;
+    if (untouched) setDesign(state.design);
+  }
+  const [view, setView] = useState<EmailView>("desktop");
+  const [subject, setSubjectState] = useState(spec.initial.subject);
+  const [preheader, setPreheaderState] = useState(spec.initial.preheader);
+  const [report, setReport] = useState<Report>({
+    checks: [],
+    bytes: null,
+    drawing: false,
+    cards: "",
+  });
+  const cards = useEmailCardsLookup(report.cards);
+
+  // The subject line saves a moment after typing stops, after any canvas
+  // save before it.
+  const due = useRef<{ subject: string; preheader: string } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pending = useRef<Promise<void>>(Promise.resolve());
+  const flush = useCallback(async () => {
+    clearTimeout(timer.current);
+    const patch = due.current;
+    due.current = null;
+    if (patch)
+      pending.current = serial(() => spec.save(patch)).catch((error: Error) => {
+        toast.error(error.message);
+        throw error;
+      });
+    await pending.current;
+  }, [serial, spec]);
+  const schedule = (patch: { subject: string; preheader: string }) => {
+    due.current = patch;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flush().catch(() => undefined), 700);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const latest = useRef({ subject, preheader });
+  latest.current = { subject, preheader };
+
+  const settings = sending.data?.settings;
+  const siteName = sending.data?.siteName ?? "";
+  const from = settings?.domain
+    ? fromAddress(settings, siteName)
+    : `${settings?.fromName || siteName || "Your site"} (choose a sending domain in Sending)`;
+
+  const adopt = useCallback((next: { subject: string; preheader: string }) => {
+    clearTimeout(timer.current);
+    due.current = null;
+    setSubjectState(next.subject);
+    setPreheaderState(next.preheader);
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: schedule reads refs
+  const draft = useMemo<DraftState>(
+    () => ({
+      subject,
+      preheader,
+      setSubject: (value) => {
+        setSubjectState(value);
+        schedule({ subject: value, preheader: latest.current.preheader });
+      },
+      setPreheader: (value) => {
+        setPreheaderState(value);
+        schedule({ subject: latest.current.subject, preheader: value });
+      },
+      flush,
+      adopt,
+      from,
+    }),
+    [subject, preheader, flush, adopt, from],
+  );
+  const frame = useMemo<EmailFrameInfo>(
+    () => ({
+      view,
+      design,
+      origin: typeof window === "undefined" ? "" : window.location.origin,
+      siteName,
+      reason: spec.footer.reason,
+      links: spec.footer.links,
+      postalAddress: design.footer.postalAddress,
+      personalise: spec.kind === "automation",
+    }),
+    [view, design, siteName, spec.footer, spec.kind],
+  );
+  const brandValue = useMemo(
+    () => ({
+      state,
+      draft: design,
+      setDraft: (next: (current: EmailDesign) => EmailDesign) =>
+        setDesign((current) => next(current)),
+      readOnly: viewer,
+    }),
+    [state, design, viewer],
+  );
+  return (
+    <SpecContext.Provider value={spec}>
+      <ViewContext.Provider value={useMemo(() => ({ view, setView }), [view])}>
+        <EmailBrandContext.Provider value={brandValue}>
+          <EmailFrameContext.Provider value={frame}>
+            <EmailCardsContext.Provider value={cards}>
+              <DraftContext.Provider value={draft}>
+                <ReportContext.Provider
+                  value={useMemo(() => ({ report, setReport }), [report])}
+                >
+                  <PersistContext.Provider value={serial}>
+                    <AdoptContext.Provider value={adopt}>
+                      {children}
+                    </AdoptContext.Provider>
+                  </PersistContext.Provider>
+                </ReportContext.Provider>
+              </DraftContext.Provider>
+            </EmailCardsContext.Provider>
+          </EmailFrameContext.Provider>
+        </EmailBrandContext.Provider>
+      </ViewContext.Provider>
+    </SpecContext.Provider>
+  );
+}
+
+/** Puts the server's subject line in, after a reload. */
+const AdoptContext = createContext<
+  (draft: { subject: string; preheader: string }) => void
+>(() => undefined);
+
+const PersistContext = createContext<<T>(run: () => Promise<T>) => Promise<T>>(
+  (run) => run(),
+);
+
+/** The page editor in email mode. */
+function EmailShell({ spec }: { spec: EmailEditorSpec }) {
+  const { view } = useView();
+  const serial = useContext(PersistContext);
+  const adopt = useContext(AdoptContext);
+  const viewer = useReadOnly();
+  const readOnly = viewer || !!spec.readOnly;
+  const footerId =
+    spec.initial.design[ROOT_NODE]?.linkedNodes?.[emailFooterSlot];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once
+  const page = useMemo<Page>(
+    () => ({
+      id: `email-${spec.kind}-${spec.id}`,
+      slug: `email-${spec.id}`,
+      title: spec.name,
+      description: "",
+      status: "draft",
+      hasUnpublishedChanges: true,
+      publishedAt: null,
+      updatedAt: spec.initial.updatedAt,
+      updatedBy: null,
+      draftedByAgent: false,
+      passwordProtected: false,
+      passwordFolder: null,
+      importedFrom: null,
+      headCode: "",
+      shareImage: "",
+      noindex: false,
+      inSiteSearch: true,
+      content: spec.initial.design as unknown as PageContent,
+    }),
+    // The canvas reads its content once, as it starts.
+    [spec.kind, spec.id],
+  );
+  const viewport =
+    emailViews.find((each) => each.id === view) ??
+    (emailViews[0] as (typeof emailViews)[number]);
+  const variant = useMemo<VariantMode>(
+    () => ({
+      title: spec.name,
+      backLabel: spec.backLabel,
+      back: spec.back,
+      persist: (content) =>
+        readOnly
+          ? Promise.resolve()
+          : serial(() =>
+              spec.save({ design: content as unknown as EmailTree }),
+            ),
+      reload: spec.reload
+        ? async () => {
+            const next = await (
+              spec.reload as NonNullable<typeof spec.reload>
+            )();
+            adopt(next);
+            return {
+              content: next.design as unknown as PageContent,
+              updatedAt: next.updatedAt,
+            };
+          }
+        : undefined,
+      conflict:
+        spec.conflict ??
+        "This email changed elsewhere (an agent or another tab may have saved it).",
+      resolver: emailResolver,
+      pageLevel: emailPageLevel,
+      rootLabel: "Email",
+      components: false,
+      noGroup:
+        "Blocks in an email aren't grouped: put them in a section, or in columns.",
+      kept: (id) => (id === footerId ? footerReason : null),
+      readOnly,
+      done: false,
+      canvas: {
+        viewport: { width: viewport.width, icon: viewIcons[viewport.id] },
+        toolbar: <ViewToolbar />,
+        title: spec.name,
+        note: spec.readOnly ? (
+          <span className="text-muted-foreground">{spec.readOnly}</span>
+        ) : undefined,
+      },
+      center: spec.envelope ? <EmailEnvelope /> : <ShellTitle />,
+      styles: <EmailStylesTab />,
+      tabs: [
+        ...(spec.envelope
+          ? [{ value: "checks", label: <ChecksLabel />, content: <Checks /> }]
+          : []),
+        ...(spec.tabs ?? []),
+      ],
+      tab: spec.tab,
+      insert: readOnly ? <ReadOnlyInsert /> : <EmailInsert />,
+      panels: { title: "Email", page: <EmailPagePanel /> },
+      actions: <EmailActions />,
+      inside: <EmailWatcher />,
+    }),
+    [spec, readOnly, serial, adopt, viewport, footerId],
+  );
+  return <EditorShell key={page.id} page={page} variant={variant} />;
+}
+
+/* The canvas's views ------------------------------------------------------- */
+
+const viewIcons: Record<EmailView, typeof Monitor> = {
+  desktop: Monitor,
+  phone: Smartphone,
+  dark: Moon,
+  images: ImageOff,
+};
+
+function ViewToolbar() {
+  const { view, setView } = useView();
+  return (
+    <>
+      {emailViews.map((each) => {
+        const Icon = viewIcons[each.id];
+        return (
+          <Tooltip key={each.id} content={each.hint} side="top">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={each.label}
+              aria-pressed={each.id === view}
+              data-state={each.id === view ? "on" : undefined}
+              onClick={() => setView(each.id)}
+            >
+              <Icon />
+            </Button>
+          </Tooltip>
+        );
+      })}
+      <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
+    </>
+  );
+}
+
+/* What watches the canvas ------------------------------------------------- */
+
+/** Reads the canvas as it changes: the checks, the size, the cards to draw. */
+function EmailWatcher() {
+  const spec = useEmailSpec();
+  const tree = useCanvasTree();
+  const { subject, preheader } = useEmailDraft();
+  const brand = useContext(EmailBrandContext);
+  const { setReport } = useReport();
+  const [settled, setSettled] = useState({ tree, subject, preheader });
+  const key = JSON.stringify({ tree, subject, preheader });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: compared by value
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setSettled({ tree, subject, preheader }),
+      900,
+    );
+    return () => clearTimeout(timer);
+  }, [key]);
+  const drawn = useQuery({
+    queryKey: [
+      "email-editor",
+      spec.kind,
+      spec.id,
+      "size",
+      settled,
+      brand?.state.updatedAt ?? "",
+    ],
+    queryFn: () =>
+      (spec.preview as NonNullable<typeof spec.preview>)({
+        design: settled.tree,
+        subject: settled.subject,
+        preheader: settled.preheader,
+      }),
+    enabled: !!spec.preview && spec.envelope,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const bytes = drawn.data ? new TextEncoder().encode(drawn.data).length : null;
+  const design = brand?.draft;
+  const checks = useMemo(
+    () =>
+      design
+        ? emailChecks({
+            tree,
+            subject,
+            preheader,
+            design,
+            bytes,
+            needsSubject: spec.envelope,
+          })
+        : [],
+    [tree, subject, preheader, design, bytes, spec.envelope],
+  );
+  const cards = emailTreeCardKeys(tree).join("\n");
+  const drawing = drawn.isFetching;
+  const reportKey = JSON.stringify({ checks, bytes, drawing, cards });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: compared by value
+  useEffect(() => {
+    setReport({ checks, bytes, drawing, cards });
+  }, [reportKey]);
+  return null;
+}
+
+/* Tabs and panels ----------------------------------------------------------- */
+
+function ChecksLabel() {
+  const { report } = useReport();
+  const errors = report.checks.filter((check) => check.level === "error");
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      Checks
+      {errors.length > 0 && (
+        <span
+          role="img"
+          aria-label={`${errors.length} to fix`}
+          className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 font-[600] text-[10px] text-white leading-none"
+        >
+          {errors.length}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Checks() {
+  const { report } = useReport();
+  const { setTab } = useVariantChrome();
+  const jump = useJumpToCheck(setTab);
+  return (
+    <ChecksTab checks={report.checks} drawing={report.drawing} jump={jump} />
+  );
+}
+
+function EmailInsert() {
+  const spec = useEmailSpec();
+  const { actions, query } = useEditor();
+  return (
+    <EmailInsertTab
+      personalise={spec.kind === "automation"}
+      selectFooter={() => {
+        const id = query.node(ROOT_NODE).get().data.linkedNodes[
+          emailFooterSlot
+        ];
+        if (id) actions.selectNode(id);
+      }}
+    />
+  );
+}
+
+function ReadOnlyInsert() {
+  const spec = useEmailSpec();
+  return (
+    <p className="px-2.5 py-3 text-(--fr-text-muted) leading-[1.6]">
+      {spec.readOnly ?? "This account can look but not change anything."}
+    </p>
+  );
+}
+
+/** The right panel with nothing chosen: the email itself. */
+function EmailPagePanel() {
+  const spec = useEmailSpec();
+  const { from } = useEmailDraft();
+  const { setTab } = useVariantChrome();
+  return (
+    <>
+      {spec.settings}
+      {spec.envelope && (
+        <PanelSection title="Sending">
+          <PropertyRow label="From">
+            <span
+              className="block min-w-0 truncate text-foreground"
+              title={from}
+            >
+              {from}
+            </span>
+          </PropertyRow>
+          <p className="px-2.5 pt-1 text-(--fr-text-muted) leading-[1.6]">
+            Set in Newsletter → Sending.
+          </p>
+        </PanelSection>
+      )}
+      <PanelSection title="Look">
+        <p className="px-2.5 text-(--fr-text-muted) leading-[1.6]">
+          Colours, fonts, the logo and the footer's address are your email
+          styles, shared by every email.
+        </p>
+        <div className="px-2.5 pt-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setTab("styles")}
+          >
+            Open Styles
+          </Button>
+        </div>
+      </PanelSection>
+    </>
+  );
+}
+
+function ShellTitle() {
+  const spec = useEmailSpec();
+  return <span className="truncate font-[550] max-md:hidden">{spec.name}</span>;
+}
+
+/* The top bar's actions ------------------------------------------------------ */
+
+function EmailActions() {
+  const spec = useEmailSpec();
+  const chrome = useVariantChrome();
+  const { report } = useReport();
+  const draft = useEmailDraft();
+  const jump = useJumpToCheck(chrome.setTab);
+  const viewer = useReadOnly();
+  const blocked =
+    report.checks.find((check) => check.level === "error") ?? null;
+  const flush = useCallback(async () => {
+    await draft.flush();
+    await chrome.save();
+  }, [draft, chrome]);
+  const go: EmailGo = {
+    blocked,
+    flush,
+    ready: async () => {
+      try {
+        await flush();
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "It didn't save. Try again.",
+        );
+        return false;
+      }
+      if (blocked) {
+        toast.error(`Fix this first: ${blocked.message}`, {
+          id: "email-check",
+        });
+        chrome.setTab("checks");
+        jump(blocked);
+        return false;
+      }
+      return true;
+    },
+  };
+  const test = useMutation({
+    mutationFn: async () => {
+      await flush();
+      return (spec.test as NonNullable<typeof spec.test>)();
+    },
+    onSuccess: (to) => toast.success(`Sent to ${to}. It may take a minute.`),
+    onError: (error) => toast.error(error.message),
+  });
+  return (
+    <>
+      {spec.envelope && <EnvelopeButton />}
+      {spec.envelope && <InboxPreview />}
+      {spec.envelope && spec.test && !viewer && (
+        <Tooltip
+          content={
+            spec.testBlocked ??
+            "Sends it as it is now to your own address, with “Test” in the subject"
+          }
+        >
+          <span className="max-md:hidden">
+            <Button
+              variant="ghost"
+              disabled={!!spec.testBlocked || test.isPending}
+              onClick={() => test.mutate()}
+            >
+              <Send />
+              {test.isPending ? "Sending…" : "Send me a test"}
+            </Button>
+          </span>
+        </Tooltip>
+      )}
+      {spec.readOnly && (
+        <Badge variant="outline" className="h-7 px-2 max-md:hidden">
+          View only
+        </Badge>
+      )}
+      {!viewer && spec.primary?.(go)}
+    </>
+  );
+}
