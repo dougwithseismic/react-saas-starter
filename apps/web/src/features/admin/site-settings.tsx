@@ -3,8 +3,9 @@
  * name and summary, how its links look when shared, what search engines are
  * told, and its time zone for overlay rules (PRD 88, part B)), the languages it's served in (PRD 54), custom code and redirects
  * (PRD 80), the cookie banner (PRD 80, part D), countries, headers and files,
- * the old addresses of renamed pages beside the redirects, and the site's
- * status: live, coming soon or maintenance (PRD 92).
+ * the old addresses of renamed pages beside the redirects, the site's
+ * status: live, coming soon or maintenance (PRD 92), and its export of
+ * everything it owns (PRD 134).
  */
 import {
   type SiteSettings,
@@ -35,6 +36,7 @@ import { siteSettingsOptions } from "./queries";
 import { CodeCard } from "./site-code";
 import { CookieBannerCard } from "./site-consent";
 import { CountryCard } from "./site-country";
+import { SiteExportCards } from "./site-export";
 import { FilesCard } from "./site-files";
 import { HeadersCard } from "./site-headers";
 import { LanguagesCard } from "./site-languages";
@@ -441,6 +443,7 @@ const parts: Record<(typeof siteSettingsPages)[number]["to"], ReactNode> = {
   "/admin/site/status": <SiteStatusCards />,
   "/admin/site/members": <MembersHomeCard />,
   "/admin/site/community": <CommunityAddressCard />,
+  "/admin/site/export": <SiteExportCards />,
 };
 
 export default function AdminSiteSettingsPage() {

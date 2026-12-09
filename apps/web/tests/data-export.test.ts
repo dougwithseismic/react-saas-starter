@@ -25,8 +25,17 @@ describe("dataExportStatus", () => {
     expect(dataExportStatus(state(null))).toBeNull();
   });
 
-  it("promises the email only when one is sent", () => {
+  it("says it's queued until the worker starts it", () => {
     expect(dataExportStatus(state(base, true))).toBe(
+      "Queued. We'll email you when your zip is ready, or it shows here in a minute.",
+    );
+    expect(dataExportStatus(state(base, false))).toBe(
+      "Queued. Your zip shows here in a minute.",
+    );
+  });
+
+  it("promises the email only when one is sent", () => {
+    expect(dataExportStatus(state({ ...base, status: "building" }, true))).toBe(
       "Building your zip. We'll email you when it's ready, or it shows here in a minute.",
     );
     expect(

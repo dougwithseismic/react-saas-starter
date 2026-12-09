@@ -443,7 +443,7 @@ describe("Admin → Support → Reports", () => {
         name: "Download all conversations",
       }),
     );
-    expect(await within(card).findByText(/Building your zip/)).toBeVisible();
+    expect(await within(card).findByText(/^Queued\./)).toBeVisible();
     expect(exportCalls).toContain("POST");
   });
 

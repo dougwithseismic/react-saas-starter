@@ -775,6 +775,23 @@ export const settings: readonly SettingInfo[] = [
     trail: [],
     words: ["community url", "forum address", "community path"],
   },
+  // Everything the site owns as a zip (PRD 134, part B).
+  {
+    key: "export",
+    label: "Export everything",
+    page: "/admin/site/export",
+    trail: [],
+    words: [
+      "export",
+      "download everything",
+      "backup",
+      "zip",
+      "take my data",
+      "move platform",
+      "export orders",
+      "export customers",
+    ],
+  },
   // Admin → Community
   ...(
     [

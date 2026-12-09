@@ -36,6 +36,11 @@ const until = (date: string) =>
 export function dataExportStatus(state: DataExportState) {
   const current = state.export;
   if (!current) return null;
+  // Asked for, and waiting for the worker to start it.
+  if (current.status === "pending")
+    return state.emails
+      ? "Queued. We'll email you when your zip is ready, or it shows here in a minute."
+      : "Queued. Your zip shows here in a minute.";
   if (dataExportBuilding(current))
     return state.emails
       ? "Building your zip. We'll email you when it's ready, or it shows here in a minute."
