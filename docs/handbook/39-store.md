@@ -566,6 +566,11 @@ There's no promotion code, so nothing can be typed into a Stripe form for it: pl
 keeps `allow_promotion_codes` for affiliate codes, and that only takes promotion codes. The
 server checks the smallest order and the last day. Switching a code off or on changes only
 our row. Codes only work while Discount codes is on in Settings; a taken code is a 409.
+**Works on** picks the shop's products or one event's tickets (`event_id`, and optionally
+only some of its tiers in `tier_ids`, PRD 147 part B2a): an event's code works only on that
+event's page, so the cart refuses it and the promo blocks leave it out. The list's **Used**
+counts paid orders whose typed codes include it, plus checkouts the code made free (tickets
+issued without an order, `event_tickets.discount_code`).
 
 **Events.** `store.added_to_cart`, `store.checkout_started` and `store.purchased` come from the
 server (`analytics.ts`, category "Store"), each a goal, counted for the visitor's own id, and
@@ -1128,6 +1133,15 @@ the tickets valid and emails them, or voids them and refunds the order when a la
 places were sold meanwhile. A refund that takes back a ticket line voids its tickets, and the
 line reads "Refunded" in Account → Orders. The completion page, Account → Orders and Admin →
 Store → Orders list each ticket with its page.
+
+Part B2a prices the order on the server with the event's options (a code for the event or
+its tiers, a group discount, a booking fee). A discount goes to Stripe as a one-use coupon for
+exactly the amount off (`ticket-order-<order id>`), and each Stripe line carries the ticket's
+price with its booking fee. The paid webhook keeps the order's `promotion_codes` (the code the
+buyer typed) when every code Stripe reports is an unknown coupon (`coupon:<id>`), so the
+order, its exports and the code's uses show the code, not the coupon. A ticket cancelled from
+its page is refunded its price (not its fee) through `stripe.refund` with the key
+`ticket-cancel-<ticket id>`, and the refund is on the order's timeline.
 
 ## Order bumps
 

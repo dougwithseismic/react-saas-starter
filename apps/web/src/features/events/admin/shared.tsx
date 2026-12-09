@@ -209,6 +209,13 @@ export function Attendees({ event }: { event: AdminCommunityEvent }) {
               <span className="truncate text-muted-foreground">
                 {person.email}
               </span>
+              {person.ticket?.answers.length ? (
+                <span className="text-muted-foreground" data-testid="answers">
+                  {person.ticket.answers
+                    .map((answer) => `${answer.label}: ${answer.value}`)
+                    .join(" · ")}
+                </span>
+              ) : null}
             </span>
             <span className="flex flex-wrap gap-1.5">
               {person.ticket && (

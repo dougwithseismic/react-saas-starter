@@ -5,11 +5,15 @@
  * amount, with an optional smallest order, limit and end date. The server
  * checks a typed code against these before checkout hands Stripe the coupon. A code can be switched off and on, not edited: make
  * a new one instead, as Stripe does.
+ *
+ * PRD 147 part B2a: a code can be only for an event's tickets, or some of
+ * them; it then works on that event's page, not in the cart.
  */
 import {
   type Discount,
   type DiscountInput,
   type DiscountKind,
+  type DiscountList,
   discountInputSchema,
   discountSchema,
   formatPrice,
@@ -17,6 +21,7 @@ import {
 import {
   Alert,
   Button,
+  CheckboxField,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -26,6 +31,11 @@ import {
   Input,
   Segmented,
   SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Switch,
   Table,
   TableBody,
@@ -74,10 +84,19 @@ const dateText = (iso: string) =>
     year: "numeric",
   });
 
+/** What a code is for: the shop, or an event's tickets (some of them). */
+function scopeText(discount: Discount) {
+  if (!discount.event) return null;
+  const tiers = discount.tiers.map((tier) => tier.name);
+  return tiers.length
+    ? `${tiers.join(", ")} tickets to ${discount.event.title}`
+    : `Tickets to ${discount.event.title}`;
+}
+
 function conditions(discount: Discount, currency: string) {
   const parts = [
     discount.minimum !== null
-      ? `Orders of ${formatPrice(discount.minimum, discount.currency ?? currency)} or more`
+      ? `${discount.event ? "Spending" : "Orders of"} ${formatPrice(discount.minimum, discount.currency ?? currency)} or more`
       : null,
     discount.maxRedemptions !== null
       ? `${discount.maxRedemptions} ${discount.maxRedemptions === 1 ? "use" : "uses"}`
@@ -98,6 +117,10 @@ type Draft = {
   maxRedemptions: string;
   /** yyyy-mm-dd, the last day it works; "" for no end. */
   ends: string;
+  /** The event whose tickets it's only for; "" for the shop. */
+  eventId: string;
+  /** Some of its tickets; none ticked: all of them. */
+  tierIds: string[];
 };
 const blank: Draft = {
   code: "",
@@ -107,7 +130,10 @@ const blank: Draft = {
   minimum: null,
   maxRedemptions: "",
   ends: "",
+  eventId: "",
+  tierIds: [],
 };
+const shop = "shop";
 
 /** The draft as the API takes it; the end date runs to the end of that day. */
 function inputOf(draft: Draft): DiscountInput {
@@ -125,6 +151,8 @@ function inputOf(draft: Draft): DiscountInput {
       : null,
     expiresAt:
       ends && !Number.isNaN(ends.getTime()) ? ends.toISOString() : null,
+    eventId: draft.eventId || null,
+    tierIds: draft.eventId ? draft.tierIds : [],
   };
 }
 
@@ -132,10 +160,12 @@ function NewDiscountDialog({
   open,
   onClose,
   currency,
+  events,
 }: {
   open: boolean;
   onClose: () => void;
   currency: string;
+  events: DiscountList["events"];
 }) {
   const ids = {
     code: useId(),
@@ -143,6 +173,7 @@ function NewDiscountDialog({
     minimum: useId(),
     limit: useId(),
     ends: useId(),
+    scope: useId(),
   };
   const [draft, setDraft] = useState<Draft>(blank);
   const [attempted, setAttempted] = useState(false);
@@ -156,6 +187,7 @@ function NewDiscountDialog({
     setProblem(null);
   };
   const parsed = discountInputSchema.safeParse(inputOf(draft));
+  const chosenEvent = events.find((event) => event.id === draft.eventId);
   const today = new Date().toISOString().slice(0, 10);
   const pastEnd = draft.ends !== "" && draft.ends < today;
   const issue = (field: string) =>
@@ -226,6 +258,65 @@ function NewDiscountDialog({
               }
             />
           </Field>
+          {events.length > 0 && (
+            <Field
+              label="Works on"
+              htmlFor={ids.scope}
+              hint={
+                chosenEvent
+                  ? "Typed on the event's page when buying tickets. The cart doesn't take it."
+                  : "Typed in the cart. Tickets to events take only their own codes."
+              }
+              error={issue("eventId") ?? issue("tierIds")}
+            >
+              <Select
+                value={draft.eventId || shop}
+                onValueChange={(value) =>
+                  setDraft((current) => ({
+                    ...current,
+                    eventId: value === shop ? "" : value,
+                    tierIds: [],
+                  }))
+                }
+              >
+                <SelectTrigger id={ids.scope}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={shop}>The shop's products</SelectItem>
+                  {events.map((event) => (
+                    <SelectItem key={event.id} value={event.id}>
+                      Tickets to {event.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+          {chosenEvent && chosenEvent.tiers.length > 1 && (
+            <GroupField label="Which tickets">
+              <div className="grid gap-2">
+                {chosenEvent.tiers.map((tier) => (
+                  <CheckboxField
+                    key={tier.id}
+                    label={tier.name}
+                    checked={draft.tierIds.includes(tier.id)}
+                    onCheckedChange={(checked) =>
+                      set(
+                        "tierIds",
+                        checked === true
+                          ? [...draft.tierIds, tier.id]
+                          : draft.tierIds.filter((each) => each !== tier.id),
+                      )
+                    }
+                  />
+                ))}
+                <p className="text-[11px] text-muted-foreground">
+                  None ticked: every ticket to it.
+                </p>
+              </div>
+            </GroupField>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <GroupField label="Takes off">
               <Segmented
@@ -268,7 +359,7 @@ function NewDiscountDialog({
               )}
             </Field>
             <Field
-              label="Smallest order"
+              label={chosenEvent ? "Smallest spend on them" : "Smallest order"}
               htmlFor={ids.minimum}
               optional
               error={issue("minimum")}
@@ -465,6 +556,11 @@ export default function AdminStoreDiscountsPage() {
                   </TableCell>
                   <TableCell>
                     {discountText(discount, discount.currency ?? currency)}
+                    {discount.event && (
+                      <span className="block text-muted-foreground">
+                        {scopeText(discount)}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="text-muted-foreground max-md:hidden">
                     {conditions(discount, currency)}
@@ -489,6 +585,7 @@ export default function AdminStoreDiscountsPage() {
           open={making}
           onClose={() => setMaking(false)}
           currency={currency}
+          events={data?.events ?? []}
         />
       )}
     </div>

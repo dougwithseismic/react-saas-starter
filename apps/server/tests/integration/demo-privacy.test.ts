@@ -1764,7 +1764,8 @@ test("the read-only demo login never shows a real person", {
     );
 
     // An event for anyone selling tickets (PRD 147, part B), one of them
-    // theirs: the Tickets tab's counts and its People list carry them.
+    // theirs: the Tickets tab's counts and its People list carry them, and
+    // their answer to its question (part B2a).
     const ticketed = await ok<{ id: string; slug: string }>(
       await call("POST", "/api/admin/community/events", admin.cookie, {
         audience: "anyone",
@@ -1788,6 +1789,11 @@ test("the read-only demo login never shows a real person", {
         {
           baseUpdatedAt: null,
           tiers: [{ name: "Seat", price: 0 }],
+          settings: {
+            questions: [
+              { id: "note", label: "Anything we should know?", kind: "text" },
+            ],
+          },
         },
       ),
     );
@@ -1798,6 +1804,13 @@ test("the read-only demo login never shows a real person", {
         elapsedMs: 8_000,
         buyer: { name: person.name, email: person.email },
         lines: [{ tierId: seat, quantity: 1 }],
+        attendees: [
+          {
+            name: "",
+            email: "",
+            answers: { note: "Biscuit knows I sit by the door" },
+          },
+        ],
       }),
     );
 
@@ -2028,12 +2041,20 @@ test("the read-only demo login never shows a real person", {
     // The ticketed event's People list, where their ticket is a row.
     {
       const path = `/api/admin/community/events/${ticketed.id}/attendees`;
-      const own = await ok<{ attendees: { ticket?: unknown }[] }>(
-        await call("GET", path, admin.cookie),
-      );
+      const own = await ok<{
+        attendees: { ticket?: { answers: { value: string }[] } }[];
+      }>(await call("GET", path, admin.cookie));
       assert.ok(
         own.attendees.some((row) => row.ticket),
         "their ticket is on the People list",
+      );
+      assert.ok(
+        own.attendees.some((row) =>
+          row.ticket?.answers.some((answer) =>
+            answer.value.includes("Biscuit"),
+          ),
+        ),
+        "with their answer",
       );
       const response = await call("GET", path, viewer.cookie);
       sweep(`GET ${path} (${response.status})`, await response.text());

@@ -988,6 +988,13 @@ export function createCart(db: Database, deps: CartDeps) {
             ? "That code isn't valid"
             : "This shop isn't taking discount codes",
         });
+      // A code limited to an event's tickets (PRD 147, part B2a) is typed
+      // on that event's page, never here.
+      if (row.eventId)
+        throw new HTTPException(400, {
+          message:
+            "That code is for an event's tickets: use it on the event's page",
+        });
       const found = await ensure(owner);
       const now = await read(found.cart);
       const issue = discountIssue(

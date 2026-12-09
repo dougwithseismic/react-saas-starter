@@ -916,6 +916,15 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
               (session.shipping_cost?.amount_subtotal ?? shipping),
           )?.name ?? null)
         : null;
+    // The codes Stripe's coupons say; a ticket order (PRD 147, part B2a)
+    // pays with a coupon made for it alone, none of the store's, so the
+    // code it was checked against, kept when it was made, stands.
+    const stripeCodes = await codesOf(tx, session);
+    const typed =
+      order.promotionCodes.length &&
+      stripeCodes.every((code) => code.startsWith("coupon:"))
+        ? order.promotionCodes
+        : stripeCodes;
     const [paid] = await tx
       .update(orders)
       .set({
@@ -936,7 +945,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         phone: session.customer_details?.phone ?? null,
         shippingAddress: address,
         shippingRate: rate,
-        promotionCodes: await codesOf(tx, session),
+        promotionCodes: typed,
         reservedUntil: null,
         stripeEventAt: event.at,
         paidAt: event.at,

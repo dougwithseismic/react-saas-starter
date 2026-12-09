@@ -753,6 +753,75 @@ test("the order page waits for the payment, then thanks the buyer", async ({
   expect(await noSideScroll(page)).toBe(true);
 });
 
+test("a ticket order's page links the tickets still the buyer's, not one passed on", async ({
+  page,
+}) => {
+  await shop(page);
+  const order: PublicOrder = {
+    id: "order_2",
+    number: 1002,
+    status: "paid",
+    currency: "GBP",
+    items: [
+      {
+        title: "Summit",
+        variantTitle: "Standard",
+        image: null,
+        slug: null,
+        kind: "ticket",
+        unitPrice: 2150,
+        quantity: 2,
+        total: 4300,
+        tickets: [
+          {
+            name: "Max Planck",
+            tier: "Standard",
+            status: "valid",
+            passedOn: false,
+            href: "/tickets/t1.sig",
+          },
+          // Passed on (PRD 147, part B2a): someone else's now, so no link and
+          // no name.
+          {
+            name: "",
+            tier: "Standard",
+            status: "valid",
+            passedOn: true,
+            href: null,
+          },
+        ],
+      },
+    ],
+    subtotal: 4300,
+    shipping: 0,
+    discount: 0,
+    tax: 0,
+    total: 4300,
+    pricesIncludeTax: true,
+    email: "max@example.com",
+    shippingAddress: null,
+    shippingRate: null,
+    promotionCodes: [],
+    paidAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  };
+  await page.route("**/api/store/orders/session/*", (route) =>
+    route.fulfill({ json: order }),
+  );
+  await page.goto("/checkout/complete?session=cs_test_tickets");
+  await expect(
+    page.getByText("Thank you. Order #1002 is confirmed."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Max Planck's ticket" }),
+  ).toHaveAttribute("href", "/tickets/t1.sig");
+  await expect(
+    page.getByText("a Standard ticket, passed to someone else"),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /'s ticket$/ })).toHaveCount(1);
+  expect(await noSideScroll(page)).toBe(true);
+});
+
 // --- Without Stripe: the checkout preview (PRD 104, part B) -----------------
 
 const previewInfo: CheckoutInfo = {

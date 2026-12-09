@@ -7,6 +7,8 @@
  * who bought them (those are orders, in Admin → Store). One with tickets
  * can't be removed: its sales end instead. Saving an empty list stops
  * selling tickets.
+ *
+ * Part B2a: the options beside them (ticket-options.tsx), saved together.
  */
 import {
   type AdminCommunityEvent,
@@ -14,6 +16,7 @@ import {
   type AdminTicketTier,
   communityEventLimits,
   isPublicAudience,
+  type TicketSettingsInput,
   type TicketTierInput,
   ticketLimits,
   ticketTierStateLabels,
@@ -39,6 +42,12 @@ import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
 import { MoneyInput, useReadOnly } from "../../store/admin/shared";
 import { adminTicketsOptions, saveTickets } from "../queries";
+import {
+  type OptionsDraft,
+  optionsDraftOf,
+  optionsInputOf,
+  TicketOptions,
+} from "./ticket-options";
 
 type TierDraft = {
   /** Saved tiers keep their id; a new one has a key of its own. */
@@ -375,6 +384,9 @@ function TicketsForm({
   const [tiers, setTiers] = useState<TierDraft[]>(() =>
     data.tiers.map((tier) => draftOf(tier, zone)),
   );
+  const [options, setOptions] = useState<OptionsDraft>(() =>
+    optionsDraftOf(data.settings),
+  );
   const [base, setBase] = useState(data.updatedAt);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -383,12 +395,20 @@ function TicketsForm({
     setDirty(true);
     setError(null);
   };
+  const changeOptions = (patch: Partial<OptionsDraft>) => {
+    setOptions((was) => ({ ...was, ...patch }));
+    setDirty(true);
+    setError(null);
+  };
   const save = useMutation({
-    mutationFn: (input: TicketTierInput[]) =>
-      saveTickets(event.id, { tiers: input, baseUpdatedAt: base }),
+    mutationFn: (input: {
+      tiers: TicketTierInput[];
+      settings: TicketSettingsInput;
+    }) => saveTickets(event.id, { ...input, baseUpdatedAt: base }),
     onSuccess: (saved) => {
       queryClient.setQueryData(adminTicketsOptions(event.id).queryKey, saved);
       setTiers(saved.tiers.map((tier) => draftOf(tier, zone)));
+      setOptions(optionsDraftOf(saved.settings));
       setBase(saved.updatedAt);
       setDirty(false);
       toast.success(
@@ -405,91 +425,123 @@ function TicketsForm({
   const submit = () => {
     const checked = inputOf(tiers, zone);
     if ("problem" in checked) return setError(checked.problem);
-    save.mutate(checked.tiers);
+    const set = optionsInputOf(options);
+    if ("problem" in set) return setError(set.problem);
+    save.mutate({ tiers: checked.tiers, settings: set.settings });
   };
   const paid = tiers.some((tier) => (tier.price ?? 0) > 0);
+  const samplePrice =
+    tiers.find((tier) => (tier.price ?? 0) > 0)?.price ?? 2000;
   const capacityWords =
     data.capacity === null
       ? "The event has no limit on places"
       : `The event has ${data.capacity} places`;
   return (
-    <SettingsCard
-      title="Tickets"
-      description="Sell tickets instead of free registration: one kind or several, each with its price, places and sales dates. Each person gets their ticket by email with a QR code for the door. Paid ones are paid by card through the store's Stripe checkout."
-    >
-      <div className="grid gap-4">
-        {paid && data.checkout === "off" && (
-          <Alert tone="warning" title="Stripe isn't connected">
-            Only free tickets sell until it is. Connect it in Admin → Store →
-            Settings.
-          </Alert>
-        )}
-        <p className="text-(--fr-text-muted)">
-          {capacityWords}
-          {data.capacity !== null &&
-            ` across every ticket and free registration (${data.registered} registered before tickets)`}
-          . {data.sold} sold
-          {data.held ? `, ${data.held} in checkout now` : ""}.
-        </p>
-        {tiers.length ? (
-          <ul className="grid gap-3">
-            {tiers.map((tier, index) => (
-              <TierCard
-                key={tier.key}
-                tier={tier}
-                index={index}
-                count={tiers.length}
-                currency={data.currency}
-                zone={zone}
-                readOnly={readOnly}
-                onChange={(patch) =>
-                  change(
-                    tiers.map((each) =>
-                      each.key === tier.key ? { ...each, ...patch } : each,
-                    ),
-                  )
-                }
-                onMove={(to) => {
-                  const next = [...tiers];
-                  const [moved] = next.splice(index, 1);
-                  if (moved) next.splice(to, 0, moved);
-                  change(next);
-                }}
-                onRemove={() =>
-                  change(tiers.filter((each) => each.key !== tier.key))
-                }
-              />
-            ))}
-          </ul>
-        ) : (
-          <p className="rounded-[10px] border border-(--fr-card-border) border-dashed p-4 text-(--fr-text-muted)">
-            No tickets: the event takes free registrations. Add a ticket to sell
-            them instead.
+    <div className="grid gap-4">
+      <SettingsCard
+        title="Tickets"
+        description="Sell tickets instead of free registration: one kind or several, each with its price, places and sales dates. Each person gets their ticket by email with a QR code for the door. Paid ones are paid by card through the store's Stripe checkout."
+      >
+        <div className="grid gap-4">
+          {paid && data.checkout === "off" && (
+            <Alert tone="warning" title="Stripe isn't connected">
+              Only free tickets sell until it is. Connect it in Admin → Store →
+              Settings.
+            </Alert>
+          )}
+          <p className="text-(--fr-text-muted)">
+            {capacityWords}
+            {data.capacity !== null &&
+              ` across every ticket and free registration (${data.registered} registered before tickets)`}
+            . {data.sold} sold
+            {data.held ? `, ${data.held} in checkout now` : ""}.
           </p>
-        )}
+          {tiers.length ? (
+            <ul className="grid gap-3">
+              {tiers.map((tier, index) => (
+                <TierCard
+                  key={tier.key}
+                  tier={tier}
+                  index={index}
+                  count={tiers.length}
+                  currency={data.currency}
+                  zone={zone}
+                  readOnly={readOnly}
+                  onChange={(patch) =>
+                    change(
+                      tiers.map((each) =>
+                        each.key === tier.key ? { ...each, ...patch } : each,
+                      ),
+                    )
+                  }
+                  onMove={(to) => {
+                    const next = [...tiers];
+                    const [moved] = next.splice(index, 1);
+                    if (moved) next.splice(to, 0, moved);
+                    change(next);
+                  }}
+                  onRemove={() =>
+                    change(tiers.filter((each) => each.key !== tier.key))
+                  }
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-[10px] border border-(--fr-card-border) border-dashed p-4 text-(--fr-text-muted)">
+              No tickets: the event takes free registrations. Add a ticket to
+              sell them instead.
+            </p>
+          )}
+          {!readOnly && (
+            <div>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={tiers.length >= ticketLimits.tiers}
+                onClick={() => change([...tiers, blankTier(!tiers.length)])}
+              >
+                <Plus />
+                Add a ticket
+              </Button>
+            </div>
+          )}
+          {tiers.some((tier) => tier.saved) && (
+            <p className="text-[11px] text-muted-foreground">
+              Who bought them is in Admin → Store → Orders, where a refund that
+              takes tickets back voids them.
+            </p>
+          )}
+        </div>
+      </SettingsCard>
+      {tiers.length > 0 && (
+        <SettingsCard
+          title="Ticket options"
+          description="Discounts, a booking fee, questions for buyers, and what holders can do with their tickets."
+        >
+          <TicketOptions
+            data={data}
+            draft={options}
+            samplePrice={samplePrice}
+            readOnly={readOnly}
+            onChange={changeOptions}
+          />
+        </SettingsCard>
+      )}
+      <div className="grid gap-2">
         {error && (
           <p role="alert" className="text-[12px] text-destructive">
             {error}
           </p>
         )}
         {!readOnly && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={tiers.length >= ticketLimits.tiers}
-              onClick={() => change([...tiers, blankTier(!tiers.length)])}
-            >
-              <Plus />
-              Add a ticket
-            </Button>
-            <span className="flex-1" />
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {dirty && (
               <Button
                 type="button"
                 variant="ghost"
                 onClick={() => {
                   setTiers(data.tiers.map((tier) => draftOf(tier, zone)));
+                  setOptions(optionsDraftOf(data.settings));
                   setDirty(false);
                   setError(null);
                 }}
@@ -506,14 +558,8 @@ function TicketsForm({
             </Button>
           </div>
         )}
-        {tiers.some((tier) => tier.saved) && (
-          <p className="text-[11px] text-muted-foreground">
-            Who bought them is in Admin → Store → Orders, where a refund that
-            takes tickets back voids them.
-          </p>
-        )}
       </div>
-    </SettingsCard>
+    </div>
   );
 }
 

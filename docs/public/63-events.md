@@ -64,7 +64,24 @@ Save, and the event's page sells them where registration was. Visitors choose ho
 
 Each person gets their ticket by email, with a QR code to show at the door, on their phone or printed, and a link to the ticket's own page. The page shows their name, the ticket, when and where, the QR code and a short code, the link to join an online event from 15 minutes before, and **Add to calendar**. Paid orders are in **Admin → Store → Orders** and the buyer's **Account → Orders**; refunding a ticket there cancels it. If someone's payment goes through after their 15 minutes were up and the last places had gone, their money goes straight back and they're told.
 
-The Tickets tab shows how many of each are sold and how many are being paid for now, and **People** lists every ticket with its name. A ticket that's been sold can't be removed: end its sales instead. An event with tickets sold can't be deleted: cancel it.
+The Tickets tab shows how many of each are sold and how many are being paid for now, and **People** lists every ticket with its name and answers. A ticket that's been sold can't be removed: end its sales instead. An event with tickets sold can't be deleted: cancel it.
+
+### Ticket options
+
+Under the tickets, **Ticket options** sets the rest, saved with them:
+
+- **Group discount**: a percentage off every ticket when someone buys at least so many paid tickets. Free tickets don't count towards it.
+- **Booking fee**: a fixed amount, a percentage of the price or both, on each paid ticket. Buyers see it next to each price and in the total before they pay. Free tickets carry none, nor does a ticket a discount makes free, and it isn't refunded when a ticket is cancelled.
+- **Questions**: up to 10, answered in words, from a list or yes or no, asked once per order or for each ticket, and required or not. Answers show on **People** and on each ticket's page.
+- **Passing tickets on**, on unless you turn it off, and **cancelling from the ticket's page**, off unless you turn it on, until so many hours before the event.
+
+**Discount codes** for an event are made in **Admin → Store → Discounts**: set **Works on** to the event's tickets, and pick some of its tickets if the code is only for them, such as 20% off VIP. Such a code works only on that event's page, in the **Have a code?** box, which takes access codes too. A code and the group discount don't add up: the buyer gets whichever takes more off. A code with a usage limit counts a checkout still being paid for, so two buyers can't both take its last use.
+
+A buyer who doesn't know yet who's coming can leave the names out and put a name on each ticket later, from its page. There, while the event hasn't started, the holder can:
+
+- **change the name or answers**;
+- **send it to someone else**: they're emailed the ticket with a new door code, and the old link and code stop working. The buyer's order page then shows it as passed to someone else, without a link;
+- **cancel it**, if the event allows it: its place goes back, and a paid ticket's price is refunded to the card. If most of the order was already refunded, so refunding this ticket would refund the whole order while its other tickets still stand, it isn't refunded automatically: the order says so, for you to decide.
 
 ## Events for members of a space
 

@@ -47,6 +47,7 @@ import {
   gt,
   inArray,
   isNotNull,
+  or,
   schema,
   sql,
 } from "@repo/db";
@@ -79,6 +80,8 @@ const {
   storeProducts: products,
   storeVariants: variants,
   storeDiscounts: discounts,
+  communityEvents: events,
+  eventTicketTiers: ticketTiers,
 } = schema;
 
 /** The browser that opened checkout, kept for a server-side Purchase (PRD 103). */
@@ -315,19 +318,78 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
     return { ...plan, bundleId: line.productId, workspace, subscription };
   }
 
+  /**
+   * Events whose tickets a code can be limited to (PRD 147, part B2a):
+   * those selling them that haven't ended, and those a code names.
+   */
+  async function ticketEvents(named: string[]) {
+    const rows = await db
+      .select({
+        id: events.id,
+        title: events.title,
+        tierId: ticketTiers.id,
+        tierName: ticketTiers.name,
+      })
+      .from(ticketTiers)
+      .innerJoin(events, eq(events.id, ticketTiers.eventId))
+      .innerJoin(
+        products,
+        and(eq(products.eventId, events.id), eq(products.kind, "ticket")),
+      )
+      .where(
+        or(
+          and(eq(products.status, "active"), gt(events.endsAt, sql`now()`)),
+          named.length ? inArray(events.id, named) : sql`false`,
+        ),
+      )
+      .orderBy(asc(events.startsAt), asc(ticketTiers.position));
+    const byEvent = new Map<
+      string,
+      { id: string; title: string; tiers: { id: string; name: string }[] }
+    >();
+    for (const row of rows) {
+      const event = byEvent.get(row.id) ?? {
+        id: row.id,
+        title: row.title,
+        tiers: [],
+      };
+      event.tiers.push({ id: row.tierId, name: row.tierName });
+      byEvent.set(row.id, event);
+    }
+    // A code's event that has no tiers now still has its name.
+    const missing = named.filter((id) => !byEvent.has(id));
+    if (missing.length)
+      for (const row of await db
+        .select({ id: events.id, title: events.title })
+        .from(events)
+        .where(inArray(events.id, missing)))
+        byEvent.set(row.id, { ...row, tiers: [] });
+    return [...byEvent.values()];
+  }
+
   async function listDiscounts(): Promise<DiscountList> {
     const settings = await deps.settings();
+    // Paid orders that used it, and free ticket checkouts it made free.
     const rows = await db
       .select({
         discount: discounts,
-        used: sql<number>`(select count(*)::int from store_orders o where o.promotion_codes @> jsonb_build_array(${discounts.code}) and o.status in ('paid', 'partially_refunded', 'refunded'))`,
+        used: sql<number>`(select count(*)::int from store_orders o where o.promotion_codes @> jsonb_build_array(${discounts.code}) and o.status in ('paid', 'partially_refunded', 'refunded')) + (select count(distinct (t.buyer_email, t.created_at))::int from event_tickets t where t.discount_code = store_discounts.code and t.order_id is null and t.status = 'valid')`,
       })
       .from(discounts)
       .orderBy(desc(discounts.createdAt));
+    const named = [
+      ...new Set(rows.flatMap(({ discount }) => discount.eventId ?? [])),
+    ];
+    const ticketed = await ticketEvents(named);
+    // The ones a new code can be limited to.
+    const open = named.length ? await ticketEvents([]) : ticketed;
     return {
-      discounts: rows.map(({ discount, used }) => discountDto(discount, used)),
+      discounts: rows.map(({ discount, used }) =>
+        discountDto(discount, used, ticketed),
+      ),
       promotionCodes: settings.promotionCodes,
       enabled: enabled(),
+      events: open,
     };
   }
 
@@ -925,6 +987,24 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
         throw new HTTPException(409, {
           message: "Another discount uses that code",
         });
+      // Limited to an event's tickets: one selling them, and its tiers.
+      if (input.eventId) {
+        const event = (await ticketEvents([])).find(
+          (each) => each.id === input.eventId,
+        );
+        if (!event)
+          throw new HTTPException(400, {
+            message: "That event isn't selling tickets",
+          });
+        if (
+          input.tierIds.some(
+            (tierId) => !event.tiers.some((tier) => tier.id === tierId),
+          )
+        )
+          throw new HTTPException(400, {
+            message: "Choose tickets of that event",
+          });
+      }
       const settings = await deps.settings();
       const id = crypto.randomUUID();
       const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
@@ -955,11 +1035,17 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
           maxRedemptions: input.maxRedemptions,
           expiresAt,
           stripeCouponId: made.couponId,
+          eventId: input.eventId,
+          tierIds: input.eventId ? [...new Set(input.tierIds)] : [],
           createdBy: actorId,
         })
         .returning();
       if (!row) throw new Error("The discount wasn't saved");
-      return discountDto(row, 0);
+      return discountDto(
+        row,
+        0,
+        row.eventId ? await ticketEvents([row.eventId]) : [],
+      );
     },
 
     async setDiscountActive(id: string, active: boolean): Promise<Discount> {
@@ -1023,7 +1109,11 @@ function bundleDescription(
 function discountDto(
   row: typeof discounts.$inferSelect,
   used: number,
+  ticketed: DiscountList["events"],
 ): Discount {
+  const event = row.eventId
+    ? ticketed.find((each) => each.id === row.eventId)
+    : null;
   return {
     id: row.id,
     code: row.code,
@@ -1036,6 +1126,10 @@ function discountDto(
     expiresAt: row.expiresAt?.toISOString() ?? null,
     active: row.active,
     used: Number(used),
+    event: event ? { id: event.id, title: event.title } : null,
+    tiers: event
+      ? event.tiers.filter((tier) => row.tierIds.includes(tier.id))
+      : [],
     createdAt: row.createdAt.toISOString(),
   };
 }

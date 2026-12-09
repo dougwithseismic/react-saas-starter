@@ -252,6 +252,8 @@ describe("Discount code", () => {
       expiresAt: null,
       active: true,
       used: 0,
+      event: null,
+      tiers: [],
       createdAt: "2026-12-01T00:00:00.000Z",
       ...more,
     });

@@ -87,7 +87,11 @@ export function usableDiscounts(db: Database): DiscountLookup {
     const found = new Map<string, PublicDiscount>();
     if (!codes.length) return found;
     const [rows, settings] = await Promise.all([
-      db.select().from(discounts).where(inArray(discounts.code, codes)),
+      // A code limited to an event's tickets isn't the shop's to show.
+      db
+        .select()
+        .from(discounts)
+        .where(and(inArray(discounts.code, codes), isNull(discounts.eventId))),
       readStoreSettings(db),
     ]);
     const now = new Date();

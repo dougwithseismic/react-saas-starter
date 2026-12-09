@@ -372,7 +372,9 @@ function OrderDetails({ order }: { order: AccountOrder }) {
                   {item.tickets.map((ticket, at) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: fixed order
                     <li key={at} className="min-w-0">
-                      {ticket.href ? (
+                      {ticket.passedOn ? (
+                        `${ticket.tier} ticket · Passed to someone else`
+                      ) : ticket.href ? (
                         <a
                           href={ticket.href}
                           className="text-foreground underline underline-offset-2"

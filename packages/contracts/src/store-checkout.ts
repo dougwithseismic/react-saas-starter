@@ -591,8 +591,21 @@ export const discountInputSchema = z
       .nullable()
       .default(null),
     expiresAt: z.iso.datetime({ offset: true }).nullable().default(null),
+    /**
+     * Limits it to one event's tickets (PRD 147, part B2a), and to some of
+     * its tiers (empty: every tier). Such a code works in that event's
+     * ticket checkout only, never the cart.
+     */
+    eventId: z.string().min(1).nullable().default(null),
+    tierIds: z.array(z.string().min(1)).max(20).default([]),
   })
   .superRefine((value, context) => {
+    if (!value.eventId && value.tierIds.length)
+      context.addIssue({
+        code: "custom",
+        path: ["tierIds"],
+        message: "Choose the event its tickets are for",
+      });
     if (value.kind === "percent" && value.value > 100)
       context.addIssue({
         code: "custom",
@@ -618,8 +631,11 @@ export const discountSchema = z.object({
   maxRedemptions: z.number().int().nullable(),
   expiresAt: z.string().nullable(),
   active: z.boolean(),
-  /** Paid orders that used it. */
+  /** Paid orders that used it (and free ticket orders, for an event's). */
   used: z.number().int(),
+  /** The event whose tickets it's limited to, and which of its tiers. */
+  event: z.object({ id: z.string(), title: z.string() }).nullable(),
+  tiers: z.array(z.object({ id: z.string(), name: z.string() })),
   createdAt: z.string(),
 });
 export type Discount = z.infer<typeof discountSchema>;
@@ -629,6 +645,14 @@ export const discountListSchema = z.object({
   promotionCodes: z.boolean(),
   /** Whether codes can be made: Stripe's keys are set. */
   enabled: z.boolean(),
+  /** Events that sell tickets, with their tiers, to limit a code to. */
+  events: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      tiers: z.array(z.object({ id: z.string(), name: z.string() })),
+    }),
+  ),
 });
 export type DiscountList = z.infer<typeof discountListSchema>;
 export const discountActiveSchema = z.object({ active: z.boolean() });

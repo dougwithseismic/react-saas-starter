@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "421f7802d3",
-    "date": "2026-12-09T21:13:22.000Z"
+    "commit": "e4330647a1",
+    "date": "2026-12-09T21:34:19.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -127,8 +127,8 @@
     },
     "docs/public/40-ab-and-bandit-tests.md": {
       "hash": "683856347333f0fec523e2aa727e080173b057dc",
-      "date": "2026-12-09T21:18:59.000Z",
-      "commit": null
+      "date": "2026-12-09T21:26:15.000Z",
+      "commit": "b2aee0ee29"
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "c0311982ffb6ce273fcd4cede0f9a4b36b8d8937",
@@ -241,9 +241,9 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "d86ff78d2c500c3352e0f08a4cfd9f1f79286611",
-      "date": "2026-12-09T19:27:52.000Z",
-      "commit": "a74b1b0655"
+      "hash": "efc0e95b708550193d9a38029d0819b72e1d43b1",
+      "date": "2026-12-09T21:24:11.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -282,23 +282,30 @@
     },
     "docs/public/71-short-links-and-qr-codes.md": {
       "hash": "739f9984377cc357a72f8bc2dc8ac1c4fd0e7695",
-      "date": "2026-12-09T21:18:59.000Z",
-      "commit": null
+      "date": "2026-12-09T21:26:15.000Z",
+      "commit": "b2aee0ee29"
     }
   },
   "changes": [
     {
       "file": "docs/public/40-ab-and-bandit-tests.md",
-      "date": "2026-12-09T21:18:59.000Z",
-      "commit": null,
+      "date": "2026-12-09T21:26:15.000Z",
+      "commit": "b2aee0ee29",
       "line": "A link and QR code for each variant of a running test, and bandits that learn per link",
       "added": false
     },
     {
       "file": "docs/public/71-short-links-and-qr-codes.md",
-      "date": "2026-12-09T21:18:59.000Z",
-      "commit": null,
+      "date": "2026-12-09T21:26:15.000Z",
+      "commit": "b2aee0ee29",
       "line": "A link and QR code for each variant of a running test, and bandits that learn per link",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-09T21:24:11.000Z",
+      "commit": null,
+      "line": "Ticket options review fixes: a code's limit counts checkouts being paid for, a ticket passed on gets a new code and leaves its buyer's order page, holders' changes are rate-limited, and a cancel never refunds an order in full under its other tickets",
       "added": false
     },
     {

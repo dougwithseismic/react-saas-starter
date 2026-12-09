@@ -513,9 +513,17 @@ test("a visitor buys tickets on the event's page and opens one", async ({
     tiers: [community, standard],
     checkout: "on",
     hiddenTiers: true,
+    takesCodes: true,
     soldOut: false,
     from: 0,
     to: 2500,
+    fee: null,
+    groupDiscount: null,
+    questions: [],
+    discount: null,
+    codeIssue: null,
+    transfers: true,
+    cancellation: null,
   };
   const event = detailed(meetup, {
     registration: { open: false, reason: null },
@@ -566,8 +574,8 @@ test("a visitor buys tickets on the event's page and opens one", async ({
   await page.getByRole("button", { name: "One fewer Standard" }).click();
 
   // An access code reveals the speakers' tier.
-  await page.getByRole("button", { name: "Have an access code?" }).click();
-  await page.getByLabel("Access code").fill("talk");
+  await page.getByRole("button", { name: "Have a code?" }).click();
+  await page.getByLabel("Code", { exact: true }).fill("talk");
   await page.getByRole("button", { name: "Apply" }).click();
   await expect(tiers.getByText("Speaker", { exact: true })).toBeVisible();
 
@@ -599,8 +607,8 @@ test("a visitor buys tickets on the event's page and opens one", async ({
       lines: [{ tierId: community.id, quantity: 2 }],
       buyer: { name: "Ana Reyes", email: "ana@example.com" },
       attendees: [
-        { name: "", email: "" },
-        { name: "Sam Lee", email: "sam@example.com" },
+        { name: "", email: "", answers: {} },
+        { name: "Sam Lee", email: "sam@example.com", answers: {} },
       ],
       code: "talk",
     }),
@@ -638,6 +646,13 @@ test("a visitor buys tickets on the event's page and opens one", async ({
     join: null,
     qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>',
     href: "/tickets/t1.sig",
+    fee: 0,
+    answers: [],
+    questions: [],
+    editable: true,
+    transferable: true,
+    cancellation: null,
+    cancelHours: null,
   };
   await page.route("**/api/tickets/t1.sig", (route) =>
     route.fulfill({ json: ticket }),
@@ -654,4 +669,294 @@ test("a visitor buys tickets on the event's page and opens one", async ({
   await shots(page, "ticket-page");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("ticket options: a code and the group discount priced with the fee, questions asked, and a ticket changed, passed on or cancelled", async ({
+  page,
+}) => {
+  const standard = tier({ id: "tier_standard", name: "Standard", price: 2000 });
+  const vip = tier({ id: "tier_vip", name: "VIP", price: 5000 });
+  const sale: EventTickets = {
+    currency: "gbp",
+    tiers: [standard, vip],
+    checkout: "on",
+    hiddenTiers: false,
+    takesCodes: true,
+    soldOut: false,
+    from: 2000,
+    to: 5000,
+    fee: { fixed: 100, percent: 2.5 },
+    groupDiscount: { minTickets: 3, percentOff: 10 },
+    questions: [
+      {
+        id: "diet",
+        label: "Dietary needs",
+        kind: "choice",
+        options: ["None", "Vegetarian", "Vegan"],
+        required: true,
+        per: "ticket",
+      },
+      {
+        id: "company",
+        label: "Company",
+        kind: "text",
+        options: [],
+        required: false,
+        per: "order",
+      },
+    ],
+    discount: null,
+    codeIssue: null,
+    transfers: true,
+    cancellation: { hoursBefore: 48 },
+  };
+  const event = detailed(meetup, {
+    registration: { open: false, reason: null },
+    tickets: sale,
+  });
+  await visitor(page, event);
+  await page.route(
+    (url) => url.pathname === `/api/events/${meetup.slug}/tickets`,
+    (route) => {
+      const code = new URL(route.request().url()).searchParams.get("code");
+      return route.fulfill({
+        json: {
+          tickets:
+            code?.toUpperCase() === "VIP20"
+              ? {
+                  ...sale,
+                  discount: {
+                    code: "VIP20",
+                    kind: "percent",
+                    value: 20,
+                    tierIds: [vip.id],
+                    minimum: null,
+                  },
+                }
+              : { ...sale, codeIssue: "That code isn't valid" },
+        },
+      });
+    },
+  );
+  const sent: unknown[] = [];
+  await page.route(`**/api/events/${meetup.slug}/checkout`, (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        kind: "free",
+        tickets: [{ name: "Ana Reyes", tier: "VIP", href: "/tickets/t9.sig" }],
+      },
+    });
+  });
+
+  await page.goto(meetup.href);
+  const tiers = page.getByRole("list", { name: "Tickets" });
+  // Each price with its booking fee, and the group discount said.
+  await expect(tiers.getByText("£20.00 + £1.50 booking fee")).toBeVisible();
+  await expect(tiers.getByText("£50.00 + £2.25 booking fee")).toBeVisible();
+  await expect(
+    page.getByText("10% off every ticket when you buy 3 or more."),
+  ).toBeVisible();
+
+  // A code that isn't one says so.
+  await page.getByRole("button", { name: "Have a code?" }).click();
+  await page.getByLabel("Code", { exact: true }).fill("nope");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("alert")).toHaveText("That code isn't valid");
+  await page.getByLabel("Code", { exact: true }).fill("vip20");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByText("20% off VIP")).toBeVisible();
+
+  // One of each: 20% off the VIP, and each ticket's fee.
+  await page.getByRole("button", { name: "One more VIP" }).click();
+  await page.getByRole("button", { name: "One more Standard" }).click();
+  const sum = page.locator(".ev-sum");
+  await expect(sum).toContainText("2 tickets£70.00");
+  await expect(sum).toContainText("VIP20−£10.00");
+  await expect(sum).toContainText("Booking fees£3.75");
+  await expect(page.getByRole("button", { name: "Pay £63.75" })).toBeVisible();
+
+  // Three Standard instead: the group's 10% beats a code that isn't for them.
+  await page.getByRole("button", { name: "One fewer VIP" }).click();
+  await page.getByRole("button", { name: "One more Standard" }).click();
+  await page.getByRole("button", { name: "One more Standard" }).click();
+  await expect(sum).toContainText("Group discount, 10% off−£6.00");
+  await expect(page.getByText("VIP20 is for VIP tickets.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay £58.50" })).toBeVisible();
+  await page.getByRole("button", { name: "One fewer Standard" }).click();
+  await page.getByRole("button", { name: "One fewer Standard" }).click();
+  await page.getByRole("button", { name: "One fewer Standard" }).click();
+
+  // The questions: the order's once, the first ticket's, a spare named later.
+  await page.getByRole("button", { name: "One more VIP" }).click();
+  await page.getByRole("button", { name: "One more VIP" }).click();
+  await page.getByLabel("Your name").fill("Ana Reyes");
+  await page.getByLabel("Your email").fill("ana@example.com");
+  await page.getByLabel("Company (optional)").fill("Acme");
+  await expect(page.getByText(/Not sure who's coming\?/)).toBeVisible();
+  await page.getByRole("button", { name: "Pay £84.50" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Ticket 1: Answer “Dietary needs”",
+  );
+  await page.getByLabel(/^Ticket 1: Dietary needs/).selectOption("Vegan");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(
+    page.getByText(/You can cancel a ticket from its page until 2 days before/),
+  ).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+  await shots(page, "tickets-options", page.locator(".ev-sum"));
+  await page.getByRole("button", { name: "Pay £84.50" }).click();
+  await expect(page.getByText("You have your ticket")).toBeVisible();
+  expect(sent).toEqual([
+    expect.objectContaining({
+      lines: [{ tierId: vip.id, quantity: 2 }],
+      attendees: [
+        { name: "", email: "", answers: { diet: "Vegan" } },
+        { name: "", email: "", answers: {} },
+      ],
+      answers: { company: "Acme" },
+      code: "vip20",
+    }),
+  ]);
+
+  // The ticket's page: its answers, and what its holder can do.
+  let ticket: PublicTicket = {
+    id: "t9",
+    code: "Q2W3-E4R5",
+    status: "valid",
+    voidReason: null,
+    name: "Ana Reyes",
+    email: "ana@example.com",
+    tier: "VIP",
+    price: 4000,
+    currency: "gbp",
+    event: {
+      title: meetup.title,
+      slug: meetup.slug,
+      href: meetup.href,
+      startsAt: meetup.startsAt,
+      endsAt: meetup.endsAt,
+      timeZone: meetup.timeZone,
+      status: "upcoming",
+      place: "in_person",
+      venue: { name: "The Old Library", address: "12 High Street", mapUrl: "" },
+      doorsOpenAt: null,
+      refundPolicy: "",
+      calendar: event.calendar,
+    },
+    join: null,
+    qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>',
+    href: "/tickets/t9.sig",
+    fee: 225,
+    answers: [
+      { id: "diet", label: "Dietary needs", value: "Vegan" },
+      { id: "company", label: "Company", value: "Acme" },
+    ],
+    questions: [sale.questions[0] as PublicTicket["questions"][number]],
+    editable: true,
+    transferable: true,
+    cancellation: { until: "2026-12-20T18:00:00.000Z", refund: 4000 },
+    cancelHours: 48,
+  };
+  const changes: { method: string; path: string; body: unknown }[] = [];
+  await page.route("**/api/tickets/t9.sig**", (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "GET") return route.fulfill({ json: ticket });
+    changes.push({
+      method: request.method(),
+      path,
+      body: request.postDataJSON(),
+    });
+    if (path.endsWith("/transfer"))
+      return route.fulfill({ json: { sentTo: "lin@example.com" } });
+    if (path.endsWith("/cancel")) {
+      ticket = {
+        ...ticket,
+        status: "void",
+        voidReason: "This ticket was cancelled.",
+        cancellation: null,
+      };
+      return route.fulfill({ json: { refund: 4000, currency: "gbp" } });
+    }
+    ticket = {
+      ...ticket,
+      name: "Ana R.",
+      answers: [
+        { id: "diet", label: "Dietary needs", value: "Vegetarian" },
+        { id: "company", label: "Company", value: "Acme" },
+      ],
+    };
+    return route.fulfill({ json: ticket });
+  });
+  await page.goto("/tickets/t9.sig");
+  await expect(page.getByText("Vegan")).toBeVisible();
+  await expect(page.getByText(/You can cancel it until/)).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+  await shots(page, "ticket-manage");
+
+  // Change the name and the answer.
+  await page
+    .getByRole("button", { name: "Change the name or answers" })
+    .click();
+  await page.getByLabel("Who it's for").fill("Ana R.");
+  await page.getByLabel("Dietary needs").selectOption("Vegetarian");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Vegetarian")).toBeVisible();
+  expect(changes.at(-1)).toEqual({
+    method: "PATCH",
+    path: "/api/tickets/t9.sig",
+    body: { name: "Ana R.", answers: { diet: "Vegetarian" } },
+  });
+
+  // Cancel: asked to be sure, with what comes back.
+  await page.getByRole("button", { name: "Cancel it" }).click();
+  await expect(
+    page.getByText(/get £40\.00 back .*the £2\.25 booking fee isn't refunded/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Keep it" }).click();
+
+  // Send it on: this page says where it went.
+  await page.getByRole("button", { name: "Send to someone else" }).click();
+  await page.getByLabel("Their name").fill("Lin Wei");
+  await page.getByLabel("Their email").fill("lin@example.com");
+  await shots(page, "ticket-send", page.getByLabel("Their email"));
+  await page.getByRole("button", { name: "Send the ticket" }).click();
+  await expect(
+    page.getByText(
+      "Sent to lin@example.com. This link doesn't open the ticket any more.",
+    ),
+  ).toBeVisible();
+  expect(changes.at(-1)).toEqual({
+    method: "POST",
+    path: "/api/tickets/t9.sig/transfer",
+    body: { name: "Lin Wei", email: "lin@example.com" },
+  });
+
+  // Cancelling, from a fresh look at it.
+  await page.reload();
+  await page.getByRole("button", { name: "Cancel it" }).click();
+  await page.getByRole("button", { name: "Yes, cancel my ticket" }).click();
+  await expect(page.getByText("This ticket was cancelled.")).toBeVisible();
+  expect(changes.at(-1)?.path).toBe("/api/tickets/t9.sig/cancel");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // An old link, once it was passed on.
+  await page.route("**/api/tickets/old.sig", (route) =>
+    route.fulfill({
+      status: 410,
+      json: {
+        error: {
+          code: "GONE",
+          message:
+            "This ticket was passed on to someone else, so this link doesn't open it any more.",
+        },
+      },
+    }),
+  );
+  await page.goto("/tickets/old.sig");
+  await expect(
+    page.getByText(/This ticket was passed on to someone else/),
+  ).toBeVisible();
 });

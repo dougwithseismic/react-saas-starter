@@ -900,8 +900,11 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       [schema.eventRegistrations, ["name", "email", "status"]],
       [schema.eventRegistrationNotices, ["kind", "key"]],
       // An event's ticket kinds and the tickets issued (PRD 147, part B):
-      // names, codes and who holds them, with no pictures.
+      // names, codes and who holds them, with no pictures; the event's
+      // questions, a holder's answers and the code they used (part B2a)
+      // are typed words too.
       [schema.eventTicketTiers, ["name", "description", "access_code"]],
+      [schema.eventTicketSettings, ["questions"]],
       [
         schema.eventTickets,
         [
@@ -912,6 +915,8 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "code",
           "status",
           "void_reason",
+          "answers",
+          "discount_code",
         ],
       ],
       [
@@ -1218,7 +1223,14 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       [schema.storeCartItems, ["choices"]],
       [
         schema.storeDiscounts,
-        ["code", "currency", "stripe_coupon_id", "stripe_promotion_code_id"],
+        [
+          "code",
+          "currency",
+          "stripe_coupon_id",
+          "stripe_promotion_code_id",
+          // The ticket tiers an event's code is for (PRD 147, part B2a).
+          "tier_ids",
+        ],
       ],
       [schema.storeSettings, ["currency", "shipping_zones", "tax_mode"]],
       [schema.storeBundleItems, ["plan"]],

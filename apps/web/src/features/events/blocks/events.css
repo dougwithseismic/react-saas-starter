@@ -591,6 +591,60 @@
   .ev-field input[aria-invalid="true"] {
     border-color: #d92d20;
   }
+  /* A question's choices (PRD 147, part B2a). */
+  .ev-field-select {
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0 34px 0 12px;
+    background: var(--field)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23141b33' stroke-width='1.6' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E")
+      no-repeat right 12px center;
+    color: var(--ink);
+    font: inherit;
+    appearance: none;
+  }
+  .ev-field-select:focus-visible {
+    border-color: var(--primary);
+    outline: 2px solid color-mix(in srgb, var(--primary) 25%, transparent);
+  }
+  .ev-optional {
+    color: var(--grey);
+    font-weight: 400;
+  }
+  /* A code that's on the order, and what's priced in (part B2a). */
+  .ev-applied {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin: 0;
+    border: 1px dashed var(--line);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    color: var(--ink);
+    font-size: 13px;
+  }
+  .ev-sum {
+    display: grid;
+    gap: 4px;
+    margin: 4px 0 0;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+    color: var(--muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ev-sum div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ev-sum dt,
+  .ev-sum dd {
+    margin: 0;
+  }
   .ev-error {
     margin: 0;
     color: #b42318;
@@ -780,6 +834,13 @@
     font-size: 15px;
     font-variant-numeric: tabular-nums;
   }
+  /* Under the order's sum, the total needs no rule of its own. */
+  .ev-sum + .ev-total,
+  .ev-sum + .ev-fine + .ev-total {
+    margin-top: 0;
+    border-top: 0;
+    padding-top: 4px;
+  }
   .ev-issued {
     display: grid;
     gap: 6px;
@@ -914,6 +975,29 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+  /* Changing, sending or cancelling a ticket (part B2a). */
+  .ev-manage {
+    min-width: 0;
+    max-width: 480px;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .ev-manage-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .site .ev-form.ev-manage .site-btn {
+    width: auto;
+    flex: 1 1 auto;
+  }
+  .site .ev-manage .site-btn.ev-danger {
+    border-color: #b42318;
+    background: #b42318;
+    color: #fff;
   }
 
   /* --- Steps --------------------------------------------------------------- */
