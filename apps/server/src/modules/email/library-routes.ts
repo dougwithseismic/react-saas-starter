@@ -15,6 +15,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -47,6 +48,16 @@ export function emailLibraryRoutes(
   });
   app.use("/admin/email/library", requireAdmin(auth));
   app.use("/admin/email/library/*", requireAdmin(auth));
+  // Who saved each template, by their initials to a read-only account
+  // (PRD 114), as on a page's history.
+  for (const path of [
+    "/admin/email/library",
+    "/admin/email/library/:templateId",
+  ])
+    app.use(
+      path,
+      maskedJson((body, privacy) => privacy.who(body)),
+    );
   return app
     .openapi(
       createRoute({

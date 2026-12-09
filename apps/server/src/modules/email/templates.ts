@@ -262,6 +262,13 @@ export function createEmailTemplates(db: Database, env: TemplatesEnv) {
   ) {
     const problem = emailTemplateProblem(kind, draft);
     if (problem) throw new HTTPException(400, { message: problem });
+    // Written words would replace a design built on the canvas (PRD 146,
+    // part C), which then wins at sending: that design is edited there.
+    if ((await current(kind))?.design)
+      throw new HTTPException(409, {
+        message:
+          "This email is built in the editor now: change its words there, in Admin → Emails",
+      });
     await addVersion(kind, draft, authorId);
     return detail(kind);
   }

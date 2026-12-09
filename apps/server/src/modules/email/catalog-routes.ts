@@ -19,6 +19,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -48,6 +49,11 @@ export function emailCatalogRoutes(
     defaultHook: invalidRequest<AppEnv>(),
   });
   app.use("/admin/email/*", requireAdmin(auth));
+  // Who last saved the email look, by their initials to a read-only account.
+  app.use(
+    "/admin/email/design",
+    maskedJson((body, privacy) => privacy.who(body)),
+  );
   const person = (c: {
     get(key: "session"): AppEnv["Variables"]["session"];
   }) => {

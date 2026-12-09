@@ -393,7 +393,7 @@ and only admins write:
 | `GET /api/admin/email/templates/{kind}` | its variables, its template in code, what sends now with sample values, the latest edit and the last 50 versions, without their words |
 | `GET /api/admin/email/templates/{kind}/versions/{version}` | one version's words, to load into the editor; `edit` is null for a Reset |
 | `POST /api/admin/email/templates/{kind}/preview` | a draft rendered with sample values, and its size; saves nothing |
-| `PUT /api/admin/email/templates/{kind}` | saves a draft as the next version; 400 names a missing or unknown variable |
+| `PUT /api/admin/email/templates/{kind}` | saves a draft as the next version; 400 names a missing or unknown variable; 409 once the kind is built in the editor, whose design those words would drop |
 | `POST /api/admin/email/templates/{kind}/reset` | back to the template in code, kept as a version |
 | `POST /api/admin/email/templates/{kind}/test` | sends the draft given, or what sends now, to the signed-in admin; 400 for a draft Save would refuse, 409 when email isn't set up, 502 when the provider refuses |
 
