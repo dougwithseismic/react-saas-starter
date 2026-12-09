@@ -1,0 +1,96 @@
+/*
+ * Where a short link sends a visitor, and what's kept about the visit. Pure:
+ * the routes and the service share it, and the tests call it directly.
+ */
+import { createHash } from "node:crypto";
+import {
+  isOnSite,
+  type LinkUtm,
+  linkUtmKeys,
+  linkVisitTags,
+  withUtm,
+} from "@repo/contracts";
+
+export type ResolvedLink = {
+  id: string;
+  key: string;
+  destination: string;
+  utm: LinkUtm;
+  expiresAt: Date | null;
+  maxClicks: number | null;
+  fallback: string | null;
+  total: number;
+};
+
+export type ClickKind = "click" | "scan";
+
+/** Whether the link sends people to its fallback now. */
+export function isExpired(
+  link: Pick<ResolvedLink, "expiresAt" | "maxClicks" | "total">,
+  now: Date,
+) {
+  return (
+    (link.expiresAt !== null && link.expiresAt.getTime() <= now.getTime()) ||
+    (link.maxClicks !== null && link.total >= link.maxClicks)
+  );
+}
+
+/** The address to send the visitor to: the destination, or the fallback once expired. */
+export function locationFor(
+  link: ResolvedLink,
+  kind: ClickKind,
+  origin: string,
+  now: Date,
+) {
+  const destination = isExpired(link, now)
+    ? (link.fallback ?? "/")
+    : link.destination;
+  const url = withUtm(
+    destination,
+    linkVisitTags(link, destination, kind),
+    origin,
+  );
+  // A page of the site is sent as a path, so the visit stays on whichever
+  // of the site's addresses the visitor used.
+  if (!isOnSite(destination)) return url;
+  const parsed = new URL(url);
+  return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+}
+
+/**
+ * Who counts as one visitor: the visitor cookie when they allow tracking,
+ * else a hash of their address and browser salted with the day, so nothing
+ * that identifies them is stored and the same person counts again tomorrow.
+ */
+export function visitorKey(input: {
+  visitorId: string | null;
+  ip: string | null | undefined;
+  userAgent: string | null | undefined;
+  secret: string;
+  now: Date;
+}) {
+  if (input.visitorId) return `v:${input.visitorId}`;
+  const day = input.now.toISOString().slice(0, 10);
+  const hash = createHash("sha256")
+    .update(`${input.secret}|${day}|${input.ip ?? ""}|${input.userAgent ?? ""}`)
+    .digest("hex")
+    .slice(0, 32);
+  return `h:${hash}`;
+}
+
+/** Whether a request's query carries the QR marker (`?qr`). */
+export function isScan(query: Record<string, string | undefined>) {
+  return Object.hasOwn(query, "qr");
+}
+
+/** The UTM tags as stored: only known keys with values. */
+export function storedUtm(value: unknown): LinkUtm {
+  const utm: LinkUtm = {};
+  if (!value || typeof value !== "object") return utm;
+  const record = value as Record<string, unknown>;
+  for (const key of linkUtmKeys) {
+    const tag = record[key];
+    if (typeof tag === "string" && tag) utm[key] = tag;
+  }
+  return utm;
+}

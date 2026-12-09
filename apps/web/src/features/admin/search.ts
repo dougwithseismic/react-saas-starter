@@ -14,6 +14,7 @@ import {
   experimentTemplateIdSchema,
   hookRunStatuses,
   jobRunStatuses,
+  linkStatRanges,
   mcpRangeSchema,
   mediaKinds,
   mediaLimits,
@@ -84,6 +85,23 @@ export const adminListSearch = z.object({
   selected: z.string().max(200).optional().catch(undefined),
 });
 export type AdminListSearch = z.infer<typeof adminListSearch>;
+
+// Admin → Links (PRD 148): the search, one tag, the archived links instead
+// of the live ones, and the QR grid instead of the table.
+export const linksSearch = z.object({
+  q: z.string().max(200).optional().catch(undefined),
+  tag: z.string().max(40).optional().catch(undefined),
+  archived: z
+    .union([z.literal(true), z.literal("true")])
+    .transform(() => true as const)
+    .optional()
+    .catch(undefined),
+  layout: z.enum(["grid"]).optional().catch(undefined),
+});
+// A link's stats: the range, 30 days unless set.
+export const linkStatsSearch = z.object({
+  range: z.enum(linkStatRanges).optional().catch(undefined),
+});
 
 // Agents → Analytics (PRD 113): the view (Overview unless set; Intents and
 // Missing are part B's), the range (7 days unless set), the harness it's

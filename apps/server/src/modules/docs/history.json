@@ -279,6 +279,11 @@
       "hash": "2fd178f71f3aab3a70b73d16e1f21c46c51be2ed",
       "date": "2026-12-09T03:37:34.000Z",
       "commit": "9d05153858"
+    },
+    "docs/public/71-short-links-and-qr-codes.md": {
+      "hash": "2a49c459fa91be560871d89ce99ef895ef1f9ec4",
+      "date": "2026-12-09T13:13:55.000Z",
+      "commit": null
     }
   },
   "changes": [
@@ -288,6 +293,13 @@
       "commit": "8118718e23",
       "line": "Every email in one list, grouped and opened in the editor",
       "added": false
+    },
+    {
+      "file": "docs/public/71-short-links-and-qr-codes.md",
+      "date": "2026-12-09T13:13:55.000Z",
+      "commit": null,
+      "line": "Short links: changelog, handbook page, public doc; describe the report's days query for OpenAPI",
+      "added": true
     },
     {
       "file": "docs/public/63-events.md",

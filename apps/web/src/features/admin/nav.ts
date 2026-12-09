@@ -30,6 +30,7 @@ import {
   MessagesSquare,
   Newspaper,
   PanelsTopLeft,
+  QrCode,
   Radio,
   ScrollText,
   Shapes,
@@ -164,6 +165,8 @@ export const adminGroups = [
         icon: LockKeyhole,
         count: null,
       },
+      // Short links and QR codes (PRD 148).
+      { to: "/admin/links", label: "Links", icon: QrCode, count: null },
       {
         to: "/admin/affiliates",
         label: "Affiliates",

@@ -775,6 +775,18 @@ const elsewhere: MediaSource[] = [
       edit: "/admin/affiliates",
     }),
   }),
+  // A short link's QR code can carry a library image in its middle, and
+  // a link can go to a file (PRD 148).
+  source(schema.shortLinks, {
+    label: "A short link",
+    edit: "/admin/links",
+    describe: (row) => ({
+      type: "other",
+      id: row.id,
+      title: `${row.title || `/go/${row.key}`} (short link)`,
+      edit: `/admin/links/${row.id}`,
+    }),
+  }),
   // A profile photo is a private library file, kept by id.
   source(memberProfiles, {
     manual: true,
@@ -1268,6 +1280,25 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
         ],
       ],
       [schema.webVitals, ["metric", "path", "device", "experiments"]],
+      [
+        schema.shortLinkClicks,
+        [
+          "kind",
+          "referrer",
+          "country",
+          "device",
+          "system",
+          "browser",
+          "visitor_id",
+          "visitor_key",
+        ],
+      ],
+      // A link's past and waiting destinations; its live one is searched.
+      [
+        schema.shortLinkChanges,
+        ["from_destination", "to_destination", "source"],
+      ],
+      [schema.shortLinkSwaps, ["to_destination"]],
       [schema.firstTouches, ["landing_path", "referrer", "utm"]],
       [schema.adAccounts, ["currency", "error"]],
       [

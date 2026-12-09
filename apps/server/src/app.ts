@@ -138,6 +138,7 @@ import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
 import { appRoutes } from "./modules/hooks/app-routes.js";
 import { type AppEvents, createAppEvents } from "./modules/hooks/service.js";
+import { createLinks, type Links } from "./modules/links/service.js";
 import type { McpAnalytics } from "./modules/mcp-analytics/index.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { createMedia } from "./modules/media/service.js";
@@ -310,6 +311,10 @@ export function createApp(
   // Events for anyone (PRD 147). The server's emails registrations'
   // reminders every minute; without one, the app makes its own.
   givenPublicEvents?: Events,
+  // Short links and QR codes (PRD 148). The server's applies swaps every
+  // minute and checks destinations daily; without one, the app makes its
+  // own, which nothing ticks.
+  givenLinks?: Links,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -811,6 +816,13 @@ export function createApp(
     sources: siteSources,
     languages: () => siteSettings.current().then((saved) => saved.languages),
   });
+  // Short links (PRD 148): the destination picker and the health check read
+  // the same public pages; a path an admin redirected still opens.
+  const links =
+    givenLinks ?? createLinks(db, { origin: env.APP_ORIGIN, logger });
+  links.readsSite(siteSources, (path) =>
+    siteRedirects.resolve(path).then(Boolean),
+  );
   // Password-protected pages (PRD 80, part C): who may see one.
   const access = pageAccess({
     auth,
@@ -866,6 +878,7 @@ export function createApp(
       automationFlows: givenAutomationFlows,
       support: givenSupport,
       publicEvents,
+      links,
       siteFacts,
       onSiteChange: (clear) => siteCaches.push(clear),
     }),

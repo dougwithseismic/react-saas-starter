@@ -561,6 +561,12 @@ export const auditActions = {
   // Leaving with it (PRD 143, part B2).
   "support.exported": "Asked for every support conversation as a zip",
   "support.imported": "Imported past support conversations from a CSV",
+  // Short links and QR codes (PRD 148).
+  "link.created": "Made a short link",
+  "link.updated": "Changed a short link",
+  "link.restored": "Sent a short link back to an earlier destination",
+  "link.swap_scheduled": "Scheduled a short link's swap",
+  "link.swap_removed": "Removed a short link's scheduled swap",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -674,6 +680,8 @@ export const auditTargetTypes = [
   "support_contact",
   // A saved reply (PRD 143).
   "support_saved_reply",
+  // A short link (PRD 148).
+  "short_link",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

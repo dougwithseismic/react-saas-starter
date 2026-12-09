@@ -80,6 +80,7 @@ Product
 - [Events](events): one event model with an audience (anyone at `/events`, unlisted by link, or a space's members); Admin → Events' list, grid and editor; server-rendered `/events` and `/events/<slug>` designed in the site editor with schema.org `Event`; free registration by name and email with a waitlist, a signed link that cancels, reminders and the newsletter's double opt-in.
 - [Verified reviews](reviews): ratings and a few words on a product, a course or the community, only from a buyer, a student who finished or a member for long enough, one each, each saying why it's verified; asked once in members' home and by email, shown by the Reviews block with the rating in structured data, and hidden (never edited) from Admin → Reviews.
 - [Support chat](support): a chat bubble on the site and in the app, answered from Admin → Support; visitors known by a signed cookie until they sign in, notes kept from customers, unread replies emailed once with a link back, live on the real-time channel.
+- [Short links and QR codes](short-links): Admin → Links makes `/go/<key>` links whose destination can change while the printed QR code stays the same, with UTM tags, history and restore, scheduled swaps, expiry with a fallback, clicks and scans recorded in the background, sign-ups, subscriptions and orders within 30 days credited to the last link followed, QR codes in SVG, PNG and a print-sheet PDF checked to scan, a daily health check, and Analytics → Links.
 
 Operate
 

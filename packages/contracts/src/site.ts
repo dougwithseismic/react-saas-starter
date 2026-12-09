@@ -299,6 +299,8 @@ export const reservedPaths = [
   // The UI kit's frames, which /ui-kit draws its components in (PRD 108,
   // part C2).
   "ui-kit-frame",
+  // Short links and their QR codes (PRD 148): /go/<key>.
+  "go",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */
@@ -325,7 +327,7 @@ export function decodedPath(path: string) {
 // Paths the API and its reference own (deploy/Caddyfile's @backend sends them
 // to the server); never a page, and never an old address that redirects.
 export const backendPath =
-  /^\/(api|docs\/api|openapi\.json|health|r)(\/|$)|^\/(answers|changelog|status|docs\/changes)\/rss\.xml$/i;
+  /^\/(api|docs\/api|openapi\.json|health|r|go)(\/|$)|^\/(answers|changelog|status|docs\/changes)\/rss\.xml$/i;
 
 /** Whether page content links to `path`: some value in it is that whole address. */
 export const contentLinksTo = (content: unknown, path: string) =>

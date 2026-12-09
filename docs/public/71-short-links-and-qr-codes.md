@@ -1,0 +1,95 @@
+---
+title: Short links and QR codes
+summary: Make a short link and a QR code for any page, post, product, course or address, change where it goes whenever you like without reprinting anything, and see the clicks, scans, sign-ups and revenue each one brings in.
+section: Growth
+covers-screens: /admin/links, /admin/links/$linkId, /admin/links/$linkId/stats
+covers-api: Short links, Short links admin
+sources: apps/server/src/modules/links/**, packages/contracts/src/links.ts, packages/db/src/schema/links.ts, apps/web/src/features/links/**, apps/web/src/features/admin/links-report.tsx
+---
+
+A short link is an address on your own domain, like `yoursite.com/go/spring-menu`, that sends people wherever you choose. Each one has a QR code. Print it on a table card, a flyer or a slide, and change where it goes later: the printed code keeps working, because it holds the short link, not the page.
+
+You make and manage them in **Admin → Links**, under Growth.
+
+## Make a link
+
+Press **New link**, choose where it goes and press **Make link**.
+
+- **Where it goes.** Pick a page, post, product or course from the list, or paste any address. A page of your site can be typed as its path, like `/pricing`.
+- **Short link.** The part after `/go/`: letters, digits and hyphens. Leave it blank for a random one. Once someone has used the link, it can't change, so printed codes never break.
+- **Name.** Only you see it, in the list and the stats.
+
+The link opens straight away, ready to edit.
+
+## Change where it goes
+
+Pick a new destination and press **Save** (or ⌘S). Everyone who follows the link or scans the code from then on lands on the new page. Changing where it goes never changes the printed code.
+
+- **UTM tags.** Source, medium, campaign, term and content, added to the address people land on. **People land on** shows the full address as you type. On your own site, the tags you leave empty are filled in for you (source `link` or `qr`, medium `short-link` or `qr`, the campaign as the link's key) so Analytics shows where each visit came from. An address elsewhere gets only the tags you set.
+- **Tags.** Group links ("Print", "Spring") and filter the list by them.
+
+### History
+
+Every change of where a link goes is kept, with who made it and when. Press **Restore** on any of them to send people there again.
+
+### Scheduled changes
+
+Send a link somewhere new at a set time: a lunch menu that becomes the dinner menu at 5pm, a sale page that starts on Friday. Pick the time and the destination and press **Schedule**. The change happens within a minute of that time, and shows in the history. Remove one before it happens with its bin.
+
+### Expiry
+
+Turn on **Stop sending people to its page** to end a link on a date, after a number of clicks and scans, or both. After that it goes to the page you choose under **Then it goes to**, or your home page.
+
+### Archive
+
+Archive a link to take it out of the list. It keeps working for anyone who has it; find it under **Archived** and unarchive it whenever you like.
+
+## Design the QR code
+
+Each link's page has a QR designer with a live preview.
+
+- **Colour.** Your site's ink colour, or one you pick. **Background** is white unless you change it.
+- **Modules and corners.** Square, rounded or dots; square, rounded or circle corners.
+- **In the middle.** Nothing, your site's mark (its app icon, else its favicon) or an image from your media library. A code with something in the middle uses the strongest error correction, so it still scans.
+- **Frame.** A call to action under the code, like "Scan to book".
+
+Every design is checked before it's saved: the colours must contrast enough and a phone must be able to read the code back. A design that won't scan says why, and isn't saved.
+
+### Download
+
+- **SVG**, for designers and print shops.
+- **PNG** at 512, 1024 or 2048 pixels.
+- **Print sheet** at A6, A5 or A4: a PDF with the code centred and the short link under it, at 300 dpi.
+
+Downloads are the saved design. While you have unsaved changes, save first to download them.
+
+The **Grid** view of Admin → Links shows every link as its QR code.
+
+## See what each link brings in
+
+The list shows each link's last 30 days: clicks, scans and revenue. Press **Stats** on a link for more, over 7 days, 30 days, 12 months or all time:
+
+- clicks and scans each day (or month), and the share that came from the QR code;
+- how many different visitors;
+- sign-ups, subscriptions and orders (products, courses and tickets), and the revenue they brought in;
+- the top referrers, countries, devices, systems and browsers.
+
+A sign-up, subscription or order counts for the link someone followed last, within 30 days before it. Revenue is what they paid, less refunds.
+
+**Admin → Analytics → Links** puts the links side by side: the most followed, and the ones that brought in the most.
+
+### What isn't counted
+
+Bots and link previews (a link pasted into Slack or iMessage, say) are sent on but not counted. Neither are you and your admins when signed in, or anyone you're impersonating. A visitor who hasn't accepted your cookie banner is counted once a day, without a cookie.
+
+## Broken links
+
+Once a day, every live link's destination is checked. A page of your site must be published; an address elsewhere must answer. A link that goes somewhere broken is flagged in the list and on its page, raises the **A short link is broken** alert (route it to Slack in **Admin → Alerts**) and is listed in the weekly report email.
+
+## Who can do what
+
+Admins make and change links. Viewers, like the public demo's account, can open every link, its QR code and its stats, but can't change anything.
+
+A link's key can't be one an affiliate's referral link already uses, and the other way round.
+
+An address that isn't a link shows a "This link doesn't go anywhere" page.

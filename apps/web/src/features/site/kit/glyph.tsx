@@ -37,6 +37,7 @@ import {
   Newspaper,
   PenTool,
   Plug,
+  QrCode,
   Rocket,
   Rss,
   Scale,
@@ -149,6 +150,8 @@ export const featureIcons = {
   events: CalendarDays,
   // Support chat (PRD 140)
   support: Headset,
+  // Short links and QR codes (PRD 148)
+  qr: QrCode,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

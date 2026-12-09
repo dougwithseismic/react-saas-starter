@@ -34,6 +34,7 @@ import {
   missingEmailSettings,
 } from "./modules/auth/email.js";
 import { createAutomationFlows } from "./modules/automations/flows.js";
+import { createLinkProbe } from "./modules/automations/links.js";
 import { createAutomations } from "./modules/automations/service.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
@@ -78,6 +79,8 @@ import {
 } from "./modules/forms/files.js";
 import { type Job, withStarterJobs } from "./modules/hooks/define.js";
 import { createAppEvents } from "./modules/hooks/service.js";
+import { createLinkJobs } from "./modules/links/health.js";
+import { createLinks } from "./modules/links/service.js";
 import { mcpAnalyticsFromEnv } from "./modules/mcp-analytics/index.js";
 import { createMedia } from "./modules/media/service.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
@@ -455,6 +458,15 @@ async function tickEventMail() {
 }
 const eventMailTicks = setInterval(() => void tickEventMail(), 60 * 1000);
 eventMailTicks.unref();
+// Short links (PRD 148): swaps every minute, destinations checked daily.
+const links = createLinks(db, { origin: env.APP_ORIGIN, logger });
+const linkJobs = createLinkJobs(db, links, {
+  probe: createLinkProbe({ allowLocal: localWebhooksAllowed(env) }),
+  alerts,
+  logger,
+});
+const linkTicks = setInterval(() => void linkJobs.tick(), 60 * 1000);
+linkTicks.unref();
 const app = createApp(
   db,
   auth,
@@ -486,6 +498,7 @@ const app = createApp(
   automationFlows,
   support,
   publicEvents,
+  links,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -1308,6 +1321,7 @@ let closing = false;
 async function shutdown() {
   if (closing) return;
   closing = true;
+  clearInterval(linkTicks);
   clearInterval(approvals);
   clearInterval(pruning);
   clearInterval(digests);

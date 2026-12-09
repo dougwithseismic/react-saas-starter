@@ -236,6 +236,7 @@ test("the read-only demo login never shows a real person", {
     invite: `invite_${tag}`,
     alert: `alert_${tag}`,
     endpoint: `wh_${tag}`,
+    link: `link_${tag}`,
     webhookEvent: `whevt_${tag}`,
     delivery: `whd_${tag}`,
     order: `order_${tag}`,
@@ -868,6 +869,38 @@ test("the read-only demo login never shows a real person", {
       title: `${person.name} applied to be an affiliate`,
       body: person.words,
       status: "sent",
+    });
+
+    // A short link they made and pointed elsewhere, with a swap they set.
+    await db.insert(schema.shortLinks).values({
+      id: ids.link,
+      key: `privacy-${tag}`.toLowerCase(),
+      destination: "/pricing",
+      createdBy: real.id,
+    });
+    await db.insert(schema.shortLinkChanges).values([
+      {
+        id: `${ids.link}_1`,
+        linkId: ids.link,
+        toDestination: "/",
+        source: "created",
+        changedBy: real.id,
+      },
+      {
+        id: `${ids.link}_2`,
+        linkId: ids.link,
+        fromDestination: "/",
+        toDestination: "/pricing",
+        source: "edit",
+        changedBy: real.id,
+      },
+    ]);
+    await db.insert(schema.shortLinkSwaps).values({
+      id: `${ids.link}_swap`,
+      linkId: ids.link,
+      at: new Date(Date.now() + 86_400_000),
+      toDestination: "/",
+      createdBy: real.id,
     });
 
     // A webhook's delivery of their first payment.
@@ -1845,6 +1878,8 @@ test("the read-only demo login never shows a real person", {
         runId: ids.hookRun,
         orderId: ids.order,
         endpointId: ids.endpoint,
+        // A link they changed: its history names them.
+        linkId: ids.link,
         userId: real.id,
         // Their profile's page (members-only), which the demo login can't open.
         handle: `margot-quill-${tag}`,
@@ -2882,6 +2917,10 @@ test("the read-only demo login never shows a real person", {
     await db
       .delete(schema.webhookEndpoints)
       .where(eq(schema.webhookEndpoints.id, ids.endpoint))
+      .catch(() => {});
+    await db
+      .delete(schema.shortLinks)
+      .where(eq(schema.shortLinks.id, ids.link))
       .catch(() => {});
     await db
       .delete(schema.webhookEvents)

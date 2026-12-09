@@ -1,0 +1,593 @@
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import {
+  analyticsWindowSchema,
+  browserOf,
+  createShortLinkSchema,
+  createSwapSchema,
+  deviceClass,
+  linkDestinationListSchema,
+  linkDetailSchema,
+  linkLimits,
+  linkStatRanges,
+  linkStatsSchema,
+  linksReportSchema,
+  qrDesignSchema,
+  qrPngSizes,
+  qrPreviewSchema,
+  qrSheetSizeIds,
+  randomLinkKey,
+  shortLinkKeySchema,
+  shortLinkListSchema,
+  shortLinkUrl,
+  systemOf,
+  updateShortLinkSchema,
+} from "@repo/contracts";
+import { getSessionCookie } from "better-auth/cookies";
+import type { Context, MiddlewareHandler } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import { fixedWindow } from "../../middleware/rate-limit.js";
+import { isBot } from "../affiliates/links.js";
+import { referrerHost } from "../analytics/store.js";
+import type { Auth } from "../auth/auth.js";
+import { type CountryHeader, visitorCountry } from "../experiments/country.js";
+import { ensureVisitor } from "../experiments/visitor.js";
+import type { QrCodes } from "./codes.js";
+import { qrPng, qrSheet, sized } from "./qr.js";
+import { isScan, locationFor, visitorKey } from "./redirect.js";
+import type { Links } from "./service.js";
+
+const tags = ["Short links"];
+const adminTags = ["Short links admin"];
+const adminErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("Only admins can open the admin panel"),
+};
+const notFound = { 404: errorResponse("Link not found") };
+const linkParam = z.object({ linkId: z.string().min(1).max(200) });
+const binary = (type: string) => ({
+  [type]: { schema: z.string().openapi({ format: "binary" }) },
+});
+
+/** Who made the change, for the link's history. */
+const actor = (c: Context<AppEnv>) => c.get("session")?.user.id ?? null;
+
+/** A drawn QR code, never cached: the design can change. */
+const fileHeaders = (type: string, filename: string, attachment = true) => ({
+  "Content-Type": type,
+  "Cache-Control": "private, no-store",
+  "Content-Disposition": `${attachment ? "attachment" : "inline"}; filename="${filename}"`,
+});
+
+const missingPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Link not found</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,sans-serif;color:#141b33;background:#fff}main{padding:24px;text-align:center;max-width:32rem}h1{font-size:1.5rem;margin:0 0 .5rem}a{color:#2f6bff}</style></head><body><main><h1>This link doesn't go anywhere</h1><p>Check the address, or <a href="/">go to the home page</a>.</p></main></body></html>`;
+
+export type GoOptions = {
+  origin: string;
+  secret: string;
+  secure: boolean;
+  /** Consent: with opt-in on, no visitor id until the visitor says yes. */
+  tracking?: MiddlewareHandler<AppEnv>;
+  countryHeader?: CountryHeader;
+  /** Clicks one address can record a window; the redirect never waits. */
+  recordLimit?: { limit: number; windowMs: number };
+};
+
+/**
+ * /go/<key>: a 302 (never a 301, which browsers keep) with no-store, so a
+ * new destination takes effect at once. Bots and link previews are sent on
+ * without being counted (the affiliates' rule); everyone else's click or
+ * scan is kept in the background.
+ */
+export function goRoutes(auth: Auth, links: Links, options: GoOptions) {
+  const app = new OpenAPIHono<AppEnv>();
+  if (options.tracking) app.use("/go/*", options.tracking);
+  const records = fixedWindow(
+    options.recordLimit ?? {
+      limit: linkLimits.recordsPerMinute,
+      windowMs: 60_000,
+    },
+  );
+  const ownHost = new URL(options.origin).hostname.replace(/^www\./, "");
+  return app.openapi(
+    createRoute({
+      method: "get",
+      path: "/go/{key}",
+      tags,
+      request: {
+        params: z.object({ key: z.string().max(200) }),
+        query: z.object({
+          qr: z.string().optional().openapi({
+            description:
+              "Present on a QR code's address: the visit counts as a scan.",
+          }),
+        }),
+      },
+      responses: {
+        302: {
+          description:
+            "Sent on to the link's destination with its UTM tags (a page of the site also gets the link as its source), or to its fallback once it has expired. `Cache-Control: no-store`. Public.",
+        },
+        404: { description: "No link has this key: a page saying so." },
+      },
+    }),
+    async (c) => {
+      const now = new Date();
+      c.header("Cache-Control", "no-store");
+      const link = await links.resolve(c.req.valid("param").key);
+      if (!link) return c.html(missingPage, 404);
+      const kind = isScan(c.req.query()) ? "scan" : "click";
+      const location = locationFor(link, kind, options.origin, now);
+      const headers = c.req.raw.headers;
+      const userAgent = headers.get("user-agent") ?? undefined;
+      if (!isBot(userAgent)) {
+        const visitor = ensureVisitor(c, options.secure);
+        const ip = headers.get(CLIENT_IP_HEADER);
+        const untracked = Boolean(c.get("untracked"));
+        if (records.take(ip ?? "unknown").ok)
+          void (async () => {
+            // Signed-in admins and impersonations aren't counted, as
+            // Analytics doesn't count them; members are, for attribution.
+            const session =
+              !untracked && getSessionCookie(headers) !== null
+                ? await auth.api.getSession({ headers }).catch(() => null)
+                : null;
+            if (
+              session?.user.role === "admin" ||
+              session?.session.impersonatedBy
+            )
+              return;
+            await links.record(link.id, {
+              kind,
+              at: now,
+              referrer: referrerHost(
+                headers.get("referer") ?? undefined,
+                ownHost,
+              ),
+              country: await visitorCountry(headers, options.countryHeader),
+              device: deviceClass(userAgent),
+              system: systemOf(userAgent),
+              browser: browserOf(userAgent),
+              visitorId: visitor.id,
+              visitorKey: visitorKey({
+                visitorId: visitor.id,
+                ip,
+                userAgent,
+                secret: options.secret,
+                now,
+              }),
+              userId: session?.user.id ?? null,
+            });
+          })().catch((error) =>
+            links.logger?.warn(
+              { errorName: error instanceof Error ? error.name : "Error" },
+              "A short link's click wasn't kept",
+            ),
+          );
+      }
+      c.header("Referrer-Policy", "no-referrer-when-downgrade");
+      return c.redirect(location, 302);
+    },
+  );
+}
+
+/** Admin → Links, and Analytics → Links. Viewers read; admins change. */
+export function linkAdminRoutes(
+  auth: Auth,
+  links: Links,
+  codes: QrCodes,
+  { origin }: { origin: string },
+) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  app.use("/admin/links", requireAdmin(auth));
+  app.use("/admin/links/*", requireAdmin(auth));
+  app.use("/admin/analytics/links", requireAdmin(auth));
+
+  const adminRoute = <P extends string>(
+    method: "get" | "post" | "patch" | "delete",
+    path: P,
+  ) => ({ method, path, tags: adminTags, security: signedIn }) as const;
+
+  /** A design that won't scan isn't saved: refused with why. */
+  async function assertScans(key: string, design: unknown) {
+    const parsed = qrDesignSchema.parse(design);
+    const { problems } = await codes.draw(key, parsed);
+    if (problems.length > 0)
+      throw new HTTPException(422, {
+        message: `That QR design won't scan: ${problems.join(" ")}`,
+      });
+  }
+
+  async function designed(linkId: string) {
+    const link = await links.design(linkId);
+    return { link, ...(await codes.draw(link.key, link.qr)) };
+  }
+
+  const masked = <T extends { by: { name: string; email: string } | null }>(
+    privacy: ReturnType<typeof privacyOf>,
+    entries: T[],
+  ) => entries.map((entry) => ({ ...entry, by: privacy.person(entry.by) }));
+
+  return app
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links"),
+        request: {
+          query: z.object({
+            q: z.string().max(200).optional(),
+            tag: z.string().max(64).optional(),
+            archived: z
+              .enum(["true", "false"])
+              .optional()
+              .transform((value) => value === "true"),
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "Short links, newest first, each with its clicks, scans and revenue over the last 30 days; every tag in use; and how many are live and archived.",
+            content: json(shortLinkListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await links.list(c.req.valid("query")), 200),
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("post", "/admin/links"),
+        request: {
+          body: { required: true, content: json(createShortLinkSchema) },
+        },
+        responses: {
+          201: {
+            description:
+              "The link, made. Without a key, a random six-character one. Keys are unique across short links and affiliate links.",
+            content: json(linkDetailSchema),
+          },
+          409: errorResponse("The key is taken"),
+          422: errorResponse("The QR design won't scan"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const input = c.req.valid("json");
+        // A random key is as long as any other, so a stand-in checks it.
+        await assertScans(input.key || randomLinkKey(), input.qr ?? {});
+        return c.json(await links.create(input, actor(c)), 201);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/destinations"),
+        responses: {
+          200: {
+            description:
+              "The site's published pages, posts, products and courses, for the destination picker.",
+            content: json(linkDestinationListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await links.destinations(), 200),
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/qr-preview"),
+        request: {
+          query: qrDesignSchema.extend({
+            key: z.union([shortLinkKeySchema, z.literal("")]).default(""),
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "The QR designer's live preview: the code drawn in a design, and why it won't scan if it won't (contrast, a missing image, or a read-back that fails).",
+            content: json(qrPreviewSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { key, ...design } = c.req.valid("query");
+        const { drawn, problems } = await codes.draw(
+          key || "preview",
+          qrDesignSchema.parse(design),
+        );
+        c.header("Cache-Control", "private, no-store");
+        return c.json({ svg: drawn.svg, problems }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/{linkId}"),
+        request: { params: linkParam },
+        responses: {
+          200: {
+            description:
+              "A link, with every change of where it went and the swaps waiting.",
+            content: json(linkDetailSchema),
+          },
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const detail = await links.detail(c.req.valid("param").linkId);
+        const privacy = privacyOf(c);
+        return c.json(
+          {
+            ...detail,
+            history: masked(privacy, detail.history),
+            swaps: masked(privacy, detail.swaps),
+          },
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("patch", "/admin/links/{linkId}"),
+        request: {
+          params: linkParam,
+          body: { required: true, content: json(updateShortLinkSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "The link, changed. A new destination is kept in its history; the key changes only while nothing has used the link; `archived` hides it from the list without stopping it.",
+            content: json(linkDetailSchema),
+          },
+          409: errorResponse("The key is taken, or fixed by use"),
+          422: errorResponse("The QR design won't scan"),
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { linkId } = c.req.valid("param");
+        const patch = c.req.valid("json");
+        // A new key makes a denser code, so the design is checked again.
+        if (patch.qr || patch.key) {
+          const current = await links.design(linkId);
+          await assertScans(patch.key ?? current.key, patch.qr ?? current.qr);
+        }
+        return c.json(await links.update(linkId, patch, actor(c)), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute(
+          "post",
+          "/admin/links/{linkId}/history/{changeId}/restore",
+        ),
+        request: {
+          params: linkParam.extend({ changeId: z.string().min(1).max(200) }),
+        },
+        responses: {
+          200: {
+            description:
+              "The link sent back to where that change sent it, kept as a change of its own.",
+            content: json(linkDetailSchema),
+          },
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { linkId, changeId } = c.req.valid("param");
+        return c.json(await links.restore(linkId, changeId, actor(c)), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("post", "/admin/links/{linkId}/swaps"),
+        request: {
+          params: linkParam,
+          body: { required: true, content: json(createSwapSchema) },
+        },
+        responses: {
+          201: {
+            description:
+              "A swap set: at that time the link starts going to the new destination (checked every minute).",
+            content: json(linkDetailSchema),
+          },
+          422: errorResponse("The time has passed, or too many swaps wait"),
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await links.addSwap(
+            c.req.valid("param").linkId,
+            c.req.valid("json"),
+            actor(c),
+          ),
+          201,
+        ),
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("delete", "/admin/links/{linkId}/swaps/{swapId}"),
+        request: {
+          params: linkParam.extend({ swapId: z.string().min(1).max(200) }),
+        },
+        responses: {
+          200: {
+            description: "The swap, removed before its time.",
+            content: json(linkDetailSchema),
+          },
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { linkId, swapId } = c.req.valid("param");
+        return c.json(await links.removeSwap(linkId, swapId), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/{linkId}/stats"),
+        request: {
+          params: linkParam,
+          query: z.object({
+            range: z.enum(linkStatRanges).default("30d"),
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "A link's clicks and scans over 7 days, 30 days, 12 months or all time; unique visitors; top referrers, countries, devices, systems and browsers; and the sign-ups, subscriptions, orders and revenue (net of tax and refunds) it led to within 30 days of a click (last click wins). Signed-in admins aren't counted.",
+            content: json(linkStatsSchema),
+          },
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await links.stats(
+            c.req.valid("param").linkId,
+            c.req.valid("query").range,
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/{linkId}/qr.svg"),
+        request: {
+          params: linkParam,
+          query: z.object({ download: z.string().optional() }),
+        },
+        responses: {
+          200: {
+            description: "The link's QR code as SVG, in its saved design.",
+            content: binary("image/svg+xml"),
+          },
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { link, drawn } = await designed(c.req.valid("param").linkId);
+        const download = c.req.valid("query").download !== undefined;
+        return c.body(
+          sized(drawn, 1024),
+          200,
+          fileHeaders(
+            "image/svg+xml; charset=utf-8",
+            `go-${link.key}.svg`,
+            download,
+          ),
+        ) as never;
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/{linkId}/qr.png"),
+        request: {
+          params: linkParam,
+          query: z.object({
+            size: z.coerce
+              .number()
+              .refine((value) =>
+                (qrPngSizes as readonly number[]).includes(value),
+              )
+              .default(1024),
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "The link's QR code as a PNG, 512, 1024 or 2048 pixels wide.",
+            content: binary("image/png"),
+          },
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { link, drawn } = await designed(c.req.valid("param").linkId);
+        const size = c.req.valid("query").size;
+        return c.body(
+          new Uint8Array(await qrPng(drawn, size)),
+          200,
+          fileHeaders("image/png", `go-${link.key}-${size}.png`),
+        ) as never;
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/links/{linkId}/qr.pdf"),
+        request: {
+          params: linkParam,
+          query: z.object({ paper: z.enum(qrSheetSizeIds).default("a5") }),
+        },
+        responses: {
+          200: {
+            description:
+              "A print sheet: the QR code centred on A6, A5 or A4 with the short link under it, at 300 dpi.",
+            content: binary("application/pdf"),
+          },
+          ...notFound,
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { link, drawn, color } = await designed(
+          c.req.valid("param").linkId,
+        );
+        const paper = c.req.valid("query").paper;
+        const pdf = await qrSheet(drawn, {
+          size: paper,
+          url: shortLinkUrl(origin, link.key),
+          color,
+          title: link.title || `/go/${link.key}`,
+        });
+        return c.body(
+          new Uint8Array(pdf),
+          200,
+          fileHeaders("application/pdf", `go-${link.key}-${paper}.pdf`),
+        ) as never;
+      },
+    )
+    .openapi(
+      createRoute({
+        ...adminRoute("get", "/admin/analytics/links"),
+        request: {
+          query: z.object({
+            days: z.string().optional().openapi({ example: "30" }),
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "Analytics → Links: the top short links by clicks and scans and by revenue (last click within 30 days, net of tax and refunds) in the window, with totals.",
+            content: json(linksReportSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await links.report(
+            analyticsWindowSchema.parse(c.req.valid("query").days),
+          ),
+          200,
+        ),
+    );
+}

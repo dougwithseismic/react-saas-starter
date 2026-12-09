@@ -27,6 +27,7 @@ export const analyticsSearch = z.object({
       "newsletter",
       "community",
       "videos",
+      "links",
     ])
     .optional()
     .catch(undefined),

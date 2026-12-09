@@ -1,14 +1,21 @@
 /*
  * Admin → Store's shared pieces in the workshop (PRD 108, part C1): the
  * tabs between its pages, the field an amount is typed in, a label for a
- * group of controls and the image field (a product's, a recommended
- * newsletter's logo) with its library picker.
+ * group of controls, the image field (a product's, a recommended
+ * newsletter's logo) with its library picker, and the chips field for tags
+ * and options' values.
  */
 import { storeArt } from "@repo/contracts";
 import { CheckboxField, Segmented, SegmentedItem } from "@repo/ui";
 import { workshop } from "@repo/ui/workshop";
 import type { ReactNode } from "react";
-import { GroupField, ImageField, MoneyInput, StoreTabs } from "./shared";
+import {
+  GroupField,
+  ImageField,
+  MoneyInput,
+  StoreTabs,
+  TagInput,
+} from "./shared";
 
 const keep = () => {};
 const field = (children: ReactNode) => (
@@ -95,6 +102,45 @@ export default {
         onChange: keep,
       },
       disabled: { label: "Image", value: art, onChange: keep, disabled: true },
+    },
+  }),
+  TagInput: workshop(TagInput, {
+    frame: wide,
+    states: {
+      default: {
+        values: ["Print", "Spring"],
+        onChange: keep,
+        label: "tag",
+        placeholder: "Add a tag",
+        max: 10,
+      },
+      empty: {
+        values: [],
+        onChange: keep,
+        label: "tag",
+        placeholder: "Add a tag",
+        max: 10,
+      },
+      full: {
+        values: ["Small", "Medium", "Large"],
+        onChange: keep,
+        label: "value",
+        max: 3,
+      },
+      invalid: {
+        values: ["Print"],
+        onChange: keep,
+        label: "tag",
+        max: 10,
+        invalid: true,
+      },
+      disabled: {
+        values: ["Print", "Spring"],
+        onChange: keep,
+        label: "tag",
+        max: 10,
+        disabled: true,
+      },
     },
   }),
 };
