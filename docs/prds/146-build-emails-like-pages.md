@@ -1,96 +1,132 @@
-# PRD 146: Build emails like pages
+# PRD 146: Design emails with the page and component tooling
 
 ## Goal
 
-The user, 2026-12-09: "emails should be editable and build able just like a page (do we have
-that?)"
+The user, 2026-12-09:
 
-Where things stand on 2026-12-09 (after PRD 145 parts A–C):
+- "emails should be editable and build able just like a page (do we have that?)"
+- "those email designers are fucking gross. it should follow the same principles as the page and
+  component design eg same tooling and please my god redesign them so theyre not awful."
 
-- **Pages** are built in the site editor (Craft.js, [Site editor](../handbook/23-site-editor.md)).
-  It has a canvas, layers, dragging, a Styles tab, reusable components with variants, history,
-  compare, share links, pinned comments, schedules, and agent tools that build pages.
-- **Emails** are written, not built. A newsletter post, a campaign, an automation's email and a
-  template are one column of formatted text (PRD 97), with email blocks in the slash menu: button,
-  image, two columns, quote, divider, and a product or post card (PRD 145 B). They're stored as
-  Markdown with block lines, and they all wear the one email brand from Admin → Emails → Design.
-  An admin can't lay out a section, put a coloured band behind a block, reorder blocks by
-  dragging, or reuse a header and footer they built once.
+Where things stand on 2026-12-09 (after PRD 145):
 
-Done means an admin builds an email the way they build a page, and it still arrives looking right
-in Gmail, Apple Mail and Outlook.
+- **Pages and components** have one set of tools:
+  - **The site editor** (Craft.js, [Site editor](../handbook/23-site-editor.md)): canvas, layers,
+    drag, inspector, a Styles tab that sets colours, text styles, link styles and fonts once,
+    reusable components with variants and props, history, compare, share links, pinned comments
+    and schedules.
+  - **Admin → Design** ([Design workspace](../handbook/45-design-workspace.md)): everything drawn
+    live on one canvas, Pages as a live table and grid, a map of what each page places, Explore,
+    Compare, Annotate and Ship.
+  - Agents build pages through MCP tools.
+- **Emails have none of it.**
+  - Admin → Emails is stacked cards and plain forms.
+  - The brand is a long form of colour swatches and font fields at Admin → Emails → Design,
+    beside one preview.
+  - Templates and campaigns are their own lists.
+  - An email is one column of formatted text with block lines (PRD 145 B).
+  - Nothing about emails is in Admin → Design.
 
-## Locked decisions (defaults; change on the user's word)
+Done means:
+- An admin designs an email with the same tools, in the same look, as a page or a component.
+- Admin → Emails looks like the rest of the design tooling, not a settings form.
+- The email still arrives right in Gmail, Apple Mail and Outlook.
 
-- **The same editor, an email mode.** The site editor's canvas, layers, drag, undo, inspector and
-  keyboard shortcuts, opened on an email, not a second editor. The block set is email-safe:
-  - section (background colour or image, padding);
-  - columns (two or three, stacking on phones);
+## Locked decisions
+
+- **Same tooling, not an email designer.** Emails open in the site editor, with an email
+  document type: the same canvas, layers, drag, undo, inspector, keyboard shortcuts, Styles tab
+  and components. There's no second editor and no separate look. Where email can't do what a
+  page does, the editor offers less, not something different.
+- **The email brand is the Styles tab.**
+  - Colours, text styles, buttons and fonts for email are set in the editor's Styles tab, the
+    same control the site's styles use. Fonts are email-safe stacks with fallbacks.
+  - It starts from the site's styles, and contrast is checked as it is for pages.
+  - The form at Admin → Emails → Design goes; its address forwards to the Styles tab.
+  - Every stream still reads the one email brand (PRD 145): account mail, the newsletter,
+    campaigns, automations and reports.
+- **Header, footer, signature and buttons are components**, made and edited like page components
+  (variants, props, edit once to change every email when published).
+- **Emails are in Admin → Design**:
+  - an Emails kind on the Components canvas;
+  - an Emails view drawn like Pages: every email live, grouped by stream, opening its map of
+    blocks and components;
+  - Explore, Compare and Annotate work on emails as on pages.
+- **Admin → Emails uses the same table and grid as Pages** (one component, as Pages and
+  Design → Pages share one):
+  - every email drawn live, grouped by stream (account, newsletter, campaigns, automations,
+    templates);
+  - each shows who it goes to, whether it's on, and when it last went;
+  - a click selects it and opening it edits it in the editor;
+  - Campaigns and Templates are views of that table, not separate screens.
+- **Email-safe blocks only**:
+  - section (background, padding);
+  - columns (2 or 3, stacking on phones);
   - heading, text, image, button, divider, spacer;
   - social links, footer;
   - product, post and course cards;
-  - per-recipient slots (first name and the rest `fillEmail` knows).
+  - per-recipient slots.
 
-  Page blocks that can't work in email (forms, video players, embeds, animation) aren't offered.
-- **Styles come from the email brand**, not the site's Styles tab. The inspector's choices are the
-  brand's colours, type and button shape, so a built email can't drift off brand or fail contrast.
-- **Email-safe output.** The tree is rendered on the server through React Email:
-  - tables and inline styles;
-  - 600 px wide;
-  - no flex or grid;
-  - Outlook's conditional markup;
-  - dark mode handled as PRD 145 A does.
+  Forms, video players, embeds and animation aren't offered.
+- **Email-safe output.** A design is rendered on the server through PRD 145's React Email frame:
+  - tables and inline styles, 600 px wide, no flex or grid, Outlook's conditional markup;
+  - dark mode as 145 A does it;
+  - a plain-text version.
 
-  The editor's preview is the server's render, and render-parity tests hold it there.
-- **Sending is unchanged.** These all work exactly as they do now:
+  The editor's preview is the server's render, held there by parity tests.
+- **Sending is unchanged.** All of these stay as they are:
   - per-recipient slots;
-  - link tracking through `/l/`;
-  - the open pixel;
+  - `/l/` link tracking and the open pixel;
   - one-click unsubscribe;
-  - the two streams;
-  - suppressions;
+  - the two streams and their suppressions;
   - pre-send checks;
-  - send me a test;
+  - Send me a test;
   - the paywall break.
-- **Write stays.** The formatted text editor remains as Write; Design is the builder. An email
-  written in Write opens in Design one way: its blocks become layers. A built email isn't turned
-  back into Markdown.
+- **Write stays for words.** A formatted-text email can still be written as words, and it opens
+  in the editor once, converted one way: its blocks become layers.
 - **No new provider**, no server model keys, and tests never call Resend.
 
-## Acceptance criteria (thin; written in full when the PRD is reached)
+## Acceptance criteria
 
-### Part A: the builder for campaigns, automation emails and templates
+### Part A: the editor for emails, and the brand as its Styles tab
 
-- WHEN an admin opens a campaign, an automation email or a template in Design, THEN the system
-  SHALL show the editor's canvas with layers, drag, undo and the email blocks above. It SHALL
-  also offer a desktop, phone and dark preview, and Send me a test.
-- WHEN it's sent, THEN every recipient SHALL get the server's render of the tree, with their
+- WHEN an admin opens a campaign, an automation email or a template, THEN it SHALL open in the
+  site editor's email mode, with:
+  - the canvas, layers, drag, undo, the inspector and the email blocks;
+  - desktop, phone and dark previews;
+  - Send me a test.
+- WHEN an admin opens the editor's Styles tab on an email, THEN it SHALL set the email brand for
+  every stream, with the same controls as the site's styles. The old Design form's address SHALL
+  forward there.
+- WHEN a designed email is sent, THEN every recipient SHALL get the server's render, with their
   slots filled, tracked links and one-click unsubscribe.
-- WHEN a template is built in Design, THEN starting from it SHALL copy the design.
+- WHEN a template built in the editor is used, THEN its design SHALL be copied.
 
-### Part B: reuse and history
+### Part B: Admin → Emails and Admin → Design redesigned
 
-- Reusable email components: a header, a footer and a signature, edited once and changed
-  everywhere when published, as page components are.
+- WHEN an admin opens Admin → Emails, THEN every email SHALL show in the Pages table and grid,
+  drawn live and grouped by stream. Campaigns and Templates SHALL be views of it, and opening a
+  row SHALL edit the email in the editor.
+- WHEN an admin opens Admin → Design, THEN emails SHALL be a kind on the Components canvas and a
+  view drawn like Pages, and opening one SHALL draw its map.
+- Header, footer and signature SHALL be email components with variants, edited once for every
+  email that uses them.
+
+### Part C: everything else in the editor
+
+- Account mail (the words PRD 116 B lets admins edit, with its required slots locked) and
+  newsletter posts open in the editor. A designed post draws in the site's styles at
+  `/newsletter/<slug>`.
 - History, compare, pinned comments and share-a-draft links on emails, reusing the page
   machinery.
-
-### Part C: newsletter posts and agents
-
-- A newsletter post can be built in Design. On the site, `/newsletter/<slug>` draws the same
-  blocks in the site's styles.
-- Agent tools build and edit emails the way the design tools build pages (MCP, no server keys).
+- Agent tools build and edit emails as the design tools do for pages.
 
 ## Tasks
 
-1. Spike: the Craft.js tree for an email, its block set, and the server render through React
-   Email, with a parity test. Decide where the tree is stored beside the Markdown body
-   (migration).
-2. Design mode in the campaign, automation and template editors (part A).
-3. Email components, history, compare, comments, share (part B).
-4. Posts in Design on the site, and the agent tools (part C).
+1. A1: storage of a design beside the Markdown body (migration), the email blocks, the server
+   render and parity tests, the editor's email mode, and the Styles tab as the email brand.
+2. B1: Admin → Emails on the Pages table and grid. Campaigns and Templates become its views.
+3. B2: Emails in Admin → Design (kind, view, map) and email components.
+4. C: account mail and posts in the editor, history and compare, and agent tools.
 
-## Open question for the user
-
-Newsletter posts get Design last, in part C, because a post is also a page on the site. If posts
-matter most, part C's post half moves to A.
+A1 and B1 can be built at the same time: B1 changes the lists, A1 the editor.
