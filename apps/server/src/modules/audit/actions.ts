@@ -2642,6 +2642,12 @@ export const auditRules: AuditRule[] = [
     action: "community.event_replayed",
     target: { type: "community_event", param: "eventId" },
   },
+  // Events for anyone (PRD 147): the Event and Events pages.
+  {
+    method: "POST",
+    path: "/api/admin/event-pages",
+    action: "events.pages_added",
+  },
   // Part C: levels, points and reaction rings.
   {
     method: "PUT",

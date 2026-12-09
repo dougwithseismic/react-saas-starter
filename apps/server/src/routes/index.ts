@@ -1284,7 +1284,7 @@ export function apiRoutes(
       }),
     )
     .route("/api", communityEventRoutes(auth, community, communityEvents))
-    .route("/api", eventRoutes(auth, publicEvents))
+    .route("/api", eventRoutes(auth, publicEvents, pages))
     .route("/api", eventRoomRoutes(auth, community, eventRoom))
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))
     .route("/api", communityPushRoutes(auth, community, communityPush))

@@ -8,7 +8,9 @@
  */
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  eventPageSlugList,
   eventPageSlugs,
+  eventPagesStatusSchema,
   eventRegisteredSchema,
   eventRegisterResultSchema,
   eventRegistrationInputSchema,
@@ -24,10 +26,17 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
-import { errorResponse, invalidRequest, json } from "../../lib/openapi.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
 import { requestSession } from "../../lib/request-session.js";
+import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import type { Pages } from "../pages/service.js";
 import type { Events } from "./service.js";
 
 const tags = ["Events"];
@@ -105,10 +114,22 @@ export function eventOpens(events: Pick<Events, "hidden">, auth: Auth) {
   };
 }
 
-export function eventRoutes(auth: Auth, events: Events) {
+export function eventRoutes(
+  auth: Auth,
+  events: Events,
+  pages: Pick<Pages, "installTemplate">,
+) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
+  app.use("/admin/event-pages", requireAdmin(auth));
+  const pagesStatus = async () => {
+    const live = await events.livePages();
+    return {
+      event: live.has(eventPageSlugs.event),
+      list: live.has(eventPageSlugs.list),
+    };
+  };
   // Registrations per address in ten minutes: plenty for a household, not
   // for a script.
   app.use(
@@ -304,6 +325,49 @@ export function eventRoutes(auth: Auth, events: Events) {
           });
         c.header("Cache-Control", "private, no-store");
         return c.json(found, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/event-pages",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Whether the site has the Event and Events pages (published) that show /events/<slug> and /events.",
+            content: json(eventPagesStatusSchema),
+          },
+          401: errorResponse("Sign in to continue"),
+          403: errorResponse("Admins only"),
+        },
+      }),
+      async (c) => c.json(await pagesStatus(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/event-pages",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Adds the Event and Events pages the site doesn't have, published, from the site template. Ones already there are left alone.",
+            content: json(eventPagesStatusSchema),
+          },
+          401: errorResponse("Sign in to continue"),
+          403: errorResponse("Admins only"),
+        },
+      }),
+      async (c) => {
+        const { created: added } = await pages.installTemplate(
+          c.get("session").user.id,
+          { only: [...eventPageSlugList] },
+        );
+        c.set("auditDetails", { added });
+        return c.json(await pagesStatus(), 200);
       },
     );
 }

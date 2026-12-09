@@ -347,6 +347,9 @@ export const auditActions = {
   "course.lesson_updated": "Edited a lesson",
   "course.lesson_deleted": "Deleted a lesson",
   "course.pages_added": "Added the course pages",
+  // Events for anyone (PRD 147).
+  "events.pages_added": "Added the event pages",
+  "events.samples_added": "Added the sample events",
   // Courses (PRD 99, part B1): cohorts and students.
   "course.cohort_created": "Added a cohort",
   "course.cohort_updated": "Edited a cohort",
@@ -502,10 +505,10 @@ export const auditActions = {
   "community.samples_added": "Added the sample community spaces",
   "community.chat_sample_added": "Added the sample chat space",
   // Events (PRD 102, part B).
-  "community.event_created": "Added a community event",
-  "community.event_updated": "Changed a community event",
-  "community.event_cancelled": "Cancelled a community event",
-  "community.event_deleted": "Deleted a community event",
+  "community.event_created": "Added an event",
+  "community.event_updated": "Changed an event",
+  "community.event_cancelled": "Cancelled an event",
+  "community.event_deleted": "Deleted an event",
   "community.event_replayed":
     "Turned a community event's recording into a lesson",
   // Levels and points (PRD 102, part C).

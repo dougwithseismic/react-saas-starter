@@ -280,6 +280,16 @@ export const eventRegisterResultSchema = z.object({
 });
 export type EventRegisterResult = z.infer<typeof eventRegisterResultSchema>;
 
+/**
+ * Admin → Events: whether the site has the Event and Events pages that
+ * show /events/<slug> and /events, published.
+ */
+export const eventPagesStatusSchema = z.object({
+  event: z.boolean(),
+  list: z.boolean(),
+});
+export type EventPagesStatus = z.infer<typeof eventPagesStatusSchema>;
+
 /** A signed-in member's own registration for an event, matched by email. */
 export const eventRegisteredSchema = z.object({
   registration: eventRegistrationSchema.nullable(),
