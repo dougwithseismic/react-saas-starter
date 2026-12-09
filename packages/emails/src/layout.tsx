@@ -617,13 +617,17 @@ export function Logo({
   const { palette, design } = look;
   const src = design.logo.src ? absolute(brand.origin, design.logo.src) : "";
   const isMark = !src || design.logo.width <= emailLogoMarkMax;
+  // The name is a wordmark in the heading face, as the before; a display
+  // face in capitals only (Tanker) is for headlines, so the name is in the
+  // body face beside it, as the site's own bar has it.
+  const nameFont = look.caps ? look.body : look.heading;
   const name = (
     <p
       className={dark.text}
       data-skip-in-text={src ? true : undefined}
       style={{
         color: palette.text,
-        fontFamily: look.body,
+        fontFamily: nameFont,
         fontSize: "17px",
         fontWeight: 600,
         letterSpacing: "-0.02em",
@@ -646,7 +650,7 @@ export function Logo({
         border: 0,
         color: palette.text,
         display: "block",
-        fontFamily: look.body,
+        fontFamily: nameFont,
         fontSize: "17px",
         fontWeight: 600,
         height: "auto",

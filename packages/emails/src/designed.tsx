@@ -360,7 +360,7 @@ export function DesignedImage({
       border={0}
       cellPadding="0"
       cellSpacing="0"
-      style={{ margin: "0 0 16px" }}
+      style={{ margin: "0 0 24px" }}
     >
       <tbody>
         <tr>

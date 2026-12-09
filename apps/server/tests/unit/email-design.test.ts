@@ -196,9 +196,7 @@ test("every account email is drawn in the brand", async () => {
     );
     assert.match(email.html, /alt="Fieldnotes"/, `${at} the logo's alt`);
     assert.ok(email.html.includes('width="140"'), `${at} the logo's width`);
-    // The heading's stack where there's a heading; the body's everywhere.
-    if (email.html.includes("<h1"))
-      assert.ok(email.html.includes("Georgia"), `${at} the heading's stack`);
+    assert.ok(email.html.includes("Georgia"), `${at} the heading's stack`);
     assert.ok(
       email.html.includes("Helvetica, Arial"),
       `${at} the body's stack`,
