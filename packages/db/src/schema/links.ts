@@ -1,0 +1,164 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth.js";
+
+const at = (name: string) => timestamp(name, { withTimezone: true });
+
+// Short links (PRD 148): /go/<key> on the site's own domain, sent on to a
+// page of the site or an https:// address that can change at any time while
+// the printed QR code stays the same. Keys are unique across these and the
+// affiliates' /r/ links. A link is archived, never deleted, so a code in
+// print keeps working.
+export const shortLinks = pgTable(
+  "short_links",
+  {
+    id: text("id").primaryKey(),
+    key: text("key").notNull().unique(),
+    title: text("title").default("").notNull(),
+    // A path on this site ("/pricing?x=1#top") or an https:// address.
+    destination: text("destination").notNull(),
+    // UTM tags added on the way: source, medium, campaign, term, content.
+    utm: jsonb("utm").$type<Record<string, string>>().default({}).notNull(),
+    tags: text("tags").array().default([]).notNull(),
+    // After this time, or this many clicks and scans, the link goes to its
+    // fallback (the home page when null).
+    expiresAt: at("expires_at"),
+    maxClicks: integer("max_clicks"),
+    fallback: text("fallback"),
+    // How its QR code looks (contracts' qrDesignSchema).
+    qr: jsonb("qr").$type<Record<string, unknown>>().default({}).notNull(),
+    // Clicks and scans ever, counted on the redirect: expiry by click count
+    // reads it without counting rows.
+    total: integer("total").default(0).notNull(),
+    // The daily health check: unchecked, ok or broken, with the status the
+    // destination answered and why it's flagged.
+    healthState: text("health_state")
+      .$type<"unchecked" | "ok" | "broken">()
+      .default("unchecked")
+      .notNull(),
+    healthStatus: smallint("health_status"),
+    healthReason: text("health_reason"),
+    healthCheckedAt: at("health_checked_at"),
+    archivedAt: at("archived_at"),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [index("short_links_created_idx").on(t.createdAt)],
+);
+
+// Every change of where a link goes: who, when, from and to. Restoring one
+// is itself a change.
+export const shortLinkChanges = pgTable(
+  "short_link_changes",
+  {
+    id: text("id").primaryKey(),
+    linkId: text("link_id")
+      .notNull()
+      .references(() => shortLinks.id, { onDelete: "cascade" }),
+    // Null for the first destination.
+    fromDestination: text("from_destination"),
+    toDestination: text("to_destination").notNull(),
+    // created, edit, restore or schedule.
+    source: text("source")
+      .$type<"created" | "edit" | "restore" | "schedule">()
+      .notNull(),
+    changedBy: text("changed_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    at: at("at").defaultNow().notNull(),
+  },
+  (t) => [index("short_link_changes_link_idx").on(t.linkId, t.at)],
+);
+
+// Swaps set for a time ("from the 1st, send it to the spring menu"). The
+// job runner applies each once and stamps it.
+export const shortLinkSwaps = pgTable(
+  "short_link_swaps",
+  {
+    id: text("id").primaryKey(),
+    linkId: text("link_id")
+      .notNull()
+      .references(() => shortLinks.id, { onDelete: "cascade" }),
+    at: at("at").notNull(),
+    toDestination: text("to_destination").notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    appliedAt: at("applied_at"),
+  },
+  (t) => [
+    index("short_link_swaps_due_idx").on(t.at).where(sql`applied_at is null`),
+    index("short_link_swaps_link_idx").on(t.linkId, t.at),
+  ],
+);
+
+// Each click and scan, bots left out. Kept for analytics' retention
+// (400 days); short_link_days keeps the counts after.
+export const shortLinkClicks = pgTable(
+  "short_link_clicks",
+  {
+    id: text("id").primaryKey(),
+    linkId: text("link_id")
+      .notNull()
+      .references(() => shortLinks.id, { onDelete: "cascade" }),
+    at: at("at").defaultNow().notNull(),
+    // click or scan (the QR code's address carries ?qr).
+    kind: text("kind").$type<"click" | "scan">().notNull(),
+    // The referring site's host, never the full address.
+    referrer: text("referrer"),
+    country: text("country"),
+    device: text("device"),
+    system: text("system"),
+    browser: text("browser"),
+    // The visitor cookie when they allow tracking: conversions join on it.
+    visitorId: text("visitor_id"),
+    // Who's counted as one: the visitor cookie, else a daily-salted hash.
+    visitorKey: text("visitor_key").notNull(),
+    // The signed-in user, if any: conversions join on it too.
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    // Their first time through this link: unique visitors add these up.
+    first: boolean("first").default(false).notNull(),
+  },
+  (t) => [
+    index("short_link_clicks_link_idx").on(t.linkId, t.at),
+    index("short_link_clicks_visitor_idx").on(t.visitorId, t.at),
+    index("short_link_clicks_user_idx").on(t.userId, t.at),
+    index("short_link_clicks_key_idx").on(t.linkId, t.visitorKey),
+  ],
+);
+
+// Clicks and scans by day, kept after the raw rows go.
+export const shortLinkDays = pgTable(
+  "short_link_days",
+  {
+    linkId: text("link_id")
+      .notNull()
+      .references(() => shortLinks.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    clicks: integer("clicks").default(0).notNull(),
+    scans: integer("scans").default(0).notNull(),
+    uniqueClicks: integer("unique_clicks").default(0).notNull(),
+    uniqueScans: integer("unique_scans").default(0).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.linkId, t.day] })],
+);
