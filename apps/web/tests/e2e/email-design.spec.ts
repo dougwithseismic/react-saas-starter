@@ -411,6 +411,13 @@ test("Campaigns and Templates are views of the list, in its address; the grid dr
     page.getByRole("listitem", { name: "Announcement" }),
   ).toBeVisible();
 
+  // The old pages' addresses lead to their views.
+  await page.goto("/admin/email/campaigns");
+  await expect(page).toHaveURL(/\/admin\/email\?view=campaigns$/);
+  await page.goto("/admin/email/library");
+  await expect(page).toHaveURL(/\/admin\/email\?view=templates$/);
+  await page.goto("/admin/email?view=templates&layout=grid");
+
   // All, as a grid, draws every stream's emails.
   await streams.getByRole("link", { name: /^All/ }).click();
   await expect(page).toHaveURL(/\/admin\/email\?layout=grid$/);
@@ -420,14 +427,9 @@ test("Campaigns and Templates are views of the list, in its address; the grid dr
   ).toBeVisible();
   // The whole card opens the email; there's no "Edit the words".
   await expect(page.getByText("Edit the words")).toHaveCount(0);
+  // Last, as the editor it opens is still loading when the test ends.
   await signIn.click();
   await expect(page).toHaveURL(/\/admin\/email\/templates\/magicLink$/);
-
-  // The old pages' addresses lead to their views.
-  await page.goto("/admin/email/campaigns");
-  await expect(page).toHaveURL(/\/admin\/email\?view=campaigns$/);
-  await page.goto("/admin/email/library");
-  await expect(page).toHaveURL(/\/admin\/email\?view=templates$/);
 });
 
 test("a group that's all off says so once, quietly, above the list", async ({
@@ -516,6 +518,7 @@ test("an admin designs every email in the editor's Styles: contrast is checked, 
   // list (PRD 146, part C).
   await page.goto("/admin/email/design");
   await expect(page).toHaveURL(/\/admin\/email$/);
+  await expect(page.locator("tr[data-email]").first()).toBeVisible();
   // Admin search's "Email styles" opens the password reset on Styles.
   await page.goto("/admin/email/templates/resetPassword?tab=styles");
 

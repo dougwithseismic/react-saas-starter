@@ -8,6 +8,7 @@ import {
   type PagePreviewLinkCreated,
   type PagePreviewLinkList,
 } from "@repo/contracts";
+import { sending } from "./email-editor-stubs";
 
 // The reset-password email's API in the editor (PRD 146, part C), stubbed:
 // its draft, made from its template, saves, Publish, its row in Admin →
@@ -81,6 +82,10 @@ export async function stubAccountEmail(page: Page) {
   const links: string[] = [];
   let current = accountStart;
   const api = "**/api/admin/email/templates/resetPassword/design";
+  // The editor shows who it sends from, so it waits for the sending setup.
+  await page.route("**/api/admin/newsletter/sending", (route) =>
+    route.fulfill({ json: sending }),
+  );
   await page.route(api, (route) => {
     if (route.request().method() !== "PUT")
       return route.fulfill({ json: current });

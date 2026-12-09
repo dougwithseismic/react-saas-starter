@@ -83,7 +83,7 @@ const brand: EmailDesignState = {
   updatedBy: null,
 };
 
-const sending: SendingOverview = {
+export const sending: SendingOverview = {
   provider: {
     kind: "resend",
     ready: true,
