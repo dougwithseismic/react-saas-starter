@@ -29,6 +29,7 @@ export const emailKinds = [
   "ticket",
   "eventFollowUp",
   "booking",
+  "bookingReminder",
 ] as const;
 
 export type EmailKind = (typeof emailKinds)[number];
@@ -199,6 +200,9 @@ export const emailTemplateVariables: Record<EmailKind, KindVariables> = {
   // Bookings (PRD 153): a session booked, moved or cancelled, with its
   // meeting link and calendar file; `title` is the button's words.
   booking: messageKind("name", "title"),
+  // A reminder before a booked session (PRD 153, part B), at the times its
+  // type sets; `title` is the button's words.
+  bookingReminder: messageKind("name", "title"),
 };
 
 /** Each kind as the admin lists it. */
@@ -295,6 +299,11 @@ export const emailKindLabels: Record<
     label: "Booking",
     description:
       "A booked session's confirmation with its meeting link and calendar file, a new time, a cancellation, and the host's note of each.",
+  },
+  bookingReminder: {
+    label: "Booking reminder",
+    description:
+      "A reminder before a booked session, at the times its type sets (a day and an hour before, say), with when it is, the meeting link and the booking's page to move or cancel it.",
   },
 };
 
@@ -557,6 +566,10 @@ export const emailKindSenders: Record<
   booking: {
     to: "Whoever booked, and the host",
     sentBy: "Booking a session, moving it or cancelling it",
+  },
+  bookingReminder: {
+    to: "Whoever booked, and the host when the type says",
+    sentBy: "Before a booked session, at the times its type sets",
   },
 };
 

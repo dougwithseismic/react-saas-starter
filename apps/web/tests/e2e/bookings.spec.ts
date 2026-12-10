@@ -4,6 +4,7 @@ import {
   type AdminBookingList,
   type AdminBookingType,
   type BookingAvailability,
+  type BookingCalendar,
   type BookingPage,
   type BookingTypeList,
   bookingClock,
@@ -668,12 +669,43 @@ const adminType = (changes: Partial<AdminBookingType>): AdminBookingType => ({
   position: 0,
   upcoming: 0,
   productId: null,
+  reminders: [1440, 60],
+  remindHost: false,
+  ...changes,
+});
+const noCalendar: BookingCalendar = {
+  connected: false,
+  address: null,
+  syncedAt: null,
+  triedAt: null,
+  error: null,
+  busy: 0,
+  next: [],
+  everyMinutes: 15,
+};
+const connectedCalendar = (
+  changes: Partial<BookingCalendar> = {},
+): BookingCalendar => ({
+  connected: true,
+  address: "calendar.example.test/…",
+  syncedAt: now,
+  triedAt: now,
+  error: null,
+  busy: 3,
+  next: [
+    { startsAt: first, endsAt: iso(new Date(first).getTime() + 60 * minute) },
+  ],
+  everyMinutes: 15,
   ...changes,
 });
 
-async function stubAdmin(page: BrowserPage) {
+async function stubAdmin(
+  page: BrowserPage,
+  { calendar: saved = noCalendar }: { calendar?: BookingCalendar } = {},
+) {
   const sent: { method: string; path: string; body: unknown }[] = [];
   let cancelled = false;
+  let calendar = saved;
   await page.route(
     (url) => url.pathname.startsWith("/api/admin/bookings"),
     (route) => {
@@ -754,6 +786,19 @@ async function stubAdmin(page: BrowserPage) {
         };
         return route.fulfill({ json: availability });
       }
+      // The host's calendar (part B): its address never comes back.
+      if (url.pathname === "/api/admin/bookings/calendar") {
+        if (request.method() === "PUT") calendar = connectedCalendar();
+        if (request.method() === "DELETE") calendar = noCalendar;
+        return route.fulfill({ json: calendar });
+      }
+      if (url.pathname === "/api/admin/bookings/calendar/sync") {
+        calendar = connectedCalendar({
+          triedAt: iso(Date.now()),
+          error: "Your calendar's server answered HTTP 500. We'll try again.",
+        });
+        return route.fulfill({ json: calendar });
+      }
       return route.fulfill({ status: 404, json: { error: { message: "No" } } });
     },
   );
@@ -815,6 +860,14 @@ test("Admin → Bookings lists bookings, cancels one, and keeps types and hours 
   ).toHaveAttribute("href", "/book/strategy-session");
   await page.getByRole("button", { name: "New type" }).click();
   const dialog = page.getByRole("dialog", { name: "New booking type" });
+  // A new type reminds a day and an hour before; up to three.
+  await expect(dialog.getByLabel("1 day before")).toBeChecked();
+  await expect(dialog.getByLabel("1 hour before")).toBeChecked();
+  await expect(dialog.getByLabel("2 hours before")).not.toBeChecked();
+  await dialog.getByLabel("1 week before").check();
+  await expect(dialog.getByLabel("2 hours before")).toBeDisabled();
+  await dialog.getByLabel("1 hour before").uncheck();
+  await dialog.getByLabel("Remind me too").check();
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog.getByText("Give it a title")).toBeVisible();
   await dialog.getByLabel("Title", { exact: true }).fill("Deep dive");
@@ -830,6 +883,8 @@ test("Admin → Bookings lists bookings, cancels one, and keeps types and hours 
       price: 0,
       noticeMinutes: 240,
       status: "active",
+      reminders: [1440, 10080],
+      remindHost: true,
     }),
   });
 
@@ -852,6 +907,39 @@ test("Admin → Bookings lists bookings, cancels one, and keeps types and hours 
       weekly: { ...defaultBookingWeekly, "5": [] },
     }),
   });
+
+  // The host's calendar: connected by its private address, which never
+  // shows again; a failed read says why and keeps the busy times.
+  const secret =
+    "https://calendar.example.test/calendar/ical/host/private-e2e/basic.ics";
+  await page.getByLabel("Private address").fill("calendar.example.test");
+  await page.getByRole("button", { name: "Connect" }).click();
+  await expect(page.getByText(/Use the full address/)).toBeVisible();
+  await page.getByLabel("Private address").fill(secret);
+  await page.getByRole("button", { name: "Connect" }).click();
+  await expect(
+    page.getByText("Connected. 3 busy times come off your open times."),
+  ).toBeVisible();
+  expect(sent.at(-1)).toEqual({
+    method: "PUT",
+    path: "/api/admin/bookings/calendar",
+    body: { url: secret },
+  });
+  await expect(page.getByText("calendar.example.test/…")).toBeVisible();
+  await expect(page.getByText(/3 busy times to come/)).toBeVisible();
+  await expect(page.getByText(/^Busy /)).toBeVisible();
+  await expect(page.getByText("private-e2e")).toHaveCount(0);
+  await page.getByRole("button", { name: "Read now" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "still count" }),
+  ).toContainText("Your calendar's server answered HTTP 500.");
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: "Remove your calendar?" })
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await expect(page.getByLabel("Private address")).toBeVisible();
+  expect(sent.slice(-2).map((each) => each.method)).toEqual(["POST", "DELETE"]);
   expect(await overflowsSideways(page)).toBe(false);
 });
 
@@ -859,7 +947,9 @@ test("the read-only demo reads Admin → Bookings and changes nothing", async ({
   page,
 }) => {
   await signedIn(page, "viewer");
-  const sent = await stubAdmin(page);
+  const sent = await stubAdmin(page, {
+    calendar: connectedCalendar({ address: "Hidden in the demo" }),
+  });
   await page.goto("/admin/bookings");
   await expect(page.getByText("Ada Lovelace")).toBeVisible();
   await expect(
@@ -875,6 +965,19 @@ test("the read-only demo reads Admin → Bookings and changes nothing", async ({
   await expect(page.getByRole("checkbox", { name: "Monday" })).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
+  // The calendar reads as connected, its address hidden, with nothing to
+  // change.
+  await expect(page.getByText("Hidden in the demo")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Read now" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Replace the address" }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("Private address")).toHaveCount(0);
+  await page.goto("/admin/bookings?tab=types");
+  await page.getByRole("button", { name: "Intro call" }).click();
+  await expect(
+    page.getByRole("dialog").getByLabel("1 day before"),
   ).toBeDisabled();
   expect(sent).toEqual([]);
 });

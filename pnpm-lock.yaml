@@ -86,6 +86,9 @@ importers:
       hono:
         specifier: ^4.13.11
         version: 4.13.11
+      ical.js:
+        specifier: ^2.2.1
+        version: 2.2.1
       mdast-util-from-markdown:
         specifier: ^2.1.0
         version: 2.1.0
@@ -4146,6 +4149,9 @@ packages:
   https-proxy-agent@9.1.0:
     resolution: {integrity: sha512-ag87y7cJJ9/3+GxFr8Oy4O5faDsGRGnBGsJj/YjOSsSx/5eadKLYTMPlzuR6obgoCDDm0abAAZitXXQkMOPSpA==}
     engines: {node: '>= 20'}
+
+  ical.js@2.2.1:
+    resolution: {integrity: sha512-yK/UlPbEs316igb/tjRgbFA8ZV75rCsBJp/hWOatpyaPNlgw0dGDmU+FoicOcwX4xXkeXOkYiOmCqNPFpNPkQg==}
 
   immer@9.0.21:
     resolution: {integrity: sha512-bc4NBHqOqSfRW7POMkHd51LvClaeMXpm8dx0e8oE2GORbq5aRK7Bxl4FyzVLdGtLmvLKL7BTDBG5ACQm4HWjTA==}
@@ -8858,6 +8864,8 @@ snapshots:
     transitivePeerDependencies:
       - kerberos
       - supports-color
+
+  ical.js@2.2.1: {}
 
   immer@9.0.21: {}
 

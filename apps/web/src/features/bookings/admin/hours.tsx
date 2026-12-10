@@ -3,6 +3,7 @@
  * booking type's times come from, on the clocks of the host's time zone
  * (bookers see them in their own), who hears of each booking, and days
  * off. The hours save together; a day off is added or removed on its own.
+ * Part B: the host's calendar, whose busy times come off the open times.
  */
 import {
   type BookingAvailability,
@@ -31,6 +32,7 @@ import {
   removeTimeOff,
   saveAvailability,
 } from "../queries";
+import { BookingCalendarCard } from "./calendar";
 
 type Draft = {
   timeZone: string;
@@ -477,6 +479,10 @@ export function BookingHours({ readOnly }: { readOnly: boolean }) {
       {query.data ? (
         <>
           <HoursForm saved={query.data} readOnly={readOnly} />
+          <BookingCalendarCard
+            timeZone={query.data.timeZone}
+            readOnly={readOnly}
+          />
           <TimeOff saved={query.data} readOnly={readOnly} />
         </>
       ) : query.isError ? (

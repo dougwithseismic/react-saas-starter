@@ -15,16 +15,24 @@
  * cancelled is refunded what's left of its order, tax Stripe added
  * included, and a refund Stripe refuses is asked for again by the ticker
  * with the same key.
+ *
+ * Part B: the host's private calendar address (calendar.ts), read every
+ * 15 minutes, its busy times kept and taken off the open times; and
+ * reminders before each session at the times its type sets, sent once
+ * per time (a move gets its own).
  */
 import {
   type AdminBooking,
   type AdminBookingType,
   type BookingAvailability,
   type BookingBusy,
+  type BookingCalendar,
   type BookingCreated,
   type BookingStatus,
   type BookingTypeStatus,
   bookingAvailabilityInputSchema,
+  bookingCalendarAddress,
+  bookingCalendarInputSchema,
   bookingCancelInputSchema,
   bookingClashes,
   bookingCreateInputSchema,
@@ -78,10 +86,17 @@ import {
   recordRefundRequest,
   refundPending,
 } from "../store/timeline.js";
+import {
+  busyFromCalendar,
+  CalendarError,
+  type CalendarReader,
+  calendarLimits,
+} from "./calendar.js";
 import { bookingHref, bookingIdOf, bookingToken } from "./links.js";
 
 const {
   bookingSettings: settingsTable,
+  bookingCalendar: calendarTable,
   bookingTimeOff: timeOff,
   bookingTypes: types,
   bookings,
@@ -115,6 +130,11 @@ export type BookingsDeps = {
   publishableKey?: string;
   logger?: BookingsLogger;
   now?: () => Date;
+  /**
+   * Reads the host's calendar address (calendar.ts, through the address
+   * guard); tests pass a stub. Unset, no calendar can be added.
+   */
+  readCalendar?: CalendarReader;
 };
 
 /**
@@ -309,18 +329,197 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     settings: Awaited<ReturnType<typeof readSettings>>,
     except?: string,
   ) {
-    const [off, busy] = await Promise.all([
+    const [off, busy, calendar] = await Promise.all([
       timeOffRows(runner),
       busyOf(runner, except),
+      calendarBusy(runner),
     ]);
     return bookingSlots({
       type: session,
       timeZone: settings.timeZone,
       weekly: settings.weekly,
       timeOff: off,
-      busy,
+      busy: [...busy, ...calendar],
       now: now(),
     });
+  }
+
+  /* The host's calendar (part B) -------------------------------------------- */
+
+  async function calendarRow(runner: Runner = db) {
+    const [row] = await runner
+      .select()
+      .from(calendarTable)
+      .where(eq(calendarTable.id, settingsId));
+    return row ?? null;
+  }
+
+  /**
+   * The busy times kept from the host's calendar, still to come. Each
+   * keeps a session's own buffer clear of it, as a booking does. Only
+   * booking and moving check them: a slot held while it's paid for isn't
+   * taken back because the calendar filled it meanwhile.
+   */
+  async function calendarBusy(runner: Runner): Promise<BookingBusy[]> {
+    const row = await calendarRow(runner);
+    if (!row) return [];
+    const after = now().getTime() - 24 * hour;
+    return row.busy
+      .filter((block) => Date.parse(block.endsAt) > after)
+      .map((block) => ({ ...block, bufferMinutes: 0 }));
+  }
+
+  /** The calendar as the host sees it: never its address, only its host. */
+  function calendarState(
+    row: Awaited<ReturnType<typeof calendarRow>>,
+  ): BookingCalendar {
+    const at = now().getTime();
+    const ahead = (row?.busy ?? []).filter(
+      (block) => Date.parse(block.endsAt) > at,
+    );
+    return {
+      connected: !!row,
+      address: row ? bookingCalendarAddress(row.url) : null,
+      syncedAt: row?.syncedAt?.toISOString() ?? null,
+      triedAt: row?.triedAt?.toISOString() ?? null,
+      error: row?.error ?? null,
+      busy: ahead.length,
+      next: ahead.slice(0, 5),
+      everyMinutes: calendarLimits.everyMinutes,
+    };
+  }
+
+  /** Reads a calendar's busy times in the host's zone; CalendarError if not. */
+  async function readBusy(url: string) {
+    if (!deps.readCalendar)
+      throw new CalendarError("Calendars can't be read on this server.");
+    const text = await deps.readCalendar(url);
+    const settings = await readSettings();
+    const at = now().getTime();
+    return busyFromCalendar(text, {
+      zone: settings.timeZone,
+      from: at - 24 * hour,
+      to: at + calendarLimits.aheadDays * 24 * hour,
+    });
+  }
+
+  /** Why a read failed, for the log: never the address. */
+  const readFailure = (error: unknown) =>
+    error instanceof CalendarError
+      ? error.detail
+      : error instanceof Error
+        ? error.name
+        : "Error";
+
+  async function calendar() {
+    return calendarState(await calendarRow());
+  }
+
+  /**
+   * Saves the host's calendar address once it reads: an address that
+   * can't be read is refused with why, and what was saved before stays.
+   */
+  async function saveCalendar(raw: unknown, actorId: string) {
+    const parsed = bookingCalendarInputSchema.safeParse(raw);
+    if (!parsed.success)
+      throw fail(400, parsed.error.issues[0]?.message ?? "Check the address");
+    const url = parsed.data.url;
+    let busy: Awaited<ReturnType<typeof readBusy>>;
+    try {
+      busy = await readBusy(url);
+    } catch (error) {
+      logger?.warn(
+        { reason: readFailure(error) },
+        "A booking calendar's address wasn't saved: it didn't read",
+      );
+      if (error instanceof CalendarError) throw fail(400, error.message);
+      throw fail(400, "We couldn't read that calendar. Check the address.");
+    }
+    const at = now();
+    const values = {
+      url,
+      busy,
+      syncedAt: at,
+      triedAt: at,
+      error: null,
+      updatedBy: actorId,
+      updatedAt: at,
+    };
+    await db
+      .insert(calendarTable)
+      .values({ id: settingsId, ...values, createdAt: at })
+      .onConflictDoUpdate({ target: calendarTable.id, set: values });
+    return calendar();
+  }
+
+  async function removeCalendar() {
+    await db.delete(calendarTable).where(eq(calendarTable.id, settingsId));
+    return calendar();
+  }
+
+  /**
+   * Reads the calendar again: when `due` (the ticker), only once it was
+   * last tried 15 minutes ago, claimed so two servers don't both read it.
+   * A read that fails keeps the busy times it had, and says why.
+   */
+  async function syncCalendar({ due }: { due: boolean }) {
+    const at = now();
+    const [row] = await db
+      .update(calendarTable)
+      .set({ triedAt: at })
+      .where(
+        and(
+          eq(calendarTable.id, settingsId),
+          due
+            ? or(
+                isNull(calendarTable.triedAt),
+                lte(
+                  calendarTable.triedAt,
+                  new Date(
+                    at.getTime() -
+                      calendarLimits.everyMinutes * 60_000 +
+                      30_000,
+                  ),
+                ),
+              )
+            : undefined,
+        ),
+      )
+      .returning();
+    if (!row) return false;
+    // Saved only if the address wasn't replaced or removed meanwhile.
+    const same = and(
+      eq(calendarTable.id, settingsId),
+      eq(calendarTable.url, row.url),
+    );
+    try {
+      const busy = await readBusy(row.url);
+      await db
+        .update(calendarTable)
+        .set({ busy, syncedAt: now(), error: null })
+        .where(same);
+    } catch (error) {
+      logger?.warn(
+        { reason: readFailure(error) },
+        "The booking calendar didn't read; its last busy times stay",
+      );
+      await db
+        .update(calendarTable)
+        .set({
+          error:
+            error instanceof CalendarError
+              ? error.message
+              : "We couldn't read your calendar. We'll try again.",
+        })
+        .where(same);
+    }
+    return true;
+  }
+
+  async function syncCalendarNow() {
+    if (!(await syncCalendar({ due: false })))
+      throw fail(404, "No calendar is connected");
+    return calendar();
   }
 
   /* Types ------------------------------------------------------------------- */
@@ -364,6 +563,8 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     cutoffHours: row.cutoffHours,
     status: row.status as BookingTypeStatus,
     position: row.position,
+    reminders: row.reminders,
+    remindHost: row.remindHost,
     upcoming,
     productId: row.productId,
   });
@@ -602,7 +803,14 @@ export function createBookings(db: Database, deps: BookingsDeps) {
   async function saveAvailability(raw: unknown, actorId: string) {
     const input = bookingAvailabilityInputSchema.parse(raw);
     await db.transaction(async (tx) => {
-      await lockSettings(tx);
+      const before = await lockSettings(tx);
+      // A new time zone moves all-day and zoneless calendar events: read
+      // the calendar again on the next tick.
+      if (before.timeZone !== input.timeZone)
+        await tx
+          .update(calendarTable)
+          .set({ triedAt: null })
+          .where(eq(calendarTable.id, settingsId));
       await tx
         .update(settingsTable)
         .set({
@@ -1001,6 +1209,8 @@ export function createBookings(db: Database, deps: BookingsDeps) {
             version: row.version + 1,
             movedAt: at,
             mailPending: "moved",
+            // The new time gets its own reminders.
+            reminded: null,
             updatedAt: at,
           })
           .where(eq(bookings.id, row.id));
@@ -1737,6 +1947,168 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     return { sent, failed };
   }
 
+  /* Reminders (part B) ------------------------------------------------------ */
+
+  /** How soon a session starts: "in 45 minutes", "in 1 hour", "in 2 days". */
+  const startsIn = (ms: number) => {
+    const minutes = Math.max(1, Math.round(ms / 60_000));
+    if (minutes < 55) return `in ${minutes} minute${minutes === 1 ? "" : "s"}`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 48) return `in ${hours} hour${hours === 1 ? "" : "s"}`;
+    return `in ${Math.round(hours / 24)} days`;
+  };
+
+  /**
+   * A reminder of a booking, to its booker and, when its type says, the
+   * host. The words say how soon it really starts, so one sent late
+   * (the server was down) doesn't say a day when it's an hour.
+   */
+  async function mailReminder(
+    row: BookingRow,
+    minutes: number,
+    alsoHost: boolean,
+  ) {
+    if (!deps.sendEmail) return;
+    const token = bookingToken(secret, row.id);
+    const page = `${origin}${bookingHref(secret, row.id)}`;
+    const soon = startsIn(row.startsAt.getTime() - now().getTime());
+    const key = `booking-${row.id}-reminder-${row.version}-${minutes}`;
+    const changeable = !!changeUntil(row, await typeOf(db, row));
+    await deps.sendEmail(
+      {
+        kind: "bookingReminder",
+        email: row.email,
+        name: firstName(row.name),
+        subject: `Reminder: ${row.title} ${soon}`,
+        body: [
+          `Your ${row.title} starts ${soon}, on ${bookingWhenWords(row, row.timeZone)}.`,
+          row.meetingUrl ? "Join with the link below at the time." : "",
+          changeable
+            ? "If you can't make it, move or cancel it from your booking's page."
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+        blocks: blocksOf(row, row.timeZone, token),
+        title: "See your booking",
+        url: page,
+      },
+      { idempotencyKey: key },
+    );
+    if (!alsoHost) return;
+    const settings = await readSettings();
+    if (!settings.notifyEmail) return;
+    await deps.sendEmail(
+      {
+        kind: "bookingReminder",
+        email: settings.notifyEmail,
+        name: "there",
+        subject: `Reminder: ${row.title} with ${row.name} ${soon}`,
+        body: [
+          `${row.title} with ${row.name} starts ${soon}, on ${bookingWhenWords(row, settings.timeZone)}.`,
+          `Their email: ${row.email}`,
+          row.note ? `Their note: ${row.note}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        blocks: row.meetingUrl
+          ? [{ type: "link", href: row.meetingUrl, label: "Join the call" }]
+          : undefined,
+        title: "Open bookings",
+        url: `${origin}/admin/bookings`,
+      },
+      { idempotencyKey: `${key}-host` },
+    );
+  }
+
+  /**
+   * Sends the reminders that are due: for each confirmed booking still to
+   * come, the nearest of its type's reminders whose time has come and that
+   * wasn't dealt with for this time. It's claimed first (`reminded`), so
+   * two servers never send one, and put back if sending fails. One whose
+   * time came before the booking was made or moved isn't sent: its
+   * confirmation just went. Cancelled bookings get none, and a move
+   * clears `reminded`, so the new time gets its own.
+   */
+  async function remindDue() {
+    if (!deps.sendEmail || !deps.emailReady) return 0;
+    const at = now();
+    const atSql = sql`${at.toISOString()}::timestamptz`;
+    const due = await db
+      .select({
+        booking: bookings,
+        reminders: types.reminders,
+        remindHost: types.remindHost,
+      })
+      .from(bookings)
+      .innerJoin(types, eq(types.id, bookings.typeId))
+      .where(
+        and(
+          eq(bookings.status, "confirmed"),
+          gt(bookings.startsAt, at),
+          lte(
+            bookings.startsAt,
+            new Date(at.getTime() + bookingLimits.reminderMax * 60_000),
+          ),
+          sql`exists (select 1 from jsonb_array_elements_text(${types.reminders}) as r(minutes) where ${bookings.startsAt} - make_interval(mins => r.minutes::int) <= ${atSql} and (${bookings.reminded} is null or r.minutes::int < ${bookings.reminded}))`,
+        ),
+      )
+      .orderBy(asc(bookings.startsAt))
+      .limit(50);
+    let sent = 0;
+    for (const { booking: row, reminders, remindHost } of due) {
+      const start = row.startsAt.getTime();
+      const offsets = reminders.filter(
+        (minutes) =>
+          Number.isInteger(minutes) &&
+          start - minutes * 60_000 <= at.getTime() &&
+          (row.reminded === null || minutes < row.reminded),
+      );
+      if (!offsets.length) continue;
+      const minutes = Math.min(...offsets);
+      const [claimed] = await db
+        .update(bookings)
+        .set({ reminded: minutes })
+        .where(
+          and(
+            eq(bookings.id, row.id),
+            eq(bookings.status, "confirmed"),
+            eq(bookings.version, row.version),
+            row.reminded === null
+              ? isNull(bookings.reminded)
+              : eq(bookings.reminded, row.reminded),
+          ),
+        )
+        .returning();
+      if (!claimed) continue;
+      const since = (row.movedAt ?? row.createdAt).getTime();
+      if (start - minutes * 60_000 < since) continue;
+      try {
+        await mailReminder(claimed, minutes, remindHost);
+        sent += 1;
+      } catch (error) {
+        logger?.warn(
+          {
+            bookingId: row.id,
+            errorName: error instanceof Error ? error.name : "Error",
+          },
+          "A booking's reminder failed; it's tried again on the next tick",
+        );
+        await db
+          .update(bookings)
+          .set({ reminded: row.reminded })
+          .where(
+            and(
+              eq(bookings.id, row.id),
+              eq(bookings.version, row.version),
+              eq(bookings.reminded, minutes),
+            ),
+          );
+      }
+    }
+    return sent;
+  }
+
   /* The ticker -------------------------------------------------------------- */
 
   /**
@@ -1744,6 +2116,8 @@ export function createBookings(db: Database, deps: BookingsDeps) {
    * ended at Stripe (the webhook closes their orders), held bookings
    * whose checkout lapsed or closed give their slots back, refunds Stripe
    * refused are asked for again, and emails that failed are tried again.
+   * Then the reminders that are due go, and the host's calendar is read
+   * again once 15 minutes have passed since it last was.
    */
   async function tick() {
     const stripe = gateway();
@@ -1793,7 +2167,23 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     const refunds = await retryRefunds();
     const expired = await expireLapsed(db);
     const mail = await mailDue();
-    return { expired: expired.length, refunds, ...mail };
+    const reminded = await remindDue();
+    const calendarRead = await syncCalendar({ due: true }).catch(
+      (error: unknown) => {
+        logger?.warn(
+          { reason: readFailure(error) },
+          "Reading the booking calendar failed",
+        );
+        return false;
+      },
+    );
+    return {
+      expired: expired.length,
+      refunds,
+      ...mail,
+      reminded,
+      calendarRead,
+    };
   }
 
   /* Admin ------------------------------------------------------------------- */
@@ -1823,28 +2213,47 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       readStoreSettings(db),
     ]);
     return {
-      bookings: rows.map(
-        ({
-          booking: row,
-          number,
-        }): AdminBooking & { userId: string | null } => ({
-          id: row.id,
-          title: row.title,
-          startsAt: row.startsAt.toISOString(),
-          endsAt: row.endsAt.toISOString(),
-          status: row.status as BookingStatus,
-          cancelReason: row.cancelReason,
-          name: row.name,
-          email: row.email,
-          timeZone: row.timeZone,
-          note: row.note,
-          price: row.price,
-          orderId: row.orderId,
-          orderNumber: number ?? null,
-          createdAt: row.createdAt.toISOString(),
-          userId: row.userId,
-        }),
-      ),
+      bookings: rows.map(({ booking: row, number }) => adminRow(row, number)),
+      currency: store.currency,
+      hostTimeZone: settings.timeZone,
+    };
+  }
+
+  const adminRow = (
+    row: BookingRow,
+    number: number | null,
+  ): AdminBooking & { userId: string | null } => ({
+    id: row.id,
+    title: row.title,
+    startsAt: row.startsAt.toISOString(),
+    endsAt: row.endsAt.toISOString(),
+    status: row.status as BookingStatus,
+    cancelReason: row.cancelReason,
+    name: row.name,
+    email: row.email,
+    timeZone: row.timeZone,
+    note: row.note,
+    price: row.price,
+    orderId: row.orderId,
+    orderNumber: number ?? null,
+    createdAt: row.createdAt.toISOString(),
+    userId: row.userId,
+  });
+
+  /** One booking as Admin → Bookings lists it (an agent's read). */
+  async function adminGet(id: string) {
+    const [found] = await db
+      .select({ booking: bookings, number: orders.number })
+      .from(bookings)
+      .leftJoin(orders, eq(orders.id, bookings.orderId))
+      .where(and(eq(bookings.id, id), ne(bookings.status, "expired")));
+    if (!found) throw fail(404, "That booking doesn't exist");
+    const [settings, store] = await Promise.all([
+      readSettings(),
+      readStoreSettings(db),
+    ]);
+    return {
+      booking: adminRow(found.booking, found.number),
       currency: store.currency,
       hostTimeZone: settings.timeZone,
     };
@@ -1877,7 +2286,12 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       addTimeOff,
       removeTimeOff,
       list: adminList,
+      get: adminGet,
       cancel: hostCancel,
+      calendar,
+      saveCalendar,
+      removeCalendar,
+      syncCalendar: syncCalendarNow,
     },
   };
 }

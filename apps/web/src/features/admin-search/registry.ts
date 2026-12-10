@@ -1014,6 +1014,22 @@ export const settings: readonly SettingInfo[] = [
     trail: ["Settings", ...trail],
     words,
   })),
+  // Bookings → Hours (PRD 153, part B)
+  {
+    key: "booking.calendar",
+    label: "Your calendar",
+    page: "/admin/bookings",
+    search: "tab=hours",
+    trail: ["Hours"],
+    words: [
+      "busy times",
+      "ical",
+      "ics",
+      "google calendar",
+      "outlook calendar",
+      "calendar sync",
+    ],
+  },
   // Comments → Settings
   ...(
     [

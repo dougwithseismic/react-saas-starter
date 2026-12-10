@@ -91,6 +91,7 @@ import type { AutomationFlows } from "../automations/flows.js";
 import type { PeopleSegments } from "../automations/segments.js";
 import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
+import type { Bookings } from "../bookings/service.js";
 import type { CommentsService } from "../comments/service.js";
 import type { CommunityBelonging } from "../community/belong.js";
 import type { CommunityEventsService } from "../community/events.js";
@@ -141,6 +142,7 @@ import { adTools } from "./ad-tools.js";
 import { agentJobTools } from "./agent-job-tools.js";
 import { annotationTools } from "./annotation-tools.js";
 import { automationTools } from "./automation-tools.js";
+import { bookingTools } from "./booking-tools.js";
 import { commentTools } from "./comment-tools.js";
 import { communityTools } from "./community-tools.js";
 import { checkPlacedInstances, componentTools } from "./component-tools.js";
@@ -302,6 +304,9 @@ export type AgentToolServices = {
   publicDocs?: Pick<PublicDocs, "search">;
   // Jobs automations and schedules leave for the site's agent (PRD 152).
   agentJobs?: AgentJobs;
+  // Bookings (PRD 153, part B): read bookings, types and availability;
+  // cancel one with an admin's approval.
+  bookings?: Bookings;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1963,5 +1968,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     }),
     // Jobs for your agent (PRD 152).
     ...agentJobTools({ jobs: services.agentJobs, origin: services.origin }),
+    // Bookings (PRD 153, part B).
+    ...bookingTools({ bookings: services.bookings }),
   ];
 }

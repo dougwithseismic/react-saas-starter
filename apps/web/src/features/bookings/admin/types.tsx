@@ -5,19 +5,23 @@
  * after it, how much notice it needs, how far ahead it opens and how close
  * to the start the booker can still move or cancel it. A paid one is sold
  * through the store's checkout. A type with bookings to come can be
- * hidden, not deleted.
+ * hidden, not deleted. Part B: the reminders emailed before each session
+ * (up to three), and whether the host gets them too.
  */
 import {
   type AdminBookingType,
   type BookingTypeInput,
   bookingLengthWords,
   bookingLimits,
+  bookingReminderChoices,
+  bookingReminderWords,
   bookingTypeInputSchema,
   formatPrice,
 } from "@repo/contracts";
 import {
   Badge,
   Button,
+  Checkbox,
   ConfirmAction,
   Dialog,
   DialogContent,
@@ -56,6 +60,8 @@ type Draft = {
   horizonDays: string;
   cutoffHours: string;
   active: boolean;
+  reminders: number[];
+  remindHost: boolean;
 };
 
 const blank: Draft = {
@@ -70,6 +76,9 @@ const blank: Draft = {
   horizonDays: "30",
   cutoffHours: "24",
   active: true,
+  // A day before and an hour before, for a new type.
+  reminders: [24 * 60, 60],
+  remindHost: false,
 };
 
 const draftOf = (type: AdminBookingType): Draft => ({
@@ -84,6 +93,8 @@ const draftOf = (type: AdminBookingType): Draft => ({
   horizonDays: String(type.horizonDays),
   cutoffHours: String(type.cutoffHours),
   active: type.status === "active",
+  reminders: type.reminders,
+  remindHost: type.remindHost,
 });
 
 /** A typed whole number, or NaN for the schema to refuse. */
@@ -102,7 +113,92 @@ const inputOf = (draft: Draft): BookingTypeInput => ({
   horizonDays: whole(draft.horizonDays),
   cutoffHours: whole(draft.cutoffHours),
   status: draft.active ? "active" : "hidden",
+  reminders: draft.reminders,
+  remindHost: draft.remindHost,
 });
+
+/**
+ * The reminders to pick from, furthest first: the usual ones, and any
+ * other a type was given (through the API).
+ */
+const reminderChoicesFor = (chosen: readonly number[]) =>
+  [...new Set([...bookingReminderChoices, ...chosen])].sort((a, b) => b - a);
+
+function Reminders({
+  draft,
+  disabled,
+  error,
+  onChange,
+}: {
+  draft: Draft;
+  disabled: boolean;
+  error: string | null;
+  onChange: (reminders: number[], remindHost: boolean) => void;
+}) {
+  const id = useId();
+  const full = draft.reminders.length >= bookingLimits.reminders;
+  const toggle = (minutes: number, on: boolean) =>
+    onChange(
+      on
+        ? [...draft.reminders, minutes]
+        : draft.reminders.filter((each) => each !== minutes),
+      draft.remindHost,
+    );
+  return (
+    <fieldset className="grid gap-2" aria-describedby={`${id}-hint`}>
+      <legend className="mb-1 font-[550] text-[12px] text-foreground">
+        Reminders
+      </legend>
+      <p id={`${id}-hint`} className="text-[12px] text-muted-foreground">
+        Emailed to whoever booked, before the session, with its time and link.
+        Up to three; none sends none. A booking made after a reminder's time
+        doesn't get that one.
+      </p>
+      <div className="grid grid-cols-4 gap-x-3 gap-y-2 max-sm:grid-cols-2">
+        {reminderChoicesFor(draft.reminders).map((minutes) => {
+          const checked = draft.reminders.includes(minutes);
+          const choiceId = `${id}-${minutes}`;
+          return (
+            <span key={minutes} className="flex items-center gap-2">
+              <Checkbox
+                id={choiceId}
+                checked={checked}
+                disabled={disabled || (!checked && full)}
+                onCheckedChange={(on) => toggle(minutes, on === true)}
+              />
+              <label htmlFor={choiceId} className="cursor-pointer text-[13px]">
+                {bookingReminderWords(minutes)} before
+              </label>
+            </span>
+          );
+        })}
+      </div>
+      <span className="flex items-start gap-2 pt-1">
+        <Checkbox
+          id={`${id}-host`}
+          className="mt-px"
+          checked={draft.remindHost}
+          disabled={disabled || draft.reminders.length === 0}
+          onCheckedChange={(on) => onChange(draft.reminders, on === true)}
+        />
+        <label
+          htmlFor={`${id}-host`}
+          className="grid cursor-pointer gap-0.5 text-[13px]"
+        >
+          Remind me too
+          <span className="text-[12px] text-muted-foreground">
+            At the same times, to the Email to address in Hours.
+          </span>
+        </label>
+      </span>
+      {error && (
+        <p role="alert" className="text-[12px] text-destructive">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
 
 function TypeDialog({
   type,
@@ -336,6 +432,14 @@ function TypeDialog({
               />
             </Field>
           </div>
+          <Reminders
+            draft={draft}
+            disabled={off}
+            error={issue("reminders")}
+            onChange={(reminders, remindHost) =>
+              setDraft((current) => ({ ...current, reminders, remindHost }))
+            }
+          />
           <div className="flex items-center justify-between gap-4">
             <label htmlFor={ids.active} className="grid gap-0.5">
               <span className="text-foreground">On the booking page</span>
