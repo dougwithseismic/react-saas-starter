@@ -16,6 +16,7 @@ import {
   useNode,
 } from "@craftjs/core";
 import {
+  type EmailBlock,
   type EmailBlockName,
   type EmailBlockProps,
   type EmailLeafName,
@@ -54,6 +55,7 @@ import {
   LookContext,
   lookOf,
   useLook,
+  Words,
 } from "@repo/emails/canvas";
 import {
   Button,
@@ -752,26 +754,7 @@ export const EmailImage: UserComponent = () => {
       </Placeholder>
     ) : null;
   else if (frame.view === "images")
-    // What a reader with images off sees: the alt text, in its place.
-    body = (
-      <div
-        data-email-alt
-        className={cn(
-          "flex min-h-16 items-center justify-center border border-dashed px-3 py-3 text-center font-sans text-[13px] leading-5",
-          alt.trim()
-            ? "border-[#8888885c] text-[#6b6b6b]"
-            : "border-[#f5a524] bg-[#f5a52414] text-[#a15c07]",
-        )}
-        style={{
-          width: shown,
-          maxWidth: "100%",
-          margin: "0 0 16px",
-          ...side(align),
-        }}
-      >
-        {alt.trim() || "No alt text: readers with images off see nothing here"}
-      </div>
-    );
+    body = <AltText alt={alt} width={shown} align={align} />;
   else
     body = designedLeaf(view(block.id, "EmailImage", block.props), kit, width);
   return (
@@ -780,6 +763,32 @@ export const EmailImage: UserComponent = () => {
     </Block>
   );
 };
+
+/** What a reader with images off sees: a picture's alt text, in its place. */
+function AltText({
+  alt,
+  width,
+  align,
+}: {
+  alt: string;
+  width: number;
+  align: "left" | "center" | "right";
+}) {
+  return (
+    <div
+      data-email-alt
+      className={cn(
+        "flex min-h-16 items-center justify-center border border-dashed px-3 py-3 text-center font-sans text-[13px] leading-5",
+        alt.trim()
+          ? "border-[#8888885c] text-[#6b6b6b]"
+          : "border-[#f5a524] bg-[#f5a52414] text-[#a15c07]",
+      )}
+      style={{ width, maxWidth: "100%", margin: "0 0 16px", ...side(align) }}
+    >
+      {alt.trim() || "No alt text: readers with images off see nothing here"}
+    </div>
+  );
+}
 
 /** A box's margins for its alignment. */
 const side = (align: "left" | "center" | "right"): CSSProperties =>
@@ -954,6 +963,49 @@ export const EmailCard: UserComponent = () => {
 };
 
 /* The footer ----------------------------------------------------------- */
+
+/**
+ * A sample message as the email draws it (`Words`): the server's blocks (a
+ * ticket's QR codes, "How was it?") when it has some, else its HTML, else
+ * its text. With images off, each picture in its blocks is its alt text in
+ * its place, as an image block's is.
+ */
+export function SampleMessage({
+  body,
+  html,
+  blocks,
+}: {
+  body?: string;
+  html?: string;
+  blocks?: readonly EmailBlock[];
+}) {
+  const { view } = useEmailFrame();
+  if (view !== "images" || !blocks?.some((block) => block.type === "image"))
+    return <Words body={body} html={html} blocks={blocks} />;
+  const parts: ReactNode[] = [];
+  let run: EmailBlock[] = [];
+  const words = () => {
+    if (run.length) parts.push(<Words key={parts.length} blocks={run} />);
+    run = [];
+  };
+  for (const block of blocks) {
+    if (block.type !== "image") {
+      run.push(block);
+      continue;
+    }
+    words();
+    parts.push(
+      <AltText
+        key={parts.length}
+        alt={block.alt}
+        width={block.width ?? 200}
+        align="center"
+      />,
+    );
+  }
+  words();
+  return <>{parts}</>;
+}
 
 /**
  * Where an account email's message goes (a reply's words, an order's

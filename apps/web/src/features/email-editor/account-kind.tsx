@@ -17,7 +17,6 @@ import {
   emailRenderedSchema,
   emailTemplateTestResultSchema,
 } from "@repo/contracts";
-import { Words } from "@repo/emails/canvas";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,6 +49,7 @@ import { shownListSearch } from "../email/admin/list-search";
 import { emailTemplatesKey, templateApi } from "../email/queries";
 import { sendingOptions } from "../newsletter/queries";
 import { clash, useSerial } from "./autosave";
+import { SampleMessage } from "./blocks";
 import type { EmailVariable } from "./canvas";
 import {
   EmailEditor,
@@ -183,13 +183,12 @@ function AccountEmailEditor({
       })),
     [initial],
   );
-  // The sample message as the email draws it: the server's blocks (a
-  // ticket's QR codes, "How was it?") when it has some, in the canvas's
-  // look; its links are drawn, not followed, as every link on the canvas.
+  // The sample message as the email draws it, in the canvas's look and
+  // view; its links are drawn, not followed, as every link on the canvas.
   const message = useMemo(() => {
     const { body, html, blocks } = initial.sample.message;
     return body || html || blocks?.length ? (
-      <Words body={body} html={html} blocks={blocks} />
+      <SampleMessage body={body} html={html} blocks={blocks} />
     ) : undefined;
   }, [initial]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once per email

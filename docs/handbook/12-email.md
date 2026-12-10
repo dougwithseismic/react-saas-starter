@@ -121,7 +121,11 @@ event's attendees, **Personalise**: a
   message block draws a sample message as it sends ("Message, as it sends"): the blocks the
   server writes for it when it has some (the after-event email's "How was it?" row of scores,
   a ticket's QR codes), drawn by the email's own `Words` in the canvas's look, read-only, its
-  links drawn, not followed; else its HTML, else its text. Checks says when
+  links drawn, not followed; else its HTML, else its text. The sample ticket isn't there, so
+  the design route sends its QR code inline, a GIF made by `ticketQrGif` from the sample
+  ticket's page (`canvasSampleBlocks`); the preview and test send keep its address, so the size
+  check measures the email as it's sent. With Images off, a picture in the message is its alt
+  text in its place, as an image block's is (`SampleMessage`). Checks says when
   one is missing, when a `{{value}}` isn't one this kind has ("it would arrive as braces"), and
   when the subject is empty. The top bar has **Publish** (shut until the draft differs from what
   sends), **Discard changes** (back to what sends; the draft stays in History) or **Start over**
