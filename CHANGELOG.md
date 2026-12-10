@@ -40,7 +40,6 @@
 - The read-only demo sees the reports in full and attendees masked, and gets no invoices.
 - Try it: open an event in **Admin → Events** and choose **Report**, or open a paid order in
   **Admin → Store → Orders** and choose **Open invoice**.
-||||||| parent of 594905949 (Ready-made jobs for your agent, and a Claude Code routine that checks in hourly)
 
 ### Hand work to your agent (PRD 152, part A) · New
 - A new automation step, **Ask your agent**: write instructions, and each person who reaches
