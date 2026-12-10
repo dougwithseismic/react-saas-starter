@@ -81,8 +81,11 @@ The payload is the event's, and the second argument has what most hooks need:
 | `course.enrolled` | Someone first opens a lesson of a course they may take |
 | `lesson.completed` | Someone finishes a lesson for the first time |
 | `course.completed` | Someone finishes the last lesson of a course for the first time |
+| `license.activated` | An app activates a license key on a device |
+| `license.deactivated` | A device comes off a license key: the app, an admin, or a workspace's owner on Billing |
+| `license.revoked` | A license key stops working: a full refund, an admin or agent disabling it, or its plan ending |
 
-Payment, subscription and order events come only from Stripe's webhook, never from the browser. Six of these events can also go to a webhook; see [Webhooks and alerts](/docs/webhooks-and-alerts). **Admin → Developers** lists every event with a sample payload, and so does `pnpm hooks:fire --list`.
+Payment, subscription and order events come only from Stripe's webhook, never from the browser. Nine of these events can also go to a webhook; see [Webhooks and alerts](/docs/webhooks-and-alerts). **Admin → Developers** lists every event with a sample payload, and so does `pnpm hooks:fire --list`.
 
 ## When a hook fails
 

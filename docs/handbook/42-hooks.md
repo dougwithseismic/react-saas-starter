@@ -144,6 +144,7 @@ same event: since part B2 a webhook delivery is built from the outbox row itself
 | `page.published` | `createPages`' `onPublished`, inside the publish transaction; the site patch command (`pnpm --filter @repo/server site:patch`) raises it for each page it adds or replaces, in its transaction |
 | `site.status_changed` | `createSiteStatus`' `onStatusChanged`, once a change of the site's status is saved (an admin's, an agent's, or coming soon going live at its launch time); a save that changes neither the mode nor its times raises nothing |
 | `course.enrolled`, `lesson.completed`, `course.completed` | `createCourses`' `onMoment`, once each |
+| `license.activated`, `license.deactivated`, `license.revoked` | `createLicenses`' `events.license`, in a savepoint of the activation's, the admin's or Stripe's webhook's transaction (see [License keys](licenses)) |
 
 Each hook-in point is one line calling a listener on `appEvents`
 (`modules/hooks/service.ts`); no module imports the hooks module.

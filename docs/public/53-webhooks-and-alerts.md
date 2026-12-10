@@ -29,6 +29,9 @@ Your app can tell other tools when something happens. **Admin → Integrations**
 | An enquiry came in | The contact form is sent |
 | An affiliate was approved | You approve an affiliate application |
 | A form was sent | Someone sends one of your forms. Spam never goes out |
+| A license key was activated | An app activates a license key on a device |
+| A license key was deactivated | A device comes off a license key: the app, you, or a workspace's owner on Billing |
+| A license key stopped working | A full refund, you or an agent disabling it, or the plan giving it ending; see [License keys](/docs/license-keys) |
 
 When you tick **A form was sent**, **Which forms** appears: choose **Every form** or pick the ones it should hear. A webhook added from a form's Connect tab hears that form only; see [Connect forms](/docs/connect-forms).
 
@@ -64,7 +67,7 @@ Every event is POSTed as JSON with the same shape:
 }
 ```
 
-`type` is the event: `user.signed_up`, `payment.first`, `experiment.finished`, `enquiry.received`, `affiliate.approved` or `form.submitted`. `created` is in Unix seconds, and amounts are in the currency's smallest unit (cents), as Stripe sends them. A retry, a redelivery or a replay has the same `id`, so drop any you've already handled.
+`type` is the event: `user.signed_up`, `payment.first`, `experiment.finished`, `enquiry.received`, `affiliate.approved`, `form.submitted`, `license.activated`, `license.deactivated` or `license.revoked`. `created` is in Unix seconds, and amounts are in the currency's smallest unit (cents), as Stripe sends them. A retry, a redelivery or a replay has the same `id`, so drop any you've already handled.
 
 With it come these headers:
 
