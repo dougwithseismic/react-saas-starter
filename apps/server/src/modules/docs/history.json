@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "1a5f7f3d7c",
-    "date": "2026-12-10T01:59:46.000Z"
+    "commit": "e00b473ecf",
+    "date": "2026-12-10T02:18:11.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -284,9 +284,21 @@
       "hash": "bf864a4b78f8d651bed781a2d8b3975dac7a412e",
       "date": "2026-12-10T00:25:47.000Z",
       "commit": "c739c184dd"
+    },
+    "docs/public/72-license-keys.md": {
+      "hash": "5b6997c53a7f5fb00d0b4724952f9cb6ade3ba28",
+      "date": "2026-12-10T02:27:29.000Z",
+      "commit": null
     }
   },
   "changes": [
+    {
+      "file": "docs/public/72-license-keys.md",
+      "date": "2026-12-10T02:27:29.000Z",
+      "commit": null,
+      "line": "Docs for license keys: the public guide with curl, JavaScript and Python, the handbook page, and the changelog",
+      "added": true
+    },
     {
       "file": "docs/public/63-events.md",
       "date": "2026-12-10T01:50:54.000Z",
