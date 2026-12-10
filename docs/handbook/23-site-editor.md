@@ -2751,19 +2751,21 @@ groups), never in a CMS collection. A field is written into the prop as a token,
   `kit/field-picker.tsx`) puts a field where the caret was, grouped; a note under the words
   says they're filled in from each event, or in red that a token isn't a field or that this
   page shows no event (it then shows as typed, on the canvas and the site).
-- **Pictures and links.** A prop whose whole value is one token is bound (`boundField`): an
-  Image or a box's picture from **More → From the event** (Cover, First host's photo; the alt
-  text follows as `{event.coverAlt}` or the host's name), a Button's or a box's link from
-  **Link to → From the event** (Register or tickets, the event's page, Google Calendar, the
-  calendar file, the map, the replay). `useBoundValue` resolves them, and `isSafeUrl` runs on
-  the value, not the token; the page save lets a whole token through where an address goes
+- **Pictures and links.** A prop whose whole value is one token is bound (`boundField`): any
+  picture from **More → From the event** (Cover, First host's photo; the alt text follows as
+  the field's `alt`, `{event.coverAlt}` or the host's name), any link from **Link to → From the
+  event** (Register or tickets, the event's page, Google Calendar, the calendar file, the map,
+  the replay). Every site link (`SiteLink`) and picture (`useMediaImage`) fills the token in
+  (`useFieldUrl` in `kit/page-data.tsx`), so it works in any block, and `isSafeUrl` runs on the
+  value, not the token; the page save lets a whole token through where an address goes
   (`propIssues` in `pages.ts`). A bound picture shows "From the event: Cover" with a lock and
-  **Unlink**.
+  **Unlink**. The page's item comes from `PageDataProvider`, set beside `SiteContext` by the
+  public page, the live editor and the editor, once per event.
 - **Empty fields.** A layer that uses a field the item leaves empty (no doors time, no cover) is
   left out on the site, and drawn faded with a dashed outline in the editor, titled "Hidden on
   the site: this event has no doors time." (`emptyFieldsIn`, `hiddenNote`).
 - **On the canvas.** A filled-in field has a dotted underline and a title ("Title, from the
-  event"); one the item can't fill is red. The canvas toolbar's **Previewing** menu
+  event"); one the item can't fill is red. The live page has the words alone. The canvas toolbar's **Previewing** menu
   (`features/editor/event-preview.tsx`) picks the event the Event page is drawn with: the sample
   event (made up, with a cover) or any event with a page, upcoming first, drafts and cancelled
   ones marked. The choice is the address's `?event=<slug>` (`_sample` for the sample) and
