@@ -1469,9 +1469,12 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           : taken
             ? `${row.name} paid for ${row.title} on ${when}, but the time was taken while they were paying, so it isn't booked.`
             : `${row.title} with ${row.name} on ${when} is cancelled.`;
-    const owed = money?.owed
-      ? `Refunding their ${money.owed} didn't go through. It's asked for again every 10 minutes for a day, or refund order #${money.number} from Admin → Store → Orders.`
-      : "";
+    // Without Stripe the ticker can't ask again: the host refunds it.
+    const owed = !money?.owed
+      ? ""
+      : gateway()
+        ? `Refunding their ${money.owed} didn't go through. It's asked for again every 10 minutes for a day, or refund order #${money.number} from Admin → Store → Orders.`
+        : `Refunding their ${money.owed} didn't go through: refund order #${money.number} from Admin → Store → Orders.`;
     await deps.sendEmail(
       {
         kind: "booking",
