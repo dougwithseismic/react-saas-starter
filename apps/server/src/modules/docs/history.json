@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "13f0c194cd",
-    "date": "2026-12-10T06:09:35.000Z"
+    "commit": "c9ebdca311",
+    "date": "2026-12-10T06:12:55.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -186,9 +186,9 @@
       "commit": "c25f733854"
     },
     "docs/public/52-automations.md": {
-      "hash": "b74b389a0a7398a780e5ebbfb96a952930926bf1",
-      "date": "2026-12-10T04:23:50.000Z",
-      "commit": "3db44ab169"
+      "hash": "760e9304ab896dc81c8d939f6507e709c5036635",
+      "date": "2026-12-10T06:13:41.000Z",
+      "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
@@ -299,9 +299,28 @@
       "hash": "a9848cfc15122cbdb6d0bf8ccaf0d67c676951e7",
       "date": "2026-12-10T05:40:00.000Z",
       "commit": "2a48fd0b51"
+    },
+    "docs/public/75-jobs-for-your-agent.md": {
+      "hash": "7743c11ddc7af8726e11d5dde975e6ccd02f212c",
+      "date": "2026-12-10T06:13:41.000Z",
+      "commit": null
     }
   },
   "changes": [
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-10T06:13:41.000Z",
+      "commit": null,
+      "line": "Docs for jobs for your agent: the handbook, a public guide and its history, the changelog and the PRD's notes",
+      "added": false
+    },
+    {
+      "file": "docs/public/75-jobs-for-your-agent.md",
+      "date": "2026-12-10T06:13:41.000Z",
+      "commit": null,
+      "line": "Number the jobs for your agent guide 75, after bookings",
+      "added": true
+    },
     {
       "file": "docs/public/74-bookings.md",
       "date": "2026-12-10T05:40:00.000Z",
@@ -3298,6 +3317,23 @@
     ],
     "docs/public/12-email.md": [
       {
+        "commit": "de46ea8e6a",
+        "date": "2026-12-10T06:12:32.000Z",
+        "line": "Email canvas: the sample ticket's QR code loads, and Images off hides the message's pictures",
+        "files": ["apps/server/src/modules/email/account-designs.ts"],
+        "more": 0
+      },
+      {
+        "commit": "e4ac149a7a",
+        "date": "2026-12-10T06:12:32.000Z",
+        "line": "Email canvas: an account email's message block draws the blocks it is sent with",
+        "files": [
+          "apps/server/src/modules/email/account-designs.ts",
+          "packages/contracts/src/emails.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "0dbf0f323a",
         "date": "2026-12-10T05:20:09.000Z",
         "line": "Bookings on the server: booking types, the host's hours and time off, open slots, free and paid bookings, moves, cancels and refunds",
@@ -4479,6 +4515,18 @@
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/admin/site-members.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/63-events.md": [
+      {
+        "commit": "de46ea8e6a",
+        "date": "2026-12-10T06:12:32.000Z",
+        "line": "Email canvas: the sample ticket's QR code loads, and Images off hides the message's pictures",
+        "files": [
+          "apps/server/src/modules/events/ticket-qr.ts",
+          "apps/server/src/modules/events/tickets.ts"
+        ],
         "more": 0
       }
     ],
