@@ -148,3 +148,29 @@ Pieces:
   booking page from these, so nothing changes for a visitor until someone edits it.
 
 ## Implementation notes
+
+### Part A1 (LIVE 2026-12-10, db34e1837, #350, no migration, site patch replaced the Product page)
+
+- Built: sources `product` and `category` in the registry (price as the page formats it with
+  "From" for ranges, was price and saving, Sale, stock, rating, category, pictures, Add to cart
+  and Buy now links), Previewing a product or category (`?product=`, `?category=`, drafts for
+  admins, the sample for the demo viewer), server-rendered filling with empty layers left out,
+  Insert → Product (Gallery, Buy box, Price, Stock, Product reviews, Bundle contents; a choice in
+  the Buy box drives the others), and the template Product page rebuilt from them.
+- Review (fresh agent): no must-fix; fixed Product details answering the page's buy links,
+  drafts on the live site for admins only (the viewer got them before), a Product card of the
+  page's own product missing from the server's HTML, the viewer's picks leaking slugs, two
+  Insert blocks both called Reviews, samples in pounds for any store, the breadcrumb row. The
+  gate then caught the search description gone with the summary layer; the layer is back (a
+  product with no search description repeats its first paragraph, left as is).
+- Gates: full e2e 2231 passed (3 failures all passing on the fixed head: the summary layer
+  and one load flake), integration 331/331 after the content-editor cap rose to 30 (each
+  source's preview adds a GET), server unit 1497, web unit 1692.
+- Production: deploys 22:20Z. The site patch replaced `/store/product` with `--replace` (its
+  draft from 2026-12-01 was never published; the user left the call to us) plus three
+  unedited template pages; a second dry run found 163 up to date. `/products/default-alive-tee`
+  renders the trail with its category, gallery, price, stock, colour and size, quantity, Add
+  to cart and Buy now, server-rendered, with no `{product.…}` in visible text. The editor shows
+  **Previewing** with a published product for the demo viewer.
+- Open: the repeated first paragraph above; product_viewed fires only with a Buy box or
+  Product details on the page; ratings inside a component instance don't load reviews.
