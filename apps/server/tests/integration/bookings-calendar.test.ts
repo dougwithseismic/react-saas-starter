@@ -579,10 +579,14 @@ test("bookings: reminders at a type's times, none stale or cancelled, a moved bo
         Date.parse(slot) > at + 2 * hour && Date.parse(slot) < at + 22 * hour,
     );
     assert.ok(soon, "a time within the day");
+    // Whole days only: the day three days from now is cut short by the
+    // clock in the afternoon, too short for its fifth slot.
+    const cutShort = zonedDay(new Date(at + 3 * day).toISOString(), hostZone);
     const byDay = new Map<string, string[]>();
     for (const slot of page)
       if (Date.parse(slot) > at + 3 * day) {
         const key = zonedDay(slot, hostZone);
+        if (key === cutShort) continue;
         byDay.set(key, [...(byDay.get(key) ?? []), slot]);
       }
     const days = [...byDay.values()];

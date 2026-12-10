@@ -519,9 +519,16 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     const later = (page.slots as string[]).filter(
       (slot) => Date.parse(slot) > Date.now() + 2 * day,
     );
+    // Whole days only: the day two days from now is cut short by the clock
+    // in the afternoon, and a slot an hour on would fall after closing.
+    const cutShort = zonedDay(
+      new Date(Date.now() + 2 * day).toISOString(),
+      hostZone,
+    );
     const byDay = new Map<string, string[]>();
     for (const slot of later) {
       const key = zonedDay(slot, hostZone);
+      if (key === cutShort) continue;
       byDay.set(key, [...(byDay.get(key) ?? []), slot]);
     }
     const days = [...byDay.values()];
