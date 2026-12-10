@@ -131,6 +131,10 @@ export const screens: Record<string, Info> = {
     label: "Agent analytics",
     words: ["mcp analytics", "tool calls", "agents usage"],
   },
+  "/admin/agents/jobs": {
+    label: "Jobs for your agent",
+    words: ["agent jobs", "schedules", "run log", "ask your agent", "queue"],
+  },
   "/admin/alerts": {
     label: "Alerts",
     words: ["notifications", "slack", "discord", "notify"],

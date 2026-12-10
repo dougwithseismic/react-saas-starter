@@ -277,7 +277,10 @@ function ModeControl({
     >
       {(tool.approvalOnly
         ? (["off", "approval"] as const)
-        : (["off", "approval", "on"] as const)
+        : // Claiming and finishing jobs (PRD 152) never wait.
+          tool.noApproval
+          ? (["off", "on"] as const)
+          : (["off", "approval", "on"] as const)
       ).map((mode) => (
         <SegmentedItem
           key={mode}
