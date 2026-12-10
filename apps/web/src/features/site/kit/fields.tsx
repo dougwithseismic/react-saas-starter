@@ -406,6 +406,7 @@ function DraftInput({
   multiline,
   placeholder,
   validate,
+  fields,
 }: {
   id?: string;
   value: string;
@@ -413,6 +414,8 @@ function DraftInput({
   multiline?: boolean;
   placeholder?: string;
   validate?: (value: string) => string | null;
+  /** Typing "{" lists the page's fields (PRD 155). */
+  fields?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState<string | null>(null);
@@ -429,6 +432,7 @@ function DraftInput({
         id={id}
         value={draft}
         placeholder={placeholder}
+        data-token-suggest={fields ? "{" : undefined}
         aria-invalid={error ? true : undefined}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={(event) => commit(event.target.value)}
@@ -474,7 +478,8 @@ function TextField({
   const bound = useBound(path);
   // Words can hold the page's fields (PRD 155): an anchor id can't.
   const { data, sources } = usePageFields();
-  const insertable = path !== "anchor" && !path.endsWith(".anchor");
+  const insertable =
+    path !== "anchor" && !path.endsWith(".anchor") && sources.length > 0;
   if (bound !== undefined)
     return <BoundField id={id} label={label} text={bound} />;
   const input = (
@@ -483,6 +488,7 @@ function TextField({
       value={value ?? ""}
       multiline={multiline}
       placeholder={placeholder}
+      fields={insertable}
       validate={
         parse
           ? (text) => {
@@ -506,7 +512,7 @@ function TextField({
             [words](/address)).
           </p>
         )}
-        {insertable && sources.length > 0 ? (
+        {insertable ? (
           <div className="flex min-w-0 items-start gap-1">
             {input}
             <InsertFieldMenu
@@ -520,7 +526,11 @@ function TextField({
         ) : (
           input
         )}
-        <FieldTokenNote text={value ?? ""} data={data} />
+        <FieldTokenNote
+          text={value ?? ""}
+          data={data}
+          onFix={(next) => setValue(next, 0)}
+        />
         {hasPlanTokens(value ?? "") && (
           <p className="text-[11px] text-(--fr-text-muted)">
             Plan figures in braces are filled in from billing.ts.

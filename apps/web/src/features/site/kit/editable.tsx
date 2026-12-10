@@ -178,8 +178,9 @@ export function useFieldWords(
 }
 
 /**
- * Plain words with their fields marked, for the canvas: each value has a
- * dotted underline and says which field it is.
+ * Plain words with their fields marked, for the canvas: each value is a
+ * blue chip that says which field it is; an empty one shows the field's
+ * name, and an unknown token shows as typed, in red.
  */
 function FieldMarks({ raw, data }: { raw: string; data: PageData }) {
   const uses = fieldTokensIn(raw);
@@ -190,20 +191,21 @@ function FieldMarks({ raw, data }: { raw: string; data: PageData }) {
     if (at < 0) continue;
     if (at > 0) parts.push(rest.slice(0, at));
     const value = use.field ? fieldValue(use, data) : undefined;
+    const shown =
+      value === undefined ? "" : resolveFieldTokens(use.token, data, "plain");
     parts.push(
       <span
         key={`${use.token}-${index}`}
         className="site-field"
         data-field-missing={value === undefined || undefined}
+        data-field-empty={(value !== undefined && !shown) || undefined}
         title={
           use.field
-            ? `${use.field.label}, from the ${use.source}`
+            ? `${use.field.label}, from the ${use.source}${shown ? "" : ": empty here"}`
             : `${use.token} isn't a field`
         }
       >
-        {value === undefined
-          ? use.token
-          : resolveFieldTokens(use.token, data, "plain")}
+        {value === undefined ? use.token : shown || use.field?.label}
       </span>,
     );
     rest = rest.slice(at + use.token.length);

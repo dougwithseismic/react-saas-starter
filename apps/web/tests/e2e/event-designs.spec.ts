@@ -190,7 +190,8 @@ test("an admin designs the Event page with the event's fields and previews it wi
   await page
     .getByRole("button", { name: "Previewing: Founders' evening" })
     .click();
-  await page.getByRole("menuitemradio", { name: /^Pricing workshop/ }).click();
+  await page.getByRole("combobox", { name: "Search events" }).fill("pricing");
+  await page.getByRole("option", { name: /^Pricing workshop/ }).click();
   await expect(page).toHaveURL(/[?&]event=pricing-workshop/);
   await expect(
     canvas.getByRole("heading", { name: "Pricing workshop" }),
@@ -213,10 +214,32 @@ test("an admin designs the Event page with the event's fields and previews it wi
     field.setSelectionRange(field.value.length, field.value.length),
   );
   await panel.getByRole("button", { name: "Insert a field into text" }).click();
-  await page.getByRole("menuitem", { name: /^Title/ }).click();
+  // Each field shows what it holds for the event being previewed.
+  const title = page.getByRole("option", { name: /^Title/ });
+  await expect(title).toContainText("Pricing workshop");
+  await title.click();
   await expect
     .poll(() => draft.content.doors?.props.text)
     .toBe("Doors open {event.doors} {event.title}");
+
+  // Typing { suggests fields; Enter puts the one chosen in.
+  await words.press("End");
+  await words.pressSequentially(" {pri");
+  const suggested = page.getByRole("listbox", { name: "Fields" });
+  await expect(suggested.getByRole("option").first()).toContainText("Price");
+  await words.press("Enter");
+  await expect(suggested).toBeHidden();
+  await expect
+    .poll(() => draft.content.doors?.props.text)
+    .toBe("Doors open {event.doors} {event.title} {event.price}");
+
+  // A field an event doesn't have says which one was meant, and fixes it.
+  await words.fill("Doors open {event.name}");
+  await expect(panel.getByText(/Did you mean Title\?/)).toBeVisible();
+  await panel.getByRole("button", { name: "Use Title instead" }).click();
+  await expect
+    .poll(() => draft.content.doors?.props.text)
+    .toBe("Doors open {event.title}");
 
   // The button's link comes from the event.
   await layers

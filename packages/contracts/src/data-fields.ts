@@ -231,6 +231,67 @@ const fieldsByToken = new Map(
 export const dataField = (source: string, key: string) =>
   fieldsByToken.get(`${source}.${key}`);
 
+/** Other words a field is found by, when typing one or mistyping it. */
+const fieldAliases: Record<string, readonly string[]> = {
+  title: ["name", "heading"],
+  summary: ["subtitle", "tagline", "intro"],
+  description: ["about", "body", "details"],
+  starts: ["start", "time", "begins"],
+  ends: ["end", "finish"],
+  where: ["location", "place"],
+  venue: ["location", "place"],
+  price: ["cost", "fee", "tickets"],
+  placesLeft: ["spots", "seats", "remaining"],
+  host: ["speaker", "organiser", "organizer"],
+  cover: ["image", "photo", "picture"],
+  register: ["signup", "rsvp", "book"],
+  url: ["link", "page"],
+};
+export const fieldKeywords = (item: DataField): readonly string[] =>
+  fieldAliases[item.key] ?? [];
+
+/** How many letters to add, drop or change to turn one word into another. */
+function editDistance(a: string, b: string) {
+  let row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(
+        (row[j] ?? 0) + 1,
+        (next[j - 1] ?? 0) + 1,
+        (row[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    row = next;
+  }
+  return row[b.length] ?? 0;
+}
+
+/**
+ * The field someone most likely meant by a key the source hasn't got: one
+ * it's also called (`name` for Title), one that starts the same, or one a
+ * typo or two away. Undefined when none is close.
+ */
+export function closestField(
+  source: DataSourceId,
+  key: string,
+): DataField | undefined {
+  const typed = key.toLowerCase();
+  if (!typed) return undefined;
+  const fields = dataSources[source].fields;
+  const near = fields
+    .map((item) => ({
+      item,
+      distance: editDistance(typed, item.key.toLowerCase()),
+    }))
+    .filter((entry) => entry.distance <= Math.min(2, typed.length - 1))
+    .sort((a, b) => a.distance - b.distance)[0]?.item;
+  return (
+    fields.find((item) => fieldKeywords(item).includes(typed)) ??
+    fields.find((item) => item.key.toLowerCase().startsWith(typed)) ??
+    near
+  );
+}
+
 export type FieldUse = {
   source: DataSourceId;
   key: string;

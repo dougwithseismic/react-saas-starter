@@ -5,25 +5,40 @@
  * translating and agents keep it; the canvas and the site fill it in.
  */
 import {
+  closestField,
   type DataField,
   type DataFieldKind,
   type DataSourceId,
   dataSourceIds,
   dataSources,
+  fieldKeywords,
   fieldToken,
   fieldTokensIn,
   type PageData,
+  resolveFieldTokens,
 } from "@repo/contracts";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  cn,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Tooltip,
 } from "@repo/ui";
 import { Braces } from "lucide-react";
-import { Fragment, useRef } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
+import {
+  TokenSuggest,
+  type TokenSuggestion,
+} from "../../../components/token-suggest";
 import { usePageData } from "./page-data";
 
 type PageFieldSource = {
@@ -67,6 +82,59 @@ export function usePageFields(kinds?: DataFieldKind[]) {
   return { data, sources: sourcesOf(data, kinds) };
 }
 
+/** A field as words show it: the previewed item's value, on one line. */
+const shownValue = (token: string, data: PageData | undefined) =>
+  data ? resolveFieldTokens(token, data, "plain").replace(/\s+/g, " ") : "";
+
+/** Every field words can hold, with what it fills in for the shown item. */
+function suggestionsOf(
+  sources: PageFieldSource[],
+  data: PageData | undefined,
+): TokenSuggestion[] {
+  return sources.flatMap((source) =>
+    source.groups.flatMap((group) =>
+      group.fields.map((item) => {
+        const token = fieldToken(source.id, item.key);
+        return {
+          token,
+          label: item.label,
+          group:
+            sources.length > 1
+              ? `${source.label}: ${group.group}`
+              : group.group,
+          value: shownValue(token, data),
+          keywords: fieldKeywords(item),
+        };
+      }),
+    ),
+  );
+}
+
+/** What the shown item is called: "Pricing workshop". */
+const itemTitle = (data: PageData | undefined) => data?.event?.title;
+
+/**
+ * Typing "{" in the editor's words (the canvas and the Style panel) lists
+ * the page's fields; on a page with no item, nothing.
+ */
+export function PageFieldSuggest() {
+  const { data, sources } = usePageFields();
+  const suggestions = useMemo(
+    () => suggestionsOf(sources, data),
+    [sources, data],
+  );
+  const title = itemTitle(data);
+  return (
+    <TokenSuggest
+      suggestions={suggestions}
+      trigger="{"
+      within=".site[data-editor]"
+      title={title ? `Fields, filled in from ${title}` : "Fields"}
+      emptyValue="Empty here: hides on the site"
+    />
+  );
+}
+
 /** Each source's fields as menu items, grouped. */
 export function FieldMenuItems({
   sources,
@@ -101,9 +169,10 @@ export function FieldMenuItems({
 }
 
 /**
- * Insert field: a field's token into the words in the control with `id`,
- * where its caret was (or at the end, with a space before it when it would
- * touch a word), then the caret after it.
+ * Insert field: a searchable list of the page's fields, each with what it
+ * fills in, that puts the field's token into the words in the control with
+ * `id` where its caret was (or at the end, with a space before it when it
+ * would touch a word), then the caret after it.
  */
 export function InsertFieldMenu({
   id,
@@ -118,7 +187,13 @@ export function InsertFieldMenu({
   sources: PageFieldSource[];
   onChange: (next: string) => void;
 }) {
+  const data = usePageData();
+  const [open, setOpen] = useState(false);
   const caret = useRef<number | null>(null);
+  const suggestions = useMemo(
+    () => suggestionsOf(sources, data),
+    [sources, data],
+  );
   if (!sources.length) return null;
   const control = () =>
     document.getElementById(id) as
@@ -133,22 +208,32 @@ export function InsertFieldMenu({
     const added = `${before && !/\s$/.test(before) ? " " : ""}${token}`;
     caret.current = at + added.length;
     onChange(before + added + text.slice(end));
+    setOpen(false);
   };
+  const groups: { group: string; items: TokenSuggestion[] }[] = [];
+  for (const item of suggestions) {
+    const group = item.group ?? "";
+    const last = groups.at(-1);
+    if (last && last.group === group) last.items.push(item);
+    else groups.push({ group, items: [item] });
+  }
+  const title = itemTitle(data);
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Insert a field into ${label.toLowerCase()}`}
-          title="Insert field"
-          className="flex size-7.5 shrink-0 items-center justify-center rounded-lg bg-button text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Braces className="size-3.5" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip content="Insert a field, or type { in the words" side="left">
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Insert a field into ${label.toLowerCase()}`}
+            className="flex size-7.5 shrink-0 items-center justify-center rounded-lg bg-button text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:text-foreground"
+          >
+            <Braces className="size-3.5" />
+          </button>
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverContent
         align="end"
-        className="max-h-96 w-64 overflow-y-auto"
+        className="w-80 overflow-hidden p-0"
         // Back to the words, the caret after the field, once one is picked.
         onCloseAutoFocus={(event) => {
           const at = caret.current;
@@ -161,38 +246,102 @@ export function InsertFieldMenu({
           });
         }}
       >
-        <FieldMenuItems sources={sources} onPick={insert} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <Command>
+          <CommandInput
+            placeholder="Search fields"
+            aria-label="Search fields"
+            className="text-[13px]!"
+          />
+          {title && (
+            <p className="border-(--fr-menu-separator) border-b px-3 py-1.5 text-(--fr-text-muted) text-[11px]">
+              Values from {title}, the event the canvas is showing.
+            </p>
+          )}
+          <CommandList className="max-h-[min(360px,55vh)]">
+            <CommandEmpty>No field matches.</CommandEmpty>
+            {groups.map((group) => (
+              <CommandGroup key={group.group} heading={group.group}>
+                {group.items.map((item) => (
+                  <CommandItem
+                    key={item.token}
+                    value={[
+                      item.label,
+                      item.token,
+                      group.group,
+                      ...(item.keywords ?? []),
+                      item.value,
+                    ].join(" ")}
+                    title={item.token}
+                    onSelect={() => insert(item.token)}
+                  >
+                    <span className="shrink-0 truncate">{item.label}</span>
+                    <span
+                      className={cn(
+                        "ml-auto min-w-0 truncate text-right text-[11px]",
+                        item.value
+                          ? "text-[#0b6bcb] dark:text-[#5cb8ff]"
+                          : "text-(--fr-text-muted) italic",
+                      )}
+                    >
+                      {item.value || "Empty"}
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 
 /**
  * What a field's words say about their tokens: filled from the event, a
- * token the event has no field for, or a field on a page with no event.
+ * token the event has no field for (with the one likely meant, a click
+ * away), or a field on a page with no event.
  */
 export function FieldTokenNote({
   text,
   data,
+  onFix,
 }: {
   text: string;
   data: PageData | undefined;
+  /** Puts the words back with a mistyped field replaced. */
+  onFix?: (next: string) => void;
 }) {
   const uses = fieldTokensIn(text);
   const first = uses[0];
   if (!first) return null;
-  const unknown = uses.filter((use) => !use.field);
+  const unknown = uses.find((use) => !use.field);
   const missing = uses.find((use) => use.field && !data?.[use.source]);
   const itemOf = (source: DataSourceId) =>
     dataSources[source].label.toLowerCase();
-  if (unknown.length)
+  if (unknown) {
+    const meant = closestField(unknown.source, unknown.key);
+    const fix = meant && fieldToken(unknown.source, meant.key);
     return (
-      <p role="alert" className="text-[11px] text-destructive">
-        {`${unknown.map((use) => use.token).join(", ")} ${
-          unknown.length > 1 ? "aren't fields" : "isn't a field"
-        }: shown as typed.`}
-      </p>
+      <div
+        role="alert"
+        className="grid gap-1 rounded-md bg-[#b4231814] px-2 py-1.5 text-[11px] text-destructive"
+      >
+        <p>
+          {`An ${itemOf(unknown.source)} has no “${unknown.key}”, so ${unknown.token} shows as typed.`}
+          {meant ? ` Did you mean ${meant.label}?` : " Type { to choose one."}
+        </p>
+        {fix && onFix && (
+          <button
+            type="button"
+            className="justify-self-start rounded-sm font-[550] underline underline-offset-2 hover:no-underline"
+            onClick={() => onFix(text.split(unknown.token).join(fix))}
+          >
+            Use {meant.label} instead
+          </button>
+        )}
+      </div>
     );
+  }
   if (missing)
     return (
       <p role="alert" className="text-[11px] text-destructive">
@@ -201,7 +350,7 @@ export function FieldTokenNote({
     );
   return (
     <p className="text-[11px] text-(--fr-text-muted)">
-      {`Fields in braces are filled in from each ${itemOf(first.source)}.`}
+      {`Blue words are filled in from each ${itemOf(first.source)}.`}
     </p>
   );
 }

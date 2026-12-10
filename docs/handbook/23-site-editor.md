@@ -2748,9 +2748,17 @@ groups), never in a CMS collection. A field is written into the prop as a token,
   `kit/editable.tsx`, used by `EText`, the label roll and `ELink`, and the Article): plain in
   plain text, escaped in formatted text and Markdown, and a rich field (the description) keeps
   its Markdown only in an Article. The Style panel's `{ }` button (Insert field,
-  `kit/field-picker.tsx`) puts a field where the caret was, grouped; a note under the words
-  says they're filled in from each event, or in red that a token isn't a field or that this
-  page shows no event (it then shows as typed, on the canvas and the site).
+  `kit/field-picker.tsx`) opens a searchable list, grouped, with each field's value for the
+  event being previewed (or "Empty"), and puts the one chosen where the caret was; the search
+  matches labels, tokens and other words for them (`fieldKeywords`: "location" finds Where).
+  Typing `{` suggests fields as you type, in the Style panel's words and while editing words
+  on the canvas, plain or formatted (`TokenSuggest` in `components/token-suggest.tsx`, mounted
+  once by `PageFieldSuggest` inside `PageDataProvider`; a textarea opts in with
+  `data-token-suggest="{"`): arrows choose, Enter or Tab put it in, Escape closes. A note under
+  the words says they're filled in from each event, or in red that an event has no such field,
+  with the one meant (`closestField`: another word for it, a prefix, or a typo within two
+  letters) and a **Use Title instead** button, or that this page shows no event (a token
+  then shows as typed, on the canvas and the site).
 - **Pictures and links.** A prop whose whole value is one token is bound (`boundField`): any
   picture from **More → From the event** (Cover, First host's photo; the alt text follows as
   the field's `alt`, `{event.coverAlt}` or the host's name), any link from **Link to → From the
@@ -2764,13 +2772,16 @@ groups), never in a CMS collection. A field is written into the prop as a token,
 - **Empty fields.** A layer that uses a field the item leaves empty (no doors time, no cover) is
   left out on the site, and drawn faded with a dashed outline in the editor, titled "Hidden on
   the site: this event has no doors time." (`emptyFieldsIn`, `hiddenNote`).
-- **On the canvas.** A filled-in field has a dotted underline and a title ("Title, from the
-  event"); one the item can't fill is red. The live page has the words alone. The canvas toolbar's **Previewing** menu
-  (`features/editor/event-preview.tsx`) picks the event the Event page is drawn with: the sample
-  event (made up, with a cover) or any event with a page, upcoming first, drafts and cancelled
-  ones marked. The choice is the address's `?event=<slug>` (`_sample` for the sample) and
-  saves nothing; it reads `GET /api/admin/event-pages/preview`, which admins, the demo viewer
-  and content editors can read. With no events, the sample is used.
+- **On the canvas.** A filled-in field is a blue chip, as the email builder's variables are,
+  titled "Title, from the event"; one the item can't fill is red, and one it leaves empty is a
+  dashed outline with the field's name. The live page has the words alone. The **Previewing**
+  bar over the Event page's canvas (`EventPreviewBar` in `features/editor/event-preview.tsx`,
+  through `Canvas`'s `banner`) shows the event the page is drawn with (its cover, name, day and
+  Draft or Cancelled) and picks another from a search: the sample event (made up, with a
+  cover) or any event with a page, upcoming then past. Beside it, links open that event's page
+  and its admin page in a new tab. The choice is the address's `?event=<slug>` (`_sample` for
+  the sample) and saves nothing; it reads `GET /api/admin/event-pages/preview`, which admins,
+  the demo viewer and content editors can read. With no events, the sample is used.
 
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,
 so a figure written into a page's props would stay as it was the day it was installed. Pages

@@ -85,10 +85,11 @@ Three blocks, in Insert under Sections:
 **Designing the Event page with the event's fields (PRD 155, part A).** Beyond Event details,
 any layer on the Event page can show one of the event's fields: a heading of
 `{event.title} · {event.when}`, a picture bound to the cover, a button bound to **Register or
-tickets** (`#register`). Insert field (`{ }` beside any words in the Style panel), **More → From
-the event** on a picture and **Link to → From the event** on a link list them by group; the
-canvas toolbar's **Previewing** menu draws the page with any event (drafts too) or the sample,
-kept in the address as `?event=<slug>`. A layer whose field the event leaves empty is left out
+tickets** (`#register`). Typing `{` in any words suggests them; Insert field (`{ }` beside any
+words in the Style panel, searchable, with each field's value), **More → From the event** on a
+picture and **Link to → From the event** on a link list them by group. The **Previewing** bar
+over the canvas draws the page with any event (drafts too) or the sample, kept in the address
+as `?event=<slug>`, with links to that event's page and admin page. A layer whose field the event leaves empty is left out
 on its page. The fields are in `packages/contracts/src/data-fields.ts`; the site editor's page
 says how they work.
 

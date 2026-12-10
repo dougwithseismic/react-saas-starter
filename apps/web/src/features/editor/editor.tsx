@@ -134,6 +134,7 @@ import { EditorMedia } from "../media/editor-media";
 import { PageAccess } from "../paywalls/access";
 import { CanvasEditorsProvider } from "../site/kit/canvas-text";
 import { SiteContext, useSite } from "../site/kit/editable";
+import { PageFieldSuggest } from "../site/kit/field-picker";
 import { FormScreenScope, forgetFormScreens } from "../site/kit/form-screen";
 import { PageDataProvider } from "../site/kit/page-data";
 import { primitives, upgradeContent } from "../site/primitives";
@@ -187,7 +188,7 @@ import {
   useContentOnly,
 } from "./content-mode";
 import { ContentPanel } from "./content-panel";
-import { EventPreviewSwitch, useEventPreview } from "./event-preview";
+import { EventPreviewBar, useEventPreview } from "./event-preview";
 import { givenName, iconFor } from "./icons";
 import { useImageDrop } from "./image-drop";
 import { ImportedImages } from "./imported-images";
@@ -918,6 +919,7 @@ export function Canvas({
   inert,
   preview,
   aside,
+  banner,
   drop = true,
   children,
 }: {
@@ -943,6 +945,8 @@ export function Canvas({
   aside?: ReactNode;
   /** Image files dropped on it become Image layers (not an email's). */
   drop?: boolean;
+  /** A bar between the frame's name and the frame, as wide as the frame. */
+  banner?: ReactNode;
   children: ReactNode;
 }) {
   const width = viewport.width;
@@ -1133,6 +1137,14 @@ export function Canvas({
             <span className="ml-auto shrink-0 text-muted-foreground tabular-nums opacity-72">
               {height ? `${width} × ${height}` : width}
             </span>
+          </div>
+        )}
+        {!preview && banner && (
+          <div
+            className="mb-2.5 self-center"
+            style={{ width: Math.round(width * scale) }}
+          >
+            {banner}
           </div>
         )}
         {/* Isolated, so the page's own stacking (a sticky nav, an
@@ -2392,6 +2404,11 @@ function EditorChrome({
               }
               viewport={variant?.canvas?.viewport ?? viewport}
               drop={!variant?.canvas}
+              banner={
+                !variant && !translation ? (
+                  <EventPreviewBar page={page} />
+                ) : undefined
+              }
               height={stage ? stageHeights[viewportId] : undefined}
               note={
                 variant?.canvas?.note ??
@@ -2519,7 +2536,6 @@ function EditorChrome({
           <CommentTool state={comments} />
           <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
           {!stage && !variant?.canvas && <ViewingAsSwitch page={page} />}
-          {!variant && !translation && <EventPreviewSwitch page={page} />}
           {stage && (
             <>
               <StageControls
@@ -2920,6 +2936,7 @@ export function EditorShell({
           }}
         >
           <PageDataProvider events={events}>
+            <PageFieldSuggest />
             <EditorMedia>
               <CanvasEditorsProvider>
                 <DraftSiteStyles>

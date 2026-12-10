@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   boundField,
+  closestField,
   dataSources,
   emptyFieldsIn,
   eventFields,
@@ -134,4 +135,14 @@ test("a layer that uses an empty field says why it's hidden", () => {
       ["nope", false],
     ],
   );
+});
+
+test("an unknown field suggests the one meant", () => {
+  assert.equal(closestField("event", "name")?.key, "title");
+  assert.equal(closestField("event", "location")?.key, "where");
+  assert.equal(closestField("event", "titel")?.key, "title");
+  assert.equal(closestField("event", "tit")?.key, "title");
+  assert.equal(closestField("event", "image")?.key, "cover");
+  assert.equal(closestField("event", "zzzzzz"), undefined);
+  assert.equal(closestField("event", ""), undefined);
 });

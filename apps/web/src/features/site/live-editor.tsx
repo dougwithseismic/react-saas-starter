@@ -77,6 +77,7 @@ import { GlossaryTerms } from "../glossary/links";
 import { EditorMedia } from "../media/editor-media";
 import { CanvasEditorsProvider } from "./kit/canvas-text";
 import { SiteContext } from "./kit/editable";
+import { PageFieldSuggest } from "./kit/field-picker";
 import { PageDataProvider } from "./kit/page-data";
 import { primitives, upgradeContent } from "./primitives";
 import type { SiteResult } from "./queries";
@@ -495,6 +496,7 @@ function EditableRegion({
       }}
     >
       <PageDataProvider events={events}>
+        <PageFieldSuggest />
         {/* Any edit may mention any term. */}
         <GlossaryTerms terms="all">
           <Editor
