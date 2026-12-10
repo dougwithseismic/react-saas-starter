@@ -666,6 +666,38 @@ test("store course sales: on sale, paid, refunded, and its commission", {
     );
     assert.equal(designedDraft.shown?.preview, true);
     assert.equal(designedDraft.shown?.sale, null);
+    // Made free on its Access tab while its product is still on sale: its
+    // page and the preview carry no sale, so no price field or Buy uses it.
+    const sellsAt = {
+      free: false,
+      email: false,
+      plans: ["pro"],
+      feature: null,
+    };
+    const accessOf = (free: boolean) =>
+      db
+        .update(schema.courses)
+        .set({ access: { ...sellsAt, free, plans: free ? [] : sellsAt.plans } })
+        .where(eq(schema.courses.id, courseId));
+    await accessOf(true);
+    try {
+      const freePage = await ok<{ course: SiteCourse }>(
+        await call("GET", `/api/pages?path=${coursePath(courseId)}`),
+      );
+      assert.equal(freePage.course.course?.access.free, true);
+      assert.equal(freePage.course.sale, null);
+      const designedFree = await ok<CoursePagePreview>(
+        await call(
+          "GET",
+          `/api/admin/course-pages/preview?course=${courseId}`,
+          admin.cookie,
+        ),
+      );
+      assert.equal(designedFree.shown?.course?.access.free, true);
+      assert.equal(designedFree.shown?.sale, null);
+    } finally {
+      await accessOf(false);
+    }
 
     // Admin → Store shows the course, and edits the one price there is.
     const productPath = `/api/admin/store/products/${productId}`;

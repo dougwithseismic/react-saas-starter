@@ -301,7 +301,8 @@ outline gets 409) or finds its module gone (404, and its new page is removed).
 preview, and the pages service uses it in place of the page's own access (PRD 94). A visitor
 the course doesn't open for gets the page with one sealed node (`lockedPageNode`, with the
 course's id) and none of the lesson's content: not in the HTML, the API, search, the llms files,
-a test's variant or a preview link. A draft course's lessons open to staff only. `opensCourse`
+a test's variant or a preview link. A draft course's lessons open to an admin only (since PRD
+156, part C1, not the demo viewer or a content editor). `opensCourse`
 decides: the access rules as a paywall reads them (an account, plans, a feature), or the
 person's own grants (an email enrolment, an admin's, a store order that stands). When a plan ends, the lessons
 lock again and the progress rows stay.
@@ -678,8 +679,9 @@ Teacher, FAQ, Offer and Course list. The renderer passes the course as `SiteCont
 Since PRD 156 (part C1) the Course page's layers can also use the course's fields
 (`{course.title}`, `{course.price}`, `{course.lessons}`, `{course.instructor}`, the cover, the
 enrol link and so on), and Insert → **Course** has Lessons, Enrol box, Price and Instructor;
-the editor's **Previewing** bar draws the page with any course, drafts too. A draft course's
-page fills in only for an admin. The template's Course page is built from them: see
+the editor's **Previewing** bar draws the page with any course, drafts too for an admin (a
+content editor gets the published ones, the demo viewer the sample). A draft course's page
+and its lessons fill in only for an admin, and a free course's page carries no sale. The template's Course page is built from them: see
 [Site editor](site-editor).
 Courses are in the sitemap, llms files and site search (`sources.ts`); a locked lesson is
 noindex, and a draft course's lessons are kept out of site search and the public

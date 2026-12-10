@@ -52,7 +52,8 @@
 - Anything showing a detail a course doesn't have, such as a price on a plan-only course, is
   left off that course's page. In the editor it shows faded, with why.
 - A **Previewing** bar over the Course page in the editor draws the page with any of your
-  courses, drafts too, or a sample course to design with. The link keeps the one you picked.
+  courses (admins see drafts too), or a sample course to design with. The link keeps the one
+  you picked.
 - **Insert → Course** has the course page in pieces: **Lessons**, **Enrol box**, **Price**
   and **Instructor**.
 - The template's Course page is now built from these pieces: the Home / Courses trail, the
@@ -60,8 +61,9 @@
   then the lessons, the instructor and the questions. A site that hasn't changed its Course
   page gets the new one with the next site update; one you changed keeps yours, and the
   older course blocks still work.
-- A draft course's page shows only to admins. Lessons only enrolled students can open never
-  show their content on the course page or in the editor.
+- A draft course's page and its lessons show only to admins. Lessons only enrolled students
+  can open never show their content on the course page or in the editor. A free course never
+  shows a price or Buy, even if its product is still on sale in the store.
 - Try it: Admin → Pages → Course, open the editor, and pick a course in the Previewing bar.
 
 ### Design your product pages like any page (PRD 156, part A1) · New

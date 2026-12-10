@@ -187,8 +187,8 @@ test("a course not sold alone, a free one and an empty one", () => {
     course: { ...course, access: { ...course.access, free: true, plans: [] } },
   };
   assert.equal(courseFieldValue(free, "price"), "Free");
-  assert.equal(courseFieldValue(free, "compareAt"), "");
-  assert.equal(courseFieldValue(free, "buy"), "");
+  for (const key of ["compareAt", "saving", "instalments", "buy"])
+    assert.equal(courseFieldValue(free, key), "", key);
   // No lessons published yet, no teacher, no cover.
   const bare: PageCourse = {
     course: {

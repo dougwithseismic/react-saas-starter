@@ -427,11 +427,22 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
       .update(schema.user)
       .set({ role: "viewer" })
       .where(eq(schema.user.id, looker.id));
-    assert.equal(
-      (await call("GET", `/api/pages?path=/courses/${slug}`, looker.cookie))
-        .status,
-      404,
-    );
+    // A content editor too.
+    const wordsmith = await signup("course-wordsmith");
+    await db
+      .update(schema.user)
+      .set({ role: "content-editor" })
+      .where(eq(schema.user.id, wordsmith.id));
+    const lessonPath = `/api/pages?path=${encodeURIComponent(`/${pick.slug}`)}`;
+    for (const cookie of [looker.cookie, wordsmith.cookie]) {
+      assert.equal(
+        (await call("GET", `/api/pages?path=/courses/${slug}`, cookie)).status,
+        404,
+      );
+      // Nor do they read its lessons: their titles, outline or words.
+      assert.equal((await call("GET", lessonPath, cookie)).status, 404);
+    }
+    assert.equal((await call("GET", lessonPath, admin.cookie)).status, 200);
 
     // The page editor previews the Course page with any course, drafts
     // too (PRD 156, part C1). Only the admin side can ask.
@@ -454,18 +465,19 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
     // Its outline, never a lesson's words.
     assert.ok(designed.shown.course.totals.lessons > 0);
     assert.ok(!JSON.stringify(designed).includes(words("Pick a customer")));
-    // The demo viewer designs with the sample: no real course, nor its
-    // name or address.
-    const masked = await ok(
-      await call("GET", `${previewPath}?course=${slug}`, looker.cookie),
-    );
-    assert.equal(masked.shown, null);
-    assert.ok(!JSON.stringify(masked).includes("Launch it"));
-    assert.ok(!JSON.stringify(masked).includes(slug));
-    assert.equal(
-      masked.items.find((item: { id: string }) => item.id === created.id)?.slug,
-      created.id,
-    );
+    // Drafts are an admin's: the demo viewer and a content editor design
+    // with published courses only, so this one is neither listed nor shown.
+    const listsDraft = (preview: { items: { id: string }[] }) =>
+      preview.items.some((item) => item.id === created.id);
+    for (const cookie of [looker.cookie, wordsmith.cookie]) {
+      const draftless = await ok(
+        await call("GET", `${previewPath}?course=${slug}`, cookie),
+      );
+      assert.equal(draftless.shown, null);
+      assert.equal(listsDraft(draftless), false);
+      assert.ok(!JSON.stringify(draftless).includes("Launch it"));
+      assert.ok(!JSON.stringify(draftless).includes(slug));
+    }
     // Nor does the site's search find its published lessons.
     const searched = await ok(
       await call("GET", `/api/site/search?q=${encodeURIComponent("Welcome")}`),
@@ -512,6 +524,23 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
     assert.equal(stale.status, 409);
     // Published, its lessons are listed (their titles are on its page).
     assert.equal((await listedPaths()).includes(`/${intro.slug}`), true);
+    // A content editor now designs with it; the demo viewer sees it by id,
+    // its name masked, and designs with the sample.
+    const edited = await ok(
+      await call("GET", `${previewPath}?course=${slug}`, wordsmith.cookie),
+    );
+    assert.equal(edited.shown?.course?.slug, slug);
+    assert.ok(!JSON.stringify(edited).includes(words("Pick a customer")));
+    const masked = await ok(
+      await call("GET", `${previewPath}?course=${slug}`, looker.cookie),
+    );
+    assert.equal(masked.shown, null);
+    assert.ok(!JSON.stringify(masked).includes("Launch it"));
+    assert.ok(!JSON.stringify(masked).includes(slug));
+    assert.equal(
+      masked.items.find((item: { id: string }) => item.id === created.id)?.slug,
+      created.id,
+    );
 
     // A published page in the course's folder that no lesson owns (made
     // by another process, so this server's copy of the locks hasn't heard

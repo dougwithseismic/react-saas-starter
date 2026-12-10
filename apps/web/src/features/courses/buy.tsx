@@ -32,10 +32,11 @@ import { courseProgressOptions } from "./queries";
 export function useCourseSale(courseId: string, free: boolean) {
   const hydrated = useHydrated();
   // The course's own page carries its sale (PRD 156, part C1): not asked
-  // for again. Shown only once hydrated, as when it's fetched.
+  // for again. Shown only once hydrated, as when it's fetched. A free
+  // course has none, whatever the page or the cache holds.
   const { course: site } = useSite();
   const known =
-    site?.kind === "course" && site.course?.id === courseId
+    !free && site?.kind === "course" && site.course?.id === courseId
       ? site.sale
       : undefined;
   const sale = useQuery({
@@ -43,7 +44,7 @@ export function useCourseSale(courseId: string, free: boolean) {
     enabled: hydrated && !free,
     ...(known === undefined ? {} : { initialData: { sale: known } }),
   });
-  const found = hydrated ? (sale.data?.sale ?? null) : null;
+  const found = hydrated && !free ? (sale.data?.sale ?? null) : null;
   // Nothing to buy with (no Stripe, no preview): no Buy button either.
   return found && purchaseModeOf(found) !== "off" ? found : null;
 }

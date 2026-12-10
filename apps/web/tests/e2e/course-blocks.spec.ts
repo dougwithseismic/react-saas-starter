@@ -126,6 +126,20 @@ const planOnly: PublicCourse = {
   cover: null,
 };
 
+/**
+ * Free, with a product still on sale from before it was made free: the
+ * page and the store both still carry the sale, which nobody can use.
+ */
+const freeOnSale: PublicCourse = {
+  ...pricing,
+  id: "course_free",
+  slug: "free-primer",
+  title: "Free pricing primer",
+  access: { ...pricing.access, free: true, plans: [] },
+};
+const onSale = (id: string | undefined) =>
+  id === pricing.id || id === freeOnSale.id;
+
 /** A draft: only admins see it, and the editor previews it. */
 const draft: PublicCourse = {
   ...planOnly,
@@ -140,7 +154,7 @@ const siteOf = (
 ): SiteCourse => ({
   kind: "course",
   course,
-  sale: course === pricing ? sale : null,
+  sale: onSale(course.id) ? sale : null,
   ...more,
 });
 
@@ -191,11 +205,15 @@ const noReviews = (id: string) => ({
 /** What a course's page asks for beyond the page: progress, its sale, reviews. */
 async function courseCalls(page: BrowserPage) {
   await page.route(/\/api\/courses\/[^/]+\/progress/, (route) =>
-    route.fulfill({ json: progress }),
+    route.fulfill({
+      json: route.request().url().includes(`/${freeOnSale.slug}/`)
+        ? { ...progress, plans: [] }
+        : progress,
+    }),
   );
   await page.route(/\/api\/store\/courses\/[^/]+\/sale/, (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-2);
-    return route.fulfill({ json: { sale: id === pricing.id ? sale : null } });
+    return route.fulfill({ json: { sale: onSale(id) ? sale : null } });
   });
   await page.route(/\/api\/reviews\/on\/course\/[^/?]+/, (route) =>
     route.fulfill({
@@ -223,7 +241,7 @@ async function visit(page: BrowserPage) {
     (url) => url.pathname === "/api/pages",
     (route) => {
       const path = new URL(route.request().url()).searchParams.get("path");
-      const course = [pricing, planOnly].find(
+      const course = [pricing, planOnly, freeOnSale].find(
         (each) => path === `/courses/${each.slug}`,
       );
       if (!course)
@@ -316,6 +334,26 @@ test("a course only a plan opens, naming no teacher, has no Price, Instructor or
   await expect(page.getByText("{course.")).toHaveCount(0);
   await expect(page.locator("[data-field-hidden]")).toHaveCount(0);
   expect(await noSideScroll(page)).toBe(true);
+});
+
+test("a free course whose product is still on sale shows no Buy and no sale price", async ({
+  page,
+}) => {
+  await visit(page);
+  await page.goto(`/courses/${freeOnSale.slug}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: freeOnSale.title }),
+  ).toBeVisible();
+  await expect(page.locator("#enrol")).toBeVisible();
+  // Its price is Free; the sale's price, was price and Buy are nowhere,
+  // once hydrated too.
+  await expect(page.locator(".co-piece-price")).toHaveText("Free");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("link", { name: /^Buy/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Buy/ })).toHaveCount(0);
+  await expect(page.getByText("£49.00")).toHaveCount(0);
+  await expect(page.getByText("£69.00")).toHaveCount(0);
+  await expect(page.getByText("{course.")).toHaveCount(0);
 });
 
 /* The editor ------------------------------------------------------------- */

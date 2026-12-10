@@ -2990,24 +2990,27 @@ works as the Product page does, with the same tokens, pickers, chips and hidden-
   `SiteCourse` into `PageData`, which `PageDataProvider` takes as `course`; the course page's
   `SiteCourse` now carries its store sale (`sale`, from `publicCourseSale`) for the price fields,
   which the Enrol box's Buy reads too rather than asking for it again (`useCourseSale`). The
-  price and Buy fields are empty while checkout is off and there's no checkout preview.
+  price and Buy fields are empty while checkout is off and there's no checkout preview. A free
+  course carries no sale, even with its product still on sale, so it shows Free and no Buy.
 - **Previewing.** `CoursePreviewBar` (`features/editor/course-preview.tsx`), drawn by the shared
   `PreviewingBar`: the course shown (cover, name, price, lessons, Draft) with every course,
   published then drafts, and a made-up **Sample course**. The choice is `?course=<slug>`
-  (`_sample`) and saves nothing. It reads `GET /api/admin/course-pages/preview?course=`
-  (admins, the demo viewer and content editors), which answers the courses and the one shown as
-  its page shows it, with its sale; left out, the newest published course. The demo viewer
-  gets the courses by id, their names masked and without covers, and shows none, so the
-  sample is used. A design's live preview uses the sample course.
-- **Drafts.** The pages API fills a draft course's page only for an admin (`preview: true`);
-  everyone else gets 404. Its lessons' pages are as before.
+  (`_sample`) and saves nothing. It reads `GET /api/admin/course-pages/preview?course=`,
+  which answers the courses and the one shown as its page shows it, with its sale; left out,
+  the newest published course. Drafts are an admin's: a content editor gets the published
+  courses, and the demo viewer the published ones by id, their names masked and without
+  covers, and none shown, so the sample is used. A design's live preview uses the sample
+  course.
+- **Drafts.** The pages API fills a draft course's page, and its lessons' pages, only for an
+  admin (`preview: true`); everyone else, the demo viewer and content editors too, gets 404.
 - **Blocks.** Insert → **Course** has Lessons, Enrol box, Price and Instructor (`CourseLessons`,
   `CourseEnrol`, `CoursePrice`, `CourseInstructor` in `features/courses/pieces.tsx`, listed in
   `coursePieceBlockNames`). Each shows the page's course, or in the editor with none the sample
   with a note; there's no per-block course pick yet. A block placed on the page draws its own
   white band, in a column a box (`PiecePlaced`). Price is left out for a course that isn't
   sold on its own, Instructor for one that names no teacher, Lessons for one with none; in the
-  editor they're faded with the reason. Only the Enrol box carries the `enrol` id.
+  editor they're faded with the reason. The Enrol box and the older Offer block both carry the
+  `enrol` id, so a page with both sends `{course.enrol}` to the first.
 - **Template.** The template's Course page (`site-template/pages/courses.ts`) is a breadcrumb,
   the name, summary, facts, teachers and cover bound to the course's fields beside a sticky
   card with the Price and the Enrol box, then What you'll learn, Lessons, What's included,
