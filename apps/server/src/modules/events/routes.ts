@@ -1129,6 +1129,9 @@ export function eventRoutes(
             401: errorResponse("Sign in to continue"),
             403: errorResponse("Admins only"),
             404: errorResponse("That design isn't here any more"),
+            409: errorResponse(
+              "A series chose it while it was being deleted: try again",
+            ),
           },
         }),
         async (c) => {

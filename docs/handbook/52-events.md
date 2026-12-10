@@ -127,23 +127,38 @@ can't make or move a page there: only Designs makes them.
   shown to admins, so it changes the live copy at once) and **Delete**, which the default
   and the Event page can't do (events fall back to the Event page, so it stays). A default
   unpublished later stops being it: the Event page is the default until another is set, and
-  deleting that draft clears it from `design_defaults`. Delete asks first and names the events that will move to the default (the first
-  eight, then how many more). **New design** asks for a name and what to start from: a copy
-  of the default's draft, or a starting design (`eventDesignStarters`, part B's), and opens
-  it in the editor. A new design is published, and no event uses it until one chooses it.
+  deleting that draft clears it from `design_defaults`. Delete asks first and names the
+  events that will move to the default (the first eight, then how many more). **New design**
+  asks for a name and what to start from: a copy of the default's draft, or a starting design
+  (`eventDesignStarters`, part B's), and opens it in the editor. A new design is published,
+  and no event uses it until one chooses it; if the publish is refused (a case study not
+  approved), its draft goes too, so trying again gets the same name.
 - **The Page design card** in the event's editor (`admin/design-card.tsx`, an event for
   anyone or unlisted): the design drawn with this event, a select with **Default (<the
   default's name>)** first and then every design (a draft marked), **Edit design** (the page
   editor on the design, previewing this event: `?event=<slug>`), **Preview** (the event's
-  page, in a new tab) and **All designs**. A choice saves at once, on its own, not with the form; for a date in a
-  series it asks whether the later dates take it too. A series keeps the choice
-  (`community_event_series.design_id`), so the dates it adds later have it (`dateRow`).
-- **Deleting a design** moves its events (and any series adding dates with it) to the default:
-  the foreign keys set `design_id` to null in the same delete. The checks run in the delete's
-  transaction (`pageService.remove`'s `design` hook): the design row locked for update, then
-  `site_settings`, while choosing a design or the default holds it `for share`, so an event
-  can't pick a design being deleted. A copy (New design, Duplicate) leaves out split tests. Admin → Pages won't delete or
-  duplicate a design, and says to use Designs (a copy made there is a design too).
+  page, in a new tab) and **All designs**. A choice saves at once, on its own, not with the
+  form; for a date in a series it asks whether the later dates take it too: the ones still to
+  come, as the series' other "and following" changes take them (`datesFrom`), so a past date
+  keeps its design. A series keeps the choice (`community_event_series.design_id`), so the
+  dates it adds later have it (`dateRow`).
+- **Deleting a design** moves its events (and any series adding dates with it) to the default,
+  in the delete's own transaction (`pageService.remove`'s `design` hook): it sets their
+  `design_id` to null itself and lists the rows it changed, so the foreign keys' `set null`
+  finds nothing left.
+- **Locks**, in one order: a series, then its dates (in their order), then the design's page,
+  then `site_settings`. That's the order the series' own writes take them: "and following"
+  holds the series and then its dates, and a series adding a date holds the series, and the
+  date's `design_id` then needs the page. So a choice reads the event first, then holds its
+  series (with `following`), its dates, and shares the page; a delete holds the series and
+  dates using the design, then the page for update. A series that chose the design between
+  those two steps may be adding a date that waits on the page, so the delete answers 409 (try
+  again) rather than waiting in a circle with it. Setting the default shares the page, then
+  `site_settings`.
+- **A copy** (New design, Duplicate) keeps its source's page settings (head code, share image,
+  noindex, site search, password, who gets in), as Admin → Pages' duplicate does, and leaves
+  out split tests. Admin → Pages won't delete or duplicate a design, and says to use Designs (a
+  copy made there is a design too).
 
 Routes (`events/routes.ts`, `designs.ts`), for admins; the demo viewer reads them, with the
 events' titles masked as Admin → Events masks them (`communityEventsView(…).title`), and changes

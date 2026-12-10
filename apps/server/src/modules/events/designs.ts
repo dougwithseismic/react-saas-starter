@@ -11,15 +11,19 @@
  * they're added, so choosing one for "this and following" dates holds for
  * the dates still to come.
  *
- * Deleting a design moves its events to the default: the foreign keys set
- * them to null in the delete itself. The default and the Event page can't
- * be deleted, and a draft can't be made the default. A default unpublished
- * later stops being it until it's published again: the Event page is the
- * default meanwhile, in the admin as on the site.
+ * Deleting a design moves its events, and the series adding dates with
+ * it, to the default, in the delete's own transaction. The default and the
+ * Event page can't be deleted, and a draft can't be made the default. A
+ * default unpublished later stops being it until it's published again:
+ * the Event page is the default meanwhile, in the admin as on the site.
+ * A new design or a copy keeps its source's page settings (head code,
+ * share image, search, password, who gets in), as a duplicated page does.
  *
- * Locks: whatever uses a design takes its page's row first (choose and
- * setDefault share it, remove holds it), so a delete waits for them, or
- * they find the design gone.
+ * Locks, in one order: a series, then its dates (in their order), then the
+ * design's page, as the series' own writes take them (a series adding a
+ * date holds the series, and the date's design then needs the page). A
+ * choice shares the page and a delete holds it, so a delete waits for a
+ * choice, or the choice finds the design gone.
  */
 import {
   type DesignStarter,
@@ -45,11 +49,13 @@ import {
   type Database,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
   isNull,
   like,
+  notInArray,
   or,
   schema,
   sql,
@@ -68,7 +74,8 @@ const {
 } = schema;
 
 /** Events with a page of their own: the only ones a design draws. */
-const withPage = inArray(events.audience, ["anyone", "unlisted"]);
+const pageAudiences = ["anyone", "unlisted"];
+const withPage = inArray(events.audience, pageAudiences);
 const base = designBases.event;
 const designPages = or(eq(pages.slug, base), like(pages.slug, `${base}/%`));
 
@@ -79,6 +86,8 @@ const goneDesign = () =>
 
 /** What making a design needs of the pages: a page, then its publish. */
 export type DesignPages = Pick<Pages, "create" | "publish" | "remove">;
+/** The page settings a copy keeps. */
+type PageSettings = NonNullable<Parameters<Pages["create"]>[2]>["settings"];
 
 export function createEventDesigns(
   db: Database,
@@ -140,13 +149,21 @@ export function createEventDesigns(
     return { rows, defaultId };
   }
 
-  /** A design's draft, to copy. */
+  /** A design's draft and its page settings, to copy. */
   async function designDraft(id: string) {
     const [row] = await db
       .select({
         title: pages.title,
         description: pages.description,
         content: pages.content,
+        settings: {
+          headCode: pages.headCode,
+          shareImage: pages.shareImage,
+          noindex: pages.noindex,
+          inSiteSearch: pages.inSiteSearch,
+          passwordHash: pages.passwordHash,
+          access: pages.access,
+        },
       })
       .from(pages)
       .where(and(eq(pages.id, id), designPages));
@@ -154,29 +171,21 @@ export function createEventDesigns(
     return { ...row, content: row.content as PageContent };
   }
 
+  /** What an event that chose a design is listed with. */
+  const userColumns = {
+    id: events.id,
+    title: events.title,
+    startsAt: events.startsAt,
+    timeZone: events.timeZone,
+    designId: events.designId,
+    seriesId: events.seriesId,
+  };
   /** The events that chose a design, soonest first. */
-  async function usersOf(
-    designIds?: string[],
-    from: Pick<Database, "select"> = db,
-  ) {
-    return from
-      .select({
-        id: events.id,
-        title: events.title,
-        startsAt: events.startsAt,
-        timeZone: events.timeZone,
-        designId: events.designId,
-        seriesId: events.seriesId,
-      })
+  async function usersOf() {
+    return db
+      .select(userColumns)
       .from(events)
-      .where(
-        and(
-          withPage,
-          designIds
-            ? inArray(events.designId, designIds)
-            : isNotNull(events.designId),
-        ),
-      )
+      .where(and(withPage, isNotNull(events.designId)))
       .orderBy(asc(events.startsAt), asc(events.id));
   }
   type User = Awaited<ReturnType<typeof usersOf>>[number];
@@ -198,7 +207,13 @@ export function createEventDesigns(
       title,
       description,
       content,
-    }: { title: string; description: string; content: PageContent },
+      settings,
+    }: {
+      title: string;
+      description: string;
+      content: PageContent;
+      settings?: PageSettings;
+    },
   ) {
     const taken = new Set(
       (
@@ -209,9 +224,18 @@ export function createEventDesigns(
     const page = await pageService.create(
       actorId,
       { title, slug: designSlugFor("event", title, taken) },
-      { description, content: withoutSplitTests(content) },
+      { description, content: withoutSplitTests(content), settings },
     );
-    await pageService.publish(actorId, page.id);
+    try {
+      await pageService.publish(actorId, page.id);
+    } catch (error) {
+      // Nothing uses it yet, and a draft left behind would take the name
+      // a retry asks for: it goes (by Designs' own delete, which may).
+      await pageService
+        .remove(page.id, { design: async () => undefined })
+        .catch(() => undefined);
+      throw error;
+    }
     return { id: page.id, slug: page.slug, title: page.title };
   }
 
@@ -337,6 +361,7 @@ export function createEventDesigns(
         title,
         description: from.description,
         content: from.content,
+        settings: "settings" in from ? from.settings : undefined,
       });
     },
 
@@ -347,6 +372,7 @@ export function createEventDesigns(
         title: copyName(row.title, pageLimits.title),
         description: row.description,
         content: row.content,
+        settings: row.settings,
       });
     },
 
@@ -412,12 +438,56 @@ export function createEventDesigns(
       };
       await pageService.remove(id, {
         design: async (tx) => {
-          const page = await lockedDesign(tx, id, "update");
-          if (!page) throw goneDesign();
-          if (page.slug === base)
+          // Before any lock: the Event page is refused without holding
+          // every event that chose it.
+          const [found] = await tx
+            .select({ slug: pages.slug })
+            .from(pages)
+            .where(and(eq(pages.id, id), designPages));
+          if (!found) throw goneDesign();
+          if (found.slug === base)
             throw new HTTPException(400, {
               message:
                 "The Event page can't be deleted: events show it when no other design is live.",
+            });
+          // The series and dates using it, then the page (the order at the
+          // top): a series adding a date with it holds the series first.
+          const held = (
+            await tx
+              .select({ id: seriesTable.id })
+              .from(seriesTable)
+              .where(eq(seriesTable.designId, id))
+              .orderBy(asc(seriesTable.id))
+              .for("update")
+          ).map((row) => row.id);
+          await tx
+            .select({ id: events.id })
+            .from(events)
+            .where(eq(events.designId, id))
+            .orderBy(
+              asc(events.seriesId),
+              asc(events.seriesIndex),
+              asc(events.id),
+            )
+            .for("update");
+          const page = await lockedDesign(tx, id, "update");
+          if (!page) throw goneDesign();
+          // A series that chose it since may be adding a date with it,
+          // waiting on the page held here: it goes first.
+          const [since] = await tx
+            .select({ id: seriesTable.id })
+            .from(seriesTable)
+            .where(
+              and(
+                eq(seriesTable.designId, id),
+                held.length ? notInArray(seriesTable.id, held) : undefined,
+              ),
+            )
+            .limit(1);
+          if (since)
+            throw new HTTPException(409, {
+              message:
+                "A series just chose this design. Delete it again in a moment.",
             });
           const [settings] = await tx
             .select({ defaults: siteSettings.designDefaults })
@@ -439,8 +509,26 @@ export function createEventDesigns(
               })
               .where(eq(siteSettings.id, "site"));
           }
+          // Moved here rather than by the foreign keys, so the list is
+          // the rows this changed.
+          await tx
+            .update(seriesTable)
+            .set({ designId: null })
+            .where(eq(seriesTable.designId, id));
+          const moved = await tx
+            .update(events)
+            .set({ designId: null })
+            .where(eq(events.designId, id))
+            .returning({ ...userColumns, audience: events.audience });
           deleted = {
-            moved: (await usersOf([id], tx)).map((user) => userOf(user)),
+            moved: moved
+              .filter((row) => pageAudiences.includes(row.audience))
+              .sort(
+                (a, b) =>
+                  a.startsAt.getTime() - b.startsAt.getTime() ||
+                  a.id.localeCompare(b.id),
+              )
+              .map((row) => userOf(row)),
             title: page.title,
           };
         },
@@ -455,11 +543,52 @@ export function createEventDesigns(
      */
     async choose(eventId: string, input: unknown) {
       const { designId, following } = eventDesignChoiceSchema.parse(input);
+      const gone = () =>
+        new HTTPException(404, {
+          message: "That event doesn't exist any more.",
+        });
+      // Read first to know its series, which is held before its dates (the
+      // order at the top), as the series' other changes hold them.
+      const [found] = await db
+        .select({ seriesId: events.seriesId, seriesIndex: events.seriesIndex })
+        .from(events)
+        .where(eq(events.id, eventId));
+      if (!found) throw gone();
+      const series =
+        following && found.seriesId && found.seriesIndex !== null
+          ? { id: found.seriesId, index: found.seriesIndex }
+          : null;
+      const at = new Date();
       return db.transaction(async (tx) => {
+        // Held so a date the series adds meanwhile takes the new design.
+        if (series)
+          await tx
+            .select({ id: seriesTable.id })
+            .from(seriesTable)
+            .where(eq(seriesTable.id, series.id))
+            .for("update");
+        // This date and, with `following`, the series' later ones still to
+        // come, in order: the dates its other "and following" changes take.
+        const dates = await tx
+          .select({ id: events.id, title: events.title })
+          .from(events)
+          .where(
+            series
+              ? and(
+                  eq(events.seriesId, series.id),
+                  gte(events.seriesIndex, series.index),
+                  or(eq(events.id, eventId), gt(events.startsAt, at)),
+                )
+              : eq(events.id, eventId),
+          )
+          .orderBy(asc(events.seriesIndex), asc(events.id))
+          .for("update");
+        const event = dates.find((date) => date.id === eventId);
+        if (!event) throw gone();
         let title: string | null = null;
         if (designId !== null) {
-          // The page first, as a delete locks it: held until this commits,
-          // so it can't be deleted in between.
+          // The page last, shared until this commits: a delete waits, or
+          // this finds the design gone.
           const page = await lockedDesign(tx, designId, "share");
           if (!page)
             throw new HTTPException(400, {
@@ -467,45 +596,15 @@ export function createEventDesigns(
             });
           title = page.title;
         }
-        const [event] = await tx
-          .select({
-            id: events.id,
-            title: events.title,
-            seriesId: events.seriesId,
-            seriesIndex: events.seriesIndex,
-          })
-          .from(events)
-          .where(eq(events.id, eventId))
-          .for("update");
-        if (!event)
-          throw new HTTPException(404, {
-            message: "That event doesn't exist any more.",
-          });
-        // This date and the series' later ones, by their place in it (as
-        // its other "and following" changes go), with the series held so
-        // a date it adds meanwhile takes the new design.
-        const series =
-          following && event.seriesId && event.seriesIndex !== null
-            ? { id: event.seriesId, index: event.seriesIndex }
-            : null;
-        if (series)
-          await tx
-            .select({ id: seriesTable.id })
-            .from(seriesTable)
-            .where(eq(seriesTable.id, series.id))
-            .for("update");
-        const changed = await tx
+        await tx
           .update(events)
           .set({ designId })
           .where(
-            series
-              ? and(
-                  eq(events.seriesId, series.id),
-                  gte(events.seriesIndex, series.index),
-                )
-              : eq(events.id, eventId),
-          )
-          .returning({ id: events.id });
+            inArray(
+              events.id,
+              dates.map((date) => date.id),
+            ),
+          );
         if (series)
           await tx
             .update(seriesTable)
@@ -515,7 +614,7 @@ export function createEventDesigns(
           designId,
           design: title,
           event: event.title,
-          dates: changed.length,
+          dates: dates.length,
         };
       });
     },

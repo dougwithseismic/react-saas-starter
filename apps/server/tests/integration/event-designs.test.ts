@@ -110,6 +110,45 @@ test("event designs: made, chosen per event, default, deleted", {
     return shown.page.slug as string;
   }
   const designsPath = "/api/admin/event-designs";
+  /**
+   * Holds a series' row, as its own "and following" change or a date it
+   * adds does, until the answer's `release` is called.
+   */
+  async function holdSeries(id: string) {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = () => {};
+    const holding = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    const done = db.transaction(async (tx) => {
+      await tx
+        .select({ id: schema.communityEventSeries.id })
+        .from(schema.communityEventSeries)
+        .where(eq(schema.communityEventSeries.id, id))
+        .for("update");
+      held();
+      await released;
+    });
+    await holding;
+    return async () => {
+      release();
+      await done;
+    };
+  }
+  /** Until a statement in this database waits on a lock. */
+  async function someoneWaits() {
+    for (let tries = 0; tries < 250; tries++) {
+      const { rows } = await pool.query<{ n: number }>(
+        "select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+      );
+      if ((rows[0]?.n ?? 0) > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error("Nothing waited on a lock");
+  }
 
   try {
     const admin = await signup("admin", "admin");
@@ -557,6 +596,62 @@ test("event designs: made, chosen per event, default, deleted", {
     );
     const [thirdNow] = (await datesOf()).filter((date) => date.id === third.id);
     assert.equal(thirdNow?.designId, null);
+    // The series before its dates, as its own "and following" change and
+    // the dates it adds take them: waiting on the series, a choice holds
+    // none of its dates.
+    {
+      const release = await holdSeries(seriesId);
+      try {
+        const choosing = call(
+          "PUT",
+          `/api/admin/events/${third.id}/design`,
+          admin.cookie,
+          { designId: copy.id, following: true },
+        );
+        await someoneWaits();
+        await db.transaction((tx) =>
+          tx
+            .select({ id: schema.communityEvents.id })
+            .from(schema.communityEvents)
+            .where(eq(schema.communityEvents.id, third.id))
+            .for("update", { noWait: true }),
+        );
+        await release();
+        await ok(await choosing);
+      } finally {
+        await release();
+      }
+    }
+    // Dates already past stay as they were: "and following" is this date
+    // and the ones still to come.
+    const [pastFirst, pastSecond] = await datesOf();
+    assert.ok(pastFirst && pastSecond);
+    for (const [date, ago] of [
+      [pastFirst, 2 * day],
+      [pastSecond, day],
+    ] as const)
+      await db
+        .update(schema.communityEvents)
+        .set({
+          startsAt: new Date(Date.now() - ago),
+          endsAt: new Date(Date.now() - ago + hour),
+        })
+        .where(eq(schema.communityEvents.id, date.id));
+    const fromPast = await ok(
+      await call(
+        "PUT",
+        `/api/admin/events/${pastFirst.id}/design`,
+        admin.cookie,
+        { designId: copy.id, following: true },
+      ),
+    );
+    dates = await datesOf();
+    assert.equal(fromPast.dates, dates.length - 1);
+    assert.deepEqual(
+      dates.map((date) => date.designId),
+      dates.map((_, index) => (index === 1 ? null : copy.id)),
+      "this past date and the ones to come, not the past one after it",
+    );
 
     /* Deleted ------------------------------------------------------------- */
 
@@ -593,8 +688,43 @@ test("event designs: made, chosen per event, default, deleted", {
       ).status,
       400,
     );
-    // The series' design goes with its page.
-    await ok(await call("DELETE", `${designsPath}/${copy.id}`, admin.cookie));
+    // The series' design goes with its page. The delete holds the series
+    // before the page: a series adding a date with it holds the series and
+    // then needs the page, so the other way round they'd wait in a circle.
+    const onCopy = (await datesOf()).filter(
+      (date) => date.designId === copy.id,
+    );
+    assert.ok(onCopy.length > 0);
+    let copyDeleted: Json = {};
+    {
+      const release = await holdSeries(seriesId);
+      try {
+        const deleting = call(
+          "DELETE",
+          `${designsPath}/${copy.id}`,
+          admin.cookie,
+        );
+        await someoneWaits();
+        await db.transaction((tx) =>
+          tx
+            .select({ id: schema.pages.id })
+            .from(schema.pages)
+            .where(eq(schema.pages.id, copy.id))
+            .for("key share", { noWait: true }),
+        );
+        await release();
+        copyDeleted = await ok(await deleting);
+      } finally {
+        await release();
+      }
+    }
+    assert.deepEqual(
+      copyDeleted.moved.map((event: Json) => event.id),
+      [...onCopy]
+        .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+        .map((date) => date.id),
+      "the dates it moved, soonest first",
+    );
     const [seriesAfter] = await db
       .select({ designId: schema.communityEventSeries.designId })
       .from(schema.communityEventSeries)
@@ -637,6 +767,68 @@ test("event designs: made, chosen per event, default, deleted", {
       ),
     );
 
+    /* A copy keeps its page settings -------------------------------------- */
+
+    const settingsOf = async (id: string) => {
+      const [row] = await db
+        .select({
+          headCode: schema.pages.headCode,
+          shareImage: schema.pages.shareImage,
+          noindex: schema.pages.noindex,
+          inSiteSearch: schema.pages.inSiteSearch,
+          passwordHash: schema.pages.passwordHash,
+          access: schema.pages.access,
+        })
+        .from(schema.pages)
+        .where(eq(schema.pages.id, id));
+      assert.ok(row);
+      return row;
+    };
+    const eventPageSettings = await settingsOf(eventPage.id);
+    const gated = {
+      headCode: `<meta name="x-${suffix}" content="1">`,
+      shareImage: `https://example.com/${suffix}.png`,
+      noindex: true,
+      inSiteSearch: false,
+      passwordHash: `hash-${suffix}`,
+      access: { rule: null, paywall: null, visible: 2 },
+    };
+    try {
+      await db
+        .update(schema.pages)
+        .set(gated)
+        .where(eq(schema.pages.id, eventPage.id));
+      const fromDefault = await ok(
+        await call("POST", designsPath, admin.cookie, {
+          title: `Gated ${suffix}`,
+        }),
+      );
+      pageIds.push(fromDefault.id);
+      assert.deepEqual(
+        await settingsOf(fromDefault.id),
+        gated,
+        "a new design keeps the default's",
+      );
+      const gatedCopy = await ok(
+        await call(
+          "POST",
+          `${designsPath}/${fromDefault.id}/duplicate`,
+          admin.cookie,
+        ),
+      );
+      pageIds.push(gatedCopy.id);
+      assert.deepEqual(
+        await settingsOf(gatedCopy.id),
+        gated,
+        "a copy keeps its design's",
+      );
+    } finally {
+      await db
+        .update(schema.pages)
+        .set(eventPageSettings)
+        .where(eq(schema.pages.id, eventPage.id));
+    }
+
     /* A starting design --------------------------------------------------- */
 
     const content = {
@@ -676,6 +868,25 @@ test("event designs: made, chosen per event, default, deleted", {
     assert.equal(made[0]?.slug, `events/event/plain-${suffix}`);
     assert.equal(made[0]?.content, content);
     assert.equal(made[0]?.description, "Nothing yet");
+    // A publish that fails takes its draft with it, so a retry gets the name.
+    const removed: string[] = [];
+    const failing = {
+      ...fake,
+      async publish() {
+        throw new Error("not approved");
+      },
+      async remove(id: string) {
+        removed.push(id);
+      },
+    } as unknown as Parameters<typeof designs.create>[0];
+    await assert.rejects(
+      designs.create(failing, admin.id, {
+        title: `Plain ${suffix}`,
+        starter: "plain",
+      }),
+      /not approved/,
+    );
+    assert.deepEqual(removed, ["x"]);
   } finally {
     const series = eventIds.length
       ? await db
