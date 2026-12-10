@@ -1,5 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import { accountNow as now, stubAccountEmail } from "./account-email-stubs";
+import { emailTreeFromTemplateHtml } from "@repo/contracts";
+import {
+  accountStart,
+  accountNow as now,
+  stubAccountEmail,
+} from "./account-email-stubs";
 import { signedIn } from "./email-editor-stubs";
 
 // An account email in the editor (PRD 146, part C), against a stubbed API.
@@ -77,6 +82,45 @@ test("an admin designs an account email on the canvas, keeps its action button a
   ).toBeVisible();
   expect(published).toEqual(["resetPassword"]);
   await expect(publish).toBeDisabled();
+});
+
+test("a button's words the email is given show as their sample", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  await stubAccountEmail(page);
+  // The ticket and after-an-event emails' buttons say `{{title}}`.
+  await page.route(
+    "**/api/admin/email/templates/resetPassword/design",
+    (route) =>
+      route.fulfill({
+        json: {
+          ...accountStart,
+          variables: [
+            ...accountStart.variables,
+            { name: "title", label: "What they asked for", required: false },
+          ],
+          draft: {
+            ...accountStart.draft,
+            design: emailTreeFromTemplateHtml(
+              '<h1>Thanks for coming</h1><a href="{{url}}">{{title}}</a>',
+            ),
+          },
+          sample: {
+            ...accountStart.sample,
+            values: {
+              ...accountStart.sample.values,
+              title: "Watch the replay",
+            },
+          },
+        },
+      }),
+  );
+  await page.goto("/admin/email/templates/resetPassword");
+  await expect(
+    canvas(page).getByRole("link", { name: "Watch the replay" }),
+  ).toBeVisible();
+  await expect(canvas(page)).not.toContainText("{{title}}");
 });
 
 test("an account email's history shows a version, and Share makes a link", async ({

@@ -794,6 +794,7 @@ export const EmailButton: UserComponent = () => {
   const wrapper = useWrapper();
   const typing = useTyping(block.selected, wrapper.element);
   const kit = useKit();
+  const { variables } = useEmailFrame();
   const { label, href, align, width } = block.props;
   const full = width === "full";
   let body: ReactNode;
@@ -819,7 +820,14 @@ export const EmailButton: UserComponent = () => {
         />
       </DesignedButton>
     );
-  } else if (label.trim() && href.trim())
+  } else if (label.trim() && href.trim() && slotPattern.test(label))
+    // Words the email is given as it sends ("{{title}}") drawn as their sample.
+    body = (
+      <DesignedButton href={href} align={align} full={full}>
+        {withSlots(label, variables)}
+      </DesignedButton>
+    );
+  else if (label.trim() && href.trim())
     body = designedLeaf(view(block.id, "EmailButton", block.props), kit, 0);
   else if (block.enabled)
     // Drawn on the canvas all the same; Checks says what it lacks.
