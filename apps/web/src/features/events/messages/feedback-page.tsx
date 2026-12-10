@@ -1,10 +1,12 @@
 /*
  * Where the after-event email's "How was it?" lands (PRD 147, part C2):
- * /feedback/<token>?score=4. The score in the link is kept as the page
- * opens, so a click in the email is already an answer; then a box for
- * anything to add. The token is signed for that event and address, so
- * there's no sign-in, and a second visit shows what they said. One calm
- * card in the site's look, never indexed.
+ * /feedback/<token>?score=4. The score in the link is shown chosen, and
+ * kept only on a click (that score again, another, or "Send my score"
+ * under the box for anything to add): mail scanners open every link in an
+ * email, and a score kept as the page opened would be the last one they
+ * opened. The token is signed for that event and address, so there's no
+ * sign-in, and a second visit shows what they said. One calm card in the
+ * site's look, never indexed.
  */
 import {
   type EventFeedbackInput,
@@ -15,7 +17,7 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams, useRouterState } from "@tanstack/react-router";
 import { Check, MessageCircleHeart } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { queryClient } from "../../../lib/query-client";
 import { problem } from "../../audience/api";
 import { Spinner } from "../../audience/fields";
@@ -50,13 +52,6 @@ export default function EventFeedbackPage() {
     mutationFn: (input: EventFeedbackInput) => answerFeedback(token, input),
     onSuccess: (next) => queryClient.setQueryData(options.queryKey, next),
   });
-  // The link's score, kept once as the page opens; the comment stays.
-  const kept = useRef(false);
-  useEffect(() => {
-    if (kept.current || !fromLink || !link.data) return;
-    kept.current = true;
-    if (link.data.score !== fromLink) answer.mutate({ score: fromLink });
-  }, [fromLink, link.data, answer]);
 
   if (!token || link.isError)
     return (
@@ -71,6 +66,8 @@ export default function EventFeedbackPage() {
       </Shell>
     );
   const { event, score, comment } = link.data;
+  // What's shown chosen: what they said, or the link's score until then.
+  const chosen = score ?? fromLink;
   return (
     <Shell live={false}>
       <Mark icon={<MessageCircleHeart size={18} />} fill="var(--rose)" />
@@ -85,11 +82,11 @@ export default function EventFeedbackPage() {
             <button
               key={each}
               type="button"
-              aria-pressed={score === each}
+              aria-pressed={chosen === each}
               disabled={answer.isPending}
               onClick={() => answer.mutate({ score: each })}
               className="site-btn min-w-[88px]"
-              data-variant={score === each ? "dark" : "outline-dark"}
+              data-variant={chosen === each ? "dark" : "outline-dark"}
             >
               {each} · {eventFeedbackScoreLabels[each]}
             </button>
@@ -101,21 +98,28 @@ export default function EventFeedbackPage() {
           {problem(answer.error)}
         </p>
       )}
-      {score !== null && (
+      {chosen !== null && (
         <>
           <p
             role="status"
             className="t-sm inline-flex items-center gap-2"
             style={{ color: "var(--dark-text)" }}
           >
-            <Check size={16} strokeWidth={2.5} aria-hidden="true" />
-            Thanks, we've kept your score. You can change it here.
+            {score !== null ? (
+              <>
+                <Check size={16} strokeWidth={2.5} aria-hidden="true" />
+                Thanks, we've kept your score. You can change it here.
+              </>
+            ) : (
+              "Tap your score to send it, or add a word first."
+            )}
           </p>
           <Comment
             key={comment}
             saved={comment}
+            unsent={score === null}
             pending={answer.isPending}
-            onSend={(text) => answer.mutate({ score, comment: text })}
+            onSend={(text) => answer.mutate({ score: chosen, comment: text })}
           />
         </>
       )}
@@ -132,25 +136,31 @@ export default function EventFeedbackPage() {
   );
 }
 
-/** Anything to add: sent with the score, kept until they change it. */
+/**
+ * Anything to add: sent with the score, kept until they change it. Before
+ * the score is kept, its button sends the score with or without words.
+ */
 function Comment({
   saved,
+  unsent,
   pending,
   onSend,
 }: {
   saved: string;
+  unsent: boolean;
   pending: boolean;
   onSend: (comment: string) => void;
 }) {
   const id = useId();
   const [text, setText] = useState(saved);
   const changed = text.trim() !== saved;
+  const ready = unsent || changed;
   return (
     <form
       className="aud-form w-full"
       onSubmit={(submit) => {
         submit.preventDefault();
-        if (changed) onSend(text.trim());
+        if (ready) onSend(text.trim());
       }}
     >
       <label htmlFor={id} className="aud-form-item">
@@ -168,7 +178,7 @@ function Comment({
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
-          disabled={pending || !changed}
+          disabled={pending || !ready}
           aria-busy={pending || undefined}
           className="site-btn"
           data-variant="accent"
@@ -178,13 +188,15 @@ function Comment({
               <Spinner />
               <span>Sending…</span>
             </>
+          ) : unsent ? (
+            "Send my score"
           ) : saved ? (
             "Update what you said"
           ) : (
             "Send"
           )}
         </button>
-        {saved && !changed && (
+        {saved && !changed && !unsent && (
           <span className="t-sm" style={{ color: "var(--dark-text)" }}>
             Sent. Thank you.
           </span>

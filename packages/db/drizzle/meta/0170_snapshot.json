@@ -35609,6 +35609,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "buyer_user_id": {
+          "name": "buyer_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "name": {
           "name": "name",
           "type": "text",
@@ -35985,6 +35991,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_tickets_buyer_user_id_user_id_fk": {
+          "name": "event_tickets_buyer_user_id_user_id_fk",
+          "tableFrom": "event_tickets",
+          "tableTo": "user",
+          "columnsFrom": [
+            "buyer_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "event_tickets_checked_in_by_user_id_fk": {

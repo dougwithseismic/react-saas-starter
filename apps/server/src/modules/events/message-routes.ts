@@ -100,9 +100,15 @@ export function eventMessageRoutes(
   app.use("/admin/events/:eventId/messages", requireAdmin(auth));
   app.use("/admin/events/:eventId/messages/*", requireAdmin(auth));
   app.use("/admin/events/:eventId/feedback", requireAdmin(auth));
-  // A page that records a score as it opens, then a comment: plenty.
+  // A score on a click, then a comment: plenty.
   app.use("/event-feedback/*", rateLimit({ limit: 60, windowMs: 60 * 1000 }));
-  app.use("/event-messages/*", rateLimit({ limit: 60, windowMs: 60 * 1000 }));
+  // The stop page's button only. The one-click stop is left unlimited, as
+  // the audience's and automations' are: mail providers send those from a
+  // few shared addresses, often all at once after a big send.
+  app.use(
+    "/event-messages/stop",
+    rateLimit({ limit: 60, windowMs: 60 * 1000 }),
+  );
 
   return app
     .openapi(

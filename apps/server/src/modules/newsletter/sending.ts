@@ -76,8 +76,10 @@ import {
   readSettings,
   type SendContent,
   type SendRow,
+  sentTodayFromSender,
   settingsId,
   summariesOf,
+  warmupLeftToday,
 } from "./service.js";
 import {
   pickWinner,
@@ -448,29 +450,11 @@ export function createSending(db: Database, deps: SendingDeps) {
 
   /* Delivering --------------------------------------------------------- */
 
-  /** Today's cap left under the warm-up, or null for none. */
-  async function warmupLeft(saved: Awaited<ReturnType<typeof readSettings>>) {
-    if (!saved.settings.warmup) return null;
-    const started = saved.warmupStartedAt;
-    const day = started
-      ? Math.floor((now().getTime() - started.getTime()) / dayMs)
-      : 0;
-    const cap = warmupCap(day);
-    if (cap === null) return null;
-    return Math.max(0, cap - (await sentToday()));
-  }
+  /** Today's cap left under the warm-up (event messages count), or null. */
+  const warmupLeft = (saved: Awaited<ReturnType<typeof readSettings>>) =>
+    warmupLeftToday(db, saved, now());
 
-  async function sentToday() {
-    const start = new Date(now());
-    start.setUTCHours(0, 0, 0, 0);
-    // Every delivery is a broadcast's or a welcome email's: test sends
-    // store none.
-    const [row] = await db
-      .select({ value: count() })
-      .from(deliveries)
-      .where(gte(deliveries.sentAt, start));
-    return row?.value ?? 0;
-  }
+  const sentToday = () => sentTodayFromSender(db, now());
 
   /**
    * Claims up to `limit` due deliveries of sending broadcasts, soft

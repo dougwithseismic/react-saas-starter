@@ -343,16 +343,26 @@ test("an attendee says how it was from the email's link, with no sign-in", async
     route.fulfill({ status: 404, json: { message: "That link isn't valid" } }),
   );
 
-  // The score in the link is kept as the page opens.
+  // The score in the link is shown chosen, but nothing is kept until a
+  // click: mail scanners open every link.
   await page.goto(`/feedback/${token}?score=4`);
   await expect(
     page.getByRole("heading", { name: "How was Founders' supper?" }),
   ).toBeVisible();
-  await expect.poll(() => answers).toEqual([{ score: 4 }]);
-  await expect(page.getByRole("button", { name: "4 · Good" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  const good = page.getByRole("button", { name: "4 · Good" });
+  await expect(good).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByText("Tap your score to send it, or add a word first."),
+  ).toBeVisible();
+  await shot(page, "feedback-opened");
+  expect(answers).toEqual([]);
+
+  // A click on it keeps it.
+  await good.click();
+  await expect(
+    page.getByText("Thanks, we've kept your score. You can change it here."),
+  ).toBeVisible();
+  expect(answers).toEqual([{ score: 4 }]);
 
   // Then anything to add, sent with it.
   await page.getByLabel("Anything to add?").fill("More time for questions");
@@ -363,6 +373,15 @@ test("an attendee says how it was from the email's link, with no sign-in", async
     score: 4,
     comment: "More time for questions",
   });
+
+  // Or words first: "Send my score" keeps the link's score with them.
+  link = { ...link, score: null, comment: "" };
+  answers.length = 0;
+  await page.goto(`/feedback/${token}?score=5`);
+  await page.getByLabel("Anything to add?").fill("Loved it");
+  await page.getByRole("button", { name: "Send my score" }).click();
+  await expect(page.getByText("Sent. Thank you.")).toBeVisible();
+  expect(answers).toEqual([{ score: 5, comment: "Loved it" }]);
 
   // A link cut short says so.
   await page.goto("/feedback/broken");

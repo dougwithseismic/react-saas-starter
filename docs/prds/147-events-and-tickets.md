@@ -368,7 +368,8 @@ tools).
 
 - Migration `0170_event-messages`: `event_messages`, `event_message_deliveries`,
   `event_message_stops`, `event_feedback`, `event_ticket_notices`; `event_tickets.issued_at`
-  (when it became valid) and `check_in_recorded_at` (when the server took the scan).
+  (when it became valid), `check_in_recorded_at` (when the server took the scan) and
+  `buyer_user_id` (the account signed in when it was bought).
 - Messages to attendees: People → **Email attendees** makes a draft that opens as itself on the
   email canvas, full window (`/admin/events/<id>/messages/<id>`), saved as it's made with
   compare-and-set. **Who gets it** in its right panel: tiers (none is everyone, free
@@ -383,11 +384,40 @@ tools).
 - Two hours after it ends, `eventFollowUp` (a new account kind, so it opens on the canvas in
   Admin → Emails): thanks for coming (or joining), or a sorry we missed you to a ticket holder
   the door didn't let in; the replay or the event's page; up to three events coming up; "How was
-  it?" as five signed links to `/feedback/<token>?score=n`, which keeps the score as it opens and
-  takes a comment. People shows the average, the spread and the comments, and each attendee's.
+  it?" as five signed links to `/feedback/<token>?score=n`, which shows the score chosen, keeps it
+  on a click and takes a comment. People shows the average, the spread and the comments, and each attendee's.
 - Automations: "Buys a ticket" and "Checks in" (an event or any), read from `issued_at` and
   `check_in_recorded_at`; "Attends an event" fires on check-in for ticketed events, and at the
   end for a ticketed event nobody was let in at. A ticket's address starts someone only when
-  it's confirmed (a verified account, the paid order's Stripe email, or let in at the door).
+  it's confirmed (the buying account's verified email, the paid order's Stripe email, or let in
+  at the door).
 - Not built: a "tag attendees" button. Tagging, segments and automations come from the two
   triggers with an automation's tag step, so the button would only repeat them.
+- Fixed in review:
+  - A paused newsletter now stops event messages. The tick read only the newsletter's block
+    (provider, domain, address), never its pause, so a message went out while sending was paused
+    for complaints. It now reads the pause and the warm-up's daily cap, which event messages
+    share with broadcasts and welcome emails (`sentTodayFromSender`, `warmupLeftToday`); a first
+    send starts the warm-up's days.
+  - "Buys a ticket" no longer trusts any account with the holder's address. Anyone, signed out,
+    could take a free ticket for a member's verified email and start them. Now only the verified
+    email of the account that bought it counts (`buyer_user_id` for a free ticket taken signed
+    in, or the paid order's `user_id`); other holders start "Checks in" at the door.
+  - The feedback page no longer keeps the link's score as it opens. Mail scanners open every
+    link, so the last one opened set the score. It shows that score chosen and keeps it only on
+    a click (it, another, or **Send my score** with the comment).
+  - The one-click stop isn't rate-limited any more (mail providers post them from a few shared
+    addresses, often at once after a big send). The stop page's button still is.
+  - Deleting a draft checks it's still a draft in the DELETE itself, so a send in between isn't
+    cascaded away.
+  - Cancelling an event mid-send stops the rest: unclaimed deliveries are skipped with "the event
+    was cancelled", and a cancelled event's deliveries aren't claimed.
+  - The provider's idempotency key is a sha256 of the batch's sorted delivery ids, not its first
+    255 characters, so a batch tried again with others in it isn't refused as a repeat.
+  - The migration no longer backfills `issued_at` and `check_in_recorded_at`: nothing reads the
+    old rows' values (the triggers' cursors start at their first run, after the migration), and it
+    rewrote every valid ticket under the ADD COLUMN lock.
+  - New tests (`event-messages-sending.test.ts`): the pause and the warm-up cap, a stranger's free
+    ticket for a member's address, two sends at once, a claim left past its lease, a batch tried
+    again under its own key, a delete racing a send, a cancellation mid-send, a ticket refunded
+    before its reminder, and the demo calling test and send.

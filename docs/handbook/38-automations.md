@@ -312,8 +312,10 @@ everyone who signs up, so they work on any site, with no billing or courses.
   event that sells tickets "Attends an event" fires with "Checks in" (the same key as at the
   end, `event-attended:<event id>`), and a ticketed event nobody was let in at starts its
   holders, with members who answered going, when it ends. A ticket's address can be anyone's,
-  so it starts someone only when it's an account's verified email, the email Stripe took for
-  its paid order, or it was let in at the door (`confirmedTicket`). People with no account are
+  so it starts someone only when it's the verified email of the account that bought it (signed
+  in for a free ticket, `buyer_user_id`, or on its paid order), the email Stripe took for its
+  paid order, or it was let in at the door (`confirmedTicket`). Any account's matching email
+  isn't enough: anyone can type a member's address for a free ticket. People with no account are
   started by address and name, as subscribers are. Tagging attendees is an automation with
   one of these triggers and a tag step.
 - **Runs** (`automation_flow_runs`): one per person and entry, unique on automation, address and

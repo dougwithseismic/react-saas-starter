@@ -72,6 +72,7 @@ import {
   showsOnWeb,
   slugFrom,
   subjectTestSchema,
+  warmupCap,
 } from "@repo/contracts";
 import {
   and,
@@ -80,6 +81,7 @@ import {
   type Database,
   desc,
   eq,
+  gte,
   ilike,
   inArray,
   isNotNull,
@@ -104,6 +106,7 @@ const {
   newsletterDeliveries: deliveries,
   newsletterSuppressions: suppressions,
   newsletterSettings: settingsTable,
+  eventMessageDeliveries,
   authors,
   topics,
   subscribers,
@@ -426,6 +429,57 @@ export async function readSettings(db: Db) {
         ? { at: row.pausedAt, reason: row.pausedReason }
         : null,
   };
+}
+
+/**
+ * Emails the newsletter's sender sent since midnight UTC: broadcasts' and
+ * welcome emails' deliveries (test sends store none), and messages to an
+ * event's attendees (PRD 147, part C2), which go from the same sender on
+ * the same stream. The warm-up caps them together.
+ */
+export async function sentTodayFromSender(db: Db, at: Date) {
+  const start = new Date(at);
+  start.setUTCHours(0, 0, 0, 0);
+  const [[newsletter], [events]] = await Promise.all([
+    db
+      .select({ value: count() })
+      .from(deliveries)
+      .where(gte(deliveries.sentAt, start)),
+    db
+      .select({ value: count() })
+      .from(eventMessageDeliveries)
+      .where(gte(eventMessageDeliveries.sentAt, start)),
+  ]);
+  return (newsletter?.value ?? 0) + (events?.value ?? 0);
+}
+
+/** Today's cap left under the warm-up, or null for none. */
+export async function warmupLeftToday(
+  db: Db,
+  saved: Awaited<ReturnType<typeof readSettings>>,
+  at: Date,
+) {
+  if (!saved.settings.warmup) return null;
+  const started = saved.warmupStartedAt;
+  const day = started
+    ? Math.floor((at.getTime() - started.getTime()) / (24 * 60 * 60 * 1000))
+    : 0;
+  const cap = warmupCap(day);
+  if (cap === null) return null;
+  return Math.max(0, cap - (await sentTodayFromSender(db, at)));
+}
+
+/** The warm-up's first day, set by the first email its sender sends. */
+export async function startWarmup(db: Db, at: Date) {
+  await db
+    .insert(settingsTable)
+    .values({ id: settingsId, warmupStartedAt: at, updatedAt: at })
+    .onConflictDoUpdate({
+      target: settingsTable.id,
+      set: {
+        warmupStartedAt: sql`coalesce(${settingsTable.warmupStartedAt}, excluded.warmup_started_at)`,
+      },
+    });
 }
 
 /**

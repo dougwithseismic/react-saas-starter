@@ -904,16 +904,20 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
   }
 
   /**
-   * A ticket's address counts as confirmed (PRD 147, part C2) when it's an
-   * account's verified email, the email Stripe took for its paid order, or
-   * its holder was let in at the door with it: a buyer can type anyone's
-   * address for a free ticket or one for someone else.
+   * A ticket's address counts as confirmed (PRD 147, part C2) when it's
+   * the verified email of the account that bought it (signed in for a free
+   * ticket, or on its paid order), the email Stripe took for its paid
+   * order, or its holder was let in at the door with it. Any account's
+   * email isn't enough: anyone can type a member's address for a free
+   * ticket, signed in or not. The rest are confirmed at the door.
    */
   const confirmedTicket = sql`(
     ${eventTickets.checkedInAt} is not null
     or exists (
       select 1 from ${users} u
-      where lower(u.email) = lower(${eventTickets.email})
+      left join ${storeOrders} bo on bo.id = ${eventTickets.orderId}
+      where u.id = coalesce(${eventTickets.buyerUserId}, bo.user_id)
+        and lower(u.email) = lower(${eventTickets.email})
         and u.email_verified and u.banned is not true
     )
     or exists (

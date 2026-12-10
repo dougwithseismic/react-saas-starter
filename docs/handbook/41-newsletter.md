@@ -326,8 +326,10 @@ scheduled posts that come due, and clears the site's rendered pages when it does
 
 **Warm-up.** A new sending domain follows daily caps from its first broadcast: 50, 100, 200,
 400, 750, 1,250, 2,000, 3,000, 5,000, 8,000, 12,000, 20,000, 30,000 and 50,000, then none. A
-send bigger than the day's cap carries on the next day. An admin can turn the warm-up off for a
-domain with a sending history.
+send bigger than the day's cap carries on the next day. Messages to an event's attendees
+([Events](52-events.md)) go from the same sender and count toward the same cap
+(`sentTodayFromSender`), and wait while sending is paused. An admin can turn the warm-up off for
+a domain with a sending history.
 
 **The email's design (PRD 145, part A).** Posts and welcome emails are drawn in React Email,
 in the same frame and design as every other email the product sends ([Email](email) has how):

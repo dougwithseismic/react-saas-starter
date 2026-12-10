@@ -1560,6 +1560,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
               orderId,
               orderItemId: items[index]?.id ?? null,
               buyerEmail: input.buyer.email,
+              buyerUserId: viewer?.id ?? null,
               name: person.name,
               email: person.email.toLowerCase(),
               price: priced.amount - priced.off,

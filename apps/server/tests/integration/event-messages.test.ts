@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FlowInput } from "@repo/contracts";
+import { type FlowInput, newsletterSettingsSchema } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -120,6 +120,10 @@ test("event messages, reminders, the after-event email and its triggers", {
   const users: string[] = [];
   const eventIds: string[] = [];
   const emails: string[] = [];
+  const [settingsBefore] = await db
+    .select()
+    .from(schema.newsletterSettings)
+    .where(eq(schema.newsletterSettings.id, "newsletter"));
   const resetFlows = async () => {
     await db.delete(schema.automationFlows);
     await db
@@ -216,6 +220,23 @@ test("event messages, reminders, the after-event email and its triggers", {
   const human = { elapsedMs: 8_000 };
 
   try {
+    // The warm-up's cap counts every test's sends today: off here (its
+    // own test is in event-messages-sending.test.ts).
+    const sendingSettings = {
+      settings: {
+        ...newsletterSettingsSchema.parse(settingsBefore?.settings ?? {}),
+        warmup: false,
+      },
+      pausedAt: null,
+      pausedReason: null,
+    };
+    await db
+      .insert(schema.newsletterSettings)
+      .values({ id: "newsletter", ...sendingSettings })
+      .onConflictDoUpdate({
+        target: schema.newsletterSettings.id,
+        set: sendingSettings,
+      });
     const admin = await signup("c2-admin", "admin");
     const viewer = await signup("c2-viewer", "viewer");
     const member = await signup("c2-member");
@@ -296,11 +317,11 @@ test("event messages, reminders, the after-event email and its triggers", {
     for (const flow of [bought, boughtElsewhere, checkedIn, attended])
       await flows.turn(actor, flow.id, { on: true });
 
-    // Ann buys two (hers and Bo's), Cy one on the crew tier.
+    // Ann, signed in, takes two (hers and Bo's), Cy one on the crew tier.
     assert.equal(
       (
         await ok(
-          await call("POST", `/api/events/${slug}/checkout`, undefined, {
+          await call("POST", `/api/events/${slug}/checkout`, ann.cookie, {
             lines: [{ tierId: freeTier, quantity: 2 }],
             buyer: { name: "Ann Archer", email: ann.email },
             attendees: [
@@ -335,6 +356,7 @@ test("event messages, reminders, the after-event email and its triggers", {
 
     /* "Buys a ticket": once per holder, confirmed addresses only --------- */
 
+    // Ann's is her account's; Bo's and Cy's addresses were only typed.
     later(minute);
     await flows.tick();
     assert.deepEqual(await runsOf(bought.id), [ann.email]);
@@ -773,6 +795,15 @@ test("event messages, reminders, the after-event email and its triggers", {
     assert.notEqual(boMasked.feedback.comment, "Great talks, more please");
   } finally {
     await resetFlows();
+    if (settingsBefore)
+      await db
+        .update(schema.newsletterSettings)
+        .set(settingsBefore)
+        .where(eq(schema.newsletterSettings.id, "newsletter"));
+    else
+      await db
+        .delete(schema.newsletterSettings)
+        .where(eq(schema.newsletterSettings.id, "newsletter"));
     if (eventIds.length)
       await db
         .delete(schema.communityEvents)

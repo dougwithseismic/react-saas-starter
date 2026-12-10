@@ -431,13 +431,19 @@ Sending lists each address once in `event_message_deliveries`, holders of valid 
 chosen tiers and, with no tier ticked, free registrations that are going. An address that
 bounced, complained or was suppressed by the newsletter, or that stopped this event's messages,
 is marked skipped then. The events tick sends the rest through the newsletter's provider in
-its batches and only while the newsletter isn't paused, from its sender, with
-`List-Unsubscribe` one-click and a footer saying they have a place at the event; a provider's
-refusal is tried again a minute then five minutes later before it's marked failed, and a
+its batches, from its sender, with `List-Unsubscribe` one-click and a footer saying they have a
+place at the event. It sends nothing while the newsletter is paused (an admin's pause, or the
+one complaints past 0.3% set; the send dialog says so and the message waits), and stays within
+the warm-up's daily cap, which event messages share with broadcasts and welcome emails
+(`sentTodayFromSender` counts both). A provider's refusal is tried again a minute then five
+minutes later before it's marked failed, keyed by a hash of the batch's delivery ids, and a
 delivery claimed but never settled isn't sent twice. The footer's link opens
-`/email/events?token=…` (`POST /api/event-messages/stop`, or `…/stop/one-click` from the
-mail app), which stops messages about that event to that address (`event_message_stops`);
-tickets, reminders and the after-event email still come. A cancelled event's messages can't be sent (409).
+`/email/events?token=…` (`POST /api/event-messages/stop`, 60 a minute per address, or
+`…/stop/one-click` from the mail app, not rate-limited since mail providers post those from a
+few shared addresses), which stops messages about that event to that address
+(`event_message_stops`); tickets, reminders and the after-event email still come. A cancelled
+event's messages can't be sent (409), and what's still queued when it's cancelled is skipped
+("the event was cancelled"). A draft is deleted only while it's still a draft.
 
 There's no "tag attendees" button: an automation started by "Buys a ticket" or "Checks in"
 (below) with a tag step tags them, and segments read tags and purchases.
@@ -457,9 +463,10 @@ for coming, a ticket holder who wasn't (at an event whose door let people in) ge
 missed you with no question, and anyone else (an event that didn't scan, a registration) is
 thanked for joining. It has the replay once a lesson is made from the recording (otherwise the
 event's page) and up to three events coming up. "How was it?" is five links,
-`/feedback/<token>?score=n`, the token signed over the event and the address. The page keeps the
-score as it opens (`PUT /api/event-feedback/<token>`), shows it chosen, and offers **Anything to
-add?**; answering again changes it (`event_feedback`, one per address per event). `/feedback` is
+`/feedback/<token>?score=n`, the token signed over the event and the address. The page shows the
+link's score chosen and keeps it only on a click (that score or another, or **Send my score**
+under **Anything to add?**; `PUT /api/event-feedback/<token>`), since mail scanners open every
+link in an email; answering again changes it (`event_feedback`, one per address per event). `/feedback` is
 an app path and a reserved slug, never indexed, and analytics and the request log record it as
 `/feedback/:token`. The People tab shows **How it went** (the average, a bar per score, the
 comments, newest first; `GET /api/admin/events/<id>/feedback`) once anyone has answered, and each
@@ -471,8 +478,11 @@ valid (`event_tickets.issued_at`: paid, free, approved or sold at the door); "Ch
 (`check_in_recorded_at`) so a scan kept offline counts when it arrives. Both can name an event
 or take any, and start each holder once per event. At an event that sells tickets, "Attends an
 event" fires with "Checks in"; one whose door let nobody in starts its holders when it ends,
-as space events start who answered going. Only an address that's confirmed starts anyone: an
-account's verified email, the email Stripe took for its paid order, or a ticket that was let in.
+as space events start who answered going. Only an address that's confirmed starts anyone: the
+verified email of the account that bought it (`event_tickets.buyer_user_id`, set when a free
+ticket is taken signed in, or its paid order's `user_id`), the email Stripe took for its paid
+order, or a ticket that was let in. A free ticket someone else typed a member's address for
+doesn't start "Buys a ticket"; "Checks in" starts them at the door.
 See [Automations](38-automations.md).
 
 ## Seams for part C3

@@ -118,13 +118,13 @@ A ticket that's been let in can't be changed, passed on or cancelled from its pa
 
 On **People**, **Email attendees** opens a new email on the email editor's canvas, the same canvas as a campaign, starting with the event's name, when and where. Write it, add pictures and buttons, and greet each person by their first name. **Who gets it** is beside the email: everyone with a ticket or a place, or only some tickets, and everyone, only who came in or only who didn't. It counts them as you change it. **Send** shows how many it's going to and sends once; **Send a test** sends it to you first.
 
-It goes through your newsletter's sending, from its sender. An address that bounced, marked your emails as spam or that you suppressed in the newsletter is left out. Each email has a link to stop messages about this event; tickets, reminders and the email after it still come to them. A sent email shows how many it went to, and how many were left out or failed.
+It goes through your newsletter's sending, from its sender: while sending is paused (by you, or because spam complaints passed 0.3%) it waits, and it counts toward the warm-up's daily limit along with your newsletter. If the event is cancelled while it's going out, the rest isn't sent. An address that bounced, marked your emails as spam or that you suppressed in the newsletter is left out. Each email has a link to stop messages about this event; tickets, reminders and the email after it still come to them. A sent email shows how many it went to, and how many were left out or failed.
 
 ### Reminders and the email after it
 
 Ticket holders get a reminder a day and an hour before, with their tickets' QR codes for a venue or the link to their ticket's page for an online event, and an email if you change its time. Each address gets one, however many tickets it holds.
 
-Two hours after it ends, everyone with a ticket or a place gets a thank-you with the replay (once you've made the recording a lesson) or the event's page, and your next few events. It asks **How was it?** from 1 to 5: a click on a score is the answer, and the page it opens takes a comment too. Someone with a ticket who wasn't let in at the door gets a sorry we missed you instead. **People** shows the average, how many gave each score and what they wrote. Both emails can be redesigned in **Admin → Emails**, like every email the site sends.
+Two hours after it ends, everyone with a ticket or a place gets a thank-you with the replay (once you've made the recording a lesson) or the event's page, and your next few events. It asks **How was it?** from 1 to 5: a score in the email opens a page with it chosen, and a click there keeps it, with a comment if they like. Nothing is kept as the page opens, so mail scanners that open every link don't add scores. Someone with a ticket who wasn't let in at the door gets a sorry we missed you instead. **People** shows the average, how many gave each score and what they wrote. Both emails can be redesigned in **Admin → Emails**, like every email the site sends.
 
 ### Tagging attendees and starting automations
 

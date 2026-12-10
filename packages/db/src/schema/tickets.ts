@@ -128,6 +128,12 @@ export const eventTickets = pgTable(
     }),
     // A free order's buyer (a paid one's is the order's email).
     buyerEmail: text("buyer_email").notNull(),
+    // Part C2: the account signed in when it was bought, if any (a paid
+    // order keeps its own too). A holder's address counts as confirmed
+    // when it's this account's verified email, not any account's.
+    buyerUserId: text("buyer_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
     // Who it's for: the buyer unless they named someone else.
     name: text("name").notNull(),
     email: text("email").notNull(),

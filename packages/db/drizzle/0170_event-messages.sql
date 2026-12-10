@@ -61,12 +61,14 @@ CREATE TABLE "event_ticket_notices" (
 --> statement-breakpoint
 ALTER TABLE "event_tickets" ADD COLUMN "issued_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "event_tickets" ADD COLUMN "check_in_recorded_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "event_tickets" ADD COLUMN "buyer_user_id" text;--> statement-breakpoint
 ALTER TABLE "event_feedback" ADD CONSTRAINT "event_feedback_event_id_community_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "public"."community_events"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "event_message_deliveries" ADD CONSTRAINT "event_message_deliveries_message_id_event_messages_id_fk" FOREIGN KEY ("message_id") REFERENCES "public"."event_messages"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "event_message_stops" ADD CONSTRAINT "event_message_stops_event_id_community_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "public"."community_events"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "event_messages" ADD CONSTRAINT "event_messages_event_id_community_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "public"."community_events"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "event_messages" ADD CONSTRAINT "event_messages_sent_by_user_id_fk" FOREIGN KEY ("sent_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "event_messages" ADD CONSTRAINT "event_messages_updated_by_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "event_tickets" ADD CONSTRAINT "event_tickets_buyer_user_id_user_id_fk" FOREIGN KEY ("buyer_user_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "event_ticket_notices" ADD CONSTRAINT "event_ticket_notices_event_id_community_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "public"."community_events"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "event_feedback_email_idx" ON "event_feedback" USING btree ("event_id","email");--> statement-breakpoint
 CREATE UNIQUE INDEX "event_message_deliveries_email_idx" ON "event_message_deliveries" USING btree ("message_id","email");--> statement-breakpoint
@@ -77,6 +79,4 @@ CREATE INDEX "event_messages_sending_idx" ON "event_messages" USING btree ("sent
 CREATE UNIQUE INDEX "event_ticket_notices_key_idx" ON "event_ticket_notices" USING btree ("event_id","email","key");--> statement-breakpoint
 CREATE INDEX "event_ticket_notices_unmailed_idx" ON "event_ticket_notices" USING btree ("created_at") WHERE "event_ticket_notices"."emailed_at" is null;--> statement-breakpoint
 CREATE INDEX "event_tickets_issued_idx" ON "event_tickets" USING btree ("issued_at") WHERE "event_tickets"."issued_at" is not null;--> statement-breakpoint
-CREATE INDEX "event_tickets_check_in_recorded_idx" ON "event_tickets" USING btree ("check_in_recorded_at") WHERE "event_tickets"."check_in_recorded_at" is not null;--> statement-breakpoint
-UPDATE "event_tickets" SET "issued_at" = "created_at" WHERE "status" = 'valid';--> statement-breakpoint
-UPDATE "event_tickets" SET "check_in_recorded_at" = "checked_in_at" WHERE "checked_in_at" IS NOT NULL;
+CREATE INDEX "event_tickets_check_in_recorded_idx" ON "event_tickets" USING btree ("check_in_recorded_at") WHERE "event_tickets"."check_in_recorded_at" is not null;

@@ -12,15 +12,17 @@
  * stopped this event's messages by the link in an earlier one.
  *
  * The events tick sends them through the newsletter's provider, in its
- * batches and only while the newsletter isn't paused, each from the
- * newsletter's sender with a footer saying why it came and a one-click
- * link that stops messages about this event (RFC 8058). A delivery is
+ * batches, only while the newsletter isn't paused (an admin's pause, or
+ * the one complaints set) and within its warm-up's daily cap, which they
+ * share with broadcasts, each from the newsletter's sender with a footer
+ * saying why it came and a one-click link that stops messages about this
+ * event (RFC 8058). What's queued when the event is cancelled is skipped. A delivery is
  * claimed first, so two servers never send one, and one claimed but never
  * settled (a restart mid-send) isn't sent again, as it may have gone; a
  * provider's refusal is tried again, a minute then five minutes later,
  * before it's marked failed.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   type EmailCardData,
   type EmailFrame,
@@ -64,7 +66,11 @@ import {
   type Transport,
   TransportError,
 } from "../email/transport.js";
-import { readSettings } from "../newsletter/service.js";
+import {
+  readSettings,
+  startWarmup,
+  warmupLeftToday,
+} from "../newsletter/service.js";
 
 const {
   communityEvents: events,
@@ -122,7 +128,10 @@ export type EventMessagesDeps = {
   secret: string;
   /** The newsletter's provider, which messages go through; null without one. */
   transport: () => Transport | null;
-  /** Why the newsletter can't send now (no provider, a pause), or null. */
+  /**
+   * Why the newsletter can't send now (no provider, domain or address), or
+   * null. Its pause and warm-up are read from its settings.
+   */
   block: () => Promise<string | null>;
   logger?: {
     warn: (details: Record<string, unknown>, message: string) => void;
@@ -323,12 +332,13 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
       };
     const blocked = await deps.block();
     if (blocked) return { ready: false as const, reason: blocked };
-    const { settings } = await readSettings(db);
+    const saved = await readSettings(db);
     return {
       ready: true as const,
       sender,
-      from: fromAddress(settings, deps.siteName),
-      postalAddress: settings.postalAddress,
+      saved,
+      from: fromAddress(saved.settings, deps.siteName),
+      postalAddress: saved.settings.postalAddress,
     };
   }
 
@@ -441,18 +451,33 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
       );
   }
 
-  /** A batch of deliveries claimed now, oldest first. */
-  async function claim(at: Date) {
+  /**
+   * What's still queued for an event cancelled mid-send is left out: its
+   * attendees were told it's off.
+   */
+  async function dropCancelled() {
+    await db.execute(sql`
+      update ${deliveries} d set status = 'skipped', claimed_at = null,
+        detail = 'Not sent: the event was cancelled.'
+      from ${messages} m, ${events} e
+      where d.message_id = m.id and e.id = m.event_id
+        and d.status = 'queued' and d.claimed_at is null
+        and m.status = 'sending' and e.cancelled_at is not null`);
+  }
+
+  /** A batch of up to `limit` deliveries claimed now, oldest first. */
+  async function claim(at: Date, limit: number) {
     const claimed = await db.execute<{ id: string }>(sql`
       update ${deliveries} set claimed_at = ${at.toISOString()}::timestamptz
       where id in (
         select d.id from ${deliveries} d
         join ${messages} m on m.id = d.message_id and m.status = 'sending'
+        join ${events} e on e.id = m.event_id and e.cancelled_at is null
         where d.status = 'queued'
           and d.due_at <= ${at.toISOString()}::timestamptz
           and d.claimed_at is null
         order by d.due_at, d.id
-        limit ${batchSize}
+        limit ${limit}
         for update of d skip locked
       )
       returning id`);
@@ -504,15 +529,31 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
   }
 
   async function deliver() {
+    await dropCancelled();
     const state = await sendingState();
-    if (!state.ready) return { sent: 0, failed: 0 };
+    // Paused (by an admin, or for complaints): queued until it's resumed,
+    // as broadcasts are.
+    if (!state.ready || state.saved.paused) {
+      await finish();
+      return { sent: 0, failed: 0 };
+    }
     await cutOff(now());
     let sent = 0;
     let failed = 0;
+    // The warm-up's cap for today, shared with broadcasts.
+    let left = await warmupLeftToday(db, state.saved, now());
     for (let round = 0; round < batchesPerTick; round++) {
+      const size = Math.min(batchSize, left ?? batchSize);
+      if (size <= 0) break;
       const at = now();
-      const batch = await claim(at);
+      const batch = await claim(at, size);
       if (!batch.length) break;
+      if (left !== null) left -= batch.length;
+      // The warm-up counts its days from the sender's first email.
+      if (!state.saved.warmupStartedAt) {
+        await startWarmup(db, at);
+        state.saved.warmupStartedAt = at;
+      }
       // Each message's cards, looked up once.
       const cardsOf = new Map<string, Record<string, EmailCardData> | null>();
       const outgoing: { row: (typeof batch)[number]; email: OutgoingEmail }[] =
@@ -552,11 +593,14 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
         });
       }
       if (!outgoing.length) continue;
-      const key = `event-message-${outgoing.map((each) => each.row.delivery.id).join(".")}`;
+      // The same deliveries make the same key, and different ones never
+      // share it, so a batch tried again with others in it isn't refused.
+      const ids = outgoing.map((each) => each.row.delivery.id).sort();
+      const key = `event-message-${createHash("sha256").update(ids.join("\n")).digest("hex")}`;
       try {
         const results = await state.sender.send(
           outgoing.map((each) => each.email),
-          key.slice(0, 255),
+          key,
         );
         for (const [index, { row }] of outgoing.entries()) {
           const result = results[index];
@@ -719,9 +763,15 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
     /** Deletes a draft; a sent message stays, with who it went to. */
     async remove(eventId: string, messageId: string) {
       const row = await rowOf(eventId, messageId);
-      if (row.status !== "draft")
-        throw fail(409, "A sent message stays, with who it went to.");
-      await db.delete(messages).where(eq(messages.id, messageId));
+      const sentStays = () =>
+        fail(409, "A sent message stays, with who it went to.");
+      if (row.status !== "draft") throw sentStays();
+      // Only while it's a draft: a send between the read and here keeps it.
+      const deleted = await db
+        .delete(messages)
+        .where(and(eq(messages.id, messageId), eq(messages.status, "draft")))
+        .returning({ id: messages.id });
+      if (!deleted.length) throw sentStays();
     },
 
     /** Who it would go to now, and the tiers to choose from. */
