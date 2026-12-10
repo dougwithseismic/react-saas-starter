@@ -116,5 +116,7 @@ export const agentJobs = pgTable(
     index("agent_jobs_recent_idx").on(t.createdAt, t.id),
     index("agent_jobs_finished_idx").on(t.finishedAt),
     index("agent_jobs_user_idx").on(t.userId),
+    // Deleting an automation cascades to its jobs.
+    index("agent_jobs_flow_idx").on(t.flowId),
   ],
 );
