@@ -275,7 +275,6 @@ export function PostBodyParts({ shown }: { shown: ShownPost }) {
   );
 }
 
-/** Marked for an admin looking at a draft or scheduled post. */
 /**
  * The post's column (Newsletter post's and Post body's): links in it stay
  * in the editor, and a draft is marked as a preview.
@@ -307,7 +306,7 @@ export function PostColumn({
 }
 
 /** Members' comments (PRD 101, part B), on a published post on the site. */
-export function PostComments({ shown }: { shown: ShownPost }) {
+export function CommentsOnPost({ shown }: { shown: ShownPost }) {
   const editing = useEditing();
   if (shown.sample || shown.preview || editing) return null;
   return (
@@ -376,7 +375,7 @@ function NewsletterPostView({
             className="nl-post-signup"
           />
         )}
-        <PostComments shown={shown} />
+        <CommentsOnPost shown={shown} />
       </div>
     </Section>
   );

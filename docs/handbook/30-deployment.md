@@ -243,8 +243,9 @@ kept as a version), and the home page, `/features` and `customers/this-site` wit
 count the site's blocks. An edited Product page keeps its design, Product details included;
 `--replace store/product` takes the new one.
 Template point 89 (PRD 156, part B) does the same for the newsletter's Post page
-(`newsletter/post`): built from the Post blocks (Topics, Authors, Post body) and layers bound to
-the post's fields in place of the one Newsletter post block, with a Newsletter signup under it;
+(`newsletter/post`): built from the Post blocks (Topics, Authors, Post body, Comments) and layers
+bound to the post's fields in place of the one Newsletter post block, with a Newsletter signup
+between the post and its comments;
 the home page, `/features` and `customers/this-site` again with it. An edited Post page keeps
 its design, Newsletter post included; `--replace newsletter/post` takes the new one.
 Sample content comes the same way, each only once and only where there's none: the sample

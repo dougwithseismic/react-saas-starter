@@ -201,7 +201,8 @@ says; import again once the Stripe keys are set.
 The post and archive pages are system pages designed in the page editor, like the store's.
 Admin → Newsletter adds them from the template when they're missing, and they can't be deleted.
 Since PRD 156 (part B) the Post page is designed with the post's fields (`{post.title}`,
-`{post.cover}`, `{author.name}` and the rest) and the Post blocks (Authors, Topics, Post body);
+`{post.cover}`, `{author.name}` and the rest) and the Post blocks (Authors, Topics, Post body,
+Comments);
 the editor previews it with any post that has a page, drafts too, or a sample (**Previewing**
 over the canvas, `?post=`), always without the paid part. No field carries the paid part: the
 excerpt is from the free part. The fields, the bar and the blocks are in

@@ -125,12 +125,11 @@ export function prefetchNewsletter(
   const jobs: Promise<unknown>[] = [];
   for (const node of Object.values(content as Record<string, Node>)) {
     // A post's comments (PRD 101, part B) come with its server render, as
-    // someone signed out reads them; the browser reads them again. Post
-    // body (PRD 156, part B) draws them unless they're turned off.
+    // someone signed out reads them; the browser reads them again. The
+    // Comments block (PRD 156, part B) draws them too.
     const name = node?.type?.resolvedName;
     if (
-      (name === "NewsletterPost" ||
-        (name === "PostBody" && node?.props?.comments !== false)) &&
+      (name === "NewsletterPost" || name === "PostComments") &&
       newsletter?.kind === "post" &&
       !newsletter.preview &&
       ssrContext()

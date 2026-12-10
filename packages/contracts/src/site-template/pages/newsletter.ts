@@ -19,8 +19,10 @@ import { builtWith } from "../showcases.js";
 /**
  * The template's Post page: the topics, title, subtitle and byline over
  * the cover, then the post itself (the free part, then the paid part or
- * the paywall) and its comments, in one reading column; then the signup.
- * A layer whose field is empty (no subtitle, no cover) is left out.
+ * the paywall), in one reading column; then the signup, then members'
+ * comments, as Newsletter post has them. A layer whose field is empty (no
+ * subtitle, no cover) is left out. The page's in-place overlays sit after
+ * the post's section, before the signup.
  */
 function newsletterPostSections(): BlockSpec[] {
   return [
@@ -80,7 +82,7 @@ function newsletterPostSections(): BlockSpec[] {
                 }),
               },
             ),
-            block("PostBody", "Post body", { comments: true }),
+            block("PostBody", "Post body"),
           ],
         ),
       ],
@@ -95,6 +97,18 @@ function newsletterPostSections(): BlockSpec[] {
         source: "newsletter-post",
       },
     },
+    section(
+      {
+        name: "Comments",
+        style: sx({
+          ...wrap,
+          background: "#ffffff",
+          alignItems: "center",
+          paddingBottom: "var(--section-gap)",
+        }),
+      },
+      [block("PostComments", "Comments")],
+    ),
   ];
 }
 
@@ -102,7 +116,7 @@ export const newsletterPostPage: TemplatePage = {
   slug: newsletterPageSlugs.post,
   title: "Newsletter post",
   description:
-    "How every newsletter post looks: its topics, title, byline and cover, the post itself, the paywall break and the signup under it, each a layer filled in from the post.",
+    "How every newsletter post looks: its topics, title, byline and cover, the post itself, the paywall break, the signup under it and members' comments, each a layer filled in from the post.",
   // Bound layers and the Post blocks (PRD 156, part B), in place of the
   // one Newsletter post block, which stays for pages that use it.
   sections: newsletterPostSections(),

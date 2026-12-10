@@ -6,6 +6,7 @@ import {
   inPlaceNodeId,
   isDisposableEmail,
   mailboxOf,
+  newsletterPageSlugs,
   overlayStarterDestinations,
   overlayStarterSettings,
   type PageContent,
@@ -14,7 +15,9 @@ import {
   referralCodeSchema,
   referralParam,
   referralRewardInputSchema,
+  siteTemplate,
   subjectTestSchema,
+  templateContent,
   welcomeCampaign,
   welcomeCampaignLabel,
   welcomeEmailIds,
@@ -262,6 +265,37 @@ test("a newsletter post's block counts as the page's article", () => {
   } as unknown as PageContent;
   const placed = withInPlaceOverlays(page, [{ id: "a", at: "article" }]);
   assert.deepEqual(placed.ROOT?.nodes, ["post", inPlaceNodeId("a"), "more"]);
+});
+
+test("on the template's Post page an overlay sits after the post, before the signup and its comments (PRD 156, part B)", () => {
+  const template = siteTemplate.find(
+    (entry) => entry.slug === newsletterPageSlugs.post,
+  );
+  assert.ok(template);
+  const page = templateContent(template) as PageContent;
+  const placed = withInPlaceOverlays(page, [{ id: "a", at: "article" }]);
+  const names = (placed.ROOT?.nodes ?? []).map((id) => {
+    const node = placed[id] as {
+      type?: { resolvedName?: string };
+      displayName?: string;
+      props?: { overlay?: string };
+      nodes?: string[];
+    };
+    const inner = placed[node.nodes?.[0] ?? ""] as
+      | { type?: { resolvedName?: string } }
+      | undefined;
+    return node.props?.overlay
+      ? "overlay"
+      : node.type?.resolvedName === "Section"
+        ? `Section > ${inner?.type?.resolvedName}`
+        : node.type?.resolvedName;
+  });
+  assert.deepEqual(names, [
+    "Section > Stack",
+    "overlay",
+    "NewsletterSignup",
+    "Section > PostComments",
+  ]);
 });
 
 test("“Refer a friend” is in the footer only while referrals are on", async () => {

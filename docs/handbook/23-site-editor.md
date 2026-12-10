@@ -2939,18 +2939,20 @@ hidden-when-empty rules.
   (`paywallFor`) is drawn in its place, so the paid words never reach the editor. With no
   posts, or for the demo viewer (whose answer lists published posts by id, without
   their titles, addresses or covers, and shows none), the sample is used. A design's live
-  preview uses the sample.
+  preview uses the sample. When the posts don't load, the bar says so ("Couldn't load your
+  posts") with a button to try again, and the canvas keeps the sample.
 - **Drafts.** The pages API fills a draft or scheduled post's page only for an admin
   (`preview: true`); the demo viewer gets 404 like a visitor, as it does for a draft product.
-- **Blocks.** Insert → **Post** has Authors, Topics and Post body (`PostAuthors`,
-  `PostTopics`, `PostBody` in `features/newsletter/blocks/pieces.tsx`, listed in
+- **Blocks.** Insert → **Post** has Authors, Topics, Post body and Comments (`PostAuthors`,
+  `PostTopics`, `PostBody`, `PostComments` in `features/newsletter/blocks/pieces.tsx`, listed in
   `postPieceBlockNames`). Authors draws every author as the byline (photos, names linked to
   their pages, the date and reading time) or as cards with their roles and bios; Topics the
   chips, each linked to the archive showing it; Post body the episode's player, the body (or
   its design), then the paid part for a reader who passes the lock or the break line and the
-  paywall, the poll, the preview mark on a draft and, on the site, the comments (loaded with
-  the server render by `prefetchNewsletter`, as Newsletter post's are). They're Newsletter
-  post's parts (`post.tsx`: `PostColumn`, `PostBodyParts`, `TopicChips`, `PostComments`),
+  paywall, the poll and the preview mark on a draft; Comments, on the site, members' comments
+  on a published post (loaded with the server render by `prefetchNewsletter`, as Newsletter
+  post's are; in the editor, a note where they go). They're Newsletter
+  post's parts (`post.tsx`: `PostColumn`, `PostBodyParts`, `TopicChips`, `CommentsOnPost`),
   which it still draws itself with; the byline's date and reading time are `postDay` and
   `postReadingTime`, as `{post.date}` and `{post.readingTime}` are. Only the post's page reads
   its authors' bios. Each shows the page's post, else in the editor the sample with
@@ -2959,7 +2961,9 @@ hidden-when-empty rules.
   blocks are; the byline keeps the date and reading time without an author.
 - **Template.** The template's Post page (`site-template/pages/newsletter.ts`) is these
   blocks and bound layers in one reading column: Topics, the title, the subtitle and the
-  byline, the cover, then Post body; then the signup (a Newsletter signup block). A post
+  byline, the cover, then Post body; then the signup (a Newsletter signup block), then
+  Comments, in Newsletter post's order. The page's in-place overlays land after the post's
+  section (`articleBlocks` counts Post body), before the signup. A post
   without a subtitle or a cover leaves those layers out. Newsletter post stays in Insert and
   keeps working. The site patch replaces an unedited Post page (template point 89).
 

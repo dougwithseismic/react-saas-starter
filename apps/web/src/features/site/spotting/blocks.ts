@@ -49,6 +49,7 @@ const blockFeatures: Partial<Record<SiteBlockName, string>> = {
   PostAuthors: "newsletter",
   PostTopics: "newsletter",
   PostBody: "newsletter",
+  PostComments: "newsletter",
   Community: "community",
   EventDetails: "events",
   EventList: "events",

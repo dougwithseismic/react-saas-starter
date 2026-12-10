@@ -27,10 +27,10 @@ export type PreviewChoice = {
   detail: string;
 };
 
-/** The bar's edit link's look, for a source's own `Link` too. */
 /** The address's choice of the made-up item: no item's address starts with `_`. */
 export const sampleChoice = "_sample";
 
+/** The bar's edit link's look, for a source's own `Link` too. */
 export const linkClass =
   "flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-[#0099ff1a] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 

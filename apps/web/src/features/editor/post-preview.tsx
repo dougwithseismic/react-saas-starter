@@ -19,7 +19,7 @@ import {
 import { Tooltip } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Newspaper, Pencil } from "lucide-react";
+import { Newspaper, Pencil, RotateCw } from "lucide-react";
 import { useMemo } from "react";
 import { samplePost, sampleSiteNewsletter } from "../newsletter/blocks/sample";
 import { postPagePreviewOptions } from "../newsletter/queries";
@@ -76,12 +76,17 @@ export function PostPreviewBar({ page }: { page: Page }) {
   const items = preview.data?.items ?? [];
   const post = shown?.post ?? samplePost;
   const real = !!shown;
+  // The posts didn't load: the canvas keeps the sample, and the bar says
+  // so, with a way to try again.
+  const failed = preview.isError && !real;
   const listed = real && items.find((item) => item.id === post.id);
   const detail = real
     ? [postDay(post.publishedAt), listed ? postStatusLabels[listed.status] : ""]
         .filter(Boolean)
         .join(" · ")
-    : `${postDay(post.publishedAt)} · made up, to design with`;
+    : failed
+      ? "Couldn't load your posts"
+      : `${postDay(post.publishedAt)} · made up, to design with`;
   const choice = (item: Item) => ({
     value: item.slug,
     title: item.title,
@@ -116,9 +121,11 @@ export function PostPreviewBar({ page }: { page: Page }) {
         },
       ]}
       footer={
-        preview.isSuccess && items.length === 0
-          ? "No posts yet: write one in Admin → Newsletter."
-          : undefined
+        failed
+          ? "Couldn't load your posts. Try again from the bar."
+          : preview.isSuccess && items.length === 0
+            ? "No posts yet: write one in Admin → Newsletter."
+            : undefined
       }
       onChoose={(next) => patchEditorSearch(navigate, { post: next })}
       open={
@@ -127,7 +134,18 @@ export function PostPreviewBar({ page }: { page: Page }) {
           : undefined
       }
       edit={
-        real ? (
+        failed ? (
+          <Tooltip content="Try loading your posts again" side="bottom">
+            <button
+              type="button"
+              aria-label="Try loading your posts again"
+              className={linkClass}
+              onClick={() => preview.refetch()}
+            >
+              <RotateCw aria-hidden className="size-3.5" />
+            </button>
+          </Tooltip>
+        ) : real ? (
           <Tooltip content="Edit this post" side="bottom">
             <Link
               to="/admin/newsletter/$postId"

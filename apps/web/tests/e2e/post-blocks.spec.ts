@@ -14,7 +14,7 @@ import { stubShell } from "./shell";
 
 // The newsletter's Post page designed like any page (PRD 156, part B),
 // against a stubbed API. The template's Post page is built from the post's
-// fields and the Post blocks (Topics, Authors, Post body): a visitor reads
+// fields and the Post blocks (Topics, Authors, Post body, Comments): a visitor reads
 // the title, subtitle, byline, cover and free part filled in, then the
 // paywall, with none of the paid words; a post with no subtitle, cover or
 // topics leaves those out. In the editor the Post page previews any post,
@@ -295,6 +295,10 @@ test("an admin designs the Post page with any post's fields, drafts too, and fin
   await expect(canvas.getByText(paidWords)).toHaveCount(0);
   const hidden = canvas.locator("[data-field-hidden]");
   await expect(hidden).toHaveCount(0);
+  // Comments, under the signup, says where members' comments go.
+  await expect(
+    canvas.getByText("Members' comments on the post show here on the site."),
+  ).toBeVisible();
 
   // Previewing the draft: its empty layers are faded with why, it's marked
   // as a preview, and the address keeps the choice.

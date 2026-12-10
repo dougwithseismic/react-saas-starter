@@ -14,8 +14,8 @@
   drafts and scheduled ones too, or a sample post to design with. The paid part never shows
   there: you see the paywall your readers without it see.
 - **Insert → Post** has the post page in pieces: **Authors** (a byline, or cards with each
-  author's bio), **Topics** and **Post body** (the post, then the paid part or the paywall,
-  as before).
+  author's bio), **Topics**, **Post body** (the post, then the paid part or the paywall,
+  as before) and **Comments** (members' comments, under the signup as before).
 - The paid part of a post never goes into a detail: the excerpt comes from the free part.
 - The template's Post page is now built from these pieces. A site that hasn't changed its
   Post page gets the new one with the next site update; one you changed keeps yours, and

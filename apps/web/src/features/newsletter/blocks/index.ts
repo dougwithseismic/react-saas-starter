@@ -6,7 +6,7 @@
 import type { UserComponent } from "@craftjs/core";
 import { postPieceBlockNames } from "@repo/contracts";
 import { NewsletterArchive } from "./archive";
-import { PostAuthors, PostBody, PostTopics } from "./pieces";
+import { PostAuthors, PostBody, PostComments, PostTopics } from "./pieces";
 import { NewsletterPost } from "./post";
 import { NewsletterRecommendations } from "./recommendations";
 import { NewsletterSignup } from "./signup";
@@ -30,4 +30,5 @@ export const newsletterBlocks: Record<
   PostAuthors: PostAuthors as UserComponent<never>,
   PostTopics: PostTopics as UserComponent<never>,
   PostBody: PostBody as UserComponent<never>,
+  PostComments: PostComments as UserComponent<never>,
 };

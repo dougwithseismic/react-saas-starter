@@ -193,8 +193,13 @@ describe("the newsletter in the server render", () => {
     );
     expect(full.html).toContain('src="/media/renewal.webp"');
     expect(full.html).not.toMatch(/\{(post|author)\./);
-    // Post body's comments are loaded for the first response.
+    // The Comments block's comments are loaded for the first response,
+    // and come after the signup, which comes after the post.
     expect(full.fetched).toContain(`/api/comments/on/post/${post.id}`);
+    const at = (marker: string) => full.html.indexOf(marker);
+    expect(at('class="nl-post"')).toBeGreaterThan(-1);
+    expect(at("nl-signup-block")).toBeGreaterThan(at('class="nl-post"'));
+    expect(at('aria-label="Comments"')).toBeGreaterThan(at("nl-signup-block"));
     const bare = await renderAt(`/newsletter/${post.slug}`, {
       [`/newsletter/${post.slug}`]: postPage({
         kind: "post",

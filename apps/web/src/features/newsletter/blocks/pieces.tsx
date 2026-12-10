@@ -3,8 +3,10 @@
  * for designing the newsletter's Post page with its fields, as the event's
  * and the product's blocks are for theirs. Authors (every author, as a
  * byline or as cards with their bios), Topics (the chips, each linked to
- * the archive showing it) and Post body (the post itself: the free part,
- * then the paid part or the paywall, as Newsletter post draws it).
+ * the archive showing it), Post body (the post itself: the free part,
+ * then the paid part or the paywall, as Newsletter post draws it) and
+ * Comments (members' comments on it, under the signup as Newsletter post
+ * has them).
  *
  * Each shows the page's post (the address's, or the one the editor
  * previews), else, in the editor, the sample with a note. On the site a
@@ -17,9 +19,9 @@ import { SiteLink, useEditing } from "../../site/kit/editable";
 import { PiecePlaced } from "../../site/kit/piece-placed";
 import { defineBlock } from "../../site/kit/ui";
 import {
+  CommentsOnPost,
   PostBodyParts,
   PostColumn,
-  PostComments,
   type ShownPost,
   TopicChips,
   usePostShown,
@@ -140,19 +142,14 @@ export const PostTopics = defineBlock(PostTopicsView, {
   fields: [],
 });
 
-export type PostBodyProps = { comments?: boolean };
-
-/** The post itself, its preview mark for a draft, and its comments. */
-function PostBodyView({ comments = true }: PostBodyProps) {
+/** The post itself, with its preview mark for a draft. */
+function PostBodyView() {
   return (
     <PostPiece narrow>
       {(shown) => (
-        <>
-          <PostColumn shown={shown}>
-            <PostBodyParts shown={shown} />
-          </PostColumn>
-          {comments && <PostComments shown={shown} />}
-        </>
+        <PostColumn shown={shown}>
+          <PostBodyParts shown={shown} />
+        </PostColumn>
       )}
     </PostPiece>
   );
@@ -160,7 +157,34 @@ function PostBodyView({ comments = true }: PostBodyProps) {
 
 export const PostBody = defineBlock(PostBodyView, {
   label: "Post body",
-  fields: [
-    { type: "toggle", key: "comments", label: "Comments", fallback: true },
-  ],
+  fields: [],
+});
+
+/**
+ * Members' comments on the post: on the site, its published post's; in
+ * the editor, which doesn't load them, a note where they go. A draft's
+ * preview has none.
+ */
+function PostCommentsView() {
+  const editing = useEditing();
+  const shown = usePostShown();
+  if (!editing && shown?.preview) return null;
+  return (
+    <PostPiece narrow>
+      {(shown) =>
+        editing ? (
+          <NewsletterNote>
+            Members' comments on the post show here on the site.
+          </NewsletterNote>
+        ) : (
+          <CommentsOnPost shown={shown} />
+        )
+      }
+    </PostPiece>
+  );
+}
+
+export const PostComments = defineBlock(PostCommentsView, {
+  label: "Comments",
+  fields: [],
 });

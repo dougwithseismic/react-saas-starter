@@ -130,11 +130,12 @@ export const siteBlockNames = [
   "NewsletterSignup",
   // Recommendations (PRD 100, part C2)
   "NewsletterRecommendations",
-  // A post's page in pieces (PRD 156, part B): its authors, its topics
-  // and its body with the paywall break.
+  // A post's page in pieces (PRD 156, part B): its authors, its topics,
+  // its body with the paywall break and its comments.
   "PostAuthors",
   "PostTopics",
   "PostBody",
+  "PostComments",
   // Members' home (PRD 101, part A)
   "MembersWelcome",
   "MembersContinue",
@@ -245,6 +246,7 @@ export const postPieceBlockNames = [
   "PostAuthors",
   "PostTopics",
   "PostBody",
+  "PostComments",
 ] as const satisfies readonly SiteBlockName[];
 
 /** Whether a block (by name) is one of a post's pieces. */
