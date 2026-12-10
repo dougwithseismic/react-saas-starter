@@ -83,6 +83,61 @@ Locked 2026-12-10, before part A was built.
   agent's summary hidden and who claimed it masked. Instructions stay, with any email address in
   them masked.
 
+### Part B decisions
+
+Locked 2026-12-10, before part B was built.
+
+Ready-made jobs:
+
+- Four, as code beside the job's contracts (`agentJobTemplates`), with no table: each is a
+  schedule's name, a line on what it does, what to turn on first (if anything), its
+  instructions, the tools they name, and a default day and hour in UTC.
+  - **Draft the weekly newsletter** (Thursdays 08:00): what's new on the site this week
+    (`list_answers`, `list_site_pages`, `community_digest`) into a draft post with `draft_post`.
+    Never publishes, schedules or sends.
+  - **Draft replies to support** (daily 08:00): open conversations nobody on the team has,
+    answered only from `search_help`, saved as drafts with `draft_support_reply`. Never sends;
+    leaves a conversation whose customer asked for a person to the team.
+  - **Summarise last week's numbers** (Mondays 07:00): `revenue_report`, `orders_summary`,
+    `community_digest` and `get_growth_opportunities`, written up in the job's summary. Reads
+    only, so it works as it is.
+  - **Check for broken links** (Tuesdays 08:00, the day after the site audit's Monday run):
+    `get_site_audit`, then `get_page_text` and `propose_page_edit` for text fixes and
+    `set_media_alt` for alt text; what it can't fix (a broken link's address, an image) is
+    named in the summary for an admin.
+- They name only tools the site already has over MCP, and their writes only draft or propose,
+  so each goes through its own mode. A unit test holds every tool a template names to the
+  registry, and each template to the schedule's own limits.
+- Admin → Agents → Jobs shows them under the schedules as **Ready-made jobs**. **Add** makes the
+  schedule in one click, on, at its default time:
+  `POST /api/admin/agent-jobs/schedules/from-template` with the template's id, admins only,
+  audited as `agent_job.schedule_created`. The server takes the name, instructions and time from
+  the code, never from the browser. It's refused with 409 while a schedule has that name (the
+  card says **Added**; renaming the schedule frees the template), and the cap of 20 holds. Once
+  added it's an ordinary schedule: edit it, turn it off, run it now or delete it.
+- Viewers see the cards with Add disabled and the read-only title.
+
+The routine:
+
+- One prompt, `agentJobRoutine(server)` in contracts, shared by the admin and the public guide:
+  list the waiting jobs, claim the oldest, follow the prompt the claim returns, finish it done or
+  failed with a summary, and go on until nothing is waiting or 5 jobs are done; never work around
+  a tool that's off or a write waiting for approval.
+- Admin → Agents → Jobs gets **Check in every hour**, a panel that folds (open until a job has
+  ever been claimed): `claim_agent_job`'s mode, the `claude mcp add` command with the site's
+  endpoint and `--scope user` (so a scheduled run finds the server from any folder), the routine
+  with a copy button, and two ways to run it hourly: `/loop 1h` in an open Claude Code session,
+  or a cron line that runs `claude -p` with the server's tools allowed
+  (`--allowedTools "mcp__<server>__*"`).
+- Not `/schedule`: a cloud routine reaches MCP servers only as claude.ai connectors or through a
+  committed `.mcp.json`, and the site's server takes a bearer token (it has no OAuth), so the
+  token would have to be committed. Left open until the server signs agents in with OAuth.
+- The public guide (`75-jobs-for-your-agent.md`) gets the ready-made jobs, the routine and both
+  ways to run it. A unit test holds the guide's routine to the code's.
+
+Nothing else: no migration, no model call on the server, no new MCP tool, and templates aren't
+edited as templates (the schedule one makes is edited instead).
+
 ## Parts
 
 - **Part A:** a job queue (`modules/agent-jobs`), MCP tools to list, claim and finish jobs, an
