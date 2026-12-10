@@ -19,6 +19,8 @@ import type { Logger } from "../lib/logger.js";
 // code: /checkout/resume/<token> and /api/store/checkout/resume/<token>.
 // An after-event feedback link (part C2) is an attendee's: /feedback/<token>
 // and /api/event-feedback/<token> are logged as :token.
+// A booking's link (PRD 153) moves and cancels it and shows the booker's
+// name: /bookings/<token> and /api/bookings/<token>/… are logged as :token.
 const previewToken = /^(\/api)?\/preview\/(compare\/|email\/)?[^/]+/;
 const feedToken = /^\/feeds\/([^/]+)\/[^/]*?(\.(xml|csv|tsv))?$/;
 const podcastToken =
@@ -28,6 +30,7 @@ const ticketToken = /^(\/api)?\/tickets\/(waitlist\/)?[^/]+/;
 const doorLink = /^(\/api)?\/door\/([^/.]+)\.[^/]+/;
 const resumeToken = /^(\/api\/store)?\/checkout\/resume\/[^/]+/;
 const feedbackToken = /^(\/feedback|\/api\/event-feedback)\/[^/]+/;
+const bookingToken = /^(\/api)?\/bookings\/[^/]+/;
 
 /** The path as it's logged: a preview link's or a feed's token left out. */
 export const loggedPath = (path: string) =>
@@ -54,7 +57,8 @@ export const loggedPath = (path: string) =>
       (_, api = "", event: string) => `${api}/door/${event}.:link`,
     )
     .replace(resumeToken, (_, api = "") => `${api}/checkout/resume/:token`)
-    .replace(feedbackToken, (_, base: string) => `${base}/:token`);
+    .replace(feedbackToken, (_, base: string) => `${base}/:token`)
+    .replace(bookingToken, (_, api = "") => `${api}/bookings/:token`);
 
 export function requestLog(logger: Logger) {
   return createMiddleware<AppEnv>(async (c, next) => {

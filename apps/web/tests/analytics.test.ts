@@ -45,6 +45,13 @@ it("drops credential properties and sensitive invitation URL state", () => {
   expect(analyticsPath("/checkout")).toBe("/checkout");
   // An attendee's feedback link after an event (part C2).
   expect(analyticsPath("/feedback/ZXZ0.c2ln?score=4")).toBe("/feedback/:token");
+  // A booking's link moves and cancels it (PRD 153); the booking page and
+  // Admin → Bookings carry no secret.
+  expect(analyticsPath("/bookings/bk_1.c2ln?from=email")).toBe(
+    "/bookings/:token",
+  );
+  expect(analyticsPath("/book/intro-call")).toBe("/book/intro-call");
+  expect(analyticsPath("/admin/bookings?tab=hours")).toBe("/admin/bookings");
 });
 it("resets prior identity before identifying another account", () => {
   const identify = vi.fn(),
