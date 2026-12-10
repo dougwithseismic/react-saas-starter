@@ -2739,8 +2739,8 @@ In production it runs in the server's container: see [Deployment](deployment).
 **Fields from the page's item (PRD 155, part A).** A page that shows one item, so far the
 Event page (`events/event`), can fill any layer from that item's fields. The fields are typed in
 code, in `packages/contracts/src/data-fields.ts` (`dataSources`, `eventFields`: title, when,
-where, price, places, hosts, the cover, the registration and calendar links, and so on, in
-groups), never in a CMS collection. A field is written into the prop as a token,
+where, price, places, hosts, the cover, the registration and calendar links, On now or Ended,
+and so on, in groups), never in a CMS collection. A field is written into the prop as a token,
 `{event.title}`, so copying, translating, components and agents keep it.
 
 - **Words.** Any text prop and an Article's Markdown can hold tokens among other words.
@@ -2793,6 +2793,47 @@ groups), never in a CMS collection. A field is written into the prop as a token,
   View live: the Previewing bar opens the event it's drawn with. A design's live preview (`PagePreview`, `DraftPreview`) is filled in
   with an event: the one given (the next event in Designs, the event itself in its Page
   design card), else the sample. See [Events](events#several-designs-prd-155-part-c).
+
+**Blocks that show one event (PRD 155, part B).** The event blocks (Register, Add to calendar,
+Hosts, Agenda, Venue, Questions, Event text, Event countdown, in
+`features/events/blocks/pieces.tsx` and listed in `eventPieceBlockNames` in
+`packages/contracts/src/site.ts`) are Event details in pieces, each looking as its piece does
+there. They're in Insert under **Event**, not Sections, so Insert places one like any loose
+block: in the selected column, else in the page's last section when that's a layout section,
+else on the page itself. A block whose parent is the page draws its own white band; in a
+column it's a box (`Placed` in `piece.tsx`).
+
+- **Which event.** `usePieceEvent` takes the block's `event` prop (an event's address) if set,
+  else the page's item from `PageDataProvider`, else in the editor the sample with a note to
+  pick one. The panel's **Event** field is a field kind of its own (`{ type: "event" }` in
+  `kit/fields.tsx`, drawn by `EventPickSelect` in `pick-field.tsx`): "This page's event", then
+  every event with a page from the Previewing list, upcoming then past, drafts and cancelled
+  ones marked; a slug that's no longer there stays listed as gone. On the site a picked event
+  is fetched as visitors see it (`GET /api/events/<slug>`, prefetched for the server render
+  by `prefetchEvents`); in the editor it's read through the Previewing endpoint so drafts show,
+  with a note that it's a draft, and the demo viewer, whose Previewing answer lists real
+  events but shows none, gets "Can't show this event here". Picking the page's own event draws
+  as not picking does, but on a page with its own event (a design) any pick gets the note
+  "Always shows <event>, on every event's page", since it pins that event there. The
+  prop is read as Event card reads its own (`eventCardSlug`): a slug, `/events/<slug>` or a
+  link. Only the Register block for the page's own event carries the `register` id that
+  `{event.register}` jumps to (`RegisterBox`'s `anchor`), so a picked one never takes it.
+  Registering in one that isn't keeps the visitor on the page and adds `?registration=<token>`
+  to its address, so it confirms in place; the token only fills in the box for its event.
+- **Its event's fields.** `Piece` sets `PageDataProvider` to the block's event around what it
+  draws, so the block's own words (`{event.title}` in its heading or register text) and bound
+  links fill in from the event it shows, picked or the page's.
+- **Hidden when empty.** A block whose event has nothing for it isn't drawn on the site; in the
+  editor it's faded with the same dashed outline and "Hidden on the site: this event has no
+  hosts." title as a layer bound to an empty field (`Piece`, with `hiddenNote`, which takes
+  a block's own reason as well as empty fields).
+- **Headings.** A block's heading is its `heading` prop, edited on the canvas (`EText`), listed
+  in the generated content fields so translation and agents see it; cleared, the site shows no
+  heading. The countdown's style prop is `look` (tiles or line) because `style` is the layout
+  styles every block has.
+- **Template.** The template's Event page and the two starting designs are written with the
+  site kit's builders in `packages/contracts/src/site-template/pages/event-designs.ts`. The
+  designs (`eventStartingDesigns`) are content, not pages: nothing installs them.
 
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,
 so a figure written into a page's props would stay as it was the day it was installed. Pages

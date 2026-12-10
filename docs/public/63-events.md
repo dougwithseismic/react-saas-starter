@@ -38,7 +38,7 @@ Search engines read each page as an event (date, place, organiser, speakers, and
 
 ### Design the pages
 
-The events page and every event's page are designed once, in the site editor, like the store's product page. **Admin → Events** offers **Add the pages** if your site doesn't have them yet. Open **Events** or **Event** in **Admin → Pages** to change their design: the **Event list** and **Event details** blocks draw the events, and anything you put around them shows on every event. Before you have events, the editor shows two samples. The **Event card** block features one event, by its address, on any page.
+The events page and every event's page are designed once, in the site editor, like the store's product page. **Admin → Events** offers **Add the pages** if your site doesn't have them yet. Open **Events** or **Event** in **Admin → Pages** to change their design: the **Event list** block draws the events, and anything you put around it shows on every event. The **Event** page is built from the event blocks in **Insert → Event** (**Register**, **Add to calendar**, **Hosts**, **Agenda**, **Venue**, **Questions**, **Event text** and **Event countdown**) and words and pictures filled in from the event's fields. Each block shows what that event has and is left out when it has nothing for it (no hosts, no venue), so one design fits every event; in the editor it shows faded with the reason. The older **Event details** block, all of it in one, still works. Before you have events, the editor shows samples. The **Event card** block features one event, by its address, on any page, and any event block can go on another page too, showing the event you pick in its panel.
 
 ### A design for each kind of event
 

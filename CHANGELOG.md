@@ -15,7 +15,9 @@
   page gets the new one with the next site update; one you changed keeps yours, and Event
   details still works.
 - Put an event block on any other page and pick its event in the panel: a Register box on the
-  home page, or a countdown to your launch night. Drafts show in the editor, marked.
+  home page, or a countdown to your launch night. Its words can name that event, and someone
+  who registers there stays on the page and sees their place in the box. Drafts show in the
+  editor, marked.
 - Two more designs come with the template for the next step, several designs: a workshop that
   leads with a big date and a countdown, and a conference that puts the speakers first.
 - Try it: Admin → Pages → Event, open the editor, and look under **Insert → Event**.
