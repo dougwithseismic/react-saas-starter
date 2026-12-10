@@ -1184,6 +1184,13 @@
       "when": 1796867779093,
       "tag": "0169_license-keys",
       "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1796871262198,
+      "tag": "0171_checkout-recovery",
+      "breakpoints": true
     }
   ]
 }
