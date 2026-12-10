@@ -296,17 +296,17 @@
       "commit": "f3305366c3"
     },
     "docs/public/74-bookings.md": {
-      "hash": "eda11e32aa566ce5fcc3deba3c3cc8d57c087dae",
-      "date": "2026-12-10T05:03:34.000Z",
+      "hash": "140658bce0d0c2e7b85679d5cfd33a8e71b1dc6a",
+      "date": "2026-12-10T05:08:15.000Z",
       "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/74-bookings.md",
-      "date": "2026-12-10T05:03:34.000Z",
+      "date": "2026-12-10T05:08:15.000Z",
       "commit": null,
-      "line": "Docs for bookings: the public guide, the handbook page, the store and email pages, and the changelog",
+      "line": "Docs for the bookings review fixes: refunds with tax and their retry, the slot held for a late webhook, the timeline kept clear of bookers, links out of the logs, and migration 0171",
       "added": true
     },
     {
