@@ -37,6 +37,7 @@ import {
   Receipt,
 } from "lucide-react";
 import { QueryError } from "../../components/query-state";
+import { AccountOrderLicenses } from "../licenses/buyer-keys";
 import {
   accountOrderOptions,
   accountOrdersOptions,
@@ -286,6 +287,7 @@ function OrderDetails({ order }: { order: AccountOrder }) {
           </span>
         </div>
       )}
+      <AccountOrderLicenses orderId={order.id} />
       <ul className="grid gap-3 border-(--fr-card-border) border-t pt-4">
         {order.items.map((item, index) => (
           <li

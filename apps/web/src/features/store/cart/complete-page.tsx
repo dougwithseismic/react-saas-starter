@@ -19,6 +19,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { trackMetaPurchase } from "../../feeds/pixel";
+import { CheckoutLicenses } from "../../licenses/buyer-keys";
 import { StoreFrame } from "./frame";
 import { markOrdered } from "./hints";
 import { CartLink } from "./link";
@@ -283,6 +284,8 @@ export default function CompletePage() {
             </p>
           )}
         </div>
+        {/* License keys (PRD 150): the ones this order made, with Copy. */}
+        {paid && <CheckoutLicenses sessionId={sessionId} />}
         {data.shippingAddress && (
           <address className="ck-address" aria-label="Sent to">
             {addressLines(data.shippingAddress).map((line) => (
