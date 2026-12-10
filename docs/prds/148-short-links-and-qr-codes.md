@@ -251,7 +251,17 @@ working, no meters, and revenue attribution with no pixel.
   `SHORT_HOST` on `web` (and `RAILWAY_API_TOKEN`, `RAILWAY_WEB_SERVICE_ID` on `server` for the
   automatic add).
 
-### Part C2 (built 2026-12-10)
+### Part C2 (LIVE 2026-12-10, c739c184d, #331)
+
+- Verified in production as the demo viewer: Admin → Links lists the sample affiliate's link
+  alone, marked Affiliate (`counts.affiliates: 1`); an unknown `/r/` code still redirects. Site
+  patch dry run: 0 to add, 0 to replace.
+- Open, from the review (none blocking): `/r/` waits for one lookup before answering; every
+  list read runs the four sync statements (the CSV export twice), so a throttle or one sync at a
+  time would help a large programme; the sync sends one parameter per affiliate (a limit near
+  65,000); the report filters the demo viewer's rows after taking the top N; affiliate clicks now
+  take last-click revenue credit from earlier `/go/` clicks, rotation arms included. Before this
+  part, and still open: Admin → Affiliates shows affiliates' codes to the demo viewer unmasked.
 
 - Affiliates' links on the same system: each approved affiliate's main link (`/r/<code>`) and
   named links (`/r/<key>`) are mirror rows in `short_links` (`subject_kind` `affiliate` or
