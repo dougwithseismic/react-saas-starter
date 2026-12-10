@@ -126,3 +126,14 @@ Built by a background agent for the lead, reviewed and fixed before merge. Migra
   - `activate` isn't idempotent: a retry uses another place.
   - `license_keys.order_item_id` has no index (order lines are rarely deleted).
   - There's no test of two concurrent activations; the code locks the key row.
+
+### Part B in production (2026-12-10, 2d9571c33, #340)
+
+- Migration `0174_license-plans` (built as 0173, renumbered at merge after PRD 147 C3's
+  `0173_store-invoices`; the SQL is unchanged).
+- Verified as the demo viewer: Admin → Store → Licenses opens with "Plans' license keys" (Pro and
+  Team, each "0 workspaces on it now", the toggles read-only) above the keys table. No plan is
+  ticked in production, so a workspace's Billing page shows no key; the e2e and integration tests
+  cover a ticked plan.
+- With part B, every part of PRD 150 is live.
+
