@@ -105,8 +105,8 @@ Ready-made jobs:
     `get_site_audit`, then `get_page_text` and `propose_page_edit` for text fixes and
     `set_media_alt` for alt text; what it can't fix (a broken link's address, an image) is
     named in the summary for an admin.
-- They name only tools the site already has over MCP, and their writes only draft or propose,
-  so each goes through its own mode. A unit test holds every tool a template names to the
+- They name only tools the site already has over MCP, and their writes only draft, propose or
+  write alt text, so each goes through its own mode. A unit test holds every tool a template names to the
   registry, and each template to the schedule's own limits.
 - Admin → Agents → Jobs shows them under the schedules as **Ready-made jobs**. **Add** makes the
   schedule in one click, on, at its default time:
@@ -203,3 +203,34 @@ Left for part B, or open:
   accepted by the lead); schedules' instructions are masked for viewers; an index on
   `agent_jobs.flow_id`.
 
+### Part B
+
+Part B, 2026-12-10, no migration. The handbook's [Agent tools](../handbook/32-agent-tools.md)
+page has how it works ("Ready-made jobs" and "The routine" under "Jobs for your agent"); the
+public guide `docs/public/75-jobs-for-your-agent.md` has both, with the routine to copy.
+
+- **Ready-made jobs** are `agentJobTemplates` in `packages/contracts/src/agent-job-templates.ts`:
+  the four the decisions name, at their default times. `POST
+  /api/admin/agent-jobs/schedules/from-template` (`addTemplate`) builds the schedule from the
+  code, refuses a name a schedule already has and goes through `createSchedule` for the cap,
+  audited as `agent_job.schedule_created`. Admin → Agents → Jobs shows a card per template
+  under the schedules (`ReadyMadeJobs`): when it runs, what it does, what to turn on first and,
+  folded, what the agent is told; **Add**, then **Added**. The section is open while the site
+  has no schedules, folded once it has some, and hides once all four are added.
+- **The routine** is `agentJobRoutine(server)` with `agentJobCronLine(server)`, shown as
+  **Check in every hour** (`CheckInRoutine`) between the schedules and the log: the claim tool's
+  mode, the `claude mcp add --scope user` command, the routine and the two ways to run it, each
+  with a copy button. It's open until a job has been claimed, then folded.
+- Tests: the unit test holds each template's tools to the registry and its words (writes only
+  with `draft_post`, `draft_support_reply`, `propose_page_edit` and `set_media_alt`), each
+  template to the schedule's limits, and the public guide's routine and cron line to the code's.
+  `tests/integration/agent-job-templates.test.ts` covers members' and viewers' 403, a body's
+  extra words ignored, the 409 for a second click, renaming freeing the template, the audit, and
+  the cap. `agent-jobs.spec.ts` adds a ready-made job, copies the routine and checks the
+  viewer's disabled Add.
+
+Open:
+
+- `/schedule` (a cloud routine) waits for the MCP server to sign agents in with OAuth, so a
+  claude.ai connector can reach it without a committed token.
+- Schedules still run in UTC only.

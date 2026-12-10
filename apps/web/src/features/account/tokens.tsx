@@ -44,9 +44,12 @@ export function serverName(endpoint: string) {
   );
 }
 
-/** The Claude Code command that connects to the MCP endpoint with a token. */
-export function claudeCommand(endpoint: string, token: string) {
-  return `claude mcp add --transport http ${serverName(endpoint)} ${endpoint} --header "Authorization: Bearer ${token}"`;
+/**
+ * The Claude Code command that connects to the MCP endpoint with a token.
+ * `user` scope makes the server every folder's, for a run on a schedule.
+ */
+export function claudeCommand(endpoint: string, token: string, scope?: "user") {
+  return `claude mcp add${scope ? ` --scope ${scope}` : ""} --transport http ${serverName(endpoint)} ${endpoint} --header "Authorization: Bearer ${token}"`;
 }
 
 /** Text with a copy button, for the token and the connect snippets. */

@@ -962,8 +962,8 @@ caller's `client`); `/api/mcp` ignores it. It only names a harness: it grants no
 
 ### Jobs for your agent
 
-PRD 152, part A. The server runs no model and holds no model key: work for the site's own agent
-waits in a queue until the agent claims it over MCP the next time it checks in.
+PRD 152, parts A and B. The server runs no model and holds no model key: work for the site's
+own agent waits in a queue until the agent claims it over MCP the next time it checks in.
 `modules/agent-jobs/` (`createAgentJobs`) keeps it, in two tables (migration
 `0172_agent-jobs.sql`):
 
@@ -1036,6 +1036,43 @@ masked (`agentJobShown`, `agent-jobs/privacy.ts`): who it's about and who claime
 `privacy.person`, emails in the instructions masked, and the summary hidden. `list_agent_jobs`
 masks the same way, and a schedule's instructions have their emails masked as its jobs' are
 (`agentJobScheduleShown`).
+
+**Ready-made jobs (part B).** `agentJobTemplates` in
+`packages/contracts/src/agent-job-templates.ts` are code, with no table: four schedules
+(**Draft the weekly newsletter**, **Draft replies to support**, **Summarise last week's
+numbers**, **Check for broken links**), each a name, a line for its card, `setup` (what to turn
+on first, null when it only reads), instructions, the `tools` they name and a default day and
+hour in UTC. Their writes only draft or propose (`draft_post`, `draft_support_reply`,
+`propose_page_edit`) or write alt text (`set_media_alt`), so each goes through its own mode.
+`tests/unit/agent-jobs.test.ts` fails when a template names a tool the registry doesn't have,
+lists one its words don't name, writes with any other tool, or doesn't fit a schedule. Under
+the schedules, `ReadyMadeJobs` (`apps/web/src/features/admin/agent-job-templates.tsx`) shows a
+card per template with **Add**, which posts
+`POST /api/admin/agent-jobs/schedules/from-template` with `{ template }`. `addTemplate` builds
+the schedule from the code (`agentJobTemplateSchedule`: on, at the default time; anything else
+in the body is ignored), refuses with 409 while a schedule has the template's name (the card
+reads **Added**; renaming the schedule frees it) and goes through `createSchedule`, so the cap
+of 20 holds. It's `requireAdmin` with the `admin` role for the write, audited as
+`agent_job.schedule_created` with the template's id in the details. The section is a
+`<details>` that starts open while the site has no schedules and folded once it has some, with
+the count still to add in its summary, and it hides once every template is added. Viewers see
+Add disabled with the read-only title.
+
+**The routine (part B).** `agentJobRoutine(server)` is the Claude Code prompt that checks in:
+list the waiting jobs, claim the oldest, follow the claim's prompt, finish it done or failed
+with a summary, and go on until `claim_agent_job` returns `job: null` or 5 jobs
+(`agentJobRoutineJobs`) are done, never working around an Off tool or an approval.
+`CheckInRoutine` shows it on the Jobs page as **Check in every hour**, a `<details>` open until
+the log counts a claimed, done or failed job (an admin's toggle wins after that):
+`claim_agent_job`'s mode (`AgentToolMode`), `claudeCommand(endpoint, "<your token>", "user")`
+(`--scope user`, so a scheduled run finds the server from any folder), the routine with the
+server named by `serverName(endpoint)`, and two ways to run it hourly: `/loop 1h` in an open
+session, or `agentJobCronLine(server)`, a crontab line that runs `claude -p` with only that
+server's tools allowed (`--allowedTools "mcp__<server>__*"`) and reads the routine from
+`~/agent-jobs.md`. `/schedule` isn't offered: a cloud routine reaches MCP servers as claude.ai
+connectors or a committed `.mcp.json`, and this server signs agents in with a bearer token, not
+OAuth. The public guide prints the routine for a server named `my-app`, and the unit test fails
+when it differs from `agentJobRoutine("my-app")`.
 
 ### MCP analytics
 

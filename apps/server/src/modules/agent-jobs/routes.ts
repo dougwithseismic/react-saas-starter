@@ -7,6 +7,7 @@ import {
   agentJobScheduleSchema,
   agentJobScheduleUpdateSchema,
   agentJobSchema,
+  agentJobTemplateInputSchema,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
@@ -124,6 +125,37 @@ export function agentJobRoutes(auth: Auth, agentJobs: AgentJobs) {
         c.json(
           await agentJobs.createSchedule(
             c.req.valid("json"),
+            c.get("session").user.id,
+          ),
+          201,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/agent-jobs/schedules/from-template",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(agentJobTemplateInputSchema) },
+        },
+        responses: {
+          201: {
+            description:
+              "Adds a ready-made job as a schedule, on, at its default time; its name and instructions come from the server",
+            content: json(agentJobScheduleSchema),
+          },
+          400: errorResponse("No such ready-made job"),
+          409: errorResponse(
+            "A schedule has that name already, or there are as many schedules as there can be",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await agentJobs.addTemplate(
+            c.req.valid("json").template,
             c.get("session").user.id,
           ),
           201,
