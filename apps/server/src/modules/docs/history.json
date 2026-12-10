@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "4e8c5adcb6",
-    "date": "2026-12-10T02:33:15.000Z"
+    "commit": "9da3a45b48",
+    "date": "2026-12-10T02:52:52.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -287,16 +287,23 @@
     },
     "docs/public/72-license-keys.md": {
       "hash": "d27aa9fc026c2464481caaa3aa2aff353d8686ed",
-      "date": "2026-12-10T02:46:31.018Z",
-      "commit": null
+      "date": "2026-12-10T02:46:36.000Z",
+      "commit": "e1e8043d81"
     }
   },
   "changes": [
     {
       "file": "docs/public/72-license-keys.md",
-      "date": "2026-12-10T02:46:31.018Z",
-      "commit": null,
-      "line": "New page",
+      "date": "2026-12-10T02:46:36.000Z",
+      "commit": "e1e8043d81",
+      "line": "License keys close with their order, and the demo viewer never sees a checkout session's id",
+      "added": false
+    },
+    {
+      "file": "docs/public/72-license-keys.md",
+      "date": "2026-12-10T02:33:27.000Z",
+      "commit": "f3166ef9a6",
+      "line": "Docs for license keys: the public guide with curl, JavaScript and Python, the handbook page, and the changelog",
       "added": true
     },
     {
@@ -3144,6 +3151,13 @@
     ],
     "docs/public/10-sign-in-and-accounts.md": [
       {
+        "commit": "6653ecf953",
+        "date": "2026-12-10T02:33:27.000Z",
+        "line": "License keys in Admin → Store → Licenses, a product's settings, an order's page, Account → Orders and the page after checkout",
+        "files": ["apps/web/src/features/account/orders.tsx"],
+        "more": 0
+      },
+      {
         "commit": "4026aebc09",
         "date": "2026-12-09T21:39:31.000Z",
         "line": "Event tickets: codes, group discounts, a booking fee, questions, and changing, passing on or cancelling a ticket",
@@ -3189,6 +3203,13 @@
       }
     ],
     "docs/public/12-email.md": [
+      {
+        "commit": "72586a4ebe",
+        "date": "2026-12-10T02:33:27.000Z",
+        "line": "License keys: issued with paid orders, revoked by a full refund, checked through three public calls, and managed from the admin",
+        "files": ["packages/emails/src/templates/order.tsx"],
+        "more": 0
+      },
       {
         "commit": "9e61c1427b",
         "date": "2026-12-10T01:49:46.000Z",
@@ -3654,6 +3675,13 @@
     ],
     "docs/public/47-the-media-library.md": [
       {
+        "commit": "72586a4ebe",
+        "date": "2026-12-10T02:33:27.000Z",
+        "line": "License keys: issued with paid orders, revoked by a full refund, checked through three public calls, and managed from the admin",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
         "commit": "d2cfc80289",
         "date": "2026-12-10T01:50:54.000Z",
         "line": "Events: audit the door staff link, and list the door's new columns as not searched for library files",
@@ -3867,6 +3895,13 @@
       }
     ],
     "docs/public/50-the-admin-panel.md": [
+      {
+        "commit": "6653ecf953",
+        "date": "2026-12-10T02:33:27.000Z",
+        "line": "License keys in Admin → Store → Licenses, a product's settings, an order's page, Account → Orders and the page after checkout",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
       {
         "commit": "f46fc6ddd4",
         "date": "2026-12-10T01:50:54.000Z",
@@ -4142,6 +4177,13 @@
     ],
     "docs/public/58-product-feeds-and-meta.md": [
       {
+        "commit": "e1e8043d81",
+        "date": "2026-12-10T02:46:36.000Z",
+        "line": "License keys close with their order, and the demo viewer never sees a checkout session's id",
+        "files": ["apps/server/src/modules/feeds/routes.ts"],
+        "more": 0
+      },
+      {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
@@ -4150,6 +4192,29 @@
       }
     ],
     "docs/public/59-the-store.md": [
+      {
+        "commit": "6653ecf953",
+        "date": "2026-12-10T02:33:27.000Z",
+        "line": "License keys in Admin → Store → Licenses, a product's settings, an order's page, Account → Orders and the page after checkout",
+        "files": [
+          "apps/web/src/features/store/admin/order.tsx",
+          "apps/web/src/features/store/admin/product.tsx",
+          "apps/web/src/features/store/admin/shared.tsx",
+          "apps/web/src/features/store/cart/complete-page.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "72586a4ebe",
+        "date": "2026-12-10T02:33:27.000Z",
+        "line": "License keys: issued with paid orders, revoked by a full refund, checked through three public calls, and managed from the admin",
+        "files": [
+          "apps/server/src/modules/store/order-emails.ts",
+          "apps/server/src/modules/store/orders.ts",
+          "packages/emails/src/templates/order.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "f46fc6ddd4",
         "date": "2026-12-10T01:50:54.000Z",
