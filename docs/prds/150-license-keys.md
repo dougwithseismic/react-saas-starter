@@ -116,9 +116,13 @@ Built by a background agent for the lead, reviewed and fixed before merge. Migra
   Store → Licenses shows its empty state; the product page's License keys card is there; the docs
   page `/docs/license-keys` is live. Site patch dry run 0/0.
 - **Open:**
-  - The demo has no sample key. The sample order was stored before the setting existed, and
-    `applySampleOrders` keys only orders it writes, so the viewer's Licenses list is empty until
-    the sample orders are written again.
+  - (Fixed the same day, 568b61b63.) The demo had no sample key: the sample order was stored
+    before the setting existed, and `applySampleOrders` keyed only orders it wrote. It now issues
+    what each open sample order's lines are owed, once; `demo:sample-data --apply` in production
+    added the setting, the key for sample order #1008 and its sample device. The viewer sees it
+    whole, and `validate` answers it `active`, 1 of 3.
+  - The key page's activations table cuts a device's name short ("Office MacBoo…") with room
+    to spare.
   - `activate` isn't idempotent: a retry uses another place.
   - `license_keys.order_item_id` has no index (order lines are rarely deleted).
   - There's no test of two concurrent activations; the code locks the key row.
