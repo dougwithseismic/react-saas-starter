@@ -15,6 +15,7 @@ import {
 import { Inbox, Mail } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useReadOnly } from "../admin/export-link";
+import { useEmailFrame, wordVariables } from "./canvas";
 import { preheaderFieldId, subjectFieldId } from "./checks";
 import { useEmailDraft, useEmailSpec } from "./email-editor";
 
@@ -38,6 +39,9 @@ function Line({
   readOnly: boolean;
 }) {
   const near = value.length > max * 0.9;
+  // Typing "{{" lists the email's values, as in its words.
+  const { variables } = useEmailFrame();
+  const typed = !readOnly && wordVariables(variables).length > 0;
   return (
     <label className="group flex h-6 min-w-0 items-baseline gap-2 rounded-md px-1.5 focus-within:bg-input hover:bg-(--fr-input)">
       <span className="w-[4.75rem] shrink-0 text-[11px] text-muted-foreground">
@@ -51,6 +55,7 @@ function Line({
         placeholder={placeholder}
         aria-label={label}
         spellCheck
+        data-token-suggest={typed ? "{{" : undefined}
         onChange={(event) => onChange(event.target.value)}
         // The canvas's shortcuts never see these keys. Enter and Escape keep
         // the focus here: on the page, Backspace would delete the block.

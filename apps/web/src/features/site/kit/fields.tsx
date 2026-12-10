@@ -83,6 +83,10 @@ import {
   useState,
 } from "react";
 import { CodeCount } from "../../../components/code-count";
+import {
+  PanelTokenContext,
+  type TokenTrigger,
+} from "../../../components/token-suggest";
 import { overlaysOptions, pageOptions } from "../../admin/queries";
 import { FormPlace } from "../../editor/form-place";
 import { TermSelect } from "../../glossary/link-term";
@@ -406,7 +410,7 @@ function DraftInput({
   multiline,
   placeholder,
   validate,
-  fields,
+  trigger,
 }: {
   id?: string;
   value: string;
@@ -414,8 +418,9 @@ function DraftInput({
   multiline?: boolean;
   placeholder?: string;
   validate?: (value: string) => string | null;
-  /** Typing "{" lists the page's fields (PRD 155). */
-  fields?: boolean;
+  /** Typing these braces lists what words can hold: "{" a page's fields
+   * (PRD 155), "{{" an email's values. */
+  trigger?: TokenTrigger;
 }) {
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState<string | null>(null);
@@ -432,7 +437,7 @@ function DraftInput({
         id={id}
         value={draft}
         placeholder={placeholder}
-        data-token-suggest={fields ? "{" : undefined}
+        data-token-suggest={trigger}
         aria-invalid={error ? true : undefined}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={(event) => commit(event.target.value)}
@@ -476,10 +481,12 @@ function TextField({
   const id = formatted ? markdownFieldId(node, path) : ownId;
   const [value, setValue] = usePath<string>(path);
   const bound = useBound(path);
-  // Words can hold the page's fields (PRD 155): an anchor id can't.
+  // Words can hold the page's fields (PRD 155), or an email's values: an
+  // anchor id can't.
   const { data, sources } = usePageFields();
-  const insertable =
-    path !== "anchor" && !path.endsWith(".anchor") && sources.length > 0;
+  const panelTrigger = useContext(PanelTokenContext);
+  const words = path !== "anchor" && !path.endsWith(".anchor");
+  const insertable = words && sources.length > 0;
   if (bound !== undefined)
     return <BoundField id={id} label={label} text={bound} />;
   const input = (
@@ -488,7 +495,9 @@ function TextField({
       value={value ?? ""}
       multiline={multiline}
       placeholder={placeholder}
-      fields={insertable}
+      trigger={
+        insertable ? "{" : words ? (panelTrigger ?? undefined) : undefined
+      }
       validate={
         parse
           ? (text) => {
