@@ -1261,8 +1261,11 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       [schema.bookingTimeOff, ["note"]],
       [
         schema.bookingTypes,
-        ["slug", "title", "description", "meeting_url", "status"],
+        ["slug", "title", "description", "meeting_url", "status", "reminders"],
       ],
+      // Part B: the host's calendar address (a secret), its busy times and
+      // why it last failed to read.
+      [schema.bookingCalendar, ["url", "busy", "error"]],
       [
         schema.bookings,
         [

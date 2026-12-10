@@ -407,6 +407,9 @@ export const auditActions = {
   "booking.time_off_added": "Added time off from bookings",
   "booking.time_off_removed": "Removed time off from bookings",
   "booking.cancelled": "Cancelled a booking",
+  "booking.calendar_saved": "Connected a calendar to bookings",
+  "booking.calendar_synced": "Read the bookings calendar again",
+  "booking.calendar_removed": "Removed the bookings calendar",
   "store.product_suggested": "Suggested a product description",
   "store.product_suggestion_dismissed":
     "Dismissed a suggested product description",

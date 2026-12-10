@@ -4,8 +4,11 @@ import {
   adminBookingListSchema,
   adminBookingTypeListSchema,
   adminBookingTypeSchema,
+  type BookingCalendar,
   bookingAvailabilityInputSchema,
   bookingAvailabilitySchema,
+  bookingCalendarInputSchema,
+  bookingCalendarSchema,
   bookingCancelInputSchema,
   bookingCreatedSchema,
   bookingCreateInputSchema,
@@ -531,5 +534,111 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
             200,
           ),
       )
+      // --- The host's calendar (part B) ---------------------------------
+      // Its address is a secret: no response carries it (only its host,
+      // and not even that for a viewer), and its audit entries record
+      // only what the route sets (`auditDetails`), never the body.
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/bookings/calendar",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "The host's calendar: whether one is connected, its host (never its address), when it was last read and why it last failed, and its busy times still to come",
+              content: json(bookingCalendarSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", noStore);
+          return c.json(calendarShown(c, await bookings.admin.calendar()), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/bookings/calendar",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(bookingCalendarInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "The calendar's private address saved, once it was read: its busy times come off the open times, and it's read again every 15 minutes",
+              content: json(bookingCalendarSchema),
+            },
+            ...adminErrors,
+            400: errorResponse(
+              "That address can't be read: not https, not public, not a calendar, or it didn't answer",
+            ),
+          },
+        }),
+        async (c) => {
+          const saved = await bookings.admin.saveCalendar(
+            c.req.valid("json"),
+            c.get("session").user.id,
+          );
+          c.set("auditDetails", { host: saved.address, busy: saved.busy });
+          return c.json(calendarShown(c, saved), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/bookings/calendar/sync",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "The calendar read again now. A read that fails keeps the busy times it had, and says why in `error`.",
+              content: json(bookingCalendarSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const state = await bookings.admin.syncCalendar();
+          c.set("auditDetails", {
+            busy: state.busy,
+            failed: state.error !== null,
+          });
+          return c.json(calendarShown(c, state), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/bookings/calendar",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "The calendar removed: its address and busy times are deleted",
+              content: json(bookingCalendarSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          c.set("auditDetails", {});
+          return c.json(
+            calendarShown(c, await bookings.admin.removeCalendar()),
+            200,
+          );
+        },
+      )
   );
+}
+
+/** The calendar as this caller sees it: a viewer doesn't see even its host. */
+function calendarShown(c: Context<AppEnv>, state: BookingCalendar) {
+  return { ...state, address: privacyOf(c).text(state.address) };
 }

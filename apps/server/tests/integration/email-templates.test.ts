@@ -118,7 +118,7 @@ test("an admin edits an email, tests it, and resets it", {
     const { templates } = (await list.json()) as {
       templates: EmailTemplateSummary[];
     };
-    assert.equal(templates.length, 21);
+    assert.equal(templates.length, 22);
     const start = (await (
       await call(admin.cookie, "GET", `/${kind}`)
     ).json()) as EmailTemplateDetail;

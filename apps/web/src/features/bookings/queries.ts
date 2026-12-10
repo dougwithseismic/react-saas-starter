@@ -2,7 +2,7 @@
  * Paid one-to-one sessions (PRD 153, part A): /book's list of booking
  * types, a type's open slots and booking one, a booking by its signed link
  * (moving or cancelling it there), and Admin → Bookings' bookings, types,
- * hours and time off.
+ * hours and time off; part B: the host's calendar and reminders.
  */
 import {
   type AdminBookingType,
@@ -10,10 +10,12 @@ import {
   adminBookingTypeListSchema,
   adminBookingTypeSchema,
   type BookingAvailabilityInput,
+  type BookingCalendarInput,
   type BookingCreateInput,
   type BookingTimeOffInput,
   type BookingTypeInput,
   bookingAvailabilitySchema,
+  bookingCalendarSchema,
   bookingCreatedSchema,
   type bookingListWhen,
   bookingMoveSlotsSchema,
@@ -148,3 +150,20 @@ export const removeTimeOff = (id: string) =>
     `/api/admin/bookings/time-off/${encodeURIComponent(id)}`,
     bookingAvailabilitySchema,
   );
+
+/* The host's calendar (part B): its address is never sent back. */
+export const adminCalendarKey = [...adminBookingsKey, "calendar"] as const;
+export const adminCalendarOptions = queryOptions({
+  queryKey: adminCalendarKey,
+  queryFn: ({ signal }) =>
+    api("/api/admin/bookings/calendar", bookingCalendarSchema, signal),
+});
+
+export const saveCalendar = (input: BookingCalendarInput) =>
+  post("/api/admin/bookings/calendar", bookingCalendarSchema, input, "PUT");
+
+export const syncCalendar = () =>
+  post("/api/admin/bookings/calendar/sync", bookingCalendarSchema);
+
+export const removeCalendar = () =>
+  remove("/api/admin/bookings/calendar", bookingCalendarSchema);

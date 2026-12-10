@@ -122,6 +122,10 @@ test("the read-only demo login never shows a real person", {
     // The license key they bought (PRD 150): a viewer reads its last
     // group only.
     ["license key", licenseKey.slice(0, 17)],
+    // The host's private calendar address (PRD 153, part B): no one
+    // reads it back, a viewer not even its host.
+    ["calendar address", `calsecret${tag}`],
+    ["calendar host", `cal-${tag}.example.test`],
   ];
   const leaks: string[] = [];
   // Their number however it's written: "07700 900 461", "+44-7700-900461".
@@ -1067,6 +1071,20 @@ test("the read-only demo login never shows a real person", {
       timeZone: "Europe/London",
       note: person.words,
       userId: real.id,
+    });
+    // The host's calendar, its address a secret.
+    await db.delete(schema.bookingCalendar);
+    await db.insert(schema.bookingCalendar).values({
+      id: "default",
+      url: `https://cal-${tag}.example.test/ical/calsecret${tag}/basic.ics`,
+      busy: [
+        {
+          startsAt: bookedAt.toISOString(),
+          endsAt: new Date(bookedAt.getTime() + 30 * 60_000).toISOString(),
+        },
+      ],
+      syncedAt: new Date(),
+      triedAt: new Date(),
     });
 
     // A student.
@@ -2253,6 +2271,20 @@ test("the read-only demo login never shows a real person", {
       assert.equal(theirs?.email, person.email, "the admin reads it whole");
       assert.equal(theirs?.note, person.words);
       assert.equal(answered.get("/api/admin/bookings"), 200);
+      // The calendar: its host only for an admin, never its address.
+      const calendar = await call(
+        "GET",
+        "/api/admin/bookings/calendar",
+        admin.cookie,
+      );
+      const calendarText = await calendar.text();
+      assert.equal(calendar.status, 200, calendarText);
+      assert.equal(
+        JSON.parse(calendarText).address,
+        `cal-${tag}.example.test/…`,
+      );
+      assert.ok(!calendarText.includes(`calsecret${tag}`));
+      assert.equal(answered.get("/api/admin/bookings/calendar"), 200);
     }
     // And the same reads with a search for the person, which matches only
     // sample rows for a viewer.
@@ -2523,6 +2555,7 @@ test("the read-only demo login never shows a real person", {
         courseId: ids.course,
         runId: ids.hookRun,
         proposalId: ids.proposal,
+        bookingId: ids.booking,
         componentId: component.id,
         q: "quillfeather",
         query: "quillfeather",
@@ -3278,6 +3311,7 @@ test("the read-only demo login never shows a real person", {
     );
   } finally {
     const by = <T>(rows: T[]) => rows;
+    await db.delete(schema.bookingCalendar).catch(() => {});
     await db
       .delete(schema.bookings)
       .where(eq(schema.bookings.id, ids.booking))

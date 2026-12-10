@@ -7,6 +7,8 @@ import type { Database } from "@repo/db";
 import type { Environment } from "../../config/env.js";
 import { createEmailSender, emailConfigured } from "../auth/email.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
+import { localWebhooksAllowed } from "../webhooks/address.js";
+import { createCalendarReader } from "./calendar.js";
 import { type BookingsLogger, createBookings } from "./service.js";
 
 export function createSiteBookings(
@@ -29,5 +31,10 @@ export function createSiteBookings(
     gateway: deps.gateway,
     publishableKey: env.STRIPE_PUBLISHABLE_KEY,
     logger: deps.logger,
+    // The host's calendar address, read through the webhooks' address
+    // guard: a local one only with WEBHOOKS_ALLOW_LOCAL in development.
+    readCalendar: createCalendarReader({
+      allowLocal: localWebhooksAllowed(env),
+    }),
   });
 }

@@ -1018,6 +1018,27 @@ export const auditRules: AuditRule[] = [
     action: "booking.cancelled",
     target: { type: "booking", param: "bookingId" },
   },
+  // The host's calendar (PRD 153, part B). Its address is a secret, so
+  // these record only what the route sets: the calendar's host and how
+  // many busy times it read, never the body.
+  {
+    method: "PUT",
+    path: "/api/admin/bookings/calendar",
+    action: "booking.calendar_saved",
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/bookings/calendar/sync",
+    action: "booking.calendar_synced",
+    routeDetails: true,
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/bookings/calendar",
+    action: "booking.calendar_removed",
+    routeDetails: true,
+  },
   // Account emails edited in the admin (PRD 116, part B), by kind.
   {
     method: "PUT",

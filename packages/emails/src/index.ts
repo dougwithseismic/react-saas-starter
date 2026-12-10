@@ -22,6 +22,9 @@ import { LayoutContext, type LayoutMode, withOutlook } from "./layout.js";
 import { previewBrand, type TemplateProps } from "./template.js";
 import Affiliate, { subject as affiliate } from "./templates/affiliate.js";
 import Booking, { subject as booking } from "./templates/booking.js";
+import BookingReminder, {
+  subject as bookingReminder,
+} from "./templates/booking-reminder.js";
 import ConfirmSubscription, {
   subject as confirmSubscription,
 } from "./templates/confirm-subscription.js";
@@ -84,6 +87,7 @@ export const templates: Record<EmailKind, Template> = {
   ticket: { component: Ticket, subject: ticket },
   eventFollowUp: { component: EventFollowUp, subject: eventFollowUp },
   booking: { component: Booking, subject: booking },
+  bookingReminder: { component: BookingReminder, subject: bookingReminder },
 };
 
 /**

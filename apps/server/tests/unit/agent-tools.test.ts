@@ -239,6 +239,11 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "list_agent_jobs",
     "claim_agent_job",
     "finish_agent_job",
+    "list_bookings",
+    "get_booking",
+    "list_booking_types",
+    "get_booking_availability",
+    "cancel_booking",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -246,6 +251,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     .map((entry) => entry.name);
   assert.deepEqual(writers.sort(), [
     "add_lesson",
+    "cancel_booking",
     "claim_agent_job",
     "community_correct_points",
     "community_moderate",
@@ -309,12 +315,20 @@ test("the starting tools are valid, and only the writers are off by default", ()
   // No tool calls a model from the server.
   assert.equal(names.includes("write_variants"), false);
   // No agent can refund, cancel, fulfil, publish or grant in the store
-  // (PRD 93, parts C and D1): its writers draft.
-  for (const name of names)
+  // (PRD 93, parts C and D1): its writers draft. The one exception is
+  // cancelling a booking (PRD 153, part B), which always waits for an
+  // admin's approval and runs as that admin, as the host's cancel in
+  // Admin → Bookings does.
+  for (const name of names.filter((each) => each !== "cancel_booking"))
     assert.doesNotMatch(
       name,
       /refund|cancel|fulfil|publish_product|set_product_status|grant|revoke/,
     );
+  assert.equal(registry.get("cancel_booking")?.needsApproval, true);
+  assert.equal(
+    registry.get("cancel_booking")?.annotations.destructiveHint,
+    true,
+  );
   // Only a person resolves or deletes a note (PRD 111).
   for (const name of names)
     assert.doesNotMatch(name, /(resolve|delete|remove)_annotation/);

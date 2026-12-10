@@ -823,6 +823,13 @@ export function apiRoutes(
   // Jobs automations and schedules leave for the site's agent (PRD 152):
   // the database only, so the tick in src/index.ts has its own.
   const agentJobs = createAgentJobs(db);
+  // Bookings (PRD 153): the routes' own, and the agent tools' (part B).
+  const siteBookings = createSiteBookings(db, env, {
+    gateway: () => billing.storeGateway,
+    siteTitle: () =>
+      siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+    logger: createLogger(env),
+  });
   // Support chat (PRD 140), live on the same channel, with its files
   // (part B2) in media storage and team replies pushed.
   const supportFiles =
@@ -1154,6 +1161,7 @@ export function apiRoutes(
       publicDocs,
       emailDesigns,
       agentJobs,
+      bookings: siteBookings,
     },
     {
       logger: createLogger(env),
@@ -1372,18 +1380,7 @@ export function apiRoutes(
     .route("/api", storeRoutes(auth, store, pages, { stockAlerts }))
     .route("/api", orderRoutes(auth, storeOrders))
     .route("/api", licenseRoutes(auth, createLicenses(db)))
-    .route(
-      "/api",
-      bookingRoutes(
-        auth,
-        createSiteBookings(db, env, {
-          gateway: () => billing.storeGateway,
-          siteTitle: () =>
-            siteSettings.current().then((saved) => saved.name || env.APP_NAME),
-          logger: createLogger(env),
-        }),
-      ),
-    )
+    .route("/api", bookingRoutes(auth, siteBookings))
     .route("/api", siteExportRoutes(auth, createSiteExport(db)))
     .route("/api", membersRoutes(auth, membersHome, viewers, siteSettings))
     .route("/api", memberProfileRoutes(auth, profiles))

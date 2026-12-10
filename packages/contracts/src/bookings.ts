@@ -5,7 +5,9 @@
  * booker's, and a link to cancel or move a booking. Free bookings are
  * made at once; paid ones go through the store's Stripe checkout as an
  * unlisted product (kind `booking`), the slot held while it's paid for,
- * as a ticket's seat is. Two people never get one slot.
+ * as a ticket's seat is. Two people never get one slot. Part B: busy
+ * times from the host's private calendar address, and reminders before
+ * each session, set per type.
  */
 import { z } from "zod";
 import { isTimeZone, timeZoneSchema } from "./overlay-rules.js";
@@ -38,7 +40,30 @@ export const bookingLimits = {
   reason: 500,
   /** How long checkout keeps a paid booking's slot for its booker. */
   holdMinutes: 15,
+  /** Reminders a type sends before each session (part B). */
+  reminders: 3,
+  /** The soonest and the furthest a reminder goes before, in minutes. */
+  reminderMin: 10,
+  reminderMax: 7 * 24 * 60,
+  /** The host's private calendar address (part B). */
+  calendarUrl: 2000,
 } as const;
+
+/**
+ * The reminders a host picks from for a type, in minutes before the
+ * session: a week, two days, a day, two hours, an hour, half an hour and
+ * a quarter of an hour. The server takes any whole number of minutes
+ * between `reminderMin` and `reminderMax`.
+ */
+export const bookingReminderChoices = [
+  7 * 24 * 60,
+  2 * 24 * 60,
+  24 * 60,
+  2 * 60,
+  60,
+  30,
+  15,
+] as const;
 
 export const bookingStatuses = [
   "held",
@@ -191,6 +216,60 @@ export const bookingAvailabilitySchema = z.object({
 });
 export type BookingAvailability = z.infer<typeof bookingAvailabilitySchema>;
 
+/* The host's calendar (part B) -------------------------------------------- */
+
+/**
+ * The host's private calendar address (an iCal feed: Google's "Secret
+ * address in iCal format", Outlook's ICS link, iCloud's public calendar).
+ * Its busy times are taken off the open times. The address is a secret:
+ * it's never sent back, only its host.
+ */
+export const bookingCalendarInputSchema = z.strictObject({
+  url: z
+    .string()
+    .trim()
+    .min(1, "Paste your calendar's private address")
+    .max(bookingLimits.calendarUrl)
+    .refine(
+      (value) =>
+        /^(https?|webcal):\/\/[^\s/]+/i.test(value) && !!URL.parse(value),
+      { message: "Use the full address, starting https:// or webcal://" },
+    ),
+});
+export type BookingCalendarInput = z.input<typeof bookingCalendarInputSchema>;
+
+/** A busy time from the host's calendar, as instants (ISO). */
+export const bookingBusySchema = z.object({
+  startsAt: z.string(),
+  endsAt: z.string(),
+});
+
+export const bookingCalendarSchema = z.object({
+  /** Whether a calendar's address is saved. */
+  connected: z.boolean(),
+  /** Its host only ("calendar.google.com/…"); the address itself is secret. */
+  address: z.string().nullable(),
+  /** When its busy times were last read; null: never yet. */
+  syncedAt: z.string().nullable(),
+  /** When it was last tried, read or not. */
+  triedAt: z.string().nullable(),
+  /** Why the last try failed, in words; null when it worked. */
+  error: z.string().nullable(),
+  /** Busy times kept from the last good read, still to come. */
+  busy: z.number().int(),
+  /** The next few of them, soonest first. */
+  next: z.array(bookingBusySchema),
+  /** How often it's read, in minutes. */
+  everyMinutes: z.number().int(),
+});
+export type BookingCalendar = z.infer<typeof bookingCalendarSchema>;
+
+/** A calendar address as anyone but the server sees it: its host only. */
+export function bookingCalendarAddress(raw: string) {
+  const url = URL.parse(raw.replace(/^webcal:/i, "https:"));
+  return url ? `${url.host}/…` : "…";
+}
+
 /* Booking types ----------------------------------------------------------- */
 
 export const bookingTypeInputSchema = z.strictObject({
@@ -227,6 +306,29 @@ export const bookingTypeInputSchema = z.strictObject({
     .default(30),
   cutoffHours: z.number().int().min(0).max(bookingLimits.cutoff).default(24),
   status: z.enum(bookingTypeStatuses).default("active"),
+  /**
+   * Reminders emailed to the booker before each session, in minutes
+   * before its start (1440 is a day before); none sends none.
+   */
+  reminders: z
+    .array(
+      z
+        .number()
+        .int()
+        .min(
+          bookingLimits.reminderMin,
+          "A reminder goes 10 minutes ahead at least",
+        )
+        .max(bookingLimits.reminderMax, "A reminder goes a week ahead at most"),
+    )
+    .max(bookingLimits.reminders, "Three reminders at most")
+    .refine((list) => new Set(list).size === list.length, {
+      message: "Each reminder goes at a different time",
+    })
+    .transform((list) => [...list].sort((a, b) => b - a))
+    .default([]),
+  /** Whether the host (the email in Hours) gets each reminder too. */
+  remindHost: z.boolean().default(false),
 });
 export type BookingTypeInput = z.input<typeof bookingTypeInputSchema>;
 
@@ -244,6 +346,9 @@ export const adminBookingTypeSchema = z.object({
   cutoffHours: z.number().int(),
   status: z.enum(bookingTypeStatuses),
   position: z.number().int(),
+  /** Reminders before each session, in minutes, furthest first. */
+  reminders: z.array(z.number().int()),
+  remindHost: z.boolean(),
   /** Live bookings still to come. */
   upcoming: z.number().int(),
   /** Its store product, once it's been paid (the store's order lines). */
@@ -611,6 +716,22 @@ export function bookingLengthWords(minutes: number) {
   const h = hours ? `${hours} hour${hours === 1 ? "" : "s"}` : "";
   const m = rest ? `${rest} minute${rest === 1 ? "" : "s"}` : "";
   return [h, m].filter(Boolean).join(" ");
+}
+
+/**
+ * How long before a session a reminder goes, in words: "1 week", "2
+ * days", "1 day", "2 hours", "30 minutes", "1 hour 30 minutes".
+ */
+export function bookingReminderWords(minutes: number) {
+  if (minutes > 0 && minutes % (7 * 24 * 60) === 0) {
+    const weeks = minutes / (7 * 24 * 60);
+    return `${weeks} week${weeks === 1 ? "" : "s"}`;
+  }
+  if (minutes > 0 && minutes % (24 * 60) === 0) {
+    const days = minutes / (24 * 60);
+    return `${days} day${days === 1 ? "" : "s"}`;
+  }
+  return bookingLengthWords(minutes);
 }
 
 /** Slots grouped by the day they fall on in a zone, for a picker. */

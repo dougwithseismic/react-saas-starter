@@ -45,6 +45,7 @@
     "cronstrue": "^3.53.0",
     "fflate": "^0.8.3",
     "hono": "^4.13.11",
+    "ical.js": "^2.2.1",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",
     "micromark-extension-gfm": "^3.0.0",

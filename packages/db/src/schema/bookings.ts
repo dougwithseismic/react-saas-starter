@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   date,
   index,
   integer,
@@ -31,6 +32,28 @@ export const bookingSettings = pgTable("booking_settings", {
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// Part B: the host's private calendar address (an iCal feed) and the busy
+// times last read from it, one row ('default'). The address is a secret:
+// no response, log or audit entry carries it, only its host. The server
+// reads it every 15 minutes; a read that fails keeps the busy times it
+// had (`synced_at` is when they were read) and says why in `error`.
+export const bookingCalendar = pgTable("booking_calendar", {
+  id: text("id").primaryKey(),
+  url: text("url").notNull(),
+  busy: jsonb("busy")
+    .$type<{ startsAt: string; endsAt: string }[]>()
+    .notNull()
+    .default([]),
+  syncedAt: at("synced_at"),
+  triedAt: at("tried_at"),
+  error: text("error"),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  createdAt: at("created_at").defaultNow().notNull(),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
@@ -67,6 +90,10 @@ export const bookingTypes = pgTable(
     noticeMinutes: integer("notice_minutes").notNull().default(240),
     horizonDays: integer("horizon_days").notNull().default(30),
     cutoffHours: integer("cutoff_hours").notNull().default(24),
+    // Part B: reminders before each session, in minutes before its start
+    // (furthest first), and whether the host gets them too.
+    reminders: jsonb("reminders").$type<number[]>().notNull().default([]),
+    remindHost: boolean("remind_host").notNull().default(false),
     status: text("status").notNull().default("active"),
     position: integer("position").notNull().default(0),
     productId: text("product_id").references(() => storeProducts.id, {
@@ -125,6 +152,10 @@ export const bookings = pgTable(
     movedAt: at("moved_at"),
     mailPending: text("mail_pending"),
     mailedAt: at("mailed_at"),
+    // Part B: the nearest reminder (minutes before) already dealt with for
+    // its current time, so each goes once; a move clears it, and the new
+    // time gets its own.
+    reminded: integer("reminded"),
     // A paid booking cancelled: its refund's state (`asking` until the
     // first ask has an outcome, and its emails wait for it; `retrying`
     // while Stripe never answered; `refunded`; `manual` once Stripe said
