@@ -168,14 +168,28 @@ function ended(status: Exclude<LicenseStatus, "active">, row: KeyRow) {
   });
 }
 
+/**
+ * A key whose order or line is closed, as a download closes: the order
+ * cancelled or its payment plan stopped, or the line taken back. Such a key
+ * reads as disabled until the order opens again.
+ */
+const closed = sql<boolean>`(exists (select 1 from store_orders o where o.id = ${keys.orderId} and (o.cancelled_at is not null or o.suspended_at is not null)) or exists (select 1 from store_order_items i where i.id = ${keys.orderItemId} and i.revoked_at is not null))`;
+
 /** The keys with a status, as SQL, at a moment. */
 function statusCondition(status: LicenseStatus, at: Date): SQL {
-  const live = and(isNull(keys.revokedAt), isNull(keys.disabledAt));
+  const live = and(
+    isNull(keys.revokedAt),
+    isNull(keys.disabledAt),
+    sql`not ${closed}`,
+  );
   switch (status) {
     case "refunded":
       return isNotNull(keys.revokedAt);
     case "disabled":
-      return and(isNull(keys.revokedAt), isNotNull(keys.disabledAt)) as SQL;
+      return and(
+        isNull(keys.revokedAt),
+        or(isNotNull(keys.disabledAt), closed),
+      ) as SQL;
     case "expired":
       return and(live, lte(keys.expiresAt, at)) as SQL;
     case "active":
@@ -212,6 +226,7 @@ const rowFields = {
   key: keys,
   productName,
   used,
+  closed,
   orderNumber: orders.number,
   userId: orders.userId,
   name: orders.name,
@@ -221,6 +236,7 @@ type Listed = {
   key: KeyRow;
   productName: string;
   used: number;
+  closed: boolean;
   orderNumber: number;
   userId: string | null;
   name: string | null;
@@ -250,7 +266,7 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
     return {
       id: row.id,
       key: row.key,
-      status: licenseStatusOf(row, at),
+      status: licenseStatusOf({ ...row, closed: listed.closed }, at),
       product: { id: row.productId, title: listed.productName },
       order: { id: row.orderId, number: listed.orderNumber },
       buyer: { userId: listed.userId, name: listed.name, email: listed.email },
@@ -295,7 +311,7 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
     const key = normaliseLicenseKey(input);
     if (!key) throw notFound();
     const query = runner
-      .select({ row: keys, productName })
+      .select({ row: keys, productName, closed })
       .from(keys)
       .leftJoin(products, eq(products.id, keys.productId))
       .where(eq(keys.key, key));
@@ -307,11 +323,11 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
   }
 
   function publicLicense(
-    found: { row: KeyRow; productName: string },
+    found: { row: KeyRow; productName: string; closed: boolean },
     activeNow: number,
   ): PublicLicense {
     return {
-      status: licenseStatusOf(found.row, now()),
+      status: licenseStatusOf({ ...found.row, closed: found.closed }, now()),
       product: { id: found.row.productId, name: found.productName },
       expiresAt: iso(found.row.expiresAt),
       activations: { used: activeNow, limit: found.row.activationLimit },
@@ -403,19 +419,21 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
   async function buyerKeys(orderId: string): Promise<BuyerLicense[]> {
     const at = now();
     const rows = await db
-      .select({ row: keys, productName, used })
+      .select({ row: keys, productName, used, closed })
       .from(keys)
       .leftJoin(products, eq(products.id, keys.productId))
       .leftJoin(orderItems, eq(orderItems.id, keys.orderItemId))
       .where(eq(keys.orderId, orderId))
       .orderBy(asc(orderItems.position), asc(keys.createdAt), asc(keys.id));
-    return rows.map(({ row, productName: name, used: inUse }) => ({
-      key: row.key,
-      product: name,
-      status: licenseStatusOf(row, at),
-      expiresAt: iso(row.expiresAt),
-      activations: { used: Number(inUse), limit: row.activationLimit },
-    }));
+    return rows.map(
+      ({ row, productName: name, used: inUse, closed: shut }) => ({
+        key: row.key,
+        product: name,
+        status: licenseStatusOf({ ...row, closed: shut }, at),
+        expiresAt: iso(row.expiresAt),
+        activations: { used: Number(inUse), limit: row.activationLimit },
+      }),
+    );
   }
 
   async function productOf(productId: string) {
@@ -456,7 +474,9 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
           sql`coalesce(${activations.deactivatedAt}, ${activations.createdAt})`,
         ),
         asc(activations.id),
-      );
+      )
+      // The live ones come first, then as many ended ones as the page shows.
+      .limit(Number(found.used) + endedShown + 1);
     let ended = 0;
     const instances: AdminActivation[] = [];
     for (const { activation, removerName } of rows) {
@@ -510,7 +530,10 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
     async activate(input: LicenseActivateInput): Promise<LicenseAnswer> {
       return db.transaction(async (tx) => {
         const found = await findKey(tx, input.key, true);
-        const status = licenseStatusOf(found.row, now());
+        const status = licenseStatusOf(
+          { ...found.row, closed: found.closed },
+          now(),
+        );
         if (status !== "active") throw ended(status, found.row);
         const activeNow = await activeCount(tx, found.row.id);
         const limit = found.row.activationLimit;

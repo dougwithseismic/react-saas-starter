@@ -109,13 +109,19 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         : body,
     ),
   );
-  // Meta's answer to a failed event can quote the shopper's address.
+  // Meta's answer to a failed event can quote the shopper's address, and a
+  // purchase's event id holds its Stripe checkout session's id, which opens
+  // the order's page after checkout, license keys and all.
   app.use(
     "/admin/store/meta",
     maskedJson((body: MetaEvents, privacy) => ({
       ...body,
       events: body.events.map((event) => ({
         ...event,
+        eventId: event.eventId.replace(
+          /cs_\w+/g,
+          (id) => `cs_…${id.slice(-4)}`,
+        ),
         lastError: privacy.emailsIn(event.lastError),
       })),
     })),

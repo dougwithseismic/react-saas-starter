@@ -960,6 +960,42 @@ test("license keys: issuing, the public calls, the admin, the buyer, refunds and
         .license.status,
       "active",
     );
+    // A closed order closes its keys, the way it closes the download: a
+    // stopped payment plan reads as disabled until the order opens again.
+    const setSuspended = (at: Date | null) =>
+      db
+        .update(schema.storeOrders)
+        .set({ suspendedAt: at })
+        .where(eq(schema.storeOrders.id, order));
+    await setSuspended(new Date());
+    const stopped = await ok<LicenseAnswer>(
+      await check("validate", { key: second.key }),
+    );
+    assert.equal(stopped.valid, false);
+    assert.equal(stopped.license.status, "disabled");
+    assert.equal(
+      (
+        await failure(
+          await check("activate", { key: second.key, name: "Stopped" }),
+          403,
+        )
+      ).code,
+      "LICENSE_DISABLED",
+    );
+    const disabledList = await ok<AdminLicenseList>(
+      await call(
+        "GET",
+        "/api/admin/store/licenses?status=disabled",
+        admin.cookie,
+      ),
+    );
+    assert.ok(disabledList.items.some((item) => item.id === second.id));
+    await setSuspended(null);
+    assert.equal(
+      (await ok<LicenseAnswer>(await check("validate", { key: second.key })))
+        .license.status,
+      "active",
+    );
     await deliver(
       stripeEvent("charge.refunded.store", `evt_first-full_${suffix}`, {
         payment_intent: `pi_first_${suffix}`,

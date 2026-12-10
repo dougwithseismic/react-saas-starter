@@ -1493,7 +1493,14 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
     const events = await ok<MetaEvents>(
       await call("GET", "/api/admin/store/meta", { cookie: viewer.cookie }),
     );
-    const shown = events.events.find((each) => each.eventId === purchaseId);
+    // A viewer never sees a checkout session's id: it opens the order's page.
+    assert.match(purchaseId, /cs_\w+/);
+    assert.ok(!JSON.stringify(events).includes(purchaseId));
+    const shown = events.events.find(
+      (each) =>
+        each.eventId ===
+        purchaseId.replace(/cs_\w+/, (id) => `cs_…${id.slice(-4)}`),
+    );
     assert.equal(shown?.eventName, "Purchase");
     assert.deepEqual(shown?.contentIds, [teeM]);
     assert.equal(shown?.test, true);

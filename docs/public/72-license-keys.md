@@ -64,7 +64,7 @@ Each answers with the same shape:
 ```
 
 - **`valid`** is `true` when the key is active and, if you sent an `instance`, that instance is still active on it.
-- **`status`** is `active`, `expired`, `disabled` (you turned it off) or `refunded`.
+- **`status`** is `active`, `expired`, `disabled` (you turned it off, or closed its order: cancelled it, its payment plan stopped, or its line was taken back) or `refunded`.
 - **`expiresAt`** is when it stops working, or `null` for forever.
 - **`activations.limit`** is `null` when there's no limit.
 - **`instance`** is the one you activated, deactivated or asked about, or `null`.

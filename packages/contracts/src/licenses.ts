@@ -60,18 +60,21 @@ export const licenseStatusLabels: Record<LicenseStatus, string> = {
 
 /**
  * A key's status: refunded (a full refund revoked it) over disabled (an
- * admin turned it off) over expired (past its date) over active.
+ * admin turned it off, or its order closed: cancelled, a payment plan
+ * stopped, or its line taken back) over expired (past its date) over active.
  */
 export function licenseStatusOf(
   key: {
     revokedAt: Date | string | null;
     disabledAt: Date | string | null;
     expiresAt: Date | string | null;
+    /** Its order or line is closed, the way a download closes. */
+    closed?: boolean | null;
   },
   now: Date = new Date(),
 ): LicenseStatus {
   if (key.revokedAt) return "refunded";
-  if (key.disabledAt) return "disabled";
+  if (key.disabledAt || key.closed) return "disabled";
   if (key.expiresAt && new Date(key.expiresAt).getTime() <= now.getTime())
     return "expired";
   return "active";

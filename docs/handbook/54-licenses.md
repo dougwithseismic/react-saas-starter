@@ -86,7 +86,10 @@ and length, and regroups it; anything else is treated as unknown.
   same; another key's or an unknown instance is 404 `INSTANCE_NOT_FOUND`.
 
 Status is worked out when read (`licenseStatusOf`): refunded (`revoked_at`) before disabled
-(`disabled_at`) before expired (`expires_at` past) before active.
+(`disabled_at`, or the order closed the way a download closes: cancelled, a payment plan
+stopped (`suspended_at`), or the line taken back; `closed` in the service, the same in SQL for
+the filter and counts) before expired (`expires_at` past) before active. A closed order's keys
+come back when it opens again, a resumed plan say.
 
 ### Refunds
 

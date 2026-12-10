@@ -286,17 +286,17 @@
       "commit": "c739c184dd"
     },
     "docs/public/72-license-keys.md": {
-      "hash": "5b6997c53a7f5fb00d0b4724952f9cb6ade3ba28",
-      "date": "2026-12-10T02:33:27.000Z",
+      "hash": "d27aa9fc026c2464481caaa3aa2aff353d8686ed",
+      "date": "2026-12-10T02:46:31.018Z",
       "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/72-license-keys.md",
-      "date": "2026-12-10T02:33:27.000Z",
+      "date": "2026-12-10T02:46:31.018Z",
       "commit": null,
-      "line": "Docs for license keys: the public guide with curl, JavaScript and Python, the handbook page, and the changelog",
+      "line": "New page",
       "added": true
     },
     {
