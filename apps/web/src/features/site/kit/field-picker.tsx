@@ -14,6 +14,7 @@ import {
   fieldKeywords,
   fieldToken,
   fieldTokensIn,
+  fieldValue,
   type PageData,
   resolveFieldTokens,
 } from "@repo/contracts";
@@ -110,8 +111,26 @@ function suggestionsOf(
   );
 }
 
-/** What the shown item is called: "Pricing workshop". */
-const itemTitle = (data: PageData | undefined) => data?.event?.title;
+/**
+ * What the shown item is called and what it is: "Pricing workshop", an
+ * event. The first source the page has one of.
+ */
+function shownItem(data: PageData | undefined) {
+  const source = dataSourceIds.find((id) => data?.[id]);
+  const title = source && fieldValue({ source, key: "title" }, data);
+  return source && title ? { title, noun: fieldSourceNoun(source) } : undefined;
+}
+
+const capitalised = (words: string) =>
+  words.charAt(0).toUpperCase() + words.slice(1);
+
+/** What a source's item is called in a sentence: "event", "product". */
+export const fieldSourceNoun = (source: DataSourceId) =>
+  dataSources[source].label.toLowerCase();
+
+/** The item a field's words or address come from: "product". */
+export const fieldItemNoun = (text: string) =>
+  fieldSourceNoun(fieldTokensIn(text)[0]?.source ?? "event");
 
 /**
  * Typing "{" in the editor's words (the canvas and the Style panel) lists
@@ -123,7 +142,7 @@ export function PageFieldSuggest() {
     () => suggestionsOf(sources, data),
     [sources, data],
   );
-  const title = itemTitle(data);
+  const title = shownItem(data)?.title;
   return (
     <TokenSuggest
       suggestions={suggestions}
@@ -217,7 +236,7 @@ export function InsertFieldMenu({
     if (last && last.group === group) last.items.push(item);
     else groups.push({ group, items: [item] });
   }
-  const title = itemTitle(data);
+  const shown = shownItem(data);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip content="Insert a field, or type { in the words" side="left">
@@ -252,9 +271,9 @@ export function InsertFieldMenu({
             aria-label="Search fields"
             className="text-[13px]!"
           />
-          {title && (
+          {shown && (
             <p className="border-(--fr-menu-separator) border-b px-3 py-1.5 text-(--fr-text-muted) text-[11px]">
-              Values from {title}, the event the canvas is showing.
+              Values from {shown.title}, the {shown.noun} the canvas is showing.
             </p>
           )}
           <CommandList className="max-h-[min(360px,55vh)]">
@@ -297,9 +316,9 @@ export function InsertFieldMenu({
 }
 
 /**
- * What a field's words say about their tokens: filled from the event, a
- * token the event has no field for (with the one likely meant, a click
- * away), or a field on a page with no event.
+ * What a field's words say about their tokens: filled from the item, a
+ * token its source has no field for (with the one likely meant, a click
+ * away), or a field on a page with no such item.
  */
 export function FieldTokenNote({
   text,
@@ -316,8 +335,6 @@ export function FieldTokenNote({
   if (!first) return null;
   const unknown = uses.find((use) => !use.field);
   const missing = uses.find((use) => use.field && !data?.[use.source]);
-  const itemOf = (source: DataSourceId) =>
-    dataSources[source].label.toLowerCase();
   if (unknown) {
     const meant = closestField(unknown.source, unknown.key);
     const fix = meant && fieldToken(unknown.source, meant.key);
@@ -327,7 +344,7 @@ export function FieldTokenNote({
         className="grid gap-1 rounded-md bg-[#b4231814] px-2 py-1.5 text-[11px] text-destructive"
       >
         <p>
-          {`An ${itemOf(unknown.source)} has no “${unknown.key}”, so ${unknown.token} shows as typed.`}
+          {`${capitalised(dataSources[unknown.source].item)} has no “${unknown.key}”, so ${unknown.token} shows as typed.`}
           {meant ? ` Did you mean ${meant.label}?` : " Type { to choose one."}
         </p>
         {fix && onFix && (
@@ -345,12 +362,12 @@ export function FieldTokenNote({
   if (missing)
     return (
       <p role="alert" className="text-[11px] text-destructive">
-        {`This page shows no ${itemOf(missing.source)}, so ${missing.token} is shown as typed.`}
+        {`This page shows no ${fieldSourceNoun(missing.source)}, so ${missing.token} is shown as typed.`}
       </p>
     );
   return (
     <p className="text-[11px] text-(--fr-text-muted)">
-      {`Blue words are filled in from each ${itemOf(first.source)}.`}
+      {`Blue words are filled in from each ${fieldSourceNoun(first.source)}.`}
     </p>
   );
 }

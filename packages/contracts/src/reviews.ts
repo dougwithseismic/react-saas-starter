@@ -522,6 +522,12 @@ export type ReviewTargets = z.infer<typeof reviewTargetsSchema>;
 
 export const reviewsBlockName = "Reviews";
 export const membersReviewsBlockName = "MembersReviews";
+/**
+ * The product blocks' Reviews (PRD 156): its product's rating and newest
+ * reviews, the page's product's or one picked by id (`product`). It reads
+ * as a Reviews block of that product.
+ */
+export const productReviewsBlockName = "ProductReviews";
 
 export const reviewsLayouts = ["list", "grid"] as const;
 export type ReviewsLayout = (typeof reviewsLayouts)[number];
@@ -566,23 +572,56 @@ export function reviewsBlockTarget(
   return kind === "product" || kind === "course" ? { kind, id } : null;
 }
 
+/**
+ * What a store product's reviews are of: the product, or for a course sold
+ * in the store, its course.
+ */
+export const productReviewTarget = (product: {
+  id: string;
+  course?: { id: string } | null;
+}): { kind: ReviewKind; id: string } =>
+  product.course
+    ? { kind: "course", id: product.course.id }
+    : { kind: "product", id: product.id };
+
 /** The `of` that names a target. */
 export const reviewsBlockOf = (target: { kind: ReviewKind; id: string }) =>
   target.kind === "community" ? "community" : `${target.kind}:${target.id}`;
 
-/** The Reviews blocks' props in a page's content. */
+/**
+ * The Reviews blocks' props in a page's content. A product's Reviews
+ * (PRD 156) that picked a product also gives its id as `product`: a course
+ * sold in the store is reviewed as its course, which only the product
+ * says. One that picked the page's own product (`ownProduct`) shows the
+ * page's, as `current`.
+ */
 export function reviewsBlocksIn(
   content: unknown,
-): Partial<ReviewsBlockProps>[] {
+  ownProduct?: string,
+): (Partial<ReviewsBlockProps> & { product?: string })[] {
   if (!content || typeof content !== "object") return [];
   return Object.values(content as Record<string, unknown>).flatMap((node) => {
     const value = node as {
       type?: { resolvedName?: string };
-      props?: Partial<ReviewsBlockProps>;
+      props?: Partial<ReviewsBlockProps> & { product?: unknown };
     } | null;
-    return value?.type?.resolvedName === reviewsBlockName
-      ? [value.props ?? {}]
-      : [];
+    const name = value?.type?.resolvedName;
+    if (name === productReviewsBlockName) {
+      const { product, limit } = value?.props ?? {};
+      const picked =
+        typeof product === "string" && product !== ownProduct ? product : "";
+      return [
+        {
+          of: picked ? `product:${picked}` : "current",
+          ...(picked ? { product: picked } : {}),
+          ...(limit === undefined ? {} : { limit }),
+        },
+      ];
+    }
+    if (name !== reviewsBlockName) return [];
+    // A Reviews block says what it shows in `of`, never by a product.
+    const { product: _, ...props } = value?.props ?? {};
+    return [props];
   });
 }
 
@@ -590,14 +629,16 @@ export function reviewsBlocksIn(
  * Whether any of these parts of a page (its content, header, footer,
  * in-place overlays) has a Reviews block showing this target: one naming
  * it, or one of `current` (or any `of` that names nothing, as the block
- * reads it) on the target's own page.
+ * reads it) on the target's own page. On a product's page, a product's
+ * Reviews that picked that product (`ownProduct`) shows the page's.
  */
 export function reviewsBlockShows(
   parts: unknown[],
   target: { kind: ReviewKind; id: string },
+  ownProduct?: string,
 ) {
   return parts.some((part) =>
-    reviewsBlocksIn(part).some((props) => {
+    reviewsBlocksIn(part, ownProduct).some((props) => {
       const named = reviewsBlockTarget(props.of ?? reviewsBlockDefaults.of);
       return !named || (named.kind === target.kind && named.id === target.id);
     }),

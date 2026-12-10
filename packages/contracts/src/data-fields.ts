@@ -10,6 +10,11 @@
  * This list is the one the editor's pickers, the renderers and the checks
  * all read.
  *
+ * PRD 156 adds the store's: a product's page fills `{product.price}`,
+ * `{product.image}` or `{product.buyNow}` from its product, and a
+ * category's page `{category.title}` from its category, formatted as the
+ * product page formats them.
+ *
  * The functions read the event's helpers only when called, so this file can
  * sit anywhere in the contracts' import graph.
  */
@@ -24,7 +29,19 @@ import {
   type PublicEvent,
 } from "./events.js";
 import { escapeInlineMarkdown } from "./inline-markdown.js";
-import { formatPrice } from "./store.js";
+import { type PageReviews, ratingText, reviewCountText } from "./reviews.js";
+import {
+  categoryPath,
+  formatPrice,
+  instalmentTotal,
+  type PublicCategory,
+  type PublicProduct,
+  productPath,
+  productSummary,
+  type SiteStore,
+  shipsNothing,
+  shopPath,
+} from "./store.js";
 
 /** What a field holds, which says where it can go. */
 export type DataFieldKind =
@@ -50,11 +67,41 @@ export type DataField = {
   alt?: string;
 };
 
-export const dataSourceIds = ["event"] as const;
+export const dataSourceIds = ["event", "product", "category"] as const;
 export type DataSourceId = (typeof dataSourceIds)[number];
 
+/**
+ * A product as its page shows it (PRD 156): with the shop's currency, how
+ * tax is shown, whether it can be bought and, when the page shows them, its
+ * reviews. A product page's `SiteStore` is one.
+ */
+export type PageProduct = Pick<
+  SiteStore,
+  "currency" | "checkout" | "checkoutPreview"
+> & {
+  product: PublicProduct;
+  /** Unknown off its page: no tax line. */
+  pricesIncludeTax?: boolean;
+  reviews?: PageReviews;
+};
+
+/** A category as its page shows it: none on /shop, every product's page. */
+export type PageCategory = { category?: PublicCategory | null };
+
 /** The items a page is showing, by source. */
-export type PageData = { event?: PublicEvent | null };
+export type PageData = {
+  event?: PublicEvent | null;
+  product?: PageProduct | null;
+  category?: PageCategory | null;
+};
+
+/** What a store page's data fills fields from: its product or category. */
+export function storePageData(
+  store: SiteStore | undefined,
+): Pick<PageData, "product" | "category"> {
+  if (store?.kind === "category") return { category: store };
+  return store?.product ? { product: store as PageProduct } : {};
+}
 
 const field = (
   key: string,
@@ -225,18 +272,255 @@ export const eventFields: readonly DataField[] = [
   field("replay", "Replay", "Links", "link", undefined, "has no replay yet"),
 ];
 
+/** A product's fields (PRD 156, part A1), in the pickers' order. */
+export const productFields: readonly DataField[] = [
+  field("title", "Name", "Product"),
+  field(
+    "summary",
+    "Summary",
+    "Product",
+    "text",
+    "Its search description, else its description's first lines",
+    "has no summary",
+  ),
+  field(
+    "description",
+    "Description",
+    "Product",
+    "rich",
+    undefined,
+    "has no description",
+  ),
+  field(
+    "category",
+    "Category",
+    "Product",
+    "text",
+    "Its first category",
+    "isn't in a category",
+  ),
+  field("tags", "Tags", "Product", "text", "Joined with commas", "has no tags"),
+  field(
+    "price",
+    "Price",
+    "Price",
+    "text",
+    "£20, or From £20 when its options cost different amounts",
+    "has no price",
+  ),
+  field(
+    "compareAt",
+    "Was price",
+    "Price",
+    "text",
+    "The price before the sale, only while it's on sale",
+    "isn't on sale",
+  ),
+  field("saving", "Saving", "Price", "text", "Save £8", "isn't on sale"),
+  field(
+    "onSale",
+    "On sale",
+    "Price",
+    "text",
+    "Shows Sale only while it's on sale",
+    "isn't on sale",
+  ),
+  field(
+    "tax",
+    "Tax",
+    "Price",
+    "text",
+    "Tax included., or Tax is added at checkout.",
+  ),
+  field(
+    "instalments",
+    "Instalments",
+    "Price",
+    "text",
+    "or 3 monthly payments of £10",
+    "can't be paid in instalments",
+  ),
+  field(
+    "stock",
+    "Stock",
+    "Stock",
+    "text",
+    "In stock, 3 left or Sold out",
+    "is a download, with no stock to show",
+  ),
+  field(
+    "soldOut",
+    "Sold out",
+    "Stock",
+    "text",
+    "Shows only when none are left",
+    "isn't sold out",
+  ),
+  field(
+    "rating",
+    "Rating",
+    "Reviews",
+    "text",
+    "4.6 from 12 reviews",
+    "has no reviews",
+  ),
+  field("stars", "Average rating", "Reviews", "text", "4.6", "has no reviews"),
+  field(
+    "reviewCount",
+    "Number of reviews",
+    "Reviews",
+    "text",
+    "12 reviews",
+    "has no reviews",
+  ),
+  {
+    ...field(
+      "image",
+      "First picture",
+      "Pictures",
+      "image",
+      undefined,
+      "has no pictures",
+    ),
+    alt: "imageAlt",
+  },
+  field(
+    "imageAlt",
+    "First picture's description",
+    "Pictures",
+    "text",
+    undefined,
+    "has no picture description",
+  ),
+  {
+    ...field(
+      "image2",
+      "Second picture",
+      "Pictures",
+      "image",
+      undefined,
+      "has no second picture",
+    ),
+    alt: "image2Alt",
+  },
+  field(
+    "image2Alt",
+    "Second picture's description",
+    "Pictures",
+    "text",
+    undefined,
+    "has no second picture description",
+  ),
+  field("url", "The product's page", "Links", "link"),
+  field(
+    "categoryUrl",
+    "Its category's page",
+    "Links",
+    "link",
+    undefined,
+    "isn't in a category",
+  ),
+  field(
+    "buy",
+    "To the Buy box",
+    "Links",
+    "link",
+    "Jumps to its options and buttons",
+    "can't be bought now",
+  ),
+  field(
+    "addToCart",
+    "Add to cart",
+    "Links",
+    "link",
+    "Puts what's picked in the Buy box in the cart",
+    "can't be bought now",
+  ),
+  field(
+    "buyNow",
+    "Buy now",
+    "Links",
+    "link",
+    "Puts it in the cart and goes to checkout",
+    "can't be bought now",
+  ),
+];
+
+/** A category's fields (PRD 156, part A1). /shop is called Shop. */
+export const categoryFields: readonly DataField[] = [
+  field("title", "Name", "Category", "text", "Shop on /shop"),
+  field(
+    "description",
+    "Description",
+    "Category",
+    "rich",
+    undefined,
+    "has no description",
+  ),
+  field(
+    "count",
+    "Products",
+    "Category",
+    "text",
+    "12 products",
+    "has no products to count",
+  ),
+  field(
+    "parent",
+    "Parent category",
+    "Category",
+    "text",
+    undefined,
+    "isn't under another category",
+  ),
+  {
+    ...field(
+      "image",
+      "Picture",
+      "Category",
+      "image",
+      undefined,
+      "has no picture",
+    ),
+    alt: "title",
+  },
+  field("url", "The category's page", "Links", "link"),
+  field(
+    "parentUrl",
+    "Parent category's page",
+    "Links",
+    "link",
+    undefined,
+    "isn't under another category",
+  ),
+];
+
 export const dataSources: Record<
   DataSourceId,
-  { label: string; fields: readonly DataField[] }
+  {
+    label: string;
+    fields: readonly DataField[];
+    /** One of them, in a sentence: "an event". */
+    item: string;
+  }
 > = {
-  event: { label: "Event", fields: eventFields },
+  event: { label: "Event", fields: eventFields, item: "an event" },
+  product: { label: "Product", fields: productFields, item: "a product" },
+  category: { label: "Category", fields: categoryFields, item: "a category" },
 };
 
 /** The token a field is written as: `{event.title}`. */
 export const fieldToken = (source: DataSourceId, key: string) =>
   `{${source}.${key}}`;
 
-const tokenPattern = /\{(event)\.([A-Za-z]+)\}/g;
+const tokenPattern = new RegExp(
+  String.raw`\{(${dataSourceIds.join("|")})\.([A-Za-z][A-Za-z0-9]*)\}`,
+  "g",
+);
+
+/** Whether some words may hold a field: a source's name after a brace. */
+const mayHoldField = (text: string) =>
+  dataSourceIds.some((source) => text.includes(`{${source}.`));
 
 const fieldsByToken = new Map(
   dataSourceIds.flatMap((source) =>
@@ -263,6 +547,16 @@ const fieldAliases: Record<string, readonly string[]> = {
   register: ["signup", "rsvp", "book"],
   action: ["button", "cta"],
   url: ["link", "page"],
+  // A product's and a category's (PRD 156).
+  image: ["photo", "picture", "cover"],
+  compareAt: ["was", "rrp", "original"],
+  saving: ["save", "discount", "off"],
+  onSale: ["sale", "offer"],
+  stock: ["inventory", "left", "available"],
+  reviewCount: ["reviews"],
+  addToCart: ["cart", "basket", "add"],
+  buyNow: ["checkout", "purchase", "order"],
+  count: ["products", "number", "total"],
 };
 export const fieldKeywords = (item: DataField): readonly string[] =>
   fieldAliases[item.key] ?? [];
@@ -319,7 +613,7 @@ export type FieldUse = {
 
 /** Every field token in some words, in order, known or not. */
 export function fieldTokensIn(text: string): FieldUse[] {
-  if (!text.includes("{event.")) return [];
+  if (!mayHoldField(text)) return [];
   return [...text.matchAll(tokenPattern)].map((match) => ({
     source: match[1] as DataSourceId,
     key: match[2] ?? "",
@@ -472,6 +766,182 @@ export function eventFieldValue(
   }
 }
 
+/** A product's first lines: its search description, else a paragraph. */
+function productSummaryWords(product: PublicProduct) {
+  if (product.seoDescription.trim()) return product.seoDescription.trim();
+  for (const paragraph of product.description.split(/\n\s*\n/)) {
+    const words = markdownText(paragraph);
+    if (words) return words;
+  }
+  return "";
+}
+
+/** "In stock", "3 left" or "Sold out", across the options on sale. */
+function stockWords(product: PublicProduct) {
+  const offered = product.variants.filter((variant) => variant.available);
+  const inStock = offered.filter((variant) => variant.inStock);
+  if (!inStock.length) return "Sold out";
+  if (inStock.some((variant) => variant.left === null))
+    return shipsNothing(product) ? "" : "In stock";
+  const left = inStock.reduce((sum, variant) => sum + (variant.left ?? 0), 0);
+  return left > 0 ? `${left} left` : "Available to order";
+}
+
+/** Whether it can be bought from its page now: buying's on and some's left. */
+function buyable(item: PageProduct) {
+  if (item.checkout === false && !item.checkoutPreview) return false;
+  return item.product.variants.some(
+    (variant) => variant.available && variant.inStock,
+  );
+}
+
+/**
+ * A product's value for a field, formatted as its page shows it: "" when
+ * it has none (no sale, no second picture), undefined with no such field.
+ */
+export function productFieldValue(
+  item: PageProduct,
+  key: string,
+): string | undefined {
+  const { product, currency } = item;
+  const summary = () => productSummary(product, product.variants);
+  const money = (amount: number) => formatPrice(amount, currency);
+  const reviews = item.reviews?.summary;
+  const rated = reviews && reviews.count > 0 && reviews.average !== null;
+  const category = product.categories[0];
+  switch (key) {
+    case "title":
+      return product.title;
+    case "summary":
+      return productSummaryWords(product);
+    case "description":
+      return product.description;
+    case "category":
+      return category?.title ?? "";
+    case "tags":
+      return product.tags.join(", ");
+    case "price": {
+      const { price, maxPrice } = summary();
+      if (price === null) return "";
+      return maxPrice !== null ? `From ${money(price)}` : money(price);
+    }
+    case "compareAt": {
+      const { compareAtPrice } = summary();
+      return compareAtPrice === null ? "" : money(compareAtPrice);
+    }
+    case "saving": {
+      const { price, compareAtPrice } = summary();
+      return price === null || compareAtPrice === null
+        ? ""
+        : `Save ${money(compareAtPrice - price)}`;
+    }
+    case "onSale":
+      return summary().compareAtPrice === null ? "" : "Sale";
+    case "tax":
+      return item.pricesIncludeTax === undefined
+        ? ""
+        : item.pricesIncludeTax
+          ? "Tax included."
+          : "Tax is added at checkout.";
+    case "instalments": {
+      const plan = product.instalments;
+      return plan
+        ? `or ${plan.payments} monthly payments of ${money(plan.price)} (${money(instalmentTotal(plan))} in all)`
+        : "";
+    }
+    case "stock":
+      return stockWords(product);
+    case "soldOut":
+      return summary().soldOut ? "Sold out" : "";
+    case "rating":
+      return rated
+        ? `${ratingText(reviews.average ?? 0)} from ${reviewCountText(reviews.count)}`
+        : "";
+    case "stars":
+      return rated ? ratingText(reviews.average ?? 0) : "";
+    case "reviewCount":
+      return rated ? reviewCountText(reviews.count) : "";
+    case "image":
+      return product.media[0]?.src ?? "";
+    case "imageAlt":
+      return product.media[0]?.alt ?? "";
+    case "image2":
+      return product.media[1]?.src ?? "";
+    case "image2Alt":
+      return product.media[1]?.alt ?? "";
+    case "url":
+      return productPath(product.slug);
+    case "categoryUrl":
+      return category ? categoryPath(category.slug) : "";
+    case "buy":
+    case "addToCart":
+    case "buyNow":
+      return buyable(item) ? productBuyLinks[key] : "";
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The links a product page's buttons act through: to the Buy box, and its
+ * two buttons, which the Buy box (or Product details) on the page answers.
+ */
+export const productBuyLinks = {
+  buy: "#buy",
+  addToCart: "#add-to-cart",
+  buyNow: "#buy-now",
+} as const;
+
+/** "1 product", "12 products". */
+const productCount = (count: number) =>
+  `${count.toLocaleString("en-GB")} ${count === 1 ? "product" : "products"}`;
+
+/**
+ * A category's value for a field: /shop, which has none, is called Shop
+ * and has nothing else to say.
+ */
+export function categoryFieldValue(
+  item: PageCategory,
+  key: string,
+): string | undefined {
+  const category = item.category ?? null;
+  switch (key) {
+    case "title":
+      return category?.title ?? "Shop";
+    case "description":
+      return category?.description ?? "";
+    case "count":
+      return category ? productCount(category.count) : "";
+    case "parent":
+      return category?.parent?.title ?? "";
+    case "image":
+      return category?.image ?? "";
+    case "url":
+      return category ? categoryPath(category.slug) : shopPath;
+    case "parentUrl":
+      return category?.parent ? categoryPath(category.parent.slug) : "";
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The product fields its reviews fill: a page using one carries the
+ * product's reviews, as a page with a Reviews block does.
+ */
+const productReviewFields = productFields
+  .filter((item) => item.group === "Reviews")
+  .map((item) => item.key);
+
+/** Whether some content (a page's, as JSON or parsed) uses a review field. */
+export function usesProductReviewFields(content: unknown) {
+  const text =
+    typeof content === "string" ? content : JSON.stringify(content ?? "");
+  return productReviewFields.some((key) =>
+    text.includes(fieldToken("product", key)),
+  );
+}
+
 /**
  * A field's value on the page, or undefined when the page has nothing to
  * fill it from (no event here, or no such field): it then shows as typed.
@@ -480,20 +950,31 @@ export function fieldValue(
   use: Pick<FieldUse, "source" | "key">,
   data: PageData | undefined,
 ): string | undefined {
-  const event = use.source === "event" ? data?.event : undefined;
-  if (!event) return undefined;
-  // Every layer on the page reads the same event's fields, each render.
-  let values = valuesOf.get(event);
+  const item = data?.[use.source];
+  if (!item) return undefined;
+  // Every layer on the page reads the same item's fields, each render.
+  let values = valuesOf.get(item);
   if (!values) {
     values = new Map();
-    valuesOf.set(event, values);
+    valuesOf.set(item, values);
   }
   if (!values.has(use.key))
-    values.set(use.key, eventFieldValue(event, use.key));
+    values.set(use.key, sourceValue(use.source, item, use.key));
   return values.get(use.key);
 }
 
-const valuesOf = new WeakMap<PublicEvent, Map<string, string | undefined>>();
+function sourceValue(
+  source: DataSourceId,
+  item: NonNullable<PageData[DataSourceId]>,
+  key: string,
+) {
+  if (source === "product") return productFieldValue(item as PageProduct, key);
+  if (source === "category")
+    return categoryFieldValue(item as PageCategory, key);
+  return eventFieldValue(item as PublicEvent, key);
+}
+
+const valuesOf = new WeakMap<object, Map<string, string | undefined>>();
 
 /**
  * How the words around a field are read: plain text, inline Markdown (a
@@ -513,7 +994,7 @@ export function resolveFieldTokens(
   data: PageData | undefined,
   mode: FieldWordsMode = "plain",
 ): string {
-  if (!data?.event || !text.includes("{event.")) return text;
+  if (!data || !mayHoldField(text)) return text;
   return text.replace(tokenPattern, (token, source: string, key: string) => {
     const known = dataField(source, key);
     const value = known
@@ -551,7 +1032,7 @@ export function emptyFieldsIn(
   text: string,
   data: PageData | undefined,
 ): DataField[] {
-  if (!data?.event) return [];
+  if (!data) return [];
   const empty: DataField[] = [];
   for (const use of fieldTokensIn(text)) {
     if (!use.field) continue;
@@ -563,9 +1044,15 @@ export function emptyFieldsIn(
 
 /**
  * "Hidden on the site: this event has no doors time.", from the empty
- * fields, or what a block says the event lacks ("has no hosts").
+ * fields, or what a block says the item lacks ("has no hosts"). The item
+ * is the fields' source's ("this product"), else `source`'s.
  */
-export function hiddenNote(lacks: readonly (DataField | string)[]) {
+export function hiddenNote(
+  lacks: readonly (DataField | string)[],
+  source: DataSourceId = "event",
+) {
+  const field = lacks.find((item) => typeof item !== "string");
+  const of = (field && sourceOfField.get(field)) ?? source;
   const said = lacks.map((item) =>
     typeof item === "string"
       ? item
@@ -576,5 +1063,11 @@ export function hiddenNote(lacks: readonly (DataField | string)[]) {
     unique.length > 1
       ? `${unique.slice(0, -1).join(", ")} or ${unique.at(-1)}`
       : (unique[0] ?? "");
-  return `Hidden on the site: this event ${list}.`;
+  return `Hidden on the site: this ${dataSources[of].label.toLowerCase()} ${list}.`;
 }
+
+const sourceOfField = new Map(
+  dataSourceIds.flatMap((source) =>
+    dataSources[source].fields.map((item) => [item, source] as const),
+  ),
+);

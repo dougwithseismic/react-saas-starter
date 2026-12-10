@@ -235,6 +235,13 @@ where a site hasn't edited it, and the home page, `/features` and `customers/thi
 it, as they count the site's blocks. An edited Event page keeps its design, Event details
 included, which still works; `--replace events/event` takes the new one, the old copy kept in
 the page's history.
+Template point 88 (PRD 156, part A1) does the same for the store's Product page
+(`store/product`): built from the product blocks (Gallery, Price, Stock, Bundle contents, Buy
+box, Reviews) and layers bound to the product's fields in place of the one Product details
+block. The patch replaces it in place where a site hasn't edited it (same page, the old copy
+kept as a version), and the home page, `/features` and `customers/this-site` with it, as they
+count the site's blocks. An edited Product page keeps its design, Product details included;
+`--replace store/product` takes the new one.
 Sample content comes the same way, each only once and only where there's none: the sample
 course, the store's sample products, the community's sample spaces and events, the newsletter's first issue and two sample issues (on the web only, never
 emailed), the sample polls, a sample chat space (Lounge, beside the sample spaces), the sample

@@ -12,10 +12,10 @@ import {
 } from "@repo/contracts";
 
 // The store's blocks as visitors use them (PRD 93, part A): the Product
-// page's details (gallery and option pickers by keyboard, each
-// combination's price, stock and image, sold out and not offered greyed
-// out, nothing to buy while checkout is off), the grid of more from its category
-// with Sale and Sold out badges, and a category page's grid with filters,
+// page, built from the product's blocks since PRD 156 part A1 (gallery and
+// option pickers by keyboard, each combination's price, stock and image,
+// sold out and not offered greyed out, nothing to buy while checkout is
+// off), the grid of more from its category with Sale and Sold out badges, and a category page's grid with filters,
 // sort and Load more. Nothing scrolls sideways on a 375px phone. The API is
 // stubbed; what the server sends is tested against a database in
 // apps/server, and the server render in ssr-store.test.tsx.
@@ -247,14 +247,18 @@ test("a product's page: gallery and options by keyboard, each combination's pric
     page.getByRole("heading", { level: 1, name: "Linen tee" }),
   ).toBeVisible();
   await expect(page).toHaveTitle(/Linen tee/);
-  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+  const crumbs = page.locator("main nav").first();
   await expect(crumbs.getByRole("link")).toHaveText(["Home", "Shop", "Tops"]);
+  await expect(crumbs.getByRole("link", { name: "Tops" })).toHaveAttribute(
+    "href",
+    "/shop/tops",
+  );
   // The first combination on offer, its price under the product's sale.
-  const info = page.locator(".st-info");
-  await expect(info).toContainText("£25.00");
-  await expect(info).toContainText("£30.00");
-  await expect(info).toContainText("Only 3 left");
-  await expect(info).toContainText("Tax included.");
+  const price = page.locator(".st-piece-price");
+  await expect(price).toContainText("£25.00");
+  await expect(price).toContainText("£30.00");
+  await expect(price).toContainText("Tax included.");
+  await expect(page.locator(".st-stock")).toHaveText("Only 3 left");
   await expect(page.getByText("Add to cart")).toHaveCount(0);
   await expect(page.getByText("Buy now")).toHaveCount(0);
   expect(await noSideScroll(page)).toBe(true);
@@ -272,8 +276,8 @@ test("a product's page: gallery and options by keyboard, each combination's pric
   await size.getByRole("radio", { name: "S", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(size.getByRole("radio", { name: "M, sold out" })).toBeChecked();
-  await expect(info).toContainText("£32.00");
-  await expect(info).not.toContainText("£30.00");
+  await expect(price).toContainText("£32.00");
+  await expect(price).not.toContainText("£30.00");
   await expect(page.locator(".st-stock")).toHaveText("Sold out");
   await expect(page).toHaveURL(/variant=m-sand/);
 

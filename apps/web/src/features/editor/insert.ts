@@ -4,7 +4,7 @@
  * section holding the selection. Nothing goes inside a locked layer.
  */
 import { ROOT_NODE, useEditor } from "@craftjs/core";
-import { appBlockName, appBlockOf, isEventPieceBlock } from "@repo/contracts";
+import { appBlockName, appBlockOf, isPieceBlock } from "@repo/contracts";
 import { toast } from "@repo/ui";
 import { type ReactElement, useCallback } from "react";
 import { insertables, sectionInsertables } from "./blocks";
@@ -16,12 +16,12 @@ import { resolver } from "./panels";
 // Sections go on the page itself: by layer type (Layers, paste, group,
 // components) and by Insert name, which for a block from code is its own
 // (app_quote) rather than its layer's (AppBlock). An event's pieces (PRD
-// 155, part B) aren't sections: they go where the selection is, as a Text
-// does.
+// 155, part B) and a product's (PRD 156, part A1) aren't sections: they go
+// where the selection is, as a Text does.
 export const pageLevel: ReadonlySet<string> = new Set([
   "Section",
   appBlockName,
-  ...sectionInsertables.filter((name) => !isEventPieceBlock(name)),
+  ...sectionInsertables.filter((name) => !isPieceBlock(name)),
 ]);
 
 export function blockLabel(name: string) {

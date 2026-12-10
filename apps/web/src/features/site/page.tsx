@@ -425,7 +425,7 @@ export default function SiteView(): ReactNode {
                         events: data.events,
                       }}
                     >
-                      <PageDataProvider events={data.events}>
+                      <PageDataProvider events={data.events} store={data.store}>
                         <main id="main-content">
                           {data.locked ? (
                             <PasswordGate path={pathname} page={data.page} />

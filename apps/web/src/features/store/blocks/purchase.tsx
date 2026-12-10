@@ -80,21 +80,21 @@ const failure = (error: unknown) =>
     ? error.message
     : "That didn't go in the cart. Try again.";
 
-export function ProductPurchase({
+/**
+ * Putting the picked combination in the cart: Add to cart opens the drawer
+ * on it, Buy now goes on to checkout. The buttons use it, and so do the
+ * page's Add to cart and Buy now links (PRD 156) through the Buy box.
+ */
+export function useCartPut({
   variant,
   quantity,
-  available,
   editing,
-  mode,
   choices,
-}: PurchaseProps): ReactNode {
-  const labelId = useId();
+}: Pick<PurchaseProps, "variant" | "quantity" | "editing" | "choices">) {
   const router = useRouter();
   const { add } = useCartActions();
   const [busy, setBusy] = useState<"add" | "buy" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (mode === "off" || mode === "unknown") return null;
-
   const put = async (how: "add" | "buy", from: HTMLElement) => {
     if (!variant || editing || busy) return;
     setBusy(how);
@@ -116,6 +116,21 @@ export function ProductPurchase({
       setBusy(null);
     }
   };
+  return { busy, error, put };
+}
+
+export function ProductPurchase({
+  available,
+  editing,
+  mode,
+  cart,
+}: Pick<PurchaseProps, "available" | "editing" | "mode"> & {
+  /** The box's `useCartPut`: its links put things in too. */
+  cart: ReturnType<typeof useCartPut>;
+}): ReactNode {
+  const labelId = useId();
+  const { busy, error, put } = cart;
+  if (mode === "off" || mode === "unknown") return null;
 
   const disabled = !editing && (!available || busy !== null);
   // In the preview each button says so to a screen reader, as the label does.

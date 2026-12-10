@@ -205,12 +205,18 @@ export const storePageSlugs = {
 } as const;
 export type StorePageKind = keyof typeof storePageSlugs;
 /**
- * Whether a page is one of the store's system pages. Exactly those two: a
+ * Which of the store's system pages a page is, if one. Exactly those two: a
  * page someone made at /store/… before the store reserved it is theirs.
  */
-export function isStorePageSlug(slug: string) {
-  return slug === storePageSlugs.product || slug === storePageSlugs.category;
-}
+export const storePageKindOf = (slug: string): StorePageKind | undefined =>
+  slug === storePageSlugs.product
+    ? "product"
+    : slug === storePageSlugs.category
+      ? "category"
+      : undefined;
+
+/** Whether a page is one of the store's system pages. */
+export const isStorePageSlug = (slug: string) => !!storePageKindOf(slug);
 
 /** Where a system page shows, for the pages list. */
 export function storePageAddress(slug: string) {
@@ -1070,6 +1076,17 @@ export function mergeVariants(
 type Priced = { price: number | null; compareAtPrice: number | null };
 type Stocked = { trackStock: boolean; sellWhenOut: boolean };
 
+/**
+ * Whether a product ships nothing, so it's bought once and has no stock to
+ * show: a download, a course, or a bundle of only those (PRD 99, part C1).
+ */
+export function shipsNothing(product: PublicProduct) {
+  const bundle = product.kind === "bundle" ? product.bundle : undefined;
+  return bundle
+    ? !bundle.items.some((item) => item.productKind === "physical")
+    : product.kind === "digital" || product.kind === "course";
+}
+
 /** What a variant sells for: its own price, else the product's. */
 export function variantPrice(
   product: { price: number | null },
@@ -1658,6 +1675,28 @@ export const siteStoreSchema = z.object({
   reviews: pageReviewsSchema.optional(),
 });
 export type SiteStore = z.infer<typeof siteStoreSchema>;
+
+/**
+ * What the page editor previews the Product or Category page with (PRD
+ * 156, part A1): the products with a page (drafts too) or the categories,
+ * newest first, and the one asked for as the site draws its page, reviews
+ * and all. A product page with none asked for shows the newest on sale;
+ * a category page, /shop.
+ */
+export const storePagePreviewSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      slug: z.string(),
+      title: z.string(),
+      status: z.enum(productStatuses),
+      image: z.string().nullable(),
+    }),
+  ),
+  /** The page shown: null with no product to show. */
+  shown: siteStoreSchema.nullable(),
+});
+export type StorePagePreview = z.infer<typeof storePagePreviewSchema>;
 
 // --- Bundles (part D1) ------------------------------------------------------
 

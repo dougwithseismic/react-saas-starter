@@ -521,8 +521,8 @@ test("a content editor changes words and pictures, and nothing else in Admin", {
       );
     }
     // The list is short: pages, presence, comments read, media, and what
-    // the canvas reads.
-    assert.ok(open < 25, `${open} admin routes open to a content editor`);
+    // the canvas reads (each data source's preview, PRD 156, adds a GET).
+    assert.ok(open < 30, `${open} admin routes open to a content editor`);
     for (const path of [
       "/api/admin/pages",
       pagePath,

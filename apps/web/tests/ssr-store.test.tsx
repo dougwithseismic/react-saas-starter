@@ -145,7 +145,13 @@ describe("store pages in the server render", () => {
     expect(html).toContain("£25.00");
     expect(html).toContain("£30.00");
     expect(html).toContain("Tax included.");
-    expect(html).toMatch(/<nav[^>]*aria-label="Breadcrumb"/);
+    // Its fields in the first HTML (PRD 156, part A1): the breadcrumb
+    // through its category, on sale.
+    expect(html).toMatch(
+      /<nav[^>]*><span[^>]*><a href="\/">Home<\/a> \/ <a href="\/shop">Shop<\/a><\/span><span[^>]*>\/ <a href="\/shop\/tops">Tops<\/a><\/span><span[^>]*>\/ Linen tee<\/span><\/nav>/,
+    );
+    expect(html).toMatch(/>Sale<\/p>/);
+    expect(html).not.toContain("{product.");
     // One radio group per option; a sold-out size says so, one that
     // isn't offered can't be picked.
     expect(html).toMatch(/<fieldset[^>]*class="st-picker"[^>]*><legend>Size/);

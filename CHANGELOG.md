@@ -2,6 +2,33 @@
 
 ## 2026-12-10
 
+### Design your product pages like any page (PRD 156, part A1) · New
+- On the store's **Product** page, any words, picture or button can show the product's own
+  details: its name, price ("From £20" when its options cost different amounts), the was
+  price and the saving, **Sale**, stock ("3 left", "Sold out"), its rating, its category,
+  its pictures, and links to Add to cart or Buy now. The **Category** page can show the
+  category's name, description, picture and product count. Type `{` in any words, or use
+  **Insert field**, to pick one.
+- Anything showing a detail a product doesn't have, such as a sale price, is left off that
+  product's page. In the editor it shows faded, with why.
+- A **Previewing** bar over the Product and Category pages in the editor draws the page with
+  any of your products or categories, drafts too, or a sample product to design with. The
+  link keeps the one you picked.
+- **Insert → Product** has the product page in pieces: **Gallery**, **Buy box**, **Price**,
+  **Stock**, **Product reviews** and **Bundle contents**. Picking a colour in the Buy box
+  changes the gallery's picture and the price. Each piece is left off a product that has
+  nothing for it, such as Product reviews when there are none.
+- Put a product piece on any other page and pick its product in the panel: a Buy box on your
+  home page, or the reviews of your best seller on a landing page. Its words can name that
+  product.
+- The template's Product page is now built from these pieces: the Home / Shop / category
+  trail along the top, a **Sale** chip, the rating, and the description below. A site that
+  hasn't changed its Product page gets the new one with the next site update; one you
+  changed keeps yours, and Product details still works.
+- Links to `{product.addToCart}` and `{product.buyNow}` work with Product details as well as
+  the Buy box.
+- Try it: Admin → Pages → Product, open the editor, and pick a product in the Previewing bar.
+
 ### Put your event's details in its emails (PRD 155, part E) · Improved
 - An event's emails can show its details: its title, when it is, where, the price, the host,
   and links to register or add it to a calendar. This works in the registration confirmation

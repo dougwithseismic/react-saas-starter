@@ -15,7 +15,9 @@ notes), the shipped and refunded emails, digital products' download links, Accou
 buyers, the `order.fulfilled` and `order.cancelled` events, the store funnel in Admin →
 Analytics, agent tools and demo orders (see Orders below). Part D1 adds bundles: one product
 that sells several products, variants, downloads and courses at its own price (see Bundles
-below).
+below). PRD 156 part A1 lets the Product and Category pages be designed like any page, with the
+product's or category's fields in any layer and the product's blocks (see Designing the
+store's pages below).
 
 Admins can, in Admin → Store (`/admin/store`):
 
@@ -106,8 +108,9 @@ connected, as before. Once Stripe is connected the setting does nothing and chec
 Stripe's own form: the switch is greyed out with "Stripe is connected: checkout takes
 payments."
 
-Draft and archived products, and draft categories, answer 404. An admin, or a viewer, who opens
-one at its address sees it with a "This product is a draft." note, never indexed.
+Draft and archived products, and draft categories, answer 404. An admin who opens one at its
+address sees it with a "This product is a draft." note, never indexed; the demo viewer gets the
+404, as visitors do (`seesDrafts` in `modules/store/routes.ts`).
 
 **Sample products (PRD 98, part A).** A store with nothing in it gets the site template's
 sample store: twelve products in five categories (Guides, Templates and tools, Merch, and
@@ -320,6 +323,9 @@ the browser loads the preview with their cookies.
   hover), title, price with the "was" price, and Sale or Sold out badges.
 - **CategoryList**: the top level, the page's own (on a category page, the ones under it or
   beside it) or the ones under a picked category, as cards with images and counts, or chips.
+- **The product blocks** (PRD 156, part A1), in their own Insert group, **Product**: Gallery,
+  Buy box, Price, Stock, Product reviews and Bundle contents, Product details in pieces. See
+  Designing the store's pages below.
 
 The toolbar's controls and the quantity field are styled in `store.css`, so the page sections'
 reset for form controls (`pages.css`) leaves `.st-tools` and `.st-qty` out, as it does the Form
@@ -330,8 +336,10 @@ Panels pick products and categories with `StorePickField` (`features/store/pick-
 the `store` field type in `kit/fields.tsx`. Fields can now show only while another prop has a
 value (`when`), so a grid's category picker shows only for that source.
 
-**Buying mounts in one place.** ProductDetails renders `ProductPurchase`
-(`blocks/purchase.tsx`) once, under the quantity, with `PurchaseProps`: the product, the
+**Buying mounts in one place.** ProductDetails, or the Buy box on a designed page, renders
+`BuyActions` (`blocks/parts.tsx`) once, under the quantity: `ProductPurchase`
+(`blocks/purchase.tsx`, given the box's `useCartPut` as `cart`), or a course's "you have it",
+then the course's sign-in note and "Get it in a bundle". It takes `PurchaseProps`: the product, the
 combination picked (null until every option has a value), the quantity, the currency, whether
 that combination can be bought now, and whether the editor is showing it. `usePurchaseMode`
 says whether buying is `on`, a `preview` or `off`, worked out once in ProductDetails and passed
@@ -343,6 +351,46 @@ buttons and the preview's label and nothing moves when the page hydrates. Only w
 answers it is `unknown`: the quantity shows and the buttons wait. Off, it draws nothing, and
 ProductDetails hides the quantity too. In the editor it shows both and does nothing. See
 Checkout below.
+
+**Designing the store's pages (PRD 156, part A1).** The Product and Category pages fill any
+layer from the product's or category's fields (`{product.price}`, `{category.count}`), typed in
+`packages/contracts/src/data-fields.ts` and formatted as the product page formats them, and
+leave out a layer whose field is empty, as an event's page does; the
+[site editor](site-editor) has the tokens, pickers and rules. The editor draws them with the
+product or category in the **Previewing** bar (`?product=`, `?category=`, read from `GET
+/api/admin/store/page-preview`, drafts and archived products included, with a made-up sample
+product to design with, which an empty store and the demo viewer get). On the site the fields
+are filled in on the server, and a draft or archived product's page reaches only admins.
+
+The product blocks (`blocks/pieces.tsx`, `piece.tsx`, `parts.tsx`, `choice.ts`) show the page's
+product, or one picked in their panel on any other page:
+
+- **Gallery**: every picture, the picked combination's first; thumbnails below or beside.
+- **Buy box**: the option pickers, the SKU if asked, the quantity, Add to cart and Buy now
+  through `ProductPurchase` and `useCartPut`, a course's "you have it", "Get it in a bundle",
+  and the draft note on a draft's own page. It's `#buy` on the page, and answers the page's
+  `{product.addToCart}` and `{product.buyNow}` links.
+- **Price**: the picked combination's price with its "was", the instalments line and the tax
+  line (each can be off).
+- **Stock**: "In stock", "Only 3 left" or "Sold out"; none for a download.
+- **Product reviews**: the rating and the newest reviews of the product (a course's product: its
+  course), with Write a review, from `GET /api/reviews/on/…`; `#reviews` on the page.
+- **Bundle contents**: a bundle's items and the variant picks buying it needs; `#included`.
+
+Blocks showing one product share what's picked (`choice.ts`), so a colour picked in the Buy box
+changes the Gallery, the Price and the Stock. A block whose product lacks what it shows (no
+pictures, no price, no reviews, not a bundle) isn't drawn on the site, and shows faded with the
+reason in the editor. Nothing here changes checkout, prices, tax, stock or Stripe: the blocks
+draw what the existing endpoints answer and buy through the existing paths.
+
+The template's Product page is built from these blocks and bound layers (the Home / Shop /
+category / product breadcrumb row as Product details drew it, the On sale chip, the name, the
+rating linking to the reviews, the description in an Article) with "You might also like" below.
+Its Summary layer under the price is `{product.summary}`: the search description, else the
+description's first paragraph, which then shows twice (left as is). Product details stays in Insert and keeps
+working. The site patch replaces an unedited Product page and
+leaves an edited one, which `--replace store/product` takes (template point 88, see
+[Deployment](deployment)).
 
 **Sitemap, llms files and search** (`modules/store/sources.ts`, `storeSources`): one source for
 active products (title, description, last change, and the description, tags, option values and

@@ -5,7 +5,7 @@
  * into the app's first download.
  */
 import type { UserComponent } from "@craftjs/core";
-import { eventPieceBlockNames } from "@repo/contracts";
+import { eventPieceBlockNames, productPieceBlockNames } from "@repo/contracts";
 
 export type Block = UserComponent<never>;
 type Loaded = Record<string, unknown>;
@@ -110,6 +110,7 @@ export const blockFiles: [names: string[], load: () => Promise<Loaded>][] = [
       "CategoryList",
       "FreeDelivery",
       "DiscountCode",
+      ...productPieceBlockNames,
     ],
     () => import("../store/blocks").then((module) => module.storeBlocks),
   ],

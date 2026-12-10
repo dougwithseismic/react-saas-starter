@@ -46,6 +46,8 @@ import {
   productSummary,
   type SiteStore,
   type StoreOverview,
+  type StorePageKind,
+  type StorePagePreview,
   type StoreSettings,
   type StoreSettingsUpdate,
   type StoreSort,
@@ -56,6 +58,7 @@ import {
   storePageSlugs,
   storeSettingsDefaults,
   storeSettingsSchema,
+  unlistedKinds,
   variantInStock,
 } from "@repo/contracts";
 import {
@@ -1921,6 +1924,50 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           ...(row.status !== "active" ? { preview: true } : {}),
         },
       };
+    },
+
+    /**
+     * What the page editor can preview the Product or Category page with
+     * (PRD 156, part A1): every product with a page, drafts too, newest
+     * change first; or every category, in the admins' order. Read only.
+     */
+    async pageItems(kind: StorePageKind): Promise<StorePagePreview["items"]> {
+      if (kind === "category") {
+        const rows = await db
+          .select({
+            id: categories.id,
+            slug: categories.slug,
+            title: categories.title,
+            status: categories.status,
+            image: categories.image,
+          })
+          .from(categories)
+          .orderBy(asc(categories.position), asc(categories.title))
+          .limit(200);
+        return rows.map((row) => ({
+          ...row,
+          status: row.status as StorePagePreview["items"][number]["status"],
+          image: row.image || null,
+        }));
+      }
+      const rows = await db
+        .select({
+          id: products.id,
+          slug: products.slug,
+          title: products.title,
+          status: products.status,
+          // The first picture's address, not every picture.
+          image: sql<string | null>`${products.media}->0->>'src'`,
+        })
+        .from(products)
+        .where(notInArray(products.kind, [...unlistedKinds]))
+        .orderBy(desc(products.updatedAt), asc(products.id))
+        .limit(200);
+      return rows.map((row) => ({
+        ...row,
+        status: row.status as StorePagePreview["items"][number]["status"],
+        image: row.image || null,
+      }));
     },
 
     /**

@@ -12,6 +12,7 @@ import {
   type ReviewKind,
   type ReviewSummary,
   type ReviewsBlockProps,
+  type ReviewsLayout,
   ratingText,
   reviewCountText,
   reviewRatings,
@@ -124,6 +125,32 @@ function Summary({ summary }: { summary: ReviewSummary }) {
   );
 }
 
+/** The average and the reviews, as a list or cards (the Reviews blocks'). */
+export function ReviewsList({
+  summary,
+  reviews,
+  layout,
+  showSummary,
+}: {
+  summary: ReviewSummary;
+  reviews: PublicReview[];
+  layout: ReviewsLayout;
+  showSummary: boolean;
+}) {
+  return (
+    <div className="rv-layout" data-summary={showSummary || undefined}>
+      {showSummary && <Summary summary={summary} />}
+      <ul className="rv-list" data-layout={layout}>
+        {reviews.map((review) => (
+          <li key={review.id}>
+            <ReviewCard review={review} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** What a moderator did to their own review, or why it's off the page. */
 export function OwnReviewNote({ review }: { review: MyReview }) {
   if (review.hidden)
@@ -144,7 +171,7 @@ export function OwnReviewNote({ review }: { review: MyReview }) {
   return null;
 }
 
-function Writing({
+export function Writing({
   target,
   title,
 }: {
@@ -189,7 +216,7 @@ function Writing({
 }
 
 /** Where this visitor stands with the thing, once they're known to be signed in. */
-function useStanding(
+export function useStanding(
   target: { kind: ReviewKind; id: string } | null,
   enabled: boolean,
 ) {
@@ -226,19 +253,12 @@ function ReviewsView(given: Partial<ReviewsBlockProps>) {
           Sample reviews. Visitors see the real ones, each from a verified
           buyer, student or member, and nothing here until there's one.
         </p>
-        <div
-          className="rv-layout"
-          data-summary={props.showSummary || undefined}
-        >
-          {props.showSummary && <Summary summary={sampleSummary} />}
-          <ul className="rv-list" data-layout={layout}>
-            {reviews.map((review) => (
-              <li key={review.id}>
-                <ReviewCard review={review} />
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ReviewsList
+          summary={sampleSummary}
+          reviews={reviews}
+          layout={layout}
+          showSummary={props.showSummary}
+        />
       </Placed>
     );
   }
@@ -261,19 +281,12 @@ function ReviewsView(given: Partial<ReviewsBlockProps>) {
           </p>
         )
       ) : (
-        <div
-          className="rv-layout"
-          data-summary={props.showSummary || undefined}
-        >
-          {props.showSummary && <Summary summary={summary} />}
-          <ul className="rv-list" data-layout={layout}>
-            {reviews.map((review) => (
-              <li key={review.id}>
-                <ReviewCard review={review} />
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ReviewsList
+          summary={summary}
+          reviews={reviews}
+          layout={layout}
+          showSummary={props.showSummary}
+        />
       )}
       {props.allowWriting && (
         <div className="rv-foot">

@@ -11,7 +11,8 @@ import { pageHistorySearch } from "../admin/search";
 // "none" for a plain canvas) and, with `?screen=teaser`, its teaser's
 // screen (PRD 88, part C). `?component=<id>` opens a reusable component's
 // main over the page (PRD 78), at `?variant=<id>` when it's a variant.
-// `?event=<slug>` previews the Event page with that event (PRD 155).
+// `?event=<slug>` previews the Event page with that event (PRD 155), and
+// `?product=<slug>` or `?category=<slug>` the store's pages (PRD 156).
 export const pageEditorSearch = pageHistorySearch.extend({
   language: siteLanguageCodeSchema.optional().catch(undefined),
   // The comment thread open on the canvas (PRD 83).
@@ -26,6 +27,11 @@ export const pageEditorSearch = pageHistorySearch.extend({
   // The event the Event page's design is previewed with (PRD 155), or
   // `_sample` for the made-up one (no slug starts with `_`).
   event: z.string().max(200).optional().catch(undefined),
+  // The product the Product page is previewed with, or the category the
+  // Category page is (PRD 156); `_sample` for the made-up product, `_shop`
+  // for /shop.
+  product: z.string().max(200).optional().catch(undefined),
+  category: z.string().max(200).optional().catch(undefined),
 });
 export type PageEditorSearch = z.infer<typeof pageEditorSearch>;
 

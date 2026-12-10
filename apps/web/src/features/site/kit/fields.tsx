@@ -106,6 +106,7 @@ import { getPath, markdownFieldId, setPath, useSite } from "./editable";
 import {
   FieldMenuItems,
   FieldTokenNote,
+  fieldItemNoun,
   InsertFieldMenu,
   usePageFields,
 } from "./field-picker";
@@ -217,7 +218,14 @@ export type Field = (
    * The store's picks (PRD 93): a product's id, several in order, or a
    * category's id.
    */
-  | { type: "store"; key: string; label: string; pick: StorePick }
+  | {
+      type: "store";
+      key: string;
+      label: string;
+      pick: StorePick;
+      /** What an empty pick means: "This page's product" (PRD 156). */
+      empty?: string;
+    }
   /**
    * What a Reviews block shows (PRD 129): this page's product or course,
    * the community, or one product or course.
@@ -738,7 +746,7 @@ function CodeField({
   );
 }
 
-/** Where a link from a field goes for the event shown, or why it's hidden. */
+/** Where a link from a field goes for the item shown, or why it's hidden. */
 function FieldLinkNote({
   text,
   data,
@@ -755,7 +763,7 @@ function FieldLinkNote({
     <p className="truncate pl-2.5 text-[11px] text-(--fr-text-muted)">
       {value
         ? `${hint ? `${hint}. ` : ""}Here: ${value}`
-        : "This event has none, so the site hides the link."}
+        : `This ${fieldItemNoun(text)} has none, so the site hides the link.`}
     </p>
   );
 }
@@ -1024,7 +1032,8 @@ function ImageField({
   const contentOnly = useContext(ContentPathsContext) !== null;
   const bundled = siteImages.includes(src ?? "");
   const libraryId = mediaIdOf(src);
-  // A picture from the page's event (PRD 155): its cover, a host's photo.
+  // A picture from the page's item (PRD 155): an event's cover, a host's
+  // photo, a product's pictures (PRD 156).
   const { data, sources } = usePageFields(["image"]);
   const use = boundField(src);
   const fromField = use ? fieldValue(use, data) : undefined;
@@ -1165,8 +1174,8 @@ function ImageField({
           ) : (
             <p className="text-[11px] text-(--fr-text-muted)">
               {fromField
-                ? "Each event shows its own."
-                : "This event has none, so the site hides the picture."}
+                ? `Each ${fieldItemNoun(src ?? "")} shows its own.`
+                : `This ${fieldItemNoun(src ?? "")} has none, so the site hides the picture.`}
             </p>
           )}
         </div>
@@ -1245,16 +1254,19 @@ function StoreField({
   path,
   label,
   pick,
+  empty,
 }: {
   path: string;
   label: string;
   pick: StorePick;
+  empty?: string;
 }) {
   const [value, setValue] = usePath<unknown>(path);
   return (
     <StorePickField
       pick={pick}
       label={label}
+      empty={empty}
       value={value}
       onChange={(next) => setValue(next, 0)}
     />
@@ -1705,6 +1717,7 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
                 path={path}
                 label={field.label}
                 pick={field.pick}
+                empty={field.empty}
               />
             );
           case "reviewed":

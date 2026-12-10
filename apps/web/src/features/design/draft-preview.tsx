@@ -18,6 +18,7 @@ import {
   type SiteStyles,
   sitePartSlugs,
   siteStylesCss,
+  storePageKindOf,
   withoutSitePartBlocks,
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
@@ -38,6 +39,7 @@ import { PageDataProvider } from "../site/kit/page-data";
 import { Content } from "../site/page";
 import { siteStylesOptions } from "../site-styles/queries";
 import { SiteStylesContext } from "../site-styles/sheet";
+import { sampleStoreIn, useStoreCurrency } from "../store/blocks/sample";
 import { DrawBoundary } from "./draft-frame";
 import { instanceContent, pageTop, rootBlocks } from "./instance";
 import { designDraftOptions } from "./queries";
@@ -108,6 +110,10 @@ export default function DraftPreview({
   );
   const missing = Boolean(data && node && !instance);
   const part = Boolean(data && sitePartSlugs.includes(data.page.slug));
+  // The store's pages are drawn with the made-up product, and /shop (PRD
+  // 156), in the store's currency.
+  const kind = data && storePageKindOf(data.page.slug);
+  const currency = useStoreCurrency(!!kind);
   const body = useMemo(
     () => (data ? withoutSitePartBlocks(data.page.content) : null),
     [data],
@@ -168,6 +174,7 @@ export default function DraftPreview({
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
   const events =
     given ?? (isEventDesignSlug(data.page.slug) ? sampleSiteEvents : undefined);
+  const store = kind ? sampleStoreIn(kind, currency) : undefined;
   const drawn = (key: string, content: PageContent, asPart: boolean) => (
     <SiteContext.Provider
       value={{
@@ -175,6 +182,7 @@ export default function DraftPreview({
         part: asPart,
         preview: true,
         ...(events && !asPart ? { events } : {}),
+        ...(store && !asPart ? { store } : {}),
       }}
     >
       <Content key={key} content={content} />
@@ -189,7 +197,7 @@ export default function DraftPreview({
       <SiteStylesContext.Provider value={draftStyles}>
         <SharedSiteSheet styles={draftStyles} />
         <MediaContext.Provider value={media}>
-          <PageDataProvider events={events}>
+          <PageDataProvider events={events} store={store}>
             {/* Split tests show their first variant; no one is assigned. */}
             <ExperimentContext.Provider value={noTests}>
               <StillMotion>

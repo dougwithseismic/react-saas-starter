@@ -104,6 +104,14 @@ export const siteBlockNames = [
   "ProductGrid",
   "ProductDetails",
   "CategoryList",
+  // A product's page in pieces (PRD 156, part A1): each reads the page's
+  // product, or the one picked in its panel on any other page.
+  "ProductGallery",
+  "ProductBuyBox",
+  "ProductPrice",
+  "ProductStock",
+  "ProductReviews",
+  "ProductBundle",
   // The glossary (PRD 96), and its term of the day (part B)
   "Glossary",
   "TermOfTheDay",
@@ -206,6 +214,27 @@ export const eventPieceBlockNames = [
 /** Whether a block (by name) is one of an event's pieces. */
 export const isEventPieceBlock = (name: string | undefined) =>
   (eventPieceBlockNames as readonly (string | undefined)[]).includes(name);
+
+/**
+ * The pieces of a product's page (PRD 156, part A1), inserted as an
+ * event's are.
+ */
+export const productPieceBlockNames = [
+  "ProductGallery",
+  "ProductBuyBox",
+  "ProductPrice",
+  "ProductStock",
+  "ProductReviews",
+  "ProductBundle",
+] as const satisfies readonly SiteBlockName[];
+
+/** Whether a block (by name) is one of a product's pieces. */
+export const isProductPieceBlock = (name: string | undefined) =>
+  (productPieceBlockNames as readonly (string | undefined)[]).includes(name);
+
+/** Whether a block (by name) is one of an event's or a product's pieces. */
+export const isPieceBlock = (name: string | undefined) =>
+  isEventPieceBlock(name) || isProductPieceBlock(name);
 
 /**
  * How many items a block's lists hold: the editor's "Add" stops here and

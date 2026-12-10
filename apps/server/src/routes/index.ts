@@ -1390,7 +1390,7 @@ export function apiRoutes(
           ),
       }),
     )
-    .route("/api", storeRoutes(auth, store, pages, { stockAlerts }))
+    .route("/api", storeRoutes(auth, store, pages, { stockAlerts, reviews }))
     .route("/api", orderRoutes(auth, storeOrders))
     .route(
       "/api",

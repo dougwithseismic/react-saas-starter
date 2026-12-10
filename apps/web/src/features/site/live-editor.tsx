@@ -495,7 +495,7 @@ function EditableRegion({
         events,
       }}
     >
-      <PageDataProvider events={events}>
+      <PageDataProvider events={events} store={store}>
         <PageFieldSuggest />
         {/* Any edit may mention any term. */}
         <GlossaryTerms terms="all">

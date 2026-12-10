@@ -5,6 +5,7 @@ import {
   adminReviewsSchema,
   myReviewSchema,
   myReviewsSchema,
+  productReviewTarget,
   type ReviewKind,
   reviewEmailSettingsSchema,
   reviewHideInputSchema,
@@ -20,6 +21,7 @@ import {
   reviewsBlockShows,
   reviewTargetsSchema,
   type SitePage,
+  usesProductReviewFields,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -56,11 +58,7 @@ const ok = z.object({ ok: z.literal(true) });
 /** Whose reviews a product's or a course's page shows; null on any other. */
 function pageTarget(page: SitePage): { kind: ReviewKind; id: string } | null {
   const product = page.store?.kind === "product" && page.store.product;
-  if (product && !page.store?.preview)
-    // A course sold in the store is reviewed as its course.
-    return product.course
-      ? { kind: "course", id: product.course.id }
-      : { kind: "product", id: product.id };
+  if (product && !page.store?.preview) return productReviewTarget(product);
   const course = page.course?.kind === "course" && page.course.course;
   if (course && !page.course?.preview) return { kind: "course", id: course.id };
   return null;
@@ -69,8 +67,9 @@ function pageTarget(page: SitePage): { kind: ReviewKind; id: string } | null {
 /**
  * The pages API's reviews hook (PRD 129): a product's or a course's page
  * whose published content, header, footer or in-place overlays have a
- * Reviews block for it carries its rating and newest reviews, for its
- * structured data. Null (nothing added) with no such block, no reviews,
+ * Reviews block for it (or a product's Reviews, or its rating fields: PRD
+ * 156) carries its rating and newest reviews, for its structured data and
+ * those fields. Null (nothing added) with no such block, no reviews,
  * on a draft's preview, or if reading them fails: the page still
  * answers. A read-only account reads reviewers' initials, so its answer
  * is `personal`, kept by no one.
@@ -81,13 +80,18 @@ export function reviewedPages(
 ) {
   return async (page: SitePage, c: Context<AppEnv>) => {
     const target = pageTarget(page);
+    if (!target) return null;
     const parts = [
       page.page.content,
       page.header?.content,
       page.footer?.content,
       ...(page.inPlace ?? []).map((overlay) => overlay.content),
     ];
-    if (!target || !reviewsBlockShows(parts, target)) return null;
+    // A product page's rating fields (PRD 156) read them too.
+    const shows =
+      reviewsBlockShows(parts, target, page.store?.product?.id) ||
+      (page.store?.kind === "product" && parts.some(usesProductReviewFields));
+    if (!shows) return null;
     const found = await reviews
       .pageReviews(target.kind, target.id)
       .catch(() => undefined);

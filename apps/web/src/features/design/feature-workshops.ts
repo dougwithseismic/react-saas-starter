@@ -32,6 +32,7 @@ import mediaTiles from "../media/tiles.workshop";
 import newsletterAdminShared from "../newsletter/admin/shared.workshop";
 import storeAdminProducts from "../store/admin/products.workshop";
 import storeAdminShared from "../store/admin/shared.workshop";
+import storeBlocksShared from "../store/blocks/shared.workshop";
 import storeCartLink from "../store/cart/link.workshop";
 import storeCartPreviewLabel from "../store/cart/preview-label.workshop";
 
@@ -57,6 +58,7 @@ export const featureWorkshopFiles: Record<string, Record<string, Workshop>> = {
   "newsletter/admin/shared": newsletterAdminShared,
   "store/admin/products": storeAdminProducts,
   "store/admin/shared": storeAdminShared,
+  "store/blocks/shared": storeBlocksShared,
   "store/cart/link": storeCartLink,
   "store/cart/preview-label": storeCartPreviewLabel,
 };
@@ -87,6 +89,8 @@ export const featureWorkshopsLeftOut: Record<string, string> = {
     "A public page's chrome: it reads the published site from the server and sets the document's language.",
   "glossary/links#GlossaryTerms":
     "A context provider: it draws only its children.",
+  "store/blocks/shared#WithMedia":
+    "A context provider: it gives the pictures inside it their sizes, and draws only its children.",
   "site-styles/sheet#SiteStylesSheet":
     "Draws nothing: it puts the site's styles in a <style> in the document's head, which the canvas and every workshop already show.",
   "media/editor-media#EditorMedia":
