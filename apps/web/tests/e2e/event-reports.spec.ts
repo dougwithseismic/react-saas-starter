@@ -62,6 +62,7 @@ const event: AdminCommunityEvent = {
   chatSummary: "",
   recording: "",
   replayLessonId: null,
+  designId: null,
   createdBy: "user_e2e",
   updatedAt: now,
 };

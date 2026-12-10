@@ -6,7 +6,8 @@
  * B): an event's tiers, buying them, a ticket by its signed link, and the
  * Tickets tab's tiers in Admin → Events. Part B2b: the waitlist, a
  * waitlist link's kept place, and the host's yes or no. Part C1: the door
- * page's reads, scans and sales, and the door staff link.
+ * page's reads, scans and sales, and the door staff link. PRD 155, part
+ * C: the event designs and each event's.
  */
 import {
   adminEventTicketsSchema,
@@ -17,9 +18,16 @@ import {
   doorSaleSchema,
   doorScansSchema,
   doorStateSchema,
+  type EventDesignChoice,
+  type EventDesignCreate,
+  type EventPreview,
   type EventRegistrationInput,
   type EventsQuery,
   type EventTicketsInput,
+  eventDesignChosenSchema,
+  eventDesignDeletedSchema,
+  eventDesignListSchema,
+  eventDesignMadeSchema,
   eventPagesStatusSchema,
   eventPreviewSchema,
   eventRegisteredSchema,
@@ -29,6 +37,7 @@ import {
   eventTicketsSchema,
   publicEventSchema,
   publicTicketSchema,
+  type SiteEvents,
   type TicketCheckoutInput,
   type TicketEditInput,
   type TicketTransferInput,
@@ -45,6 +54,7 @@ import { z } from "zod";
 import { api, post, remove } from "../../lib/api";
 import { checkoutVisit } from "../../lib/visit";
 import { adminKey } from "../admin/queries";
+import { sampleEvent } from "./blocks/sample";
 
 export const eventsKey = ["events"] as const;
 
@@ -144,6 +154,54 @@ export const eventPreviewOptions = (slug?: string) =>
 
 export const addEventPages = () =>
   post("/api/admin/event-pages", eventPagesStatusSchema);
+
+/** An event design's fields, filled in with the made-up event. */
+export const sampleSiteEvents: SiteEvents = {
+  kind: "event",
+  event: sampleEvent,
+  preview: false,
+};
+
+/** The event a preview shows, as an event design's fields read it. */
+export function shownEvents(
+  shown: EventPreview["shown"] | undefined,
+): SiteEvents | undefined {
+  return shown
+    ? { kind: "event", event: shown.event, preview: shown.preview }
+    : undefined;
+}
+
+/* Designs (PRD 155, part C) ------------------------------------------------ */
+
+/** Every event design, the default first, with the events that chose each. */
+export const eventDesignsOptions = queryOptions({
+  queryKey: [...adminKey, "event-designs"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/event-designs", eventDesignListSchema, signal),
+});
+
+const designPath = (id: string) =>
+  `/api/admin/event-designs/${encodeURIComponent(id)}`;
+
+export const eventDesigns = {
+  create: (input: EventDesignCreate) =>
+    post("/api/admin/event-designs", eventDesignMadeSchema, input),
+  duplicate: (id: string) =>
+    post(`${designPath(id)}/duplicate`, eventDesignMadeSchema),
+  rename: (id: string, title: string) =>
+    post(designPath(id), eventDesignListSchema, { title }, "PATCH"),
+  setDefault: (id: string) =>
+    post(`${designPath(id)}/default`, eventDesignListSchema, {}, "PUT"),
+  remove: (id: string) => remove(designPath(id), eventDesignDeletedSchema),
+  /** An event's design, or null for the default. */
+  choose: (eventId: string, choice: EventDesignChoice) =>
+    post(
+      `/api/admin/events/${encodeURIComponent(eventId)}/design`,
+      eventDesignChosenSchema,
+      choice,
+      "PUT",
+    ),
+};
 
 /* Tickets (part B) --------------------------------------------------------- */
 

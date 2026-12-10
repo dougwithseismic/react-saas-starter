@@ -1,6 +1,6 @@
 ---
 title: Events
-summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Part B2b adds tiers for members only (of a space, a plan or a course), tiers that need the host's yes (a paid one's card only authorised until then), a waitlist once it's sold out whose first in line is offered a freed place for 24 hours, and refunding everyone when an event is cancelled. Part C1 adds the door page at /door/<event id> (or a door staff link): QR check-in from the phone's camera, search by name or door code, each ticket admitted once with live counts, working offline and syncing after, and door sales kept as paid orders; and the People tab's filters, check-ins and CSV. Part C2 adds messages to attendees (designed on the email canvas, to everyone or some tiers, sent through the newsletter's provider with a link that stops them), ticket holders' reminders a day and an hour before and a new time when it moves, the email two hours after it ends (thanks or sorry we missed you, the replay, "How was it?" from 1 to 5 at /feedback/<token>, and what's next), and the automation triggers "Buys a ticket" and "Checks in", with "Attends an event" firing at the door for ticketed events. Part C3 gives each paid order an invoice (the store's, at /invoices/<token>; see Store), records where each ticket buyer came from, and adds the event's Report tab with its CSV, Admin → Analytics → Events across events, and the agent tools create_event, publish_event, get_event_report and list_event_attendees.
+summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Part B2b adds tiers for members only (of a space, a plan or a course), tiers that need the host's yes (a paid one's card only authorised until then), a waitlist once it's sold out whose first in line is offered a freed place for 24 hours, and refunding everyone when an event is cancelled. Part C1 adds the door page at /door/<event id> (or a door staff link): QR check-in from the phone's camera, search by name or door code, each ticket admitted once with live counts, working offline and syncing after, and door sales kept as paid orders; and the People tab's filters, check-ins and CSV. Part C2 adds messages to attendees (designed on the email canvas, to everyone or some tiers, sent through the newsletter's provider with a link that stops them), ticket holders' reminders a day and an hour before and a new time when it moves, the email two hours after it ends (thanks or sorry we missed you, the replay, "How was it?" from 1 to 5 at /feedback/<token>, and what's next), and the automation triggers "Buys a ticket" and "Checks in", with "Attends an event" firing at the door for ticketed events. Part C3 gives each paid order an invoice (the store's, at /invoices/<token>; see Store), records where each ticket buyer came from, and adds the event's Report tab with its CSV, Admin → Analytics → Events across events, and the agent tools create_event, publish_event, get_event_report and list_event_attendees. PRD 155 part C gives a site several event page designs (Admin → Events → Designs): system pages under the Event page, one the default, each event drawing its page with its own or the default, chosen in the event's Page design card.
 area: Product
 order: 52
 ---
@@ -47,6 +47,9 @@ A top-level entry in the admin nav (`/admin/events`), built on the Pages list an
   **Save** once published. Leaving with unsaved changes asks first. The header has **View**
   (or **Preview** for a draft), **Cancel event** and **Delete**, both confirmed, with the
   series choice for a date in a series.
+- **Page design** (an event for anyone or unlisted): which design its page is drawn with, and
+  **Designs** (`?tab=designs`) beside the list: see
+  [Several designs](#several-designs-prd-155-part-c).
 - **Tickets** (`?tab=tickets`, an event for anyone or unlisted) sells tickets instead of free
   registration: see [Tickets](#tickets-part-b1).
 - **People** (`?tab=people`) lists who registered or answered, and each valid ticket as its
@@ -95,6 +98,94 @@ over the canvas draws the page with any event (drafts too) or the sample, kept i
 as `?event=<slug>`, with links to that event's page and admin page. A layer whose field the event leaves empty is left out
 on its page. The fields are in `packages/contracts/src/data-fields.ts`; the site editor's page
 says how they work.
+
+### Several designs (PRD 155, part C)
+
+A site can have several event page designs, and each event picks one: a workshop led by a big
+date, a conference with its speakers first. A **design is a page**: a system page like the
+Event page, with no address of its own, edited in the page editor with the event's fields and
+the Previewing bar. The Event page (`events/event`) is the first design; the others live under
+it (`events/event/<name>`, `designSlugFor` in `packages/contracts/src/event-designs.ts`), so
+`isEventDesignSlug` (and `isEventPageSlug`, which covers them) finds every one and
+`pageHasAddress` gives none of them an address. `events` is a reserved address, so a person
+can't make or move a page there: only Designs makes them.
+
+- **Which design an event shows.** `community_events.design_id` (null for Default) and
+  `site_settings.design_defaults` (`{ event: <page id> }`, migration
+  `0177_event-designs.sql`). `designs.pageFor(slug)` gives the page `/events/<slug>` is drawn
+  with: the event's own design while it's published, else the default while it's published,
+  else the Event page. The pages API's hook (`eventPages` in `events/routes.ts`) answers with
+  that page's slug, so the server render and the client draw the same design, and an admin's
+  preview of a draft event uses its design too. With no default chosen (`{}`), the Event page
+  is the default, which is how every site was before.
+- **Admin → Events → Designs** (`apps/web/src/features/events/admin/designs.tsx`, the
+  **Designs** toggle beside Events in the toolbar, `?tab=designs`): each design drawn live,
+  filled in with the next event (or the sample), its name, **Default** or **Draft**, and how
+  many events use it (the default's count includes the events on Default). A click opens it
+  in the page editor. Its menu: **Edit design**, **Set as default** (not a draft: a draft
+  design's events show the default), **Duplicate**, **Rename** (a design's name is only
+  shown to admins, so it changes the live copy at once) and **Delete**, which the default
+  and the Event page can't do (events fall back to the Event page, so it stays). A default
+  unpublished later stops being it: the Event page is the default until another is set, and
+  deleting that draft clears it from `design_defaults`. Delete asks first and names the
+  events that will move to the default (the first eight, then how many more). **New design**
+  asks for a name and what to start from: a copy of the default's draft, or a starting design
+  (`eventDesignStarters`, part B's), and opens it in the editor. A new design is published,
+  and no event uses it until one chooses it; if the publish is refused (a case study not
+  approved), its draft goes too, so trying again gets the same name.
+- **The Page design card** in the event's editor (`admin/design-card.tsx`, an event for
+  anyone or unlisted): the design drawn with this event, a select with **Default (<the
+  default's name>)** first and then every design (a draft marked), **Edit design** (the page
+  editor on the design, previewing this event: `?event=<slug>`), **Preview** (the event's
+  page, in a new tab) and **All designs**. A choice saves at once, on its own, not with the
+  form; for a date in a series it asks whether the later dates take it too: the ones still to
+  come, as the series' other "and following" changes take them (`datesFrom`), so a past date
+  keeps its design. A series keeps the choice (`community_event_series.design_id`), so the
+  dates it adds later have it (`dateRow`).
+- **Deleting a design** moves its events (and any series adding dates with it) to the default,
+  in the delete's own transaction (`pageService.remove`'s `design` hook): it sets their
+  `design_id` to null itself and lists the rows it changed, so the foreign keys' `set null`
+  finds nothing left.
+- **Locks**, in one order: a series, then its dates (in their order), then the design's page,
+  then `site_settings`. That's the order the series' own writes take them: "and following"
+  holds the series and then its dates, and a series adding a date holds the series, and the
+  date's `design_id` then needs the page. So a choice reads the event first, then holds its
+  series (with `following`), its dates, and shares the page; a delete holds the series and
+  dates using the design, then the page for update. A series that chose the design between
+  those two steps may be adding a date that waits on the page, so the delete answers 409 (try
+  again) rather than waiting in a circle with it. Setting the default shares the page, then
+  `site_settings`.
+- **A copy** (New design, Duplicate) keeps its source's page settings (head code, share image,
+  noindex, site search, password, who gets in), as Admin → Pages' duplicate does, and leaves
+  out split tests. Admin → Pages won't delete or duplicate a design, and says to use Designs (a
+  copy made there is a design too).
+
+Routes (`events/routes.ts`, `designs.ts`), for admins; the demo viewer reads them, with the
+events' titles masked as Admin → Events masks them (`communityEventsView(…).title`), and changes
+nothing, and content editors have none of them (the Previewing bar's
+`GET /api/admin/event-pages/preview` is still theirs):
+
+- `GET /api/admin/event-designs`: the designs, the default first, each with the events that
+  chose it; how many events follow the default; the starting designs.
+- `POST /api/admin/event-designs` `{ title, starter? }`, `POST …/{designId}/duplicate`,
+  `PATCH …/{designId}` `{ title }`, `PUT …/{designId}/default`, `DELETE …/{designId}`
+  (`{ moved }`, the events it moved).
+- `PUT /api/admin/events/{eventId}/design` `{ designId | null, following }`: an event's design;
+  with `following`, a series' date and every later one, and the series.
+
+Each is audited (`events.design_created`, `…_duplicated`, `…_renamed`, `…_default_set`,
+`…_deleted`, `…_chosen`). The agent tools `list_event_designs` (reads) and
+`choose_event_design` (writes, by the design's id or name, or `default`) do the same as the
+card.
+
+**Part B's starting designs.** New design offers whatever `eventDesignStarters` holds
+(`{ id, name, description, content }`). It's empty until part B's `eventStartingDesigns`
+(`packages/contracts/src/site-template/pages/event-designs.ts`) is on main; then it becomes
+`export const eventDesignStarters: readonly DesignStarter[] = eventStartingDesigns;`.
+
+**The site patch** changes nothing for this: a site's Event page is its first design and its
+default (`design_defaults` starts `{}`), and every event starts on Default, so each event's page
+looks as it did.
 
 The head (`eventsHead`) uses the event's title, summary and cover as the share image, and
 `eventsSiteStructuredData` writes schema.org `Event` (attendance mode, status, place or
@@ -552,7 +643,10 @@ own services:
   emails, door codes, answers and comments are masked for the viewer; filtered with
   `attendeeMatches`, 500 rows at most and a `total`.
 
-Like every writer, the two writers can be set to wait for approval in Admin → Agents.
+- `list_event_designs` (reads) and `choose_event_design` (writes, off until turned on): the
+  event page designs, and an event's (PRD 155, part C); audited `events.design_chosen`.
+
+Like every writer, the writers can be set to wait for approval in Admin → Agents.
 
 ## File map
 
@@ -568,13 +662,17 @@ Like every writer, the two writers can be set to wait for approval in Admin → 
   (`GET /api/admin/event-pages/preview`, `events.preview` in the service).
 - `apps/server/src/modules/events/`: `service.ts` (list, page, register, cancel, reminders'
   emails), `routes.ts` (`/api/events…`, `/api/event-registrations…`,
-  `/api/admin/event-pages`), `sources.ts` (sitemap and search), `samples.ts`.
+  `/api/admin/event-pages`, `/api/admin/event-designs…`), `designs.ts` (several designs,
+  PRD 155 part C), `sources.ts` (sitemap and search), `samples.ts`.
+- Designs: `packages/db/drizzle/0177_event-designs.sql` (`design_id` on events and series,
+  `site_settings.design_defaults`), `packages/contracts/src/event-designs.ts`,
+  `apps/web/src/features/events/admin/designs.tsx` and `design-card.tsx`.
 - `apps/server/src/modules/community/events.ts`, `event-routes.ts`: the admin writes and every
   audience's series, reminders and replays.
 - `packages/emails/src/templates/event.tsx`: the registration emails.
 - `packages/contracts/src/site-template/pages/events.ts`: the two system pages.
 - `apps/web/src/features/events/admin/`: Admin → Events (`list.tsx`, `editor.tsx`, `draft.ts`,
-  `shared.tsx`).
+  `shared.tsx`, `designs.tsx`, `design-card.tsx`).
 - `apps/web/src/features/events/blocks/`: the three blocks, their shared page parts and
   `events.css`.
 - `apps/web/src/features/events/queries.ts`, `prefetch.ts`: data and the loader's prefetch.
@@ -621,8 +719,10 @@ Like every writer, the two writers can be set to wait for approval in Admin → 
 - Tests: `apps/server/tests/integration/events.test.ts`, `event-tickets.test.ts`,
   `event-tickets-options.test.ts`, `event-tickets-b2b.test.ts`, `event-door.test.ts`,
   `event-messages.test.ts`, `event-reports.test.ts`, `event-tools.test.ts`,
+  `event-designs.test.ts` (and `tests/unit/event-designs.test.ts`),
   `apps/web/tests/event-door.test.ts`,
   `tests/unit/ticket-options.test.ts`, `ticket-b2b.test.ts`,
   `community-event*.test.ts`,
   `apps/web/tests/e2e/events.spec.ts`, `community-events.spec.ts`, `event-door.spec.ts`,
-  `event-messages.spec.ts`.
+  `event-messages.spec.ts`, `event-designs.spec.ts` (part A), `event-design-choices.spec.ts`
+  (part C).

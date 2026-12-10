@@ -106,6 +106,7 @@ import type { DesignTasks } from "../design-tasks/service.js";
 import type { DocsCoverageService } from "../docs/coverage.js";
 import type { PublicDocs } from "../docs/service.js";
 import type { EmailDesigns } from "../email/designs.js";
+import type { EventDesigns } from "../events/designs.js";
 import type { EventReports } from "../events/reports.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
@@ -247,6 +248,8 @@ export type AgentToolServices = {
   >;
   /** Event reports (PRD 147, part C3). */
   eventReports?: EventReports;
+  /** Event page designs (PRD 155, part C): listed and chosen. */
+  eventDesigns?: Pick<EventDesigns, "list" | "choose">;
   // Levels and points (PRD 102, part C): read and set the levels, read a
   // member's points and correct them.
   communityBelonging?: CommunityBelonging;
@@ -1905,6 +1908,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       community: services.community,
       events: services.communityEvents,
       reports: services.eventReports,
+      designs: services.eventDesigns,
     }),
     // Emails on the canvas (PRD 146, part C).
     ...emailDesignTools({ designs: services.emailDesigns }),

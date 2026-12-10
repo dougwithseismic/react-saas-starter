@@ -38,7 +38,7 @@ import {
   type EventsList,
   eventCalendar,
   eventMonth,
-  eventPageSlugList,
+  eventPageSlugs,
   eventPath,
   eventRegistrationInputSchema,
   eventsQuerySchema,
@@ -86,6 +86,7 @@ import {
 } from "../community/events.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
 import type { Transport } from "../email/transport.js";
+import { createEventDesigns } from "./designs.js";
 import { createDoor } from "./door.js";
 import { createFollowUp } from "./follow-up.js";
 import { createEventMessages } from "./messages.js";
@@ -226,6 +227,8 @@ export function createEvents(
     opensSpace,
     followUp,
   });
+  // Designs (PRD 155, part C): which page each event is drawn with.
+  const designs = createEventDesigns(db);
   // The door (part C1): check-in and sales at the event.
   const door = createDoor(db, {
     secret,
@@ -626,6 +629,7 @@ export function createEvents(
     door,
     followUp,
     messages,
+    designs,
 
     /**
      * An event's tickets for its page (part B): with an access code typed,
@@ -1010,18 +1014,27 @@ export function createEvents(
       );
     },
 
-    /** The system pages that are published, for the sitemap and search. */
+    /**
+     * The system pages that are published, for the sitemap and search.
+     * Events have a page while the default design (part C) or the Event
+     * page is live: `events/event` stands for either.
+     */
     async livePages() {
-      const rows = await db
-        .select({ slug: pages.slug })
-        .from(pages)
-        .where(
-          and(
-            inArray(pages.slug, eventPageSlugList),
-            isNotNull(pages.publishedAt),
+      const [rows, designed] = await Promise.all([
+        db
+          .select({ slug: pages.slug })
+          .from(pages)
+          .where(
+            and(
+              eq(pages.slug, eventPageSlugs.list),
+              isNotNull(pages.publishedAt),
+            ),
           ),
-        );
-      return new Set(rows.map((row) => row.slug));
+        designs.defaultLive(),
+      ]);
+      const live = new Set(rows.map((row) => row.slug));
+      if (designed) live.add(eventPageSlugs.event);
+      return live;
     },
 
     /** Every published event for anyone, for the sitemap and search. */

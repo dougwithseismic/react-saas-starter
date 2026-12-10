@@ -38,7 +38,7 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `set_free_reads`, `save_course_translation`, `save_post_translation`, `save_component_variants`, `update_design_task`,
 `reply_to_annotation`, `mark_annotation_fixed`, `draft_community_post`, `community_moderate`,
 `create_community_event`, `community_set_levels`, `community_correct_points`, `create_event`,
-`publish_event`, `draft_incident_update`, `write_review_brief`, `disable_license`,
+`publish_event`, `choose_event_design`, `draft_incident_update`, `write_review_brief`, `disable_license`,
 `enable_license`, `cancel_booking`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
@@ -709,7 +709,12 @@ without an event, every event's over the last 7, 30 or 90 days (`createEventRepo
 `list_event_attendees` (reads) is the People tab's list filtered as there (`q`, `tier`, `in`),
 500 rows at most with a `total`. The read-only demo account reads the report whole (it has no
 buyer) and the attendees masked like the People tab (`communityEventsView`), and is refused the
-writes. See [Events](events).
+writes. `list_event_designs` (reads) lists the event page designs (PRD 155, part C): each one's
+id, name, whether it's the default or a draft, and how many events chose it, with how many
+follow the default. `choose_event_design` (writes, off until turned on) sets an event's design
+by the design's id or name, or `default`, for this date or this and the later ones of a series
+(`applyTo`), as the Page design card does; audited as `events.design_chosen`. See
+[Events](events).
 
 The comment tools (PRD 101, part B, `comment-tools.ts`) are for admins. `list_comments` (reads)
 is every comment on lessons and posts, newest first, filtered by state (or `reported`), lessons

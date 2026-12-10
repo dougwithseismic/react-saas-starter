@@ -874,6 +874,11 @@ export const adminCommunityEventSchema = communityEventSchema.extend({
   chatSummary: z.string(),
   recording: z.string(),
   replayLessonId: z.string().nullable(),
+  /**
+   * The design its page is drawn with (PRD 155, part C): an event design's
+   * page id, or null for the default.
+   */
+  designId: z.string().nullable().default(null),
   createdBy: z.string().nullable(),
   updatedAt: z.string(),
 });

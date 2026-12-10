@@ -16,6 +16,7 @@
  * One that can't be drawn says so, with the page's name and why, and tries
  * again when it's next brought to the screen.
  */
+import type { SiteEvents } from "@repo/contracts";
 import { cn } from "@repo/ui";
 import {
   lazy,
@@ -69,8 +70,11 @@ export function PreviewFrame({
 }: {
   /** The frame's address, for what draws in a frame. */
   src: string;
-  /** A page's draft (or one block of it) to draw in this page instead. */
-  draft?: { page: string; node?: string };
+  /**
+   * A page's draft (or one block of it) to draw in this page instead, and
+   * the event its fields are filled in with (PRD 155).
+   */
+  draft?: { page: string; node?: string; events?: SiteEvents };
   /** What it shows: the placeholder and any error name it. */
   title: string;
   /** The frame's size in CSS pixels, before scaling. */
@@ -205,6 +209,7 @@ export function PreviewFrame({
             <DraftPreview
               page={draft.page}
               node={draft.node}
+              events={draft.events}
               height={height}
               onDrawn={() => drawnHere.current?.drawn()}
               onError={(why) => drawnHere.current?.fail(why)}
@@ -283,17 +288,20 @@ export function PagePreview({
   pageId,
   title,
   width,
+  events,
   className,
 }: {
   pageId: string;
   title: string;
   width?: number;
+  /** An event design's event (PRD 155); the sample event when left out. */
+  events?: SiteEvents;
   className?: string;
 }) {
   return (
     <PreviewFrame
       src={draftFrameSrc(pageId)}
-      draft={{ page: pageId }}
+      draft={{ page: pageId, events }}
       title={title}
       scale={width === undefined ? undefined : width / previewViewport.width}
       className={className}

@@ -174,6 +174,8 @@ export type PagesSearch = z.infer<typeof pagesSearch>;
 export const adminEventsShows = ["upcoming", "past", "drafts"] as const;
 export type AdminEventsShow = (typeof adminEventsShows)[number];
 export const adminEventsSearch = adminListSearch.extend({
+  // The Designs tab (PRD 155, part C): the designs events' pages use.
+  tab: z.enum(["designs"]).optional().catch(undefined),
   layout: pagesLayout,
   show: z.enum(adminEventsShows).optional().catch(undefined),
   audience: z.enum(eventAudiences).optional().catch(undefined),

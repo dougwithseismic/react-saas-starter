@@ -371,6 +371,13 @@ export const auditActions = {
   "events.message_deleted": "Deleted a draft message to an event's attendees",
   "events.message_tested": "Sent themselves a test of a message to attendees",
   "events.message_sent": "Sent a message to an event's attendees",
+  // PRD 155, part C: event designs, and each event's.
+  "events.design_created": "Added an event design",
+  "events.design_duplicated": "Duplicated an event design",
+  "events.design_renamed": "Renamed an event design",
+  "events.design_default_set": "Made an event design the default",
+  "events.design_deleted": "Deleted an event design",
+  "events.design_chosen": "Chose an event's design",
   // Courses (PRD 99, part B1): cohorts and students.
   "course.cohort_created": "Added a cohort",
   "course.cohort_updated": "Edited a cohort",

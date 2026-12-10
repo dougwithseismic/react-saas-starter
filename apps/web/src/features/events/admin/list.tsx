@@ -4,6 +4,8 @@
  * top), past and drafts a click away, filtered by who it's for; all of it
  * in the address. A row opens the event's page, where everything about it
  * is edited. Admin → Community → Events (PRD 102, part B) moved here.
+ * Designs (`?tab=designs`, PRD 155, part C) lists the designs events'
+ * pages are drawn with (./designs).
  */
 import {
   type AdminCommunityEvent,
@@ -41,6 +43,7 @@ import { adminEventsOptions } from "../../community/queries";
 import { Cover } from "../../store/admin/products";
 import { useReadOnly } from "../../store/admin/shared";
 import { addEventPages, eventPagesOptions } from "../queries";
+import { EventDesignsTab } from "./designs";
 import { EventStatusBadge, selectClass } from "./shared";
 
 const showLabels: Record<AdminEventsShow, string> = {
@@ -188,6 +191,7 @@ export default function AdminEventsPage() {
     });
   const data = query.data;
   const all = data?.events ?? [];
+  const designs = search.tab === "designs";
   const show = search.show ?? "upcoming";
   const grid = search.layout === "grid";
   const term = search.q?.toLowerCase() ?? "";
@@ -214,10 +218,28 @@ export default function AdminEventsPage() {
         title="Events"
         total={data?.events.length}
         titleOnPhones={false}
-        search={search.q}
-        onSearch={all.length ? (q) => set({ q: q || undefined }) : undefined}
+        search={designs ? undefined : search.q}
+        onSearch={
+          all.length && !designs ? (q) => set({ q: q || undefined }) : undefined
+        }
       >
-        {all.length > 0 && (
+        <Segmented
+          type="single"
+          aria-label="Show"
+          value={designs ? "designs" : "events"}
+          className="w-auto shrink-0"
+          onValueChange={(value) =>
+            value && set({ tab: value === "designs" ? "designs" : undefined })
+          }
+        >
+          <SegmentedItem value="events" className="px-2.5">
+            Events
+          </SegmentedItem>
+          <SegmentedItem value="designs" className="px-2.5">
+            Designs
+          </SegmentedItem>
+        </Segmented>
+        {all.length > 0 && !designs && (
           <Segmented
             type="single"
             aria-label="Show events as"
@@ -245,7 +267,7 @@ export default function AdminEventsPage() {
             </SegmentedItem>
           </Segmented>
         )}
-        {!readOnly && (
+        {!readOnly && !designs && (
           <Button asChild aria-label="New event">
             <Link to="/admin/events/$eventId" params={{ eventId: "new" }}>
               <Plus />
@@ -254,168 +276,180 @@ export default function AdminEventsPage() {
           </Button>
         )}
       </ListToolbar>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <div className="grid gap-3 px-5 pt-4 empty:hidden">
-          <EventPagesAlert />
-        </div>
-        {query.isError ? (
-          <div className="p-5">
-            <QueryError error={query.error} retry={() => query.refetch()} />
+      {designs ? (
+        <>
+          <div className="grid gap-3 px-5 pt-4 empty:hidden">
+            <EventPagesAlert />
           </div>
-        ) : !data ? (
-          <div className="p-5">
-            <Loading />
+          <EventDesignsTab />
+        </>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto">
+          <div className="grid gap-3 px-5 pt-4 empty:hidden">
+            <EventPagesAlert />
           </div>
-        ) : all.length === 0 ? (
-          <EmptyState readOnly={readOnly} />
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center gap-2.5 px-5 pt-4">
-              <Segmented
-                type="single"
-                aria-label="Which events"
-                value={show}
-                className="w-auto"
-                onValueChange={(value) =>
-                  value &&
-                  set({
-                    show:
-                      value === "upcoming"
-                        ? undefined
-                        : (value as AdminEventsShow),
-                  })
-                }
-              >
-                {(Object.keys(showLabels) as AdminEventsShow[]).map((key) => (
-                  <SegmentedItem
-                    key={key}
-                    value={key}
-                    className="gap-1.5 px-2.5"
-                  >
-                    {showLabels[key]}
-                    <span className="text-(--fr-text-muted)">
-                      {counts[key]}
-                    </span>
-                  </SegmentedItem>
-                ))}
-              </Segmented>
-              <label className="flex items-center gap-2">
-                <span className="text-muted-foreground">For</span>
-                <select
-                  aria-label="Who it's for"
-                  className={`${selectClass} w-auto`}
-                  value={search.audience ?? ""}
-                  onChange={(change) =>
+          {query.isError ? (
+            <div className="p-5">
+              <QueryError error={query.error} retry={() => query.refetch()} />
+            </div>
+          ) : !data ? (
+            <div className="p-5">
+              <Loading />
+            </div>
+          ) : all.length === 0 ? (
+            <EmptyState readOnly={readOnly} />
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2.5 px-5 pt-4">
+                <Segmented
+                  type="single"
+                  aria-label="Which events"
+                  value={show}
+                  className="w-auto"
+                  onValueChange={(value) =>
+                    value &&
                     set({
-                      audience:
-                        (change.target.value as EventAudience) || undefined,
+                      show:
+                        value === "upcoming"
+                          ? undefined
+                          : (value as AdminEventsShow),
                     })
                   }
                 >
-                  <option value="">Everyone</option>
-                  {eventAudiences.map((audience) => (
-                    <option key={audience} value={audience}>
-                      {eventAudienceLabels[audience]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {grid ? (
-              <div className="grid gap-6 p-5">
-                <GridSection
-                  id={show}
-                  title={showLabels[show]}
-                  total={shown.length}
-                  open={open[show] ?? true}
-                  onToggle={() =>
-                    setOpen((was) => ({ ...was, [show]: !(was[show] ?? true) }))
-                  }
-                >
-                  {shown.map((event) => (
-                    <GridCard
-                      key={event.id}
-                      title={event.title}
-                      detail={eventWhen(event.startsAt, event.timeZone)}
-                      status={<EventStatusBadge event={event} />}
-                      preview={<CardPreview event={event} />}
-                      label={`Open ${event.title}`}
-                      onOpen={() => openEvent(event)}
-                    />
-                  ))}
-                </GridSection>
-                {shown.length === 0 && (
-                  <p className="text-muted-foreground">
-                    No {showLabels[show].toLowerCase()} events match.
-                  </p>
-                )}
-              </div>
-            ) : (
-              <Table className="mt-2">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Event</TableHead>
-                    <TableHead className="max-md:hidden">When</TableHead>
-                    <TableHead className="max-lg:hidden">For</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Going</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shown.length === 0 && (
-                    <EmptyRow columns={5}>
-                      No {showLabels[show].toLowerCase()} events match.
-                    </EmptyRow>
-                  )}
-                  {shown.map((event) => (
-                    <ClickableRow
-                      key={event.id}
-                      onActivate={() => openEvent(event)}
+                  {(Object.keys(showLabels) as AdminEventsShow[]).map((key) => (
+                    <SegmentedItem
+                      key={key}
+                      value={key}
+                      className="gap-1.5 px-2.5"
                     >
-                      <TableCell className="w-[45%] max-w-0">
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          <Cover src={event.cover?.src ?? null} />
-                          <span className="grid min-w-0">
-                            <Link
-                              to="/admin/events/$eventId"
-                              params={{ eventId: event.id }}
-                              className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
-                            >
-                              {event.title}
-                            </Link>
-                            <span className="truncate text-(--fr-text-muted) text-[11px]">
-                              {whereOf(event)}
-                              {event.series ? ` · ${event.series.label}` : ""}
+                      {showLabels[key]}
+                      <span className="text-(--fr-text-muted)">
+                        {counts[key]}
+                      </span>
+                    </SegmentedItem>
+                  ))}
+                </Segmented>
+                <label className="flex items-center gap-2">
+                  <span className="text-muted-foreground">For</span>
+                  <select
+                    aria-label="Who it's for"
+                    className={`${selectClass} w-auto`}
+                    value={search.audience ?? ""}
+                    onChange={(change) =>
+                      set({
+                        audience:
+                          (change.target.value as EventAudience) || undefined,
+                      })
+                    }
+                  >
+                    <option value="">Everyone</option>
+                    {eventAudiences.map((audience) => (
+                      <option key={audience} value={audience}>
+                        {eventAudienceLabels[audience]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {grid ? (
+                <div className="grid gap-6 p-5">
+                  <GridSection
+                    id={show}
+                    title={showLabels[show]}
+                    total={shown.length}
+                    open={open[show] ?? true}
+                    onToggle={() =>
+                      setOpen((was) => ({
+                        ...was,
+                        [show]: !(was[show] ?? true),
+                      }))
+                    }
+                  >
+                    {shown.map((event) => (
+                      <GridCard
+                        key={event.id}
+                        title={event.title}
+                        detail={eventWhen(event.startsAt, event.timeZone)}
+                        status={<EventStatusBadge event={event} />}
+                        preview={<CardPreview event={event} />}
+                        label={`Open ${event.title}`}
+                        onOpen={() => openEvent(event)}
+                      />
+                    ))}
+                  </GridSection>
+                  {shown.length === 0 && (
+                    <p className="text-muted-foreground">
+                      No {showLabels[show].toLowerCase()} events match.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <Table className="mt-2">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Event</TableHead>
+                      <TableHead className="max-md:hidden">When</TableHead>
+                      <TableHead className="max-lg:hidden">For</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Going</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.length === 0 && (
+                      <EmptyRow columns={5}>
+                        No {showLabels[show].toLowerCase()} events match.
+                      </EmptyRow>
+                    )}
+                    {shown.map((event) => (
+                      <ClickableRow
+                        key={event.id}
+                        onActivate={() => openEvent(event)}
+                      >
+                        <TableCell className="w-[45%] max-w-0">
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <Cover src={event.cover?.src ?? null} />
+                            <span className="grid min-w-0">
+                              <Link
+                                to="/admin/events/$eventId"
+                                params={{ eventId: event.id }}
+                                className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
+                              >
+                                {event.title}
+                              </Link>
+                              <span className="truncate text-(--fr-text-muted) text-[11px]">
+                                {whereOf(event)}
+                                {event.series ? ` · ${event.series.label}` : ""}
+                              </span>
                             </span>
                           </span>
-                        </span>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap max-md:hidden">
-                        {eventWhen(event.startsAt, event.timeZone)}
-                      </TableCell>
-                      <TableCell className="max-lg:hidden">
-                        {eventAudienceLabels[event.audience]}
-                      </TableCell>
-                      <TableCell>
-                        <EventStatusBadge event={event} />
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {goingOf(event)}
-                        {event.waitlist > 0 && (
-                          <span className="text-(--fr-text-muted)">
-                            {" "}
-                            +{event.waitlist}
-                          </span>
-                        )}
-                      </TableCell>
-                    </ClickableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </>
-        )}
-      </div>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap max-md:hidden">
+                          {eventWhen(event.startsAt, event.timeZone)}
+                        </TableCell>
+                        <TableCell className="max-lg:hidden">
+                          {eventAudienceLabels[event.audience]}
+                        </TableCell>
+                        <TableCell>
+                          <EventStatusBadge event={event} />
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {goingOf(event)}
+                          {event.waitlist > 0 && (
+                            <span className="text-(--fr-text-muted)">
+                              {" "}
+                              +{event.waitlist}
+                            </span>
+                          )}
+                        </TableCell>
+                      </ClickableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

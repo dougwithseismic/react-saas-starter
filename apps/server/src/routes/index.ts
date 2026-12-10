@@ -1148,6 +1148,7 @@ export function apiRoutes(
       memberComments,
       communityEvents,
       eventReports,
+      eventDesigns: publicEvents.designs,
       communityBelonging,
       messages,
       appEvents,

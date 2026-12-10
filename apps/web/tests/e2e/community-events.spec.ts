@@ -795,6 +795,7 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
     chatSummary: "",
     recording: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     replayLessonId: null,
+    designId: null,
     createdBy: admin.id,
     updatedAt: past.startsAt,
   };
@@ -1000,6 +1001,7 @@ test("an admin adds a weekly series, changes a date and the ones after it, and c
     chatSummary: "",
     recording: "",
     replayLessonId: null,
+    designId: null,
     createdBy: admin.id,
     updatedAt: plan.startsAt,
   };
@@ -1132,6 +1134,7 @@ test("an admin sets the tickets an event for anyone sells, and sees each on Peop
     chatSummary: "",
     recording: "",
     replayLessonId: null,
+    designId: null,
     createdBy: admin.id,
     updatedAt: plan.startsAt,
   };
@@ -1383,6 +1386,7 @@ test("part B2b: an admin makes a members' tier that needs their yes, answers a r
     chatSummary: "",
     recording: "",
     replayLessonId: null,
+    designId: null,
     createdBy: admin.id,
     updatedAt: plan.startsAt,
   };

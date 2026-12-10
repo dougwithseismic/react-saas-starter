@@ -11,7 +11,9 @@
  * (./tickets). The Report tab (part C3, ./report) is its sales, sources
  * and check-in. The description, notes and chat's summary are Markdown,
  * written in the rich text editor (PRD 155, part D); the venue's notes,
- * answers, refund policy and hosts' lines are plain text, as shown.
+ * answers, refund policy and hosts' lines are plain text, as shown. The
+ * Page design card (part C, ./design-card) chooses the design its page is
+ * drawn with.
  */
 import {
   type AdminCommunityEvent,
@@ -92,6 +94,7 @@ import {
   typedSlug,
   useReadOnly,
 } from "../../store/admin/shared";
+import { PageDesignCard } from "./design-card";
 import {
   type Draft,
   draftOf,
@@ -594,6 +597,8 @@ function EventEditor({
                   </Field>
                 </div>
               </SettingsCard>
+
+              {open && <PageDesignCard event={event} />}
 
               <SettingsCard title="Event">
                 <Field label="Title" htmlFor={ids.title}>

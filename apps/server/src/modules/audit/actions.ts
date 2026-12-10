@@ -2977,6 +2977,43 @@ export const auditRules: AuditRule[] = [
     action: "events.message_sent",
     target: { type: "community_event", param: "eventId" },
   },
+  // PRD 155, part C: event designs (their pages), and each event's.
+  {
+    method: "POST",
+    path: "/api/admin/event-designs",
+    action: "events.design_created",
+    target: { type: "page", response: "id" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/event-designs/{designId}/duplicate",
+    action: "events.design_duplicated",
+    target: { type: "page", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/event-designs/{designId}",
+    action: "events.design_renamed",
+    target: { type: "page", param: "designId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/event-designs/{designId}/default",
+    action: "events.design_default_set",
+    target: { type: "page", param: "designId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/event-designs/{designId}",
+    action: "events.design_deleted",
+    target: { type: "page", param: "designId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/events/{eventId}/design",
+    action: "events.design_chosen",
+    target: { type: "community_event", param: "eventId" },
+  },
   // Part C: levels, points and reaction rings.
   {
     method: "PUT",

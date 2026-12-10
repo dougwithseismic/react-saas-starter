@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { courseLessons } from "./courses.js";
+import { pages } from "./pages.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -580,13 +581,21 @@ export const communityEventSeries = pgTable(
     // What a new date starts as: its title, words, cover, place and links,
     // capacity and whether it's published (contracts' eventSeriesTemplate).
     template: jsonb("template").notNull(),
+    // PRD 155, part C: the design the dates it adds start with (an event
+    // design's page); null, or deleted, is the default.
+    designId: text("design_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
-  (t) => [index("community_event_series_space_idx").on(t.spaceId)],
+  (t) => [
+    index("community_event_series_space_idx").on(t.spaceId),
+    index("community_event_series_design_idx").on(t.designId),
+  ],
 );
 
 // Part E: a member's answer to every date in a series. Dates made later
@@ -684,6 +693,12 @@ export const communityEvents = pgTable(
       onDelete: "set null",
     }),
     seriesIndex: integer("series_index"),
+    // PRD 155, part C: the design its page is drawn with (an event
+    // design's page). Null is the default, whichever that is; deleting the
+    // design moves it to the default.
+    designId: text("design_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -696,6 +711,7 @@ export const communityEvents = pgTable(
     uniqueIndex("community_events_series_idx").on(t.seriesId, t.seriesIndex),
     uniqueIndex("community_events_slug_idx").on(t.slug),
     index("community_events_audience_idx").on(t.audience, t.startsAt),
+    index("community_events_design_idx").on(t.designId),
     check(
       "community_events_audience",
       sql`${t.audience} in ('anyone', 'unlisted', 'space')`,

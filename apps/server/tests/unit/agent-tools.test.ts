@@ -186,6 +186,8 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "create_event",
     "publish_event",
     "get_event_report",
+    "list_event_designs",
+    "choose_event_design",
     "list_event_attendees",
     "list_comments",
     "comment_moderation_queue",
@@ -261,6 +263,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
   assert.deepEqual(writers.sort(), [
     "add_lesson",
     "cancel_booking",
+    "choose_event_design",
     "claim_agent_job",
     "community_correct_points",
     "community_moderate",

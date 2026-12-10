@@ -2782,6 +2782,17 @@ groups), never in a CMS collection. A field is written into the prop as a token,
   and its admin page in a new tab. The choice is the address's `?event=<slug>` (`_sample` for
   the sample) and saves nothing; it reads `GET /api/admin/event-pages/preview`, which admins,
   the demo viewer and content editors can read. With no events, the sample is used.
+- **Several designs (PRD 155, part C).** Every event design is a page like this one: the
+  Event page and the system pages under it (`events/event/<name>`, `isEventDesignSlug`), made
+  in Admin → Events → Designs, with the fields and the Previewing bar on each. Having no
+  address of their own, Admin → Pages lists them after its folders with the header, footer and
+  other system pages, under an **Event design** badge; the inspector says "Each event that
+  uses it, at /events/…" for the address and has **Manage in Events → Designs** in place of
+  Delete (the pages API refuses to delete or duplicate one: Designs says which events move,
+  and its copy is a design too). The editor's bar shows `/events/…` for the address and no
+  View live: the Previewing bar opens the event it's drawn with. A design's live preview (`PagePreview`, `DraftPreview`) is filled in
+  with an event: the one given (the next event in Designs, the event itself in its Page
+  design card), else the sample. See [Events](events#several-designs-prd-155-part-c).
 
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,
 so a figure written into a page's props would stay as it was the day it was installed. Pages

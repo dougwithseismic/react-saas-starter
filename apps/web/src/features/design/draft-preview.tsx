@@ -11,8 +11,10 @@
  * keeps the canvas re-layering its drafts on every frame of a pan.
  */
 import {
+  isEventDesignSlug,
   type NavMode,
   type PageContent,
+  type SiteEvents,
   type SiteStyles,
   sitePartSlugs,
   siteStylesCss,
@@ -27,10 +29,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { sampleSiteEvents } from "../events/queries";
 import { ExperimentContext } from "../experiments/split-test";
 import { SiteContext } from "../site/kit/editable";
 import { MediaContext } from "../site/kit/media";
 import { StillMotion } from "../site/kit/motion";
+import { PageDataProvider } from "../site/kit/page-data";
 import { Content } from "../site/page";
 import { siteStylesOptions } from "../site-styles/queries";
 import { SiteStylesContext } from "../site-styles/sheet";
@@ -74,6 +78,7 @@ function SharedSiteSheet({ styles }: { styles: SiteStyles | null }) {
 export default function DraftPreview({
   page: pageId,
   node,
+  events: given,
   height,
   onDrawn,
   onError,
@@ -82,6 +87,11 @@ export default function DraftPreview({
   page: string;
   /** One block of it; the top of the page when left out. */
   node?: string;
+  /**
+   * The item its fields are filled in with (PRD 155): an event design
+   * draws the sample event when left out.
+   */
+  events?: SiteEvents;
   /** How much of it the preview shows, in CSS pixels at a desktop's width. */
   height: number;
   /** Called once what's drawn has settled: the draft, its styles, its blocks. */
@@ -156,8 +166,17 @@ export default function DraftPreview({
     );
   const nav =
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
+  const events =
+    given ?? (isEventDesignSlug(data.page.slug) ? sampleSiteEvents : undefined);
   const drawn = (key: string, content: PageContent, asPart: boolean) => (
-    <SiteContext.Provider value={{ nav, part: asPart, preview: true }}>
+    <SiteContext.Provider
+      value={{
+        nav,
+        part: asPart,
+        preview: true,
+        ...(events && !asPart ? { events } : {}),
+      }}
+    >
       <Content key={key} content={content} />
     </SiteContext.Provider>
   );
@@ -170,36 +189,39 @@ export default function DraftPreview({
       <SiteStylesContext.Provider value={draftStyles}>
         <SharedSiteSheet styles={draftStyles} />
         <MediaContext.Provider value={media}>
-          {/* Split tests show their first variant; no one is assigned. */}
-          <ExperimentContext.Provider value={noTests}>
-            <StillMotion>
-              <div
-                ref={box}
-                // CSS motion stops too (site.css): a picture runs nothing.
-                data-still=""
-                // A full-screen block is as tall as the preview, as it is
-                // in a frame that size.
-                style={{ "--site-screen": `${height}px` } as CSSProperties}
-              >
-                {instance ? (
-                  // A block on its own is as tall as it is, as a shared part.
-                  drawn(`node-${node}`, instance, true)
-                ) : part ? (
-                  drawn("part", data.page.content, true)
-                ) : (
-                  <>
-                    {data.header && drawn("header", data.header.content, true)}
-                    <div data-draft-page={pageId}>
-                      {drawn(`page-${count}`, top, false)}
-                    </div>
-                    {whole &&
-                      data.footer &&
-                      drawn("footer", data.footer.content, true)}
-                  </>
-                )}
-              </div>
-            </StillMotion>
-          </ExperimentContext.Provider>
+          <PageDataProvider events={events}>
+            {/* Split tests show their first variant; no one is assigned. */}
+            <ExperimentContext.Provider value={noTests}>
+              <StillMotion>
+                <div
+                  ref={box}
+                  // CSS motion stops too (site.css): a picture runs nothing.
+                  data-still=""
+                  // A full-screen block is as tall as the preview, as it is
+                  // in a frame that size.
+                  style={{ "--site-screen": `${height}px` } as CSSProperties}
+                >
+                  {instance ? (
+                    // A block on its own is as tall as it is, as a shared part.
+                    drawn(`node-${node}`, instance, true)
+                  ) : part ? (
+                    drawn("part", data.page.content, true)
+                  ) : (
+                    <>
+                      {data.header &&
+                        drawn("header", data.header.content, true)}
+                      <div data-draft-page={pageId}>
+                        {drawn(`page-${count}`, top, false)}
+                      </div>
+                      {whole &&
+                        data.footer &&
+                        drawn("footer", data.footer.content, true)}
+                    </>
+                  )}
+                </div>
+              </StillMotion>
+            </ExperimentContext.Provider>
+          </PageDataProvider>
         </MediaContext.Provider>
       </SiteStylesContext.Provider>
     </DrawBoundary>

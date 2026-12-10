@@ -2,6 +2,24 @@
 
 ## 2026-12-10
 
+### Give each event its own page design (PRD 155, part C) · New
+- An event's page can have a design of its own: a workshop led by a big date, a conference with
+  its speakers first. **Admin → Events → Designs** shows each design drawn with your next
+  event, and how many events use it.
+- **New design** starts from your default design and opens it in the page editor, with the
+  event's details and the Previewing bar as on the Event page.
+- One design is the **default**: every event you haven't chosen a design for uses it. **Set as
+  default**, **Duplicate** and **Rename** are on each design's menu.
+- **Delete** asks first and lists the events that use the design; they go back to the default.
+- In an event's editor, the **Page design** card shows the design with that event's details.
+  Choose another, or **Default**, and it saves straight away. A repeating event's date can take
+  the dates after it with it. **Edit design** opens the design previewing that event, and
+  **Preview** opens its page.
+- Your events' pages don't change until you choose: the Event page you have is your first
+  design and the default.
+- Agents can list the designs and choose one for an event, once you turn the tools on in
+  Admin → Agents.
+- Try it: in **Admin → Events**, switch to **Designs** and select **New design**.
 ### Type {{ in an email to pick its values as you type · Improved
 - In the email builder, type **{{** in an email's words to pick a value as you type, as **{**
   does on site pages. The list shows each value with its sample, such as First name and Sam,
