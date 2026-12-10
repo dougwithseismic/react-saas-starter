@@ -354,6 +354,16 @@ refunds, by currency) come from `store_orders` paid in the window, so they count
 didn't. The products table is the ten most viewed, with how often each was added, and units sold
 from paid orders less cancelled ones. A bad `days` reads as 30, as everywhere else here.
 
+### Events (PRD 147, part C3)
+
+Admin → Analytics → Events (`features/admin/events-report.tsx`, `view=events` with the same
+`days`) reads `GET /api/admin/analytics/events?days=7|30|90` (`events/reports.ts`'s `across`,
+admin and viewer): tickets issued in the window by day (UTC), the revenue of ticket orders paid
+in it less refunds, sources, campaigns and discounts as an event's Report tab counts them, the
+check-in rate of events that ended in it, and a row per event that sold or took place in it,
+which opens that event's Report tab. It reads tickets and orders, not analytics events, so it
+counts every sale. See [Events](events#reports-invoices-and-agent-tools-part-c3).
+
 ### Ad spend and return on ad spend (PRD 103, part B)
 
 Admin → Analytics → Ads (`features/admin/ads-report.tsx`, `view=ads` with the same `days`, and

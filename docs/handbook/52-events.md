@@ -1,6 +1,6 @@
 ---
 title: Events
-summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Part B2b adds tiers for members only (of a space, a plan or a course), tiers that need the host's yes (a paid one's card only authorised until then), a waitlist once it's sold out whose first in line is offered a freed place for 24 hours, and refunding everyone when an event is cancelled. Part C1 adds the door page at /door/<event id> (or a door staff link): QR check-in from the phone's camera, search by name or door code, each ticket admitted once with live counts, working offline and syncing after, and door sales kept as paid orders; and the People tab's filters, check-ins and CSV. Part C2 adds messages to attendees (designed on the email canvas, to everyone or some tiers, sent through the newsletter's provider with a link that stops them), ticket holders' reminders a day and an hour before and a new time when it moves, the email two hours after it ends (thanks or sorry we missed you, the replay, "How was it?" from 1 to 5 at /feedback/<token>, and what's next), and the automation triggers "Buys a ticket" and "Checks in", with "Attends an event" firing at the door for ticketed events. Receipts, reports and agent tools (C3) are still to come.
+summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Part B2b adds tiers for members only (of a space, a plan or a course), tiers that need the host's yes (a paid one's card only authorised until then), a waitlist once it's sold out whose first in line is offered a freed place for 24 hours, and refunding everyone when an event is cancelled. Part C1 adds the door page at /door/<event id> (or a door staff link): QR check-in from the phone's camera, search by name or door code, each ticket admitted once with live counts, working offline and syncing after, and door sales kept as paid orders; and the People tab's filters, check-ins and CSV. Part C2 adds messages to attendees (designed on the email canvas, to everyone or some tiers, sent through the newsletter's provider with a link that stops them), ticket holders' reminders a day and an hour before and a new time when it moves, the email two hours after it ends (thanks or sorry we missed you, the replay, "How was it?" from 1 to 5 at /feedback/<token>, and what's next), and the automation triggers "Buys a ticket" and "Checks in", with "Attends an event" firing at the door for ticketed events. Part C3 gives each paid order an invoice (the store's, at /invoices/<token>; see Store), records where each ticket buyer came from, and adds the event's Report tab with its CSV, Admin → Analytics → Events across events, and the agent tools create_event, publish_event, get_event_report and list_event_attendees.
 area: Product
 order: 52
 ---
@@ -485,11 +485,60 @@ order, or a ticket that was let in. A free ticket someone else typed a member's 
 doesn't start "Buys a ticket"; "Checks in" starts them at the door.
 See [Automations](38-automations.md).
 
-## Seams for part C3
+## Reports, invoices and agent tools (part C3)
 
-Check-ins are `event_tickets.checked_in_at`, so the check-in rate and no-shows read them; door
-sales are orders with `door_payment`; feedback is `event_feedback` and message results are
-`event_message_deliveries`.
+**Where buyers came from.** Ticket checkout sends the visit the browser keeps for overlay rules
+(its referrer and UTM tags, as forms send them) with the same attribution as the store's
+checkout (`apps/server/src/modules/store/checkout-visitor.ts`: the visitor id, consented click
+IDs, the page). `keptVisit` keeps the referrer's host only and drops a UTM value with an `@` in
+it. A paid order keeps it in `store_orders.attribution.visit` and `visitor_id`; each ticket
+keeps it in `event_tickets.visit` and `visitor_id`, so free tickets have a source too. The
+store's own checkout sends the visit as well.
+
+**The report** is `apps/server/src/modules/events/reports.ts`, read-only, from the tickets and
+their orders:
+
+- Sold means `status = 'valid'`; refunded and cancelled tickets are void and drop out. A sale's
+  day is `coalesce(issued_at, created_at)` in the event's time zone (UTC across events), every
+  day from the first sale to the last (a year at most).
+- Revenue is an order's total less `amount_refunded`, for orders `paid`, `partially_refunded`
+  or `refunded`, shared over its valid tickets by price plus fee, the last taking the
+  remainder, so tiers, days, discounts and sources add up to the total. Free tickets count as
+  tickets and `free`, with no revenue.
+- A source is the visit's `utm_source` (lowercased), else its referrer's host without `www.`,
+  else the visitor's `first_touches` row's, else "Direct"; door sales are "At the door". `via`
+  says which. Campaigns are the visit's `utm_campaign`.
+- Discounts: each `discount_code` with its tickets, and the order's `discount` as money off
+  (paid orders only); money off with no code, other than at the door, is the group discount.
+- The check-in rate is checked-in over valid tickets; no-shows are the rest, once it has
+  ended (`null` before).
+
+Routes (`report-routes.ts`, admin and viewer): `GET /api/admin/community/events/:id/report`,
+`…/report.csv` (a content export in `csvExports`) and `GET /api/admin/analytics/events?days=`
+(7, 30 or 90). Across events: tickets issued since the window's first day, orders of tickets
+paid in it, and a row for each event that sold in it or took place in it, newest first, with
+check-in from the events that ended in the window. The web side is the editor's **Report** tab
+(`apps/web/src/features/events/admin/report.tsx`, events for anyone and unlisted only) and
+Analytics → Events (`apps/web/src/features/admin/events-report.tsx`), whose rows open
+`/admin/events/<id>?tab=report`. Neither has a buyer in it, so the demo viewer reads both.
+
+**Invoices** are the store's, for tickets and door sales as for products; see
+[Store](39-store.md#invoices).
+
+**Agent tools** (`apps/server/src/modules/agent-tools/event-tools.ts`), through Admin → Events'
+own services:
+
+- `create_event` (writes, off until turned on): `eventDraftInputSchema` (audience anyone by
+  default, unlisted, or space with the space's address), always saved with `published: false`;
+  audited `community.event_created`.
+- `publish_event` (writes, off until turned on): `update(…, { published: true, applyTo })`,
+  idempotent; audited `community.event_updated` with `{ published: true }`.
+- `get_event_report` (reads): one event's report, or `across(days)` without an event.
+- `list_event_attendees` (reads): the People tab's list through `communityEventsView`, so names,
+  emails, door codes, answers and comments are masked for the viewer; filtered with
+  `attendeeMatches`, 500 rows at most and a `total`.
+
+Like every writer, the two writers can be set to wait for approval in Admin → Agents.
 
 ## File map
 
@@ -546,9 +595,15 @@ sales are orders with `door_payment`; feedback is `event_feedback` and message r
   `apps/web/src/features/events/admin/messages.tsx` (People's cards),
   `apps/web/src/features/events/messages/` (`feedback-page.tsx`, `stop-page.tsx`,
   `queries.ts`); the triggers are in `apps/server/src/modules/automations/flow-engine.ts`.
+- Reports and agent tools: `packages/db/drizzle/0172_store-invoices.sql` (`event_tickets.visit`,
+  `visitor_id`, with the store's invoice columns), `packages/contracts/src/event-reports.ts`,
+  `apps/server/src/modules/events/reports.ts`, `report-routes.ts`,
+  `apps/server/src/modules/agent-tools/event-tools.ts`,
+  `apps/web/src/features/events/report-queries.ts`, `admin/report.tsx`,
+  `apps/web/src/features/admin/events-report.tsx`.
 - Tests: `apps/server/tests/integration/events.test.ts`, `event-tickets.test.ts`,
   `event-tickets-options.test.ts`, `event-tickets-b2b.test.ts`, `event-door.test.ts`,
-  `event-messages.test.ts`,
+  `event-messages.test.ts`, `event-reports.test.ts`, `event-tools.test.ts`,
   `apps/web/tests/event-door.test.ts`,
   `tests/unit/ticket-options.test.ts`, `ticket-b2b.test.ts`,
   `community-event*.test.ts`,

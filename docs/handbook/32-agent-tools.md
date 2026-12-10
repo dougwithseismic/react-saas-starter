@@ -37,8 +37,8 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `create_overlay`, `update_overlay_settings`, `set_page_access`, `set_answer_access`,
 `set_free_reads`, `save_course_translation`, `save_post_translation`, `save_component_variants`, `update_design_task`,
 `reply_to_annotation`, `mark_annotation_fixed`, `draft_community_post`, `community_moderate`,
-`create_community_event`, `community_set_levels`, `community_correct_points`,
-`draft_incident_update`, `write_review_brief`) are off until an admin
+`create_community_event`, `community_set_levels`, `community_correct_points`, `create_event`,
+`publish_event`, `draft_incident_update`, `write_review_brief`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -664,6 +664,21 @@ matched whole, ignoring case; the read-only demo account finds by email only the
 and itself, reads a real member's points masked, and is refused the writes. The read-only demo
 account gets the digest and queue masked like the community (`communityView`). See
 [Community](community).
+
+The event tools (PRD 147, part C3, `event-tools.ts`) are for admins and go through Admin →
+Events' own services. `create_event` (writes, off until turned on) drafts an event for anyone
+(the default), unlisted, or a space's members by the space's address
+(`eventDraftInputSchema`), always unpublished, audited as `community.event_created`; the answer
+has its id, `/events/<slug>` address and `/admin/events/<id>` to review it. `publish_event`
+(writes, off until turned on) publishes it, this date or this and the later ones of a series
+(`applyTo`), as Publish does, audited as `community.event_updated` with `{ published: true }`;
+publishing a published event changes nothing. `get_event_report` (reads) is an event's report
+(tiers, days, revenue less refunds, discounts, sources, campaigns, check-in and no-shows), or,
+without an event, every event's over the last 7, 30 or 90 days (`createEventReports`).
+`list_event_attendees` (reads) is the People tab's list filtered as there (`q`, `tier`, `in`),
+500 rows at most with a `total`. The read-only demo account reads the report whole (it has no
+buyer) and the attendees masked like the People tab (`communityEventsView`), and is refused the
+writes. See [Events](events).
 
 The comment tools (PRD 101, part B, `comment-tools.ts`) are for admins. `list_comments` (reads)
 is every comment on lessons and posts, newest first, filtered by state (or `reported`), lessons
