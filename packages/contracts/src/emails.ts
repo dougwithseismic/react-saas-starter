@@ -92,6 +92,41 @@ export type EmailBlock =
    */
   | { type: "choices"; options: { label: string; href: string }[] };
 
+/** An `EmailBlock` as data, for a sample message the editor's canvas draws. */
+export const emailBlockSchema: z.ZodType<EmailBlock> = z.discriminatedUnion(
+  "type",
+  [
+    z.object({ type: z.literal("heading"), text: z.string() }),
+    z.object({
+      type: z.literal("paragraph"),
+      text: z.string(),
+      quiet: z.boolean().optional(),
+    }),
+    z.object({
+      type: z.literal("list"),
+      items: z.array(
+        z.object({ text: z.string(), quiet: z.boolean().optional() }),
+      ),
+    }),
+    z.object({
+      type: z.literal("table"),
+      rows: z.array(z.array(z.string())),
+      strong: z.number().int().optional(),
+    }),
+    z.object({ type: z.literal("link"), href: z.string(), label: z.string() }),
+    z.object({
+      type: z.literal("image"),
+      src: z.string(),
+      alt: z.string(),
+      width: z.number().int().positive().optional(),
+    }),
+    z.object({
+      type: z.literal("choices"),
+      options: z.array(z.object({ label: z.string(), href: z.string() })),
+    }),
+  ],
+);
+
 /* Templates edited in the admin (PRD 116, part B) ------------------------ */
 
 /**

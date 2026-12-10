@@ -152,7 +152,13 @@ export function createAccountDesigns(
         values: Object.fromEntries(
           allowed.map((name) => [name, values[name] ?? ""]),
         ),
-        message: { body: sample.body, html: sample.html },
+        // Its blocks too (a ticket's QR codes, "How was it?"), so the
+        // message block draws them as the email does.
+        message: {
+          body: sample.body,
+          html: sample.html,
+          blocks: sample.blocks,
+        },
       },
       publishedAt: now.latest?.createdAt ?? null,
       publishedBy: now.latest?.author ?? null,

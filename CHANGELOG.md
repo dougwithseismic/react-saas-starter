@@ -2,6 +2,14 @@
 
 ## 2026-12-10
 
+### Event emails show everything they carry on the canvas · Improved
+- The after-event email now shows its "How was it?" row of scores from 1 to 5 in the email
+  editor, and the ticket email its time, place and tickets, where they sit in the message and
+  as they arrive, in your email styles.
+- Your site fills these in for each reader, so they can't be changed on the canvas, and
+  clicking a score or link there doesn't leave the editor.
+- Try it: **Admin → Emails**, then open **After an event**.
+
 ### Email your event's attendees, remind ticket holders, and ask how it went (PRD 147, part C2) · New
 - **People → Email attendees** opens a message on the same email canvas as campaigns. Choose
   who gets it in the right panel (some tiers, or only the people who were or weren't let in),

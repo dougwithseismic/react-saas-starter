@@ -174,6 +174,34 @@ test("account mail on the canvas: drafts, publish, the next send, test, discard 
     );
     assert.ok(opened.sample.values.url?.startsWith("http://localhost:4300"));
 
+    // A message the server writes as blocks comes with them, so the
+    // message block draws "How was it?" and a ticket's QR code as sent.
+    // Reading makes no draft, so other kinds are safe to open here.
+    const followUp = await ok<AccountEmailDesign>(
+      await call(admin.cookie, "GET", "/eventFollowUp/design"),
+    );
+    const scores = followUp.sample.message.blocks?.find(
+      (block) => block.type === "choices",
+    );
+    assert.ok(scores?.type === "choices", "the scores are a row of choices");
+    assert.deepEqual(
+      scores.options.map((option) => option.label),
+      ["1", "2", "3", "4", "5"],
+    );
+    assert.ok(
+      scores.options[0]?.href.startsWith("http://localhost:4300/feedback/"),
+    );
+    const ticket = await ok<AccountEmailDesign>(
+      await call(admin.cookie, "GET", "/ticket/design"),
+    );
+    assert.ok(
+      ticket.sample.message.blocks?.some(
+        (block) =>
+          block.type === "image" &&
+          block.src.startsWith("http://localhost:4300/api/tickets/"),
+      ),
+    );
+
     /* Saves go to the draft; an older draft's save is a clash ---------- */
 
     const marker = `Ahoy ${suffix}`;
