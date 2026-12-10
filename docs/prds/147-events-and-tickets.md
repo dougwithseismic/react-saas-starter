@@ -280,3 +280,32 @@ passes, the waitlist, transfers and VAT invoices are what make a ticketing tool 
   takes free registrations" with no sideways scroll (Ticket options shows once an event has
   tickets); a malformed ticket link answers 400. No tickets were made in production by the lead.
 
+### Part B2b (in review)
+
+- Migration `0166_ticket-approvals`: `event_ticket_tiers.members` (a space, plans or a course)
+  and `approval`; `event_tickets.request_id`, `approval_until`, `cancel_told_at` and the
+  `pending` status; `event_ticket_waitlist` (one open place per email per event).
+- Members' tiers: shown to everyone with whose they are, bought only by a signed-in member
+  (403 otherwise); space membership is the community's own read rule, plans are a paywall's,
+  courses an enrolment. A rule naming a space or course that isn't there can't be saved.
+- Approval: requests are bought on their own. Free ones are `pending` at once; paid ones use
+  manual capture, so the completed session leaves the order `processing` and its tickets
+  `pending`. Approve captures (`ticket-approve-<order>`), decline and the 7-day lapse release
+  (`cancelPayment`); `payment_intent.succeeded`/`.canceled` reach the store's session listener
+  through `sessionForPayment`, only for a store order's manual-capture payment.
+- Waitlist: joined when sold out (needs email), the first in line offered a public tier with no
+  code, members' rule or minimum above one for 24 hours, held for them, by a signed `?offer=` link that buys one
+  ticket or passes it on; the tick lapses offers, closes the lines of ended or cancelled events
+  and offers freed places.
+- Cancel: the community cancel (one date or the rest of a series) releases requests, closes the
+  waitlist, emails holders once (`cancel_told_at`, the tick catches a crash) and, with
+  `refundTickets=true`, refunds every paid order in full; **Refund everyone** does the same
+  later, keyed `event-cancelled-<order>-<refunded or on its way>`. A checkout still open as it's
+  cancelled issues nothing (a held card is released, a paid one refunded), and a payment taken
+  after its request ended is refunded in full (`ticket-unissued-<order>`).
+- B2a's three leftovers fixed: a `processing` order counts against a code's limit; the cancel
+  note reads "asking Stripe to refund it"; cancel locks the order before the ticket, as the
+  refund webhook does.
+- Demo: the Tickets tab's requests and waitlist mask a real person's name and email (the
+  demo-privacy sweep covers both).
+

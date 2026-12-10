@@ -4,7 +4,8 @@
  * Events' system pages. Admin's event writes are the community's
  * (/api/admin/community/events, in ../community/queries). Tickets (part
  * B): an event's tiers, buying them, a ticket by its signed link, and the
- * Tickets tab's tiers in Admin → Events.
+ * Tickets tab's tiers in Admin → Events. Part B2b: the waitlist, a
+ * waitlist link's kept place, and the host's yes or no.
  */
 import {
   adminEventTicketsSchema,
@@ -22,9 +23,13 @@ import {
   type TicketCheckoutInput,
   type TicketEditInput,
   type TicketTransferInput,
+  type TicketWaitlistInput,
   ticketCancelSchema,
   ticketCheckoutSchema,
+  ticketDecisionSchema,
+  ticketRefundAllSchema,
   ticketTransferSchema,
+  ticketWaitlistSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
@@ -116,11 +121,49 @@ export const addEventPages = () =>
 
 const eventTicketsAnswer = z.object({ tickets: eventTicketsSchema.nullable() });
 
-/** An event's tickets with an access code typed: its hidden tiers too. */
-export const ticketsWithCode = (slug: string, code: string) =>
-  api(
-    `/api/events/${encodeURIComponent(slug)}/tickets?code=${encodeURIComponent(code)}`,
+/**
+ * An event's tickets as this visitor sees them: with a code typed (its
+ * hidden tiers too), a waitlist link's place (part B2b), and whether
+ * they're a members' tier's member (the session's cookie says who).
+ */
+export const ticketsFor = (
+  slug: string,
+  { code, offer }: { code?: string; offer?: string },
+  signal?: AbortSignal,
+) => {
+  const params = new URLSearchParams();
+  if (code) params.set("code", code);
+  if (offer) params.set("offer", offer);
+  const query = params.toString();
+  return api(
+    `/api/events/${encodeURIComponent(slug)}/tickets${query ? `?${query}` : ""}`,
     eventTicketsAnswer,
+    signal,
+  );
+};
+
+/** The tickets for a signed-in visitor or a waitlist link (part B2b). */
+export const visitorTicketsOptions = (slug: string, offer: string | null) =>
+  queryOptions({
+    queryKey: [...eventsKey, "tickets", slug, offer ?? ""],
+    queryFn: ({ signal }) =>
+      ticketsFor(slug, { offer: offer ?? undefined }, signal),
+    retry: false,
+  });
+
+/** Joins a sold-out event's waitlist (part B2b). */
+export const joinWaitlist = (slug: string, input: TicketWaitlistInput) =>
+  post(
+    `/api/events/${encodeURIComponent(slug)}/tickets/waitlist`,
+    ticketWaitlistSchema,
+    input,
+  );
+
+/** Leaves the waitlist from its link; a kept place goes to the next. */
+export const leaveWaitlist = (token: string) =>
+  post(
+    `/api/tickets/waitlist/${encodeURIComponent(token)}/leave`,
+    z.object({ left: z.boolean() }),
   );
 
 export const buyTickets = (slug: string, input: TicketCheckoutInput) =>
@@ -168,6 +211,24 @@ export const adminTicketsOptions = (eventId: string) =>
         signal,
       ),
   });
+
+const adminTicketsApi = (eventId: string) =>
+  `/api/admin/events/${encodeURIComponent(eventId)}/tickets`;
+
+/** The host's yes or no to a request for tickets (part B2b). */
+export const decideRequest = (
+  eventId: string,
+  requestId: string,
+  answer: "approve" | "decline",
+) =>
+  post(
+    `${adminTicketsApi(eventId)}/requests/${encodeURIComponent(requestId)}/${answer}`,
+    ticketDecisionSchema,
+  );
+
+/** Refund everyone: every paid order of a cancelled event, in full. */
+export const refundEveryone = (eventId: string) =>
+  post(`${adminTicketsApi(eventId)}/refund`, ticketRefundAllSchema);
 
 export const saveTickets = (eventId: string, input: EventTicketsInput) =>
   post(

@@ -53,6 +53,10 @@ type Context = {
   // The first invoice's payment of a store order that started a
   // subscription (PRD 93, part D2), looked up before the transaction.
   storePaymentIntentId?: string | null;
+  // The Checkout Session of a store payment that was only authorised
+  // (PRD 147, part B2b), charged or released now: looked up before the
+  // transaction, since that event names only the payment.
+  storeAuthorisedSession?: Stripe.Checkout.Session | null;
   // Told, after the commit, of a gift that became paid (PRD 121), so its
   // email can go when its day has come.
   giftPaid?: (giftId: string) => void;
@@ -89,6 +93,7 @@ export async function applyStripeEvent(
     | "refundedInvoiceId"
     | "promotionCodes"
     | "storePaymentIntentId"
+    | "storeAuthorisedSession"
     | "giftPaid"
     | "usagePrices"
     | "addUsagePrices"
@@ -151,6 +156,20 @@ export async function applyStripeEvent(
         break;
       case "checkout.session.expired":
         await storeSession(context, "expired", event.data.object);
+        break;
+      // A store payment that was only authorised (PRD 147, part B2b: a
+      // ticket that needs the host's yes), charged or released: its order
+      // is paid, or fails, as a payment that settled later would.
+      case "payment_intent.succeeded":
+      case "payment_intent.canceled":
+        if (context.storeAuthorisedSession)
+          await storeSession(
+            context,
+            event.type === "payment_intent.succeeded"
+              ? "async_payment_succeeded"
+              : "async_payment_failed",
+            context.storeAuthorisedSession,
+          );
         break;
       case "customer.subscription.created": {
         if (await storePlanSubscription(context, "created", event.data.object))

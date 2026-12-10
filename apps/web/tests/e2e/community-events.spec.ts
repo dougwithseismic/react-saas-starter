@@ -1131,6 +1131,10 @@ test("an admin sets the tickets an event for anyone sells, and sees each on Peop
     productId: null,
     settings: defaultTicketSettings,
     codes: [],
+    memberChoices: { spaces: [], courses: [] },
+    requests: [],
+    waitlist: [],
+    refundable: 0,
     updatedAt: null,
   };
   const saves: unknown[] = [];
@@ -1176,6 +1180,8 @@ test("an admin sets the tickets an event for anyone sells, and sees each on Peop
           maxPerOrder: 10,
           accessCode: null,
           payWhatYouWant: false,
+          members: null,
+          approval: false,
           sold: 0,
           held: 0,
           state: "on_sale",
@@ -1270,4 +1276,213 @@ test("an admin sets the tickets an event for anyone sells, and sees each on Peop
   await expect(ana.getByText("Early bird", { exact: true })).toBeVisible();
   await shots(page, "admin-people");
   await expect(ana.getByText("Going", { exact: true })).toBeVisible();
+});
+
+test("part B2b: an admin makes a members' tier that needs their yes, answers a request, sees the waitlist and refunds everyone", async ({
+  page,
+}) => {
+  const fake = new FakeEvents();
+  const plan = fake.plans[0] as Plan;
+  const event: AdminCommunityEvent = {
+    ...fake.view(plan),
+    audience: "anyone",
+    space: null,
+    slug: "founders-supper",
+    spaceId: null,
+    hostId: admin.id,
+    meetingUrl: "",
+    streamUrl: "",
+    published: true,
+    cancelledAt: null,
+    notes: "",
+    chatSummary: "",
+    recording: "",
+    replayLessonId: null,
+    createdBy: admin.id,
+    updatedAt: plan.startsAt,
+  };
+  const guestList: AdminEventTickets["tiers"][number] = {
+    id: "tier_guests",
+    name: "Guest list",
+    description: "",
+    price: 2500,
+    capacity: null,
+    salesStart: null,
+    salesEnd: null,
+    minPerOrder: 1,
+    maxPerOrder: 4,
+    accessCode: null,
+    payWhatYouWant: false,
+    members: { course: "course_founders" },
+    approval: true,
+    sold: 3,
+    held: 1,
+    state: "on_sale",
+  };
+  let data: AdminEventTickets = {
+    eventId: event.id,
+    currency: "gbp",
+    capacity: 40,
+    registered: 0,
+    sold: 3,
+    held: 1,
+    tiers: [guestList],
+    checkout: "on",
+    productId: "prod_tickets",
+    settings: defaultTicketSettings,
+    codes: [],
+    memberChoices: {
+      spaces: [],
+      courses: [{ id: "course_founders", name: "Founders course" }],
+    },
+    requests: [
+      {
+        id: "req_1",
+        name: "Ana Reyes",
+        email: "ana@example.com",
+        tickets: [{ name: "Ana Reyes", tier: "Guest list" }],
+        total: 2500,
+        until: "2026-12-16T18:00:00.000Z",
+        at: "2026-12-09T18:00:00.000Z",
+        charging: null,
+      },
+    ],
+    waitlist: [
+      {
+        id: "w1",
+        name: "Bo Lind",
+        email: "bo@example.com",
+        status: "offered",
+        offerUntil: "2026-12-10T18:00:00.000Z",
+        at: "2026-12-08T10:00:00.000Z",
+      },
+      {
+        id: "w2",
+        name: "Cy Park",
+        email: "cy@example.com",
+        status: "waiting",
+        offerUntil: null,
+        at: "2026-12-08T11:00:00.000Z",
+      },
+    ],
+    refundable: 0,
+    updatedAt: "2026-12-09T12:00:00.000Z",
+  };
+  const answered: string[] = [];
+  const refunds: string[] = [];
+  await stubShell(page);
+  await page
+    .context()
+    .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ json: session(admin) }),
+  );
+  await page.route("**/api/admin/community", (route) =>
+    route.fulfill({ json: adminCommunity }),
+  );
+  await page.route("**/api/admin/community/events", (route) =>
+    route.fulfill({
+      json: {
+        events: [event],
+        hosts: [{ id: admin.id, name: admin.name }],
+        courses: [],
+        timeZone: "Europe/London",
+      },
+    }),
+  );
+  await page.route(`**/api/admin/events/${event.id}/tickets`, (route) =>
+    route.fulfill({ json: data }),
+  );
+  await page.route(
+    `**/api/admin/events/${event.id}/tickets/requests/*/*`,
+    (route) => {
+      answered.push(new URL(route.request().url()).pathname);
+      // Paid: being charged until Stripe's webhook pays the order.
+      data = {
+        ...data,
+        requests: data.requests.map((request) => ({
+          ...request,
+          charging: { since: "2026-12-10T09:00:00.000Z", late: false },
+        })),
+      };
+      return route.fulfill({ json: { result: "approved", capturing: true } });
+    },
+  );
+  await page.route(
+    `**/api/admin/events/${event.id}/tickets/refund`,
+    (route) => {
+      refunds.push(route.request().method());
+      data = { ...data, refundable: 0 };
+      return route.fulfill({
+        json: { refunded: 2, failed: 0, currency: "gbp", amount: 5000 },
+      });
+    },
+  );
+  await page.route(
+    `**/api/admin/community/events/${event.id}/attendees`,
+    (route) => route.fulfill({ json: { attendees: [] } }),
+  );
+
+  await page.goto(`/admin/events/${event.id}?tab=tickets`);
+  // The tier: for people on a course, and needing a yes.
+  await expect(page.getByLabel("Who can buy it")).toContainText(
+    "People on a course",
+  );
+  await expect(page.getByLabel("Course", { exact: true })).toContainText(
+    "Founders course",
+  );
+  await expect(
+    page.getByRole("switch", { name: /^Needs your yes/ }),
+  ).toBeChecked();
+
+  // A request, answered.
+  const requests = page.getByRole("listitem").filter({ hasText: "Ana Reyes" });
+  await expect(
+    requests.getByText("Guest list · £25.00 authorised", { exact: false }),
+  ).toBeVisible();
+  // The line, first first.
+  await expect(page.getByText(/Offered a place until/)).toBeVisible();
+  await expect(page.getByText("Waiting", { exact: true })).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+  await shots(page, "admin-ticket-requests");
+  await requests.getByRole("button", { name: "Approve" }).click();
+  await expect(
+    page.getByText(
+      "Approved: Stripe is taking the payment, then their tickets are emailed",
+    ),
+  ).toBeVisible();
+  expect(answered).toEqual([
+    `/api/admin/events/${event.id}/tickets/requests/req_1/approve`,
+  ]);
+  // Being charged: no answers left to give, until Stripe confirms it.
+  await expect(
+    requests.getByText(/Charging: waiting for Stripe since/),
+  ).toBeVisible();
+  await expect(requests.getByRole("button", { name: "Approve" })).toHaveCount(
+    0,
+  );
+  // Half an hour on, said plainly, with the webhook's two events.
+  data = {
+    ...data,
+    requests: data.requests.map((request) => ({
+      ...request,
+      charging: { since: "2026-12-10T09:00:00.000Z", late: true },
+    })),
+  };
+  await page.reload();
+  await expect(
+    requests.getByText(/Stripe hasn't confirmed this payment after 30 minutes/),
+  ).toContainText("payment_intent.succeeded and payment_intent.canceled");
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // Cancelled with paid orders left: Refund everyone, asked twice.
+  data = { ...data, refundable: 2, waitlist: [], requests: [] };
+  await page.reload();
+  await page.getByRole("button", { name: "Refund everyone" }).click();
+  expect(refunds).toEqual([]);
+  await page.getByRole("button", { name: "Refund 2 orders" }).click();
+  await expect(
+    page.getByText(/Stripe is refunding 2 orders, £50\.00 in all/),
+  ).toBeVisible();
+  expect(refunds).toEqual(["POST"]);
 });

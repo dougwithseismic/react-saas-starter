@@ -95,7 +95,12 @@ import {
   publicOrder,
 } from "./orders.js";
 import { orderPlan, planPayUrl } from "./plan-orders.js";
-import { recordOrderEvent, recordRefundRequest } from "./timeline.js";
+import {
+  confirmedRefunds,
+  recordOrderEvent,
+  recordRefundRequest,
+  refundPending,
+} from "./timeline.js";
 
 const {
   storeOrders: orders,
@@ -181,9 +186,6 @@ const downloadsOpen = (row: OrderRow) =>
   (row.status === "paid" || row.status === "partially_refunded") &&
   !row.cancelledAt &&
   !row.suspendedAt;
-/** What Stripe's refunds on the payment add up to, chargebacks left out. */
-const confirmedRefunds = (row: OrderRow) =>
-  Math.max(row.amountRefunded - row.amountDisputed, 0);
 const stageOf = (row: OrderRow) =>
   orderStage({
     status: row.status as OrderStatus,
@@ -325,19 +327,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
    * what its refunds will add up to once they've all landed, less what
    * they add up to now, and never more than is left on the order.
    */
-  async function refundPendingOf(order: OrderRow) {
-    const [asked] = await db
-      .select({ after: sql<number | null>`max(${events.refundedAfter})` })
-      .from(events)
-      .where(
-        and(eq(events.orderId, order.id), eq(events.kind, "refund_requested")),
-      );
-    const owed = Number(asked?.after ?? 0) - confirmedRefunds(order);
-    return Math.min(
-      Math.max(owed, 0),
-      Math.max(order.total - order.amountRefunded, 0),
-    );
-  }
+  const refundPendingOf = (order: OrderRow) => refundPending(db, order);
 
   const itemsOf = (runner: Database | BillingTransaction, orderId: string) =>
     runner

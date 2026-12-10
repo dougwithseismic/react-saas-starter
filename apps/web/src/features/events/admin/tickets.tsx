@@ -9,16 +9,31 @@
  * selling tickets.
  *
  * Part B2a: the options beside them (ticket-options.tsx), saved together.
+ *
+ * Part B2b: a tier can be for members only (of a space, a plan or a
+ * course) and can need the host's yes. Requests waiting for that yes are
+ * answered here, the waitlist shows who's in line, and a cancelled event's
+ * paid orders can all be refunded at once.
  */
 import {
   type AdminCommunityEvent,
   type AdminEventTickets,
   type AdminTicketTier,
   communityEventLimits,
+  eventClock,
+  eventShortDay,
+  formatPrice,
   isPublicAudience,
+  paidPlanIds,
+  plans as planCatalogue,
+  type TicketMemberKind,
+  type TicketMembers,
   type TicketSettingsInput,
   type TicketTierInput,
   ticketLimits,
+  ticketMemberKind,
+  ticketMemberKindLabels,
+  ticketMemberKinds,
   ticketTierStateLabels,
   zonedPickerMoment,
   zonedPickerValue,
@@ -27,8 +42,15 @@ import {
   Alert,
   Badge,
   Button,
+  CheckboxField,
+  ConfirmAction,
   Field,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsCard,
   Switch,
   Textarea,
@@ -41,7 +63,12 @@ import { Loading, QueryError } from "../../../components/query-state";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
 import { MoneyInput, useReadOnly } from "../../store/admin/shared";
-import { adminTicketsOptions, saveTickets } from "../queries";
+import {
+  adminTicketsOptions,
+  decideRequest,
+  refundEveryone,
+  saveTickets,
+} from "../queries";
 import {
   type OptionsDraft,
   optionsDraftOf,
@@ -63,6 +90,10 @@ type TierDraft = {
   maxPerOrder: string;
   accessCode: string;
   payWhatYouWant: boolean;
+  /** Who can buy it (part B2b): null for anyone. */
+  members: TicketMembers | null;
+  /** It needs the host's yes (part B2b). */
+  approval: boolean;
   /** From the server, for the counts and whether it can go. */
   saved?: AdminTicketTier;
 };
@@ -80,6 +111,8 @@ const draftOf = (tier: AdminTicketTier, zone: string): TierDraft => ({
   maxPerOrder: String(tier.maxPerOrder),
   accessCode: tier.accessCode ?? "",
   payWhatYouWant: tier.payWhatYouWant,
+  members: tier.members,
+  approval: tier.approval,
   saved: tier,
 });
 
@@ -95,6 +128,8 @@ const blankTier = (first: boolean): TierDraft => ({
   maxPerOrder: "10",
   accessCode: "",
   payWhatYouWant: false,
+  members: null,
+  approval: false,
 });
 
 /** A whole number typed, or null for empty; undefined when it isn't one. */
@@ -133,6 +168,13 @@ function inputOf(
     const end = tier.salesEnd ? zonedPickerMoment(tier.salesEnd, zone) : null;
     if (start && end && Date.parse(start) >= Date.parse(end))
       return { problem: `${label}: sales end after they start` };
+    const members = tier.members;
+    if (members && "space" in members && !members.space)
+      return { problem: `${label}: choose whose members can buy it` };
+    if (members && "course" in members && !members.course)
+      return { problem: `${label}: choose which course's people can buy it` };
+    if (members && "plans" in members && !members.plans.length)
+      return { problem: `${label}: choose the plans that can buy it` };
     out.push({
       ...(tier.id ? { id: tier.id } : {}),
       name: tier.name.trim(),
@@ -145,6 +187,8 @@ function inputOf(
       maxPerOrder: most,
       accessCode: tier.accessCode.trim() || null,
       payWhatYouWant: tier.payWhatYouWant,
+      members,
+      approval: tier.approval,
     });
   }
   const names = out.map((tier) => tier.name.toLowerCase());
@@ -153,12 +197,145 @@ function inputOf(
   return { tiers: out };
 }
 
+/** A members' rule of a kind, with nothing chosen yet. */
+const blankMembers = (kind: TicketMemberKind): TicketMembers =>
+  kind === "space"
+    ? { space: "" }
+    : kind === "course"
+      ? { course: "" }
+      : { plans: [...paidPlanIds] };
+
+/** Who can buy a tier (part B2b): anyone, or a space's, plan's or course's. */
+function MembersField({
+  id,
+  members,
+  choices,
+  readOnly,
+  onChange,
+}: {
+  id: string;
+  members: TicketMembers | null;
+  choices: AdminEventTickets["memberChoices"];
+  readOnly: boolean;
+  onChange: (members: TicketMembers | null) => void;
+}) {
+  const kind = members ? ticketMemberKind(members) : "anyone";
+  const list =
+    members && "space" in members
+      ? { value: members.space, items: choices.spaces, of: "space" as const }
+      : members && "course" in members
+        ? {
+            value: members.course,
+            items: choices.courses,
+            of: "course" as const,
+          }
+        : null;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Field
+        label="Who can buy it"
+        htmlFor={`${id}-who`}
+        hint={
+          members
+            ? "Shown to everyone; bought only by a signed-in member."
+            : undefined
+        }
+      >
+        <Select
+          value={kind}
+          disabled={readOnly}
+          onValueChange={(next) =>
+            onChange(
+              next === "anyone" ? null : blankMembers(next as TicketMemberKind),
+            )
+          }
+        >
+          <SelectTrigger id={`${id}-who`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="anyone">Anyone</SelectItem>
+            {ticketMemberKinds.map((each) => (
+              <SelectItem key={each} value={each}>
+                {ticketMemberKindLabels[each]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      {list && (
+        <Field
+          label={list.of === "space" ? "Space" : "Course"}
+          htmlFor={`${id}-which`}
+          hint={
+            list.items.length
+              ? undefined
+              : list.of === "space"
+                ? "There are no spaces yet: add one in Admin → Community."
+                : "There are no courses yet: add one in Admin → Courses."
+          }
+        >
+          <Select
+            value={list.value}
+            disabled={readOnly || !list.items.length}
+            onValueChange={(value) =>
+              onChange(
+                list.of === "space" ? { space: value } : { course: value },
+              )
+            }
+          >
+            <SelectTrigger id={`${id}-which`}>
+              <SelectValue
+                placeholder={
+                  list.of === "space" ? "Choose a space" : "Choose a course"
+                }
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {list.items.map((item) => (
+                <SelectItem key={item.id} value={item.id}>
+                  {item.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
+      {members && "plans" in members && (
+        <fieldset className="grid gap-2">
+          <legend className="mb-1.5 text-foreground">Plans</legend>
+          {paidPlanIds.map((plan) => (
+            <CheckboxField
+              key={plan}
+              label={planCatalogue[plan].name}
+              checked={members.plans.includes(plan)}
+              disabled={readOnly}
+              onCheckedChange={(checked) =>
+                onChange({
+                  plans:
+                    checked === true
+                      ? paidPlanIds.filter(
+                          (each) =>
+                            each === plan || members.plans.includes(each),
+                        )
+                      : members.plans.filter((each) => each !== plan),
+                })
+              }
+            />
+          ))}
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
 function TierCard({
   tier,
   index,
   count,
   currency,
   zone,
+  choices,
   readOnly,
   onChange,
   onMove,
@@ -169,6 +346,7 @@ function TierCard({
   count: number;
   currency: string;
   zone: string;
+  choices: AdminEventTickets["memberChoices"];
   readOnly: boolean;
   onChange: (patch: Partial<TierDraft>) => void;
   onMove: (to: number) => void;
@@ -368,7 +546,222 @@ function TierCard({
           </label>
         </div>
       </div>
+      <MembersField
+        id={id}
+        members={tier.members}
+        choices={choices}
+        readOnly={readOnly}
+        onChange={(members) => onChange({ members })}
+      />
+      <div className="flex items-start gap-3">
+        <Switch
+          id={`${id}-yes`}
+          checked={tier.approval}
+          disabled={readOnly}
+          onCheckedChange={(checked) => onChange({ approval: checked })}
+        />
+        <label htmlFor={`${id}-yes`} className="grid gap-0.5">
+          <span className="text-foreground">Needs your yes</span>
+          <span className="text-[11px] text-muted-foreground">
+            Each request waits for you to approve or decline it, for up to{" "}
+            {ticketLimits.approvalDays} days. A paid one's card is only
+            authorised, and charged when you say yes.
+          </span>
+        </label>
+      </div>
     </li>
+  );
+}
+
+/** Requests waiting for the host's yes (part B2b), oldest first. */
+function Requests({
+  event,
+  data,
+  readOnly,
+}: {
+  event: AdminCommunityEvent;
+  data: AdminEventTickets;
+  readOnly: boolean;
+}) {
+  const decide = useMutation({
+    mutationFn: ({
+      requestId,
+      answer,
+    }: {
+      requestId: string;
+      answer: "approve" | "decline";
+    }) => decideRequest(event.id, requestId, answer),
+    onSuccess: (done) => {
+      void queryClient.invalidateQueries({
+        queryKey: adminTicketsOptions(event.id).queryKey,
+      });
+      toast.success(
+        done.result === "declined"
+          ? "Declined: they've been emailed"
+          : done.capturing
+            ? "Approved: Stripe is taking the payment, then their tickets are emailed"
+            : "Approved: their tickets are emailed",
+      );
+    },
+    onError: (failure) => toast.error(failure.message),
+  });
+  const zone = event.timeZone;
+  const day = (iso: string) =>
+    `${eventShortDay(iso, zone)}, ${eventClock(iso, zone)}`;
+  return (
+    <SettingsCard
+      title="Waiting for your yes"
+      description={`Requests for tickets that need your yes. One you don't answer in ${ticketLimits.approvalDays} days lapses, and a paid one's card hold is released.`}
+    >
+      <ul className="grid gap-2">
+        {data.requests.map((request) => (
+          <li
+            key={request.id}
+            className="flex flex-wrap items-center gap-3 rounded-[10px] border border-(--fr-card-border) p-3"
+          >
+            <div className="grid min-w-0 flex-1 gap-0.5">
+              <span className="truncate font-[550] text-foreground">
+                {request.name}{" "}
+                <span className="font-normal text-(--fr-text-muted)">
+                  {request.email}
+                </span>
+              </span>
+              <span className="text-(--fr-text-muted)">
+                {request.tickets.length === 1
+                  ? (request.tickets[0]?.tier ?? "1 ticket")
+                  : `${request.tickets.length} tickets`}
+                {request.total > 0
+                  ? ` · ${formatPrice(request.total, data.currency)} authorised`
+                  : " · free"}
+                {request.charging
+                  ? ` · Charging: waiting for Stripe since ${day(request.charging.since)}`
+                  : ` · answer by ${day(request.until)}`}
+              </span>
+              {request.charging?.late && (
+                <span className="text-(--fr-warning)">
+                  Stripe hasn't confirmed this payment after 30 minutes, so the
+                  tickets haven't gone out. Check the payment in Stripe, and
+                  that your Stripe webhook endpoint sends
+                  payment_intent.succeeded and payment_intent.canceled.
+                </span>
+              )}
+            </div>
+            {!readOnly && !request.charging && (
+              <span className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={decide.isPending}
+                  onClick={() =>
+                    decide.mutate({ requestId: request.id, answer: "decline" })
+                  }
+                >
+                  Decline
+                </Button>
+                <Button
+                  type="button"
+                  disabled={decide.isPending}
+                  onClick={() =>
+                    decide.mutate({ requestId: request.id, answer: "approve" })
+                  }
+                >
+                  Approve
+                </Button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </SettingsCard>
+  );
+}
+
+/** Who's on the waitlist (part B2b): first in line first. */
+function Waitlist({
+  event,
+  data,
+}: {
+  event: AdminCommunityEvent;
+  data: AdminEventTickets;
+}) {
+  const zone = event.timeZone;
+  return (
+    <SettingsCard
+      title="Waitlist"
+      description={`When the event's sold out, people join this line. A freed place (a cancelled or refunded ticket, a declined request, more places) is offered to the first in line by email and kept for them for ${ticketLimits.offerHours} hours, then goes to the next.`}
+    >
+      <ol className="grid gap-1.5">
+        {data.waitlist.map((waiter, index) => (
+          <li
+            key={waiter.id}
+            className="flex flex-wrap items-center gap-2 tabular-nums"
+          >
+            <span className="w-6 text-(--fr-text-muted)">{index + 1}.</span>
+            <span className="min-w-0 flex-1 truncate text-foreground">
+              {waiter.name}{" "}
+              <span className="text-(--fr-text-muted)">{waiter.email}</span>
+            </span>
+            {waiter.status === "offered" && waiter.offerUntil ? (
+              <Badge variant="success">
+                Offered a place until {eventClock(waiter.offerUntil, zone)}
+              </Badge>
+            ) : (
+              <Badge variant="outline">Waiting</Badge>
+            )}
+          </li>
+        ))}
+      </ol>
+    </SettingsCard>
+  );
+}
+
+/** A cancelled event's paid orders, refunded at once (part B2b). */
+function RefundEveryone({
+  event,
+  data,
+  readOnly,
+}: {
+  event: AdminCommunityEvent;
+  data: AdminEventTickets;
+  readOnly: boolean;
+}) {
+  const refund = useMutation({
+    mutationFn: () => refundEveryone(event.id),
+    onSuccess: (done) => {
+      void queryClient.invalidateQueries({
+        queryKey: adminTicketsOptions(event.id).queryKey,
+      });
+      if (done.failed)
+        toast.error(
+          `${done.refunded} refunded, ${done.failed} couldn't be: each is noted on its order in Admin → Store → Orders, to refund there`,
+        );
+      else
+        toast.success(
+          `Stripe is refunding ${done.refunded} order${done.refunded === 1 ? "" : "s"}, ${formatPrice(done.amount, done.currency)} in all. Each buyer is emailed once it's done.`,
+        );
+    },
+    onError: (failure) => toast.error(failure.message),
+  });
+  const orders = `${data.refundable} order${data.refundable === 1 ? "" : "s"}`;
+  return (
+    <SettingsCard
+      title="Refund everyone"
+      description={`The event is cancelled and ${data.refundable} paid order${data.refundable === 1 ? " hasn't" : "s haven't"} been refunded. Refunding gives each buyer back everything they paid, booking fees included, voids their tickets and emails them.`}
+    >
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-2">
+          <ConfirmAction
+            title="Refund everyone?"
+            description={`Stripe refunds ${orders} in full, booking fees included. A refund can't be taken back.`}
+            confirmLabel={`Refund ${orders}`}
+            disabled={refund.isPending}
+            onConfirm={() => refund.mutate()}
+          >
+            {refund.isPending ? "Refunding…" : "Refund everyone"}
+          </ConfirmAction>
+        </div>
+      )}
+    </SettingsCard>
   );
 }
 
@@ -438,6 +831,12 @@ function TicketsForm({
       : `The event has ${data.capacity} places`;
   return (
     <div className="grid gap-4">
+      {data.refundable > 0 && (
+        <RefundEveryone event={event} data={data} readOnly={readOnly} />
+      )}
+      {data.requests.length > 0 && (
+        <Requests event={event} data={data} readOnly={readOnly} />
+      )}
       <SettingsCard
         title="Tickets"
         description="Sell tickets instead of free registration: one kind or several, each with its price, places and sales dates. Each person gets their ticket by email with a QR code for the door. Paid ones are paid by card through the store's Stripe checkout."
@@ -466,6 +865,7 @@ function TicketsForm({
                   count={tiers.length}
                   currency={data.currency}
                   zone={zone}
+                  choices={data.memberChoices}
                   readOnly={readOnly}
                   onChange={(patch) =>
                     change(
@@ -513,6 +913,7 @@ function TicketsForm({
           )}
         </div>
       </SettingsCard>
+      {data.waitlist.length > 0 && <Waitlist event={event} data={data} />}
       {tiers.length > 0 && (
         <SettingsCard
           title="Ticket options"

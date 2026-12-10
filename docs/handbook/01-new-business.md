@@ -149,7 +149,8 @@ against production. See [Deployment](deployment).
    `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`
    and `charge.dispute.closed` (plus `checkout.session.expired`,
    `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` for the
-   store and gift memberships), on API version `2026-10-28.endive`. For the store's checkout also set
+   store and gift memberships, and `payment_intent.succeeded` and `payment_intent.canceled` for
+   event tickets that need the host's yes), on API version `2026-10-28.endive`. For the store's checkout also set
    `STRIPE_PUBLISHABLE_KEY` (`pk_live_...`).
 3. Set `STRIPE_SECRET_KEY` (`sk_live_...` or `rk_live_...`) and the endpoint's
    `STRIPE_WEBHOOK_SECRET`. Redeploy the server.

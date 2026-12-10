@@ -1,0 +1,47 @@
+/**
+ * Events for anyone (PRD 147) as the server runs them. The server's own
+ * (index.ts, which ticks it), the app's and the routes' are each made
+ * here, so none of them misses a part: a members' tier for a space's
+ * members needs the community, and one made without it refused every
+ * member.
+ */
+import type { Database } from "@repo/db";
+import type { Environment } from "../../config/env.js";
+import { createEmailSender, emailConfigured } from "../auth/email.js";
+import type { StoreCheckoutGateway } from "../billing/stripe.js";
+import { type Community, readsSpaceNow } from "../community/service.js";
+import { createEvents, type EventsLogger } from "./service.js";
+
+export function createPublicEvents(
+  db: Database,
+  env: Environment,
+  deps: {
+    /** The newsletter's double opt-in, for a ticked box. */
+    subscribe: (input: {
+      email: string;
+      consent: string;
+      source: string;
+    }) => Promise<unknown>;
+    logger?: EventsLogger;
+    /** The store's Stripe calls, for paid tickets (part B). */
+    gateway: () => StoreCheckoutGateway | null | undefined;
+    /** The site's name as saved, at the top of Stripe's form. */
+    siteTitle: () => Promise<string>;
+    /** Who reads a space, for a members' tier (part B2b). */
+    community: Pick<Community, "hearingScope">;
+  },
+) {
+  return createEvents(db, {
+    origin: env.APP_ORIGIN,
+    siteName: env.APP_NAME,
+    secret: env.BETTER_AUTH_SECRET,
+    sendEmail: createEmailSender(env),
+    emailReady: emailConfigured(env),
+    subscribe: deps.subscribe,
+    logger: deps.logger,
+    gateway: deps.gateway,
+    publishableKey: env.STRIPE_PUBLISHABLE_KEY,
+    siteTitle: deps.siteTitle,
+    opensSpace: readsSpaceNow(deps.community),
+  });
+}

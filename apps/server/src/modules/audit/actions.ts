@@ -2742,6 +2742,19 @@ export const auditRules: AuditRule[] = [
     action: "events.tickets_saved",
     target: { type: "community_event", param: "eventId" },
   },
+  // Part B2b: a request answered, and Refund everyone.
+  {
+    method: "POST",
+    path: "/api/admin/events/{eventId}/tickets/requests/{requestId}/{answer}",
+    action: "events.ticket_request_answered",
+    target: { type: "community_event", param: "eventId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/events/{eventId}/tickets/refund",
+    action: "events.tickets_refunded",
+    target: { type: "community_event", param: "eventId" },
+  },
   // Part C: levels, points and reaction rings.
   {
     method: "PUT",

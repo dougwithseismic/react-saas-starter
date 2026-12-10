@@ -24,6 +24,7 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
+  CheckboxField,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -45,7 +46,7 @@ import {
   eventsOptions,
 } from "../../community/queries";
 import { MediaPicker } from "../../media/picker";
-import { eventsKey } from "../queries";
+import { adminTicketsOptions, eventsKey } from "../queries";
 
 export const selectClass =
   "h-7.5 w-full min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active)";
@@ -382,6 +383,8 @@ export type Confirm = {
   kind: "cancel" | "delete";
   event: AdminCommunityEvent;
   applyTo: EventChangeScope;
+  /** Cancelling: refund every paid ticket order too (PRD 147, part B2b). */
+  refundTickets?: boolean;
 };
 
 /** What a cancellation or a deletion does, for its confirmation. */
@@ -411,9 +414,20 @@ export function ConfirmDialog({
   onDone?: (done: Confirm) => void;
 }) {
   const refresh = useRefreshEvents();
+  // An event that sells tickets: its holders are told, and may be refunded.
+  const cancelling =
+    confirming?.kind === "cancel" && isPublicAudience(confirming.event.audience)
+      ? confirming.event
+      : null;
+  const tickets = useQuery({
+    ...adminTicketsOptions(cancelling?.id ?? ""),
+    enabled: !!cancelling,
+  });
+  const sells = !!cancelling && (tickets.data?.tiers.length ?? 0) > 0;
   const act = useMutation({
-    mutationFn: async ({ kind, event, applyTo }: Confirm) => {
-      if (kind === "cancel") await adminEvents.cancel(event.id, applyTo);
+    mutationFn: async ({ kind, event, applyTo, refundTickets }: Confirm) => {
+      if (kind === "cancel")
+        await adminEvents.cancel(event.id, applyTo, refundTickets);
       else await adminEvents.remove(event.id, applyTo);
     },
     onSuccess: (_result, done) => {
@@ -445,7 +459,18 @@ export function ConfirmDialog({
         )}
         <AlertDialogDescription>
           {confirming && confirmText(confirming)}
+          {sells && " Everyone holding a ticket is emailed too."}
         </AlertDialogDescription>
+        {sells && confirming && (
+          <CheckboxField
+            label="Refund every ticket in full"
+            description="Stripe refunds each paid order, booking fees included, and each buyer is emailed. You can also do it later from the Tickets tab."
+            checked={!!confirming.refundTickets}
+            onCheckedChange={(checked) =>
+              onChange({ ...confirming, refundTickets: checked === true })
+            }
+          />
+        )}
         <div className="flex justify-end gap-2.5">
           <AlertDialogCancel>Keep it</AlertDialogCancel>
           <AlertDialogAction

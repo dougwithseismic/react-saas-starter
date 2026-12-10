@@ -298,6 +298,30 @@ export function createBilling(
   // order's refunds can be matched to it.
   // A store payment plan's later payments (PRD 126) are invoices too, each
   // paid by its own payment, which its refund is matched to.
+  /**
+   * The Checkout Session of a store payment that was only authorised
+   * (PRD 147, part B2b), now charged or released: null for any other.
+   */
+  async function authorisedSession(
+    stripeGateway: BillingGateway,
+    event: Stripe.Event,
+  ) {
+    if (
+      event.type !== "payment_intent.succeeded" &&
+      event.type !== "payment_intent.canceled"
+    )
+      return null;
+    const intent = event.data.object;
+    const find = stripeGateway.sessionForPayment?.bind(stripeGateway);
+    if (
+      intent.capture_method !== "manual" ||
+      !intent.metadata?.storeOrderId ||
+      !find
+    )
+      return null;
+    return stripeCall(() => find(intent.id));
+  }
+
   async function storeInvoicePayment(
     stripeGateway: BillingGateway,
     event: Stripe.Event,
@@ -800,6 +824,7 @@ export function createBilling(
         const refundedInvoiceId = await refundedInvoice(gateway, event);
         const promotionCodes = await paidPromotionCodes(gateway, event);
         const storePaymentIntentId = await storeInvoicePayment(gateway, event);
+        const storeAuthorisedSession = await authorisedSession(gateway, event);
         const result = await applyStripeEvent(db, event, {
           prices,
           hooks,
@@ -807,6 +832,7 @@ export function createBilling(
           refundedInvoiceId,
           promotionCodes,
           storePaymentIntentId,
+          storeAuthorisedSession,
           // A yearly subscription's metered prices (PRD 125), asked of
           // Stripe after the commit; its webhook writes them.
           usagePrices: usagePriceIds,

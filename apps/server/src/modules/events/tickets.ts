@@ -33,6 +33,21 @@
  * off exactly. A ticket's holder fixes its name and answers, passes it on
  * (its link's version moves on, so the old link stops working) or cancels
  * it, from its page: a paid one is refunded its price through Stripe.
+ *
+ * Part B2b. A tier can be for members only (of a space, a plan or a
+ * course): shown to everyone, bought only by a signed-in member. A tier
+ * can need the host's yes: a paid checkout only authorises the card
+ * (manual capture), and once Stripe says it's authorised (the session
+ * completes unpaid, so the store holds the order as `processing`) its
+ * tickets are `pending` for up to 7 days. A yes captures the payment, and
+ * Stripe's `payment_intent.succeeded` pays the order, which makes them
+ * valid as any paid order's are; a no, or no answer, releases it and
+ * voids them. Free ones wait the same way with no card. Sold out, people
+ * join a waitlist; a freed place (a cancelled, refunded or declined
+ * ticket, a lapsed hold, more places) is offered to the first in line for
+ * 24 hours, kept like a hold, and their link's checkout buys it.
+ * Cancelling an event tells its ticket holders, and can refund every
+ * paid order in full through Stripe ("Refund everyone").
  */
 import {
   type AdminEventTickets,
@@ -43,25 +58,37 @@ import {
   type EventPlace,
   type EventTickets,
   eventCalendar,
+  eventClock,
+  eventDay,
   eventPath,
   eventTicketsInputSchema,
   eventWhenWords,
+  eventZoneName,
   formatPrice,
   joinOpensAt,
+  opensCourse,
   type PublicTicket,
   type PublicTicketTier,
+  passes,
   placeHasVenue,
   placeIsOnline,
   priceTickets,
+  readCourseAccess,
+  readTicketMembers,
+  rulePlanWords,
   type StoreSettings,
   storeCheckoutBranding,
   type TicketCancel,
   type TicketCheckout,
   type TicketCodeDiscount,
+  type TicketDecision,
+  type TicketMembers,
+  type TicketRefundAll,
   type TicketSettings,
   type TicketStatus,
   type TicketTierState,
   type TicketTransfer,
+  type TicketWaitlist,
   ticketAnswers,
   ticketCharges,
   ticketCheckoutInputSchema,
@@ -71,6 +98,7 @@ import {
   ticketPath,
   ticketTransferInputSchema,
   ticketVoidWords,
+  ticketWaitlistInputSchema,
 } from "@repo/contracts";
 import {
   and,
@@ -83,6 +111,8 @@ import {
   isNull,
   lte,
   ne,
+  or,
+  type SQL,
   schema,
   sql,
 } from "@repo/db";
@@ -101,11 +131,23 @@ import {
   locationOf,
   statusOf,
 } from "../community/events.js";
+import { viewerOf } from "../courses/service.js";
 import { revokeGrants } from "../store/bundles.js";
 import { discountIssue, timesUsed } from "../store/cart.js";
 import { readStoreSettings } from "../store/service.js";
-import { recordOrderEvent } from "../store/timeline.js";
-import { ticketHref, ticketLinkOf, ticketToken } from "./ticket-links.js";
+import {
+  confirmedRefunds,
+  recordOrderEvent,
+  recordRefundRequest,
+  refundPending,
+} from "../store/timeline.js";
+import {
+  ticketHref,
+  ticketLinkOf,
+  ticketToken,
+  waitlistIdOf,
+  waitlistToken,
+} from "./ticket-links.js";
 
 const {
   communityEvents: events,
@@ -113,6 +155,9 @@ const {
   eventTicketTiers: tiers,
   eventTicketSettings: ticketSettings,
   eventTickets: tickets,
+  eventTicketWaitlist: waitlist,
+  communitySpaces: spaces,
+  courses,
   storeDiscounts: discounts,
   storeProducts: products,
   storeVariants: variants,
@@ -123,6 +168,15 @@ const {
 type EventRow = typeof events.$inferSelect;
 type TierRow = typeof tiers.$inferSelect;
 type TicketRow = typeof tickets.$inferSelect;
+type WaiterRow = typeof waitlist.$inferSelect;
+type OrderRow = typeof orders.$inferSelect;
+/** Why a request ended without a yes (part B2b). */
+type RequestEnd = "declined" | "unanswered" | "event_cancelled";
+const requestEnds = new Set<string>([
+  "declined",
+  "unanswered",
+  "event_cancelled",
+]);
 type Runner = Pick<Database, "select">;
 type Executor = Database | BillingTransaction;
 
@@ -130,7 +184,7 @@ export type TicketsLogger = {
   warn: (details: Record<string, unknown>, message: string) => void;
 };
 
-const fail = (status: 400 | 404 | 409 | 410 | 503, message: string) =>
+const fail = (status: 400 | 403 | 404 | 409 | 410 | 503, message: string) =>
   new HTTPException(status, { message });
 const publicAudiences = ["anyone", "unlisted"];
 /** How long checkout keeps the tickets for its buyer. */
@@ -140,6 +194,20 @@ const sessionFor = 31 * 60_000;
 /** A ticket email older than this isn't sent late. */
 const mailFresh = 2 * 24 * 60 * 60_000;
 const mailBatch = 50;
+const hour = 60 * 60_000;
+/** How long the host has to say yes (Stripe keeps a card's hold 7 days). */
+const approvalFor = ticketLimits.approvalDays * 24 * hour;
+/** How long a freed place is kept for the first on the waitlist. */
+const offerFor = ticketLimits.offerHours * hour;
+/** A cancelled event's holders not yet told are told by the tick after this. */
+const cancelGrace = 15 * 60_000;
+/**
+ * An approved request Stripe hasn't confirmed the payment of after this is
+ * shown to the host plainly, and the tick logs it: its webhook endpoint is
+ * probably missing payment_intent.succeeded and payment_intent.canceled.
+ */
+const chargeLate = 30 * 60_000;
+const at0 = new Date(0);
 /** A ticket's code: no 0/O or 1/I/L to misread at the door. */
 const codeLetters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
@@ -151,34 +219,74 @@ function newCode() {
   return `${letters.slice(0, 4).join("")}-${letters.slice(4).join("")}`;
 }
 
+/** A form a bot filled in: its hidden field, or sent faster than a person. */
+export const looksAutomated = (input: {
+  nickname?: string;
+  elapsedMs?: number;
+}) => !!input.nickname || (input.elapsedMs ?? 10_000) < 1_500;
+
 /**
  * Tickets that take a place: valid ones, and held ones whose order is in
  * an open checkout (its hold not lapsed) or a payment still settling.
  */
 const holding = sql`(${orders.status} = 'processing' or (${orders.status} = 'pending' and ${orders.reservedUntil} > now()))`;
 
-/** The tiers' places taken, by tier, and the event's: valid and held. */
+/**
+ * Pending tickets take a place too (part B2b): free ones while they wait
+ * for the host's yes, paid ones while their card stays authorised.
+ */
+const waitingYes = sql`(${tickets.status} = 'pending' and (${tickets.orderId} is null or ${orders.status} = 'processing'))`;
+
+/** A waitlist offer's own checkout still holds its place (part B2b). */
+const offerCheckout = sql`exists (select 1 from ${orders} where ${orders.id} = ${waitlist.orderId} and ${holding})`;
+
+/**
+ * A waitlist offer keeps its place (part B2b) while it's open and no
+ * checkout of its own holds it instead (that one counts as a hold).
+ */
+const offerHolds = sql`(${waitlist.status} = 'offered' and ${waitlist.offerUntil} > now() and not ${offerCheckout})`;
+
+/**
+ * The tiers' places taken, by tier, and the event's: valid, and held (an
+ * open checkout, a ticket waiting for the host's yes, a waitlist offer).
+ * `except` leaves out an order, `exceptOffer` an offer (its own place).
+ */
 async function countsOf(
   runner: Runner,
   eventId: string,
-  { except }: { except?: string } = {},
+  { except, exceptOffer }: { except?: string; exceptOffer?: string } = {},
 ) {
-  const rows = await runner
-    .select({
-      tierId: tickets.tierId,
-      sold: sql<number>`count(*) filter (where ${tickets.status} = 'valid')::int`,
-      held: sql<number>`count(*) filter (where ${tickets.status} = 'held' and ${holding})::int`,
-    })
-    .from(tickets)
-    .leftJoin(orders, eq(orders.id, tickets.orderId))
-    .where(
-      and(
-        eq(tickets.eventId, eventId),
-        ne(tickets.status, "void"),
-        except ? sql`${tickets.orderId} is distinct from ${except}` : undefined,
-      ),
-    )
-    .groupBy(tickets.tierId);
+  const [rows, offers] = await Promise.all([
+    runner
+      .select({
+        tierId: tickets.tierId,
+        sold: sql<number>`count(*) filter (where ${tickets.status} = 'valid')::int`,
+        held: sql<number>`count(*) filter (where (${tickets.status} = 'held' and ${holding}) or ${waitingYes})::int`,
+      })
+      .from(tickets)
+      .leftJoin(orders, eq(orders.id, tickets.orderId))
+      .where(
+        and(
+          eq(tickets.eventId, eventId),
+          ne(tickets.status, "void"),
+          except
+            ? sql`${tickets.orderId} is distinct from ${except}`
+            : undefined,
+        ),
+      )
+      .groupBy(tickets.tierId),
+    runner
+      .select({ tierId: waitlist.tierId, n: sql<number>`count(*)::int` })
+      .from(waitlist)
+      .where(
+        and(
+          eq(waitlist.eventId, eventId),
+          offerHolds,
+          exceptOffer ? ne(waitlist.id, exceptOffer) : undefined,
+        ),
+      )
+      .groupBy(waitlist.tierId),
+  ]);
   const byTier = new Map<string, { sold: number; held: number }>();
   let held = 0;
   for (const row of rows) {
@@ -188,6 +296,12 @@ async function countsOf(
         sold: Number(row.sold),
         held: Number(row.held),
       });
+  }
+  for (const row of offers) {
+    held += Number(row.n);
+    if (!row.tierId) continue;
+    const taken = byTier.get(row.tierId) ?? { sold: 0, held: 0 };
+    byTier.set(row.tierId, { ...taken, held: taken.held + Number(row.n) });
   }
   return { byTier, held };
 }
@@ -272,6 +386,38 @@ async function eventLeftOf(
   return Math.max(0, event.capacity - (going - own) - held);
 }
 
+/**
+ * Whether an order's tickets still fit the event's and their tiers'
+ * places, leaving the order's own out of the count.
+ */
+async function placesFit(
+  runner: Runner,
+  event: EventRow,
+  list: TicketRow[],
+  orderId: string,
+) {
+  const counts = await countsOf(runner, event.id, { except: orderId });
+  const eventLeft = await eventLeftOf(runner, event, counts.held, {
+    except: orderId,
+  });
+  const wanted = new Map<string, number>();
+  for (const row of list)
+    if (row.tierId) wanted.set(row.tierId, (wanted.get(row.tierId) ?? 0) + 1);
+  const tierRows = wanted.size
+    ? await runner
+        .select()
+        .from(tiers)
+        .where(inArray(tiers.id, [...wanted.keys()]))
+    : [];
+  return (
+    (eventLeft === null || list.length <= eventLeft) &&
+    tierRows.every((tier) => {
+      const left = remainingOf(tier, counts.byTier.get(tier.id), null);
+      return left === null || (wanted.get(tier.id) ?? 0) <= left;
+    })
+  );
+}
+
 /** An event's ticket options; the defaults while it has none saved. */
 async function settingsOf(
   runner: Runner,
@@ -299,10 +445,41 @@ async function settingsOf(
 }
 
 /**
+ * A cancelled event's orders with money left to refund (part B2b): paid,
+ * with a ticket still standing.
+ */
+async function refundableOrders(runner: Runner, eventId: string) {
+  const ids = await runner
+    .select({ id: tickets.orderId })
+    .from(tickets)
+    .where(
+      and(
+        eq(tickets.eventId, eventId),
+        ne(tickets.status, "void"),
+        isNotNull(tickets.orderId),
+      ),
+    )
+    .groupBy(tickets.orderId);
+  const list = ids.flatMap((row) => (row.id ? [row.id] : []));
+  if (!list.length) return [];
+  return runner
+    .select()
+    .from(orders)
+    .where(
+      and(
+        inArray(orders.id, list),
+        inArray(orders.status, ["paid", "partially_refunded"]),
+        gt(orders.total, orders.amountRefunded),
+      ),
+    )
+    .orderBy(asc(orders.number));
+}
+
+/**
  * The orders that used a code: paid store orders, and free ticket
  * checkouts it made free (their tickets share a buyer and a moment). With
- * `holds`, a ticket checkout still being paid for counts too, until its
- * hold lapses: each paid order has a coupon of its own, so Stripe can't
+ * `holds`, a ticket checkout still being paid for (or settling) counts
+ * too, until its hold lapses: each paid order has a coupon of its own, so Stripe can't
  * hold a code to its limit, and two buyers in the same few minutes would
  * otherwise both get it.
  */
@@ -322,7 +499,7 @@ export async function ticketCodeUses(
         and(
           eq(tickets.discountCode, code),
           isNull(tickets.orderId),
-          eq(tickets.status, "valid"),
+          inArray(tickets.status, ["valid", "pending"]),
         ),
       )
       .then(([row]) => Number(row?.n ?? 0)),
@@ -333,8 +510,9 @@ export async function ticketCodeUses(
           .where(
             and(
               sql`${orders.promotionCodes} @> jsonb_build_array(${code}::text)`,
-              eq(orders.status, "pending"),
-              gt(orders.reservedUntil, sql`now()`),
+              // Being paid for, or settling (a bank debit, or a card
+              // waiting for the host's yes): Stripe counts it once paid.
+              holding,
             ),
           )
           .then(([row]) => Number(row?.n ?? 0))
@@ -380,6 +558,11 @@ export type TicketsDeps = {
   publishableKey?: string;
   logger?: TicketsLogger;
   now?: () => Date;
+  /**
+   * Whether someone can read a space now (part B2b: a members' tier for
+   * a space's members). Unset: nobody's let in, so the tier isn't sold.
+   */
+  opensSpace?: (userId: string, spaceId: string) => Promise<boolean>;
 };
 
 /**
@@ -392,7 +575,36 @@ export type TicketOrders = {
     order: typeof orders.$inferSelect,
     context: BillingHookContext,
   ): Promise<void>;
+  /**
+   * A ticket order whose card is authorised but not charged (part B2b),
+   * inside the webhook's transaction: its tickets wait for the host's yes.
+   */
+  authorised?(
+    tx: BillingTransaction,
+    order: typeof orders.$inferSelect,
+    context: BillingHookContext,
+  ): Promise<void>;
 };
+
+/** Who a members' tier is for, in words. */
+async function membersWords(runner: Runner, rule: TicketMembers) {
+  if ("plans" in rule)
+    return `For ${rulePlanWords({ plans: rule.plans })} members`;
+  if ("space" in rule) {
+    const [row] = rule.space
+      ? await runner
+          .select({ name: spaces.name })
+          .from(spaces)
+          .where(eq(spaces.id, rule.space))
+      : [];
+    return row ? `For members of ${row.name}` : "For members";
+  }
+  const [row] = await runner
+    .select({ title: courses.title })
+    .from(courses)
+    .where(eq(courses.id, rule.course));
+  return row ? `For people on ${row.title}` : "For members";
+}
 
 export function createTickets(db: Database, deps: TicketsDeps) {
   const origin = deps.origin.replace(/\/+$/, "");
@@ -400,6 +612,61 @@ export function createTickets(db: Database, deps: TicketsDeps) {
   const { secret, logger } = deps;
   const gateway = () => deps.gateway?.() ?? null;
   const checkoutOn = () => !!gateway() && !!deps.publishableKey;
+
+  /* Members' tiers (part B2b) --------------------------------------------- */
+
+  /**
+   * Whether someone is one of a members' tier's members now, by the rules
+   * that open the rest: a space's readers as the community decides, plans
+   * as a paywall does, a course as its space does (enrolled, and it still
+   * opens for them). `who`: what they may open, worked out once a request.
+   */
+  async function isMember(
+    userId: string,
+    rule: TicketMembers,
+    who: () => ReturnType<typeof viewerOf> = () => viewerOf(db, userId),
+  ) {
+    if ("space" in rule)
+      return !!rule.space && !!(await deps.opensSpace?.(userId, rule.space));
+    const found = await who();
+    if (!found) return false;
+    const { viewer } = found;
+    if ("plans" in rule) return passes({ plans: rule.plans }, viewer);
+    const [course] = await db
+      .select({ id: courses.id, access: courses.access })
+      .from(courses)
+      .where(eq(courses.id, rule.course));
+    return (
+      !!course &&
+      opensCourse(
+        { id: course.id, access: readCourseAccess(course.access) },
+        viewer,
+      ) &&
+      (viewer.staff === true || !!viewer.courseClocks?.[course.id])
+    );
+  }
+
+  /* The waitlist's links (part B2b) --------------------------------------- */
+
+  const offerHref = (event: EventRow, id: string) =>
+    `${eventPath(event.slug ?? "")}?offer=${encodeURIComponent(waitlistToken(secret, id))}`;
+
+  /** A waitlist place by its link, or null for a link that isn't one. */
+  async function waiterOf(runner: Runner, token: string | undefined) {
+    const id = token ? waitlistIdOf(secret, token) : null;
+    if (!id) return null;
+    const [row] = await runner
+      .select()
+      .from(waitlist)
+      .where(eq(waitlist.id, id));
+    return row ?? null;
+  }
+
+  /** An offer that keeps its place now: open, and not lapsed. */
+  const offerOpen = (row: WaiterRow, at: Date) =>
+    row.status === "offered" &&
+    !!row.offerUntil &&
+    row.offerUntil.getTime() > at.getTime();
 
   /* Codes ----------------------------------------------------------------- */
 
@@ -467,7 +734,11 @@ export function createTickets(db: Database, deps: TicketsDeps) {
    */
   async function forEvent(
     event: EventRow,
-    { code }: { code?: string } = {},
+    {
+      code,
+      offer: offerToken,
+      viewer = null,
+    }: { code?: string; offer?: string; viewer?: { id: string } | null } = {},
   ): Promise<EventTickets | null> {
     if (!publicAudiences.includes(event.audience)) return null;
     const product = await productOf(db, event.id);
@@ -475,7 +746,13 @@ export function createTickets(db: Database, deps: TicketsDeps) {
     const rows = await tiersOf(db, event.id);
     if (!rows.length) return null;
     const at = now();
-    const counts = await countsOf(db, event.id);
+    // A waitlist link's place: an open offer's own place is theirs.
+    const waiter = await waiterOf(db, offerToken);
+    const own = waiter?.eventId === event.id ? waiter : null;
+    const offered = own && offerOpen(own, at) ? own : null;
+    const counts = await countsOf(db, event.id, {
+      exceptOffer: offered?.id,
+    });
     const eventLeft = await eventLeftOf(db, event, counts.held);
     const typed = code ? accessCode(code) : "";
     const [settings, options] = await Promise.all([
@@ -483,20 +760,25 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       settingsOf(db, event.id),
     ]);
     const shown: PublicTicketTier[] = [];
+    // Members' tiers: their words and the viewer's access, all at once.
+    const ruled: Promise<void>[] = [];
+    let access: ReturnType<typeof viewerOf> | undefined;
+    const who = () => (access ??= viewerOf(db, viewer?.id ?? ""));
     let hiddenTiers = false;
     let revealed = false;
     for (const { tier, price } of rows) {
       if (tier.accessCode) {
         hiddenTiers = true;
-        if (tier.accessCode !== typed) continue;
-        revealed = true;
+        if (tier.accessCode !== typed && offered?.tierId !== tier.id) continue;
+        if (tier.accessCode === typed) revealed = true;
       }
       const remaining = remainingOf(
         tier,
         counts.byTier.get(tier.id),
         eventLeft,
       );
-      shown.push({
+      const rule = readTicketMembers(tier.members);
+      const one: PublicTicketTier = {
         id: tier.id,
         name: tier.name,
         description: tier.description,
@@ -509,9 +791,26 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         opensAt: tier.salesStart?.toISOString() ?? null,
         closesAt: tier.salesEnd?.toISOString() ?? null,
         hidden: !!tier.accessCode,
-      });
+        members: null,
+        approval: tier.approval,
+      };
+      shown.push(one);
+      if (rule)
+        ruled.push(
+          Promise.all([
+            membersWords(db, rule),
+            !!viewer && isMember(viewer.id, rule, who),
+          ]).then(([label, you]) => {
+            one.members = { label, you };
+          }),
+        );
     }
+    await Promise.all(ruled);
     const prices = shown.map((tier) => tier.price);
+    const status = statusOf(event, at);
+    const soldOut =
+      eventLeft === 0 ||
+      (shown.length > 0 && shown.every((tier) => tier.state === "sold_out"));
     // The code typed: an access code, a discount on these tickets, or both.
     const found = typed ? await discountFor(db, event, typed, settings) : null;
     const [anyCode] = hiddenTiers
@@ -529,9 +828,15 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       checkout: checkoutOn() ? "on" : "off",
       hiddenTiers,
       takesCodes: !!anyCode,
-      soldOut:
-        eventLeft === 0 ||
-        (shown.length > 0 && shown.every((tier) => tier.state === "sold_out")),
+      soldOut,
+      waitlist:
+        soldOut &&
+        !offered &&
+        status !== "ended" &&
+        status !== "cancelled" &&
+        !!deps.sendEmail &&
+        !!deps.emailReady,
+      offer: own ? offerView(own, offered) : null,
       from: prices.length ? Math.min(...prices) : null,
       to: prices.length ? Math.max(...prices) : null,
       fee: options.bookingFee,
@@ -544,6 +849,45 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           : null,
       transfers: options.transfers,
       cancellation: options.cancellation,
+    };
+  }
+
+  /** A waitlist link's place in line, on the event's page. */
+  function offerView(
+    row: WaiterRow,
+    offered: WaiterRow | null,
+  ): NonNullable<EventTickets["offer"]> {
+    const base = {
+      tierId: row.tierId,
+      name: row.name,
+      email: row.email,
+      until: null,
+    };
+    if (offered?.offerUntil)
+      return {
+        ...base,
+        state: "offered",
+        until: offered.offerUntil.toISOString(),
+        words: "A place is kept for you: buy it before the time's up.",
+      };
+    if (row.status === "waiting")
+      return {
+        ...base,
+        state: "waiting",
+        words:
+          "You're on the waitlist. If a place frees up, we'll email you and keep it for you for 24 hours.",
+      };
+    return {
+      ...base,
+      state: "over",
+      words:
+        row.status === "bought"
+          ? "You bought this place: your ticket's in your email."
+          : row.status === "left"
+            ? "You've left the waitlist: any place kept for you goes to the next in line."
+            : row.status === "closed"
+              ? "The waitlist closed."
+              : "The time to buy this place ran out, so it went to the next in line.",
     };
   }
 
@@ -563,29 +907,76 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       .from(events)
       .where(eq(events.id, eventId));
     if (!event) throw fail(404, "That event isn't here any more");
-    const [product, rows, counts, settings, registered, options, codeRows] =
-      await Promise.all([
-        productOf(runner, eventId),
-        tiersOf(runner, eventId),
-        countsOf(runner, eventId),
-        readStoreSettings(db),
-        runner
-          .select({ n: sql<number>`count(*)::int` })
-          .from(registrations)
-          .where(
-            and(
-              eq(registrations.eventId, eventId),
-              eq(registrations.status, "going"),
-            ),
-          )
-          .then(([row]) => Number(row?.n ?? 0)),
-        settingsOf(runner, eventId),
-        runner
-          .select()
-          .from(discounts)
-          .where(eq(discounts.eventId, eventId))
-          .orderBy(asc(discounts.createdAt)),
-      ]);
+    const [
+      product,
+      rows,
+      counts,
+      settings,
+      registered,
+      options,
+      codeRows,
+      spaceRows,
+      courseRows,
+      waitingRows,
+      pendingRows,
+      refundable,
+    ] = await Promise.all([
+      productOf(runner, eventId),
+      tiersOf(runner, eventId),
+      countsOf(runner, eventId),
+      readStoreSettings(db),
+      runner
+        .select({ n: sql<number>`count(*)::int` })
+        .from(registrations)
+        .where(
+          and(
+            eq(registrations.eventId, eventId),
+            eq(registrations.status, "going"),
+          ),
+        )
+        .then(([row]) => Number(row?.n ?? 0)),
+      settingsOf(runner, eventId),
+      runner
+        .select()
+        .from(discounts)
+        .where(eq(discounts.eventId, eventId))
+        .orderBy(asc(discounts.createdAt)),
+      runner
+        .select({ id: spaces.id, name: spaces.name })
+        .from(spaces)
+        .orderBy(asc(spaces.position), asc(spaces.name)),
+      runner
+        .select({ id: courses.id, name: courses.title })
+        .from(courses)
+        .orderBy(asc(courses.title)),
+      runner
+        .select()
+        .from(waitlist)
+        .where(
+          and(
+            eq(waitlist.eventId, eventId),
+            inArray(waitlist.status, ["waiting", "offered"]),
+          ),
+        )
+        .orderBy(asc(waitlist.createdAt), asc(waitlist.id)),
+      runner
+        .select({ ticket: tickets, order: orders })
+        .from(tickets)
+        .leftJoin(orders, eq(orders.id, tickets.orderId))
+        .where(
+          and(
+            eq(tickets.eventId, eventId),
+            eq(tickets.status, "pending"),
+            // Waiting for the host, or approved and being charged.
+            or(isNotNull(tickets.approvalUntil), isNotNull(tickets.approvedAt)),
+          ),
+        )
+        .orderBy(asc(tickets.createdAt), asc(tickets.code)),
+      // Only a cancelled event offers Refund everyone.
+      event.cancelledAt
+        ? refundableOrders(runner, eventId).then((list) => list.length)
+        : 0,
+    ]);
     const at = now();
     const eventLeft = await eventLeftOf(runner, event, counts.held);
     const tierName = new Map(rows.map(({ tier }) => [tier.id, tier.name]));
@@ -624,6 +1015,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           maxPerOrder: tier.maxPerOrder,
           accessCode: tier.accessCode,
           payWhatYouWant: tier.payWhatYouWant,
+          members: readTicketMembers(tier.members),
+          approval: tier.approval,
           sold: taken?.sold ?? 0,
           held: taken?.held ?? 0,
           state: stateOf(tier, remaining, event, at),
@@ -644,8 +1037,53 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       productId: product?.id ?? null,
       settings: options,
       codes,
+      memberChoices: { spaces: spaceRows, courses: courseRows },
+      requests: requestsOf(pendingRows),
+      waitlist: waitingRows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        status: row.status as "waiting" | "offered",
+        offerUntil: row.offerUntil?.toISOString() ?? null,
+        at: row.createdAt.toISOString(),
+      })),
+      refundable: event.cancelledAt ? refundable : 0,
       updatedAt: product?.updatedAt.toISOString() ?? null,
     };
+  }
+
+  /**
+   * Pending tickets as the requests they came in, oldest first. One the
+   * host approved is being charged until Stripe's webhook pays its order;
+   * late once that's taken more than half an hour.
+   */
+  function requestsOf(
+    list: { ticket: TicketRow; order: OrderRow | null }[],
+  ): AdminEventTickets["requests"] {
+    const at = now().getTime();
+    const byRequest = new Map<string, AdminEventTickets["requests"][number]>();
+    for (const { ticket, order } of list) {
+      const id = ticket.requestId ?? ticket.id;
+      const approved = ticket.approvalUntil ? null : ticket.approvedAt;
+      const request = byRequest.get(id) ?? {
+        id,
+        name: order?.name || ticket.name,
+        email: order?.email || ticket.buyerEmail,
+        tickets: [],
+        total: order?.total ?? 0,
+        until: (ticket.approvalUntil ?? at0).toISOString(),
+        at: ticket.createdAt.toISOString(),
+        charging: approved
+          ? {
+              since: approved.toISOString(),
+              late: at - approved.getTime() > chargeLate,
+            }
+          : null,
+      };
+      request.tickets.push({ name: ticket.name, tier: ticket.tierName });
+      byRequest.set(id, request);
+    }
+    return [...byRequest.values()];
   }
 
   /**
@@ -678,6 +1116,26 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       const names = input.tiers.map((tier) => tier.name.toLowerCase());
       if (new Set(names).size !== names.length)
         throw fail(400, "Give each ticket its own name");
+      // A members' tier for a space or course that's here (part B2b).
+      for (const tier of input.tiers) {
+        const rule = tier.members;
+        if (!rule || "plans" in rule) continue;
+        const [found] =
+          "space" in rule
+            ? await tx
+                .select({ id: spaces.id })
+                .from(spaces)
+                .where(eq(spaces.id, rule.space))
+            : await tx
+                .select({ id: courses.id })
+                .from(courses)
+                .where(eq(courses.id, rule.course));
+        if (!found)
+          throw fail(
+            400,
+            `${tier.name} is for the members of a ${"space" in rule ? "space" : "course"} that isn't here any more. Choose another.`,
+          );
+      }
       const current = await tiersOf(tx, eventId);
       const known = new Set(current.map((row) => row.tier.id));
       const kept = new Set(
@@ -779,6 +1237,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           maxPerOrder: tier.maxPerOrder,
           accessCode: tier.accessCode,
           payWhatYouWant: tier.payWhatYouWant,
+          members: tier.members,
+          approval: tier.approval,
           position,
           updatedAt: at,
         };
@@ -828,8 +1288,30 @@ export function createTickets(db: Database, deps: TicketsDeps) {
   ): Promise<TicketCheckout> {
     const input = ticketCheckoutInputSchema.parse(raw);
     // A form bots fill in: refused, and nothing kept.
-    if (input.nickname || (input.elapsedMs ?? 10_000) < 1_500)
+    if (looksAutomated(input))
       throw fail(400, "That didn't go through. Try again.");
+    // A members' tier is for its members (part B2b): checked before the
+    // event's row is held, as working out who someone is takes a while.
+    const ruled = await db
+      .select({ name: tiers.name, members: tiers.members })
+      .from(tiers)
+      .where(
+        inArray(
+          tiers.id,
+          input.lines.map((line) => line.tierId),
+        ),
+      );
+    for (const tier of ruled) {
+      const rule = readTicketMembers(tier.members);
+      if (!rule) continue;
+      if (!viewer)
+        throw fail(403, `${tier.name} is for members: sign in to buy it`);
+      if (!(await isMember(viewer.id, rule)))
+        throw fail(
+          403,
+          `${tier.name} is ${(await membersWords(db, rule)).replace(/^For /, "for ")} only`,
+        );
+    }
     const at = now();
     const settings = await readStoreSettings(db);
     const placed = await db.transaction(async (tx) => {
@@ -847,8 +1329,13 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       const product = await productOf(tx, event.id);
       if (product?.status !== "active")
         throw fail(409, "This event doesn't sell tickets");
+      // A waitlist offer (part B2b): its one place, kept for them.
+      const waiter = input.offer ? await waiterOf(tx, input.offer) : null;
+      if (input.offer && waiter?.eventId !== event.id)
+        throw fail(404, "That waitlist link isn't for this event");
+      if (waiter) await checkOffer(tx, waiter, input.lines, at);
       const rows = await tiersOf(tx, event.id);
-      const counts = await countsOf(tx, event.id);
+      const counts = await countsOf(tx, event.id, { exceptOffer: waiter?.id });
       const eventLeft = await eventLeftOf(tx, event, counts.held);
       const typed = input.code ? accessCode(input.code) : "";
       const seen = new Set<string>();
@@ -861,9 +1348,10 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         if (seen.has(line.tierId)) throw fail(400, "Choose each ticket once");
         seen.add(line.tierId);
         const found = rows.find((row) => row.tier.id === line.tierId);
+        const kept = waiter?.tierId === line.tierId;
         if (
           !found ||
-          (found.tier.accessCode && found.tier.accessCode !== typed)
+          (found.tier.accessCode && found.tier.accessCode !== typed && !kept)
         )
           throw fail(
             409,
@@ -876,9 +1364,10 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           eventLeft,
         );
         const state = stateOf(tier, remaining, event, at);
-        if (state === "not_yet")
+        // A kept place is theirs whatever the tier's sales dates say.
+        if (state === "not_yet" && !kept)
           throw fail(409, `${tier.name} isn't on sale yet`);
-        if (state === "ended")
+        if (state === "ended" && !kept)
           throw fail(409, `${tier.name} is no longer on sale`);
         if (state === "sold_out") throw fail(409, `${tier.name} is sold out`);
         if (line.quantity < tier.minPerOrder)
@@ -902,6 +1391,15 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           );
         lines.push({ tier, quantity: line.quantity, amount });
       }
+      // Tickets that need the host's yes go on their own (part B2b): a yes
+      // or a no is for the whole checkout.
+      const asking = lines.filter((line) => line.tier.approval).length;
+      if (asking && asking !== lines.length)
+        throw fail(
+          400,
+          "Tickets that need the host's yes are bought on their own. Buy the others separately.",
+        );
+      const approval = asking > 0;
       const count = lines.reduce((sum, line) => sum + line.quantity, 0);
       if (count > ticketLimits.perOrder)
         throw fail(
@@ -976,6 +1474,10 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       const made: TicketRow[] = [];
       const valid = total === 0;
       const orderId = valid ? null : crypto.randomUUID();
+      // Its checkout's tickets share the request the host says yes to.
+      const requestId = approval ? (orderId ?? crypto.randomUUID()) : null;
+      const approvalUntil =
+        approval && valid ? new Date(at.getTime() + approvalFor) : null;
       let number = 0;
       const reservedUntil = new Date(Date.now() + holdFor);
       const items: { id: string; line: (typeof lines)[number] }[] = [];
@@ -1041,7 +1543,9 @@ export function createTickets(db: Database, deps: TicketsDeps) {
               answers: person.answers,
               // Only the tickets the code took something off.
               discountCode: priced.off > 0 ? usedCode : null,
-              status: valid ? "valid" : "held",
+              status: valid ? (approval ? "pending" : "valid") : "held",
+              requestId,
+              approvalUntil,
               code: newCode(),
               createdAt: at,
               updatedAt: at,
@@ -1050,6 +1554,16 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           if (row) made.push(row);
         }
       }
+      // The offer's place is bought (free), or being paid for.
+      if (waiter)
+        await tx
+          .update(waitlist)
+          .set(
+            orderId
+              ? { orderId, updatedAt: at }
+              : { status: "bought", updatedAt: at },
+          )
+          .where(eq(waitlist.id, waiter.id));
       return {
         event,
         made,
@@ -1061,8 +1575,21 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         pricing,
         charges,
         usedCode,
+        approval,
+        approvalUntil,
       };
     });
+    if (!placed.orderId && placed.approvalUntil) {
+      await mailRequested(placed.event, placed.made, {
+        name: input.buyer.name,
+        total: 0,
+      }).catch(() => undefined);
+      return {
+        kind: "requested",
+        count: placed.made.length,
+        until: placed.approvalUntil.toISOString(),
+      };
+    }
     if (!placed.orderId) {
       await mailTickets({ ids: placed.made.map((row) => row.id) }).catch(
         () => undefined,
@@ -1126,6 +1653,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         pricesIncludeTax: settings.pricesIncludeTax,
         coupon,
         phone: false,
+        // Needs the host's yes: the card is only authorised for now.
+        captureLater: placed.approval,
         branding: {
           ...storeCheckoutBranding,
           displayName: (await deps.siteName?.()) || "Checkout",
@@ -1152,7 +1681,48 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       reservedUntil: placed.reservedUntil.toISOString(),
       total: placed.total,
       currency: settings.currency,
+      approval: placed.approval,
     };
+  }
+
+  /**
+   * A waitlist offer's checkout: open, not already being paid for, and for
+   * its one ticket. Its event's row is held.
+   */
+  async function checkOffer(
+    tx: Executor,
+    waiter: WaiterRow,
+    lines: { tierId: string; quantity: number }[],
+    at: Date,
+  ) {
+    if (!offerOpen(waiter, at))
+      throw fail(
+        409,
+        waiter.status === "waiting"
+          ? "No place has freed up for you yet: we'll email you when one does"
+          : "This place isn't kept for you any more",
+      );
+    if (waiter.orderId) {
+      const [paying] = await tx
+        .select({ id: orders.id })
+        .from(orders)
+        .where(and(eq(orders.id, waiter.orderId), holding));
+      if (paying)
+        throw fail(
+          409,
+          "You're already paying for this place: finish that checkout, or try again once it closes",
+        );
+    }
+    const [line] = lines;
+    if (
+      lines.length !== 1 ||
+      line?.tierId !== waiter.tierId ||
+      line.quantity !== 1
+    )
+      throw fail(
+        400,
+        "The place kept for you is one ticket: buy just that one",
+      );
   }
 
   /* The webhook's side ---------------------------------------------------- */
@@ -1188,9 +1758,34 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       const waiting = own.filter(
         (row) =>
           row.status === "held" ||
+          // Charged once the host said yes (part B2b).
+          row.status === "pending" ||
           (row.status === "void" && row.voidReason === "expired"),
       );
-      if (!waiting.length) return;
+      if (!waiting.length) {
+        // Charged after its request ended (part B2b): a capture that went
+        // through as the event was cancelled, or one that seemed to fail
+        // and then lapsed. Nothing to issue, so it all goes back.
+        if (
+          own.some(
+            (row) =>
+              row.status === "void" && requestEnds.has(row.voidReason ?? ""),
+          )
+        )
+          await giveBack(
+            tx,
+            order,
+            context,
+            "its request had ended before the payment went through",
+            at,
+          );
+        return;
+      }
+      // A waitlist offer this order bought (part B2b) is done.
+      await tx
+        .update(waitlist)
+        .set({ status: "bought", updatedAt: at })
+        .where(eq(waitlist.orderId, order.id));
       const eventId = waiting[0]?.eventId ?? "";
       const [event] = await tx
         .select()
@@ -1198,26 +1793,34 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         .where(eq(events.id, eventId))
         .for("update");
       if (!event) return;
-      const counts = await countsOf(tx, eventId, { except: order.id });
-      const eventLeft = await eventLeftOf(tx, event, counts.held, {
-        except: order.id,
-      });
-      const wanted = new Map<string, number>();
-      for (const row of waiting)
-        if (row.tierId)
-          wanted.set(row.tierId, (wanted.get(row.tierId) ?? 0) + 1);
-      const tierRows = wanted.size
-        ? await tx
-            .select()
-            .from(tiers)
-            .where(inArray(tiers.id, [...wanted.keys()]))
-        : [];
-      const fits =
-        (eventLeft === null || waiting.length <= eventLeft) &&
-        tierRows.every((tier) => {
-          const left = remainingOf(tier, counts.byTier.get(tier.id), null);
-          return left === null || (wanted.get(tier.id) ?? 0) <= left;
-        });
+      // Paid after its event was cancelled (a checkout still open then):
+      // nothing to go to, so it all goes back.
+      if (event.cancelledAt) {
+        await tx
+          .update(tickets)
+          .set({
+            status: "void",
+            voidReason: "event_cancelled",
+            voidedAt: at,
+            approvalUntil: null,
+            updatedAt: at,
+          })
+          .where(
+            inArray(
+              tickets.id,
+              waiting.map((row) => row.id),
+            ),
+          );
+        await giveBack(
+          tx,
+          order,
+          context,
+          `${event.title} was cancelled before the payment went through`,
+          at,
+        );
+        return;
+      }
+      const fits = await placesFit(tx, event, waiting, order.id);
       const ids = waiting.map((row) => row.id);
       if (fits) {
         await tx
@@ -1226,6 +1829,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
             status: "valid",
             voidReason: null,
             voidedAt: null,
+            approvalUntil: null,
             updatedAt: at,
           })
           .where(inArray(tickets.id, ids));
@@ -1258,7 +1862,415 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       });
       context.afterCommit(() => void refundSoldOut(order.id, event));
     },
+    async authorised(tx, order, context) {
+      // Its tickets checkout asked the host's yes for, still held: by the
+      // request it gave them, whatever the tier says now.
+      const own = await tx
+        .select({ ticket: tickets })
+        .from(tickets)
+        .where(
+          and(
+            eq(tickets.orderId, order.id),
+            eq(tickets.status, "held"),
+            isNotNull(tickets.requestId),
+          ),
+        );
+      if (!own.length) return;
+      const at = new Date();
+      const eventId = own[0]?.ticket.eventId ?? "";
+      // Held, so a cancel can't land between this read and the request
+      // being made: either it's seen here, or it waits and finds the
+      // request to end.
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId))
+        .for("update");
+      // Its event was cancelled while they paid: released, not asked.
+      if (event?.cancelledAt) {
+        await voidRequest(
+          tx,
+          own.map((row) => row.ticket.id),
+          order,
+          "event_cancelled",
+          at,
+        );
+        context.afterCommit(
+          () => void releaseHold(order, releaseKeys.event_cancelled),
+        );
+        return;
+      }
+      const until = new Date(at.getTime() + approvalFor);
+      await tx
+        .update(tickets)
+        .set({
+          status: "pending",
+          requestId: order.id,
+          approvalUntil: until,
+          updatedAt: at,
+        })
+        .where(
+          inArray(
+            tickets.id,
+            own.map((row) => row.ticket.id),
+          ),
+        );
+      await recordOrderEvent(tx, {
+        orderId: order.id,
+        kind: "note",
+        message: `The card is authorised, not charged: these tickets need your yes in Admin → Events by ${until.toUTCString()}, or the hold is released`,
+        at,
+      });
+      context.afterCommit(() => {
+        if (event)
+          void mailRequested(
+            event,
+            own.map((row) => ({ ...row.ticket, approvalUntil: until })),
+            { name: order.name, total: order.total, currency: order.currency },
+          ).catch(() => undefined);
+      });
+    },
   };
+
+  /* The host's yes (part B2b) --------------------------------------------- */
+
+  /**
+   * The host answers a request: yes makes free tickets valid (and emails
+   * them) or asks Stripe to take an authorised payment (its webhook then
+   * pays the order, which makes them valid); no voids them and releases
+   * the card's hold. The order's row (if any) is held before its tickets,
+   * as Stripe's webhook holds them.
+   */
+  async function decide(
+    eventId: string,
+    requestId: string,
+    approve: boolean,
+  ): Promise<TicketDecision> {
+    const at = now();
+    const waiting = [
+      eq(tickets.eventId, eventId),
+      isNotNull(tickets.approvalUntil),
+    ];
+    const gone = "That request isn't waiting for an answer any more";
+    if (!approve) {
+      const [event] = await db
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId));
+      if (!(await endRequest(event, requestId, "declined", waiting)))
+        throw fail(404, gone);
+      await offerPlaces(eventId).catch(() => undefined);
+      return { result: "declined", capturing: false };
+    }
+    const done = await db.transaction(async (tx) => {
+      const { order, list } = await lockRequest(tx, requestId, waiting);
+      if (!list.length) throw fail(404, gone);
+      // The event's row after the request's, as Stripe's webhook holds them.
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId))
+        .for("update");
+      if (!event) throw fail(404, "That event isn't here any more");
+      if (event.cancelledAt)
+        throw fail(
+          409,
+          "This event has been cancelled, so its requests can't be approved",
+        );
+      const ids = list.map((row) => row.id);
+      if (!order) {
+        await tx
+          .update(tickets)
+          .set({ status: "valid", approvalUntil: null, updatedAt: at })
+          .where(inArray(tickets.id, ids));
+        return { list, order };
+      }
+      if (["failed", "expired", "cancelled"].includes(order.status))
+        throw fail(
+          409,
+          "The card's hold has been released, so this payment can't be taken any more",
+        );
+      if (!order.stripePaymentIntentId || order.status !== "processing")
+        throw fail(
+          409,
+          "Stripe hasn't confirmed this card yet. Try again in a minute.",
+        );
+      // Not charged only to be refunded as sold out: fewer places now than
+      // when it came in refuse it here.
+      if (!(await placesFit(tx, event, list, order.id)))
+        throw fail(
+          409,
+          "There aren't enough places left for this request now. Add places, or decline it.",
+        );
+      // Being charged: shown as such until Stripe's webhook pays the order.
+      await tx
+        .update(tickets)
+        .set({ approvalUntil: null, approvedAt: at, updatedAt: at })
+        .where(inArray(tickets.id, ids));
+      await recordOrderEvent(tx, {
+        orderId: order.id,
+        kind: "note",
+        message: "Approved: asked Stripe to take the payment",
+        at,
+      });
+      return { list, order };
+    });
+    if (!done.order) {
+      await mailTickets({ ids: done.list.map((row) => row.id) }).catch(
+        () => undefined,
+      );
+      return { result: "approved", capturing: false };
+    }
+    const stripe = gateway();
+    const paymentIntentId = done.order.stripePaymentIntentId ?? "";
+    try {
+      if (!stripe?.capturePayment) throw new Error("Stripe isn't set up");
+      // A key per yes: Stripe replays a failed call's answer for its key
+      // for a day, so a second try needs its own.
+      await stripe.capturePayment({
+        paymentIntentId,
+        idempotencyKey: `ticket-approve-${done.order.id}-${at.getTime()}`,
+      });
+    } catch (error) {
+      // Back on the list, to try again or decline.
+      await db
+        .update(tickets)
+        .set({
+          approvalUntil: new Date(
+            done.list[0]?.approvalUntil?.getTime() ?? at.getTime() + hour,
+          ),
+          approvedAt: null,
+        })
+        .where(
+          and(
+            inArray(
+              tickets.id,
+              done.list.map((row) => row.id),
+            ),
+            eq(tickets.status, "pending"),
+          ),
+        );
+      logger?.warn(
+        {
+          orderId: done.order.id,
+          errorName: error instanceof Error ? error.name : "Error",
+        },
+        "Taking an approved ticket's payment failed",
+      );
+      await recordOrderEvent(db, {
+        orderId: done.order.id,
+        kind: "note",
+        message:
+          "Stripe didn't take the approved payment: the card's hold may have been released",
+        at: new Date(),
+      }).catch(() => undefined);
+      throw fail(
+        503,
+        "Stripe didn't take the payment. The card's hold may have been released: check the order in Admin → Store → Orders.",
+      );
+    }
+    return { result: "approved", capturing: true };
+  }
+
+  /**
+   * A request's tickets still waiting (and `where`), held: its order's row
+   * first, as Stripe's webhook holds them, then the tickets.
+   */
+  async function lockRequest(tx: Executor, requestId: string, where: SQL[]) {
+    const [first] = await tx
+      .select({ orderId: tickets.orderId })
+      .from(tickets)
+      .where(eq(tickets.requestId, requestId))
+      .limit(1);
+    const order = first?.orderId
+      ? await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, first.orderId))
+          .for("update")
+          .then(([row]) => row ?? null)
+      : null;
+    const list = await tx
+      .select()
+      .from(tickets)
+      .where(
+        and(
+          eq(tickets.requestId, requestId),
+          eq(tickets.status, "pending"),
+          ...where,
+        ),
+      )
+      .for("update");
+    return { order, list };
+  }
+
+  /** The key a request's card hold is released with, by why it ended. */
+  const releaseKeys = {
+    declined: "ticket-decline",
+    unanswered: "ticket-unanswered",
+    event_cancelled: "ticket-event-cancelled",
+  } as const;
+
+  /**
+   * Ends a request without a yes: its tickets voided, the card's hold
+   * released and the buyer told. False when none was still waiting.
+   */
+  async function endRequest(
+    event: EventRow | undefined,
+    requestId: string,
+    reason: RequestEnd,
+    where: SQL[] = [],
+  ) {
+    const done = await db.transaction(async (tx) => {
+      const locked = await lockRequest(tx, requestId, where);
+      if (locked.list.length)
+        await voidRequest(
+          tx,
+          locked.list.map((row) => row.id),
+          locked.order,
+          reason,
+          now(),
+        );
+      return locked;
+    });
+    if (!done.list.length) return false;
+    if (done.order) await releaseHold(done.order, releaseKeys[reason]);
+    if (event)
+      await mailDeclined(event, done.list, reason, done.order?.name).catch(
+        () => undefined,
+      );
+    return true;
+  }
+
+  /** Voids a request's tickets: declined, unanswered, or its event cancelled. */
+  async function voidRequest(
+    tx: Executor,
+    ids: string[],
+    order: OrderRow | null,
+    reason: RequestEnd,
+    at: Date,
+  ) {
+    await tx
+      .update(tickets)
+      .set({
+        status: "void",
+        voidReason: reason,
+        voidedAt: at,
+        approvalUntil: null,
+        updatedAt: at,
+      })
+      .where(inArray(tickets.id, ids));
+    if (order)
+      await recordOrderEvent(tx, {
+        orderId: order.id,
+        kind: "note",
+        message:
+          reason === "declined"
+            ? "Declined: asked Stripe to release the card's hold"
+            : reason === "unanswered"
+              ? `Not answered in ${ticketLimits.approvalDays} days: asked Stripe to release the card's hold`
+              : "The event was cancelled: asked Stripe to release the card's hold",
+        at,
+      });
+  }
+
+  /** Releases an authorised payment; Stripe's webhook closes the order. */
+  async function releaseHold(order: OrderRow, key: string) {
+    const stripe = gateway();
+    if (!order.stripePaymentIntentId) return;
+    try {
+      if (!stripe?.cancelPayment) throw new Error("Stripe isn't set up");
+      await stripe.cancelPayment({
+        paymentIntentId: order.stripePaymentIntentId,
+        idempotencyKey: `${key}-${order.id}`,
+      });
+    } catch (error) {
+      logger?.warn(
+        {
+          orderId: order.id,
+          errorName: error instanceof Error ? error.name : "Error",
+        },
+        "Releasing a ticket's card hold failed; Stripe releases it after 7 days",
+      );
+      await recordOrderEvent(db, {
+        orderId: order.id,
+        kind: "note",
+        message:
+          "Releasing the card's hold failed: Stripe releases it by itself after 7 days, or cancel the payment in Stripe",
+        at: new Date(),
+      }).catch(() => undefined);
+    }
+  }
+
+  /** Requests the host didn't answer in time: released, and the buyer told. */
+  async function lapseRequests() {
+    const due = await db
+      .selectDistinct({
+        requestId: tickets.requestId,
+        eventId: tickets.eventId,
+      })
+      .from(tickets)
+      .innerJoin(events, eq(events.id, tickets.eventId))
+      .where(
+        and(
+          eq(tickets.status, "pending"),
+          or(
+            lte(tickets.approvalUntil, now()),
+            // One its event's cancel missed ends now, as a cancel ends it.
+            and(
+              isNotNull(tickets.approvalUntil),
+              isNotNull(events.cancelledAt),
+            ),
+          ),
+        ),
+      )
+      .limit(50);
+    for (const { requestId, eventId } of due) {
+      if (!requestId) continue;
+      const [event] = await db
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId));
+      if (event?.cancelledAt)
+        await endRequest(event, requestId, "event_cancelled", [
+          isNotNull(tickets.approvalUntil),
+        ]);
+      else
+        await endRequest(event, requestId, "unanswered", [
+          lte(tickets.approvalUntil, now()),
+        ]);
+    }
+  }
+
+  /**
+   * Approved requests Stripe hasn't confirmed the payment of in half an
+   * hour, logged once each while the server runs: the host sees them in
+   * Admin → Events too. Stripe's webhook is the only writer of an order's
+   * payment, so they're left for it.
+   */
+  const warnedCharges = new Set<string>();
+  async function warnUnconfirmedCharges() {
+    const late = await db
+      .selectDistinct({ orderId: tickets.orderId, eventId: tickets.eventId })
+      .from(tickets)
+      .where(
+        and(
+          eq(tickets.status, "pending"),
+          isNull(tickets.approvalUntil),
+          lte(tickets.approvedAt, new Date(now().getTime() - chargeLate)),
+          isNotNull(tickets.orderId),
+        ),
+      )
+      .limit(50);
+    for (const { orderId, eventId } of late) {
+      if (!orderId || warnedCharges.has(orderId)) continue;
+      warnedCharges.add(orderId);
+      logger?.warn(
+        { orderId, eventId },
+        "Stripe hasn't confirmed an approved ticket payment after 30 minutes: check the payment in Stripe, and that the webhook endpoint sends payment_intent.succeeded and payment_intent.canceled",
+      );
+    }
+  }
 
   /**
    * A code paid for past its limit (a buyer whose hold lapsed paid after
@@ -1284,6 +2296,51 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         at,
       });
     }
+  }
+
+  /**
+   * A paid ticket order nothing was issued for: its lines' grants taken
+   * back, and once it commits, Stripe asked to refund what's left.
+   */
+  async function giveBack(
+    tx: BillingTransaction,
+    order: OrderRow,
+    context: BillingHookContext,
+    why: string,
+    at: Date,
+  ) {
+    const lines = await tx
+      .select({ id: orderItems.id })
+      .from(orderItems)
+      .where(
+        and(eq(orderItems.orderId, order.id), eq(orderItems.kind, "ticket")),
+      );
+    await revokeGrants(tx, {
+      orderId: order.id,
+      ids: lines.map((line) => line.id),
+      why,
+      at,
+    });
+    context.afterCommit(() => void refundUnissued(order.id, why));
+  }
+
+  async function refundUnissued(orderId: string, why: string) {
+    const [order] = await db
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId));
+    if (!order) return;
+    const pending = await refundPending(db, order);
+    const owed = order.total - order.amountRefunded - pending;
+    if (owed <= 0) return;
+    const money = formatPrice(owed, order.currency);
+    await askRefund(order, owed, pending, {
+      key: `ticket-unissued-${order.id}`,
+      why: `no tickets were issued: ${why}`,
+      owed: `No tickets were issued (${why}) and this order is owed ${money}`,
+      failed: `No tickets were issued (${why}) and refunding this order's ${money} failed`,
+      log: "Refunding a ticket order nothing was issued for failed; refund it from Admin → Store → Orders",
+    });
   }
 
   /** Refunds an order whose event filled first, and tells its buyer. */
@@ -1562,7 +2619,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         );
       }
     }
-    // Held tickets of an order that's closed unpaid are void.
+    // Held tickets of an order that's closed unpaid are void, and pending
+    // ones whose card hold went (Stripe releases it after 7 days).
     const at = now();
     await db
       .update(tickets)
@@ -1570,11 +2628,13 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         status: "void",
         voidReason: "expired",
         voidedAt: at,
+        approvalUntil: null,
         updatedAt: at,
       })
       .where(
         and(
-          eq(tickets.status, "held"),
+          inArray(tickets.status, ["held", "pending"]),
+          isNotNull(tickets.orderId),
           inArray(
             tickets.orderId,
             db
@@ -1586,6 +2646,656 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           ),
         ),
       );
+  }
+
+  /* The waitlist (part B2b) ---------------------------------------------- */
+
+  /**
+   * Joins a sold-out event's waitlist: one place in line per address. The
+   * event's row is held, as checkout holds it.
+   */
+  async function joinWaitlist(
+    slug: string,
+    raw: unknown,
+  ): Promise<TicketWaitlist> {
+    const input = ticketWaitlistInputSchema.parse(raw);
+    // A form bots fill in: answered like any, and nothing kept.
+    if (looksAutomated(input)) return { result: "already" };
+    if (!deps.sendEmail || !deps.emailReady)
+      throw fail(
+        503,
+        "The waitlist needs this site to send email, and it can't yet",
+      );
+    const at = now();
+    const done = await db.transaction(async (tx) => {
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(
+          and(eq(events.slug, slug), inArray(events.audience, publicAudiences)),
+        )
+        .for("update");
+      if (!event?.publishedAt) throw fail(404, goneMessage);
+      const status = statusOf(event, at);
+      if (status === "cancelled") throw fail(409, "This event is cancelled");
+      if (status === "ended") throw fail(409, "This event is over");
+      const product = await productOf(tx, event.id);
+      if (product?.status !== "active")
+        throw fail(409, "This event doesn't sell tickets");
+      const rows = (await tiersOf(tx, event.id)).filter(
+        ({ tier }) => !tier.accessCode,
+      );
+      const counts = await countsOf(tx, event.id);
+      const eventLeft = await eventLeftOf(tx, event, counts.held);
+      const soldOut =
+        eventLeft === 0 ||
+        (rows.length > 0 &&
+          rows.every(
+            ({ tier }) =>
+              stateOf(
+                tier,
+                remainingOf(tier, counts.byTier.get(tier.id), eventLeft),
+                event,
+                at,
+              ) === "sold_out",
+          ));
+      if (!soldOut)
+        throw fail(409, "There are tickets left: choose one on the page");
+      const [row] = await tx
+        .insert(waitlist)
+        .values({
+          id: crypto.randomUUID(),
+          eventId: event.id,
+          name: input.name,
+          email: input.email,
+          status: "waiting",
+          createdAt: at,
+          updatedAt: at,
+        })
+        .onConflictDoNothing()
+        .returning();
+      return { event, row: row ?? null };
+    });
+    if (!done.row) return { result: "already" };
+    await mailWaitlisted(done.event, done.row).catch(() => undefined);
+    return { result: "joined" };
+  }
+
+  /** Leaves the line by its link; an offer it had goes to the next. */
+  async function leaveWaitlist(token: string) {
+    const id = waitlistIdOf(secret, token);
+    if (!id) return null;
+    const [row] = await db
+      .update(waitlist)
+      .set({ status: "left", updatedAt: now() })
+      .where(
+        and(
+          eq(waitlist.id, id),
+          inArray(waitlist.status, ["waiting", "offered"]),
+        ),
+      )
+      .returning();
+    if (row) await offerPlaces(row.eventId).catch(() => undefined);
+    return { left: !!row };
+  }
+
+  /**
+   * Offers an event's free places to its waitlist, first come first
+   * served: each gets the first tier anyone can buy one ticket of (no
+   * access code, not for members, no minimum above one) with a place
+   * left, one place, kept 24 hours. Its row is
+   * held, so a checkout can't take the place meanwhile.
+   */
+  async function offerPlaces(eventId: string) {
+    const made = await db.transaction(async (tx) => {
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId))
+        .for("update");
+      const at = now();
+      if (!event?.publishedAt) return [];
+      const status = statusOf(event, at);
+      if (status === "ended" || status === "cancelled") return [];
+      const line = await tx
+        .select()
+        .from(waitlist)
+        .where(
+          and(eq(waitlist.eventId, eventId), eq(waitlist.status, "waiting")),
+        )
+        .orderBy(asc(waitlist.createdAt), asc(waitlist.id));
+      if (!line.length) return [];
+      if ((await productOf(tx, eventId))?.status !== "active") return [];
+      const open = (await tiersOf(tx, eventId)).filter(
+        ({ tier }) =>
+          !tier.accessCode && !tier.members && tier.minPerOrder <= 1,
+      );
+      const counts = await countsOf(tx, eventId);
+      let eventLeft = await eventLeftOf(tx, event, counts.held);
+      const offered: WaiterRow[] = [];
+      for (const person of line) {
+        const pick = open.find(
+          ({ tier }) =>
+            stateOf(
+              tier,
+              remainingOf(tier, counts.byTier.get(tier.id), eventLeft),
+              event,
+              at,
+            ) === "on_sale",
+        );
+        if (!pick) break;
+        const [row] = await tx
+          .update(waitlist)
+          .set({
+            status: "offered",
+            tierId: pick.tier.id,
+            offeredAt: at,
+            offerUntil: new Date(at.getTime() + offerFor),
+            orderId: null,
+            emailedAt: null,
+            updatedAt: at,
+          })
+          .where(
+            and(eq(waitlist.id, person.id), eq(waitlist.status, "waiting")),
+          )
+          .returning();
+        if (!row) continue;
+        offered.push(row);
+        const taken = counts.byTier.get(pick.tier.id) ?? { sold: 0, held: 0 };
+        counts.byTier.set(pick.tier.id, { ...taken, held: taken.held + 1 });
+        if (eventLeft !== null) eventLeft -= 1;
+      }
+      return offered;
+    });
+    if (made.length)
+      await mailOffers({ ids: made.map((row) => row.id) }).catch(
+        () => undefined,
+      );
+    return made.length;
+  }
+
+  /**
+   * The tick's waitlist work: offers whose 24 hours ran out (and no
+   * checkout of theirs is still open) lapse, the lines of events that are
+   * over or cancelled close, and free places go to whoever's waiting.
+   */
+  async function tendWaitlists() {
+    const at = now();
+    await db
+      .update(waitlist)
+      .set({ status: "lapsed", updatedAt: at })
+      .where(
+        and(
+          eq(waitlist.status, "offered"),
+          lte(waitlist.offerUntil, at),
+          sql`not ${offerCheckout}`,
+        ),
+      );
+    await db
+      .update(waitlist)
+      .set({ status: "closed", updatedAt: at })
+      .where(
+        and(
+          inArray(waitlist.status, ["waiting", "offered"]),
+          inArray(
+            waitlist.eventId,
+            db
+              .select({ id: events.id })
+              .from(events)
+              .where(or(isNotNull(events.cancelledAt), lte(events.endsAt, at))),
+          ),
+        ),
+      );
+    const waiting = await db
+      .selectDistinct({ eventId: waitlist.eventId })
+      .from(waitlist)
+      .where(eq(waitlist.status, "waiting"))
+      .limit(50);
+    for (const { eventId } of waiting) await offerPlaces(eventId);
+  }
+
+  /* A cancelled event (part B2b) ------------------------------------------ */
+
+  /**
+   * After an event (or some dates of a series) is cancelled: requests
+   * waiting for a yes are released, the waitlist closes, every paid order
+   * is refunded in full when the host asked, and each ticket holder is
+   * told, once.
+   */
+  async function eventCancelled(
+    eventIds: string[],
+    { refund }: { refund: boolean },
+  ) {
+    // Only dates with tickets or a waitlist have anything to do.
+    const [sold, lined] = await Promise.all([
+      db
+        .selectDistinct({ id: tickets.eventId })
+        .from(tickets)
+        .where(inArray(tickets.eventId, eventIds)),
+      db
+        .selectDistinct({ id: waitlist.eventId })
+        .from(waitlist)
+        .where(inArray(waitlist.eventId, eventIds)),
+    ]);
+    const due = new Set([...sold, ...lined].map((row) => row.id));
+    for (const eventId of eventIds) {
+      if (!due.has(eventId)) continue;
+      await cancelDate(eventId, refund).catch((error: unknown) =>
+        logger?.warn(
+          {
+            eventId,
+            errorName: error instanceof Error ? error.name : "Error",
+          },
+          "Handling a cancelled event's tickets failed; the tick tells its holders, and Refund everyone refunds them",
+        ),
+      );
+    }
+  }
+
+  /** One cancelled date's tickets: see eventCancelled. */
+  async function cancelDate(eventId: string, refund: boolean) {
+    const [event] = await db
+      .select()
+      .from(events)
+      .where(eq(events.id, eventId));
+    if (!event?.cancelledAt) return;
+    const requests = await db
+      .selectDistinct({ requestId: tickets.requestId })
+      .from(tickets)
+      .where(and(eq(tickets.eventId, eventId), eq(tickets.status, "pending")));
+    for (const { requestId } of requests)
+      if (requestId) await endRequest(event, requestId, "event_cancelled");
+    await db
+      .update(waitlist)
+      .set({ status: "closed", updatedAt: new Date() })
+      .where(
+        and(
+          eq(waitlist.eventId, eventId),
+          inArray(waitlist.status, ["waiting", "offered"]),
+        ),
+      );
+    // Who holds a ticket now: told after the refunds are asked for,
+    // which void their tickets once Stripe confirms them.
+    const holders = await db
+      .select({ id: tickets.id })
+      .from(tickets)
+      .where(and(eq(tickets.eventId, eventId), eq(tickets.status, "valid")));
+    const asked = refund
+      ? (await refundOrders(event)).asked
+      : new Set<string>();
+    await tellCancelled(event, {
+      ids: holders.map((row) => row.id),
+      asked,
+    });
+  }
+
+  /**
+   * Refund everyone: asks Stripe to refund every paid order of a
+   * cancelled event in full, booking fees included (Stripe's
+   * `charge.refunded` then voids their tickets, and the store emails each
+   * buyer). The same order is never refunded twice: the key carries what
+   * it had refunded before. One that can't be is noted on its order.
+   */
+  async function refundEveryone(eventId: string): Promise<TicketRefundAll> {
+    const [event] = await db
+      .select()
+      .from(events)
+      .where(eq(events.id, eventId));
+    if (!event) throw fail(404, "That event isn't here any more");
+    if (!event.cancelledAt)
+      throw fail(
+        409,
+        "Cancel the event first: refunding everyone is for a cancelled event",
+      );
+    const { asked: _, ...done } = await refundOrders(event);
+    return done;
+  }
+
+  /** Refunds a cancelled event's paid orders what's left: see above. */
+  async function refundOrders(event: EventRow) {
+    const settings = await readStoreSettings(db);
+    const asked = new Set<string>();
+    let refunded = 0;
+    let failed = 0;
+    let amount = 0;
+    for (const order of await refundableOrders(db, event.id)) {
+      // What's left once refunds already on their way land.
+      const pending = await refundPending(db, order);
+      const owed = order.total - order.amountRefunded - pending;
+      if (owed <= 0) continue;
+      const money = formatPrice(owed, order.currency);
+      const made = await askRefund(order, owed, pending, {
+        key: `event-cancelled-${order.id}-${order.amountRefunded + pending}`,
+        why: `${event.title} was cancelled`,
+        owed: `${event.title} was cancelled and this order is owed ${money}`,
+        failed: `${event.title} was cancelled and refunding this order's ${money} failed`,
+        log: "Refunding a cancelled event's order failed; refund it from Admin → Store → Orders",
+      });
+      if (!made) {
+        failed += 1;
+        continue;
+      }
+      refunded += 1;
+      amount += made;
+      asked.add(order.id);
+    }
+    return {
+      refunded,
+      failed,
+      amount,
+      currency: settings.currency,
+      asked,
+    } satisfies TicketRefundAll & { asked: Set<string> };
+  }
+
+  /**
+   * Asks Stripe to refund an order, keyed so it's asked once, and puts it
+   * on the order's timeline: what Stripe was asked for, or 0 when it
+   * couldn't be (the order then says to refund it by hand).
+   */
+  async function askRefund(
+    order: OrderRow,
+    amount: number,
+    pending: number,
+    words: {
+      key: string;
+      /** Why, on the timeline: "Asked Stripe to refund £20: <why>". */
+      why: string;
+      /** The note when Stripe isn't set up for it. */
+      owed: string;
+      /** The note when Stripe refused. */
+      failed: string;
+      log: string;
+    },
+  ): Promise<number> {
+    const stripe = gateway();
+    const note = (message: string) =>
+      recordOrderEvent(db, {
+        orderId: order.id,
+        kind: "note",
+        message: `${message}: refund it here`,
+        at: new Date(),
+      }).catch(() => undefined);
+    if (!stripe || !order.stripePaymentIntentId) {
+      await note(words.owed);
+      return 0;
+    }
+    try {
+      const made = await stripe.refund({
+        paymentIntentId: order.stripePaymentIntentId,
+        amount,
+        orderId: order.id,
+        reason: "requested_by_customer",
+        idempotencyKey: words.key,
+      });
+      await recordRefundRequest(db, {
+        orderId: order.id,
+        refundId: made.id,
+        amount: made.amount,
+        refundedAfter: confirmedRefunds(order) + pending + made.amount,
+        message: `Asked Stripe to refund ${formatPrice(made.amount, order.currency)}: ${words.why}`,
+      }).catch(() => undefined);
+      return made.amount;
+    } catch (error) {
+      logger?.warn(
+        {
+          orderId: order.id,
+          errorName: error instanceof Error ? error.name : "Error",
+        },
+        words.log,
+      );
+      await note(words.failed);
+      return 0;
+    }
+  }
+
+  /**
+   * Tells a cancelled event's ticket holders, one email each, once (each
+   * ticket's claimed first). `ids`: these tickets (whatever's happened to
+   * them since); none: those of events cancelled a while ago that weren't
+   * told (the tick, after a crash).
+   */
+  async function tellCancelled(
+    event: EventRow,
+    { ids, asked = new Set<string>() }: { ids: string[]; asked?: Set<string> },
+  ) {
+    if (!deps.sendEmail || !deps.emailReady || !ids.length) return;
+    const claimed = await db
+      .update(tickets)
+      .set({ cancelToldAt: now() })
+      .where(and(inArray(tickets.id, ids), isNull(tickets.cancelToldAt)))
+      .returning();
+    const byEmail = new Map<string, TicketRow[]>();
+    for (const row of claimed) {
+      const key = row.email.toLowerCase();
+      byEmail.set(key, [...(byEmail.get(key) ?? []), row]);
+    }
+    for (const list of byEmail.values()) {
+      const first = list[0] as TicketRow;
+      const back = list.some((row) => row.orderId && asked.has(row.orderId));
+      try {
+        await ticketMail(
+          event,
+          first,
+          {
+            subject: `${event.title} is cancelled`,
+            body: `${event.title} (${eventWhenWords(event)}) is cancelled, so ${list.length > 1 ? "your tickets aren't" : "your ticket isn't"} needed. Sorry for the change of plans.${back ? " Every ticket is being refunded in full to whoever paid for it: it shows on their statement in 5 to 10 days." : ""}`,
+          },
+          `ticket-event-cancelled-${list.map((row) => row.id).join(".")}`.slice(
+            0,
+            255,
+          ),
+        );
+      } catch {
+        logger?.warn(
+          { eventId: event.id },
+          "A cancelled event's ticket email failed; the tick retries",
+        );
+        await db
+          .update(tickets)
+          .set({ cancelToldAt: null })
+          .where(
+            inArray(
+              tickets.id,
+              list.map((row) => row.id),
+            ),
+          );
+      }
+    }
+  }
+
+  /** Holders of events cancelled a while ago who weren't told (a crash). */
+  async function tellLateCancels() {
+    const due = await db
+      .select({ ticket: tickets, event: events })
+      .from(tickets)
+      .innerJoin(events, eq(events.id, tickets.eventId))
+      .where(
+        and(
+          isNull(tickets.cancelToldAt),
+          lte(events.cancelledAt, new Date(now().getTime() - cancelGrace)),
+          // Not weeks late: an event cancelled long ago (before its holders
+          // were told at all) isn't news to send now.
+          gt(events.cancelledAt, new Date(now().getTime() - mailFresh)),
+          gt(events.endsAt, now()),
+          or(
+            eq(tickets.status, "valid"),
+            and(
+              eq(tickets.status, "void"),
+              eq(tickets.voidReason, "refunded"),
+              sql`${tickets.voidedAt} >= ${events.cancelledAt}`,
+            ),
+          ),
+        ),
+      )
+      .limit(mailBatch);
+    const byEvent = new Map<string, { event: EventRow; ids: string[] }>();
+    for (const { ticket, event } of due) {
+      const group = byEvent.get(event.id) ?? { event, ids: [] };
+      group.ids.push(ticket.id);
+      byEvent.set(event.id, group);
+    }
+    for (const { event, ids } of byEvent.values())
+      await tellCancelled(event, { ids });
+  }
+
+  /* The waitlist's and requests' emails (part B2b) ------------------------ */
+
+  /** "Thu 14 Jan 2027, 18:30 GMT", in the event's zone. */
+  const dayWords = (date: Date, { timeZone }: EventRow) =>
+    `${eventDay(date, timeZone)}, ${eventClock(date, timeZone)} ${eventZoneName(date, timeZone)}`;
+
+  /**
+   * A ticket email about an event, to someone by their first name, with
+   * a link to the event unless `words` give another.
+   */
+  async function ticketMail(
+    event: EventRow,
+    to: { email: string; name: string },
+    words: { subject: string; body: string; title?: string; url?: string },
+    idempotencyKey: string,
+  ) {
+    if (!deps.sendEmail || !deps.emailReady) return;
+    await deps.sendEmail(
+      {
+        kind: "ticket",
+        email: to.email,
+        name: to.name.split(" ")[0] || "there",
+        title: "See the event",
+        url: `${origin}${eventPath(event.slug ?? "")}`,
+        ...words,
+      },
+      { idempotencyKey },
+    );
+  }
+
+  /** A request is with the host: the buyer hears what happens next. */
+  async function mailRequested(
+    event: EventRow,
+    list: TicketRow[],
+    buyer: { name: string | null; total: number; currency?: string },
+  ) {
+    const { total, currency } = buyer;
+    const first = list[0];
+    if (!deps.sendEmail || !deps.emailReady || !first?.approvalUntil) return;
+    const by = dayWords(first.approvalUntil, event);
+    const many = list.length > 1;
+    const money = total > 0 ? formatPrice(total, currency ?? "GBP") : "";
+    await ticketMail(
+      event,
+      { email: first.buyerEmail, name: buyer.name || first.name },
+      {
+        subject: `Your request for ${event.title} is with the host`,
+        body:
+          total > 0
+            ? `Thanks: your request for ${many ? `${list.length} tickets` : "a ticket"} to ${event.title} is with the host. Your card is authorised for ${money} but not charged. If they say yes, it's charged and ${many ? "the tickets are" : "the ticket is"} emailed to you; if they say no, or haven't answered by ${by}, the hold is released and nothing is taken.`
+            : `Thanks: your request for ${many ? `${list.length} places` : "a place"} at ${event.title} is with the host. If they say yes, we'll email ${many ? "the tickets" : "your ticket"}; if they haven't answered by ${by}, the request lapses.`,
+      },
+      `ticket-requested-${first.requestId ?? first.id}`,
+    );
+  }
+
+  /** A request that won't go ahead: declined, unanswered, or cancelled. */
+  async function mailDeclined(
+    event: EventRow,
+    list: TicketRow[],
+    reason: RequestEnd,
+    /** The buyer's name: a paid request's order has it. */
+    buyerName?: string | null,
+  ) {
+    const first = list[0];
+    if (!first) return;
+    const paid = !!first.orderId;
+    const card = paid
+      ? " The hold on your card is released: nothing was taken."
+      : "";
+    const words = {
+      declined: {
+        subject: `Your request for ${event.title} wasn't accepted`,
+        body: `The host couldn't offer you a place at ${event.title} this time.${card}`,
+      },
+      unanswered: {
+        subject: `Your request for ${event.title} lapsed`,
+        body: `The host didn't answer your request for ${event.title} in time, so it lapsed.${card}`,
+      },
+      event_cancelled: {
+        subject: `${event.title} is cancelled`,
+        body: `${event.title} is cancelled, so your request is too.${card}`,
+      },
+    }[reason];
+    await ticketMail(
+      event,
+      { email: first.buyerEmail, name: buyerName || first.name },
+      words,
+      `ticket-${reason}-${first.requestId ?? first.id}`,
+    );
+  }
+
+  /** Someone joined the waitlist: what happens next, and how to leave it. */
+  async function mailWaitlisted(event: EventRow, row: WaiterRow) {
+    await ticketMail(
+      event,
+      row,
+      {
+        subject: `You're on the waitlist for ${event.title}`,
+        body: `${event.title} is sold out, so you're on its waitlist. If a place frees up, we'll email you and keep it for you for ${ticketLimits.offerHours} hours. Changed your mind? Leave the waitlist from the link below.`,
+        title: "Your place in line",
+        url: `${origin}${offerHref(event, row.id)}`,
+      },
+      `ticket-waitlist-${row.id}`,
+    );
+  }
+
+  /**
+   * Emails offers not yet sent (or only these): a place is kept for them,
+   * and their link buys it. Each is claimed first, so it goes once.
+   */
+  async function mailOffers({ ids }: { ids?: string[] } = {}) {
+    if (!deps.sendEmail || !deps.emailReady) return;
+    const at = now();
+    const due = await db
+      .select({ row: waitlist, event: events })
+      .from(waitlist)
+      .innerJoin(events, eq(events.id, waitlist.eventId))
+      .where(
+        and(
+          eq(waitlist.status, "offered"),
+          isNull(waitlist.emailedAt),
+          gt(waitlist.offerUntil, at),
+          ids ? inArray(waitlist.id, ids) : undefined,
+        ),
+      )
+      .limit(mailBatch);
+    for (const { row, event } of due) {
+      const [claimed] = await db
+        .update(waitlist)
+        .set({ emailedAt: now() })
+        .where(and(eq(waitlist.id, row.id), isNull(waitlist.emailedAt)))
+        .returning({ id: waitlist.id });
+      if (!claimed || !row.offerUntil) continue;
+      try {
+        await ticketMail(
+          event,
+          row,
+          {
+            subject: `A place at ${event.title} is yours for ${ticketLimits.offerHours} hours`,
+            body: `A place at ${event.title} has freed up, and it's kept for you until ${dayWords(row.offerUntil, event)}. Buy it from the link below before then; after that it goes to the next in line. Not going? Pass it on from the same page.`,
+            title: "Buy your place",
+            url: `${origin}${offerHref(event, row.id)}`,
+          },
+          `ticket-offer-${row.id}-${row.offeredAt?.getTime() ?? 0}`,
+        );
+      } catch {
+        logger?.warn(
+          { eventId: event.id },
+          "A waitlist offer's email failed; the tick retries",
+        );
+        await db
+          .update(waitlist)
+          .set({ emailedAt: null })
+          .where(eq(waitlist.id, row.id));
+      }
+    }
   }
 
   /* The ticket ------------------------------------------------------------ */
@@ -1698,6 +3408,10 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           ? { until: until.toISOString(), refund: row.orderId ? row.price : 0 }
           : null,
       cancelHours: options.cancellation?.hoursBefore ?? null,
+      approvalUntil:
+        row.status === "pending"
+          ? (row.approvalUntil?.toISOString() ?? null)
+          : null,
     };
   }
 
@@ -1842,6 +3556,21 @@ export function createTickets(db: Database, deps: TicketsDeps) {
   async function cancelTicket(token: string): Promise<TicketCancel> {
     const at = now();
     const done = await db.transaction(async (tx) => {
+      // Its order's row is held before the ticket's, as Stripe's webhook
+      // holds them, so the two can't wait on each other.
+      const link = ticketLinkOf(secret, token);
+      const [peek] = link
+        ? await tx
+            .select({ orderId: tickets.orderId })
+            .from(tickets)
+            .where(eq(tickets.id, link.id))
+        : [];
+      if (peek?.orderId)
+        await tx
+          .select({ id: orders.id })
+          .from(orders)
+          .where(eq(orders.id, peek.orderId))
+          .for("update");
       const { row, event, options } = await forChange(tx, token);
       const until = cancelUntil(event, options);
       if (!until)
@@ -1899,6 +3628,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           { idempotencyKey: `ticket-cancelled-${done.row.id}` },
         )
         .catch(() => undefined);
+    await offerPlaces(done.event.id).catch(() => undefined);
     return { refund: refunded, currency };
   }
 
@@ -1926,7 +3656,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         and(
           eq(tickets.orderId, order.id),
           ne(tickets.id, row.id),
-          inArray(tickets.status, ["valid", "held"]),
+          inArray(tickets.status, ["valid", "held", "pending"]),
         ),
       );
     if (amount >= left && Number(standing?.n ?? 0) > 0)
@@ -1938,7 +3668,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
     return {
       order,
       refund: amount,
-      message: `${who}: refunding ${money(amount)}`,
+      message: `${who} and is owed ${money(amount)}: asking Stripe to refund it`,
     };
   }
 
@@ -1952,55 +3682,14 @@ export function createTickets(db: Database, deps: TicketsDeps) {
     order: typeof orders.$inferSelect,
     amount: number,
   ): Promise<number> {
-    const stripe = gateway();
-    const note = (message: string) =>
-      recordOrderEvent(db, {
-        orderId: order.id,
-        kind: "note",
-        message,
-        at: new Date(),
-      }).catch(() => undefined);
-    if (!stripe || !order.stripePaymentIntentId) {
-      await note(
-        `Ticket ${row.code} was cancelled and is owed ${formatPrice(amount, order.currency)}: refund it here`,
-      );
-      return 0;
-    }
-    try {
-      const made = await stripe.refund({
-        paymentIntentId: order.stripePaymentIntentId,
-        amount,
-        orderId: order.id,
-        reason: "requested_by_customer",
-        idempotencyKey: `ticket-cancel-${row.id}`,
-      });
-      await db
-        .insert(schema.storeOrderEvents)
-        .values({
-          id: crypto.randomUUID(),
-          orderId: order.id,
-          kind: "refund_requested",
-          message: `Asked Stripe to refund ${formatPrice(made.amount, order.currency)}: ticket ${row.code} for ${event.title} was cancelled from its page`,
-          stripeRefundId: made.id,
-          amount: made.amount,
-          refundedAfter: order.amountRefunded + made.amount,
-        })
-        .onConflictDoNothing()
-        .catch(() => undefined);
-      return made.amount;
-    } catch (error) {
-      logger?.warn(
-        {
-          orderId: order.id,
-          errorName: error instanceof Error ? error.name : "Error",
-        },
-        "Refunding a cancelled ticket failed; refund it from Admin → Store → Orders",
-      );
-      await note(
-        `Ticket ${row.code} was cancelled and its refund of ${formatPrice(amount, order.currency)} failed: refund it here`,
-      );
-      return 0;
-    }
+    const money = formatPrice(amount, order.currency);
+    return askRefund(order, amount, await refundPending(db, order), {
+      key: `ticket-cancel-${row.id}`,
+      why: `ticket ${row.code} for ${event.title} was cancelled from its page`,
+      owed: `Ticket ${row.code} was cancelled and is owed ${money}`,
+      failed: `Ticket ${row.code} was cancelled and its refund of ${money} failed`,
+      log: "Refunding a cancelled ticket failed; refund it from Admin → Store → Orders",
+    });
   }
 
   return {
@@ -2016,14 +3705,32 @@ export function createTickets(db: Database, deps: TicketsDeps) {
     cancelTicket,
     orderSide,
     mailTickets,
-    /** Ends lapsed checkouts and sends the ticket emails due (the tick). */
+    decide,
+    joinWaitlist,
+    leaveWaitlist,
+    eventCancelled,
+    refundEveryone,
+    /**
+     * Ends lapsed checkouts, lapses requests and offers, offers freed
+     * places, tells late cancellations and sends the emails due (the tick).
+     */
     async tick() {
-      await expireHolds().catch((error: unknown) =>
-        logger?.warn(
-          { errorName: error instanceof Error ? error.name : "Error" },
-          "Ending lapsed ticket checkouts failed",
-        ),
+      const step = (work: () => Promise<unknown>, words: string) =>
+        work().catch((error: unknown) =>
+          logger?.warn(
+            { errorName: error instanceof Error ? error.name : "Error" },
+            words,
+          ),
+        );
+      await step(expireHolds, "Ending lapsed ticket checkouts failed");
+      await step(lapseRequests, "Lapsing unanswered ticket requests failed");
+      await step(
+        warnUnconfirmedCharges,
+        "Checking approved ticket payments failed",
       );
+      await step(tendWaitlists, "Offering waitlist places failed");
+      await step(() => mailOffers(), "Sending waitlist offers failed");
+      await step(tellLateCancels, "Telling a cancelled event's holders failed");
       return mailTickets();
     },
     sellsTickets: (eventId: string) => sellsTickets(db, eventId),

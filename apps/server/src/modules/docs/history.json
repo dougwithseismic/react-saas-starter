@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "d096a1e2b5",
-    "date": "2026-12-09T21:47:21.000Z"
+    "commit": "a9fda4a93b",
+    "date": "2026-12-09T23:10:44.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -17,8 +17,8 @@
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "0d8cdc989aff4cb3d544ac4f1a27bf26639c6762",
-      "date": "2026-12-09T22:34:10.000Z",
-      "commit": null
+      "date": "2026-12-09T23:01:10.000Z",
+      "commit": "3c9f749cc3"
     },
     "docs/public/04-take-new-features.md": {
       "hash": "b8e1b6fa99ef00953bcae5953809f88dbfb5895e",
@@ -46,9 +46,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "533686a1061a11213db2f05bc21a6b68e6df70cd",
-      "date": "2026-12-07T18:52:26.000Z",
-      "commit": "f719113f33"
+      "hash": "b8c3c066163f25c2db70bace2de89a70f4e0428d",
+      "date": "2026-12-09T23:25:03.000Z",
+      "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "cde7d1b5b7d1191ddbe46890fe04ff5a0348dfa7",
@@ -221,9 +221,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "8af0fc15894671ce42ff0d76f8f8d4e771bb6b54",
-      "date": "2026-12-07T10:56:34.000Z",
-      "commit": "f1e94882bc"
+      "hash": "00fbebdbe3aa6ad167631f4095e939f99df50b81",
+      "date": "2026-12-10T00:07:57.000Z",
+      "commit": null
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
@@ -241,9 +241,9 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "efc0e95b708550193d9a38029d0819b72e1d43b1",
-      "date": "2026-12-09T21:39:31.000Z",
-      "commit": "4026aebc09"
+      "hash": "caff34fabf1859d16d04139c28e1abafb498fd94",
+      "date": "2026-12-10T00:07:57.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -282,23 +282,44 @@
     },
     "docs/public/71-short-links-and-qr-codes.md": {
       "hash": "2803f22065d564208d366c0878086c0b17d32003",
-      "date": "2026-12-09T22:34:10.000Z",
-      "commit": null
+      "date": "2026-12-09T23:01:10.000Z",
+      "commit": "3c9f749cc3"
     }
   },
   "changes": [
     {
-      "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-09T22:34:10.000Z",
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-10T00:07:57.000Z",
       "commit": null,
-      "line": "Links: your own short domain, and links moved from Bitly, Rebrandly, Short.io and Dub",
+      "line": "Event tickets: members' tiers work on the real server, and approved payments Stripe hasn't confirmed stay in view",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-10T00:07:57.000Z",
+      "commit": null,
+      "line": "Event tickets: members' tiers work on the real server, and approved payments Stripe hasn't confirmed stay in view",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-09T23:25:03.000Z",
+      "commit": null,
+      "line": "Event tickets: members' tiers, tickets that need the host's yes, a waitlist, and refunding everyone when an event is cancelled",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-09T23:01:10.000Z",
+      "commit": "3c9f749cc3",
+      "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
       "added": false
     },
     {
       "file": "docs/public/71-short-links-and-qr-codes.md",
-      "date": "2026-12-09T22:34:10.000Z",
-      "commit": null,
-      "line": "Links: your own short domain, and links moved from Bitly, Rebrandly, Short.io and Dub",
+      "date": "2026-12-09T23:01:10.000Z",
+      "commit": "3c9f749cc3",
+      "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
       "added": false
     },
     {
@@ -2986,6 +3007,13 @@
   "stale": {
     "docs/public/01-whats-in-the-starter.md": [
       {
+        "commit": "3c9f749cc3",
+        "date": "2026-12-09T23:01:10.000Z",
+        "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      },
+      {
         "commit": "f7365d4860",
         "date": "2026-12-09T15:33:36.000Z",
         "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
@@ -3015,6 +3043,13 @@
       }
     ],
     "docs/public/02-run-it-locally.md": [
+      {
+        "commit": "3c9f749cc3",
+        "date": "2026-12-09T23:01:10.000Z",
+        "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      },
       {
         "commit": "7de468e208",
         "date": "2026-12-08T15:47:58.000Z",
@@ -3138,19 +3173,6 @@
           "apps/server/src/modules/email/library-routes.ts",
           "apps/server/src/modules/email/routes.ts",
           "apps/server/src/modules/email/templates.ts"
-        ],
-        "more": 0
-      }
-    ],
-    "docs/public/20-plans-and-billing.md": [
-      {
-        "commit": "140f3846ac",
-        "date": "2026-12-07T20:53:25.000Z",
-        "line": "Simplify the code from today's five PRs, and open a content editor's grid card once",
-        "files": [
-          "apps/web/src/features/billing/page.tsx",
-          "apps/web/src/features/billing/plan-checkout.ts",
-          "apps/web/src/features/billing/queries.ts"
         ],
         "more": 0
       }
@@ -3562,6 +3584,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "3c9f749cc3",
+        "date": "2026-12-09T23:01:10.000Z",
+        "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "4026aebc09",
         "date": "2026-12-09T21:39:31.000Z",
@@ -4021,92 +4050,6 @@
         "more": 0
       }
     ],
-    "docs/public/59-the-store.md": [
-      {
-        "commit": "4026aebc09",
-        "date": "2026-12-09T21:39:31.000Z",
-        "line": "Event tickets: codes, group discounts, a booking fee, questions, and changing, passing on or cancelling a ticket",
-        "files": [
-          "apps/server/src/modules/store/cart.ts",
-          "apps/server/src/modules/store/checkout.ts",
-          "apps/server/src/modules/store/orders.ts",
-          "apps/server/src/modules/store/promos.ts",
-          "apps/web/src/features/store/admin/discounts.tsx",
-          "apps/web/src/features/store/cart/complete-page.tsx",
-          "packages/contracts/src/store-checkout.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "a74b1b0655",
-        "date": "2026-12-09T19:27:52.000Z",
-        "line": "Tickets for events: kinds, checkout, the ticket email and page",
-        "files": [
-          "apps/server/src/modules/store/bundles.ts",
-          "apps/server/src/modules/store/cart.ts",
-          "apps/server/src/modules/store/checkout.ts",
-          "apps/server/src/modules/store/order-admin.ts",
-          "apps/server/src/modules/store/orders.ts",
-          "apps/server/src/modules/store/samples.ts",
-          "apps/server/src/modules/store/service.ts",
-          "apps/web/src/features/store/admin/order.tsx",
-          "apps/web/src/features/store/cart/checkout-page.tsx",
-          "apps/web/src/features/store/cart/complete-page.tsx",
-          "apps/web/src/features/store/cart/stripe-form.tsx",
-          "packages/contracts/src/store-checkout.ts"
-        ],
-        "more": 1
-      },
-      {
-        "commit": "5d5a380a4a",
-        "date": "2026-12-09T17:35:23.000Z",
-        "line": "Share everywhere: the Share button, share cards, device targets and rotation",
-        "files": ["apps/web/src/features/store/admin/product.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "f7365d4860",
-        "date": "2026-12-09T15:33:36.000Z",
-        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
-        "files": ["apps/web/src/features/store/admin/shared.workshop.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "9e22987102",
-        "date": "2026-12-09T14:40:53.000Z",
-        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
-        "files": ["apps/web/src/features/store/admin/products.workshop.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "11e6231c25",
-        "date": "2026-12-09T06:31:02.000Z",
-        "line": "Owners export their orders, customers, students and members as CSV",
-        "files": [
-          "apps/server/src/modules/store/orders.ts",
-          "apps/web/src/features/store/admin/orders.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "6576d043b2",
-        "date": "2026-12-08T23:56:57.000Z",
-        "line": "Hide placeholder social links, wrap the Store tabs, page address under the title on a phone",
-        "files": ["apps/web/src/features/store/admin/shared.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": [
-          "apps/web/src/features/store/admin/checkout-settings.tsx",
-          "apps/web/src/features/store/admin/products.tsx",
-          "apps/web/src/features/store/admin/settings.tsx"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/60-reusable-components.md": [
       {
         "commit": "39f3c2beac",
@@ -4133,15 +4076,6 @@
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/admin/site-members.tsx"],
-        "more": 0
-      }
-    ],
-    "docs/public/63-events.md": [
-      {
-        "commit": "c2a533b6de",
-        "date": "2026-12-09T21:43:35.000Z",
-        "line": "A ticket's change limits are kept per link, so an old holder's link can't use up the new holder's, and an address can name a group booking's tickets",
-        "files": ["apps/server/src/modules/events/routes.ts"],
         "more": 0
       }
     ],
@@ -4219,6 +4153,15 @@
           "apps/server/src/modules/data-export/service.ts",
           "apps/server/src/modules/data-export/zip.ts"
         ],
+        "more": 0
+      }
+    ],
+    "docs/public/71-short-links-and-qr-codes.md": [
+      {
+        "commit": "a9fda4a93b",
+        "date": "2026-12-09T23:10:44.000Z",
+        "line": "The short domain can't be one of the site's own addresses, takes nothing over until it's live, and removing it never deletes a domain it didn't add",
+        "files": ["apps/server/src/modules/links/domain.ts"],
         "more": 0
       }
     ]

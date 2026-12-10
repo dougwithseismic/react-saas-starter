@@ -716,6 +716,15 @@ export const eventScopeInputSchema = z.object({
   applyTo: z.enum(eventChangeScopes).default("this"),
 });
 
+/**
+ * Cancelling: which dates, and whether every paid ticket is refunded
+ * through Stripe (PRD 147, part B2b; `refundTickets=true` in the query).
+ * Its ticket holders are told either way.
+ */
+export const eventCancelInputSchema = eventScopeInputSchema.extend({
+  refundTickets: z.enum(["true", "false"]).default("false"),
+});
+
 /** A member's answer: for this date, or for every date in its series. */
 export const rsvpInputSchema = z.strictObject({
   choice: z.enum(rsvpChoices),

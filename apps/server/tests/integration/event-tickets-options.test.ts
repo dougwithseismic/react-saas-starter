@@ -994,7 +994,7 @@ test("event tickets B2a: codes, group discount, fee, questions, transfers, cance
     );
     assert.ok(
       (await notesOf(pair.orderId)).some((message) =>
-        /\(Omar Diaz\) was cancelled from its page: refunding £13\.00$/.test(
+        /\(Omar Diaz\) was cancelled from its page and is owed £13\.00: asking Stripe to refund it$/.test(
           message,
         ),
       ),

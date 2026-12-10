@@ -15,6 +15,7 @@ import {
   communityEventInputSchema,
   communityEventSchema,
   communityEventsSchema,
+  eventCancelInputSchema,
   eventReplayInputSchema,
   eventScopeInputSchema,
   rsvpInputSchema,
@@ -33,7 +34,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { fixedWindow } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
-import type { CommunityEventsService } from "./events.js";
+import type { CommunityEventsService, TicketsCancelled } from "./events.js";
 import { communityEventsView } from "./privacy.js";
 import { requestScope } from "./routes.js";
 import type { Community } from "./service.js";
@@ -61,6 +62,8 @@ export function communityEventRoutes(
   auth: Auth,
   community: Pick<Community, "scopeFor">,
   events: CommunityEventsService,
+  /** A cancelled date's tickets (PRD 147, part B2b): told, maybe refunded. */
+  ticketsCancelled?: TicketsCancelled,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -337,11 +340,11 @@ export function communityEventRoutes(
           path: "/admin/community/events/{eventId}/cancel",
           tags,
           security: signedIn,
-          request: { params: eventParams, query: eventScopeInputSchema },
+          request: { params: eventParams, query: eventCancelInputSchema },
           responses: {
             200: {
               description:
-                "Cancels an event (or, `applyTo=following`, it and every later date in its series, which then makes no more): it stays listed as cancelled, and everyone who answered is told.",
+                "Cancels an event (or, `applyTo=following`, it and every later date in its series, which then makes no more): it stays listed as cancelled, and everyone who answered is told, and everyone holding a ticket. `refundTickets=true` refunds every paid ticket order in full through Stripe.",
               content: json(adminCommunityEventSchema),
             },
             ...adminErrors,
@@ -356,6 +359,7 @@ export function communityEventRoutes(
               scope,
               c.req.valid("param").eventId,
               c.req.valid("query"),
+              { ticketsCancelled },
             ),
             200,
           );

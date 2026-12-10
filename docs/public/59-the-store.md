@@ -108,7 +108,7 @@ A digital product or a course can be paid for in monthly payments, like a £24 c
 
 ## Checkout
 
-Checkout takes payments once the server has Stripe's keys: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PUBLISHABLE_KEY`. Use Stripe's test keys until you're ready.
+Checkout takes payments once the server has Stripe's keys: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PUBLISHABLE_KEY`. Use Stripe's test keys until you're ready. Your Stripe webhook endpoint needs every event listed in [Plans and billing](/docs/plans-and-billing), including `payment_intent.succeeded` and `payment_intent.canceled` if you sell event tickets that need your yes: without them, an approved request is charged but its tickets never go out.
 
 Until then the shop works up to the payment, so you and your visitors can try it. **Add to cart**, **Buy now**, the cart and `/cart` use the real prices, stock and options, each marked "Preview: payments aren't connected yet". `/checkout` opens as it will look, with the order beside the contact, delivery and card fields, but the fields are switched off, **Pay** reads **Preview only**, and a line says nothing can be paid and no order is made. No order, payment or stock hold comes from the preview. As an admin you also see **Connect Stripe** there, with the settings still to set, and the **Store checkout** step in Admin → Setup says the same. Visitors never see those settings' names.
 

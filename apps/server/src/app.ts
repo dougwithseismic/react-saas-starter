@@ -76,6 +76,7 @@ import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
 import { isCommunityUpload } from "./modules/community/routes.js";
+import { createCommunity } from "./modules/community/service.js";
 import { withLiveComponents } from "./modules/components/live.js";
 import { componentPresencePaths } from "./modules/components/routes.js";
 import { createComponents } from "./modules/components/service.js";
@@ -108,8 +109,9 @@ import { emailListRoutes } from "./modules/email/list-routes.js";
 import { emailTemplateRoutes } from "./modules/email/routes.js";
 import { createEmailTemplates } from "./modules/email/templates.js";
 import { createEmailVersions, emailHistory } from "./modules/email/versions.js";
+import { createPublicEvents } from "./modules/events/public.js";
 import { eventOpens } from "./modules/events/routes.js";
-import { createEvents, type Events } from "./modules/events/service.js";
+import type { Events } from "./modules/events/service.js";
 import { eventSources } from "./modules/events/sources.js";
 import { createTickets } from "./modules/events/tickets.js";
 import {
@@ -154,6 +156,7 @@ import type { McpAnalytics } from "./modules/mcp-analytics/index.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { createMedia } from "./modules/media/service.js";
 import { storageFromEnv } from "./modules/media/storage.js";
+import { createProfiles } from "./modules/members/profiles.js";
 import { membersHomeReady } from "./modules/members/service.js";
 import { isNewsletterImportUpload } from "./modules/newsletter/import-routes.js";
 import {
@@ -821,23 +824,27 @@ export function createApp(
   const openStore = storeOpens(store, auth);
   const openCourse = courseOpens(courses, auth);
   const openPost = newsletterOpens(newsletter.posts, auth);
+  // Member profiles and the community (PRD 101, 102), made once: the API's
+  // routes use them, and a members' event ticket asks who reads a space.
+  const profiles = createProfiles(db, { media, logger });
+  const community = createCommunity(db, {
+    profiles,
+    membersHomePath: () =>
+      siteSettings.current().then((saved) => saved.membersHome.path),
+  });
   // Events for anyone (PRD 147): /events, registration and its emails.
   const publicEvents =
     givenPublicEvents ??
-    createEvents(db, {
-      origin: env.APP_ORIGIN,
-      siteName: env.APP_NAME,
-      secret: env.BETTER_AUTH_SECRET,
-      sendEmail: createEmailSender(env),
-      emailReady: emailConfigured(env),
+    createPublicEvents(db, env, {
       subscribe: (input) => audience.subscribe(input),
       logger,
       // Paid tickets (part B) on the store's Stripe checkout.
       gateway: (): StoreCheckoutGateway | null | undefined =>
         billing.storeGateway,
-      publishableKey: env.STRIPE_PUBLISHABLE_KEY,
       siteTitle: () =>
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+      // A members' tier for a space's members (part B2b).
+      community,
     });
   const openEvent = eventOpens(publicEvents, auth);
   // Every public address, which an admin's redirect never shadows.
@@ -930,6 +937,8 @@ export function createApp(
       automationFlows: givenAutomationFlows,
       support: givenSupport,
       publicEvents,
+      profiles,
+      community,
       links,
       shortDomain,
       linkSwitch: createLinkSwitch({ fetch: linkAdapters.fetch }),

@@ -1513,6 +1513,13 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
                 updatedAt: new Date(),
               })
               .where(eq(orders.id, order.id));
+            // A ticket that needs the host's yes (PRD 147, part B2b): its
+            // card is only authorised, so its tickets wait for them.
+            await deps.tickets?.authorised?.(
+              tx,
+              { ...order, stripePaymentIntentId: event.paymentIntentId },
+              context,
+            );
           }
           return;
         }

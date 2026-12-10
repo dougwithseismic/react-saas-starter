@@ -477,6 +477,15 @@ export function eventDay(at: string | Date, timeZone: string) {
   }).format(new Date(at));
 }
 
+/** "Thu 14 Jan" in the event's zone: a deadline's day, close enough to need no year. */
+export function eventShortDay(at: string | Date, timeZone: string) {
+  return eventFormat(timeZone, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).format(new Date(at));
+}
+
 /** "18:30" in the event's zone. */
 export function eventClock(at: string | Date, timeZone: string) {
   return eventFormat(timeZone, {

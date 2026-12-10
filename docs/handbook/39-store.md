@@ -1143,6 +1143,22 @@ order, its exports and the code's uses show the code, not the coupon. A ticket c
 its page is refunded its price (not its fee) through `stripe.refund` with the key
 `ticket-cancel-<ticket id>`, and the refund is on the order's timeline.
 
+Part B2b: an order of tickets that need the host's yes is checked out with `captureLater`
+(`capture_method: manual`), so the completed session only authorises the card. The order is
+`processing` (as a bank debit's is, holding its places) and `orderSide.authorised` turns its
+tickets `pending`. The host's yes calls `capturePayment` and Stripe's `payment_intent.succeeded`
+pays the order the usual way; a no, or seven days without an answer, calls `cancelPayment` and
+`payment_intent.canceled` fails it. So the webhook endpoint needs both `payment_intent` events
+(they're in the deploy guide's list and `docs/public/20-plans-and-billing.md`): without them an
+approved order stays `processing` with its card charged. Its tickets keep `approved_at` and show
+on the host's list as being charged, plainly late after 30 minutes, and the tick logs a warning
+naming the two events; nothing but the webhook pays the order. **Refund everyone**, on a cancelled event, refunds each
+paid order's remaining amount (less any refund still on its way, read from the order's
+timeline by `refundPending`, now in `timeline.ts` beside `confirmedRefunds`) through
+`stripe.refund` with the key `event-cancelled-<order id>-<amount refunded or on its way>`. An event's code counts a `processing`
+order against its limit as well as a checkout still being paid for. A ticket's cancel and the
+refund webhook lock the order's row before the ticket's, so the two never wait on each other.
+
 ## Order bumps
 
 Part A1 of PRD 126. A product can offer one more product at checkout: one tick box, in the same

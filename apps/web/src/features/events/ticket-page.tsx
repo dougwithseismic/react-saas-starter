@@ -12,6 +12,7 @@
  */
 import {
   eventClock,
+  eventShortDay,
   eventWhenWords,
   formatPrice,
   type PublicTicket,
@@ -387,7 +388,7 @@ function Manage({ token, ticket }: { token: string; ticket: PublicTicket }) {
       {open === null && (
         <p className="ev-fine">
           {until
-            ? `You can cancel it until ${eventClock(until, zone)} on ${new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: zone }).format(new Date(until))}.`
+            ? `You can cancel it until ${eventClock(until, zone)} on ${eventShortDay(until, zone)}.`
             : ticket.cancelHours !== null
               ? `Tickets could be cancelled here ${ticketCutoffWords(ticket.cancelHours)}.`
               : "Tickets to this event can't be cancelled here."}
@@ -414,6 +415,12 @@ function Pass({ token, ticket }: { token: string; ticket: PublicTicket }) {
       ) : ticket.status === "held" ? (
         <p className="ev-banner" role="status">
           This ticket is waiting for its payment to go through.
+        </p>
+      ) : ticket.status === "pending" ? (
+        <p className="ev-banner" role="status">
+          {ticket.approvalUntil
+            ? `This ticket is waiting for the host's yes, by ${eventClock(ticket.approvalUntil, event.timeZone)} on ${eventShortDay(ticket.approvalUntil, event.timeZone)}. We'll email you either way.`
+            : "The host said yes: this ticket is valid once its payment goes through."}
         </p>
       ) : (
         <p className="ev-ticket-state" role="status">

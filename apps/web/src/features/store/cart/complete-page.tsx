@@ -115,6 +115,24 @@ export default function CompletePage() {
           <p className="t-lg">Confirming your payment…</p>
         </div>
       );
+    // Tickets that need the host's yes (part B2b): the card is only
+    // authorised until they answer.
+    if (
+      data.status === "processing" &&
+      data.items.some((item) =>
+        item.tickets?.some((ticket) => ticket.status === "pending"),
+      )
+    )
+      return (
+        <div className="ck-state" role="status">
+          <p className="t-lg">Your request is with the host.</p>
+          <p>
+            Your card is authorised, not charged. If they say yes, it's charged
+            and your tickets are emailed to you; if they say no, the hold is
+            released. We've emailed you the details. You can close this page.
+          </p>
+        </div>
+      );
     if (data.status === "processing")
       return (
         <div className="ck-state" role="status">

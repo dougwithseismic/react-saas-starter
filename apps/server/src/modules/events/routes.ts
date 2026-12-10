@@ -10,6 +10,7 @@
  */
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  type AdminEventTickets,
   adminEventTicketsSchema,
   eventPageSlugList,
   eventPageSlugs,
@@ -30,9 +31,13 @@ import {
   ticketCancelSchema,
   ticketCheckoutInputSchema,
   ticketCheckoutSchema,
+  ticketDecisionSchema,
   ticketEditInputSchema,
+  ticketRefundAllSchema,
   ticketTransferInputSchema,
   ticketTransferSchema,
+  ticketWaitlistInputSchema,
+  ticketWaitlistSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -40,6 +45,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -67,6 +73,29 @@ const notFound = errorResponse("No such event, or it isn't published");
 const noRegistration = errorResponse(
   "That link isn't a registration, or it's gone",
 );
+
+/**
+ * The Tickets tab as its caller may see it: people waiting for a yes and
+ * on the waitlist are masked for a read-only account.
+ */
+function masked(
+  c: Context<AppEnv>,
+  view: AdminEventTickets,
+): AdminEventTickets {
+  const privacy = privacyOf(c);
+  if (!privacy.masks) return view;
+  return {
+    ...view,
+    requests: view.requests.map((request) => ({
+      ...privacy.person(request),
+      tickets: request.tickets.map((ticket) => ({
+        ...ticket,
+        name: privacy.name(ticket.name),
+      })),
+    })),
+    waitlist: view.waitlist.map((waiter) => privacy.person(waiter)),
+  };
+}
 
 async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
   const session = c.req.header("cookie") ? await requestSession(c, auth) : null;
@@ -166,6 +195,12 @@ export function eventRoutes(
     rateLimit({ limit: 20, windowMs: 10 * 60 * 1000 }),
   );
   app.use("/tickets/*", rateLimit({ limit: 120, windowMs: 10 * 60 * 1000 }));
+  // Waitlist sign-ups (part B2b) per address: a few, not a script filling
+  // a line with made-up addresses that each get an email.
+  app.use(
+    "/events/:slug/tickets/waitlist",
+    rateLimit({ limit: 5, windowMs: 60 * 60 * 1000 }),
+  );
   // A holder's changes (part B2a), per address and per link: a name
   // fixed or a ticket passed on now and then, not a script sending "X
   // passed you a ticket" emails to any address. An address gets enough to
@@ -401,12 +436,15 @@ export function eventRoutes(
         tags,
         request: {
           params: slugParams,
-          query: z.object({ code: z.string().max(40).optional() }),
+          query: z.object({
+            code: z.string().max(40).optional(),
+            offer: z.string().max(400).optional(),
+          }),
         },
         responses: {
           200: {
             description:
-              "The event's tickets on sale, with the tiers an access code reveals when `code` is one of them; null for an event without tickets. Public.",
+              "The event's tickets on sale, with the tiers an access code reveals when `code` is one of them, whether the signed-in caller is a members' tier's member, and a waitlist link's place in line (`offer`); null for an event without tickets. Public.",
             content: json(z.object({ tickets: eventTicketsSchema.nullable() })),
           },
           404: notFound,
@@ -414,9 +452,75 @@ export function eventRoutes(
       }),
       async (c) => {
         const { slug } = c.req.valid("param");
-        const { code } = c.req.valid("query");
+        const { code, offer } = c.req.valid("query");
+        const viewer = await viewerOf(c, auth);
         c.header("Cache-Control", "private, no-store");
-        return c.json({ tickets: await events.ticketsFor(slug, code) }, 200);
+        return c.json(
+          {
+            tickets: await events.ticketsFor(slug, {
+              code,
+              offer,
+              viewer: viewer ? { id: viewer.id } : null,
+            }),
+          },
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/events/{slug}/tickets/waitlist",
+        tags,
+        request: {
+          params: slugParams,
+          body: { content: json(ticketWaitlistInputSchema), required: true },
+        },
+        responses: {
+          200: {
+            description:
+              "Joins a sold-out event's waitlist, one place per address (`already` when it's on it): a freed place is offered to the first in line by email and kept for them for 24 hours.",
+            content: json(ticketWaitlistSchema),
+          },
+          404: notFound,
+          409: errorResponse("Not sold out, cancelled or over"),
+          429: errorResponse("Too many sign-ups from here"),
+          503: errorResponse("This site can't send email yet"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await events.tickets.joinWaitlist(
+            c.req.valid("param").slug,
+            c.req.valid("json"),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/tickets/waitlist/{token}/leave",
+        tags,
+        request: { params: tokenParams },
+        responses: {
+          200: {
+            description:
+              "Leaves the waitlist from its link; a place kept for it goes to the next in line.",
+            content: json(z.object({ left: z.boolean() })),
+          },
+          404: errorResponse("That link isn't a waitlist place"),
+        },
+      }),
+      async (c) => {
+        const done = await events.tickets.leaveWaitlist(
+          c.req.valid("param").token,
+        );
+        if (!done)
+          throw new HTTPException(404, {
+            message: "That link isn't a waitlist place",
+          });
+        return c.json(done, 200);
       },
     )
     .openapi(
@@ -431,10 +535,11 @@ export function eventRoutes(
         responses: {
           200: {
             description:
-              "Buys tickets. Free ones are made and emailed now (`free`, with their pages). Paid ones are held for 15 minutes in a store order, paid through Stripe's embedded checkout (`pay`); Stripe's webhook makes them valid and emails them. No account needed; a signed-in buyer finds the order in Account → Orders.",
+              "Buys tickets. Free ones are made and emailed now (`free`, with their pages). Paid ones are held for 15 minutes in a store order, paid through Stripe's embedded checkout (`pay`); Stripe's webhook makes them valid and emails them. Tickets that need the host's yes are requested (`requested` when free; `pay` with `approval` authorises the card, charged on a yes). `offer` buys a waitlist link's kept place. A members' tier needs a signed-in member. No account needed otherwise; a signed-in buyer finds the order in Account → Orders.",
             content: json(ticketCheckoutSchema),
           },
           400: errorResponse("A choice the tickets' rules don't allow"),
+          403: errorResponse("A members' tier, for someone who isn't one"),
           404: notFound,
           409: errorResponse("Sold out, not on sale, cancelled or over"),
           429: errorResponse("Too many checkouts from here"),
@@ -604,7 +709,7 @@ export function eventRoutes(
         responses: {
           200: {
             description:
-              "An event's ticket tiers with how many are sold and held, never who bought them.",
+              "An event's ticket tiers with how many are sold and held, never who bought them; who's waiting for a yes, and the waitlist.",
             content: json(adminEventTicketsSchema),
           },
           401: errorResponse("Sign in to continue"),
@@ -614,7 +719,10 @@ export function eventRoutes(
       }),
       async (c) =>
         c.json(
-          await events.tickets.adminView(c.req.valid("param").eventId),
+          masked(
+            c,
+            await events.tickets.adminView(c.req.valid("param").eventId),
+          ),
           200,
         ),
     )
@@ -652,7 +760,73 @@ export function eventRoutes(
           input,
         );
         c.set("auditDetails", { tiers: saved.tiers.length });
-        return c.json(saved, 200);
+        return c.json(masked(c, saved), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/events/{eventId}/tickets/requests/{requestId}/{answer}",
+        tags,
+        security: signedIn,
+        request: {
+          params: eventParams.extend({
+            requestId: z.string().min(1).max(100),
+            answer: z.enum(["approve", "decline"]),
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "Answers a request for tickets that need the host's yes. Approving free ones makes them valid and emails them; approving paid ones asks Stripe to take the authorised payment (`capturing`), and Stripe's webhook then makes them valid. Declining voids them and releases the card's hold.",
+            content: json(ticketDecisionSchema),
+          },
+          401: errorResponse("Sign in to continue"),
+          403: errorResponse("Admins only"),
+          404: errorResponse("That request isn't waiting any more"),
+          409: errorResponse("Stripe hasn't confirmed the card yet"),
+          503: errorResponse("Stripe didn't take the payment"),
+        },
+      }),
+      async (c) => {
+        const { eventId, requestId, answer } = c.req.valid("param");
+        const done = await events.tickets.decide(
+          eventId,
+          requestId,
+          answer === "approve",
+        );
+        c.set("auditDetails", { requestId, result: done.result });
+        return c.json(done, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/events/{eventId}/tickets/refund",
+        tags,
+        security: signedIn,
+        request: { params: eventParams },
+        responses: {
+          200: {
+            description:
+              "Refund everyone: asks Stripe to refund every paid order of a cancelled event in full, booking fees included. Stripe's webhook then voids their tickets and the store emails each buyer. One that can't be refunded is noted on its order.",
+            content: json(ticketRefundAllSchema),
+          },
+          401: errorResponse("Sign in to continue"),
+          403: errorResponse("Admins only"),
+          404: errorResponse("That event isn't here any more"),
+          409: errorResponse("The event isn't cancelled"),
+        },
+      }),
+      async (c) => {
+        const done = await events.tickets.refundEveryone(
+          c.req.valid("param").eventId,
+        );
+        c.set("auditDetails", {
+          refunded: done.refunded,
+          failed: done.failed,
+        });
+        return c.json(done, 200);
       },
     )
     .openapi(

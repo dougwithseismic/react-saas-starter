@@ -493,6 +493,8 @@ const tier = (change: Partial<PublicTicketTier>): PublicTicketTier => ({
   opensAt: null,
   closesAt: null,
   hidden: false,
+  members: null,
+  approval: false,
   ...change,
 });
 
@@ -524,6 +526,8 @@ test("a visitor buys tickets on the event's page and opens one", async ({
     codeIssue: null,
     transfers: true,
     cancellation: null,
+    waitlist: false,
+    offer: null,
   };
   const event = detailed(meetup, {
     registration: { open: false, reason: null },
@@ -620,6 +624,7 @@ test("a visitor buys tickets on the event's page and opens one", async ({
     code: "K7QX-29PD",
     status: "valid",
     voidReason: null,
+    approvalUntil: null,
     name: "Ana Reyes",
     email: "ana@example.com",
     tier: "Community",
@@ -709,6 +714,8 @@ test("ticket options: a code and the group discount priced with the fee, questio
     codeIssue: null,
     transfers: true,
     cancellation: { hoursBefore: 48 },
+    waitlist: false,
+    offer: null,
   };
   const event = detailed(meetup, {
     registration: { open: false, reason: null },
@@ -825,6 +832,7 @@ test("ticket options: a code and the group discount priced with the fee, questio
     code: "Q2W3-E4R5",
     status: "valid",
     voidReason: null,
+    approvalUntil: null,
     name: "Ana Reyes",
     email: "ana@example.com",
     tier: "VIP",
@@ -959,4 +967,229 @@ test("ticket options: a code and the group discount priced with the fee, questio
   await expect(
     page.getByText(/This ticket was passed on to someone else/),
   ).toBeVisible();
+});
+
+test("part B2b: a members' tier, a ticket that needs the host's yes, and buying them", async ({
+  page,
+}) => {
+  const members = tier({
+    id: "tier_members",
+    name: "Members",
+    members: { label: "For members of Builders", you: false },
+  });
+  const guests = tier({
+    id: "tier_guests",
+    name: "Guest list",
+    approval: true,
+  });
+  const standard = tier({ id: "tier_standard", name: "Standard", price: 1000 });
+  const sale: EventTickets = {
+    currency: "gbp",
+    tiers: [members, guests, standard],
+    checkout: "on",
+    hiddenTiers: false,
+    takesCodes: false,
+    soldOut: false,
+    from: 0,
+    to: 1000,
+    fee: null,
+    groupDiscount: null,
+    questions: [],
+    discount: null,
+    codeIssue: null,
+    transfers: true,
+    cancellation: null,
+    waitlist: false,
+    offer: null,
+  };
+  await visitor(
+    page,
+    detailed(meetup, {
+      registration: { open: false, reason: null },
+      tickets: sale,
+    }),
+  );
+  const sent: unknown[] = [];
+  await page.route(`**/api/events/${meetup.slug}/checkout`, (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { kind: "requested", count: 1, until: "2026-12-16T18:00:00.000Z" },
+    });
+  });
+
+  await page.goto(meetup.href);
+  const tiers = page.getByRole("list", { name: "Tickets" });
+  // Whose a members' tier is, and signing in to buy it.
+  const membersRow = tiers.getByRole("listitem").filter({ hasText: "Members" });
+  await expect(membersRow.getByText("For members of Builders")).toBeVisible();
+  await expect(
+    membersRow.getByRole("button", { name: "One more Members" }),
+  ).toHaveCount(0);
+  await expect(
+    membersRow.getByRole("link", { name: "Sign in" }),
+  ).toHaveAttribute(
+    "href",
+    `/sign-in?redirect=${encodeURIComponent(meetup.href)}`,
+  );
+  await expect(tiers.getByText("Needs the host's yes")).toBeVisible();
+
+  // Asked for on their own.
+  await page.getByRole("button", { name: "One more Guest list" }).click();
+  await page.getByRole("button", { name: "One more Standard" }).click();
+  await page.getByLabel("Your name").fill("Ana Reyes");
+  await page.getByLabel("Your email").fill("ana@example.com");
+  await page.getByRole("button", { name: "Ask for 2 tickets" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Tickets that need the host's yes are bought on their own",
+  );
+  expect(sent).toEqual([]);
+  await page.getByRole("button", { name: "One fewer Standard" }).click();
+  await expect(
+    page.getByText(/The host says yes or no within 7 days/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Ask for a ticket" }).click();
+  await expect(page.getByText("Your request is with the host")).toBeVisible();
+  await expect(
+    page.getByText(/we'll email your ticket to ana@example.com/),
+  ).toBeVisible();
+  expect(sent).toEqual([
+    expect.objectContaining({ lines: [{ tierId: guests.id, quantity: 1 }] }),
+  ]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("part B2b: sold out, a visitor joins the waitlist; its email's link keeps a place to buy or pass on", async ({
+  page,
+}) => {
+  const standard = tier({ id: "tier_standard", name: "Standard" });
+  const soldOut: EventTickets = {
+    currency: "gbp",
+    tiers: [{ ...standard, state: "sold_out", remaining: 0 }],
+    checkout: "on",
+    hiddenTiers: false,
+    takesCodes: false,
+    soldOut: true,
+    from: 0,
+    to: 0,
+    fee: null,
+    groupDiscount: null,
+    questions: [],
+    discount: null,
+    codeIssue: null,
+    transfers: true,
+    cancellation: null,
+    waitlist: true,
+    offer: null,
+  };
+  const kept: EventTickets = {
+    ...soldOut,
+    tiers: [{ ...standard, remaining: 1 }],
+    waitlist: false,
+    offer: {
+      state: "offered",
+      tierId: standard.id,
+      name: "Fay Lin",
+      email: "fay@example.com",
+      until: "2026-12-10T18:00:00.000Z",
+      words: "A place has freed up, and it's kept for you.",
+    },
+  };
+  await visitor(
+    page,
+    detailed(meetup, {
+      registration: { open: false, reason: null },
+      tickets: soldOut,
+    }),
+  );
+  // Once they've passed it on, their link's place is over.
+  const passedOn: EventTickets = {
+    ...soldOut,
+    offer: {
+      ...(kept.offer as NonNullable<EventTickets["offer"]>),
+      state: "over",
+      until: null,
+      words:
+        "You've left the waitlist: any place kept for you goes to the next in line.",
+    },
+  };
+  const left: string[] = [];
+  await page.route(
+    (url) => url.pathname === `/api/events/${meetup.slug}/tickets`,
+    (route) => {
+      const offer = new URL(route.request().url()).searchParams.get("offer");
+      return route.fulfill({
+        json: {
+          tickets: offer !== "tok123" ? soldOut : left.length ? passedOn : kept,
+        },
+      });
+    },
+  );
+  const joined: unknown[] = [];
+  await page.route(`**/api/events/${meetup.slug}/tickets/waitlist`, (route) => {
+    joined.push(route.request().postDataJSON());
+    return route.fulfill({ json: { result: "joined" } });
+  });
+  const sent: unknown[] = [];
+  await page.route(`**/api/events/${meetup.slug}/checkout`, (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        kind: "free",
+        tickets: [
+          { name: "Fay Lin", tier: "Standard", href: "/tickets/t1.sig" },
+        ],
+      },
+    });
+  });
+  await page.route("**/api/tickets/waitlist/*/leave", (route) => {
+    left.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: { left: true } });
+  });
+
+  await page.goto(meetup.href);
+  await expect(page.getByText("Sold out.")).toBeVisible();
+  const line = page.locator(".ev-waitlist");
+  await line.getByLabel("Your name").fill("Fay Lin");
+  await line.getByLabel("Your email").fill(" fay@example.com ");
+  await line.getByRole("button", { name: "Join the waitlist" }).click();
+  await expect(page.getByText("You're on the waitlist")).toBeVisible();
+  expect(joined).toEqual([
+    expect.objectContaining({ name: "Fay Lin", email: "fay@example.com" }),
+  ]);
+
+  // The offer's link: their place, kept, to buy.
+  await page.goto(`${meetup.href}?offer=tok123`);
+  await expect(
+    page.getByText(
+      /A place has freed up, and it's kept for you\. It's kept until/,
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("Kept for you", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Your name")).toHaveValue("Fay Lin");
+  await page.getByRole("button", { name: "Get your ticket" }).click();
+  await expect(
+    page.getByText("Fay Lin", { exact: false }).first(),
+  ).toBeVisible();
+  expect(sent).toEqual([
+    expect.objectContaining({
+      lines: [{ tierId: standard.id, quantity: 1 }],
+      offer: "tok123",
+    }),
+  ]);
+
+  // Or passed on.
+  await page.goto(`${meetup.href}?offer=tok123`);
+  await page.getByRole("button", { name: "No thanks, pass it on" }).click();
+  await expect(
+    page.getByText(
+      "You've left the waitlist: any place kept for you goes to the next in line.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "No thanks, pass it on" }),
+  ).toHaveCount(0);
+  expect(left).toEqual(["/api/tickets/waitlist/tok123/leave"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await overflowsSideways(page)).toBe(false);
 });

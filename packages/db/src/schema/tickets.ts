@@ -8,6 +8,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { communityEvents } from "./community.js";
 import { storeOrderItems, storeOrders, storeVariants } from "./store.js";
@@ -45,6 +46,12 @@ export const eventTicketTiers = pgTable(
     accessCode: text("access_code"),
     // The buyer names the price, at least the variant's.
     payWhatYouWant: boolean("pay_what_you_want").notNull().default(false),
+    // Part B2b: for members only, `{ space }`, `{ plans }` or `{ course }`
+    // (ticketMembersSchema); null: anyone.
+    members: jsonb("members"),
+    // Part B2b: needs the host's yes. A paid one's card is only authorised
+    // at checkout (manual capture) and charged once they say yes.
+    approval: boolean("approval").notNull().default(false),
     position: integer("position").notNull().default(0),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
@@ -84,6 +91,11 @@ export const eventTicketSettings = pgTable("event_ticket_settings", {
 // One ticket per attendee. A paid ticket is made `held` when checkout opens,
 // with its order; it counts against the places while the order is pending
 // and its hold (store_orders.reserved_until, 15 minutes) hasn't lapsed.
+// A ticket that needs the host's yes (part B2b) is `pending` while it
+// waits (its card authorised, or free), until `approval_until`; it counts
+// against the places too, and its checkout's tickets share `request_id`.
+// A paid one the host says yes to keeps waiting, with `approved_at`, until
+// Stripe's webhook pays its order.
 // Stripe's webhook makes it `valid` once the order is paid, or `void` when
 // the event filled first (the order is refunded). A free order's tickets
 // are valid at once and have no order. A refund that takes the line back
@@ -138,6 +150,16 @@ export const eventTickets = pgTable(
     voidedAt: at("voided_at"),
     // Its email went (claimed first, so it goes once).
     emailedAt: at("emailed_at"),
+    // Part B2b: the request it's part of (its order, or its free
+    // checkout), and when the host's yes is due by.
+    requestId: text("request_id"),
+    approvalUntil: at("approval_until"),
+    // Part B2b: when the host said yes to a paid request and Stripe was
+    // asked to take it. Its tickets stay `pending`, shown to the host as
+    // being charged, until Stripe's webhook pays the order.
+    approvedAt: at("approved_at"),
+    // Part B2b: its holder was told the event is cancelled.
+    cancelToldAt: at("cancel_told_at"),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
@@ -149,9 +171,66 @@ export const eventTickets = pgTable(
     index("event_tickets_unmailed_idx")
       .on(t.createdAt)
       .where(sql`${t.emailedAt} is null and ${t.status} = 'valid'`),
+    index("event_tickets_request_idx").on(t.requestId),
+    // Requests waiting for the host's yes, which the tick lapses (B2b).
+    index("event_tickets_pending_idx")
+      .on(t.approvalUntil)
+      .where(sql`${t.status} = 'pending'`),
     check(
       "event_tickets_status",
-      sql`${t.status} in ('held', 'valid', 'void')`,
+      sql`${t.status} in ('held', 'pending', 'valid', 'void')`,
+    ),
+  ],
+);
+
+// Part B2b: a sold-out event's waitlist. When a place frees (a ticket
+// cancelled, refunded, declined, or a hold that lapsed), the first one
+// `waiting` is `offered` it: the freed ticket's tier, one place, kept for
+// them until `offer_until` (24 hours) and counted against the places like
+// a hold. Their link's checkout buys it (`order_id` while it's being paid
+// for; `bought` once it is). An offer that lapses goes to the next.
+export const eventTicketWaitlist = pgTable(
+  "event_ticket_waitlist",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    // waiting, offered, bought, lapsed, left or closed (the event was
+    // cancelled or ended).
+    status: text("status").notNull(),
+    tierId: text("tier_id").references(() => eventTicketTiers.id, {
+      onDelete: "set null",
+    }),
+    offeredAt: at("offered_at"),
+    offerUntil: at("offer_until"),
+    orderId: text("order_id").references(() => storeOrders.id, {
+      onDelete: "set null",
+    }),
+    // The offer's email went (claimed first, so it goes once).
+    emailedAt: at("emailed_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("event_ticket_waitlist_event_idx").on(
+      t.eventId,
+      t.status,
+      t.createdAt,
+    ),
+    // The open lines and offers the tick tends, across every event.
+    index("event_ticket_waitlist_open_idx")
+      .on(t.status, t.offerUntil)
+      .where(sql`${t.status} in ('waiting', 'offered')`),
+    // One place in the line per address.
+    uniqueIndex("event_ticket_waitlist_email_idx")
+      .on(t.eventId, sql`lower(${t.email})`)
+      .where(sql`${t.status} in ('waiting', 'offered')`),
+    check(
+      "event_ticket_waitlist_status",
+      sql`${t.status} in ('waiting', 'offered', 'bought', 'lapsed', 'left', 'closed')`,
     ),
   ],
 );

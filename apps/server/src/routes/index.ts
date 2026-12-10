@@ -160,8 +160,9 @@ import {
   createEmailVersions,
   emailHistory,
 } from "../modules/email/versions.js";
+import { createPublicEvents } from "../modules/events/public.js";
 import { eventPages, eventRoutes } from "../modules/events/routes.js";
-import { createEvents, type Events } from "../modules/events/service.js";
+import type { Events } from "../modules/events/service.js";
 import { eventSources } from "../modules/events/sources.js";
 import { createOpportunities } from "../modules/experiments/opportunities.js";
 import { experimentRoutes } from "../modules/experiments/routes.js";
@@ -780,19 +781,14 @@ export function apiRoutes(
   // emails (the server's ticker sends the reminders).
   const publicEvents =
     givenPublicEvents ??
-    createEvents(db, {
-      origin: env.APP_ORIGIN,
-      siteName: env.APP_NAME,
-      secret: env.BETTER_AUTH_SECRET,
-      sendEmail: createEmailSender(env),
-      emailReady: emailConfigured(env),
+    createPublicEvents(db, env, {
       subscribe: (input) => audience.subscribe(input),
       logger: createLogger(env),
       // Paid tickets (part B) on the store's Stripe checkout.
       gateway: () => billing.storeGateway,
-      publishableKey: env.STRIPE_PUBLISHABLE_KEY,
       siteTitle: () =>
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+      community,
     });
 
   // Automations for people (PRD 123, part A) send through it too.
@@ -1389,7 +1385,12 @@ export function apiRoutes(
         secret: env.BETTER_AUTH_SECRET,
       }),
     )
-    .route("/api", communityEventRoutes(auth, community, communityEvents))
+    .route(
+      "/api",
+      communityEventRoutes(auth, community, communityEvents, (ids, options) =>
+        publicEvents.tickets.eventCancelled(ids, options),
+      ),
+    )
     .route("/api", eventRoutes(auth, publicEvents, pages))
     .route("/api", eventRoomRoutes(auth, community, eventRoom))
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))

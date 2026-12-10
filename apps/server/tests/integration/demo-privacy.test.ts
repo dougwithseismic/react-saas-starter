@@ -1765,7 +1765,8 @@ test("the read-only demo login never shows a real person", {
 
     // An event for anyone selling tickets (PRD 147, part B), one of them
     // theirs: the Tickets tab's counts and its People list carry them, and
-    // their answer to its question (part B2a).
+    // their answer to its question (part B2a); their request for a ticket
+    // that needs the host's yes, and their place on its waitlist (B2b).
     const ticketed = await ok<{ id: string; slug: string }>(
       await call("POST", "/api/admin/community/events", admin.cookie, {
         audience: "anyone",
@@ -1788,7 +1789,10 @@ test("the read-only demo login never shows a real person", {
         admin.cookie,
         {
           baseUpdatedAt: null,
-          tiers: [{ name: "Seat", price: 0 }],
+          tiers: [
+            { name: "Seat", price: 0 },
+            { name: "Guest list", price: 0, approval: true },
+          ],
           settings: {
             questions: [
               { id: "note", label: "Anything we should know?", kind: "text" },
@@ -1798,7 +1802,23 @@ test("the read-only demo login never shows a real person", {
       ),
     );
     const seat = tiers.tiers[0]?.id;
-    assert.ok(seat);
+    const guestList = tiers.tiers[1]?.id;
+    assert.ok(seat && guestList);
+    const requested = await ok<{ kind: string }>(
+      await call("POST", `/api/events/${ticketed.slug}/checkout`, real.cookie, {
+        elapsedMs: 8_000,
+        buyer: { name: person.name, email: person.email },
+        lines: [{ tierId: guestList, quantity: 1 }],
+      }),
+    );
+    assert.equal(requested.kind, "requested");
+    await db.insert(schema.eventTicketWaitlist).values({
+      id: randomUUID(),
+      eventId: ticketed.id,
+      name: person.name,
+      email: person.email,
+      status: "waiting",
+    });
     await ok(
       await call("POST", `/api/events/${ticketed.slug}/checkout`, real.cookie, {
         elapsedMs: 8_000,
@@ -2058,6 +2078,28 @@ test("the read-only demo login never shows a real person", {
       );
       const response = await call("GET", path, viewer.cookie);
       sweep(`GET ${path} (${response.status})`, await response.text());
+    }
+    // The Tickets tab's requests and waitlist (part B2b), theirs for an
+    // admin; the sweep above read them as the viewer.
+    {
+      const own = await ok<{
+        requests: { email: string }[];
+        waitlist: { email: string }[];
+      }>(
+        await call(
+          "GET",
+          `/api/admin/events/${ticketed.id}/tickets`,
+          admin.cookie,
+        ),
+      );
+      assert.ok(
+        own.requests.some((row) => row.email === person.email),
+        "their request is on the Tickets tab",
+      );
+      assert.ok(
+        own.waitlist.some((row) => row.email === person.email),
+        "and their place on the waitlist",
+      );
     }
     // And the same reads with a search for the person, which matches only
     // sample rows for a viewer.

@@ -4893,3 +4893,12 @@ export function createCommunity(
   };
 }
 export type Community = ReturnType<typeof createCommunity>;
+
+/**
+ * Whether someone can read a space now: a members' event ticket for a
+ * space's members (PRD 147, part B2b) asks this.
+ */
+export const readsSpaceNow =
+  (community: Pick<Community, "hearingScope">) =>
+  async (userId: string, spaceId: string) =>
+    !!(await community.hearingScope(userId))?.byId.get(spaceId)?.open;
