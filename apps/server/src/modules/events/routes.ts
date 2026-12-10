@@ -15,6 +15,7 @@ import {
   eventPageSlugList,
   eventPageSlugs,
   eventPagesStatusSchema,
+  eventPreviewSchema,
   eventRegisteredSchema,
   eventRegisterResultSchema,
   eventRegistrationInputSchema,
@@ -175,6 +176,7 @@ export function eventRoutes(
     defaultHook: invalidRequest<AppEnv>(),
   });
   app.use("/admin/event-pages", requireAdmin(auth));
+  app.use("/admin/event-pages/*", requireAdmin(auth));
   app.use("/admin/events/*", requireAdmin(auth));
   const pagesStatus = async () => {
     const live = await events.livePages();
@@ -856,6 +858,33 @@ export function eventRoutes(
         },
       }),
       async (c) => c.json(await pagesStatus(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/event-pages/preview",
+        tags,
+        security: signedIn,
+        request: {
+          query: z.object({
+            event: z.string().max(200).optional().openapi({
+              description:
+                "The event's address (its slug) to show; the soonest upcoming one when left out.",
+            }),
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "What the page editor previews the Event page with (PRD 155): every event with a page, drafts included, and the one shown as visitors would see it.",
+            content: json(eventPreviewSchema),
+          },
+          401: errorResponse("Sign in to continue"),
+          403: errorResponse("Admins only"),
+        },
+      }),
+      async (c) =>
+        c.json(await events.preview(c.req.valid("query").event), 200),
     )
     .openapi(
       createRoute({

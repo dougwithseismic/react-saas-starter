@@ -186,6 +186,7 @@ import {
   useContentOnly,
 } from "./content-mode";
 import { ContentPanel } from "./content-panel";
+import { EventPreviewSwitch, useEventPreview } from "./event-preview";
 import { givenName, iconFor } from "./icons";
 import { useImageDrop } from "./image-drop";
 import { ImportedImages } from "./imported-images";
@@ -2517,6 +2518,7 @@ function EditorChrome({
           <CommentTool state={comments} />
           <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
           {!stage && !variant?.canvas && <ViewingAsSwitch page={page} />}
+          {!variant && !translation && <EventPreviewSwitch page={page} />}
           {stage && (
             <>
               <StageControls
@@ -2901,6 +2903,8 @@ export function EditorShell({
   const [holdsInstances] = useState(
     () => componentIdsIn(page.content).size > 0,
   );
+  // The Event page's design is drawn with an event (PRD 155).
+  const events = useEventPreview(page);
   if (components.isPending && holdsInstances) return <Loading page />;
   return (
     <TooltipProvider delayDuration={400}>
@@ -2911,6 +2915,7 @@ export function EditorShell({
             part: isPartSlug(page.slug) || !!variant?.fit,
             overlay: isOverlaySlug(page.slug),
             main: variant?.main,
+            events,
           }}
         >
           <EditorMedia>

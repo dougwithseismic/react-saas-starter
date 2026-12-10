@@ -837,6 +837,22 @@
     text-underline-offset: 0.18em;
     text-decoration-thickness: from-font;
   }
+  /* A field's value (PRD 155): the previewed item's, marked as filled in. */
+  .site[data-editor] .site-field {
+    text-decoration: underline dotted
+      color-mix(in srgb, currentColor 55%, transparent);
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: from-font;
+  }
+  .site[data-editor] .site-field[data-field-missing] {
+    color: #b42318;
+  }
+  /* A layer the previewed item leaves empty: hidden on the site, faded here. */
+  .site[data-editor] [data-field-hidden] {
+    opacity: 0.4;
+    outline: 1px dashed color-mix(in srgb, currentColor 45%, transparent);
+    outline-offset: 2px;
+  }
 
   /* Tiers. Widest first, then the narrower ones override in order. */
   @container page (min-width: 1440px) {

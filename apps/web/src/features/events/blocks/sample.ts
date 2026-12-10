@@ -59,6 +59,8 @@ export const sampleEventsList: EventsList = {
 
 export const sampleEvent: PublicEvent = {
   ...meetup,
+  // A picture, so a design's cover can be seen before any event has one.
+  cover: { src: "/site/talk.webp", alt: "A founder giving a short talk" },
   audience: "anyone",
   description:
     "An evening for anyone building a company. Three founders talk for ten minutes each about **one thing they'd do differently**, then there's time to meet everyone.\n\nBring a question for the speakers.",

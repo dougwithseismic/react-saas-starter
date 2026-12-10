@@ -316,6 +316,30 @@ test("events for anyone: listing, free registration, waitlist and emails", {
     );
     assert.equal(preview.status, 200);
     assert.equal(preview.headers.get("cache-control"), "private, no-store");
+
+    // The page editor previews the Event page's design with any event that
+    // has a page, drafts too (PRD 155), and only admins can ask.
+    const previewPath = "/api/admin/event-pages/preview";
+    assert.ok([401, 403].includes((await call("GET", previewPath)).status));
+    const drafted = await ok(
+      await call("GET", `${previewPath}?event=draft-${suffix}`, admin.cookie),
+    );
+    assert.equal(drafted.shown.event.slug, `draft-${suffix}`);
+    assert.equal(drafted.shown.preview, true);
+    const listed = (slug: string) =>
+      drafted.events.find((event: { slug: string }) => event.slug === slug);
+    assert.equal(listed(`draft-${suffix}`)?.published, false);
+    assert.equal(listed(`meetup-${suffix}`)?.published, true);
+    assert.equal(listed(`meetup-${suffix}`)?.past, false);
+    assert.equal(listed(hidden.slug)?.published, true);
+    assert.equal(listed(spaced.slug), undefined, "a space's event has no page");
+    assert.ok(!JSON.stringify(drafted).includes("secret-room"));
+    // Without a choice, or with one that's gone: a published event.
+    for (const path of [previewPath, `${previewPath}?event=gone-${suffix}`]) {
+      const fallback = await ok(await call("GET", path, admin.cookie));
+      assert.equal(fallback.shown?.preview, false);
+    }
+
     // A space's event has no public page.
     assert.equal((await call("GET", `/api/events/${spaced.slug}`)).status, 404);
 

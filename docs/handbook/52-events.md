@@ -82,6 +82,16 @@ Three blocks, in Insert under Sections:
   the registration heading, text and the newsletter box's words are edited in place.
 - **Event card**: one event, by its address, as the list shows it.
 
+**Designing the Event page with the event's fields (PRD 155, part A).** Beyond Event details,
+any layer on the Event page can show one of the event's fields: a heading of
+`{event.title} · {event.when}`, a picture bound to the cover, a button bound to **Register or
+tickets** (`#register`). Insert field (`{ }` beside any words in the Style panel), **More → From
+the event** on a picture and **Link to → From the event** on a link list them by group; the
+canvas toolbar's **Previewing** menu draws the page with any event (drafts too) or the sample,
+kept in the address as `?event=<slug>`. A layer whose field the event leaves empty is left out
+on its page. The fields are in `packages/contracts/src/data-fields.ts`; the site editor's page
+says how they work.
+
 The head (`eventsHead`) uses the event's title, summary and cover as the share image, and
 `eventsSiteStructuredData` writes schema.org `Event` (attendance mode, status, place or
 virtual location, organiser, performers, a free offer with availability) and breadcrumbs, or
@@ -549,6 +559,9 @@ Like every writer, the two writers can be set to wait for approval in Admin → 
   questions, venue and limits.
 - `packages/contracts/src/events.ts`: addresses, the list's filters, what visitors read,
   registration, the system pages, head and structured data.
+- `packages/contracts/src/data-fields.ts`: the event's fields a design can use (PRD 155), and
+  `eventPreviewSchema` in `events.ts` for the editor's Previewing menu
+  (`GET /api/admin/event-pages/preview`, `events.preview` in the service).
 - `apps/server/src/modules/events/`: `service.ts` (list, page, register, cancel, reminders'
   emails), `routes.ts` (`/api/events…`, `/api/event-registrations…`,
   `/api/admin/event-pages`), `sources.ts` (sitemap and search), `samples.ts`.

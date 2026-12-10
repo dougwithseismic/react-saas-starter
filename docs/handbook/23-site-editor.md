@@ -2736,6 +2736,40 @@ they said "the starter". The montage's pictures still need the clip recorded and
 
 In production it runs in the server's container: see [Deployment](deployment).
 
+**Fields from the page's item (PRD 155, part A).** A page that shows one item, so far the
+Event page (`events/event`), can fill any layer from that item's fields. The fields are typed in
+code, in `packages/contracts/src/data-fields.ts` (`dataSources`, `eventFields`: title, when,
+where, price, places, hosts, the cover, the registration and calendar links, and so on, in
+groups), never in a CMS collection. A field is written into the prop as a token,
+`{event.title}`, so copying, translating, components and agents keep it.
+
+- **Words.** Any text prop and an Article's Markdown can hold tokens among other words.
+  `resolveFieldTokens` fills them in after the plan tokens (`useFieldWords` in
+  `kit/editable.tsx`, used by `EText`, the label roll and `ELink`, and the Article): plain in
+  plain text, escaped in formatted text and Markdown, and a rich field (the description) keeps
+  its Markdown only in an Article. The Style panel's `{ }` button (Insert field,
+  `kit/field-picker.tsx`) puts a field where the caret was, grouped; a note under the words
+  says they're filled in from each event, or in red that a token isn't a field or that this
+  page shows no event (it then shows as typed, on the canvas and the site).
+- **Pictures and links.** A prop whose whole value is one token is bound (`boundField`): an
+  Image or a box's picture from **More → From the event** (Cover, First host's photo; the alt
+  text follows as `{event.coverAlt}` or the host's name), a Button's or a box's link from
+  **Link to → From the event** (Register or tickets, the event's page, Google Calendar, the
+  calendar file, the map, the replay). `useBoundValue` resolves them, and `isSafeUrl` runs on
+  the value, not the token; the page save lets a whole token through where an address goes
+  (`propIssues` in `pages.ts`). A bound picture shows "From the event: Cover" with a lock and
+  **Unlink**.
+- **Empty fields.** A layer that uses a field the item leaves empty (no doors time, no cover) is
+  left out on the site, and drawn faded with a dashed outline in the editor, titled "Hidden on
+  the site: this event has no doors time." (`emptyFieldsIn`, `hiddenNote`).
+- **On the canvas.** A filled-in field has a dotted underline and a title ("Title, from the
+  event"); one the item can't fill is red. The canvas toolbar's **Previewing** menu
+  (`features/editor/event-preview.tsx`) picks the event the Event page is drawn with: the sample
+  event (made up, with a cover) or any event with a page, upcoming first, drafts and cancelled
+  ones marked. The choice is the address's `?event=<slug>` (`_sample` for the sample) and
+  saves nothing; it reads `GET /api/admin/event-pages/preview`, which admins, the demo viewer
+  and content editors can read. With no events, the sample is used.
+
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,
 so a figure written into a page's props would stay as it was the day it was installed. Pages
 name plan facts instead, and `packages/contracts/src/plan-facts.ts` fills them in from `plans`

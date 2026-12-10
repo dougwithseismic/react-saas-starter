@@ -85,6 +85,7 @@ export * from "./course-translations.js";
 export * from "./courses.js";
 export * from "./csv.js";
 export * from "./data-export.js";
+export * from "./data-fields.js";
 export * from "./delivery-log.js";
 export * from "./demo-clip.js";
 export * from "./demos.js";

@@ -184,6 +184,30 @@ export const siteEventsSchema = z.discriminatedUnion("kind", [
 ]);
 export type SiteEvents = z.infer<typeof siteEventsSchema>;
 
+/**
+ * What the page editor previews an event's design with (PRD 155): every
+ * event with a page (drafts too), soonest upcoming first, and the one shown.
+ */
+export const eventPreviewSchema = z.object({
+  events: z.array(
+    z.object({
+      slug: z.string(),
+      title: z.string(),
+      startsAt: z.string(),
+      timeZone: z.string(),
+      published: z.boolean(),
+      cancelled: z.boolean(),
+      /** Ended, or cancelled. */
+      past: z.boolean(),
+    }),
+  ),
+  /** The event asked for, else the soonest upcoming; null with none. */
+  shown: z
+    .object({ event: publicEventSchema, preview: z.boolean() })
+    .nullable(),
+});
+export type EventPreview = z.infer<typeof eventPreviewSchema>;
+
 /** Calendar links for an event's page. */
 export function eventCalendar(
   origin: string,

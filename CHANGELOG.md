@@ -2,6 +2,18 @@
 
 ## 2026-12-10
 
+### Design the event page with the event's own fields (PRD 155, part A) · New
+- Any layer on the Event page can show the event's details: a heading made of its title and
+  when, a picture that is its cover, a button that opens its registration or tickets. Pick them
+  with the **{ }** button beside any words, **From the event** on a picture, or **Link to → From
+  the event** on a button.
+- **Previewing** under the canvas draws the page with any of your events, drafts too, or a
+  sample one, so you can see the design with real details before anyone else does. Nothing is
+  saved by switching.
+- A line whose detail an event doesn't have, such as a doors time, is left off that event's
+  page, and shows faded in the editor with why.
+- Try it: Site → Pages → Event, then open the editor.
+
 ### Sell packages of sessions, booked with nothing more to pay (PRD 153, part B2) · New
 - **Admin → Bookings → Packages** sells several sessions of one type at one price, such as
   five coaching calls for the price of four. Set the name, the session, how many, the price,

@@ -15,7 +15,12 @@
  * one undo step on the page. Escape, Done or choosing another layer closes it.
  */
 import { useNode } from "@craftjs/core";
-import { answerOutline, readingMinutes, shownWords } from "@repo/contracts";
+import {
+  answerOutline,
+  readingMinutes,
+  resolveFieldTokens,
+  shownWords,
+} from "@repo/contracts";
 import {
   type MouseEvent,
   useDeferredValue,
@@ -40,6 +45,7 @@ import {
   markdownFieldId,
   useBlockProp,
   useEditing,
+  usePageData,
 } from "../kit/editable";
 import { defineBlock } from "../kit/ui";
 import { Section } from "./pages/shared";
@@ -89,7 +95,17 @@ function ArticleView({
   const source = editing ? live : markdown;
   // Plan tokens ("{plan.team.price}") read from billing.ts, as in all site
   // text; the link checks read the same (shownWords).
-  const body = useMemo(() => shownWords(source, { markdown: true }), [source]);
+  // and the page's fields (PRD 155): an event's description as Markdown.
+  const data = usePageData();
+  const body = useMemo(
+    () =>
+      resolveFieldTokens(
+        shownWords(source, { markdown: true }),
+        data,
+        "markdown",
+      ),
+    [source, data],
+  );
   const outline = useMemo(
     () => (contents ? answerOutline(body) : []),
     [contents, body],

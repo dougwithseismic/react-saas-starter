@@ -22,6 +22,7 @@ import {
   isCoursePageSlug,
   siteCourseSchema,
 } from "./courses.js";
+import { boundField } from "./data-fields.js";
 import { embedIssue, embedLimits } from "./embeds.js";
 import { isEventPageSlug, siteEventsSchema } from "./events.js";
 import { inlineMarkdownTree, isMarkdownFormat } from "./inline-markdown.js";
@@ -137,7 +138,10 @@ function propIssues(value: unknown, key: string, depth = 0): Issue[] {
           ? embedLimits.html
           : pageLimits.string;
     if (value.length > max) issues.push("long");
-    if (urlProps.has(key) && !isSafeUrl(value)) issues.push("unsafe");
+    // A link or picture from the page's item (`{event.register}`, PRD 155)
+    // is checked once it's filled in, where it's drawn.
+    if (urlProps.has(key) && !isSafeUrl(value) && !boundField(value))
+      issues.push("unsafe");
     return issues;
   }
   if (urlProps.has(key) && value !== undefined && value !== null)

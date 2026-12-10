@@ -31,6 +31,7 @@ import {
   type EventAudience,
   type EventCard,
   type EventPlace,
+  type EventPreview,
   type EventRegisterResult,
   type EventRegistration,
   type EventRepeat,
@@ -702,6 +703,57 @@ export function createEvents(
         kind: "event",
         event: await viewOf(row),
         preview: !row.publishedAt,
+      };
+    },
+
+    /**
+     * What the page editor previews the Event page with (PRD 155): every
+     * event with a page, drafts too, and the one asked for, else the
+     * soonest upcoming published one, else the latest.
+     */
+    async preview(slug?: string): Promise<EventPreview> {
+      const at = now();
+      const rows = await db
+        .select({
+          slug: events.slug,
+          title: events.title,
+          startsAt: events.startsAt,
+          endsAt: events.endsAt,
+          timeZone: events.timeZone,
+          publishedAt: events.publishedAt,
+          cancelledAt: events.cancelledAt,
+        })
+        .from(events)
+        .where(
+          and(
+            inArray(events.audience, publicAudiences),
+            isNotNull(events.slug),
+          ),
+        )
+        .orderBy(desc(events.startsAt), asc(events.id))
+        .limit(200);
+      const list = rows.map((row) => ({
+        slug: row.slug ?? "",
+        title: row.title,
+        startsAt: row.startsAt.toISOString(),
+        timeZone: row.timeZone,
+        published: row.publishedAt !== null,
+        cancelled: row.cancelledAt !== null,
+        past: row.cancelledAt !== null || row.endsAt <= at,
+      }));
+      const upcoming = list.filter((item) => !item.past).reverse();
+      const pick =
+        (slug && list.find((item) => item.slug === slug)) ||
+        upcoming.find((item) => item.published) ||
+        list.find((item) => item.published) ||
+        upcoming[0] ||
+        list[0];
+      const row = pick ? await publicRow(pick.slug, { admin: true }) : null;
+      return {
+        events: [...upcoming, ...list.filter((item) => item.past)],
+        shown: row
+          ? { event: await viewOf(row), preview: !row.publishedAt }
+          : null,
       };
     },
 
