@@ -3,6 +3,7 @@ import {
   foldersOver,
   isCommunityPageSlug,
   isContentEditor,
+  isEventDesignSlug,
   isGlossaryAddress,
   isMemberProfilePageSlug,
   isMembersHomePageSlug,
@@ -343,6 +344,9 @@ function PageInspector({
   const membersPath = membersHome.data?.path ?? "/home";
   // A member's page shows at each member's address (PRD 101, part A2).
   const profile = isMemberProfilePageSlug(page.slug);
+  // An event design (PRD 155, part C) is drawn at each of its events'
+  // addresses, and managed in Admin → Events → Designs.
+  const design = isEventDesignSlug(page.slug);
   const publish = useMutation({
     mutationFn: (action: "publish" | "unpublish") =>
       post(`${path}/${action}`, pageSchema),
@@ -393,15 +397,17 @@ function PageInspector({
               ? `Every address, in ${page.slug === comingSoonSlug ? "coming soon" : "maintenance"} mode`
               : isStorePageSlug(page.slug)
                 ? storePageAddress(page.slug)
-                : page.slug === newsletterPageSlugs.post
-                  ? `Every post, at ${newsletterPath}/…`
-                  : page.slug === newsletterPageSlugs.archive
-                    ? newsletterPath
-                    : members
-                      ? `${membersPath}, for each signed-in member`
-                      : profile
-                        ? `${profilesBase}/…, for each member's profile`
-                        : pagePath(page.slug)}
+                : design
+                  ? "Each event that uses it, at /events/…"
+                  : page.slug === newsletterPageSlugs.post
+                    ? `Every post, at ${newsletterPath}/…`
+                    : page.slug === newsletterPageSlugs.archive
+                      ? newsletterPath
+                      : members
+                        ? `${membersPath}, for each signed-in member`
+                        : profile
+                          ? `${profilesBase}/…, for each member's profile`
+                          : pagePath(page.slug)}
         </Fact>
         <Fact label="Status">
           <PageStatus page={page} />
@@ -473,6 +479,7 @@ function PageInspector({
               {!sitePartSlugs.includes(page.slug) &&
                 !isModePageSlug(page.slug) &&
                 !profile &&
+                !design &&
                 page.slug !== newsletterPageSlugs.post && (
                   <Button asChild variant="secondary">
                     <a
@@ -534,11 +541,21 @@ function PageInspector({
           {/* The coming soon and maintenance pages (PRD 92), the
               newsletter's (PRD 100), members' home and the member's page
               (PRD 101) and the community's (PRD 102) are edited, never
-              deleted. */}
+              deleted. An event design is deleted in Designs, which names
+              the events that move to the default (PRD 155, part C). */}
+          {design && (
+            <Button asChild variant="secondary">
+              <Link to="/admin/events" search={{ tab: "designs" }}>
+                <LayoutTemplate />
+                Manage in Events → Designs
+              </Link>
+            </Button>
+          )}
           {!isModePageSlug(page.slug) &&
             !isNewsletterPageSlug(page.slug) &&
             !isMembersPageSlug(page.slug) &&
-            !isCommunityPageSlug(page.slug) && (
+            !isCommunityPageSlug(page.slug) &&
+            !design && (
               <ConfirmAction
                 title={`Delete "${page.title}"?`}
                 description={() =>
@@ -1403,6 +1420,8 @@ function PageAddress({ slug }: { slug: string }) {
     return <Badge variant="component">Shared</Badge>;
   if (isModePageSlug(slug)) return <Badge variant="label">Site status</Badge>;
   if (isStorePageSlug(slug)) return <Badge variant="label">Store</Badge>;
+  if (isEventDesignSlug(slug))
+    return <Badge variant="label">Event design</Badge>;
   if (isNewsletterPageSlug(slug))
     return <Badge variant="label">Newsletter</Badge>;
   if (isMembersPageSlug(slug)) return <Badge variant="label">Members</Badge>;

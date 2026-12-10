@@ -16,6 +16,7 @@ import adminAutomationsTabs from "../admin/automations-tabs.workshop";
 import adminExportLink from "../admin/export-link.workshop";
 import adminList from "../admin/list.workshop";
 import adminPageTranslations from "../admin/page-translations.workshop";
+import adminPagesGrid from "../admin/pages-grid.workshop";
 import affiliatesLinks from "../affiliates/links.workshop";
 import agentHandoff from "../agent-tools/agent-handoff.workshop";
 import answersMarkdown from "../answers/markdown.workshop";
@@ -40,6 +41,7 @@ export const featureWorkshopFiles: Record<string, Record<string, Workshop>> = {
   "admin/export-link": adminExportLink,
   "admin/list": adminList,
   "admin/page-translations": adminPageTranslations,
+  "admin/pages-grid": adminPagesGrid,
   "affiliates/links": affiliatesLinks,
   "agent-tools/agent-handoff": agentHandoff,
   "answers/markdown": answersMarkdown,

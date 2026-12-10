@@ -41,8 +41,21 @@ export const eventPageSlugs = {
 } as const;
 export type EventPageKind = keyof typeof eventPageSlugs;
 export const eventPageSlugList = Object.values(eventPageSlugs);
+/**
+ * An event design (PRD 155, part C): the Event page, or another design an
+ * event can be drawn with, at `events/event/<name>`. None has an address of
+ * its own.
+ */
+export function isEventDesignSlug(slug: string) {
+  return (
+    slug === eventPageSlugs.event || slug.startsWith(`${eventPageSlugs.event}/`)
+  );
+}
 export function isEventPageSlug(slug: string) {
-  return (eventPageSlugList as readonly string[]).includes(slug);
+  return (
+    (eventPageSlugList as readonly string[]).includes(slug) ||
+    isEventDesignSlug(slug)
+  );
 }
 /** What an events address shows: the list, an event, or null. */
 export function eventsAddress(

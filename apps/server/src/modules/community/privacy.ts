@@ -504,6 +504,11 @@ export function communityEventsView(privacy: Privacy) {
   };
   return {
     event,
+    /** An event's title alone, as event lists elsewhere show it (PRD 155, part C). */
+    title: (row: { id: string; title: string; seriesId?: string | null }) =>
+      !privacy.masks || isSampleData(row.id)
+        ? row.title
+        : wordsOf(row.id, row.seriesId)(row.title),
     list: (found: CommunityEvents): CommunityEvents => ({
       ...found,
       upcoming: found.upcoming.map(event),

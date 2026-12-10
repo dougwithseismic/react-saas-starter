@@ -7,7 +7,9 @@
  * tools (on, or on with approval), and the read-only demo account can't
  * call them. The readers it can: the report holds counts and money, and
  * attendees come back with their names, emails, door codes and answers
- * masked, as on the event's People tab.
+ * masked, as on the event's People tab. list_event_designs and
+ * choose_event_design (PRD 155, part C) read the site's event page designs
+ * and set the one an event's page is drawn with.
  */
 import {
   attendeeFiltersSchema,
@@ -21,6 +23,7 @@ import { privacyFor } from "../../lib/demo-privacy.js";
 import type { CommunityEventsService } from "../community/events.js";
 import { communityEventsView } from "../community/privacy.js";
 import type { Community } from "../community/service.js";
+import type { EventDesigns } from "../events/designs.js";
 import type { EventReports } from "../events/reports.js";
 import { type AgentTool, AgentToolFailure, defineTool } from "./registry.js";
 
@@ -58,6 +61,25 @@ const reportInputSchema = z
       .union([z.literal(7), z.literal(30), z.literal(90)])
       .default(30)
       .describe("Without an event: the last 7, 30 or 90 days"),
+  })
+  .strict();
+
+const chooseDesignInputSchema = z
+  .object({
+    event: eventField,
+    design: z
+      .string()
+      .min(1)
+      .max(200)
+      .describe(
+        'The design\'s id or name, from list_event_designs, or "default" for whichever design is the default',
+      ),
+    applyTo: z
+      .enum(eventChangeScopes)
+      .default("this")
+      .describe(
+        "For a repeating event: this date, or this date, every later one and the dates the series adds",
+      ),
   })
   .strict();
 
@@ -99,11 +121,22 @@ export function eventTools({
   community,
   events,
   reports,
+  designs,
 }: {
   community?: Pick<Community, "scopeFor">;
   events?: Pick<CommunityEventsService, "create" | "update" | "attendees">;
   reports?: Pick<EventReports, "report" | "across">;
+  designs?: Pick<EventDesigns, "list" | "choose">;
 }): AgentTool[] {
+  const designService = () => {
+    if (!designs)
+      throw new AgentToolFailure(
+        "TOOL_ERROR",
+        "Event designs aren't available here",
+        503,
+      );
+    return designs;
+  };
   const services = () => {
     if (!community || !events)
       throw new AgentToolFailure(
@@ -236,6 +269,90 @@ export function eventTools({
             404,
           );
         return report;
+      },
+    }),
+    defineTool({
+      name: "list_event_designs",
+      title: "List the event page designs",
+      description:
+        "The designs events' pages are drawn with, as Admin → Events → Designs lists them: each one's id, name, whether it's the default (every event without a design of its own uses it) or a draft (its events show the default until it's published), and how many events chose it. Designs are pages, edited in the page editor with the event's fields; choose one for an event with choose_event_design.",
+      audience: "admin",
+      input: z.object({}).strict(),
+      annotations: readOnly,
+      async handler() {
+        const list = await designService().list();
+        return {
+          designs: list.designs.map((design) => ({
+            id: design.id,
+            name: design.title,
+            isDefault: design.isDefault,
+            draft: !design.published,
+            events: design.events.length,
+            edit: `/admin/pages/${design.id}/edit`,
+          })),
+          onDefault: list.following,
+        };
+      },
+    }),
+    defineTool({
+      name: "choose_event_design",
+      title: "Choose an event's page design",
+      description:
+        "Sets the design an event's page is drawn with, as the Page design card in Admin → Events does: one of list_event_designs' designs by id or name, or \"default\" to follow the default. A repeating event's date can take its later dates with it (applyTo: following). It changes the page at once if the event is published.",
+      audience: "admin",
+      input: chooseDesignInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+      async handler(input, { auditAlso }) {
+        const service = designService();
+        const wanted = input.design.trim();
+        let designId: string | null = null;
+        if (wanted.toLowerCase() !== "default") {
+          const { designs: all } = await service.list();
+          const named = all.filter(
+            (design) =>
+              design.id === wanted ||
+              design.title.toLowerCase() === wanted.toLowerCase(),
+          );
+          const [one, ...more] = named;
+          if (!one)
+            throw new AgentToolFailure(
+              "NOT_FOUND",
+              `There's no event design called ${wanted}: list_event_designs has their names`,
+              404,
+            );
+          if (more.length)
+            throw new AgentToolFailure(
+              "CONFLICT",
+              `${named.length} designs are called ${wanted}: give the id`,
+              409,
+            );
+          designId = one.id;
+        }
+        const chosen = await asTool(() =>
+          service.choose(input.event, {
+            designId,
+            following: input.applyTo === "following",
+          }),
+        );
+        const design = chosen.design ?? "Default";
+        auditAlso({
+          action: "events.design_chosen",
+          targetType: "community_event",
+          targetId: input.event,
+          targetLabel: chosen.event,
+          details: { designId: chosen.designId, design, dates: chosen.dates },
+        });
+        return {
+          event: input.event,
+          design,
+          designId: chosen.designId,
+          dates: chosen.dates,
+          review: `/admin/events/${input.event}`,
+        };
       },
     }),
     defineTool({

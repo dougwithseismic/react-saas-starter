@@ -23,6 +23,7 @@ import {
   inFolder,
   isCommunityPageSlug,
   isCoursePageSlug,
+  isEventDesignSlug,
   isMembersPageSlug,
   isModePageSlug,
   isNewsletterPageSlug,
@@ -1025,7 +1026,15 @@ export function createPages(
       .for("update");
   }
 
-  async function remove(id: string) {
+  /**
+   * `design`: Admin → Events → Designs deleting an event design (PRD 155,
+   * part C), which checks it may go and names the events moving to the
+   * default in the delete's own transaction, with the page locked.
+   */
+  async function remove(
+    id: string,
+    { design }: { design?: (tx: Transaction) => Promise<void> } = {},
+  ) {
     await db.transaction(async (tx) => {
       // The coming soon and maintenance pages (PRD 92) are what visitors
       // see while the site isn't live: edited, never deleted.
@@ -1068,6 +1077,14 @@ export function createPages(
         throw new HTTPException(400, {
           message: "The community's page can't be deleted. Edit it instead.",
         });
+      // An event design's events move to the default when it goes, and
+      // Designs says which (PRD 155, part C).
+      if (found && !design && isEventDesignSlug(found.slug))
+        throw new HTTPException(400, {
+          message:
+            "Delete event designs in Admin → Events → Designs, which says which events move to the default.",
+        });
+      if (found && design) await design(tx);
       await lockForDelete(tx, id);
       const [row] = await tx
         .delete(pages)
@@ -1572,6 +1589,11 @@ export function createPages(
       if (await lessonAmong(db, [id]))
         throw new HTTPException(400, {
           message: "Add a lesson to its course in Admin → Courses instead.",
+        });
+      if (isEventDesignSlug(source.slug))
+        throw new HTTPException(400, {
+          message:
+            "Duplicate event designs in Admin → Events → Designs, so the copy is a design too.",
         });
       if (!pageHasAddress(source.slug))
         throw new HTTPException(400, {

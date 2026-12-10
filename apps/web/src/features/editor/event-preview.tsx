@@ -1,16 +1,16 @@
 /*
- * Previewing (PRD 155, part A): which event the page editor draws the
- * Event page's design with, in a bar over the canvas: its picture, name
- * and date, a search of every event with a page (drafts too) or the
- * made-up one, and links to its page and to edit it. Nothing is saved: the
+ * Previewing (PRD 155, part A): which event the page editor draws an
+ * event design (the Event page or another, part C) with, in a bar over the
+ * canvas: its picture, name and date, a search of every event with a page
+ * (drafts too) or the made-up one, and links to its page and to edit it. Nothing is saved: the
  * choice is the address's `?event=`, so a link opens the design with the
  * same event.
  */
 import {
   type EventPreview,
   eventDay,
-  eventPageSlugs,
   eventPath,
+  isEventDesignSlug,
   type Page,
   type SiteEvents,
 } from "@repo/contracts";
@@ -37,7 +37,11 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { sampleEvent } from "../events/blocks/sample";
-import { eventPreviewOptions } from "../events/queries";
+import {
+  eventPreviewOptions,
+  sampleSiteEvents,
+  shownEvents,
+} from "../events/queries";
 import { patchEditorSearch } from "./search";
 
 /** `?event=` for the made-up event: no event's address starts with `_`. */
@@ -57,20 +61,18 @@ function usePreview(on: boolean) {
 }
 
 /**
- * What the editor's canvas gets as the page's event: the chosen one on the
- * Event page, the made-up one when chosen or when there are none yet, and
+ * What the editor's canvas gets as the page's event: the chosen one on an
+ * event design, the made-up one when chosen or when there are none yet, and
  * nothing on any other page.
  */
 export function useEventPreview(page: Page): SiteEvents | undefined {
-  const on = page.slug === eventPageSlugs.event;
+  const on = isEventDesignSlug(page.slug);
   const { sample, preview } = usePreview(on);
   const shown = preview.data?.shown;
   return useMemo(() => {
     if (!on) return undefined;
-    if (!sample && shown)
-      return { kind: "event", event: shown.event, preview: shown.preview };
     // While the first answer comes, and with no events, the made-up one.
-    return { kind: "event", event: sampleEvent, preview: false };
+    return (!sample && shownEvents(shown)) || sampleSiteEvents;
   }, [on, sample, shown]);
 }
 
@@ -109,11 +111,11 @@ function EventChoice({
 }
 
 /**
- * The bar over the Event page's canvas: which event fills its fields in,
+ * The bar over an event design's canvas: which event fills its fields in,
  * to change it, and links to that event's page and to edit it.
  */
 export function EventPreviewBar({ page }: { page: Page }) {
-  const on = page.slug === eventPageSlugs.event;
+  const on = isEventDesignSlug(page.slug);
   const navigate = useNavigate();
   const { sample, preview } = usePreview(on);
   const [open, setOpen] = useState(false);

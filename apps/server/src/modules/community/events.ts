@@ -299,6 +299,8 @@ function dateRow(
         : new Date(startsAt.getTime() - doorsMinutes * 60_000),
     seriesId: one.id,
     seriesIndex: index,
+    // The series' event design (PRD 155, part C), or the default.
+    designId: one.designId,
     startsAt,
     endsAt: new Date(startsAt.getTime() + one.minutes * 60_000),
     timeZone: one.timeZone,
@@ -843,6 +845,7 @@ export function createCommunityEvents(
       chatSummary: row.chatSummary,
       recording: row.recording,
       replayLessonId: row.replayLessonId,
+      designId: row.designId,
       createdBy: row.createdBy,
       updatedAt: row.updatedAt.toISOString(),
     };

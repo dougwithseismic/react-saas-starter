@@ -4,7 +4,7 @@ summary: Run meetups, workshops and talks for anyone at /events, with free regis
 section: Growth
 covers-features: events
 covers-screens: /admin/events, /admin/events/$eventId
-covers-tools: create_event, publish_event, get_event_report, list_event_attendees
+covers-tools: create_event, publish_event, get_event_report, list_event_attendees, list_event_designs, choose_event_design
 covers-api: Events
 sources: apps/server/src/modules/events/*.ts, apps/server/src/modules/agent-tools/event-tools.ts, packages/contracts/src/event-reports.ts, packages/contracts/src/event-messages.ts, apps/web/src/features/email-editor/event-message-kind.tsx, apps/server/src/modules/community/event*.ts, apps/server/src/modules/community/room*.ts, apps/server/src/modules/community/attendees-csv.ts, packages/contracts/src/events.ts, packages/contracts/src/door.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-room.ts, apps/web/src/features/events/**, apps/web/src/features/community/events.tsx, apps/web/src/features/community/room.tsx
 ---
@@ -39,6 +39,18 @@ Search engines read each page as an event (date, place, organiser, speakers, and
 ### Design the pages
 
 The events page and every event's page are designed once, in the site editor, like the store's product page. **Admin → Events** offers **Add the pages** if your site doesn't have them yet. Open **Events** or **Event** in **Admin → Pages** to change their design: the **Event list** and **Event details** blocks draw the events, and anything you put around them shows on every event. Before you have events, the editor shows two samples. The **Event card** block features one event, by its address, on any page.
+
+### A design for each kind of event
+
+An event's page can have a design of its own: a workshop led by its date, a conference with its speakers first. **Admin → Events → Designs** shows each design drawn with your next event, and how many events use it. The Event page is your first design.
+
+- **New design** asks for a name and starts as a copy of your default design (or a starting design, where there are some), then opens it in the page editor, where the **Previewing** bar draws it with any of your events.
+- One design is the **default**: every event you haven't chosen a design for uses it. Each design's menu has **Set as default** (a design you haven't published can't be the default), **Duplicate**, **Rename** and **Delete**.
+- **Delete** asks first and lists the events that use the design. They go back to the default. The default itself can't be deleted: make another design the default first. Nor can the Event page, which your events show when no other design is published.
+
+In an event's editor, the **Page design** card shows the design with that event's details. Choose another design, or **Default**, and it's saved straight away. For a date in a series, you choose whether the dates after it change too. **Edit design** opens the design in the editor, previewing that event, and **Preview** opens the event's page.
+
+Designs are listed in **Admin → Pages** too, but you manage them in **Admin → Events → Designs**. The demo account sees the designs and changes nothing.
 
 ### Registering
 
@@ -239,6 +251,6 @@ After an event ends, edit it to add the recording (a video from your [media libr
 
 ## Agents
 
-Your connected agent can draft an event with `create_event`: for anyone, unlisted, or a space's members. It waits unpublished in **Admin → Events** until you publish it, or until the agent does with `publish_event`. Tickets and prices are still set on the event's **Tickets** tab. `get_event_report` reads an event's report, or all your events' over 7, 30 or 90 days, and `list_event_attendees` lists who's coming, filtered by name, email, door code, ticket or whether they're in. `create_community_event` still drafts an event in a space.
+Your connected agent can draft an event with `create_event`: for anyone, unlisted, or a space's members. It waits unpublished in **Admin → Events** until you publish it, or until the agent does with `publish_event`. Tickets and prices are still set on the event's **Tickets** tab. `get_event_report` reads an event's report, or all your events' over 7, 30 or 90 days, and `list_event_attendees` lists who's coming, filtered by name, email, door code, ticket or whether they're in. `list_event_designs` lists your event page designs, and `choose_event_design` sets the one an event's page uses, by its name, or `default`. `create_community_event` still drafts an event in a space.
 
-The two that write are off until you turn them on in **Admin → Agents**, where you can also make each call wait for your approval. The read-only demo account can read the report and the attendees, with people masked, and can't create or publish anything. See [Agents and the API](/docs/agents-and-the-api).
+The three that write are off until you turn them on in **Admin → Agents**, where you can also make each call wait for your approval. The read-only demo account can read the report and the attendees, with people masked, and can't create or publish anything. See [Agents and the API](/docs/agents-and-the-api).

@@ -12,6 +12,7 @@ import {
   defaultOverlaySettings,
   effectiveStyle,
   isContentEditor,
+  isEventDesignSlug,
   isModePageSlug,
   isOverlaySlug,
   isPartSlug,
@@ -2160,8 +2161,13 @@ function EditorChrome({
                     >
                       {/* The coming soon and maintenance pages (PRD 92) have no
                         address: they show at every one while the site isn't
-                        live. */}
-                      {isModePageSlug(page.slug) ? "Every address" : livePath}
+                        live. An event design (PRD 155) shows at each of its
+                        events' addresses. */}
+                      {isModePageSlug(page.slug)
+                        ? "Every address"
+                        : isEventDesignSlug(page.slug)
+                          ? "/events/…"
+                          : livePath}
                     </Badge>
                   )}
                 </>
@@ -2250,10 +2256,13 @@ function EditorChrome({
               ) : (
                 previewButton
               ))}
+            {/* An event design's pages are its events': the Previewing
+                bar opens the one it's drawn with. */}
             {!variant &&
               page.status === "published" &&
               !isPartSlug(page.slug) &&
-              !isModePageSlug(page.slug) && (
+              !isModePageSlug(page.slug) &&
+              !isEventDesignSlug(page.slug) && (
                 <Button asChild variant="secondary">
                   <a href={livePath} target="_blank" rel="noreferrer">
                     View live

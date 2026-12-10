@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "a9ce443c7d",
-    "date": "2026-12-10T10:18:22.000Z"
+    "commit": "9e4772539a",
+    "date": "2026-12-10T15:31:13.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -241,9 +241,9 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "bb25a3eb94986ad97ad5e04a6921a54a7f2d1a5b",
-      "date": "2026-12-10T08:18:48.000Z",
-      "commit": "8bb6dafaab"
+      "hash": "984f403241fdaf265760e1c065a9e1178ee7768b",
+      "date": "2026-12-10T15:46:31.852Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -298,7 +298,7 @@
     "docs/public/74-bookings.md": {
       "hash": "c5ea76d0a812ae3076e7c2cdd3a01b27e94ab338",
       "date": "2026-12-10T10:36:55.000Z",
-      "commit": null
+      "commit": "b83ad28ded"
     },
     "docs/public/75-jobs-for-your-agent.md": {
       "hash": "1a52723eb0eb49e2c7da56743382398aa4d9797f",
@@ -308,9 +308,16 @@
   },
   "changes": [
     {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-10T15:46:31.852Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
       "file": "docs/public/74-bookings.md",
       "date": "2026-12-10T10:36:55.000Z",
-      "commit": null,
+      "commit": "b83ad28ded",
       "line": "Bookings packages in the handbook and the public guide",
       "added": false
     },
@@ -3383,6 +3390,13 @@
     ],
     "docs/public/10-sign-in-and-accounts.md": [
       {
+        "commit": "42d191f23c",
+        "date": "2026-12-10T10:36:36.000Z",
+        "line": "Bookings: packages of sessions, bought once and booked from credits",
+        "files": ["apps/web/src/features/account/orders.tsx"],
+        "more": 0
+      },
+      {
         "commit": "a185f5a1cd",
         "date": "2026-12-10T09:23:03.000Z",
         "line": "Ready-made jobs for your agent, and a Claude Code routine that checks in hourly",
@@ -3723,6 +3737,18 @@
     ],
     "docs/public/30-edit-pages-in-place.md": [
       {
+        "commit": "db8506a40e",
+        "date": "2026-12-10T15:26:49.000Z",
+        "line": "Design the Event page with the event's fields",
+        "files": [
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/editor/event-preview.tsx",
+          "apps/web/src/features/editor/search.ts",
+          "packages/contracts/src/pages.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "d914430812",
         "date": "2026-12-09T19:27:53.000Z",
         "line": "Admin → Emails, refined: the list, an account email's editor and Styles (craft)",
@@ -4008,6 +4034,13 @@
     ],
     "docs/public/47-the-media-library.md": [
       {
+        "commit": "42d191f23c",
+        "date": "2026-12-10T10:36:36.000Z",
+        "line": "Bookings: packages of sessions, bought once and booked from credits",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
         "commit": "d975429ba4",
         "date": "2026-12-10T09:36:34.000Z",
         "line": "Bookings part B: busy times from the host's calendar, reminders and agent tools",
@@ -4285,6 +4318,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "db8506a40e",
+        "date": "2026-12-10T15:26:49.000Z",
+        "line": "Design the Event page with the event's fields",
+        "files": ["apps/server/src/middleware/content-editor.ts"],
+        "more": 0
+      },
+      {
         "commit": "d975429ba4",
         "date": "2026-12-10T09:36:34.000Z",
         "line": "Bookings part B: busy times from the host's calendar, reminders and agent tools",
@@ -4494,6 +4534,13 @@
     ],
     "docs/public/51-agents-and-the-api.md": [
       {
+        "commit": "42d191f23c",
+        "date": "2026-12-10T10:36:36.000Z",
+        "line": "Bookings: packages of sessions, bought once and booked from credits",
+        "files": ["apps/server/src/modules/agent-tools/booking-tools.ts"],
+        "more": 0
+      },
+      {
         "commit": "d975429ba4",
         "date": "2026-12-10T09:36:34.000Z",
         "line": "Bookings part B: busy times from the host's calendar, reminders and agent tools",
@@ -4672,6 +4719,13 @@
     ],
     "docs/public/59-the-store.md": [
       {
+        "commit": "42d191f23c",
+        "date": "2026-12-10T10:36:36.000Z",
+        "line": "Bookings: packages of sessions, bought once and booked from credits",
+        "files": ["apps/server/src/modules/store/bundles.ts"],
+        "more": 0
+      },
+      {
         "commit": "ab62aff112",
         "date": "2026-12-10T08:38:36.000Z",
         "line": "License keys for plans: a key per workspace on a ticked plan, read from the subscription, on Account → Billing with deactivate; license webhooks and agent tools",
@@ -4712,18 +4766,6 @@
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/admin/site-members.tsx"],
-        "more": 0
-      }
-    ],
-    "docs/public/63-events.md": [
-      {
-        "commit": "eff6786c5b",
-        "date": "2026-12-10T08:18:49.000Z",
-        "line": "Invoices take added or included tax from the order, sample orders have none, and ticket checkouts keep the page without its query",
-        "files": [
-          "apps/server/src/modules/events/routes.ts",
-          "apps/web/src/features/events/queries.ts"
-        ],
         "more": 0
       }
     ],
