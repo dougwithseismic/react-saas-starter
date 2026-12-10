@@ -221,9 +221,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "8af0fc15894671ce42ff0d76f8f8d4e771bb6b54",
-      "date": "2026-12-07T10:56:34.000Z",
-      "commit": "f1e94882bc"
+      "hash": "00fbebdbe3aa6ad167631f4095e939f99df50b81",
+      "date": "2026-12-10T00:07:57.000Z",
+      "commit": null
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
@@ -241,8 +241,8 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "c7ed5fe29bf12c0ff908c1299e05a330ee859bff",
-      "date": "2026-12-09T23:25:03.000Z",
+      "hash": "caff34fabf1859d16d04139c28e1abafb498fd94",
+      "date": "2026-12-10T00:07:57.000Z",
       "commit": null
     },
     "docs/public/64-comments.md": {
@@ -288,14 +288,21 @@
   },
   "changes": [
     {
-      "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-09T23:25:03.000Z",
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-10T00:07:57.000Z",
       "commit": null,
-      "line": "Event tickets: members' tiers, tickets that need the host's yes, a waitlist, and refunding everyone when an event is cancelled",
+      "line": "Event tickets: members' tiers work on the real server, and approved payments Stripe hasn't confirmed stay in view",
       "added": false
     },
     {
       "file": "docs/public/63-events.md",
+      "date": "2026-12-10T00:07:57.000Z",
+      "commit": null,
+      "line": "Event tickets: members' tiers work on the real server, and approved payments Stripe hasn't confirmed stay in view",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
       "date": "2026-12-09T23:25:03.000Z",
       "commit": null,
       "line": "Event tickets: members' tiers, tickets that need the host's yes, a waitlist, and refunding everyone when an event is cancelled",
@@ -4040,92 +4047,6 @@
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/feeds/admin/events.tsx"],
-        "more": 0
-      }
-    ],
-    "docs/public/59-the-store.md": [
-      {
-        "commit": "4026aebc09",
-        "date": "2026-12-09T21:39:31.000Z",
-        "line": "Event tickets: codes, group discounts, a booking fee, questions, and changing, passing on or cancelling a ticket",
-        "files": [
-          "apps/server/src/modules/store/cart.ts",
-          "apps/server/src/modules/store/checkout.ts",
-          "apps/server/src/modules/store/orders.ts",
-          "apps/server/src/modules/store/promos.ts",
-          "apps/web/src/features/store/admin/discounts.tsx",
-          "apps/web/src/features/store/cart/complete-page.tsx",
-          "packages/contracts/src/store-checkout.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "a74b1b0655",
-        "date": "2026-12-09T19:27:52.000Z",
-        "line": "Tickets for events: kinds, checkout, the ticket email and page",
-        "files": [
-          "apps/server/src/modules/store/bundles.ts",
-          "apps/server/src/modules/store/cart.ts",
-          "apps/server/src/modules/store/checkout.ts",
-          "apps/server/src/modules/store/order-admin.ts",
-          "apps/server/src/modules/store/orders.ts",
-          "apps/server/src/modules/store/samples.ts",
-          "apps/server/src/modules/store/service.ts",
-          "apps/web/src/features/store/admin/order.tsx",
-          "apps/web/src/features/store/cart/checkout-page.tsx",
-          "apps/web/src/features/store/cart/complete-page.tsx",
-          "apps/web/src/features/store/cart/stripe-form.tsx",
-          "packages/contracts/src/store-checkout.ts"
-        ],
-        "more": 1
-      },
-      {
-        "commit": "5d5a380a4a",
-        "date": "2026-12-09T17:35:23.000Z",
-        "line": "Share everywhere: the Share button, share cards, device targets and rotation",
-        "files": ["apps/web/src/features/store/admin/product.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "f7365d4860",
-        "date": "2026-12-09T15:33:36.000Z",
-        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
-        "files": ["apps/web/src/features/store/admin/shared.workshop.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "9e22987102",
-        "date": "2026-12-09T14:40:53.000Z",
-        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
-        "files": ["apps/web/src/features/store/admin/products.workshop.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "11e6231c25",
-        "date": "2026-12-09T06:31:02.000Z",
-        "line": "Owners export their orders, customers, students and members as CSV",
-        "files": [
-          "apps/server/src/modules/store/orders.ts",
-          "apps/web/src/features/store/admin/orders.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "6576d043b2",
-        "date": "2026-12-08T23:56:57.000Z",
-        "line": "Hide placeholder social links, wrap the Store tabs, page address under the title on a phone",
-        "files": ["apps/web/src/features/store/admin/shared.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": [
-          "apps/web/src/features/store/admin/checkout-settings.tsx",
-          "apps/web/src/features/store/admin/products.tsx",
-          "apps/web/src/features/store/admin/settings.tsx"
-        ],
         "more": 0
       }
     ],
