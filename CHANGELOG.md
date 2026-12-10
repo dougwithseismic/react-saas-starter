@@ -2,6 +2,28 @@
 
 ## 2026-12-10
 
+### Build the event page from event blocks, and two more designs (PRD 155, part B) · New
+- The Event details block now comes in pieces too: **Register**, **Add to calendar**,
+  **Hosts**, **Agenda**, **Venue**, **Questions**, **Event text** (the description or the
+  refund policy) and **Event countdown**, in **Insert → Event**. Each looks as it did in Event
+  details, and you can move, restyle or leave out any of them.
+- A block is left off an event's page when that event has nothing for it, such as no hosts,
+  and the countdown goes once the event starts. In the editor it shows faded with why.
+- The template's Event page is built from these blocks and the event's own details, with an
+  **On now** or **Ended** chip, **Watch the replay** once there is one, and a **Register**
+  button on phones that jumps to the form. A site that hasn't changed its Event
+  page gets the new one with the next site update; one you changed keeps yours, and Event
+  details still works.
+- Put an event block on any other page and pick its event in the panel: a Register box on the
+  home page, or a countdown to your launch night. Its words can name that event, and someone
+  who registers there stays on the page and sees their place in the box. Drafts show in the
+  editor, marked.
+- **New design** in **Admin → Events → Designs** can start from two more designs: a workshop
+  that leads with a big date and a countdown, and a conference that puts the speakers first.
+  Either keeps your default design's page password, access and search settings.
+- Try it: Admin → Pages → Event, open the editor, and look under **Insert → Event**.
+
+
 ### Give each event its own page design (PRD 155, part C) · New
 - An event's page can have a design of its own: a workshop led by a big date, a conference with
   its speakers first. **Admin → Events → Designs** shows each design drawn with your next

@@ -317,9 +317,11 @@ test("a visitor finds events on /events, filters them in the address and opens o
   await expect(
     page.getByRole("link", { name: "Calendar file" }),
   ).toHaveAttribute("href", `/api/events/${meetup.slug}/ics`);
+  // The template's breadcrumb: a layer set to <nav>, back to the list.
   await expect(
-    page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", {
+    page.getByRole("main").getByRole("navigation").getByRole("link", {
       name: "Events",
+      exact: true,
     }),
   ).toHaveAttribute("href", "/events");
   expect(await overflowsSideways(page)).toBe(false);

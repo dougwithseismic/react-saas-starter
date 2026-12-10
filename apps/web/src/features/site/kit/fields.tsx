@@ -89,6 +89,7 @@ import {
 } from "../../../components/token-suggest";
 import { overlaysOptions, pageOptions } from "../../admin/queries";
 import { FormPlace } from "../../editor/form-place";
+import { EventPickSelect } from "../../events/blocks/pick-field";
 import { TermSelect } from "../../glossary/link-term";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { MediaPicker } from "../../media/picker";
@@ -222,6 +223,11 @@ export type Field = (
    * the community, or one product or course.
    */
   | { type: "reviewed"; key: string; label: string }
+  /**
+   * An event block's event (PRD 155, part B): this page's, or one picked
+   * from every event with a page.
+   */
+  | { type: "event"; key: string; label: string }
 ) &
   When;
 
@@ -1269,6 +1275,20 @@ function ReviewedField({ path, label }: { path: string; label: string }) {
   );
 }
 
+/** An event block's event (PRD 155, part B). */
+function EventPickField({ path, label }: { path: string; label: string }) {
+  const [value, setValue] = usePath<string | undefined>(path);
+  return (
+    <PropertyRow label={label}>
+      <EventPickSelect
+        label={label}
+        value={value}
+        onChange={(next) => setValue(next, 0)}
+      />
+    </PropertyRow>
+  );
+}
+
 /** The Form block's form: picked, made and edited in place (PRD 88). */
 function FormPickerField({ path, label }: { path: string; label: string }) {
   const [value, setValue] = usePath<string | undefined>(path);
@@ -1689,6 +1709,10 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
             );
           case "reviewed":
             return <ReviewedField key={path} path={path} label={field.label} />;
+          case "event":
+            return (
+              <EventPickField key={path} path={path} label={field.label} />
+            );
           default:
             return null;
         }

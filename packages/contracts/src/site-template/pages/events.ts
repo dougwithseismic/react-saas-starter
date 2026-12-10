@@ -4,28 +4,16 @@
 // at /events/<slug>, the list at /events.
 import { eventPageSlugs } from "../../events.js";
 import type { TemplatePage } from "../build.js";
+import { eventPageSections } from "./event-designs.js";
 
 export const eventPage: TemplatePage = {
   slug: eventPageSlugs.event,
-  title: "Event",
+  title: "Event page",
   description:
-    "How every event looks: its cover, when and where, the hosts, agenda and questions, Add to calendar and free registration.",
-  sections: [
-    {
-      block: "EventDetails",
-      name: "Event",
-      props: {
-        showCover: true,
-        showHosts: true,
-        showAgenda: true,
-        showFaqs: true,
-        registerHeading: "Save your place",
-        registerText:
-          "Free. We'll email your place, the calendar file and, for online events, the link to join.",
-        newsletterLabel: "Also send me the newsletter",
-      },
-    },
-  ],
+    "How every event looks: its cover, when and where, the hosts, agenda and questions, Add to calendar and free registration, each a layer filled in from the event.",
+  // Bound layers and the event's blocks (PRD 155, part B), in place of
+  // the one Event details block, which stays for pages that use it.
+  sections: eventPageSections(),
 };
 
 export const eventsListPage: TemplatePage = {

@@ -9,8 +9,10 @@ import {
   appBlockName,
   appBlocks,
   type BlockSpec,
+  eventPieceBlockNames,
   expand,
   growthBlockNames,
+  isEventPieceBlock,
   type SiteBlockName,
   siteBlockNames,
   sitePartBlockNames,
@@ -274,9 +276,13 @@ export const insertGroups: [string, string[]][] = [
         !(newsletterBlockNames as readonly string[]).includes(name) &&
         !(membersBlockNames as readonly string[]).includes(name) &&
         !(communityBlockNames as readonly string[]).includes(name) &&
-        !(growthBlockNames as readonly string[]).includes(name),
+        !(growthBlockNames as readonly string[]).includes(name) &&
+        !isEventPieceBlock(name),
     ),
   ],
+  // An event's page in pieces (PRD 155, part B): they go into the
+  // selected column, as a Text does.
+  ["Event", [...eventPieceBlockNames]],
   // Social proof, What's new and the plan quiz (PRD 95, part B): small
   // enough for an overlay's corner.
   ["Marketing", [...growthBlockNames]],

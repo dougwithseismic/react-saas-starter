@@ -229,6 +229,12 @@ Template point 80 (the follow-ups of 2026-12-09) finishes the name where "the st
 left: the "Why build on the WithSeismic Starter" section on `/pricing` and the `/features`
 intro, and, as content fixes, the launch checklist's guide popup line and download
 description, and the montage clip's description in the library.
+Template point 87 (PRD 155, part B) rebuilds the Event page (`events/event`) from the event
+blocks and the event's fields in place of the one Event details block: the patch replaces it
+where a site hasn't edited it, and the home page, `/features` and `customers/this-site` with
+it, as they count the site's blocks. An edited Event page keeps its design, Event details
+included, which still works; `--replace events/event` takes the new one, the old copy kept in
+the page's history.
 Sample content comes the same way, each only once and only where there's none: the sample
 course, the store's sample products, the community's sample spaces and events, the newsletter's first issue and two sample issues (on the web only, never
 emailed), the sample polls, a sample chat space (Lounge, beside the sample spaces), the sample

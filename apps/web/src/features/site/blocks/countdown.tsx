@@ -37,7 +37,7 @@ const units = [
  * it reaches `until`: from the first render when nothing is hydrating (an
  * overlay, the editor), else from the render after hydration.
  */
-function useNow(on: boolean, until: number) {
+export function useNow(on: boolean, until: number) {
   const [now, setNow] = useState<number | null>(() => (on ? Date.now() : null));
   useEffect(() => {
     if (!on) return;
@@ -119,6 +119,38 @@ export const Countdown: UserComponent<Partial<CountdownProps>> = (given) => {
       </Note>
     );
   }
+  return (
+    <CountdownFace
+      root={connect}
+      left={left}
+      iso={iso}
+      label={label}
+      look={props.style}
+      align={props.align}
+    />
+  );
+};
+
+/**
+ * The digits themselves, as tiles or one line: dashes until `left` is
+ * known, with the time it counts to for screen readers. An event's
+ * countdown (events/blocks) draws the same face.
+ */
+export function CountdownFace({
+  root,
+  left,
+  iso,
+  label,
+  look,
+  align,
+}: {
+  root?: Ref<HTMLDivElement>;
+  left: ReturnType<typeof countdownLeft> | null;
+  iso: string;
+  label: string;
+  look: CountdownProps["style"];
+  align: CountdownProps["align"];
+}) {
   const values = units.map(([key, name, short]) => ({
     key,
     name,
@@ -127,10 +159,10 @@ export const Countdown: UserComponent<Partial<CountdownProps>> = (given) => {
   }));
   return (
     <div
-      ref={connect}
+      ref={root}
       className="site-countdown"
-      data-style={props.style}
-      data-align={props.align}
+      data-style={look}
+      data-align={align}
       role="timer"
       aria-live="off"
       aria-atomic="true"
@@ -138,7 +170,7 @@ export const Countdown: UserComponent<Partial<CountdownProps>> = (given) => {
       <span className="sr-only">
         Counts down to <time dateTime={iso}>{label}</time>
       </span>
-      {props.style === "line" ? (
+      {look === "line" ? (
         <p className="site-countdown-line t-h6" aria-hidden="true">
           {values.map((value) => (
             <span key={value.key} className="site-countdown-part">
@@ -159,7 +191,7 @@ export const Countdown: UserComponent<Partial<CountdownProps>> = (given) => {
       )}
     </div>
   );
-};
+}
 
 Countdown.craft = {
   displayName: "Countdown",

@@ -1,6 +1,6 @@
 ---
 title: Events
-summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Part B2b adds tiers for members only (of a space, a plan or a course), tiers that need the host's yes (a paid one's card only authorised until then), a waitlist once it's sold out whose first in line is offered a freed place for 24 hours, and refunding everyone when an event is cancelled. Part C1 adds the door page at /door/<event id> (or a door staff link): QR check-in from the phone's camera, search by name or door code, each ticket admitted once with live counts, working offline and syncing after, and door sales kept as paid orders; and the People tab's filters, check-ins and CSV. Part C2 adds messages to attendees (designed on the email canvas, to everyone or some tiers, sent through the newsletter's provider with a link that stops them), ticket holders' reminders a day and an hour before and a new time when it moves, the email two hours after it ends (thanks or sorry we missed you, the replay, "How was it?" from 1 to 5 at /feedback/<token>, and what's next), and the automation triggers "Buys a ticket" and "Checks in", with "Attends an event" firing at the door for ticketed events. Part C3 gives each paid order an invoice (the store's, at /invoices/<token>; see Store), records where each ticket buyer came from, and adds the event's Report tab with its CSV, Admin → Analytics → Events across events, and the agent tools create_event, publish_event, get_event_report and list_event_attendees. PRD 155 part C gives a site several event page designs (Admin → Events → Designs): system pages under the Event page, one the default, each event drawing its page with its own or the default, chosen in the event's Page design card.
+summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event list, Event card and Event details blocks, and the event blocks of PRD 155 part B: Register, Add to calendar, Hosts, Agenda, Venue, Questions, Event text and Event countdown, which the template's Event page is built from, with workshop and conference starting designs), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Part B2b adds tiers for members only (of a space, a plan or a course), tiers that need the host's yes (a paid one's card only authorised until then), a waitlist once it's sold out whose first in line is offered a freed place for 24 hours, and refunding everyone when an event is cancelled. Part C1 adds the door page at /door/<event id> (or a door staff link): QR check-in from the phone's camera, search by name or door code, each ticket admitted once with live counts, working offline and syncing after, and door sales kept as paid orders; and the People tab's filters, check-ins and CSV. Part C2 adds messages to attendees (designed on the email canvas, to everyone or some tiers, sent through the newsletter's provider with a link that stops them), ticket holders' reminders a day and an hour before and a new time when it moves, the email two hours after it ends (thanks or sorry we missed you, the replay, "How was it?" from 1 to 5 at /feedback/<token>, and what's next), and the automation triggers "Buys a ticket" and "Checks in", with "Attends an event" firing at the door for ticketed events. Part C3 gives each paid order an invoice (the store's, at /invoices/<token>; see Store), records where each ticket buyer came from, and adds the event's Report tab with its CSV, Admin → Analytics → Events across events, and the agent tools create_event, publish_event, get_event_report and list_event_attendees. PRD 155 part C gives a site several event page designs (Admin → Events → Designs): system pages under the Event page, one the default, each event drawing its page with its own or the default, chosen in the event's Page design card.
 area: Product
 order: 52
 ---
@@ -88,8 +88,48 @@ Three blocks, in Insert under Sections:
   the registration heading, text and the newsletter box's words are edited in place.
 - **Event card**: one event, by its address, as the list shows it.
 
-**Designing the Event page with the event's fields (PRD 155, part A).** Beyond Event details,
-any layer on the Event page can show one of the event's fields: a heading of
+**The event blocks (PRD 155, part B).** Event details in pieces, in Insert's **Event** group:
+**Register** (the registration form, or the tickets box when the event sells tickets, with
+`id="register"` for the button bound to Register or tickets), **Add to calendar** (with the
+visitor's own time once the browser knows it), **Hosts** (two across, or cards with a square
+photo), **Agenda**, **Venue** (the place and its map link, online, getting there and
+accessibility), **Questions**, **Event text** (the description or the refund policy) and
+**Event countdown** (tiles or a line, to the start). Each shows the page's event: the Event
+page's, or on any other page the one picked in its panel's **Event** list (coming up first,
+drafts and cancelled ones marked; one deleted since stays listed as gone). Dropped on the page
+itself a block brings its own white band; in a column it's a box. On the site a block is left
+out when its event has nothing for it (no hosts, no venue and not online, a countdown once it
+has started, Add to calendar once it's cancelled or over); in the editor it shows faded with
+the reason, like a layer bound to an empty field, and with nothing picked on a page with no
+event of its own it shows the sample and says so. Each block's heading is edited in place;
+clearing it leaves none. A block's own words fill in their fields (`{event.title}`) from the
+event it shows, picked or the page's. A pick on an event's page (a design) shows that event on
+every event's page, so the editor says so ("Always shows … on every event's page"), even when
+it's the event being previewed. The demo viewer, who designs with the sample, sees "Can't show
+this event here" on a block picked to a real event. Registering in a Register box for another
+event (on the home page, say) keeps the visitor on that page, confirmed in place, with
+`?registration=<token>` added to its address; only the page's own event's box goes to the
+event's page.
+
+The template's Event page (template point 87) is built from these blocks and bound layers: a
+breadcrumb, the cover, the category with an **On now** or **Ended** chip (`{event.status}`),
+title and summary, **Watch the replay** once there is one (`{event.replay}`), the cancelled
+note, When and Where boxes, then About, Hosts, Agenda, Venue, Questions and the refund policy,
+with Register and Add to calendar beside them (below them on a phone, where a **Register**
+button bound to the event jumps to the form). Only the Register block showing the page's own
+event has the `register` id the button jumps to; one picked on another page doesn't. The
+breadcrumb is a plain layer, so it shows on every event, where Event details showed it only
+for events for anyone. Two more starting designs are template data, not pages:
+`eventStartingDesigns` in `packages/contracts/src/site-template/pages/event-designs.ts`
+(`{ id, name, description, content }`): **Workshop** (a big date card beside the title, the
+countdown by the button, the plan and the host, registration, venue and calendar beside them)
+and **Conference** (the cover behind the title, speakers as cards first, the programme beside
+the venue and calendar, then about, questions and tickets), which **New design** offers
+(`eventDesignStarters` in `packages/contracts/src/event-designs.ts` is this list). Event
+details stays for pages that use it, and is still in Insert.
+
+**Designing the Event page with the event's fields (PRD 155, part A).** Beside the event
+blocks, any layer on the Event page can show one of the event's fields: a heading of
 `{event.title} · {event.when}`, a picture bound to the cover, a button bound to **Register or
 tickets** (`#register`). Typing `{` in any words suggests them; Insert field (`{ }` beside any
 words in the Style panel, searchable, with each field's value), **More → From the event** on a
@@ -157,7 +197,7 @@ can't make or move a page there: only Designs makes them.
   `site_settings`.
 - **A copy** (New design, Duplicate) keeps its source's page settings (head code, share image,
   noindex, site search, password, who gets in), as Admin → Pages' duplicate does, and leaves
-  out split tests. Admin → Pages won't delete or duplicate a design, and says to use Designs (a
+  out split tests. A starting design takes the default design's. Admin → Pages won't delete or duplicate a design, and says to use Designs (a
   copy made there is a design too).
 
 Routes (`events/routes.ts`, `designs.ts`), for admins; the demo viewer reads them, with the
@@ -179,9 +219,11 @@ Each is audited (`events.design_created`, `…_duplicated`, `…_renamed`, `…_
 card.
 
 **Part B's starting designs.** New design offers whatever `eventDesignStarters` holds
-(`{ id, name, description, content }`). It's empty until part B's `eventStartingDesigns`
-(`packages/contracts/src/site-template/pages/event-designs.ts`) is on main; then it becomes
-`export const eventDesignStarters: readonly DesignStarter[] = eventStartingDesigns;`.
+(`{ id, name, description, content }`): part B's `eventStartingDesigns`
+(`packages/contracts/src/site-template/pages/event-designs.ts`), Workshop and Conference. A
+design made from one starts with its layers and description, and the default design's page
+settings (a password, who gets in, noindex, head code), so the events moved onto it stay as
+private and tracked as they were.
 
 **The site patch** changes nothing for this: a site's Event page is its first design and its
 default (`design_defaults` starts `{}`), and every event starts on Default, so each event's page
@@ -243,8 +285,8 @@ tickets can't be removed (end its sales instead), an edit made on an old copy is
 saving no tiers archives the product, so the event takes free registrations again. While
 Stripe isn't connected only free tickets sell, and the tab says so.
 
-**On the event's page** the Event details block shows a tickets box in place of the
-registration form (**Get tickets** on a phone jumps to it): each tier with its price,
+**On the event's page** the Register block (and Event details) shows a tickets box in place of
+the registration form (**Get tickets** on a phone jumps to it): each tier with its price,
 description and what's left, a stepper within its least and most, an amount for pay what you
 want, a field for an access code, the buyer's name and email, and optionally a name and email
 for each ticket. Free registration is refused while an event sells tickets.
@@ -673,8 +715,13 @@ Like every writer, the writers can be set to wait for approval in Admin → Agen
 - `packages/contracts/src/site-template/pages/events.ts`: the two system pages.
 - `apps/web/src/features/events/admin/`: Admin → Events (`list.tsx`, `editor.tsx`, `draft.ts`,
   `shared.tsx`, `designs.tsx`, `design-card.tsx`).
-- `apps/web/src/features/events/blocks/`: the three blocks, their shared page parts and
-  `events.css`.
+- `apps/web/src/features/events/blocks/`: the blocks (`list.tsx`, `details.tsx`, `card.tsx`;
+  the event blocks of PRD 155 part B in `pieces.tsx`, with `piece.tsx` for which event a block
+  shows and how it sits, `register.tsx` for the form, tickets box and calendar that Event
+  details shares, and `pick-field.tsx` for the panel's Event list), their shared page parts
+  and `events.css`.
+- `packages/contracts/src/site-template/pages/event-designs.ts`: the template's Event page
+  (`eventPageSections`) and the starting designs (`eventStartingDesigns`).
 - `apps/web/src/features/events/queries.ts`, `prefetch.ts`: data and the loader's prefetch.
 - `apps/web/src/features/community/admin/events.tsx`: Admin → Community's pointer card.
 - Tickets: `packages/db/src/schema/tickets.ts` and `packages/db/drizzle/0162_tickets.sql`
@@ -723,6 +770,7 @@ Like every writer, the writers can be set to wait for approval in Admin → Agen
   `apps/web/tests/event-door.test.ts`,
   `tests/unit/ticket-options.test.ts`, `ticket-b2b.test.ts`,
   `community-event*.test.ts`,
-  `apps/web/tests/e2e/events.spec.ts`, `community-events.spec.ts`, `event-door.spec.ts`,
-  `event-messages.spec.ts`, `event-designs.spec.ts` (part A), `event-design-choices.spec.ts`
-  (part C).
+  `apps/server/tests/unit/event-blocks.test.ts`,
+  `apps/web/tests/e2e/events.spec.ts`, `event-blocks.spec.ts`, `community-events.spec.ts`,
+  `event-door.spec.ts`, `event-messages.spec.ts`, `event-designs.spec.ts` (part A),
+  `event-design-choices.spec.ts` (part C).

@@ -64,6 +64,11 @@ export {
   articleSections,
   articleStarter,
 } from "./pages/articles.js";
+export {
+  type EventStartingDesign,
+  eventPageSections,
+  eventStartingDesigns,
+} from "./pages/event-designs.js";
 export { templatePolls } from "./polls.js";
 export { presets } from "./presets/index.js";
 export {

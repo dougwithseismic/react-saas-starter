@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "9e4772539a",
-    "date": "2026-12-10T15:31:13.000Z"
+    "commit": "1984371cfa",
+    "date": "2026-12-10T17:12:11.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -241,8 +241,8 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "984f403241fdaf265760e1c065a9e1178ee7768b",
-      "date": "2026-12-10T15:46:31.852Z",
+      "hash": "dec8bfed0b90028be8b719618ce1613da4a32631",
+      "date": "2026-12-10T17:10:07.000Z",
       "commit": null
     },
     "docs/public/64-comments.md": {
@@ -309,9 +309,16 @@
   "changes": [
     {
       "file": "docs/public/63-events.md",
-      "date": "2026-12-10T15:46:31.852Z",
+      "date": "2026-12-10T17:10:07.000Z",
       "commit": null,
-      "line": "Updated",
+      "line": "New design offers the workshop and conference starting designs",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-10T17:07:49.000Z",
+      "commit": "628eb4aae2",
+      "line": "Event designs: several page designs per site, each event picks one",
       "added": false
     },
     {
@@ -3663,6 +3670,17 @@
     ],
     "docs/public/25-the-community.md": [
       {
+        "commit": "628eb4aae2",
+        "date": "2026-12-10T17:07:49.000Z",
+        "line": "Event designs: several page designs per site, each event picks one",
+        "files": [
+          "apps/server/src/modules/community/events.ts",
+          "apps/server/src/modules/community/privacy.ts",
+          "packages/contracts/src/community-events.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "9a9f1155bc",
         "date": "2026-12-10T08:18:48.000Z",
         "line": "Event tools for agents: create_event, publish_event, get_event_report, list_event_attendees",
@@ -3736,6 +3754,18 @@
       }
     ],
     "docs/public/30-edit-pages-in-place.md": [
+      {
+        "commit": "628eb4aae2",
+        "date": "2026-12-10T17:07:49.000Z",
+        "line": "Event designs: several page designs per site, each event picks one",
+        "files": [
+          "apps/server/src/modules/pages/service.ts",
+          "apps/web/src/features/admin/pages.tsx",
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/editor/event-preview.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "db8506a40e",
         "date": "2026-12-10T15:26:49.000Z",
@@ -4534,6 +4564,16 @@
     ],
     "docs/public/51-agents-and-the-api.md": [
       {
+        "commit": "628eb4aae2",
+        "date": "2026-12-10T17:07:49.000Z",
+        "line": "Event designs: several page designs per site, each event picks one",
+        "files": [
+          "apps/server/src/modules/agent-tools/event-tools.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "42d191f23c",
         "date": "2026-12-10T10:36:36.000Z",
         "line": "Bookings: packages of sessions, bought once and booked from credits",
@@ -4786,6 +4826,17 @@
       }
     ],
     "docs/public/65-the-design-workspace.md": [
+      {
+        "commit": "628eb4aae2",
+        "date": "2026-12-10T17:07:49.000Z",
+        "line": "Event designs: several page designs per site, each event picks one",
+        "files": [
+          "apps/web/src/features/design/draft-preview.tsx",
+          "apps/web/src/features/design/feature-workshops.ts",
+          "apps/web/src/features/design/preview.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "096a4f096e",
         "date": "2026-12-10T08:39:03.000Z",

@@ -89,6 +89,14 @@ export const eventFields: readonly DataField[] = [
     "isn't cancelled",
   ),
   field(
+    "status",
+    "On now or ended",
+    "Event",
+    "text",
+    "On now while it's on, Ended once it's over",
+    "isn't on now or over",
+  ),
+  field(
     "soldOut",
     "Sold out",
     "Event",
@@ -159,6 +167,14 @@ export const eventFields: readonly DataField[] = [
     "has no limit on places",
   ),
   field("refundPolicy", "Refund policy", "Places and price"),
+  field(
+    "action",
+    "Register button's words",
+    "Places and price",
+    "text",
+    "Register, Join the waitlist, Get tickets or Sold out",
+    "takes no registrations now",
+  ),
   field(
     "host",
     "First host's name",
@@ -245,6 +261,7 @@ const fieldAliases: Record<string, readonly string[]> = {
   host: ["speaker", "organiser", "organizer"],
   cover: ["image", "photo", "picture"],
   register: ["signup", "rsvp", "book"],
+  action: ["button", "cta"],
   url: ["link", "page"],
 };
 export const fieldKeywords = (item: DataField): readonly string[] =>
@@ -319,6 +336,22 @@ export function boundField(value: unknown): FieldUse | undefined {
   return use?.token === whole ? use : undefined;
 }
 
+/**
+ * What the button to the registration or tickets box says: Register, Join
+ * the waitlist, Get tickets or Sold out, and nothing once none is open (a
+ * cancelled or ended event, registration closed).
+ */
+export function eventActionWords(event: PublicEvent) {
+  if (event.tickets)
+    return event.status === "cancelled" || event.status === "ended"
+      ? ""
+      : event.tickets.soldOut
+        ? "Sold out"
+        : "Get tickets";
+  if (!event.registration.open) return "";
+  return event.placesLeft === 0 ? "Join the waitlist" : "Register";
+}
+
 function priceWords(event: PublicEvent) {
   const tickets = event.tickets;
   if (!tickets) return "Free";
@@ -360,6 +393,12 @@ export function eventFieldValue(
       return eventPlaceLabels[event.place];
     case "cancelled":
       return event.status === "cancelled" ? "Cancelled" : "";
+    case "status":
+      return event.status === "live"
+        ? "On now"
+        : event.status === "ended"
+          ? "Ended"
+          : "";
     case "soldOut":
       return event.full || event.tickets?.soldOut ? "Sold out" : "";
     case "repeats":
@@ -414,6 +453,8 @@ export function eventFieldValue(
       return event.cover?.src ?? "";
     case "coverAlt":
       return event.cover?.alt ?? "";
+    case "action":
+      return eventActionWords(event);
     case "register":
       return "#register";
     case "url":
@@ -520,10 +561,15 @@ export function emptyFieldsIn(
   return empty;
 }
 
-/** "Hidden on the site: this event has no doors time." */
-export function hiddenNote(fields: readonly DataField[]) {
-  const said = fields.map(
-    (item) => item.empty ?? `has no ${item.label.toLowerCase()}`,
+/**
+ * "Hidden on the site: this event has no doors time.", from the empty
+ * fields, or what a block says the event lacks ("has no hosts").
+ */
+export function hiddenNote(lacks: readonly (DataField | string)[]) {
+  const said = lacks.map((item) =>
+    typeof item === "string"
+      ? item
+      : (item.empty ?? `has no ${item.label.toLowerCase()}`),
   );
   const unique = [...new Set(said)];
   const list =
