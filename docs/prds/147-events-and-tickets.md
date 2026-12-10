@@ -489,3 +489,17 @@ checking:
 
 Next: C3 (receipts and VAT invoices, reports, agent tools).
 
+**Part C3 built (2026-12-10, branch `claude/147c3-reports`):** migration 0172_store-invoices
+at journal idx 172, after bookings' 0171. Built as locked above:
+- invoices on the store for every order of one payment, at `/invoices/<token>`, numbered when
+  first opened, with the seller's settings, Stripe's tax ID collection behind a store setting,
+  and an admin's audited correction of the buyer's details;
+- each ticket's and order's visit (referrer host and UTM tags) beside the store's attribution;
+- the event's Report tab with its CSV, and Admin → Analytics → Events;
+- `create_event`, `publish_event`, `get_event_report` and `list_event_attendees` in
+  `agent-tools/event-tools.ts`.
+
+Not built: credit notes (a refund shows on the invoice), reverse-charge wording worked out from
+Stripe, and reports of free registrations without tickets or of members' answers to a space's
+event: the report counts tickets, and a space's event has no Report tab.
+

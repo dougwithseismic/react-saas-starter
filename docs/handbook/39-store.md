@@ -1185,6 +1185,41 @@ taken meanwhile. `booking` is a self-grant kind: a refund that takes its line ba
 booking in `revokeGrants`, and the line reads "Refunded" in Account → Orders. The order email
 calls it "a booking".
 
+## Invoices
+
+PRD 147 part C3. The store sent a receipt (the "Order #N confirmed" email) and had no
+invoice; now every order paid in one payment has one, products, tickets and door sales alike
+(`apps/server/src/modules/store/invoices.ts`, `invoiceable`). An order on a payment plan or in
+instalments keeps Stripe's invoices, one per payment; pending and expired orders have none,
+and free tickets have no order.
+
+- **The link.** `/invoices/<token>`, where the token is the order's id and an HMAC of it with
+  `BETTER_AUTH_SECRET` (`invoiceToken`, as a ticket's link is signed), so a guest's email keeps
+  working. `GET /api/store/invoices/:token` answers `private, no-store` and `noindex`; a
+  tampered token is a 404. The confirmation email, Account → Orders (`invoiceUrl`) and the
+  order's admin page (**Open invoice**) link to it. The request log writes both paths with
+  `:token`, and analytics gets the page as `/invoices/:token`. The page (`apps/web/src/features/store/invoice-page.tsx`, `invoice.css`) is HTML
+  with **Print or save as PDF**; there's no PDF library.
+- **Issued once.** The first open writes a `store_invoices` row under an advisory lock: the
+  next `number` (`INV-0001`, one sequence, never reused) and the seller's and buyer's details
+  as they stand, so a later settings change doesn't rewrite it. Its date is `issued_at`; the
+  date of supply is the order's `paid_at`. The lines and money are the order's, which don't
+  change once paid; refunds show under the total and no credit note is made. The demo viewer
+  gets `invoiceUrl: null` and the admin route answers it `{ url: null, invoice: null }` until
+  an admin has opened one, so it never issues a number; once issued it reads it masked.
+- **The seller** is store settings: `invoice_name` (the site's name when blank),
+  `invoice_address`, `tax_number` and `invoice_note`, under **Invoices** in Admin → Store →
+  Settings (`invoice-settings.tsx`).
+- **The buyer.** `collect_tax_ids` (**Ask for a company and VAT number**, off by default) turns
+  on Stripe's `tax_id_collection` (with `customer_creation: always`) for one-off payments. The
+  paid webhook keeps `customer_details.business_name`, the first tax ID (`{ type, value }`) and
+  the billing address in `store_orders.buyer_company`, `buyer_tax_id` and `billing_address`.
+  `PUT /api/admin/store/orders/:orderId/invoice` (admins) corrects the company, VAT number and
+  address on an issued invoice, sets `amended_at` and is audited `store.invoice_updated`.
+- **Tax** is what the order charged (`store_orders.tax`, from Stripe Tax when it's on). The
+  title is "VAT invoice" when the seller has a tax number and tax was charged, else "Invoice".
+  No reverse-charge wording is worked out; the seller's note can carry it.
+
 ## Order bumps
 
 Part A1 of PRD 126. A product can offer one more product at checkout: one tick box, in the same
@@ -1703,6 +1738,13 @@ checkout #…".
   (handing store sessions and charges to the order writer); `experiments/service.ts`
   (`creditOrder`, `refundOrder`); `setup/service.ts` (the "Store checkout" step);
   `auth/email.ts` (the `order` template).
+- Invoices (PRD 147 part C3): `packages/db/drizzle/0172_store-invoices.sql` (`store_invoices`,
+  the order's buyer columns, the seller's settings), the invoice's schemas in
+  `packages/contracts/src/store-orders.ts`,
+  `apps/server/src/modules/store/invoices.ts`, `invoice-routes.ts`, `checkout-visitor.ts` (the
+  attribution and visit both checkouts keep), `apps/web/src/features/store/invoice-page.tsx`,
+  `admin/invoice-settings.tsx`, `admin/order-invoice.tsx`; tested in
+  `apps/server/tests/integration/store-invoices.test.ts`.
 - `apps/server/src/app.ts` and `routes/index.ts`: wiring. `modules/pages/routes.ts`: the
   `store` hook. `pages/service.ts`: the delete guard, `address()` keeping pages made at store
   addresses first, and `installTemplate({ only })`. `media/service.ts`: the product's images in

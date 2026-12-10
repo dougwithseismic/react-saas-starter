@@ -7,7 +7,7 @@ covers-screens: /admin/analytics, /admin/live, /admin/audience
 covers-tools: course_funnel, revenue_report
 covers-api: Analytics, Audience, Audience admin
 covers-env: CONTACT_EMAIL, POSTHOG_PROJECT_KEY, POSTHOG_HOST
-sources: apps/server/src/modules/analytics/**, apps/server/src/modules/audience/**, packages/contracts/src/analytics.ts, packages/contracts/src/audience.ts, packages/contracts/src/vitals.ts, packages/contracts/src/revenue.ts, apps/web/src/features/audience/**, apps/web/src/features/admin/analytics.tsx, apps/web/src/features/admin/revenue-report.tsx, apps/web/src/features/admin/live.tsx, apps/web/src/lib/presence.ts, packages/contracts/src/live.ts
+sources: apps/server/src/modules/analytics/**, apps/server/src/modules/audience/**, packages/contracts/src/analytics.ts, packages/contracts/src/audience.ts, packages/contracts/src/vitals.ts, packages/contracts/src/revenue.ts, apps/web/src/features/audience/**, apps/web/src/features/admin/analytics.tsx, apps/web/src/features/admin/revenue-report.tsx, apps/web/src/features/admin/events-report.tsx, apps/web/src/features/admin/live.tsx, apps/web/src/lib/presence.ts, packages/contracts/src/live.ts
 ---
 
 The starter stores every analytics event in your own Postgres, from the browser and the server, so you can see traffic, bounces, sources and conversions with no third-party account. It also collects an audience without a form tool: email sign-ups with double opt-in, contact enquiries and gated downloads.
@@ -19,6 +19,8 @@ The starter stores every analytics event in your own Postgres, from the browser 
 Admin → Analytics shows traffic, sessions, bounce rate, top pages, referrers and every registered event with its count, over 7, 30 or 90 days.
 
 Videos on your pages are measured too: **Started a video**, **Watched part of a video** and **Finished a video** are events like any other, and Admin → Analytics → Videos shows each video's views, time watched, depth, completion, skips and most-replayed parts. See [Video analytics](/docs/video-analytics).
+
+Admin → Analytics → **Events** shows your events' ticket sales over the same 7, 30 or 90 days: tickets sold each day, revenue less refunds, where buyers came from by UTM source and referring site, discount codes used, the check-in rate of the events that ended, and a row per event that opens its own report. See [Events](/docs/events#the-report).
 
 - **Page views and engagement.** A page view on each new page, an engaged signal after 10 seconds visible, a "still on the page" beat each further minute it stays visible (never from a hidden tab), and every link followed.
 - **Product events** from the browser and server: sign-ups and sign-ins, onboarding, organisations, billing (checkout and switching to yearly), affiliates, tool use, bookings, email sign-ups, downloads and enquiries.

@@ -1,6 +1,6 @@
 ---
 title: The store
-summary: Sell physical and digital products, and bundles of them with courses, from your own site, with product and category pages, a cart, Stripe's checkout on your own page, and orders you fulfil, cancel and refund from Admin → Store, with emails, download links and Account → Orders for buyers.
+summary: Sell physical and digital products, and bundles of them with courses, from your own site, with product and category pages, a cart, Stripe's checkout on your own page, and orders you fulfil, cancel and refund from Admin → Store, with emails, download links, invoices and Account → Orders for buyers.
 section: Billing
 covers-features: store
 covers-screens: /admin/store, /admin/store/categories, /admin/store/settings, /admin/store/discounts, /admin/store/products/$productId, /admin/store/orders, /admin/store/orders/$orderId
@@ -136,6 +136,18 @@ Checkouts left unpaid can be won back: an automation emails the people who agree
 ## For buyers
 
 A buyer who was signed in when they paid finds their orders in **Account → Orders**: where each one is, its tracking, its items and totals, and fresh download links. Links work for 7 days, and the account always has new ones. Downloads stop once an order is cancelled or refunded in full. On a payment plan they're paused while a payment is due, and come back once it's paid. Someone who checked out without signing in has the links in their emails, which tell them to reply for fresh ones; you send those from the order with **Send download links**.
+
+## Invoices
+
+Every paid order of one payment has an invoice: products, tickets and door sales alike. It's a page at its own private link, linked from the confirmation email, the buyer's **Account → Orders** and the order in **Admin → Store → Orders** (**Open invoice**). It shows who it's from and who it's billed to, the lines, discount, shipping, tax and total, the date it was paid and how, and any refund. **Print or save as PDF** prints it, or saves it as a PDF from the print dialog.
+
+- **Its number** is given the first time it's opened: `INV-0001`, then `INV-0002`, one sequence that never reuses a number. Its date is the day it was first opened; its date of supply is the day the order was paid.
+- **Your details** are set under **Invoices** in **Admin → Store → Settings**: your business's legal name (your site's name if you leave it blank), address, VAT number, and a note printed at the foot of every invoice, for payment terms or reverse-charge wording. An invoice keeps your details as they were when it was first opened, so changing them later doesn't rewrite it.
+- **Tax** is what your store's tax settings charged. With Stripe Tax, the invoice shows the tax Stripe worked out, included in the prices or added. An invoice that charged tax is titled **VAT invoice** when you've given a VAT number; otherwise it's an **Invoice**. With tax off it shows none.
+- **A business buyer**: turn on **Ask for a company and VAT number**, and Stripe's checkout asks for them on one-off payments. Their company, VAT number and billing address go on the invoice. It's off to begin with, so your checkout doesn't change until you choose.
+- **Corrections**: on the order, **Correct buyer details** changes the company, VAT number and address on its invoice, for a door sale say. The change is in the audit log, and the invoice says the buyer's details were corrected and when.
+
+Orders on a payment plan or paid in instalments have Stripe's invoices, one per payment, instead. Unpaid and expired checkouts have none, and nor do free tickets, which have no order. A refund shows on the invoice; no credit note is made. The read-only demo account gets no invoice links, so it never opens an invoice or gives one a number.
 
 ## Emails
 

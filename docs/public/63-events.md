@@ -1,11 +1,12 @@
 ---
 title: Events
-summary: Run meetups, workshops and talks for anyone at /events, with free registration by name and email or tickets paid by card, scanned in at the door from a phone, or calls for your community's members, once or every week, every two weeks or every month. Pages you design in the editor, a waitlist, a confirmation with the calendar file, a link that cancels, reminders, emails to attendees you design like a campaign, a thank-you that asks how it went, automations started by buying a ticket or checking in, a live room with the stream, a chat and a Q&A, and the recording made a course lesson.
+summary: Run meetups, workshops and talks for anyone at /events, with free registration by name and email or tickets paid by card, scanned in at the door from a phone, or calls for your community's members, once or every week, every two weeks or every month. Pages you design in the editor, a waitlist, a confirmation with the calendar file, a link that cancels, reminders, emails to attendees you design like a campaign, a thank-you that asks how it went, a report of sales, sources and check-ins, automations started by buying a ticket or checking in, a live room with the stream, a chat and a Q&A, and the recording made a course lesson.
 section: Growth
 covers-features: events
 covers-screens: /admin/events, /admin/events/$eventId
+covers-tools: create_event, publish_event, get_event_report, list_event_attendees
 covers-api: Events
-sources: apps/server/src/modules/events/*.ts, packages/contracts/src/event-messages.ts, apps/web/src/features/email-editor/event-message-kind.tsx, apps/server/src/modules/community/event*.ts, apps/server/src/modules/community/room*.ts, apps/server/src/modules/community/attendees-csv.ts, packages/contracts/src/events.ts, packages/contracts/src/door.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-room.ts, apps/web/src/features/events/**, apps/web/src/features/community/events.tsx, apps/web/src/features/community/room.tsx
+sources: apps/server/src/modules/events/*.ts, apps/server/src/modules/agent-tools/event-tools.ts, packages/contracts/src/event-reports.ts, packages/contracts/src/event-messages.ts, apps/web/src/features/email-editor/event-message-kind.tsx, apps/server/src/modules/community/event*.ts, apps/server/src/modules/community/room*.ts, apps/server/src/modules/community/attendees-csv.ts, packages/contracts/src/events.ts, packages/contracts/src/door.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-room.ts, apps/web/src/features/events/**, apps/web/src/features/community/events.tsx, apps/web/src/features/community/room.tsx
 ---
 
 Events are the meetups, workshops, talks and calls you run on your own site. Each one is for one of three audiences:
@@ -62,7 +63,7 @@ An event for anyone or unlisted can sell tickets instead of taking free registra
 
 Save, and the event's page sells them where registration was. Visitors choose how many of each, type their name and email, and can name who each ticket is for. Free tickets come at once. Paid ones open a card payment on the page, through your store's [Stripe checkout](/docs/the-store), and their places are kept for 15 minutes while they pay. Paid tickets need Stripe connected; until it is, only free ones sell.
 
-Each person gets their ticket by email, with a QR code to show at the door, on their phone or printed, and a link to the ticket's own page. The page shows their name, the ticket, when and where, the QR code and a short code, the link to join an online event from 15 minutes before, and **Add to calendar**. Paid orders are in **Admin → Store → Orders** and the buyer's **Account → Orders**; refunding a ticket there cancels it. If someone's payment goes through after their 15 minutes were up and the last places had gone, their money goes straight back and they're told.
+Each person gets their ticket by email, with a QR code to show at the door, on their phone or printed, and a link to the ticket's own page. The page shows their name, the ticket, when and where, the QR code and a short code, the link to join an online event from 15 minutes before, and **Add to calendar**. Paid orders are in **Admin → Store → Orders** and the buyer's **Account → Orders**; refunding a ticket there cancels it. The confirmation email links to the order's [invoice](/docs/the-store#invoices), with the buyer's company and VAT number if checkout asked for them. If someone's payment goes through after their 15 minutes were up and the last places had gone, their money goes straight back and they're told.
 
 The Tickets tab shows how many of each are sold and how many are being paid for now, and **People** lists every ticket with its name and answers. A ticket that's been sold can't be removed: end its sales instead. An event with tickets sold can't be deleted: cancel it.
 
@@ -129,6 +130,18 @@ Two hours after it ends, everyone with a ticket or a place gets a thank-you with
 ### Tagging attendees and starting automations
 
 [Automations](/docs/automations) can start when someone **buys a ticket** or **checks in** at the door, for one event or any, and **attends an event** happens as they're let in. Add a tag step to tag them, and use the tag in a segment.
+
+### The report
+
+An event's **Report** tab shows how it sold:
+
+- **Tickets sold**, **Revenue**, **Orders** and **Checked in**, with a chart of tickets sold each day. Revenue is what buyers paid for tickets and fees, less refunds. Days are in the event's time zone. Only tickets that are valid now count: a refunded or cancelled one drops out.
+- **Tiers**: each ticket's sales, what it took and how many of its holders came.
+- **Where buyers came from**: the UTM source of the visit they bought in, else the site that sent them, else where they first came from, else **Direct**. Tickets sold at the door show as **At the door**. **Campaigns** lists the UTM campaigns.
+- **Discounts**: each code and the group discount, with the tickets and the money taken off.
+- The check-in rate, and once the event has ended, its no-shows: valid tickets that were never let in.
+
+The report counts tickets, free ones included; an event that takes free registrations without tickets has none to count. **Export CSV** downloads the same numbers. **Admin → Analytics → Events** shows them across all your events over the last 7, 30 or 90 days, with a row per event that opens its report. The report has counts and money only, never a buyer, so the read-only demo account sees it in full.
 
 ## Events for members of a space
 
@@ -226,4 +239,6 @@ After an event ends, edit it to add the recording (a video from your [media libr
 
 ## Agents
 
-Your connected agent can draft an event in a space with `create_community_event`. It waits unpublished in **Admin → Events** until an admin publishes it. Turn the tool on in **Admin → Agents** first, and see [Agents and the API](/docs/agents-and-the-api).
+Your connected agent can draft an event with `create_event`: for anyone, unlisted, or a space's members. It waits unpublished in **Admin → Events** until you publish it, or until the agent does with `publish_event`. Tickets and prices are still set on the event's **Tickets** tab. `get_event_report` reads an event's report, or all your events' over 7, 30 or 90 days, and `list_event_attendees` lists who's coming, filtered by name, email, door code, ticket or whether they're in. `create_community_event` still drafts an event in a space.
+
+The two that write are off until you turn them on in **Admin → Agents**, where you can also make each call wait for your approval. The read-only demo account can read the report and the attendees, with people masked, and can't create or publish anything. See [Agents and the API](/docs/agents-and-the-api).

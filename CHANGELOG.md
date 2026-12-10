@@ -2,6 +2,30 @@
 
 ## 2026-12-10
 
+### Invoices for every order, and reports and agent tools for your events (PRD 147, part C3) · New
+- Every paid order now has an invoice: products, tickets and door sales. The confirmation
+  email, **Account → Orders** and the order in **Admin → Store → Orders** link to it, and
+  **Print or save as PDF** prints it.
+- Each invoice gets the next number (`INV-0001` and on) the first time it's opened, and keeps
+  your details as they were then. Add your legal name, address, VAT number and a note for the
+  foot under **Invoices** in **Admin → Store → Settings**. With a VAT number and tax charged,
+  it's a **VAT invoice**.
+- Turn on **Ask for a company and VAT number** and checkout asks business buyers for them; they
+  go on the invoice. **Correct buyer details** on an order fixes them afterwards, and the
+  invoice says it was corrected.
+- An event's new **Report** tab shows tickets sold by tier and by day, revenue less refunds,
+  discount codes and the group discount, where buyers came from (UTM source, the site that sent
+  them or their first visit) and the check-in rate, with no-shows once it's over. **Export
+  CSV** downloads it.
+- **Admin → Analytics → Events** shows the same across all your events over 7, 30 or 90 days,
+  with a row per event that opens its report.
+- Agents can draft an event (`create_event`), publish it (`publish_event`), read its report
+  (`get_event_report`) and list who's coming (`list_event_attendees`). The two that write are
+  off until you turn them on in **Admin → Agents**, where they can wait for your approval.
+- The read-only demo sees the reports in full and attendees masked, and gets no invoices.
+- Try it: open an event in **Admin → Events** and choose **Report**, or open a paid order in
+  **Admin → Store → Orders** and choose **Open invoice**.
+
 ### Hand work to your agent (PRD 152, part A) · New
 - A new automation step, **Ask your agent**: write instructions, and each person who reaches
   it leaves a job about them for your own AI agent, then moves straight on. The site runs no
