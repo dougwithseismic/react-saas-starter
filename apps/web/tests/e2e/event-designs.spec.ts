@@ -183,7 +183,10 @@ test("an admin designs the Event page with the event's fields and previews it wi
   await expect(
     canvas.getByRole("heading", { name: "Founders' evening" }),
   ).toBeVisible();
-  const doors = canvas.getByText(/^Doors open/);
+  // The layer, not its field: an empty field shows its name ("Doors open").
+  const doors = canvas
+    .locator(":has(> .site-field)")
+    .filter({ hasText: /^Doors open/ });
   await expect(doors).not.toHaveAttribute("data-field-hidden", /.*/);
 
   // Previewing with the draft: no doors time, so that line is hidden.
@@ -229,12 +232,17 @@ test("an admin designs the Event page with the event's fields and previews it wi
   await expect(suggested.getByRole("option").first()).toContainText("Price");
   await words.press("Enter");
   await expect(suggested).toBeHidden();
+  await expect(words).toHaveValue(
+    "Doors open {event.doors} {event.title} {event.price}",
+  );
+  await words.blur();
   await expect
     .poll(() => draft.content.doors?.props.text)
     .toBe("Doors open {event.doors} {event.title} {event.price}");
 
   // A field an event doesn't have says which one was meant, and fixes it.
   await words.fill("Doors open {event.name}");
+  await words.blur();
   await expect(panel.getByText(/Did you mean Title\?/)).toBeVisible();
   await panel.getByRole("button", { name: "Use Title instead" }).click();
   await expect
