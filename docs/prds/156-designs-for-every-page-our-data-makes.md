@@ -174,3 +174,30 @@ Pieces:
   **Previewing** with a published product for the demo viewer.
 - Open: the repeated first paragraph above; product_viewed fires only with a Buy box or
   Product details on the page; ratings inside a component instance don't load reviews.
+
+### Part B (LIVE 2026-12-11, ced730a07, #352, no migration, site patch replaced the Post page)
+
+- Built: sources `post` and `author` (title, subtitle, excerpt from the free part, authors,
+  paid or free, date, reading time, topics, cover, links; the first author's name, role, bio,
+  photo and page), Previewing a post (`?post=`; the paid part never reaches the editor, drafts
+  for admins only, published posts for content editors, the sample for the demo viewer),
+  Insert → Post (Authors, Topics, Post body, Comments), and the template Post page rebuilt from
+  them (template point 89).
+- Review (fresh agent): no must-fix; the paywall held for every reader and cache path. Fixed
+  the signup landing under the comment thread (comments became their own block, so the order is
+  post, overlay, signup, comments again), the bar claiming the sample when the post list failed
+  (now "Couldn't load your posts" with Try again), two misplaced doc comments. The builder's own
+  review fixed the preview's paywall for an admin past the lock, content editors reading drafts
+  through the preview, the default post, the first topic's link language, and bios read on every
+  newsletter page.
+- Gates: full e2e 2235 passed (2 rich-text failures, both known load flakes that also fail on
+  main), integration 331/331, server unit 1502, web unit 1693; the fix commit re-ran its specs.
+- Production: deploys 23:28Z. The site patch replaced `/newsletter/post` and three unedited
+  pages that count blocks; a second dry run found 163 up to date.
+  `/newsletter/the-first-month-decides-who-stays` renders server-side: title, subtitle, byline
+  linking `/authors/sam-rivera`, date and reading time, cover, the body, then the signup, then
+  Comments; no `{post.…}` in visible text. The editor shows **Previewing: Sample post** for the
+  demo viewer, with published posts listed as "Hidden in the demo".
+- Open: a page with two Post body blocks draws the paywall twice; `{post.paid}` says Paid for a
+  free-account lock too (matches the archive badge); one shared wrapper for the item blocks of
+  events, products and posts.
