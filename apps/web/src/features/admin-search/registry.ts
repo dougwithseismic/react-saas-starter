@@ -240,6 +240,16 @@ export const screens: Record<string, Info> = {
     label: "Orders",
     words: ["sales", "purchases", "transactions", "refunds", "fulfilment"],
   },
+  "/admin/store/licenses": {
+    label: "License keys",
+    words: [
+      "licences",
+      "serial numbers",
+      "product keys",
+      "activations",
+      "software licensing",
+    ],
+  },
   "/admin/store/feeds": {
     label: "Product feeds",
     words: [
@@ -381,6 +391,7 @@ export const recordRoutes: Record<string, string> = {
   "/admin/design/boards/$boardId": "A review board, from Design",
   "/admin/store/products/$productId": "Products in the records search",
   "/admin/store/orders/$orderId": "Orders in the records search",
+  "/admin/store/licenses/$licenseId": "A license key, from License keys",
   "/admin/store/feeds/$feedId": "A feed, from Product feeds",
   "/admin/courses/$courseId": "Courses in the records search",
   "/admin/events/$eventId": "An event, from Events",

@@ -327,6 +327,10 @@ async function stubOrders(page: BrowserPage, first = order()) {
     }
     return route.fulfill({ status: 404, json: {} });
   });
+  // The order's license keys (PRD 150): none here; licenses.spec.ts has them.
+  await page.route("**/api/admin/store/orders/*/licenses", (route) =>
+    route.fulfill({ json: { licenses: [] } }),
+  );
   return sent;
 }
 

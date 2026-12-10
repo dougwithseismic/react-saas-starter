@@ -1,0 +1,44 @@
+/* License keys on the page after checkout (PRD 150): the site's own look. */
+@layer components {
+  .lk-keys {
+    display: grid;
+    gap: 10px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .lk-title {
+    margin: 0;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .lk-list {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lk-key {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+  }
+  .lk-text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .lk-code {
+    color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 15px;
+    letter-spacing: 0.04em;
+    overflow-wrap: anywhere;
+  }
+  .lk-copy {
+    flex-shrink: 0;
+  }
+}

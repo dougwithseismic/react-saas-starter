@@ -59,6 +59,7 @@ import { post } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
 import { formatDay } from "../../answers/format";
+import { OrderLicenses } from "../../licenses/order-keys";
 import { adminOrderOptions, refreshOrders } from "../order-queries";
 import { orderTime, PaymentBadge, PlanBadge, StageBadge } from "./orders";
 import { Cover } from "./products";
@@ -1187,6 +1188,7 @@ export default function AdminStoreOrderPage() {
               <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
                 <div className="grid min-w-0 gap-5">
                   <Items order={order} />
+                  <OrderLicenses orderId={order.id} />
                   <Timeline order={order} readOnly={readOnly} />
                 </div>
                 <div className="grid min-w-0 gap-5">

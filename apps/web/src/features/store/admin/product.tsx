@@ -17,6 +17,7 @@ import {
   instalmentKinds,
   instalmentProblem,
   isAccountKind,
+  issuesLicenseKeys,
   normaliseVariants,
   type ProductInput,
   type ProductMedia,
@@ -69,6 +70,7 @@ import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
+import { LicenseSettingCard } from "../../licenses/product-setting";
 import { ShareButton } from "../../links/share";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { MediaPicker } from "../../media/picker";
@@ -1110,6 +1112,15 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   onValidity={validity("bump")}
                 />
               </SettingsCard>
+            )}
+
+            {/* License keys (PRD 150): saved on their own. */}
+            {issuesLicenseKeys(saved.kind) && (
+              <LicenseSettingCard
+                productId={saved.id}
+                productTitle={saved.title}
+                readOnly={readOnly}
+              />
             )}
 
             <SettingsCard

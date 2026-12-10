@@ -164,6 +164,11 @@ const AdminStoreOrdersPage = lazy(
   () => import("../features/store/admin/orders"),
 );
 const AdminStoreOrderPage = lazy(() => import("../features/store/admin/order"));
+// License keys (PRD 150, part A)
+const AdminLicensesPage = lazy(() => import("../features/licenses/admin-list"));
+const AdminLicensePage = lazy(
+  () => import("../features/licenses/admin-license"),
+);
 const AdminNewsletterPage = lazy(
   () => import("../features/newsletter/admin/posts"),
 );
@@ -502,6 +507,7 @@ import {
   glossarySearch,
 } from "../features/glossary/search";
 import { InstallHost } from "../features/install/host";
+import { adminLicensesSearch } from "../features/licenses/search";
 import {
   landingAfterSignIn,
   noteNavigation,
@@ -1757,6 +1763,19 @@ const adminStoreOrder = createRoute({
   path: "store/orders/$orderId",
   component: AdminStoreOrderPage,
 });
+// License keys (PRD 150, part A): the list with its search and status in
+// the URL, and a key's page.
+const adminStoreLicenses = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/licenses",
+  component: AdminLicensesPage,
+  validateSearch: (search) => adminLicensesSearch.parse(search),
+});
+const adminStoreLicense = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/licenses/$licenseId",
+  component: AdminLicensePage,
+});
 // Feeds (PRD 103, part A): the product feeds Meta fetches, one feed's
 // rules and health, and Meta's pixel and server events.
 const adminStoreFeeds = createRoute({
@@ -2577,6 +2596,8 @@ const routeTree = root.addChildren([
     adminStoreProduct,
     adminStoreOrders,
     adminStoreOrder,
+    adminStoreLicenses,
+    adminStoreLicense,
     adminStoreFeeds,
     adminStoreFeedEvents,
     adminStoreFeed,
