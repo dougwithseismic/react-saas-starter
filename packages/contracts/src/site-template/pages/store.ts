@@ -7,6 +7,7 @@ import { inlineMarkdownFormat } from "../../inline-markdown.js";
 import { shopPath, storePageSlugs } from "../../store.js";
 import type { BlockSpec, TemplatePage } from "../build.js";
 import {
+  block,
   button,
   grid,
   merge,
@@ -19,13 +20,6 @@ import {
 
 const ink = "var(--ink)";
 const muted = "var(--muted)";
-
-/** The product's own blocks, with the words the template gives them. */
-const block = (
-  name: BlockSpec["block"],
-  layer: string,
-  props: Record<string, unknown> = {},
-): BlockSpec => ({ block: name, name: layer, props });
 
 /** A step of the breadcrumb: its links as inline Markdown. */
 const crumb = (words: string, name: string): BlockSpec => ({

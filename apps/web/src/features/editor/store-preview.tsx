@@ -31,11 +31,9 @@ import {
   useStoreCurrency,
 } from "../store/blocks/sample";
 import { storePagePreviewOptions } from "../store/queries";
-import { linkClass, PreviewingBar } from "./previewing-bar";
+import { linkClass, PreviewingBar, sampleChoice } from "./previewing-bar";
 import { patchEditorSearch } from "./search";
 
-/** `?product=` for the made-up product: no address starts with `_`. */
-const sampleChoice = "_sample";
 /** `?category=` for /shop, every product. */
 const shopChoice = "_shop";
 

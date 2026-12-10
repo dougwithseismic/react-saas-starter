@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  authorFields,
+  authorFieldValue,
   boundField,
   categoryFields,
   categoryFieldValue,
@@ -11,10 +13,14 @@ import {
   eventFieldValue,
   fieldTokensIn,
   hiddenNote,
+  newsletterPageData,
   type PageProduct,
   type PublicCategory,
   type PublicEvent,
+  type PublicPost,
   type PublicProduct,
+  postFields,
+  postFieldValue,
   productFields,
   productFieldValue,
   resolveFieldTokens,
@@ -412,5 +418,147 @@ test("an unknown product or category field suggests the one meant", () => {
       (use) => use.source,
     ),
     ["event", "product", "category"],
+  );
+});
+
+// --- Posts and their authors (PRD 156, part B) ------------------------------
+
+const post: PublicPost = {
+  id: "p1",
+  slug: "annual-plans",
+  title: "What an *annual* plan taught us",
+  subtitle: "Three pricing pages, one winner.",
+  cover: { src: "/site/post-a.webp", alt: "Two people at a table" },
+  authors: [
+    {
+      slug: "robin",
+      name: "Robin Hale",
+      role: "Founder",
+      photoUrl: "/site/robin.webp",
+      bio: "Writes about pricing.",
+    },
+    { slug: "maya", name: "Maya Osei", role: "", photoUrl: "" },
+  ],
+  topics: [
+    { slug: "pricing", name: "Pricing" },
+    { slug: "growth", name: "Growth" },
+  ],
+  publishedAt: "2026-11-24T09:00:00.000Z",
+  paid: true,
+  readingMinutes: 4,
+  body: "A month ago we put an annual plan on the **pricing** page.",
+  paidBody: "THE PAID PART: the sheet itself.",
+  sealed: null,
+  updatedAt: "2026-11-24T09:00:00.000Z",
+  seoTitle: "",
+  seoDescription: "",
+  poll: null,
+};
+
+test("every post and author field has a value, with no duplicate keys", () => {
+  for (const fields of [postFields, authorFields]) {
+    const keys = fields.map((field) => field.key);
+    assert.equal(new Set(keys).size, keys.length);
+  }
+  assert.equal(dataSources.post.fields, postFields);
+  assert.equal(dataSources.author.fields, authorFields);
+  for (const field of postFields)
+    assert.equal(typeof postFieldValue(post, field.key), "string", field.key);
+  for (const field of authorFields)
+    assert.equal(
+      typeof authorFieldValue({ author: null }, field.key),
+      "string",
+      field.key,
+    );
+  assert.equal(postFieldValue(post, "nope"), undefined);
+});
+
+test("a post's fields read as its page shows them, its first author's too", () => {
+  const data = newsletterPageData({ kind: "post", post, preview: false });
+  const value = (key: string) => postFieldValue(post, key);
+  assert.equal(value("date"), "24 Nov 2026");
+  assert.equal(value("readingTime"), "4 min read");
+  assert.equal(value("authors"), "Robin Hale and Maya Osei");
+  assert.equal(value("topics"), "Pricing, Growth");
+  assert.equal(value("topic"), "Pricing");
+  assert.equal(value("topicUrl"), "/newsletter?topic=pricing");
+  // In the post's language.
+  assert.equal(
+    postFieldValue(
+      { ...post, path: "/fr/newsletter/annual-plans" },
+      "topicUrl",
+    ),
+    "/fr/newsletter?topic=pricing",
+  );
+  assert.equal(value("url"), "/newsletter/annual-plans");
+  assert.equal(value("paid"), "Paid");
+  assert.equal(value("access"), "Paid");
+  assert.equal(value("cover"), "/site/post-a.webp");
+  assert.equal(
+    resolveFieldTokens("{post.title} by {author.name}", data, "inline"),
+    "What an \\*annual\\* plan taught us by Robin Hale",
+  );
+  assert.equal(
+    resolveFieldTokens("{author.role}: {author.bio}", data, "plain"),
+    "Founder: Writes about pricing.",
+  );
+  assert.equal(
+    resolveFieldTokens("{author.url}", data, "plain"),
+    "/authors/robin",
+  );
+  assert.equal(boundField("{post.cover}")?.field?.kind, "image");
+  assert.equal(boundField("{author.photo}")?.field?.kind, "image");
+  assert.deepEqual(newsletterPageData({ kind: "archive" } as never), {});
+  assert.deepEqual(newsletterPageData(undefined), {});
+});
+
+test("no post field carries the paid part", () => {
+  const data = newsletterPageData({ kind: "post", post, preview: false });
+  for (const field of postFields)
+    assert.doesNotMatch(
+      postFieldValue(post, field.key) ?? "",
+      /PAID PART/,
+      field.key,
+    );
+  // The excerpt is the body's first words, as plain words.
+  assert.equal(
+    resolveFieldTokens("{post.excerpt}", data, "plain"),
+    "A month ago we put an annual plan on the pricing page.",
+  );
+});
+
+test("a post without a subtitle, cover, topics or authors leaves them out", () => {
+  const bare: PublicPost = {
+    ...post,
+    subtitle: "",
+    cover: null,
+    topics: [],
+    authors: [],
+    paid: false,
+    episodeSeconds: 2700,
+  };
+  const data = newsletterPageData({ kind: "post", post: bare, preview: false });
+  assert.deepEqual(
+    emptyFieldsIn(
+      "{post.subtitle} {post.cover} {post.topic} {post.topicUrl} {author.name} {post.paid}",
+      data,
+    ).map((field) => field.key),
+    ["subtitle", "cover", "topic", "topicUrl", "name", "paid"],
+  );
+  assert.equal(postFieldValue(bare, "access"), "Free");
+  assert.equal(postFieldValue(bare, "readingTime"), "Episode, 45 min");
+  assert.equal(
+    hiddenNote(emptyFieldsIn("{author.name}", data)),
+    "Hidden on the site: this author is missing (the post has no authors).",
+  );
+});
+
+test("an unknown post or author field suggests the one meant", () => {
+  assert.equal(closestField("post", "tags")?.key, "topics");
+  assert.equal(closestField("post", "summary")?.key, "excerpt");
+  assert.equal(closestField("author", "avatar")?.key, "photo");
+  assert.deepEqual(
+    fieldTokensIn("{post.title} {author.name}").map((use) => use.source),
+    ["post", "author"],
   );
 });

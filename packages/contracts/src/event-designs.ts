@@ -18,8 +18,11 @@ import { type PageContent, pageLimits } from "./pages.js";
 import { eventStartingDesigns } from "./site-template/pages/event-designs.js";
 import { storePageSlugs } from "./store.js";
 
+/** The sources with designs: a post's page has one, its own (PRD 156). */
+type DesignSourceId = Exclude<DataSourceId, "post" | "author">;
+
 /** Each source's first design: the others are at `<base>/<name>`. */
-export const designBases: Record<DataSourceId, string> = {
+export const designBases: Record<DesignSourceId, string> = {
   event: eventPageSlugs.event,
   // A product's and a category's page (PRD 156): one design each, so far.
   product: storePageSlugs.product,
@@ -28,7 +31,7 @@ export const designBases: Record<DataSourceId, string> = {
 
 /** A new design's slug: its source's base and its name, one not taken. */
 export function designSlugFor(
-  source: DataSourceId,
+  source: DesignSourceId,
   title: string,
   taken: ReadonlySet<string>,
 ) {

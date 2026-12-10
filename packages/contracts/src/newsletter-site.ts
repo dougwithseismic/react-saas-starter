@@ -2,7 +2,7 @@ import { z } from "zod";
 import { emailCardDataSchema, emailTreeSchema } from "./email-builder.js";
 import { isMarkdownImageSrc } from "./markdown.js";
 import { accessRuleSchema } from "./paywalls.js";
-import { siteEpisodeSchema } from "./podcast.js";
+import { episodeLength, siteEpisodeSchema } from "./podcast.js";
 import { pollSchema } from "./polls.js";
 
 /*
@@ -11,13 +11,18 @@ import { pollSchema } from "./polls.js";
  * imports this file), so the two don't import each other.
  */
 
-/** An author as a card shows them (the answers library's `/authors`). */
+/**
+ * An author as a card shows them (the answers library's `/authors`). A
+ * post's page carries their bio too, as plain words (PRD 156, part B).
+ */
 const authorRefSchema = z.object({
   slug: z.string(),
   name: z.string(),
   role: z.string(),
   photoUrl: z.string(),
+  bio: z.string().optional(),
 });
+export type PostAuthor = z.infer<typeof authorRefSchema>;
 const topicRefSchema = z.object({ slug: z.string(), name: z.string() });
 
 /* Addresses ------------------------------------------------------------- */
@@ -25,6 +30,27 @@ const topicRefSchema = z.object({ slug: z.string(), name: z.string() });
 export const newsletterPath = "/newsletter";
 export const newsletterFeedPath = "/newsletter/rss.xml";
 export const postPath = (slug: string) => `${newsletterPath}/${slug}`;
+/** The archive showing one topic's posts (`archive` in a language). */
+export const newsletterTopicPath = (slug: string, archive = newsletterPath) =>
+  `${archive}?topic=${encodeURIComponent(slug)}`;
+
+const postDayFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+/** A post's day as its page prints it, in UTC: "24 Nov 2026". */
+export const postDay = (iso: string) => postDayFormat.format(new Date(iso));
+
+/** How long it takes: "4 min read", or an episode's length (PRD 122). */
+export const postReadingTime = (post: {
+  readingMinutes: number;
+  episodeSeconds?: number;
+}) =>
+  post.episodeSeconds
+    ? `Episode, ${episodeLength(post.episodeSeconds)}`
+    : `${post.readingMinutes} min read`;
 
 /**
  * The two system pages (designed in the editor like the store's): how

@@ -18,6 +18,7 @@ import {
   type PostStatus,
   type PostTranslationSave,
   podcastAdminSchema,
+  postPagePreviewSchema,
   postResultsSchema,
   postTranslationListSchema,
   postTranslationSchema,
@@ -211,3 +212,20 @@ export const newsletterImports = {
   apply: (input: NewsletterImportInput) =>
     post(`${newsletterApi}/imports`, newsletterImportDoneSchema, input),
 };
+
+/**
+ * The post the page editor previews the Post page with (PRD 156, part B):
+ * the posts to pick from and the one shown, never its paid part.
+ */
+export const postPagePreviewOptions = (slug?: string) =>
+  queryOptions({
+    queryKey: [...newsletterKey, "page-preview", slug ?? ""],
+    queryFn: ({ signal }) =>
+      api(
+        `${newsletterApi}/page-preview${queryString({ post: slug })}`,
+        postPagePreviewSchema,
+        signal,
+      ),
+    staleTime: 30_000,
+    placeholderData: (previous) => previous,
+  });

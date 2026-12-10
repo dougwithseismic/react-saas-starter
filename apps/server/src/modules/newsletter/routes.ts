@@ -18,7 +18,6 @@ import {
   newsletterRevenueReportSchema,
   newsletterSettingsSchema,
   okSchema,
-  opensAdmin,
   type PostAccess,
   pollEmailVoteInputSchema,
   pollEmailVoteSchema,
@@ -26,6 +25,7 @@ import {
   pollVoteSchema,
   postCreateSchema,
   postListQuerySchema,
+  postPagePreviewSchema,
   postPath,
   postResultsSchema,
   postUpdateSchema,
@@ -92,9 +92,14 @@ const blocked = errorResponse(
   "The post can't go out yet, or sending is blocked: the message says what to fix",
 );
 
+/**
+ * Whether the request comes from someone who may see drafts on the site:
+ * an admin. The demo viewer gets the visitors' 404, so no draft's words
+ * (or fields, PRD 156) reach a shared account.
+ */
 async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
   const session = await requestSession(c, auth);
-  return opensAdmin(session?.user.role);
+  return session?.user.role === "admin";
 }
 
 /**
@@ -184,6 +189,7 @@ export function newsletterRoutes(
     verifySns,
     logger,
     history,
+    paywallFor,
   }: {
     pages: Pick<Pages, "installTemplate">;
     audience: Pick<Audience, "byUnsubscribeToken">;
@@ -193,6 +199,11 @@ export function newsletterRoutes(
     logger?: Pick<Logger, "warn">;
     /** A campaign's or a designed post's email history (PRD 146, part C). */
     history?: EmailHistory;
+    /**
+     * The paywall a reader without a previewed post's lock sees (PRD 156,
+     * part B); without it, the fallback's.
+     */
+    paywallFor?: (access: PostAccess) => Promise<SitePaywall | null>;
   },
 ) {
   /**
@@ -506,6 +517,93 @@ export function newsletterRoutes(
         },
       )
       // --- Admin: posts ------------------------------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/newsletter/page-preview",
+          tags,
+          security: signedIn,
+          request: {
+            query: z.object({
+              post: z.string().max(200).optional().openapi({
+                description:
+                  "The post's address (its slug); left out, the newest published post.",
+              }),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "What the page editor previews the Post page with (PRD 156, part B): the posts with a page on the web (drafts and scheduled ones included), and the one shown as a reader without its paid part sees it, its paywall in place of the rest.",
+              content: json(postPagePreviewSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { post: slug } = c.req.valid("query");
+          // Drafts and scheduled posts only for an admin: a content
+          // editor designs with the published ones.
+          const drafts = await seesDrafts(c, auth);
+          const listed = posts.pageItems({ drafts });
+          // Never the paid part, whoever asks: below the break the canvas
+          // draws the paywall a signed-out reader gets.
+          const pageAt = (at: string) =>
+            posts
+              .page(at, {
+                admin: drafts,
+                lock: async (access) => ({
+                  open: false,
+                  signedIn: false,
+                  paywall: paywallFor ? await paywallFor(access) : null,
+                }),
+              })
+              .catch((error) => {
+                if (error instanceof HTTPException && error.status === 404)
+                  return null;
+                throw error;
+              });
+          const privacy = privacyOf(c);
+          const [items, page] = await Promise.all([
+            listed,
+            slug
+              ? pageAt(slug)
+              : listed.then((items) => {
+                  // The newest published one the asker may see.
+                  const first = items.find(
+                    (item) =>
+                      item.status === "published" &&
+                      (!privacy.masks || privacy.shows(item.id)),
+                  );
+                  return first ? pageAt(first.slug) : null;
+                }),
+          ]);
+          const shown =
+            page?.newsletter.kind === "post"
+              ? { post: page.newsletter.post, preview: page.preview }
+              : null;
+          if (!privacy.masks) return c.json({ items, shown }, 200);
+          // A read-only account designs with the sample post: a real
+          // one's words, address and cover stay hidden. Its picks go by
+          // id, which finds nothing to show.
+          return c.json(
+            {
+              items: items.map((item) =>
+                privacy.shows(item.id)
+                  ? item
+                  : {
+                      ...item,
+                      slug: item.id,
+                      title: privacy.text(item.title, item.id),
+                      cover: null,
+                    },
+              ),
+              shown: shown && privacy.shows(shown.post.id) ? shown : null,
+            },
+            200,
+          );
+        },
+      )
       .openapi(
         createRoute({
           method: "get",

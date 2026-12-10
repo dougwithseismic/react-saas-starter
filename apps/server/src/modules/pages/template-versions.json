@@ -1,6 +1,6 @@
 {
-  "commits": 406,
-  "point": 88,
+  "commits": 408,
+  "point": 89,
   "earlier": [
     "about",
     "account/member-profile",
@@ -762,6 +762,7 @@
     "courses/course": ["be1f94445f8370d1", "e39989127d61afb3"],
     "courses/list": ["a6011ad61681cafb"],
     "customers/this-site": [
+      "023603ada0728e80",
       "049fd8cd2b77e5e6",
       "05025defcfcf7103",
       "066c68afc5b3f973",
@@ -775,6 +776,7 @@
       "405f157a947cded4",
       "437dd77a8f182bb6",
       "455a8c64ddd165ce",
+      "48c3a6ae3c165d28",
       "4b087de341038cf4",
       "4ba3ac10a30616de",
       "558e358308adc404",
@@ -795,8 +797,10 @@
       "84767385ed885679",
       "9d554b3c3a18bd1b",
       "a23f4a77bcc3cc7e",
+      "a27295355098a75e",
       "a8f2e1d0410f313c",
       "a9a153f4aa8935f7",
+      "aa21834bfcd9438a",
       "afbcf3550f890dda",
       "c3d6c27b77369a46",
       "c74b2e75949c4190",
@@ -844,6 +848,7 @@
       "18f71cbcfbb6dc5e",
       "1cc7e7e2039322df",
       "26fc738c3c5b4db8",
+      "31d10f9265daf1c1",
       "3af3b3c8feeabdc6",
       "4598969fc7a1ea8f",
       "47d46feca5dad292",
@@ -881,6 +886,7 @@
       "cb18054d83e10185",
       "cfa4d1e6342f8816",
       "d27efbbe55e87086",
+      "d47ecc72a7a5c514",
       "d655aa28c5d86e5d",
       "d92085377c03c1e9",
       "daddd0d798dc152c",
@@ -1565,12 +1571,14 @@
       "ba5b69f9ceacefef",
       "c02781676a9cca70",
       "c2cd65114fde4765",
+      "c9a0d63c90b1a68b",
       "ca53f4ef85fed255",
       "ccf520567f9b5f2d",
       "cdb9a441a00f929c",
       "d28a20b8e9898ac1",
       "d379b03f77c3c6fa",
       "d5e9bd8a0b52e7d8",
+      "da0b20b15259d6f2",
       "dbc80d7d45dd8559",
       "dbd24b1a7810a304",
       "e17fb244e3a3d736",
@@ -1668,7 +1676,11 @@
       "d0183ff763bf8080",
       "fa9dd3278d646db4"
     ],
-    "newsletter/post": ["9a92f39d1b38f6c0"],
+    "newsletter/post": [
+      "4bc0b590bd53957c",
+      "4e117a3625eded9a",
+      "9a92f39d1b38f6c0"
+    ],
     "not-found": [
       "2b9c8f1a8836f938",
       "3124b27c2851c603",
@@ -2371,6 +2383,7 @@
       "a6011ad61681cafb": 30
     },
     "customers/this-site": {
+      "023603ada0728e80": 89,
       "049fd8cd2b77e5e6": 78,
       "05025defcfcf7103": 43,
       "066c68afc5b3f973": 23,
@@ -2384,6 +2397,7 @@
       "405f157a947cded4": 39,
       "437dd77a8f182bb6": 48,
       "455a8c64ddd165ce": 87,
+      "48c3a6ae3c165d28": 89,
       "4b087de341038cf4": 76,
       "4ba3ac10a30616de": 87,
       "558e358308adc404": 80,
@@ -2403,8 +2417,10 @@
       "84767385ed885679": 61,
       "9d554b3c3a18bd1b": 55,
       "a23f4a77bcc3cc7e": 76,
+      "a27295355098a75e": 89,
       "a8f2e1d0410f313c": 88,
       "a9a153f4aa8935f7": 26,
+      "aa21834bfcd9438a": 89,
       "afbcf3550f890dda": 88,
       "c3d6c27b77369a46": 54,
       "c74b2e75949c4190": 55,
@@ -2448,6 +2464,7 @@
       "0e94c4e3f2508d1c": 57,
       "18f71cbcfbb6dc5e": 28,
       "26fc738c3c5b4db8": 24,
+      "31d10f9265daf1c1": 89,
       "3af3b3c8feeabdc6": 80,
       "4598969fc7a1ea8f": 69,
       "47d46feca5dad292": 60,
@@ -2484,6 +2501,7 @@
       "cb18054d83e10185": 68,
       "cfa4d1e6342f8816": 49,
       "d27efbbe55e87086": 23,
+      "d47ecc72a7a5c514": 89,
       "d655aa28c5d86e5d": 37,
       "d92085377c03c1e9": 1,
       "daddd0d798dc152c": 55,
@@ -3074,12 +3092,14 @@
       "ba5b69f9ceacefef": 38,
       "c02781676a9cca70": 32,
       "c2cd65114fde4765": 60,
+      "c9a0d63c90b1a68b": 89,
       "ca53f4ef85fed255": 27,
       "ccf520567f9b5f2d": 33,
       "cdb9a441a00f929c": 44,
       "d28a20b8e9898ac1": 86,
       "d379b03f77c3c6fa": 54,
       "d5e9bd8a0b52e7d8": 41,
+      "da0b20b15259d6f2": 89,
       "dbc80d7d45dd8559": 3,
       "dbd24b1a7810a304": 79,
       "e17fb244e3a3d736": 56,
@@ -3173,6 +3193,8 @@
       "fa9dd3278d646db4": 60
     },
     "newsletter/post": {
+      "4bc0b590bd53957c": 89,
+      "4e117a3625eded9a": 89,
       "9a92f39d1b38f6c0": 31
     },
     "not-found": {
@@ -3332,9 +3354,7 @@
     },
     "store/product": {
       "89e67234d775f55c": 74,
-      "914f3aae36687c1e": 88,
       "ac9f8f334e657f6d": 88,
-      "b7fa5566f29d5c83": 88,
       "b96292d0a91273ae": 26
     },
     "ui-kit": {

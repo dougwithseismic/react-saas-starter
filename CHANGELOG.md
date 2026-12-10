@@ -2,6 +2,28 @@
 
 ## 2026-12-10
 
+### Design your newsletter's post page like any page (PRD 156, part B) · New
+- On the newsletter's **Post** page, any words, picture or link can show the post's own
+  details: its title, subtitle, excerpt, cover, date, reading time, topics, its authors,
+  whether it's paid, and links to the post and its first topic. The first author's name,
+  role, bio, photo and page are there too. Type `{` in any words, or use **Insert field**,
+  to pick one.
+- Anything showing a detail a post doesn't have, such as a subtitle or a cover, is left off
+  that post's page. In the editor it shows faded, with why.
+- A **Previewing** bar over the Post page in the editor draws it with any of your posts,
+  drafts and scheduled ones too, or a sample post to design with. The paid part never shows
+  there: you see the paywall your readers without it see.
+- **Insert → Post** has the post page in pieces: **Authors** (a byline, or cards with each
+  author's bio), **Topics**, **Post body** (the post, then the paid part or the paywall,
+  as before) and **Comments** (members' comments, under the signup as before).
+- The paid part of a post never goes into a detail: the excerpt comes from the free part.
+- The template's Post page is now built from these pieces. A site that hasn't changed its
+  Post page gets the new one with the next site update; one you changed keeps yours, and
+  Newsletter post still works.
+- The demo account no longer sees draft posts on the site, as visitors don't.
+- Try it: Admin → Pages → Newsletter post, open the editor, and pick a post in the
+  Previewing bar.
+
 ### Design your product pages like any page (PRD 156, part A1) · New
 - On the store's **Product** page, any words, picture or button can show the product's own
   details: its name, price ("From £20" when its options cost different amounts), the was

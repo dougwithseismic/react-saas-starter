@@ -200,6 +200,13 @@ says; import again once the Stripe keys are set.
 
 The post and archive pages are system pages designed in the page editor, like the store's.
 Admin → Newsletter adds them from the template when they're missing, and they can't be deleted.
+Since PRD 156 (part B) the Post page is designed with the post's fields (`{post.title}`,
+`{post.cover}`, `{author.name}` and the rest) and the Post blocks (Authors, Topics, Post body,
+Comments);
+the editor previews it with any post that has a page, drafts too, or a sample (**Previewing**
+over the canvas, `?post=`), always without the paid part. No field carries the paid part: the
+excerpt is from the free part. The fields, the bar and the blocks are in
+[The site editor](site-editor).
 The archive's page has "Built with Newsletter" under it, and the template's header (its
 Resources menu) and footer link `/newsletter` (PRD 106, part B).
 
@@ -290,8 +297,9 @@ newsletter hook in `pages/routes.ts`. For a post with a paid part it checks the 
 same `lockCheck` as a members-only page (PRD 94): a reader who passes gets `paidBody`; anyone
 else gets `paidBody: null` and `sealed`, the paywall's call to action. A sealed post is
 `paywalled`, so the response varies on the cookie, an open copy is `private, no-store`, and the
-server renderer never keeps a member's HTML for a visitor. Admins and viewers see drafts as a
-preview, kept by no one and never indexed.
+server renderer never keeps a member's HTML for a visitor. Admins see drafts and scheduled
+posts as a preview, kept by no one and never indexed; since PRD 156 (part B) the demo viewer
+gets 404 like a visitor, so a draft's words and fields never reach a shared account.
 
 **Who it emails.** `recipients.ts` takes the Audience's confirmed subscribers (PRD 27: double
 opt-in only), leaves out suppressed addresses and anyone outside the segment's topics, then,
@@ -679,7 +687,8 @@ of members with a private feed (a count, never who).
 | `apps/web/src/features/newsletter/poll.tsx`, `poll-email.tsx`, `admin/poll-fields.tsx` | The post's poll on its page, `/email/poll`, and the editor's poll; the card is `features/polls/poll-card.tsx`. |
 | `apps/web/src/features/admin/newsletter-report.tsx` | Admin → Analytics → Newsletter. |
 | `packages/contracts/src/overlay-starters/list.ts` | The "Sent by a friend" starter (`sent-by-a-friend`). |
-| `apps/web/src/features/newsletter/blocks/` | The post and archive blocks the system pages use, and the signup block any page can hold (`signup.tsx`). |
+| `apps/web/src/features/newsletter/blocks/` | The post and archive blocks the system pages use, the Post blocks (`pieces.tsx`, PRD 156), and the signup block any page can hold (`signup.tsx`). |
+| `apps/web/src/features/editor/post-preview.tsx` | Previewing a post on the Post page's canvas (PRD 156, part B), from `GET /api/admin/newsletter/page-preview`. |
 | `apps/web/src/features/newsletter/preferences.tsx` | `/email/preferences`. |
 | `packages/contracts/src/feature-catalogue.ts`, `site-template/pages/features.ts` | The Newsletter entry (group grow) and its page, `/features/newsletter`. |
 | `packages/contracts/src/podcast.ts` | PRD 122: the episode and show schemas, Apple's categories, the addresses, the checks, `episodeLength`, `playerTime` and `podcastAppLinks`. |
@@ -802,6 +811,11 @@ page, reads the results' split, and checks that taking an answer away deletes it
 `tests/unit/polls.test.ts` covers the email's vote links in both copies and where the poll
 sits. `playwright test polls` drives `/email/poll`: a vote counted once, the counts, a changed
 answer, a test send's link and a broken one.
+It also asks `GET /api/admin/newsletter/page-preview` for the draft (PRD 156, part B): sealed
+for the admin, its author's bio as plain words, refused to visitors and members, and nothing
+of it for the demo viewer, who gets 404 on the draft's page. `tests/unit/data-fields.test.ts`
+covers the post and author fields, and that none carries the paid part;
+`playwright test post-blocks` drives Previewing a post and the Post blocks.
 
 ```bash
 pnpm --filter @repo/web exec vitest run tests/ssr-newsletter.test.tsx

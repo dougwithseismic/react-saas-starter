@@ -11,6 +11,7 @@
 import type { PageContent } from "../../pages.js";
 import { type BlockSpec, buildContent } from "../build.js";
 import {
+  block,
   button,
   grid,
   image,
@@ -47,13 +48,6 @@ const band = (
     { name, style: merge(sx({ ...wrap, background, gap }), padY) },
     children,
   );
-
-/** The event's own blocks, with the words the template gives them. */
-const block = (
-  name: BlockSpec["block"],
-  layer: string,
-  props: Record<string, unknown> = {},
-): BlockSpec => ({ block: name, name: layer, props });
 
 const register = () =>
   block("EventRegister", "Register", {

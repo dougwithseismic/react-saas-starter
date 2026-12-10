@@ -2,7 +2,7 @@ import { z } from "zod";
 import { answerSlugSchema, topicRefSchema } from "./answers.js";
 import { subscriberStatusSchema } from "./audience.js";
 import { emailTreeProblems, emailTreeSchema } from "./email-builder.js";
-import { postCoverSchema } from "./newsletter-site.js";
+import { postCoverSchema, publicPostSchema } from "./newsletter-site.js";
 import { type AccessRule, accessRuleSchema } from "./paywalls.js";
 import { episodeSchema, isPaidEpisode } from "./podcast.js";
 import { pollInputSchema, pollSchema, pollTallySchema } from "./polls.js";
@@ -849,3 +849,24 @@ export function breakCallToAction(rule: AccessRule) {
   if ("signedIn" in rule) return "Create a free account to keep reading";
   return "Upgrade to keep reading";
 }
+
+/**
+ * What the page editor previews the Post page with (PRD 156, part B): the
+ * posts with a page on the web (drafts and scheduled ones too), newest
+ * change first, and the one asked for as a reader who doesn't pass its
+ * lock sees it: never its paid part. With none asked for, the newest
+ * published; null with none to show.
+ */
+export const postPagePreviewSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      slug: z.string(),
+      title: z.string(),
+      status: z.enum(postStatuses),
+      cover: z.string().nullable(),
+    }),
+  ),
+  shown: z.object({ post: publicPostSchema, preview: z.boolean() }).nullable(),
+});
+export type PostPagePreview = z.infer<typeof postPagePreviewSchema>;

@@ -1448,6 +1448,8 @@ export function apiRoutes(
         env,
         logger: createLogger(env),
         history: emailHistory(emailVersions),
+        paywallFor: (access) =>
+          paywalls.paywallFor(access.paywall, access.rule),
       }),
     )
     .route("/api", campaignRoutes(auth, campaigns))

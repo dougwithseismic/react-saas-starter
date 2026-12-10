@@ -884,8 +884,9 @@ const articleBlocks = new Set([
   "Article",
   "PostArticle",
   "CustomerStory",
-  // A newsletter post's page (PRD 100).
+  // A newsletter post's page (PRD 100), and its Post body block (PRD 156).
   "NewsletterPost",
+  "PostBody",
 ]);
 
 type PlaceNode = {

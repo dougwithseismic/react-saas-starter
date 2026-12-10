@@ -16,9 +16,12 @@
  * Glossary terms link in the body (PRD 96) from the terms the page sent;
  * the paid part skips the ones the body already linked. A post's poll
  * (PRD 120) comes after what the reader can read, before a sealed
- * paywall, as it does in the email. An admin looking at a draft or scheduled post sees it marked as a
- * preview. In the editor, with no post at the address, it draws a sample
- * issue with a break.
+ * paywall, as it does in the email. An admin looking at a draft or
+ * scheduled post sees it marked as a preview. In the editor, with no post
+ * at the address, it draws a sample issue with a break.
+ *
+ * Its parts (the topic chips, the post itself, the comments) are the Post
+ * blocks' too (pieces.tsx, PRD 156 part B).
  */
 import { useEditor } from "@craftjs/core";
 import {
@@ -32,7 +35,7 @@ import {
 } from "@repo/contracts";
 import { useRouterState } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
-import { type MouseEvent, useMemo } from "react";
+import { type MouseEvent, type ReactNode, useMemo } from "react";
 import { AnswerMarkdown } from "../../answers/markdown";
 import { Comments } from "../../comments/section";
 import "../../answers/answers.css";
@@ -67,17 +70,35 @@ export type NewsletterPostProps = {
 
 type Sealed = NonNullable<PublicPost["sealed"]>;
 
-/** The post the block shows: the address's, or the editor's sample. */
-function useShown() {
+/** The post a block shows, and where it comes from. */
+export type ShownPost = {
+  post: PublicPost;
+  /** A draft or scheduled post only admins see. */
+  preview: boolean;
+  /** The made-up issue: in the editor only. */
+  sample: boolean;
+  /** The page's own (the address's, or the one the editor previews). */
+  own: boolean;
+};
+
+/**
+ * The post a block shows: the address's (or the one the editor previews
+ * there, PRD 156 part B, the sample among them), else in the editor the
+ * sample.
+ */
+export function usePostShown(): ShownPost | null {
   const { newsletter } = useSite();
   const editing = useEditing();
   if (newsletter?.kind === "post")
     return {
       post: newsletter.post,
       preview: newsletter.preview,
-      sample: false,
+      sample: newsletter.post.id === samplePost.id,
+      own: true,
     };
-  return editing ? { post: samplePost, preview: false, sample: true } : null;
+  return editing
+    ? { post: samplePost, preview: false, sample: true, own: false }
+    : null;
 }
 
 function Cover({ src, alt }: { src: string; alt: string }) {
@@ -167,77 +188,173 @@ function EditorPaywall({ sealed, title }: { sealed: Sealed; title: string }) {
   return <SealedPaywall sealed={sealed} title={title} />;
 }
 
-function NewsletterPostView({
-  showCover = true,
-  showByline = true,
-  showTopics = true,
-  signup = true,
-}: NewsletterPostProps) {
-  const shown = useShown();
+/** In the editor, links in the post stay put. */
+const stayInEditor = (event: MouseEvent) => {
+  if ((event.target as HTMLElement).closest("a")) event.preventDefault();
+};
+
+/**
+ * The post itself: the episode's player, the body (or its design), then
+ * the part below the break, as the reader may see it: the paid words, or
+ * the break line and the paywall in place of them. The poll comes after
+ * what the reader can read. Newsletter post and the Post body block (PRD
+ * 156, part B) both draw it.
+ */
+export function PostBodyParts({ shown }: { shown: ShownPost }) {
+  const { post } = shown;
   const editing = useEditing();
   const viewing = useEditorViewing();
-  const language = useAddressLanguage();
-  const post = shown?.post;
   // The sample's break opens as Viewing as says; a real post's is the
   // server's to open.
   const sampleOpens =
-    !!shown?.sample &&
+    shown.sample &&
     !!viewing &&
     passes(samplePost.sealed?.rule, viewerFor(viewing.viewing));
-  const paidBody = shown?.sample
+  const paidBody = shown.sample
     ? sampleOpens
       ? samplePaidBody
       : null
-    : (post?.paidBody ?? null);
-  const sealed = sampleOpens ? null : (post?.sealed ?? null);
+    : post.paidBody;
+  const sealed = sampleOpens ? null : post.sealed;
   // Glossary terms (PRD 96): the first mention in the post links; the paid
   // part leaves out what the body already linked.
   const matcher = useTermMatcher();
-  const body = post?.body ?? "";
+  const body = post.body;
   const bodyLinks = useMarkdownTermLinks({});
   const linkedAbove = useMemo(
     () => (matcher && paidBody ? [...markdownLinkedTerms(body, matcher)] : []),
     [matcher, body, paidBody],
   );
   const paidLinks = useMarkdownTermLinks({ skip: linkedAbove });
-  if (!shown || !post) return null;
-  // In the editor, links in the post stay put.
-  const stayInEditor = (event: MouseEvent) => {
-    if ((event.target as HTMLElement).closest("a")) event.preventDefault();
-  };
+  return (
+    <>
+      {post.episode && (
+        <EpisodeCard
+          episode={post.episode}
+          title={post.title}
+          editing={editing}
+        />
+      )}
+      {post.design ? (
+        <DesignedPost
+          design={post.design}
+          cards={post.cards}
+          socials={post.socials}
+        />
+      ) : (
+        <div className="nl-body">
+          <AnswerMarkdown body={body} termLinks={bodyLinks} />
+        </div>
+      )}
+      {paidBody !== null && (
+        <>
+          <BreakLine />
+          <div className="nl-body nl-paid">
+            <AnswerMarkdown body={paidBody} termLinks={paidLinks} />
+          </div>
+        </>
+      )}
+      {post.poll && (
+        <NewsletterPostPoll
+          postId={post.id}
+          poll={post.poll}
+          live={!editing && !shown.sample}
+        />
+      )}
+      {paidBody === null && sealed ? (
+        <>
+          <BreakLine rule={sealed.rule} />
+          {editing ? (
+            <EditorPaywall sealed={sealed} title={post.title} />
+          ) : (
+            <SealedPaywall sealed={sealed} title={post.title} />
+          )}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The post's column (Newsletter post's and Post body's): links in it stay
+ * in the editor, and a draft is marked as a preview.
+ */
+export function PostColumn({
+  shown,
+  as: Tag = "div",
+  children,
+}: {
+  shown: ShownPost;
+  as?: "div" | "article";
+  children: ReactNode;
+}) {
+  const editing = useEditing();
+  return (
+    <Tag
+      className="nl-post"
+      onClickCapture={editing ? stayInEditor : undefined}
+    >
+      {shown.preview && (
+        <p className="nl-preview" role="note">
+          <strong>Preview: not published.</strong> Only admins see this post;
+          everyone else gets “not found” until it's published.
+        </p>
+      )}
+      {children}
+    </Tag>
+  );
+}
+
+/** Members' comments (PRD 101, part B), on a published post on the site. */
+export function CommentsOnPost({ shown }: { shown: ShownPost }) {
+  const editing = useEditing();
+  if (shown.sample || shown.preview || editing) return null;
+  return (
+    <div className="nl-post-comments">
+      <Comments kind="post" id={shown.post.id} />
+    </div>
+  );
+}
+
+/** The post's topics, each linked to the archive showing it. */
+export function TopicChips({ topics }: { topics: PublicPost["topics"] }) {
+  const language = useAddressLanguage();
+  return (
+    <ul className="nl-chips" aria-label="Topics">
+      {topics.map((topic) => (
+        <li key={topic.slug}>
+          <SiteLink href={topicHref(topic.slug, language)} className="nl-chip">
+            {topic.name}
+          </SiteLink>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function NewsletterPostView({
+  showCover = true,
+  showByline = true,
+  showTopics = true,
+  signup = true,
+}: NewsletterPostProps) {
+  const shown = usePostShown();
+  const editing = useEditing();
+  if (!shown) return null;
+  const { post } = shown;
   return (
     <Section className="bg-white">
       <div className={cx(WRAP, PAD_Y)}>
-        <article
-          className="nl-post"
-          onClickCapture={editing ? stayInEditor : undefined}
-        >
+        <PostColumn shown={shown} as="article">
           {shown.sample && editing && (
             <NewsletterNote>
               Each post's page shows its own post here, at {newsletterPath}
               /&lt;post&gt;. This is a sample issue, with a paywall break.
             </NewsletterNote>
           )}
-          {shown.preview && (
-            <p className="nl-preview" role="note">
-              <strong>Preview: not published.</strong> Only admins see this
-              post; everyone else gets “not found” until it's published.
-            </p>
-          )}
           <header className="nl-head">
             {showTopics && post.topics.length > 0 && (
-              <ul className="nl-chips" aria-label="Topics">
-                {post.topics.map((topic) => (
-                  <li key={topic.slug}>
-                    <SiteLink
-                      href={topicHref(topic.slug, language)}
-                      className="nl-chip"
-                    >
-                      {topic.name}
-                    </SiteLink>
-                  </li>
-                ))}
-              </ul>
+              <TopicChips topics={post.topics} />
             )}
             <h1 className="t-h2 nl-title">{post.title}</h1>
             {post.subtitle && (
@@ -248,50 +365,8 @@ function NewsletterPostView({
           {showCover && post.cover && (
             <Cover src={post.cover.src} alt={post.cover.alt} />
           )}
-          {post.episode && (
-            <EpisodeCard
-              episode={post.episode}
-              title={post.title}
-              editing={editing}
-            />
-          )}
-          {post.design ? (
-            <DesignedPost
-              design={post.design}
-              cards={post.cards}
-              socials={post.socials}
-            />
-          ) : (
-            <div className="nl-body">
-              <AnswerMarkdown body={body} termLinks={bodyLinks} />
-            </div>
-          )}
-          {paidBody !== null && (
-            <>
-              <BreakLine />
-              <div className="nl-body nl-paid">
-                <AnswerMarkdown body={paidBody} termLinks={paidLinks} />
-              </div>
-            </>
-          )}
-          {post.poll && (
-            <NewsletterPostPoll
-              postId={post.id}
-              poll={post.poll}
-              live={!editing && !shown.sample}
-            />
-          )}
-          {paidBody === null && sealed ? (
-            <>
-              <BreakLine rule={sealed.rule} />
-              {editing ? (
-                <EditorPaywall sealed={sealed} title={post.title} />
-              ) : (
-                <SealedPaywall sealed={sealed} title={post.title} />
-              )}
-            </>
-          ) : null}
-        </article>
+          <PostBodyParts shown={shown} />
+        </PostColumn>
         {signup && (
           <SignupCard
             source="newsletter-post"
@@ -300,12 +375,7 @@ function NewsletterPostView({
             className="nl-post-signup"
           />
         )}
-        {/* Members' comments (PRD 101, part B), on a published post. */}
-        {!shown.sample && !shown.preview && !editing && (
-          <div className="nl-post-comments">
-            <Comments kind="post" id={post.id} />
-          </div>
-        )}
+        <CommentsOnPost shown={shown} />
       </div>
     </Section>
   );

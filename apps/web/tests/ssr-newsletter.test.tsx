@@ -106,11 +106,13 @@ const pricingArchive: Archive = {
 
 async function renderAt(url: string, known: Record<string, unknown>) {
   const asked: string[] = [];
+  const fetched: string[] = [];
   const result = await render({
     url,
     origin: "https://example.com",
     fetch: async (address: string) => {
       const parsed = new URL(address, "http://ssr.local");
+      fetched.push(parsed.pathname);
       if (parsed.pathname === "/api/pages") {
         const found = known[parsed.searchParams.get("path") ?? ""];
         if (found) return Response.json(found);
@@ -126,7 +128,7 @@ async function renderAt(url: string, known: Record<string, unknown>) {
       return Response.json({ error: "Not found" }, { status: 404 });
     },
   });
-  return { ...result, asked };
+  return { ...result, asked, fetched };
 }
 
 const structured = (head: Awaited<ReturnType<typeof render>>["head"]) =>
@@ -176,6 +178,48 @@ describe("the newsletter in the server render", () => {
     ).toBe(false);
     // The first render loads the app's modules, which is slow on a busy machine.
   }, 30_000);
+
+  it("fills the template's post page in from the post's fields, leaving out what it lacks (PRD 156, part B)", async () => {
+    const full = await renderAt(`/newsletter/${post.slug}`, {
+      [`/newsletter/${post.slug}`]: postPage({
+        kind: "post",
+        post,
+        preview: false,
+      }),
+    });
+    expect(full.html).toContain(post.subtitle);
+    expect(full.html).toMatch(
+      /href="\/newsletter\?topic=retention"[^>]*>Retention</,
+    );
+    expect(full.html).toContain('src="/media/renewal.webp"');
+    expect(full.html).not.toMatch(/\{(post|author)\./);
+    // The Comments block's comments are loaded for the first response,
+    // and come after the signup, which comes after the post.
+    expect(full.fetched).toContain(`/api/comments/on/post/${post.id}`);
+    const at = (marker: string) => full.html.indexOf(marker);
+    expect(at('class="nl-post"')).toBeGreaterThan(-1);
+    expect(at("nl-signup-block")).toBeGreaterThan(at('class="nl-post"'));
+    expect(at('aria-label="Comments"')).toBeGreaterThan(at("nl-signup-block"));
+    const bare = await renderAt(`/newsletter/${post.slug}`, {
+      [`/newsletter/${post.slug}`]: postPage({
+        kind: "post",
+        post: { ...post, subtitle: "", cover: null, topics: [], authors: [] },
+        preview: false,
+      }),
+    });
+    expect(bare.html).toMatch(
+      /<h1[^>]*>Notes from our first renewal season<\/h1>/,
+    );
+    expect(bare.html).not.toContain(post.subtitle);
+    expect(bare.html).not.toContain("renewal.webp");
+    expect(bare.html).not.toContain('aria-label="Topics"');
+    // The byline keeps the date without an author.
+    expect(bare.html).toContain("nl-byline");
+    expect(bare.html).not.toContain("nl-byline-names");
+    expect(bare.html).not.toContain("data-field-hidden");
+    expect(bare.html).not.toMatch(/\{(post|author)\./);
+    expect(bare.html).toContain("thirty days");
+  });
 
   it("shows the paid part to a reader who passes the break, in .nl-paid", async () => {
     const { html } = await renderAt(`/newsletter/${post.slug}`, {

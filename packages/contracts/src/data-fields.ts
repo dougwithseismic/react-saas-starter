@@ -13,12 +13,14 @@
  * PRD 156 adds the store's: a product's page fills `{product.price}`,
  * `{product.image}` or `{product.buyNow}` from its product, and a
  * category's page `{category.title}` from its category, formatted as the
- * product page formats them.
+ * product page formats them. Then the newsletter's (part B): a post's page
+ * fills `{post.title}` or `{post.readingTime}` from its post, and
+ * `{author.name}` or `{author.photo}` from its first author.
  *
  * The functions read the event's helpers only when called, so this file can
  * sit anywhere in the contracts' import graph.
  */
-import { markdownText } from "./answers.js";
+import { authorPath, markdownText } from "./answers.js";
 import { eventPlaceLabels } from "./community-events.js";
 import {
   eventClock,
@@ -29,6 +31,15 @@ import {
   type PublicEvent,
 } from "./events.js";
 import { escapeInlineMarkdown } from "./inline-markdown.js";
+import {
+  newsletterTopicPath,
+  type PostAuthor,
+  type PublicPost,
+  postDay,
+  postPath,
+  postReadingTime,
+  type SiteNewsletter,
+} from "./newsletter-site.js";
 import { type PageReviews, ratingText, reviewCountText } from "./reviews.js";
 import {
   categoryPath,
@@ -67,7 +78,13 @@ export type DataField = {
   alt?: string;
 };
 
-export const dataSourceIds = ["event", "product", "category"] as const;
+export const dataSourceIds = [
+  "event",
+  "product",
+  "category",
+  "post",
+  "author",
+] as const;
 export type DataSourceId = (typeof dataSourceIds)[number];
 
 /**
@@ -88,11 +105,19 @@ export type PageProduct = Pick<
 /** A category as its page shows it: none on /shop, every product's page. */
 export type PageCategory = { category?: PublicCategory | null };
 
+/**
+ * A post's first author, as its page shows them (PRD 156, part B): none
+ * when the post has no byline.
+ */
+export type PageAuthor = { author: PostAuthor | null };
+
 /** The items a page is showing, by source. */
 export type PageData = {
   event?: PublicEvent | null;
   product?: PageProduct | null;
   category?: PageCategory | null;
+  post?: PublicPost | null;
+  author?: PageAuthor | null;
 };
 
 /** What a store page's data fills fields from: its product or category. */
@@ -101,6 +126,15 @@ export function storePageData(
 ): Pick<PageData, "product" | "category"> {
   if (store?.kind === "category") return { category: store };
   return store?.product ? { product: store as PageProduct } : {};
+}
+
+/** What a post's page fills fields from: its post and its first author. */
+export function newsletterPageData(
+  newsletter: SiteNewsletter | undefined,
+): Pick<PageData, "post" | "author"> {
+  if (newsletter?.kind !== "post") return {};
+  const { post } = newsletter;
+  return { post, author: { author: post.authors[0] ?? null } };
 }
 
 const field = (
@@ -495,6 +529,101 @@ export const categoryFields: readonly DataField[] = [
   ),
 ];
 
+/** A post's fields (PRD 156, part B), in the pickers' order. */
+export const postFields: readonly DataField[] = [
+  field("title", "Title", "Post"),
+  field("subtitle", "Subtitle", "Post", "text", undefined, "has no subtitle"),
+  field(
+    "excerpt",
+    "Excerpt",
+    "Post",
+    "text",
+    "Its search description, else its first lines (never the paid part)",
+    "has no excerpt",
+  ),
+  field(
+    "authors",
+    "Authors",
+    "Post",
+    "text",
+    "Robin Hale and Maya Osei",
+    "has no authors",
+  ),
+  field(
+    "paid",
+    "Paid",
+    "Post",
+    "text",
+    "Shows Paid only on a post with a paid part",
+    "is free to read",
+  ),
+  field("access", "Paid or free", "Post", "text", "Paid, or Free"),
+  field("date", "Date", "When", "text", "24 Nov 2026"),
+  field(
+    "readingTime",
+    "Reading time",
+    "When",
+    "text",
+    "4 min read, or an episode's length",
+  ),
+  field(
+    "topics",
+    "Topics",
+    "Topics",
+    "text",
+    "Joined with commas",
+    "has no topics",
+  ),
+  field("topic", "First topic", "Topics", "text", undefined, "has no topics"),
+  {
+    ...field("cover", "Cover", "Pictures", "image", undefined, "has no cover"),
+    alt: "coverAlt",
+  },
+  field(
+    "coverAlt",
+    "Cover's description",
+    "Pictures",
+    "text",
+    undefined,
+    "has no cover description",
+  ),
+  field("url", "The post's page", "Links", "link"),
+  field(
+    "topicUrl",
+    "First topic's posts",
+    "Links",
+    "link",
+    "The archive, showing that topic",
+    "has no topics",
+  ),
+];
+
+/** The post's first author's fields (PRD 156, part B). */
+export const authorFields: readonly DataField[] = [
+  field(
+    "name",
+    "Name",
+    "Author",
+    "text",
+    "The post's first author",
+    "is missing (the post has no authors)",
+  ),
+  field("role", "Role", "Author", "text", "Founder", "has no role"),
+  field("bio", "Bio", "Author", "text", undefined, "has no bio"),
+  {
+    ...field("photo", "Photo", "Author", "image", undefined, "has no photo"),
+    alt: "name",
+  },
+  field(
+    "url",
+    "Their page",
+    "Links",
+    "link",
+    "Their author page, with everything they wrote",
+    "is missing (the post has no authors)",
+  ),
+];
+
 export const dataSources: Record<
   DataSourceId,
   {
@@ -507,6 +636,8 @@ export const dataSources: Record<
   event: { label: "Event", fields: eventFields, item: "an event" },
   product: { label: "Product", fields: productFields, item: "a product" },
   category: { label: "Category", fields: categoryFields, item: "a category" },
+  post: { label: "Post", fields: postFields, item: "a post" },
+  author: { label: "Author", fields: authorFields, item: "an author" },
 };
 
 /** The token a field is written as: `{event.title}`. */
@@ -557,6 +688,18 @@ const fieldAliases: Record<string, readonly string[]> = {
   addToCart: ["cart", "basket", "add"],
   buyNow: ["checkout", "purchase", "order"],
   count: ["products", "number", "total"],
+  // A post's and its author's (PRD 156, part B).
+  excerpt: ["summary", "intro", "description"],
+  authors: ["byline", "writers"],
+  access: ["free"],
+  readingTime: ["read", "minutes", "length"],
+  topics: ["tags", "categories"],
+  topic: ["tag", "category"],
+  topicUrl: ["archive"],
+  name: ["author", "writer"],
+  role: ["job", "position", "line"],
+  bio: ["about", "description"],
+  photo: ["image", "picture", "avatar", "headshot"],
 };
 export const fieldKeywords = (item: DataField): readonly string[] =>
   fieldAliases[item.key] ?? [];
@@ -766,10 +909,13 @@ export function eventFieldValue(
   }
 }
 
-/** A product's first lines: its search description, else a paragraph. */
-function productSummaryWords(product: PublicProduct) {
-  if (product.seoDescription.trim()) return product.seoDescription.trim();
-  for (const paragraph of product.description.split(/\n\s*\n/)) {
+/**
+ * An item's first lines: its search description, else the first paragraph
+ * of its Markdown with words in it.
+ */
+function summaryWords(seoDescription: string, markdown: string) {
+  if (seoDescription.trim()) return seoDescription.trim();
+  for (const paragraph of markdown.split(/\n\s*\n/)) {
     const words = markdownText(paragraph);
     if (words) return words;
   }
@@ -813,7 +959,7 @@ export function productFieldValue(
     case "title":
       return product.title;
     case "summary":
-      return productSummaryWords(product);
+      return summaryWords(product.seoDescription, product.description);
     case "description":
       return product.description;
     case "category":
@@ -925,6 +1071,80 @@ export function categoryFieldValue(
   }
 }
 
+/** "A", "A and B", "A, B and C". */
+const joinedNames = (names: readonly string[]) =>
+  names.length > 1
+    ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+    : (names[0] ?? "");
+
+/**
+ * A post's value for a field, as its page shows it. The excerpt is from
+ * the part everyone reads: no field ever carries the paid part.
+ */
+export function postFieldValue(
+  post: PublicPost,
+  key: string,
+): string | undefined {
+  const topic = post.topics[0];
+  switch (key) {
+    case "title":
+      return post.title;
+    case "subtitle":
+      return post.subtitle;
+    case "excerpt":
+      return summaryWords(post.seoDescription, post.body);
+    case "authors":
+      return joinedNames(post.authors.map((author) => author.name));
+    case "paid":
+      return post.paid ? "Paid" : "";
+    case "access":
+      return post.paid ? "Paid" : "Free";
+    case "date":
+      return postDay(post.publishedAt);
+    case "readingTime":
+      return postReadingTime(post);
+    case "topics":
+      return post.topics.map((each) => each.name).join(", ");
+    case "topic":
+      return topic?.name ?? "";
+    case "cover":
+      return post.cover?.src ?? "";
+    case "coverAlt":
+      return post.cover?.alt ?? "";
+    case "url":
+      return post.path ?? postPath(post.slug);
+    case "topicUrl":
+      // In the post's language: its address less the slug.
+      return topic
+        ? newsletterTopicPath(topic.slug, post.path?.replace(/\/[^/]*$/, ""))
+        : "";
+    default:
+      return undefined;
+  }
+}
+
+/** The post's first author's value for a field: "" with no author. */
+export function authorFieldValue(
+  item: PageAuthor,
+  key: string,
+): string | undefined {
+  const { author } = item;
+  switch (key) {
+    case "name":
+      return author?.name ?? "";
+    case "role":
+      return author?.role ?? "";
+    case "bio":
+      return author?.bio ?? "";
+    case "photo":
+      return author?.photoUrl ?? "";
+    case "url":
+      return author ? authorPath(author.slug) : "";
+    default:
+      return undefined;
+  }
+}
+
 /**
  * The product fields its reviews fill: a page using one carries the
  * product's reviews, as a page with a Reviews block does.
@@ -971,6 +1191,8 @@ function sourceValue(
   if (source === "product") return productFieldValue(item as PageProduct, key);
   if (source === "category")
     return categoryFieldValue(item as PageCategory, key);
+  if (source === "post") return postFieldValue(item as PublicPost, key);
+  if (source === "author") return authorFieldValue(item as PageAuthor, key);
   return eventFieldValue(item as PublicEvent, key);
 }
 
