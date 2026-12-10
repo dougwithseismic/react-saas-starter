@@ -597,7 +597,7 @@ test("an admin designs the Product page with any product's fields, drafts too, a
     "Buy box",
     "Price",
     "Stock",
-    "Reviews",
+    "Product reviews",
     "Bundle contents",
   ])
     await expect(

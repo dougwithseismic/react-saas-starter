@@ -5,7 +5,9 @@
  * of the design can be seen and styled. Visitors never see it.
  */
 import type { PublicProduct, SiteStore, StorePageKind } from "@repo/contracts";
+import { useQuery } from "@tanstack/react-query";
 import { sampleReviews, sampleSummary } from "../../reviews/sample";
+import { productListOptions } from "../queries";
 
 const variant = (
   id: string,
@@ -91,3 +93,26 @@ export const sampleStorePages: Record<StorePageKind, SiteStore> = {
   product: sampleProductStore,
   category: shopStore,
 };
+
+/** A store page's sample in the store's currency, once it's known. */
+export function sampleStoreIn(
+  kind: StorePageKind,
+  currency: string | undefined,
+): SiteStore {
+  const store = sampleStorePages[kind];
+  return currency && currency !== store.currency
+    ? { ...store, currency }
+    : store;
+}
+
+/**
+ * The store's currency, as its product list says (the one Product details'
+ * sample reads), so a sample's prices are in it.
+ */
+export function useStoreCurrency(enabled: boolean): string | undefined {
+  return useQuery({
+    ...productListOptions({ limit: 1 }),
+    enabled,
+    select: (list) => list.currency,
+  }).data;
+}

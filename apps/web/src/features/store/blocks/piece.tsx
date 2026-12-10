@@ -21,7 +21,7 @@ import type { Field } from "../../site/kit/fields";
 import { PageDataProvider, usePageData } from "../../site/kit/page-data";
 import { PiecePlaced } from "../../site/kit/piece-placed";
 import { productOptions } from "../queries";
-import { sampleProductStore } from "./sample";
+import { sampleStoreIn, useStoreCurrency } from "./sample";
 import { addProducts, StoreNote, WithMedia } from "./shared";
 
 /** The product a block shows, and what the editor says about it. */
@@ -45,6 +45,12 @@ export function usePieceProduct(pick: string | undefined): PieceProduct {
   // Picking the page's own product draws it as not picking does.
   const id = pick && pick !== own?.product.id ? pick : "";
   const picked = useQuery({ ...productOptions(id), enabled: !!id });
+  // The sample's prices, in the store's currency.
+  const currency = useStoreCurrency(editing && !id && !own);
+  const sample = useMemo(
+    () => sampleStoreIn("product", currency) as PageProduct,
+    [currency],
+  );
   const answer = picked.data;
   const item = useMemo<PageProduct | null>(
     () =>
@@ -88,7 +94,7 @@ export function usePieceProduct(pick: string | undefined): PieceProduct {
     };
   if (!editing) return { item: null, own: false, note: null };
   return {
-    item: sampleProductStore as PageProduct,
+    item: sample,
     own: false,
     note: (
       <StoreNote>

@@ -395,7 +395,7 @@ function ProductReviewsView(given: ProductReviewsProps) {
 }
 
 export const ProductReviews = defineBlock(ProductReviewsView, {
-  label: "Reviews",
+  label: "Product reviews",
   fields: [
     productField,
     headingField,

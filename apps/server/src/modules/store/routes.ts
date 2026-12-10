@@ -18,7 +18,6 @@ import {
   courseSaleInputSchema,
   lockOffersQuerySchema,
   lockOffersSchema,
-  opensAdmin,
   productCreateSchema,
   productInputSchema,
   productListQuerySchema,
@@ -66,10 +65,14 @@ const productParams = z.object({ productId: z.string().min(1).max(200) });
 const categoryParams = z.object({ categoryId: z.string().min(1).max(200) });
 const courseParams = z.object({ courseId: z.string().min(1).max(200) });
 
-/** Whether the request comes from someone who may see drafts: an admin or viewer. */
+/**
+ * Whether the request comes from someone who may see drafts on the site:
+ * an admin. The demo viewer gets the visitors' 404, so no draft's words
+ * reach a shared account.
+ */
 async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
   const session = await requestSession(c, auth);
-  return opensAdmin(session?.user.role);
+  return session?.user.role === "admin";
 }
 
 /**
@@ -414,16 +417,21 @@ export function storeRoutes(
             : null;
           if (!privacy.masks) return c.json({ items, shown }, 200);
           // A read-only account designs with the sample product: a real
-          // one's words and pictures stay hidden, as Admin → Store hides
-          // them.
+          // one's words, address and pictures stay hidden, as Admin → Store
+          // hides them. Its picks go by id, which finds nothing to show.
           const hidden = shown?.product ?? shown?.category;
           return c.json(
             {
-              items: items.map((item) => ({
-                ...item,
-                title: privacy.text(item.title, item.id),
-                image: privacy.shows(item.id) ? item.image : null,
-              })),
+              items: items.map((item) =>
+                privacy.shows(item.id)
+                  ? item
+                  : {
+                      ...item,
+                      slug: item.id,
+                      title: privacy.text(item.title, item.id),
+                      image: null,
+                    },
+              ),
               shown: hidden && !privacy.shows(hidden.id) ? null : shown,
             },
             200,

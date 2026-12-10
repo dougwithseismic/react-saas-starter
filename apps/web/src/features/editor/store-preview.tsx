@@ -25,7 +25,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { FolderOpen, Pencil, ShoppingBag } from "lucide-react";
 import { useMemo } from "react";
-import { sampleProduct, sampleStorePages } from "../store/blocks/sample";
+import {
+  sampleProduct,
+  sampleStoreIn,
+  useStoreCurrency,
+} from "../store/blocks/sample";
 import { storePagePreviewOptions } from "../store/queries";
 import { linkClass, PreviewingBar } from "./previewing-bar";
 import { patchEditorSearch } from "./search";
@@ -46,7 +50,9 @@ function usePreview(kind: StorePageKind | undefined) {
     ...storePagePreviewOptions(kind ?? "product", made ? undefined : chosen),
     enabled: !!kind && !made,
   });
-  return { chosen, made, preview };
+  // The sample's prices are in the store's currency.
+  const currency = useStoreCurrency(!!kind);
+  return { chosen, made, preview, currency };
 }
 
 /** What the canvas shows: the one chosen, else the made-up one or /shop. */
@@ -54,8 +60,9 @@ function shownStore(
   kind: StorePageKind,
   made: boolean,
   data: StorePagePreview | undefined,
+  currency: string | undefined,
 ): SiteStore {
-  if (made || !data?.shown) return sampleStorePages[kind];
+  if (made || !data?.shown) return sampleStoreIn(kind, currency);
   return data.shown;
 }
 
@@ -66,11 +73,11 @@ function shownStore(
  */
 export function useStorePreview(page: Page): SiteStore | undefined {
   const kind = storePageKindOf(page.slug);
-  const { made, preview } = usePreview(kind);
+  const { made, preview, currency } = usePreview(kind);
   const data = preview.data;
   return useMemo(
-    () => (kind ? shownStore(kind, made, data) : undefined),
-    [kind, made, data],
+    () => (kind ? shownStore(kind, made, data, currency) : undefined),
+    [kind, made, data, currency],
   );
 }
 
@@ -87,10 +94,10 @@ const statusWords = (item: Item) =>
 export function StorePreviewBar({ page }: { page: Page }) {
   const kind = storePageKindOf(page.slug);
   const navigate = useNavigate();
-  const { made, preview } = usePreview(kind);
+  const { made, preview, currency } = usePreview(kind);
   if (!kind) return null;
   const items = preview.data?.items ?? [];
-  const store = shownStore(kind, made, preview.data);
+  const store = shownStore(kind, made, preview.data, currency);
   const choose = (next: string) =>
     patchEditorSearch(navigate, { [kind]: next });
   const choice = (item: Item) => ({
@@ -155,7 +162,7 @@ export function StorePreviewBar({ page }: { page: Page }) {
     );
   }
   const product = store.product ?? sampleProduct;
-  const real = store !== sampleStorePages.product;
+  const real = !made && !!preview.data?.shown;
   const price = productFieldValue(store as PageProduct, "price");
   const listed = real && items.find((item) => item.slug === product.slug);
   const detail = real

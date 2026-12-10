@@ -24,6 +24,7 @@ import {
   variantPrice,
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
+import { useRef } from "react";
 
 import { AnswerMarkdown } from "../../answers/markdown";
 import "../../answers/answers.css";
@@ -33,7 +34,12 @@ import { defineBlock } from "../../site/kit/ui";
 import "../../site/primitives/interactive.css";
 import { productListOptions, productOptions } from "../queries";
 import { BundleIncludes, unpicked } from "./bundle";
-import { useAskedVariant, usePickOption, useProductChoice } from "./choice";
+import {
+  useAskedVariant,
+  useBuyLinks,
+  usePickOption,
+  useProductChoice,
+} from "./choice";
 import {
   BuyActions,
   ChosenGallery,
@@ -168,6 +174,13 @@ function Details({
     editing,
     choices: bundle ? picks : undefined,
   });
+  // The page's Add to cart and Buy now links, as the Buy box answers them.
+  const box = useRef<HTMLDivElement>(null);
+  useBuyLinks(ownPage && mode !== "off" && mode !== "unknown", {
+    available,
+    put: cart.put,
+    box,
+  });
   const trail = store
     ? storeTrail(store)
     : [
@@ -190,7 +203,7 @@ function Details({
       {showBreadcrumbs && <Crumbs trail={trail} />}
       <div className="st-details" data-sticky={sticky || undefined}>
         <ChosenGallery product={product} layout={gallery} />
-        <div className="st-info">
+        <div className="st-info" id={ownPage ? "buy" : undefined} ref={box}>
           {store?.preview && <PreviewNote product={product} />}
           <div className="grid gap-3">
             <Title className="t-h3">{product.title}</Title>

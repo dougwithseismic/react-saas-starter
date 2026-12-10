@@ -2867,12 +2867,14 @@ work as the Event page does, with the same tokens, pickers, chips and hidden-whe
   saves nothing. It reads `GET /api/admin/store/page-preview?kind=&slug=` (admins, the demo
   viewer and content editors), which answers the items and the one shown as its page shows
   it, reviews included; with no products, or for the demo viewer (whose answer lists real
-  products but shows none), the sample product is used. A design's live preview uses the
+  products by id, without their names, addresses or pictures, and shows none), the sample
+  product is used, in the store's currency. Content editors get drafts and archived products
+  unmasked, as the event pages' preview gives them events. A design's live preview uses the
   sample product, or /shop.
 - **Drafts.** The pages API fills a draft or archived product's page only for an admin
   (`preview: true`); everyone else gets 404, so a draft's words never reach a visitor.
-- **Blocks.** Insert → **Product** has Gallery, Buy box, Price, Stock, Reviews and Bundle
-  contents (`ProductGallery`, `ProductBuyBox`, `ProductPrice`, `ProductStock`,
+- **Blocks.** Insert → **Product** has Gallery, Buy box, Price, Stock, Product reviews and
+  Bundle contents (`ProductGallery`, `ProductBuyBox`, `ProductPrice`, `ProductStock`,
   `ProductReviews`, `ProductBundle` in `features/store/blocks/pieces.tsx`, listed in
   `productPieceBlockNames`; `isPieceBlock` covers both families for Insert's placing). They're
   Product details in pieces, built from the parts it now shares (`parts.tsx`: the gallery,
@@ -2904,10 +2906,12 @@ work as the Event page does, with the same tokens, pickers, chips and hidden-whe
   Ctrl, Shift or Alt. Only a block showing the page's own product takes the page's `#buy`,
   `#reviews` or `#included` anchor.
 - **Template.** The template's Product page (`site-template/pages/store.ts`) is these blocks
-  and bound layers: the Gallery beside a sticky column with the On sale chip, the category
-  link, the name, the rating (linking to `#reviews`), Price, the summary, Stock, Bundle
-  contents and the Buy box; then the description in an Article, Reviews, and more from the
-  category. Product details stays in Insert and keeps working. The site patch replaces an
+  and bound layers: the breadcrumb row (Home / Shop / category / product, as inline Markdown
+  texts, the category's step gone when there's none), then the Gallery beside a sticky column
+  with the On sale chip, the name, the rating (linking to `#reviews`), Price, Stock, Bundle
+  contents and the Buy box; then the description in an Article, Product reviews, and more from
+  the category. No summary layer: without a search description it would repeat the
+  description's first paragraph. Product details stays in Insert and keeps working. The site patch replaces an
   unedited Product page (template point 88, see [Deployment](deployment)).
 
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,

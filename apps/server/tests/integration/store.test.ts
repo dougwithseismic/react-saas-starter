@@ -846,9 +846,14 @@ test("the store's catalogue: admin, audit, variants and what visitors see", {
     const previewed = await visit(`/products/${draftSlug}`, admin.cookie);
     assert.equal(previewed.status, 200);
     assert.equal(previewed.headers.get("cache-control"), "private, no-store");
-    // A member signed in is still a visitor.
+    // A member signed in is still a visitor, and so is the demo viewer:
+    // drafts fill for an admin only.
     assert.equal(
       (await shown(`/products/${draftSlug}`, member.cookie)).status,
+      404,
+    );
+    assert.equal(
+      (await shown(`/products/${draftSlug}`, viewer.cookie)).status,
       404,
     );
 
@@ -891,6 +896,12 @@ test("the store's catalogue: admin, audit, variants and what visitors see", {
     );
     assert.equal(masked.shown, null);
     assert.ok(!JSON.stringify(masked).includes("Draft mug"));
+    // Nor its address, which would name it.
+    assert.ok(!JSON.stringify(masked).includes(draftSlug));
+    assert.equal(
+      masked.items.find((item: { id: string }) => item.id === draft.id)?.slug,
+      draft.id,
+    );
     const tops = await ok(
       await call(
         "GET",

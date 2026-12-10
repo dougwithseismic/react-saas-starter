@@ -247,7 +247,9 @@ test("a product's page: gallery and options by keyboard, each combination's pric
     page.getByRole("heading", { level: 1, name: "Linen tee" }),
   ).toBeVisible();
   await expect(page).toHaveTitle(/Linen tee/);
-  await expect(page.getByRole("link", { name: "Tops" })).toHaveAttribute(
+  const crumbs = page.locator("main nav").first();
+  await expect(crumbs.getByRole("link")).toHaveText(["Home", "Shop", "Tops"]);
+  await expect(crumbs.getByRole("link", { name: "Tops" })).toHaveAttribute(
     "href",
     "/shop/tops",
   );

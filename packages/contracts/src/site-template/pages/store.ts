@@ -3,7 +3,8 @@
 // layers bound to its fields (PRD 156, part A1). Neither has an
 // address of its own: the product page shows at /products/<slug>, the
 // category page at /shop/<slug> and at /shop for every product.
-import { storePageSlugs } from "../../store.js";
+import { inlineMarkdownFormat } from "../../inline-markdown.js";
+import { shopPath, storePageSlugs } from "../../store.js";
 import type { BlockSpec, TemplatePage } from "../build.js";
 import {
   button,
@@ -26,47 +27,64 @@ const block = (
   props: Record<string, unknown> = {},
 ): BlockSpec => ({ block: name, name: layer, props });
 
-/** "Sale", then the category, linked: each gone when the product has none. */
-const chips = () =>
+/** A step of the breadcrumb: its links as inline Markdown. */
+const crumb = (words: string, name: string): BlockSpec => ({
+  block: "Text",
+  name,
+  props: {
+    text: words,
+    format: inlineMarkdownFormat,
+    tag: "span",
+    preset: "sm",
+    style: sx({ color: muted }),
+  },
+});
+
+/**
+ * Home / Shop / the category / the product, as Product details drew it.
+ * The category's step, slash and all, is gone when the product has none.
+ */
+const crumbs = () =>
   stack(
     {
-      name: "Sale and category",
+      name: "Breadcrumb",
+      tag: "nav",
       style: sx({
         flexDirection: "row",
         flexWrap: "wrap",
         alignItems: "center",
-        gap: 12,
+        alignSelf: "stretch",
+        gap: 6,
       }),
     },
     [
-      text("{product.onSale}", {
-        name: "On sale",
-        tag: "p",
-        preset: "tag",
-        style: sx({
-          paddingInline: 10,
-          paddingBlock: 5,
-          borderRadius: 999,
-          background: "var(--accent)",
-          color: ink,
-        }),
-      }),
-      button(
-        { label: "{product.category}", href: "{product.categoryUrl}" },
-        {
-          name: "Category",
-          variant: "link",
-          style: sx({ fontSize: 14, color: muted }),
-        },
-      ),
+      crumb(`[Home](/) / [Shop](${shopPath})`, "Home and Shop"),
+      crumb("/ [{product.category}]({product.categoryUrl})", "Category"),
+      crumb("/ {product.title}", "This product"),
     ],
   );
 
+/** "Sale": gone when the product isn't on sale. */
+const saleChip = () =>
+  text("{product.onSale}", {
+    name: "On sale",
+    tag: "p",
+    preset: "tag",
+    style: sx({
+      alignSelf: "flex-start",
+      paddingInline: 10,
+      paddingBlock: 5,
+      borderRadius: 999,
+      background: "var(--accent)",
+      color: ink,
+    }),
+  });
+
 /**
- * The template's Product page: the pictures beside the name, the rating,
- * the price, the summary, how many are left, a bundle's contents and the
- * buy box, kept in view on wide screens; then the description,
- * the reviews and more from the category.
+ * The template's Product page: the breadcrumb, then the pictures beside the
+ * name, the rating, the price, how many are left, a bundle's contents and
+ * the buy box, kept in view on wide screens; then the description, the
+ * reviews and more from the category.
  */
 export function productPageSections(): BlockSpec[] {
   return [
@@ -79,6 +97,7 @@ export function productPageSections(): BlockSpec[] {
         ),
       },
       [
+        crumbs(),
         grid(
           {
             name: "Columns",
@@ -111,7 +130,7 @@ export function productPageSections(): BlockSpec[] {
               },
               [
                 stack({ name: "Head", style: sx({ gap: 12 }) }, [
-                  chips(),
+                  saleChip(),
                   text("{product.title}", {
                     name: "Name",
                     tag: "h1",
@@ -130,12 +149,6 @@ export function productPageSections(): BlockSpec[] {
                 block("ProductPrice", "Price", {
                   size: "medium",
                   showTax: true,
-                }),
-                text("{product.summary}", {
-                  name: "Summary",
-                  tag: "p",
-                  preset: "body",
-                  style: sx({ color: muted }),
                 }),
                 block("ProductStock", "Stock"),
                 block("ProductBundle", "Bundle contents"),

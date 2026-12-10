@@ -15,17 +15,18 @@
   any of your products or categories, drafts too, or a sample product to design with. The
   link keeps the one you picked.
 - **Insert → Product** has the product page in pieces: **Gallery**, **Buy box**, **Price**,
-  **Stock**, **Reviews** and **Bundle contents**. Picking a colour in the Buy box changes the
-  gallery's picture and the price. Each piece is left off a product that has nothing for it,
-  such as Reviews when there are none.
+  **Stock**, **Product reviews** and **Bundle contents**. Picking a colour in the Buy box
+  changes the gallery's picture and the price. Each piece is left off a product that has
+  nothing for it, such as Product reviews when there are none.
 - Put a product piece on any other page and pick its product in the panel: a Buy box on your
   home page, or the reviews of your best seller on a landing page. Its words can name that
   product.
-- The template's Product page is now built from these pieces, with a **Sale** chip, the
-  category, the rating and the description below. It links to the product's category in
-  place of the Home / Shop / category trail along the top (search engines still get the
-  trail). A site that hasn't changed its Product page gets the new one with the next site
-  update; one you changed keeps yours, and Product details still works.
+- The template's Product page is now built from these pieces: the Home / Shop / category
+  trail along the top, a **Sale** chip, the rating, and the description below. A site that
+  hasn't changed its Product page gets the new one with the next site update; one you
+  changed keeps yours, and Product details still works.
+- Links to `{product.addToCart}` and `{product.buyNow}` work with Product details as well as
+  the Buy box.
 - Try it: Admin → Pages → Product, open the editor, and pick a product in the Previewing bar.
 
 ### Put your event's details in its emails (PRD 155, part E) · Improved

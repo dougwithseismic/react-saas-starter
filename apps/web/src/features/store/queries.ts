@@ -284,12 +284,14 @@ export function prefetchStore(
       name === "ProductDetails" ||
       isProductPieceBlock(name)
     ) {
-      // A product block picks its product (PRD 156); on the product's own
-      // page it shows the page's unless it picked another.
+      // A product block picks its product (PRD 156). On the product's own
+      // page, Product details and a product block picking that product
+      // read it from the page; a Product card always fetches its own.
       const ref = typeof props.product === "string" ? props.product : "";
       const own =
         store?.product &&
-        (name === "ProductDetails" || ref === store.product.id);
+        (name === "ProductDetails" ||
+          (isProductPieceBlock(name) && ref === store.product.id));
       if (ref && !own) soft(queryClient.ensureQueryData(productOptions(ref)));
     } else if (name === "CategoryList") {
       soft(

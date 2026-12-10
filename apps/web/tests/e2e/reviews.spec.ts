@@ -669,11 +669,7 @@ test("the Reviews block is in Insert, and its Style panel picks what it shows", 
 
   await page.getByRole("tab", { name: "Insert" }).click();
   await expect(page.getByText("Marketing", { exact: true })).toBeVisible();
-  // Marketing's Reviews: the Product group's (PRD 156) comes before it.
-  await page
-    .getByRole("button", { name: /^Reviews$/ })
-    .last()
-    .click();
+  await page.getByRole("button", { name: /^Reviews$/ }).click();
   // The canvas draws sample reviews, and says they're samples.
   const canvas = page.locator(".page-editor-frame");
   await expect(canvas.getByRole("note")).toContainText("Sample reviews.");

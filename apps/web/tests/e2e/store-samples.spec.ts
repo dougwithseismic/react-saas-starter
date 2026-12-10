@@ -272,10 +272,8 @@ test("a visitor shops the samples: Fit for Business's editions and contents, and
     "alt",
     /^Fit for Business standing against a wall/,
   );
-  await expect(page.getByRole("link", { name: "Guides" })).toHaveAttribute(
-    "href",
-    "/shop/guides",
-  );
+  const crumbs = page.locator("main nav").first();
+  await expect(crumbs.getByRole("link")).toHaveText(["Home", "Shop", "Guides"]);
   const edition = page.getByRole("group", { name: /^Edition/ });
   await expect(edition.getByRole("radio")).toHaveCount(3);
   await expect(

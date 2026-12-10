@@ -108,8 +108,9 @@ connected, as before. Once Stripe is connected the setting does nothing and chec
 Stripe's own form: the switch is greyed out with "Stripe is connected: checkout takes
 payments."
 
-Draft and archived products, and draft categories, answer 404. An admin, or a viewer, who opens
-one at its address sees it with a "This product is a draft." note, never indexed.
+Draft and archived products, and draft categories, answer 404. An admin who opens one at its
+address sees it with a "This product is a draft." note, never indexed; the demo viewer gets the
+404, as visitors do (`seesDrafts` in `modules/store/routes.ts`).
 
 **Sample products (PRD 98, part A).** A store with nothing in it gets the site template's
 sample store: twelve products in five categories (Guides, Templates and tools, Merch, and
@@ -323,8 +324,8 @@ the browser loads the preview with their cookies.
 - **CategoryList**: the top level, the page's own (on a category page, the ones under it or
   beside it) or the ones under a picked category, as cards with images and counts, or chips.
 - **The product blocks** (PRD 156, part A1), in their own Insert group, **Product**: Gallery,
-  Buy box, Price, Stock, Reviews and Bundle contents, Product details in pieces. See Designing
-  the store's pages below.
+  Buy box, Price, Stock, Product reviews and Bundle contents, Product details in pieces. See
+  Designing the store's pages below.
 
 The toolbar's controls and the quantity field are styled in `store.css`, so the page sections'
 reset for form controls (`pages.css`) leaves `.st-tools` and `.st-qty` out, as it does the Form
@@ -372,7 +373,7 @@ product, or one picked in their panel on any other page:
 - **Price**: the picked combination's price with its "was", the instalments line and the tax
   line (each can be off).
 - **Stock**: "In stock", "Only 3 left" or "Sold out"; none for a download.
-- **Reviews**: the rating and the newest reviews of the product (a course's product: its
+- **Product reviews**: the rating and the newest reviews of the product (a course's product: its
   course), with Write a review, from `GET /api/reviews/on/…`; `#reviews` on the page.
 - **Bundle contents**: a bundle's items and the variant picks buying it needs; `#included`.
 
@@ -382,11 +383,12 @@ pictures, no price, no reviews, not a bundle) isn't drawn on the site, and shows
 reason in the editor. Nothing here changes checkout, prices, tax, stock or Stripe: the blocks
 draw what the existing endpoints answer and buy through the existing paths.
 
-The template's Product page is built from these blocks and bound layers (the On sale chip, the
-category link, the name, the rating linking to the reviews, the summary, the description in an
-Article) with "You might also like" below; there's no breadcrumb row on it any more (the
-category link takes its place; the BreadcrumbList structured data is unchanged). Product
-details stays in Insert and keeps working. The site patch replaces an unedited Product page and
+The template's Product page is built from these blocks and bound layers (the Home / Shop /
+category / product breadcrumb row as Product details drew it, the On sale chip, the name, the
+rating linking to the reviews, the description in an Article) with "You might also like" below.
+It has no summary layer: with no search description, `{product.summary}` is the description's
+first paragraph, which the Article shows anyway. Product details stays in Insert and keeps
+working. The site patch replaces an unedited Product page and
 leaves an edited one, which `--replace store/product` takes (template point 88, see
 [Deployment](deployment)).
 
