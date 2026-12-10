@@ -55,4 +55,5 @@ CREATE INDEX "agent_jobs_queue_idx" ON "agent_jobs" USING btree ("created_at") W
 CREATE INDEX "agent_jobs_status_idx" ON "agent_jobs" USING btree ("status","created_at");--> statement-breakpoint
 CREATE INDEX "agent_jobs_recent_idx" ON "agent_jobs" USING btree ("created_at","id");--> statement-breakpoint
 CREATE INDEX "agent_jobs_finished_idx" ON "agent_jobs" USING btree ("finished_at");--> statement-breakpoint
-CREATE INDEX "agent_jobs_user_idx" ON "agent_jobs" USING btree ("user_id");
+CREATE INDEX "agent_jobs_user_idx" ON "agent_jobs" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "agent_jobs_flow_idx" ON "agent_jobs" USING btree ("flow_id");

@@ -1,5 +1,5 @@
 {
-  "id": "36aab76b-9a8c-49e1-8452-7720499bd843",
+  "id": "92bb941b-7212-475a-8716-57e10583f90b",
   "prevId": "66e474c9-5ff3-44a9-ba2a-20bfa7e3a23d",
   "version": "7",
   "dialect": "postgresql",
@@ -2946,6 +2946,21 @@
           "columns": [
             {
               "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_jobs_flow_idx": {
+          "name": "agent_jobs_flow_idx",
+          "columns": [
+            {
+              "expression": "flow_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
