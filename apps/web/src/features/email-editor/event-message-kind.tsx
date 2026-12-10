@@ -87,6 +87,11 @@ function audienceWords(
   return who;
 }
 
+/** The same words inside a sentence: only its first letter goes down, so a
+ * tier's own name keeps its capitals ("everyone with a VIP ticket"). */
+const midSentence = (words: string) =>
+  words.charAt(0).toLowerCase() + words.slice(1);
+
 function Problem({
   error,
   retry,
@@ -568,7 +573,7 @@ function SendDialog({
           ) : (
             <p className="text-foreground leading-[1.5]">
               <strong className="font-[650]">{people(total)}</strong>:{" "}
-              {audienceWords(saved.audience, reach.data.tiers).toLowerCase()} at{" "}
+              {midSentence(audienceWords(saved.audience, reach.data.tiers))} at{" "}
               {event.title}.
               {reach.data.left > 0 &&
                 ` ${count(reach.data.left)} left out: they stopped this event's messages, or their address bounced.`}{" "}

@@ -295,6 +295,11 @@ test("an admin emails an event's attendees from People, on the email canvas", as
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Send to the attendees" });
   await expect(dialog).toContainText("You can't unsend it.");
+  await expect(dialog).toContainText(
+    isMobile
+      ? "every attendee at Founders' supper"
+      : "everyone with a VIP ticket at Founders' supper",
+  );
   await shot(page, "send-dialog");
   const people = isMobile ? "2 people" : "1 person";
   await dialog.getByRole("button", { name: `Send to ${people}` }).click();
