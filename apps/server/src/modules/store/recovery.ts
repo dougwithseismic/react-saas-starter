@@ -683,8 +683,10 @@ export function createRecovery(db: Database, deps: RecoveryDeps) {
         .where(gt(abandoned.createdAt, since))
         .orderBy(desc(abandoned.createdAt))
         .limit(recoveryLimits.recent);
+      const { currency } = await readStoreSettings(db);
       return {
         days: recoveryLimits.summaryDays,
+        currency,
         abandoned: Number(counts?.abandoned ?? 0),
         askable: Number(counts?.askable ?? 0),
         recovered: recovered.reduce((sum, row) => sum + Number(row.count), 0),

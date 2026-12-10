@@ -87,6 +87,7 @@ const row: AdminOrderRow = {
 
 const recovery = (masked: boolean): OrderRecovery => ({
   days: 30,
+  currency: "GBP",
   abandoned: 12,
   askable: 7,
   recovered: 2,

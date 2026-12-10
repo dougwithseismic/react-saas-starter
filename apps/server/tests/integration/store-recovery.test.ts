@@ -740,6 +740,8 @@ test("abandoned checkouts: who's kept, the trigger, the resume link, the code an
       await call("GET", "/api/admin/store/orders", admin.cookie),
     );
     assert.ok(list.recovery && before.recovery);
+    // Nothing recovered yet still shows the store's own currency.
+    assert.equal(before.recovery.currency, "GBP");
     assert.equal(list.recovery.recovered, before.recovery.recovered + 1);
     assert.ok(
       (list.recovery.revenue.find((each) => each.currency === "GBP")?.amount ??

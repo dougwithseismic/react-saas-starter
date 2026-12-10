@@ -159,7 +159,7 @@ function RecoveryStrip({ recovery }: { recovery: OrderRecovery }) {
             ? recovery.revenue
                 .map((each) => formatPrice(each.amount, each.currency))
                 .join(" · ")
-            : formatPrice(0, "usd")}
+            : formatPrice(0, recovery.currency)}
         </Figure>
       </dl>
       {recovery.recent.length > 0 && (

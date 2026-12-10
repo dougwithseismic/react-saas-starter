@@ -255,6 +255,8 @@ export const orderRecoverySchema = z.object({
   revenue: z.array(
     z.object({ currency: z.string(), amount: z.number().int() }),
   ),
+  /** The store's currency, for nothing recovered yet. */
+  currency: z.string(),
   /** The newest abandoned checkouts that may be asked back. */
   recent: z.array(
     z.object({
