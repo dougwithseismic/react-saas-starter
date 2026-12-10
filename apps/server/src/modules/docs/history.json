@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "14e8651451",
-    "date": "2026-12-10T00:16:38.000Z"
+    "commit": "34fe3a99ed",
+    "date": "2026-12-10T00:42:32.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -52,8 +52,8 @@
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "d154164c18606733092995100d623b4f302b1930",
-      "date": "2026-12-10T00:24:11.000Z",
-      "commit": null
+      "date": "2026-12-10T00:25:47.000Z",
+      "commit": "c739c184dd"
     },
     "docs/public/22-members-only-content.md": {
       "hash": "83ca846c97e4169aef4360e5f2af796fd9f4fa54",
@@ -282,23 +282,23 @@
     },
     "docs/public/71-short-links-and-qr-codes.md": {
       "hash": "bf864a4b78f8d651bed781a2d8b3975dac7a412e",
-      "date": "2026-12-10T00:24:11.000Z",
-      "commit": null
+      "date": "2026-12-10T00:25:47.000Z",
+      "commit": "c739c184dd"
     }
   },
   "changes": [
     {
       "file": "docs/public/21-the-affiliate-program.md",
-      "date": "2026-12-10T00:24:11.000Z",
-      "commit": null,
-      "line": "Affiliates' links in Admin → Links",
+      "date": "2026-12-10T00:25:47.000Z",
+      "commit": "c739c184dd",
+      "line": "Affiliates' links in Admin → Links, with their clicks, scans, revenue and QR codes",
       "added": false
     },
     {
       "file": "docs/public/71-short-links-and-qr-codes.md",
-      "date": "2026-12-10T00:24:11.000Z",
-      "commit": null,
-      "line": "Affiliates' links in Admin → Links",
+      "date": "2026-12-10T00:25:47.000Z",
+      "commit": "c739c184dd",
+      "line": "Affiliates' links in Admin → Links, with their clicks, scans, revenue and QR codes",
       "added": false
     },
     {
@@ -3942,6 +3942,15 @@
           "apps/web/src/features/admin-search/registry.ts",
           "apps/web/src/features/shell/command-menu.tsx"
         ],
+        "more": 0
+      }
+    ],
+    "docs/public/51-agents-and-the-api.md": [
+      {
+        "commit": "c739c184dd",
+        "date": "2026-12-10T00:25:47.000Z",
+        "line": "Affiliates' links in Admin → Links, with their clicks, scans, revenue and QR codes",
+        "files": ["apps/server/src/modules/agent-tools/link-tools.ts"],
         "more": 0
       }
     ],
