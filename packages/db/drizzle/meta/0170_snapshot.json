@@ -1,6 +1,6 @@
 {
   "id": "66e474c9-5ff3-44a9-ba2a-20bfa7e3a23d",
-  "prevId": "fb145621-6ddc-4c09-bd3d-884391f2678a",
+  "prevId": "90e56911-aac8-45cb-ace9-338e972e116b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -30689,6 +30689,89 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.store_abandoned_checkouts": {
+      "name": "store_abandoned_checkouts",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consent": {
+          "name": "consent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_abandoned_checkouts_created_idx": {
+          "name": "store_abandoned_checkouts_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "store_abandoned_checkouts_email_idx": {
+          "name": "store_abandoned_checkouts_email_idx",
+          "columns": [
+            {
+              "expression": "lower(\"email\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_abandoned_checkouts_order_id_store_orders_id_fk": {
+          "name": "store_abandoned_checkouts_order_id_store_orders_id_fk",
+          "tableFrom": "store_abandoned_checkouts",
+          "tableTo": "store_orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.store_bundle_items": {
       "name": "store_bundle_items",
       "schema": "",
@@ -31007,6 +31090,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "recovery_link_id": {
+          "name": "recovery_link_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -32196,6 +32285,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "recovery_link_id": {
+          "name": "recovery_link_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "stripe_event_at": {
           "name": "stripe_event_at",
           "type": "timestamp with time zone",
@@ -32346,6 +32441,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "store_orders_recovery_idx": {
+          "name": "store_orders_recovery_idx",
+          "columns": [
+            {
+              "expression": "recovery_link_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"store_orders\".\"recovery_link_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -32355,6 +32466,19 @@
           "tableTo": "user",
           "columnsFrom": [
             "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "store_orders_recovery_link_id_store_recovery_links_id_fk": {
+          "name": "store_orders_recovery_link_id_store_recovery_links_id_fk",
+          "tableFrom": "store_orders",
+          "tableTo": "store_recovery_links",
+          "columnsFrom": [
+            "recovery_link_id"
           ],
           "columnsTo": [
             "id"
@@ -32915,6 +33039,113 @@
           "nullsNotDistinct": false,
           "columns": [
             "event_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.store_recovery_links": {
+      "name": "store_recovery_links",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "step_row_id": {
+          "name": "step_row_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "discount_id": {
+          "name": "discount_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_recovery_links_order_idx": {
+          "name": "store_recovery_links_order_idx",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_recovery_links_order_id_store_orders_id_fk": {
+          "name": "store_recovery_links_order_id_store_orders_id_fk",
+          "tableFrom": "store_recovery_links",
+          "tableTo": "store_orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "store_recovery_links_discount_id_store_discounts_id_fk": {
+          "name": "store_recovery_links_discount_id_store_discounts_id_fk",
+          "tableFrom": "store_recovery_links",
+          "tableTo": "store_discounts",
+          "columnsFrom": [
+            "discount_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "store_recovery_links_step_row_id_unique": {
+          "name": "store_recovery_links_step_row_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "step_row_id"
           ]
         }
       },
