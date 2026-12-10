@@ -685,6 +685,39 @@ export const communityEventDraftSchema = z
 export type CommunityEventDraft = z.input<typeof communityEventDraftSchema>;
 
 /**
+ * An event an agent drafts with create_event (PRD 147, part C3): for
+ * anyone (the default), unlisted, or a space's members, by the space's
+ * address. It stays a draft until an admin, or publish_event, publishes it.
+ */
+export const eventDraftInputSchema = z
+  .strictObject({
+    audience: z
+      .enum(eventAudiences)
+      .default("anyone")
+      .describe(
+        "anyone (listed on /events), unlisted (only people with the link) or space (one space's members)",
+      ),
+    space: z
+      .string()
+      .min(1)
+      .max(60)
+      .optional()
+      .describe("For a space's event: the space's address, e.g. general"),
+    slug: eventSlugSchema
+      .optional()
+      .describe(
+        "Its address at /events/<slug>; made from the title if left out",
+      ),
+    ...withDefaults,
+  })
+  .superRefine(checkEvent)
+  .refine((value) => (value.audience === "space") === !!value.space, {
+    path: ["space"],
+    message: "Give a space's address for a space's event, and only then",
+  });
+export type EventDraftInput = z.input<typeof eventDraftInputSchema>;
+
+/**
  * A change to an event: any of its fields. A date in a series changes
  * alone (`this`) or with every date after it (`following`), which can also
  * move the series' last day.

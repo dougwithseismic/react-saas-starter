@@ -1137,6 +1137,7 @@ export function apiRoutes(
       community,
       memberComments,
       communityEvents,
+      eventReports,
       communityBelonging,
       messages,
       appEvents,

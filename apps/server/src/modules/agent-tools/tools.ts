@@ -105,6 +105,7 @@ import type { DesignTasks } from "../design-tasks/service.js";
 import type { DocsCoverageService } from "../docs/coverage.js";
 import type { PublicDocs } from "../docs/service.js";
 import type { EmailDesigns } from "../email/designs.js";
+import type { EventReports } from "../events/reports.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
 import type { MetaEventsService } from "../feeds/events.js";
@@ -146,6 +147,7 @@ import { courseTools } from "./course-tools.js";
 import { designTaskTools } from "./design-task-tools.js";
 import { designTools } from "./design-tools.js";
 import { emailDesignTools } from "./email-design-tools.js";
+import { eventTools } from "./event-tools.js";
 import { feedTools } from "./feed-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
 import { hookTools } from "./hook-tools.js";
@@ -235,7 +237,12 @@ export type AgentToolServices = {
   // and members' feedback, and moderate.
   memberComments?: CommentsService;
   // Events (PRD 102, part B): an agent drafts one for an admin to publish.
-  communityEvents?: Pick<CommunityEventsService, "create">;
+  communityEvents?: Pick<
+    CommunityEventsService,
+    "create" | "update" | "attendees"
+  >;
+  /** Event reports (PRD 147, part C3). */
+  eventReports?: EventReports;
   // Levels and points (PRD 102, part C): read and set the levels, read a
   // member's points and correct them.
   communityBelonging?: CommunityBelonging;
@@ -1882,6 +1889,12 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       community: services.community,
       events: services.communityEvents,
       belonging: services.communityBelonging,
+    }),
+    // Events: drafted, published, their sales and attendees (PRD 147, C3).
+    ...eventTools({
+      community: services.community,
+      events: services.communityEvents,
+      reports: services.eventReports,
     }),
     // Emails on the canvas (PRD 146, part C).
     ...emailDesignTools({ designs: services.emailDesigns }),
