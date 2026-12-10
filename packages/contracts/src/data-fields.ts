@@ -89,6 +89,14 @@ export const eventFields: readonly DataField[] = [
     "isn't cancelled",
   ),
   field(
+    "status",
+    "On now or ended",
+    "Event",
+    "text",
+    "On now while it's on, Ended once it's over",
+    "isn't on now or over",
+  ),
+  field(
     "soldOut",
     "Sold out",
     "Event",
@@ -385,6 +393,12 @@ export function eventFieldValue(
       return eventPlaceLabels[event.place];
     case "cancelled":
       return event.status === "cancelled" ? "Cancelled" : "";
+    case "status":
+      return event.status === "live"
+        ? "On now"
+        : event.status === "ended"
+          ? "Ended"
+          : "";
     case "soldOut":
       return event.full || event.tickets?.soldOut ? "Sold out" : "";
     case "repeats":
@@ -547,10 +561,15 @@ export function emptyFieldsIn(
   return empty;
 }
 
-/** "Hidden on the site: this event has no doors time." */
-export function hiddenNote(fields: readonly DataField[]) {
-  const said = fields.map(
-    (item) => item.empty ?? `has no ${item.label.toLowerCase()}`,
+/**
+ * "Hidden on the site: this event has no doors time.", from the empty
+ * fields, or what a block says the event lacks ("has no hosts").
+ */
+export function hiddenNote(lacks: readonly (DataField | string)[]) {
+  const said = lacks.map((item) =>
+    typeof item === "string"
+      ? item
+      : (item.empty ?? `has no ${item.label.toLowerCase()}`),
   );
   const unique = [...new Set(said)];
   const list =

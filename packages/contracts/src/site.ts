@@ -203,6 +203,10 @@ export const eventPieceBlockNames = [
   "EventCountdown",
 ] as const satisfies readonly SiteBlockName[];
 
+/** Whether a block (by name) is one of an event's pieces. */
+export const isEventPieceBlock = (name: string | undefined) =>
+  (eventPieceBlockNames as readonly (string | undefined)[]).includes(name);
+
 /**
  * How many items a block's lists hold: the editor's "Add" stops here and
  * `import_page` refuses more (PRD 66).

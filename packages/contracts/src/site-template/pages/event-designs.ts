@@ -14,6 +14,7 @@ import {
   button,
   grid,
   image,
+  kicker,
   merge,
   padY,
   section,
@@ -78,8 +79,12 @@ const about = (heading = "About") =>
   block("EventText", "About", { show: "description", heading });
 const refunds = (heading = "Refund policy") =>
   block("EventText", "Refund policy", { show: "refundPolicy", heading });
-const countdown = (label = "Starts in", look = "tiles") =>
-  block("EventCountdown", "Countdown", { label, look, align: "start" });
+const countdown = () =>
+  block("EventCountdown", "Countdown", {
+    label: "Starts in",
+    look: "line",
+    align: "left",
+  });
 
 /** "Events / <title>": back to the list. */
 const crumbs = () =>
@@ -119,21 +124,50 @@ const crumbs = () =>
     ],
   );
 
-/** The category as a small grey chip, hidden when the event has none. */
-const category = (tone: "paper" | "light" = "paper") =>
-  text("{event.category}", {
-    name: "Category",
+/** A small round label, gone when its field is empty. */
+const chip = (words: string, name: string, background: string, color = ink) =>
+  text(words, {
+    name,
     tag: "p",
     preset: "tag",
     style: sx({
-      alignSelf: "flex-start",
       paddingInline: 10,
       paddingBlock: 5,
       borderRadius: 999,
-      background: tone === "paper" ? "var(--paper)" : "#ffffff26",
-      color: tone === "paper" ? ink : "#ffffff",
+      background,
+      color,
     }),
   });
+
+/** On now or Ended (hidden otherwise), then the category, in a row. */
+const chips = (tone: "paper" | "light" = "paper") =>
+  stack(
+    {
+      name: "Chips",
+      style: sx({
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 8,
+      }),
+    },
+    tone === "paper"
+      ? [
+          chip("{event.status}", "On now or ended", "var(--accent)"),
+          chip("{event.category}", "Category", "var(--paper)"),
+        ]
+      : [
+          chip("{event.status}", "On now or ended", "#ffffff"),
+          chip("{event.category}", "Category", "#ffffff26", "#ffffff"),
+        ],
+  );
+
+/** The replay, once there is one. */
+const replay = (variant: "outline-dark" | "outline-light" = "outline-dark") =>
+  button(
+    { label: "Watch the replay", href: "{event.replay}" },
+    { name: "Replay", variant, style: sx({ alignSelf: "flex-start" }) },
+  );
 
 /**
  * The button to the registration or tickets box: Register, Join the
@@ -174,12 +208,7 @@ const cancelled = () =>
 
 /** A fact's small grey label over its words. */
 const factLabel = (words: string) =>
-  text(words, {
-    name: "Label",
-    tag: "p",
-    preset: "kicker",
-    style: sx({ color: grey }),
-  });
+  kicker(words, { style: sx({ color: grey }) });
 
 /** When and where, in grey boxes side by side. */
 const facts = () =>
@@ -265,16 +294,11 @@ const cover = (eager = true) =>
     },
   );
 
-/** Two columns, the second a fixed side column; one on phones. */
-const columns = (
-  main: BlockSpec,
-  side: BlockSpec,
-  sideWidth = 360,
-  name = "Columns",
-) =>
+/** The main column beside a fixed side column; one column on phones. */
+const columns = (main: BlockSpec[], side: BlockSpec, sideWidth = 360) =>
   grid(
     {
-      name,
+      name: "Columns",
       style: sx(
         {
           gridTemplateColumns: `minmax(0, 1fr) ${sideWidth}px`,
@@ -286,7 +310,7 @@ const columns = (
         { gridTemplateColumns: "minmax(0, 1fr)" },
       ),
     },
-    [main, side],
+    [stack({ name: "Main", style: sx({ gap: 40, minWidth: 0 }) }, main), side],
   );
 
 /** The side column, kept in view while the page scrolls on wide screens. */
@@ -314,11 +338,11 @@ export function eventPageSections(): BlockSpec[] {
       [
         crumbs(),
         columns(
-          stack({ name: "Main", style: sx({ gap: 40, minWidth: 0 }) }, [
+          [
             stack({ name: "Top", style: sx({ gap: 28 }) }, [
               cover(),
               stack({ name: "Head", style: sx({ gap: 14 }) }, [
-                category(),
+                chips(),
                 text("{event.title}", {
                   name: "Title",
                   tag: "h1",
@@ -331,6 +355,7 @@ export function eventPageSections(): BlockSpec[] {
                   preset: "lg",
                   style: sx({ color: muted }),
                 }),
+                replay(),
                 action("dark", true),
               ]),
               cancelled(),
@@ -342,7 +367,7 @@ export function eventPageSections(): BlockSpec[] {
             venue(),
             questions(),
             refunds(),
-          ]),
+          ],
           side([register(), calendar()]),
         ),
       ],
@@ -437,7 +462,7 @@ function workshopSections(): BlockSpec[] {
               ],
             ),
             stack({ name: "Title", style: sx({ gap: 20 }) }, [
-              category(),
+              chips(),
               text("{event.title}", {
                 name: "Title",
                 tag: "h1",
@@ -461,7 +486,7 @@ function workshopSections(): BlockSpec[] {
                     gap: 24,
                   }),
                 },
-                [action("dark"), countdown("Starts in", "line")],
+                [action("dark"), replay(), countdown()],
               ),
             ]),
           ],
@@ -471,14 +496,14 @@ function workshopSections(): BlockSpec[] {
     ),
     band("Workshop", [
       columns(
-        stack({ name: "Main", style: sx({ gap: 40, minWidth: 0 }) }, [
+        [
           cover(false),
           about("What you'll do"),
           agenda("The plan"),
           hosts("Your host"),
           questions(),
           refunds(),
-        ]),
+        ],
         side([register(), venue(), calendar()]),
       ),
     ]),
@@ -514,7 +539,7 @@ function conferenceSections(): BlockSpec[] {
         ),
       },
       [
-        category("light"),
+        chips("light"),
         text("{event.date} · {event.where}", {
           name: "Date and place",
           tag: "p",
@@ -534,30 +559,24 @@ function conferenceSections(): BlockSpec[] {
           style: sx({ maxWidth: 680, color: "#ffffffcc" }),
         }),
         cancelled(),
-        action("accent"),
+        stack(
+          {
+            name: "Buttons",
+            style: sx({ flexDirection: "row", flexWrap: "wrap", gap: 12 }),
+          },
+          [action("accent"), replay("outline-light")],
+        ),
       ],
     ),
     band("Speakers", [hosts("Speakers", "cards")]),
     band(
       "Programme",
-      [
-        columns(
-          stack({ name: "Main", style: sx({ gap: 40, minWidth: 0 }) }, [
-            agenda("Programme"),
-          ]),
-          side([venue("Venue"), calendar()]),
-          400,
-        ),
-      ],
+      [columns([agenda("Programme")], side([venue("Venue"), calendar()]), 400)],
       "var(--paper)",
     ),
     band("Tickets", [
       columns(
-        stack({ name: "Main", style: sx({ gap: 40, minWidth: 0 }) }, [
-          about("About the conference"),
-          questions(),
-          refunds(),
-        ]),
+        [about("About the conference"), questions(), refunds()],
         side([register()], "Tickets"),
         400,
       ),

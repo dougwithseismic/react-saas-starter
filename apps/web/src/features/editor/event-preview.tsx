@@ -36,6 +36,7 @@ import {
   Pencil,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { eventChoiceDetail } from "../events/blocks/pick-field";
 import { sampleEvent } from "../events/blocks/sample";
 import {
   eventPreviewOptions,
@@ -74,13 +75,6 @@ export function useEventPreview(page: Page): SiteEvents | undefined {
     // While the first answer comes, and with no events, the made-up one.
     return (!sample && shownEvents(shown)) || sampleSiteEvents;
   }, [on, sample, shown]);
-}
-
-/** "Draft", "Cancelled": what a choice adds to its title. */
-function eventMarks(event: { published: boolean; cancelled: boolean }) {
-  return [!event.published && "Draft", event.cancelled && "Cancelled"].filter(
-    Boolean,
-  ) as string[];
 }
 
 type Listed = EventPreview["events"][number];
@@ -126,11 +120,12 @@ export function EventPreviewBar({ page }: { page: Page }) {
   const value = shown?.slug ?? sampleChoice;
   const label = shown ? shown.title : "Sample event";
   const listed = shown && events.find((each) => each.slug === shown.slug);
-  const detail = [
-    eventDay(event.startsAt, event.timeZone),
-    ...(listed ? eventMarks(listed) : []),
-    ...(shown ? [] : ["made up, to design with"]),
-  ].join(" · ");
+  const detail = listed
+    ? eventChoiceDetail(listed)
+    : [
+        eventDay(event.startsAt, event.timeZone),
+        ...(shown ? [] : ["made up, to design with"]),
+      ].join(" · ");
   const upcoming = events.filter((each) => !each.past);
   const past = events.filter((each) => each.past);
   const choose = (next: string) => {
@@ -142,10 +137,7 @@ export function EventPreviewBar({ page }: { page: Page }) {
       key={each.slug}
       value={`${each.title} ${each.slug}`}
       title={each.title}
-      detail={[
-        eventDay(each.startsAt, each.timeZone),
-        ...eventMarks(each),
-      ].join(" · ")}
+      detail={eventChoiceDetail(each)}
       chosen={each.slug === value}
       onPick={() => choose(each.slug)}
     />

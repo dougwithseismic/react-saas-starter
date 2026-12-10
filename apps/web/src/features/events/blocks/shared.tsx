@@ -18,9 +18,10 @@ import {
   eventPlaceLabels,
   eventWhenWords,
   eventZoneName,
+  type PublicEvent,
 } from "@repo/contracts";
 import { MapPin, Plus, TriangleAlert, Video } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { useHydrated } from "../../../lib/ssr";
 import { SiteLink } from "../../site/kit/editable";
 import { useMediaImage } from "../../site/kit/media";
@@ -174,24 +175,27 @@ export function EventTile({
   );
 }
 
+type Timed = { startsAt: string; endsAt: string; timeZone: string };
+
+/**
+ * When the event is in the visitor's own zone, when that reads differently
+ * from its own: only once the browser knows their zone, else null.
+ */
+export function useTheirWhen(event: Timed) {
+  const hydrated = useHydrated();
+  if (!hydrated) return null;
+  const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (own === event.timeZone) return null;
+  const theirs = eventWhenWords({ ...event, timeZone: own });
+  return theirs === eventWhenWords(event) ? null : theirs;
+}
+
 /**
  * When it is in the event's zone, and in the visitor's when that's
  * different (only once the browser knows their zone).
  */
-export function EventWhen({
-  event,
-}: {
-  event: { startsAt: string; endsAt: string; timeZone: string };
-}) {
-  const hydrated = useHydrated();
-  const own = hydrated
-    ? Intl.DateTimeFormat().resolvedOptions().timeZone
-    : event.timeZone;
-  const theirs =
-    own !== event.timeZone &&
-    eventWhenWords({ ...event, timeZone: own }) !== eventWhenWords(event)
-      ? eventWhenWords({ ...event, timeZone: own })
-      : null;
+export function EventWhen({ event }: { event: Timed }) {
+  const theirs = useTheirWhen(event);
   return (
     <>
       <span className="ev-fact-main">
@@ -251,14 +255,50 @@ export function VenueFact({
   );
 }
 
-/** Getting there and accessibility, under a venue's event. */
-export function VenueNotes({ venue }: { venue: EventVenue }) {
-  if (!venue.directions && !venue.accessibility) return null;
+/**
+ * A part of an event's page under its heading: the description, hosts,
+ * agenda, questions. Its heading's id is its own, so two on a page (an
+ * event's blocks) never share one. `heading` may be an editable text.
+ */
+export function EventSection({
+  heading,
+  children,
+}: {
+  /** None: no heading (an event block's, cleared). */
+  heading: ReactNode | null;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const titled = heading !== null && heading !== undefined;
   return (
-    <section className="ev-section" aria-labelledby="ev-getting-there">
-      <h2 id="ev-getting-there" className="t-h4">
-        Getting there
-      </h2>
+    <section className="ev-section" aria-labelledby={titled ? id : undefined}>
+      {titled && (
+        <h2 id={id} className="t-h4">
+          {heading}
+        </h2>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/**
+ * A venue's directions and accessibility notes, as Getting there shows
+ * them; `titled` gives the directions a "Getting there" heading of their
+ * own (the Venue block, headed "Where").
+ */
+export function VenueNoteText({
+  venue,
+  titled = false,
+}: {
+  venue: EventVenue;
+  titled?: boolean;
+}) {
+  return (
+    <>
+      {venue.directions && titled && (
+        <h3 className="t-h5 mt-5 mb-2 text-(--ink)">Getting there</h3>
+      )}
       {venue.directions && <p className="ev-plain">{venue.directions}</p>}
       {venue.accessibility && (
         <>
@@ -266,15 +306,43 @@ export function VenueNotes({ venue }: { venue: EventVenue }) {
           <p className="ev-plain">{venue.accessibility}</p>
         </>
       )}
-    </section>
+    </>
   );
 }
 
-function HostPhoto({ host }: { host: EventHost }) {
+/** Online: how and when who comes gets the link to join. */
+export function OnlineFact({ event }: { event: PublicEvent }) {
+  if (!event.online) return null;
+  return (
+    <Fact icon={<Video size={18} aria-hidden="true" />} label="Online">
+      <span className="ev-fact-main">
+        {event.venue ? "Also online" : "Online"}
+      </span>
+      <span className="ev-fact-sub">
+        {event.tickets
+          ? "Each ticket's page has the link from "
+          : "Who registers gets the link by email, and on their registration from "}
+        {eventClock(event.online.opensAt, event.timeZone)}.
+      </span>
+    </Fact>
+  );
+}
+
+/** Getting there and accessibility, under a venue's event. */
+export function VenueNotes({ venue }: { venue: EventVenue }) {
+  if (!venue.directions && !venue.accessibility) return null;
+  return (
+    <EventSection heading="Getting there">
+      <VenueNoteText venue={venue} />
+    </EventSection>
+  );
+}
+
+function HostPhoto({ host, sizes }: { host: EventHost; sizes: string }) {
   const attributes = useMediaImage(
     host.photo?.src ?? "",
     host.photo?.alt ?? "",
-    { sizes: "56px" },
+    { sizes },
   );
   return (
     <span className="ev-host-photo">
@@ -293,6 +361,36 @@ function HostPhoto({ host }: { host: EventHost }) {
   );
 }
 
+/**
+ * The hosts: a photo (or their initials) beside each name and line, two
+ * across, or as bigger cards ("cards", a conference's speakers).
+ */
+export function HostList({
+  hosts,
+  look = "list",
+}: {
+  hosts: EventHost[];
+  look?: "list" | "cards";
+}) {
+  return (
+    <ul className="ev-hosts" data-look={look === "cards" ? "cards" : undefined}>
+      {hosts.map((host, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: hosts have no ids
+        <li key={index} className="ev-host">
+          <HostPhoto
+            host={host}
+            sizes={look === "cards" ? "(max-width: 480px) 50vw, 280px" : "56px"}
+          />
+          <span className="min-w-0">
+            <p className="ev-host-name">{host.name}</p>
+            {host.line && <p className="ev-host-line">{host.line}</p>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Hosts({
   hosts,
   heading = "Hosts and speakers",
@@ -302,27 +400,14 @@ export function Hosts({
 }) {
   if (!hosts.length) return null;
   return (
-    <section className="ev-section" aria-labelledby="ev-hosts">
-      <h2 id="ev-hosts" className="t-h4">
-        {heading}
-      </h2>
-      <ul className="ev-hosts">
-        {hosts.map((host, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: hosts have no ids
-          <li key={index} className="ev-host">
-            <HostPhoto host={host} />
-            <span className="min-w-0">
-              <p className="ev-host-name">{host.name}</p>
-              {host.line && <p className="ev-host-line">{host.line}</p>}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <EventSection heading={heading}>
+      <HostList hosts={hosts} />
+    </EventSection>
   );
 }
 
-export function Agenda({
+/** The agenda's parts, each at its time, with the zone the times are in. */
+export function AgendaList({
   agenda,
   timeZone,
   startsAt,
@@ -331,12 +416,8 @@ export function Agenda({
   timeZone: string;
   startsAt: string;
 }) {
-  if (!agenda.length) return null;
   return (
-    <section className="ev-section" aria-labelledby="ev-agenda">
-      <h2 id="ev-agenda" className="t-h4">
-        Agenda
-      </h2>
+    <>
       <p className="t-sm mb-3 text-(--grey)">
         Times are {eventZoneName(startsAt, timeZone)}.
       </p>
@@ -354,41 +435,59 @@ export function Agenda({
           </li>
         ))}
       </ol>
-    </section>
+    </>
+  );
+}
+
+export function Agenda({
+  agenda,
+  timeZone,
+  startsAt,
+}: {
+  agenda: EventAgendaItem[];
+  timeZone: string;
+  startsAt: string;
+}) {
+  if (!agenda.length) return null;
+  return (
+    <EventSection heading="Agenda">
+      <AgendaList agenda={agenda} timeZone={timeZone} startsAt={startsAt} />
+    </EventSection>
+  );
+}
+
+/** The questions, each opening to its answer. */
+export function FaqList({ faqs }: { faqs: EventFaq[] }) {
+  return (
+    <div className="ev-faqs">
+      {faqs.map((faq, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: questions have no ids
+        <details key={index} className="ev-faq">
+          <summary>
+            {faq.question}
+            <Plus size={16} aria-hidden="true" />
+          </summary>
+          <p>{faq.answer}</p>
+        </details>
+      ))}
+    </div>
   );
 }
 
 export function Faqs({ faqs }: { faqs: EventFaq[] }) {
   if (!faqs.length) return null;
   return (
-    <section className="ev-section" aria-labelledby="ev-faqs">
-      <h2 id="ev-faqs" className="t-h4">
-        Questions
-      </h2>
-      <div className="ev-faqs">
-        {faqs.map((faq, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: questions have no ids
-          <details key={index} className="ev-faq">
-            <summary>
-              {faq.question}
-              <Plus size={16} aria-hidden="true" />
-            </summary>
-            <p>{faq.answer}</p>
-          </details>
-        ))}
-      </div>
-    </section>
+    <EventSection heading="Questions">
+      <FaqList faqs={faqs} />
+    </EventSection>
   );
 }
 
 export function RefundPolicy({ text }: { text: string }) {
   if (!text) return null;
   return (
-    <section className="ev-section" aria-labelledby="ev-refunds">
-      <h2 id="ev-refunds" className="t-h4">
-        Refund policy
-      </h2>
+    <EventSection heading="Refund policy">
       <p className="ev-plain">{text}</p>
-    </section>
+    </EventSection>
   );
 }

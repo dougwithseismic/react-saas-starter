@@ -1,13 +1,15 @@
 /*
  * Loads what a page's event blocks show (PRD 147, part A), for a server
  * render and before a navigation shows the page: a filtered or fixed list,
- * and a featured event's card. /events' own unfiltered list and an event's
- * page come with the page. A failure leaves the block to fetch it itself.
+ * a featured event's card, and an event block's picked event. /events' own
+ * unfiltered list and an event's page come with the page. A failure leaves
+ * the block to fetch it itself.
  */
 import {
   type EventsQuery,
   eventsAddress,
   eventsSearch,
+  isEventPieceBlock,
   type SiteEvents,
 } from "@repo/contracts";
 import { queryClient } from "../../lib/query-client";
@@ -57,7 +59,9 @@ export function prefetchEvents(
           .ensureQueryData(eventsListOptions(query))
           .catch(() => undefined),
       );
-    } else if (name === "EventCard") {
+    } else if (name === "EventCard" || isEventPieceBlock(name)) {
+      // A card's address, or an event block's picked event (PRD 155,
+      // part B): with none, a block shows the page's own.
       const slug = eventCardSlug(
         typeof props.event === "string" ? props.event : "",
       );
