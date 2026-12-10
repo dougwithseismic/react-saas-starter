@@ -369,7 +369,9 @@ tools).
 - Migration `0170_event-messages`: `event_messages`, `event_message_deliveries`,
   `event_message_stops`, `event_feedback`, `event_ticket_notices`; `event_tickets.issued_at`
   (when it became valid), `check_in_recorded_at` (when the server took the scan) and
-  `buyer_user_id` (the account signed in when it was bought).
+  `buyer_user_id` (the account signed in when it was bought). PRD 151 merged first, so it sits at
+  journal idx 170, after `0171_checkout-recovery` (idx 169), with a later `when`; its snapshot
+  chains on 0171's.
 - Messages to attendees: People → **Email attendees** makes a draft that opens as itself on the
   email canvas, full window (`/admin/events/<id>/messages/<id>`), saved as it's made with
   compare-and-set. **Who gets it** in its right panel: tiers (none is everyone, free
