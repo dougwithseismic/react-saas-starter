@@ -39,7 +39,12 @@ part C) follow as their own part where the locked decisions want them.
   than copied (a design page under `store/product/…`, a `design_id` on products and
   categories, the store's default in `site_settings.design_defaults`, a Page design card in
   the product and category editors). Migration.
-- **Parts B, C, D:** posts and authors, courses, booking types. Written when A ships.
+- **Part B, posts and authors: fields and pieces.** The newsletter's web post page
+  (`newsletter/post`). One design. No migration.
+- **Part C1, courses: fields and pieces.** The course page (`courses/course`). No migration.
+- **Part C2, a design per course:** A2's machinery with `course` as its next source. Migration.
+- **Part D, booking types: fields and pieces.** `/book/<slug>` drawn from a new system page
+  designed in the editor, as the store's and the newsletter's are. One design.
 
 ## Acceptance criteria (part A1)
 
@@ -95,5 +100,51 @@ Pieces:
 - Locks, audit and agent tools follow 155 C (`list_*_designs`, `choose_*_design`), admins only;
   the demo viewer reads with real titles masked.
 - Products page stays fast: no per-row query for designs in the store's lists.
+
+## Acceptance criteria (part B)
+
+- The registry gains sources `post` and `author`, the same way A1 added `product` and
+  `category` (one list, `dataSourceIds`). Post fields: title, subtitle, excerpt, cover and its
+  alt, date (as the page formats it), reading time, topics (names, and the first topic's link),
+  the post's link, paid or free. Author fields (the post's first author): name, photo, bio,
+  their link. Every author is a block (Authors), as hosts are for events.
+- WHEN an admin edits `newsletter/post` THE editor SHALL show **Previewing: <post>** with a
+  picker (`?post=`), sample post when there are none, and fill every field from it; Insert field
+  and `{` list the fields with the previewed values. Drafts and scheduled posts fill only for
+  admins; the demo viewer gets the sample.
+- WHEN a visitor opens a post THE site SHALL fill the fields from it, server-rendered, leaving
+  out layers whose field is empty. A paid post's paid body stays behind its paywall: no field
+  carries it.
+- Insert → Post gains Authors, Topics and the post's body (free part, then the paywall as now).
+  The template's post page is rebuilt from fields and these blocks; the site patch replaces an
+  unedited one and leaves an edited one.
+
+## Acceptance criteria (part C1)
+
+- Sources `course` (and its instructor where the course names one): title, summary, cover and
+  alt, lessons count, length, price (as checkout charges it), level or category where the
+  course has one, the course's link, Enrol / Buy links where the page can make them.
+- Previewing a course on `courses/course` (`?course=`), sample when none; drafts admin-only;
+  server-rendered fill on the course's page; empty layers left out.
+- Insert → Course gains Lessons (the outline, with free previews marked as now), Enrol box
+  (through the existing purchase and enrol paths), Price, Instructor. The template course page
+  is rebuilt from them, with the site patch rule as in A1. Checkout and access untouched.
+
+## Acceptance criteria (part C2)
+
+- A course has a nullable `design_id`; the courses' default sits in `site_settings.design_defaults`.
+  Admin → Courses gains Designs and the course editor a Page design card, through A2's general
+  machinery (no copy). Serving: the course's design, else the default, else `courses/course`.
+
+## Acceptance criteria (part D)
+
+- `/book/<slug>` is drawn from a new system page `bookings/type` (and `/book` from
+  `bookings/list` if that's cheap), designed in the editor like the store's pages, server-
+  rendered. Fields: the type's name, description, length, price (as booking charges it), host's
+  name and photo, location or meeting kind, the link. Previewing a type (`?type=`), sample
+  when none.
+- Insert → Booking gains Times (the open slots and the booking form, through the existing
+  booking path, rate limit and holds unchanged) and Host. The template page reproduces today's
+  booking page from these, so nothing changes for a visitor until someone edits it.
 
 ## Implementation notes
