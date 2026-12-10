@@ -78,6 +78,8 @@ const docsSellingNone: Record<string, string> = {
   "video-analytics": "the analytics feature's second page, on videos",
   "license-keys":
     "the store feature's second page, on license keys for the software it sells",
+  "abandoned-checkouts":
+    "the store and automations features' page on emailing people who left a checkout unpaid",
   "verified-reviews":
     "the store, courses and community features' page on reviews from real buyers, students and members",
   comments:

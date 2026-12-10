@@ -1238,7 +1238,11 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
         ["payment_intent_id", "status", "hosted_invoice_url"],
       ],
       [schema.storePaymentRefunds, ["currency", "last_event_id"]],
-      [schema.storeCarts, ["note"]],
+      [schema.storeCarts, ["note", "recovery_link_id"]],
+      // Abandoned checkouts (PRD 151): who left one and why they may be
+      // emailed, and the automation step a resume link was made by.
+      [schema.storeAbandonedCheckouts, ["email", "consent"]],
+      [schema.storeRecoveryLinks, ["step_row_id"]],
       [schema.storeCartItems, ["choices"]],
       [
         schema.storeDiscounts,
