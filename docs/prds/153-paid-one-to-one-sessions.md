@@ -45,7 +45,7 @@ Stays out of the events module (PRD 147).
 - Open for part B: busy times from an iCal feed, reminders, packages.
 
 ### Part B, first PR: the calendar, reminders, agent tools (items 1, 2 and 4)
-- Migration `0173_bookings-calendar-reminders`: `booking_calendar` (one row), and
+- Migration `0175_bookings-calendar-reminders`: `booking_calendar` (one row), and
   `booking_types.reminders`, `booking_types.remind_host`, `bookings.reminded`.
 - The calendar address is read through the webhooks' address guard (https on 443 or 8443,
   public addresses only, pinned, redirects re-checked, 10 s, 5 MB); `webcal://` is https.

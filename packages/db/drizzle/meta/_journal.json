@@ -1226,6 +1226,13 @@
       "when": 1796891952436,
       "tag": "0174_license-plans",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1796893248920,
+      "tag": "0175_bookings-calendar-reminders",
+      "breakpoints": true
     }
   ]
 }

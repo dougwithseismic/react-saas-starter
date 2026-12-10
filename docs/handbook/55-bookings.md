@@ -75,7 +75,7 @@ The public guide is `docs/public/74-bookings.md`.
   `bookings_live_start_idx` is a unique index on `starts_at` where the status is `held` or
   `confirmed`.
 
-Part B, migration `0173_bookings-calendar-reminders.sql`:
+Part B, migration `0175_bookings-calendar-reminders.sql`:
 
 - `booking_calendar`: one row (`id = 'default'`) when a calendar is connected: `url` (the
   secret address), `busy` (JSON instants, merged, soonest first), `skipped` (how many of its
@@ -332,7 +332,7 @@ with "Hidden in the demo" for its host and no buttons.
 - `apps/server/src/modules/agent-tools/booking-tools.ts`.
 - `packages/contracts/src/bookings.ts`: limits, schemas, slots, words, paths.
 - `packages/db/src/schema/bookings.ts`, `packages/db/drizzle/0171_bookings.sql` and
-  `0173_bookings-calendar-reminders.sql`.
+  `0175_bookings-calendar-reminders.sql`.
 - `apps/server/src/modules/store/orders.ts` (the `bookings` dep in `pay()`), `store/bundles.ts`
   (`revokeGrants`), `store/cart.ts` and `store/service.ts` (the kind refused).
 - `packages/emails/src/templates/booking.tsx` and `booking-reminder.tsx`.
