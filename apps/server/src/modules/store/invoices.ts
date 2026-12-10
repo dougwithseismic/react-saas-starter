@@ -1,11 +1,13 @@
 /*
  * An order's invoice (PRD 147, part C3). Any order paid in one payment has
  * one (products, tickets, door sales); a plan's or instalments' orders
- * keep Stripe's invoices, one per payment. It's issued the first time it's
- * opened: the next number (one sequence, never reused) and the seller and
- * buyer as they stand then, so a later settings change doesn't rewrite it.
- * The lines and money are the order's, which don't change once it's paid;
- * a refund shows under the total and the invoice isn't reissued.
+ * keep Stripe's invoices, one per payment, and the demo's sample orders
+ * have none (removing them would free their numbers). It's issued the
+ * first time it's opened: the next number (one sequence, never reused) and
+ * the seller and buyer as they stand then, so a later settings change
+ * doesn't rewrite it. The lines and money are the order's, which don't
+ * change once it's paid, and so is whether tax was added or included; a
+ * refund shows under the total and the invoice isn't reissued.
  *
  * It's read at a signed link (`/invoices/<token>`, the order's id and an
  * HMAC of it), like a ticket's, so a guest's email keeps working. Only an
@@ -17,6 +19,7 @@ import {
   invoicedStatuses,
   invoiceNumberText,
   invoicePath,
+  isSampleData,
   type StoreInvoice,
 } from "@repo/contracts";
 import { asc, type Database, eq, schema, sql } from "@repo/db";
@@ -53,14 +56,38 @@ export function invoiceOrderOf(secret: string, token: string) {
 export const invoiceUrl = (origin: string, secret: string, orderId: string) =>
   `${origin}${invoicePath(invoiceToken(secret, orderId))}`;
 
-/** Whether an order has an invoice of ours: paid in one payment. */
+/**
+ * Whether an order has an invoice of ours: paid in one payment, and not one
+ * of the demo's sample orders. Those are deleted with their invoice when
+ * the samples are removed, which would leave a gap in the numbers or hand
+ * the last one out again.
+ */
 export function invoiceable(
-  order: Pick<OrderRow, "status" | "instalments" | "stripeSubscriptionId">,
+  order: Pick<
+    OrderRow,
+    "id" | "status" | "instalments" | "stripeSubscriptionId"
+  >,
 ) {
   return (
     (invoicedStatuses as readonly string[]).includes(order.status) &&
     !order.instalments &&
-    !order.stripeSubscriptionId
+    !order.stripeSubscriptionId &&
+    !isSampleData(order.id)
+  );
+}
+
+/**
+ * Whether the order's tax was added to its prices rather than included in
+ * them, from its own amounts: Stripe charged under the store's setting at
+ * checkout, which may have changed since. Added tax is what makes the parts
+ * sum to the total.
+ */
+export function taxAdded(
+  order: Pick<OrderRow, "subtotal" | "discount" | "shipping" | "tax" | "total">,
+) {
+  return (
+    order.tax > 0 &&
+    order.subtotal - order.discount + order.shipping + order.tax === order.total
   );
 }
 
@@ -156,19 +183,16 @@ export function createInvoices(db: Database, deps: InvoicesDeps = {}) {
       .from(orders)
       .where(eq(orders.id, row.orderId));
     if (!order?.paidAt) return null;
-    const [lines, settings] = await Promise.all([
-      db
-        .select({
-          title: orderItems.title,
-          variantTitle: orderItems.variantTitle,
-          unitPrice: orderItems.unitPrice,
-          quantity: orderItems.quantity,
-        })
-        .from(orderItems)
-        .where(eq(orderItems.orderId, order.id))
-        .orderBy(asc(orderItems.position)),
-      readStoreSettings(db),
-    ]);
+    const lines = await db
+      .select({
+        title: orderItems.title,
+        variantTitle: orderItems.variantTitle,
+        unitPrice: orderItems.unitPrice,
+        quantity: orderItems.quantity,
+      })
+      .from(orderItems)
+      .where(eq(orderItems.orderId, order.id))
+      .orderBy(asc(orderItems.position));
     return {
       number: invoiceNumberText(row.number),
       title: row.sellerTaxNumber && order.tax > 0 ? "VAT invoice" : "Invoice",
@@ -205,8 +229,8 @@ export function createInvoices(db: Database, deps: InvoicesDeps = {}) {
       shipping: order.shipping,
       tax: order.tax,
       total: order.total,
-      // As the store says now: an order doesn't keep it.
-      pricesIncludeTax: settings.pricesIncludeTax,
+      // As it was charged, not as the store's setting says today.
+      pricesIncludeTax: !taxAdded(order),
       paidWith:
         order.doorPayment === "cash"
           ? "cash"

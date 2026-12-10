@@ -179,8 +179,13 @@ export const buyTickets = (slug: string, input: TicketCheckoutInput) =>
   post(
     `/api/events/${encodeURIComponent(slug)}/checkout`,
     ticketCheckoutSchema,
-    // Where the sale came from (part C3): the page and this visit.
-    { ...input, pageUrl: window.location.href, visit: checkoutVisit() },
+    // Where the sale came from (part C3): the page without its query (a
+    // waitlist offer's link carries a signed token) and this visit.
+    {
+      ...input,
+      pageUrl: `${window.location.origin}${window.location.pathname}`,
+      visit: checkoutVisit(),
+    },
   );
 
 /** A ticket by its signed token (the link in its email). */

@@ -38,6 +38,21 @@ export function keptVisit(visit: CheckoutVisit | undefined) {
   return { referrer: referrerHostOf(visit.referrer), utm };
 }
 
+/**
+ * A page's address without its query or fragment, as a ticket checkout
+ * keeps it: a waitlist offer's link carries a signed token, and the page
+ * goes on to Meta and TikTok with the Purchase.
+ */
+export function pageWithoutQuery(url: string | undefined) {
+  if (!url) return undefined;
+  try {
+    const page = new URL(url);
+    return `${page.origin}${page.pathname}`;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The request's visitor and their attribution, for a checkout to keep. */
 export async function checkoutVisitorOf(
   c: Context<AppEnv>,
