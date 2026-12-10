@@ -142,6 +142,11 @@ export type OutboxConsumer = {
   /** Queues its work for an event as it's raised; how much it queued. */
   enqueue(runner: Runner, event: RaisedEvent): Promise<number>;
   /**
+   * The same for many events of one name raised together (a plan's keys
+   * stopping), in a few statements. Without it, each is enqueued alone.
+   */
+  enqueueMany?(runner: Runner, events: RaisedEvent[]): Promise<number>;
+  /**
    * Who a replay sends the event to again: only targets that got it the
    * first time and still hear it (an integration that's on, subscribed and
    * done with its first delivery), so a replay never sends anyone an event
@@ -365,6 +370,86 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       rows,
       queued: rows.length + delivered,
     };
+  }
+
+  /** Events (and hooks' runs) written in one statement, at most. */
+  const batchRows = 500;
+
+  /**
+   * `insert` for many events of one name at once (a plan's keys stopping,
+   * say): the events, their hooks' runs and each consumer's work in a few
+   * statements, in chunks, rather than a round of them per event. An
+   * event whose key has been used is dropped, as it is one at a time.
+   */
+  async function insertMany<N extends AppEventName>(
+    runner: Runner,
+    name: N,
+    items: { payload: AppEventPayload<N>; key?: string }[],
+  ) {
+    const hooks = app.forEvent(name);
+    let queued = 0;
+    for (let start = 0; start < items.length; start += batchRows) {
+      const at = now();
+      const values = items.slice(start, start + batchRows).map((item) => {
+        if (!parseAppEventPayload(name, item.payload).success)
+          logger.warn(
+            { event: name },
+            "Hooks: a payload doesn't match its schema",
+          );
+        return {
+          id: prefixed("aev"),
+          name,
+          key: item.key ?? null,
+          payload: item.payload,
+          test: false,
+          occurredAt: at,
+        };
+      });
+      const saved = new Set(
+        (
+          await runner
+            .insert(events)
+            .values(values)
+            .onConflictDoNothing({ target: events.key })
+            .returning({ id: events.id })
+        ).map((row) => row.id),
+      );
+      const raised: RaisedEvent[] = values
+        .filter((value) => saved.has(value.id))
+        .map((value) => ({
+          id: value.id,
+          name,
+          key: value.key,
+          payload: value.payload,
+          occurredAt: at,
+          test: false,
+        }));
+      if (!raised.length) continue;
+      const runRows = raised.flatMap((event) =>
+        hooks.map((hook) => ({
+          id: prefixed("hkr"),
+          eventId: event.id,
+          eventName: name,
+          hook: hook.name,
+          test: false,
+          nextAttemptAt: at,
+          createdAt: at,
+        })),
+      );
+      for (let from = 0; from < runRows.length; from += batchRows) {
+        const chunk = runRows.slice(from, from + batchRows);
+        await runner.insert(runs).values(chunk);
+        queued += chunk.length;
+      }
+      for (const consumer of consumers) {
+        if (consumer.enqueueMany)
+          queued += await consumer.enqueueMany(runner, raised);
+        else
+          for (const event of raised)
+            queued += await consumer.enqueue(runner, event);
+      }
+    }
+    return { queued };
   }
 
   /** Nudges the worker, and every consumer's, once an event is saved. */
@@ -1713,6 +1798,22 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           (await insert(savepoint, name, payload, { key: options.key })).queued,
         options.context,
       ),
+    /** Many license events of one name, saved in batches (`insertMany`). */
+    licenses: <N extends LicenseEventName>(
+      tx: Runner,
+      name: N,
+      items: { payload: AppEventPayload<N>; key?: string }[],
+      options: { context?: BillingHookContext } = {},
+    ) =>
+      items.length
+        ? within(
+            tx,
+            name,
+            async (savepoint) =>
+              (await insertMany(savepoint, name, items)).queued,
+            options.context,
+          )
+        : Promise.resolve(),
     /** Courses' analytics moments, with the course and person read. */
     async courseMoment(
       moment: CourseMoment,

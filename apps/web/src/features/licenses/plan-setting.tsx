@@ -175,7 +175,7 @@ function PlanRow({ plan, readOnly }: { plan: LicensePlan; readOnly: boolean }) {
             {workspaces(plan.issued)} on {plan.name} lose{" "}
             {plan.issued === 1 ? "its key" : "their keys"}: every check answers
             that the plan has ended, and your webhooks get license.revoked.
-            Ticking it again gives the same keys back.
+            Ticking it again gives the same keys back, with license.reinstated.
           </AlertDialogDescription>
           <div className="flex justify-end gap-2.5">
             <AlertDialogCancel>Cancel</AlertDialogCancel>

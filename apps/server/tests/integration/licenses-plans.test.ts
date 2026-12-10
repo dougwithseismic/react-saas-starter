@@ -53,9 +53,12 @@ function sign(payload: string) {
 // end included, with the end date then) and expired once it ends, the same
 // key back on a new subscription, Account → Billing's key (any member
 // reads it, owners and admins deactivate an instance, outsiders refused),
-// unticking stopping the keys, the three events in the outbox, the audit
-// log, the agent tools (off, then approval, then on), and the read-only
-// demo account seeing other workspaces' keys cut to their last group.
+// unticking stopping the keys and ticking again bringing them back, the
+// four events in the outbox (`license.reinstated` whenever a key that had
+// stopped works again, and only then), a webhook waiting for an admin's
+// save of the plan, the audit log, the agent tools (off, then approval,
+// then on), and the read-only demo account seeing other workspaces' keys
+// cut to their last group.
 test("plans' license keys: settings, subscriptions, Account → Billing, events, agent tools and the demo", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
@@ -108,6 +111,7 @@ test("plans' license keys: settings, subscriptions, Account → Billing, events,
   const users: string[] = [];
   const orgs: string[] = [];
   const stripeEvents: string[] = [];
+  const endpointIds: string[] = [];
   const writers = ["disable_license", "enable_license"];
 
   async function call(
@@ -311,6 +315,7 @@ test("plans' license keys: settings, subscriptions, Account → Billing, events,
     const ada = await signup("lp-ada");
     const bo = await signup("lp-bo");
     const cy = await signup("lp-cy");
+    const dee = await signup("lp-dee");
     const outsider = await signup("lp-outsider");
     const kestrel = await workspace("kestrel", [
       { id: ada.id, role: "owner" },
@@ -319,6 +324,7 @@ test("plans' license keys: settings, subscriptions, Account → Billing, events,
       { id: viewer.id, role: "member" },
     ]);
     const heron = await workspace("heron", [{ id: cy.id, role: "owner" }]);
+    const osprey = await workspace("osprey", [{ id: dee.id, role: "owner" }]);
     const billingOf = (org: string) =>
       `/api/organizations/${org}/billing/license`;
 
@@ -603,7 +609,12 @@ test("plans' license keys: settings, subscriptions, Account → Billing, events,
     assert.equal(afterEnd.license?.status, "expired");
     assert.equal(afterEnd.license?.key, key.key);
     // A new subscription brings the same key back, with its activation.
-    await subscription("customer.subscription.created", kestrel, ada.id, "k2");
+    const resubscribed = await subscription(
+      "customer.subscription.created",
+      kestrel,
+      ada.id,
+      "k2",
+    );
     const back = await ok<LicenseAnswer>(
       await check("validate", { key: key.key }),
     );
@@ -633,6 +644,7 @@ test("plans' license keys: settings, subscriptions, Account → Billing, events,
         ["license.activated", null],
         ["license.deactivated", "workspace"],
         ["license.revoked", "plan_ended"],
+        ["license.reinstated", "resubscribed"],
       ],
     );
     const revoked = raised[3];
@@ -645,6 +657,16 @@ test("plans' license keys: settings, subscriptions, Account → Billing, events,
       id: kestrel,
       name: `kestrel ${suffix}`,
     });
+    // Working again, keyed on the Stripe event like the revoke.
+    const reinstated = raised[4];
+    assert.equal(
+      reinstated?.key,
+      `license.reinstated:${key.id}:${resubscribed}`,
+    );
+    const back4 = reinstated?.payload as Payload & { reinstatedAt?: string };
+    assert.equal(back4.license.status, "active");
+    assert.equal(back4.license.plan, "pro");
+    assert.ok(back4.reinstatedAt);
     const activated = raised[0]?.payload as Payload;
     assert.equal(activated.instance?.name, "Studio laptop");
     assert.equal(activated.license.plan, "pro");
@@ -786,13 +808,17 @@ test("plans' license keys: settings, subscriptions, Account → Billing, events,
       "license.disabled",
       "license.enabled",
     ]);
-    // Disabling raised license.revoked; turning it back on raised nothing.
+    // Disabling raised license.revoked; turning it back on, working, raised
+    // license.reinstated.
     const afterTools = await eventsOf(key.id);
     assert.deepEqual(
       afterTools
         .slice(raised.length)
         .map((event) => [event.name, (event.payload as Payload).reason]),
-      [["license.revoked", "disabled"]],
+      [
+        ["license.revoked", "disabled"],
+        ["license.reinstated", "enabled"],
+      ],
     );
 
     // --- The read-only demo account ----------------------------------------------------
@@ -830,6 +856,88 @@ test("plans' license keys: settings, subscriptions, Account → Billing, events,
       403,
     );
 
+    // --- A webhook waits for an admin's save of the plan --------------------------
+    // The plan's row held for update, as `savePlan` holds it: a workspace
+    // subscribing to the plan meanwhile waits, then gets its key.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let taken = () => {};
+    const lockTaken = new Promise<void>((resolve) => {
+      taken = resolve;
+    });
+    const saving = db.transaction(async (tx) => {
+      await tx
+        .select()
+        .from(schema.licensePlans)
+        .where(eq(schema.licensePlans.planId, "pro"))
+        .for("update");
+      taken();
+      await held;
+    });
+    await lockTaken;
+    let delivered = false;
+    const webhook = subscription(
+      "customer.subscription.created",
+      osprey,
+      dee.id,
+      "o1",
+    ).then(() => {
+      delivered = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.equal(delivered, false, "the webhook waits for the plan's row");
+    release();
+    await saving;
+    await webhook;
+    assert.ok((await keyOf(osprey))?.id, "osprey's key once the save is done");
+
+    // --- Webhooks hear a plan's keys stop and start ------------------------------
+    // Two endpoints: one for the keys stopping and starting, one that hears
+    // neither. The admin's untick and tick queue their deliveries in batches
+    // (`enqueueMany`).
+    const hearing = `we_lp_hearing_${suffix}`;
+    const deaf = `we_lp_deaf_${suffix}`;
+    await db.insert(schema.webhookEndpoints).values([
+      {
+        id: hearing,
+        url: "https://hooks.example.invalid/licenses",
+        events: ["license.revoked", "license.reinstated"],
+        formIds: [],
+        secret: "whsec_lp_hearing_0123456789abcdefghijklmn",
+      },
+      {
+        id: deaf,
+        url: "https://hooks.example.invalid/activations",
+        events: ["license.activated"],
+        formIds: [],
+        secret: "whsec_lp_deaf_0123456789abcdefghijklmnop",
+      },
+    ]);
+    endpointIds.push(hearing, deaf);
+    /** Each endpoint's deliveries of `name` for these keys. */
+    async function deliveriesOf(name: string, licenseIds: string[]) {
+      const rows = await db
+        .select({ endpointId: schema.webhookDeliveries.endpointId })
+        .from(schema.webhookDeliveries)
+        .innerJoin(
+          schema.appEvents,
+          eq(schema.appEvents.id, schema.webhookDeliveries.appEventId),
+        )
+        .where(
+          and(
+            eq(schema.appEvents.name, name),
+            inArray(schema.webhookDeliveries.endpointId, endpointIds),
+            inArray(
+              sql<string>`${schema.appEvents.payload} -> 'license' ->> 'id'`,
+              licenseIds,
+            ),
+          ),
+        );
+      return rows.map((row) => row.endpointId);
+    }
+
     // --- Unticking a plan stops its keys --------------------------------------------
     const stopped = await ok<LicensePlanSaved>(
       await call("PUT", "/api/admin/store/license-plans/pro", admin.cookie, {
@@ -850,11 +958,39 @@ test("plans' license keys: settings, subscriptions, Account → Billing, events,
         .map((event) => [event.name, (event.payload as Payload).reason]),
       [["license.revoked", "plan_ended"]],
     );
+    const stoppedKeys = [key.id, (await keyOf(osprey))?.id ?? ""];
+    assert.deepEqual(await deliveriesOf("license.revoked", stoppedKeys), [
+      hearing,
+      hearing,
+    ]);
     const noPlans = await ok<WorkspaceLicenseAnswer>(
       await call("GET", billingOf(heron), cy.cookie),
     );
     assert.deepEqual(noPlans, { license: null, plans: [], canManage: true });
-    // Ticked again: the same key works again.
+    // Turned back on while its plan gives no key: it doesn't work, so it
+    // says nothing.
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/store/licenses/${key.id}/disable`,
+        admin.cookie,
+      ),
+    );
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/store/licenses/${key.id}/enable`,
+        admin.cookie,
+      ),
+    );
+    const beforeTick = await eventsOf(key.id);
+    assert.deepEqual(
+      beforeTick
+        .slice(afterTools.length + 1)
+        .map((event) => [event.name, (event.payload as Payload).reason]),
+      [["license.revoked", "disabled"]],
+    );
+    // Ticked again: the same keys work again, each saying so once.
     await ok(
       await call("PUT", "/api/admin/store/license-plans/pro", admin.cookie, {
         enabled: true,
@@ -866,11 +1002,54 @@ test("plans' license keys: settings, subscriptions, Account → Billing, events,
     );
     assert.equal(again.license.status, "active");
     assert.deepEqual(again.license.activations, { used: 1, limit: null });
+    const tickedAgain = (await eventsOf(key.id)).slice(beforeTick.length);
+    assert.deepEqual(
+      tickedAgain.map((event) => [
+        event.name,
+        (event.payload as Payload).reason,
+      ]),
+      [["license.reinstated", "plan_enabled"]],
+    );
+    assert.deepEqual(
+      (tickedAgain[0]?.payload as Payload | undefined)?.license.activations,
+      { used: 1, limit: null },
+    );
+    const ospreyKey = await keyOf(osprey);
+    assert.deepEqual(
+      (await eventsOf(ospreyKey?.id ?? "")).map((event) => [
+        event.name,
+        (event.payload as Payload).reason,
+      ]),
+      [
+        ["license.revoked", "plan_ended"],
+        ["license.reinstated", "plan_enabled"],
+      ],
+    );
+    assert.deepEqual(await deliveriesOf("license.reinstated", stoppedKeys), [
+      hearing,
+      hearing,
+    ]);
+    // Saving the limit again changes nothing that works: no more events.
+    await ok(
+      await call("PUT", "/api/admin/store/license-plans/pro", admin.cookie, {
+        enabled: true,
+        activationLimit: 5,
+      }),
+    );
+    assert.equal(
+      (await eventsOf(key.id)).length,
+      beforeTick.length + 1,
+      "a limit change raises nothing",
+    );
   } finally {
     await db
       .delete(schema.agentToolSettings)
       .where(inArray(schema.agentToolSettings.name, writers));
     await db.delete(schema.licensePlans);
+    if (endpointIds.length)
+      await db
+        .delete(schema.webhookEndpoints)
+        .where(inArray(schema.webhookEndpoints.id, endpointIds));
     await db
       .delete(schema.licenseKeys)
       .where(

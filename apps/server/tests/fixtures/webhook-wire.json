@@ -121,5 +121,16 @@
     },
     "body": "{\"id\":\"evt_FIXTURE\",\"data\":{\"reason\":\"plan_ended\",\"license\":{\"id\":\"8b0c3f52-1d7e-4a69-9c2b-5e4f7a1d0b36\",\"key\":\"K7QF2-9XHMA-3RDTV-W8NPE-4FQ2K\",\"plan\":null,\"order\":null,\"status\":\"expired\",\"product\":{\"id\":null,\"name\":\"Pro\"},\"expiresAt\":\"2026-12-31T00:00:00.000Z\",\"activations\":{\"used\":1,\"limit\":3},\"organization\":{\"id\":\"org_8f2k1\",\"name\":\"Acme\"}},\"revokedAt\":\"2026-12-31T00:00:00.000Z\"},\"type\":\"license.revoked\",\"created\":1795168800}",
     "signature": "t=1795168800,v1=d6d012c3427060c88472b89f3d75421dee90b318df848f637184b3b31e30a01f"
+  },
+  "license.reinstated": {
+    "headers": {
+      "content-type": "application/json",
+      "content-length": "442",
+      "user-agent": "SaaS-Starter-Webhooks/1.0",
+      "x-webhook-id": "evt_FIXTURE",
+      "x-webhook-event": "license.reinstated"
+    },
+    "body": "{\"id\":\"evt_FIXTURE\",\"data\":{\"reason\":\"resubscribed\",\"license\":{\"id\":\"8b0c3f52-1d7e-4a69-9c2b-5e4f7a1d0b36\",\"key\":\"K7QF2-9XHMA-3RDTV-W8NPE-4FQ2K\",\"plan\":\"pro\",\"order\":null,\"status\":\"active\",\"product\":{\"id\":null,\"name\":\"Pro\"},\"expiresAt\":null,\"activations\":{\"used\":1,\"limit\":3},\"organization\":{\"id\":\"org_8f2k1\",\"name\":\"Acme\"}},\"reinstatedAt\":\"2027-01-08T09:30:00.000Z\"},\"type\":\"license.reinstated\",\"created\":1795168800}",
+    "signature": "t=1795168800,v1=85fecef4dff9d70c7a8d3b0beada37e8fde81a5b99477026bf9504d89318fc60"
   }
 }

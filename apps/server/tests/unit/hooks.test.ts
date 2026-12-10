@@ -44,6 +44,7 @@ test("webhooks offer the same events, labels and order as before", () => {
       "license.activated",
       "license.deactivated",
       "license.revoked",
+      "license.reinstated",
     ],
   );
   assert.deepEqual(webhookEvents, {
@@ -86,6 +87,11 @@ test("webhooks offer the same events, labels and order as before", () => {
       label: "A license key stopped working",
       description:
         "A license key was taken back: its order was refunded in full, an admin disabled it, or its workspace's plan stopped giving one.",
+    },
+    "license.reinstated": {
+      label: "A license key works again",
+      description:
+        "A license key that had stopped works again: its workspace subscribed again, an admin gave its plan keys again, or an admin turned it back on.",
     },
   });
 });

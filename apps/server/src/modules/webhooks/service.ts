@@ -75,6 +75,8 @@ export const webhookBackoff: readonly number[] = hookLimits.retryDelaysMs;
 const leaseSeconds = 120;
 const lease = sql.raw(`now() + interval '${leaseSeconds} seconds'`);
 const batch = 25;
+/** Deliveries written in one insert when many events are raised at once. */
+const deliveryBatch = 1000;
 const pruneJob = "webhooks.prune";
 
 type Runner = Database | BillingTransaction;
@@ -257,6 +259,36 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
         })),
       );
       return targets.length;
+    },
+    // Many events of one name (a plan's keys stopping): the endpoints that
+    // hear the name read once, every delivery in a few inserts. A form's
+    // events (which endpoints hear depends on the form) and first payments
+    // go one at a time.
+    async enqueueMany(runner, raised) {
+      const [first] = raised;
+      if (!first || !isWebhookEvent(first.name)) return 0;
+      if (first.name === "form.submitted" || first.name === "payment.first") {
+        let queued = 0;
+        for (const event of raised)
+          queued += await outbox.enqueue(runner, event);
+        return queued;
+      }
+      const targets = await subscribed(runner, first);
+      if (!targets.length) return 0;
+      const rows = raised.flatMap((event) =>
+        targets.map((target) => ({
+          id: prefixed("whd"),
+          endpointId: target.id,
+          appEventId: event.id,
+          nextAttemptAt: event.occurredAt,
+          createdAt: event.occurredAt,
+        })),
+      );
+      for (let start = 0; start < rows.length; start += deliveryBatch)
+        await runner
+          .insert(deliveries)
+          .values(rows.slice(start, start + deliveryBatch));
+      return rows.length;
     },
     // Only endpoints that got this event the first time (a delivery that
     // isn't a replay), still hear it, and are done with that delivery: a
