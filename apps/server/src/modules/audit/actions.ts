@@ -2755,6 +2755,19 @@ export const auditRules: AuditRule[] = [
     action: "events.tickets_refunded",
     target: { type: "community_event", param: "eventId" },
   },
+  // Part C1: the door staff link, made (or renewed) and turned off.
+  {
+    method: "POST",
+    path: "/api/admin/events/{eventId}/door-link",
+    action: "events.door_link_made",
+    target: { type: "community_event", param: "eventId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/events/{eventId}/door-link",
+    action: "events.door_link_closed",
+    target: { type: "community_event", param: "eventId" },
+  },
   // Part C: levels, points and reaction rings.
   {
     method: "PUT",
