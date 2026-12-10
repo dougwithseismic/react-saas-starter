@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "753ad970e0",
-    "date": "2026-12-10T06:25:45.000Z"
+    "commit": "eaa9d391b6",
+    "date": "2026-12-10T06:49:06.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -46,9 +46,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "b8c3c066163f25c2db70bace2de89a70f4e0428d",
-      "date": "2026-12-10T00:09:40.000Z",
-      "commit": "771eff741e"
+      "hash": "d5ee54f76bf67e5db6e383a03b0abd2b279ef753",
+      "date": "2026-12-10T06:52:16.000Z",
+      "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "d154164c18606733092995100d623b4f302b1930",
@@ -191,9 +191,9 @@
       "commit": "184548affc"
     },
     "docs/public/53-webhooks-and-alerts.md": {
-      "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "74fcd00317a3e76e04a40c2d3da633267ea11c49",
+      "date": "2026-12-10T06:52:16.000Z",
+      "commit": null
     },
     "docs/public/54-the-glossary.md": {
       "hash": "ef7d2abeabe46182b4d594518cccfcf0b7e1da87",
@@ -211,9 +211,9 @@
       "commit": "316b2ec136"
     },
     "docs/public/57-hooks.md": {
-      "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
-      "date": "2026-12-06T17:23:49.000Z",
-      "commit": "ce1d8c1f80"
+      "hash": "b528e3e6be3187a33a7835da02f53c05894f0cad",
+      "date": "2026-12-10T06:52:16.000Z",
+      "commit": null
     },
     "docs/public/58-product-feeds-and-meta.md": {
       "hash": "019a77500b24db89597e0a27738cec6f25e7f5a3",
@@ -286,9 +286,9 @@
       "commit": "c739c184dd"
     },
     "docs/public/72-license-keys.md": {
-      "hash": "d27aa9fc026c2464481caaa3aa2aff353d8686ed",
-      "date": "2026-12-10T02:46:36.000Z",
-      "commit": "e1e8043d81"
+      "hash": "33d8187e98f8d383323646f2b917e3a5b3388caa",
+      "date": "2026-12-10T06:52:16.000Z",
+      "commit": null
     },
     "docs/public/73-abandoned-checkouts.md": {
       "hash": "1d660e6207985880d93ce87c5ced15b9943475f9",
@@ -307,6 +307,34 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-10T06:52:16.000Z",
+      "commit": null,
+      "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
+      "added": false
+    },
+    {
+      "file": "docs/public/53-webhooks-and-alerts.md",
+      "date": "2026-12-10T06:52:16.000Z",
+      "commit": null,
+      "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-10T06:52:16.000Z",
+      "commit": null,
+      "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
+      "added": false
+    },
+    {
+      "file": "docs/public/72-license-keys.md",
+      "date": "2026-12-10T06:52:16.000Z",
+      "commit": null,
+      "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
+      "added": false
+    },
     {
       "file": "docs/public/52-automations.md",
       "date": "2026-12-10T06:13:41.000Z",
@@ -3444,29 +3472,6 @@
         "more": 0
       }
     ],
-    "docs/public/20-plans-and-billing.md": [
-      {
-        "commit": "6cc671f2f9",
-        "date": "2026-12-10T03:55:05.000Z",
-        "line": "Abandoned checkouts: keep rows when written, restore bumps and bundle picks as sold, close links after a purchase, price in today's currency, ask for Stripe recovery with consent",
-        "files": [
-          "apps/server/src/modules/billing/service.ts",
-          "apps/server/src/modules/billing/stripe.ts",
-          "apps/server/src/modules/billing/webhook.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "0d3b647bf5",
-        "date": "2026-12-10T03:29:00.000Z",
-        "line": "Abandoned checkouts on the server: consent at checkout, recording expired sessions, the trigger, resume links, single-use codes and the Orders numbers",
-        "files": [
-          "apps/server/src/modules/billing/stripe.ts",
-          "apps/server/src/modules/billing/webhook.ts"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/21-the-affiliate-program.md": [
       {
         "commit": "c46d40b914",
@@ -4417,29 +4422,6 @@
         "more": 0
       }
     ],
-    "docs/public/53-webhooks-and-alerts.md": [
-      {
-        "commit": "c25f733854",
-        "date": "2026-12-09T20:22:20.000Z",
-        "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
-        "files": ["packages/contracts/src/alerts.ts"],
-        "more": 0
-      },
-      {
-        "commit": "f7365d4860",
-        "date": "2026-12-09T15:33:36.000Z",
-        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
-        "files": ["packages/contracts/src/alerts.ts"],
-        "more": 0
-      },
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": ["apps/web/src/features/admin/alerts.tsx"],
-        "more": 0
-      }
-    ],
     "docs/public/54-the-glossary.md": [
       {
         "commit": "9d05153858",
@@ -4677,15 +4659,6 @@
           "apps/server/src/modules/data-export/service.ts",
           "apps/server/src/modules/data-export/zip.ts"
         ],
-        "more": 0
-      }
-    ],
-    "docs/public/72-license-keys.md": [
-      {
-        "commit": "36cc6649d1",
-        "date": "2026-12-10T03:00:59.000Z",
-        "line": "A license key's activations table gives a device's name the room",
-        "files": ["apps/web/src/features/licenses/admin-license.tsx"],
         "more": 0
       }
     ],
