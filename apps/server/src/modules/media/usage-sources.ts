@@ -1275,6 +1275,7 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "note",
           "cancel_reason",
           "mail_pending",
+          "refund_key",
         ],
       ],
       [
