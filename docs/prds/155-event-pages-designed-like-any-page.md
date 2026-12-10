@@ -278,3 +278,33 @@ Done means:
   read-only for the demo viewer, and a link to the event's own page resolving relative links.
 - Production, as the demo viewer: an event's editor shows the three rich editors, not editable.
 - Open: none for D. The plain fields stay plain until the page draws Markdown for them.
+
+### Part E (LIVE 2026-12-10, dfeb4a653, #349, no migration, no site patch)
+
+- Built: an event's emails (registration confirmation, reminders and changes, tickets, after the
+  event, messages to attendees) take part A's event fields as `{{event.*}}`: Personalise lists
+  them by group with the previewed event's values, `{{event.` suggests them in words, subject and
+  preview text, and Checks names the nearest field for a mistyped one, in the subject and
+  preview text too. Each email fills from its own event as it sends (the event's time zone,
+  absolute links, an empty or unknown field blank, never braces; one-line subjects capped at
+  300). The canvas previews with the next upcoming event in a **Previewing** bar shared with the
+  page editor (`?event=`), and the preview and test send carry only the fields the draft uses.
+  The demo viewer sees the sample event, and a message's preview hides the real event's name.
+- Review (fresh agent): one must-fix, a long description or a non-Latin calendar link failing
+  preview and test send with a 400 (the 5,000-character cap on every field sent); fixed with
+  only-used fields and a 100,000 cap. Also fixed: dotted names with `_`, digits or `-` going out
+  as braces, multi-line subjects in attendee messages, typos in subject and preview text not
+  checked, the unknown-field error's wording. The long-description test then found filled words
+  past a saved design's limits replaced by the block's default; they're kept now (saved designs
+  are still held to the limits).
+- Gates: full e2e 2223 passed (four load flakes pass alone on the branch and on main), server
+  unit 1491/1491, integration 329/331 (two bookings tests failing on main too: an
+  afternoon-only test bug, fixed on main in 198d5e428), web unit 1688.
+- Production (demo viewer): the Event email editor draws the confirmation with the sample event
+  under **Previewing: Sample event**; the viewer's Insert panel is read-only, so Personalise
+  wasn't opened there. Email sending is off in production (no RESEND_API_KEY), so no send was
+  tried.
+- Open: a new attendee message still starts with the event's title, time and place typed in
+  rather than as fields; a demo viewer can open a saved message and read a real title written
+  into its design (PRD 147, before this part); server-only renders (share links, History,
+  agents) use the emails package's own sample event.
