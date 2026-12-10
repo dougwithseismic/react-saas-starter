@@ -71,3 +71,32 @@ Stays out of the events module (PRD 147).
   connected" between the email setting and Time off, and the read-only notice.
 - Open: packages of sessions (part B item 3) ship as part B2.
 
+### Part B2 built: packages of sessions (item 3)
+
+- Migration `0176_booking-packages`: `booking_packages` (type restricted, so a type a package
+  sells can't be deleted) and `booking_credits` (one per package bought: `pending` while its
+  checkout is open, `active` once paid, `refunded`, or `lapsed`), plus `bookings.credit_id`
+  and `bookings.credit_back`.
+- A package is an unlisted store product of kind `booking` whose variant id is the package's,
+  bought signed in through the store's embedded checkout. Only Stripe's webhook turns its
+  credit on (`orderSide.issue` → `issueCredits`); the ticker lapses one whose checkout closed
+  unpaid, and a late payment still turns it on.
+- A session booked from a credit skips checkout and is spent by one conditional update
+  (`used + 1` where the credit is the booker's, of the type, active, with one left and not run
+  out) inside the booking's settings lock. The integration test races two bookings for the
+  last session: one 200, one 409.
+- Cancelling (booker within the cut-off, or host) gives the session back if the credit is
+  still active and hasn't run out, and records `credit_back`; a move keeps it. A full refund (`revokeGrants`) sets
+  the credit `refunded` and voids what was left; booked sessions stay booked.
+- Admin → Bookings → Packages: name, type (locked once bought), sessions, price, optional days
+  from purchase, on sale. Only paid types have packages, and a type a package sells can't be
+  made free. A package with any purchase, lapsed ones too, can only be switched off. Its buyers list has + and
+  − per buyer (`booking.credits_adjusted`, audited with `change`, `before` and `left`, never the
+  buyer).
+- Buyer: a package email (with the host told), Account → Orders → Packages with what's left
+  and **Book a session**, and the type's page booking from the package with nothing to pay.
+- Agent tools: `list_bookings` and `get_booking` carry `creditId`, `packageTitle` and
+  `creditBack`; new read-only `list_booking_packages` (packages, or one's buyers). No webhook
+  events (part B added none for bookings).
+- Demo: buyers through `creditShown` (initials, masked emails), the Packages tab's controls off
+  with the read-only title.

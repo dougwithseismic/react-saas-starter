@@ -2,6 +2,29 @@
 
 ## 2026-12-10
 
+### Sell packages of sessions, booked with nothing more to pay (PRD 153, part B2) · New
+- **Admin → Bookings → Packages** sells several sessions of one type at one price, such as
+  five coaching calls for the price of four. Set the name, the session, how many, the price,
+  and, if you like, how many days they last from the purchase. Turn **On sale** off to stop
+  selling one; people who bought it keep their sessions.
+- Packages on sale show on `/book` under your sessions. Buying one needs an account, and it's
+  paid once through your store's checkout. The buyer gets an email with how many sessions they
+  have and until when, and you're told who bought it.
+- Signed in, the session's page says how many they have left and books from the package with
+  no checkout. **Account → Orders** lists each package with the sessions left and **Book a
+  session**.
+- Cancelling a session booked from a package gives it back while the package lasts; moving it
+  keeps it. Refunding the package in full cancels the sessions not yet booked, and ones already
+  booked stay booked.
+- Press a package to see who bought it, with sessions booked and left. Add a session to
+  someone's package or take one off; each change is in **Admin → Audit**.
+- Two bookings at the same moment can never use the same last session.
+- Your agent can list your packages and who bought them, and sees when a package paid for a
+  booking. The read-only demo sees buyers as initials with emails masked, and can't change
+  anything.
+- Try it: in **Admin → Bookings → Packages**, add **Five coaching calls** for one of your paid
+  sessions, then buy it on `/book` while signed in and book your first session from it.
+
 ### Add a ready-made job for your agent in one click, and have Claude Code check in every hour (PRD 152, part B) · New
 - **Admin → Agents → Jobs** has four ready-made jobs: draft the weekly newsletter, draft
   replies to support, summarise last week's numbers, and check for broken links. **Add** makes
