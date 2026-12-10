@@ -105,8 +105,9 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
   const sessions: { id: string; orderId: string; total: number }[] = [];
   const refunds: { paymentIntent: string; amount: number; key?: string }[] = [];
   const refundTries: string[] = [];
-  // Stripe never answers (after the SDK's own retries), or answers no.
-  let refundFails: "no answer" | "refused" | null = null;
+  // Stripe never answers (after the SDK's own retries), turns the ask
+  // away as one too many, or answers no.
+  let refundFails: "no answer" | "rate limited" | "refused" | null = null;
   // While set, a refund waits for it: Stripe taking its time.
   let refundGate: Promise<void> | null = null;
   const expired: string[] = [];
@@ -139,6 +140,10 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
       if (refundFails === "no answer")
         throw new Stripe.errors.StripeConnectionError({
           message: "Request aborted due to timeout being reached (10000ms)",
+        });
+      if (refundFails === "rate limited")
+        throw new Stripe.errors.StripeRateLimitError({
+          message: "Too many requests hit the API too quickly.",
         });
       if (refundFails === "refused")
         throw new Stripe.errors.StripeInvalidRequestError({
@@ -971,7 +976,7 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     );
     assert.match(
       hostOwed?.body ?? "",
-      /Stripe didn't answer when asked to refund their £90\.00/,
+      /Stripe couldn't take the refund of their £90\.00 yet/,
     );
     assert.ok(
       (hostOwed?.url ?? "").endsWith(`/admin/store/orders/${unluckyOrder}`),
@@ -990,6 +995,14 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     await bookings.tick();
     assert.equal(triesOf(owedKey), 2);
     assert.equal((await rowOf(unlucky.href)).refundState, "retrying");
+    // Turned away as one too many: Stripe doesn't save a 429 against the
+    // key, so it's the same.
+    refundFails = "rate limited";
+    await backdate(owedRow.id);
+    await bookings.tick();
+    assert.equal(triesOf(owedKey), 3);
+    assert.equal((await rowOf(unlucky.href)).refundKey, owedKey);
+    assert.equal((await rowOf(unlucky.href)).refundState, "retrying");
     refundFails = null;
     await backdate(owedRow.id);
     await bookings.tick();
@@ -997,12 +1010,12 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     assert.equal(settled.refundState, "refunded");
     assert.equal(settled.refundKey, null);
     assert.equal(settled.refunded, 9000);
-    assert.equal(triesOf(owedKey), 3, "asked three times, with the same key");
+    assert.equal(triesOf(owedKey), 4, "asked four times, with the same key");
     assert.equal(refunds.find((made) => made.key === owedKey)?.amount, 9000);
     // Taken once, never asked for again.
     await backdate(owedRow.id);
     await bookings.tick();
-    assert.equal(triesOf(owedKey), 3);
+    assert.equal(triesOf(owedKey), 4);
 
     /* A refund Stripe refuses -------------------------------------------- */
 
@@ -1104,6 +1117,106 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
       (byHand?.url ?? "").endsWith(`/admin/store/orders/${laterOrder}`),
     );
     refundFails = null;
+
+    /* A refund still out as its day ends --------------------------------- */
+
+    // Asked again just before the 23 hours ran out, and still out (on
+    // another server): the cut-off leaves it to finish, as Stripe may take
+    // it yet.
+    const lingering = await ok(
+      await call("POST", `/api/book/${strategy.slug}`, undefined, {
+        startsAt: nth(d7, 12),
+        ...booker("Rosalind"),
+      }),
+    );
+    const lingeringOrder = (await rowOf(lingering.href)).orderId ?? "";
+    await paid(lingeringOrder, `pi_bookings_g_${suffix}`);
+    refundFails = "no answer";
+    await ok(
+      await call("POST", `${api(lingering.href)}/cancel`, undefined, {
+        reason: "",
+      }),
+    );
+    await bookings.mailDue();
+    const lingeringRow = await rowOf(lingering.href);
+    const lingeringKey = `booking-cancel-${lingeringRow.id}`;
+    await db
+      .update(schema.bookings)
+      .set({
+        cancelledAt: new Date(Date.now() - 23 * hour - 60_000),
+        refundTriedAt: new Date(Date.now() - 30_000),
+      })
+      .where(eq(schema.bookings.id, lingeringRow.id));
+    const refundNeeded = (name: string) =>
+      sent.some(
+        (message) =>
+          message.email === `host-${suffix}@example.com` &&
+          /^Refund needed/.test(message.subject ?? "") &&
+          (message.subject ?? "").includes(name),
+      );
+    await bookings.tick();
+    assert.equal((await rowOf(lingering.href)).refundState, "retrying");
+    assert.equal(triesOf(lingeringKey), 1, "not asked again past its day");
+    assert.ok(!refundNeeded("Rosalind"), "no alarm while an ask is out");
+    // Once that ask has had time to finish, it's the host's to refund.
+    await db
+      .update(schema.bookings)
+      .set({ refundTriedAt: new Date(Date.now() - 3 * 60_000) })
+      .where(eq(schema.bookings.id, lingeringRow.id));
+    await bookings.tick();
+    const leftOver = await rowOf(lingering.href);
+    assert.equal(leftOver.refundState, "manual");
+    assert.equal(leftOver.refundKey, null);
+    assert.ok(refundNeeded("Rosalind"));
+    refundFails = null;
+
+    /* A first ask whose answer was lost ---------------------------------- */
+
+    // The server stopped mid-ask after Stripe took the refund, and its
+    // webhook came. Asked again, nothing's owed: Stripe isn't asked, and the
+    // email says what the order had refunded.
+    const crashed = await ok(
+      await call("POST", `/api/book/${strategy.slug}`, undefined, {
+        startsAt: nth(d7, 2),
+        ...booker("Lise"),
+      }),
+    );
+    const lostOrder = (await rowOf(crashed.href)).orderId ?? "";
+    await paid(lostOrder, `pi_bookings_h_${suffix}`);
+    refundFails = "no answer";
+    await ok(
+      await call("POST", `${api(crashed.href)}/cancel`, undefined, {
+        reason: "",
+      }),
+    );
+    refundFails = null;
+    const lostRow = await rowOf(crashed.href);
+    const lostKey = `booking-cancel-${lostRow.id}`;
+    await db
+      .update(schema.bookings)
+      .set({
+        refundState: "asking",
+        refundTriedAt: new Date(Date.now() - 11 * 60_000),
+      })
+      .where(eq(schema.bookings.id, lostRow.id));
+    await db
+      .update(schema.storeOrders)
+      .set({ amountRefunded: 9000 })
+      .where(eq(schema.storeOrders.id, lostOrder));
+    const lostMailOf = () =>
+      sent.find(
+        (message) =>
+          message.email === `lise-${suffix}@example.com` &&
+          /^Cancelled/.test(message.subject ?? ""),
+      );
+    assert.equal(lostMailOf(), undefined, "its emails waited for the ask");
+    await bookings.tick();
+    const found = await rowOf(crashed.href);
+    assert.equal(found.refundState, "refunded");
+    assert.equal(found.refundKey, null);
+    assert.equal(found.refunded, 9000);
+    assert.equal(triesOf(lostKey), 1, "Stripe isn't asked for nothing");
+    assert.match(lostMailOf()?.body ?? "", /refunded £90\.00 to your card/);
 
     /* The cut-off -------------------------------------------------------- */
 

@@ -118,10 +118,16 @@ is saved in `refund_key` in the same transaction as the cancellation, with `refu
 `asking`, and the first ask runs once it commits. What happens next depends on Stripe's answer:
 
 - Stripe takes it: `refunded`, and the key goes.
-- Stripe doesn't answer (a `StripeConnectionError`, after the SDK's own two retries):
-  `retrying`, and the ticker asks again with the same key every 10 minutes for 23 hours,
-  inside the life of Stripe's idempotency key. That recovers a refund whose answer was lost
-  without paying it twice. Past 23 hours it's `manual`.
+- Nothing is left to refund: `refunded` too, without asking Stripe. `refunded` is then what
+  the order has had refunded (confirmed, plus asked for). This is the case when an ask went
+  through but the server stopped before its answer was saved, and the refund's webhook came.
+- Stripe doesn't answer (a `StripeConnectionError`, after the SDK's own two retries), or
+  turns the ask away as one too many (a `StripeRateLimitError`: Stripe doesn't save a 429
+  against the key): `retrying`, and the ticker asks again with the same key every 10 minutes
+  for 23 hours, inside the life of Stripe's idempotency key. That recovers a refund whose
+  answer was lost without paying it twice. Past 23 hours it's `manual`, but only once its
+  last ask is two minutes old. An ask still out, on this server or another, may yet be taken,
+  and the host would be told to refund it for nothing.
 - Stripe answers with an error, or isn't set up: `manual`, the key goes and it's never asked
   again. Stripe replays the answer it gave a key for a day, errors included, and the amount
   is worked out afresh each time, so asking again could only fail. The order's timeline says
@@ -145,8 +151,8 @@ cancellation. A paid booking also gets the store's order confirmation.
 A cancellation's emails (the booker's and the host's) wait while `refund_state` is `asking`,
 so they say what happened to the money. They say "We've refunded £X" only when Stripe took
 the refund, with the amount it took. While the refund is still owed they say it's on its way.
-The host's note links the order and says either that Stripe didn't answer and it's being
-asked again, or that the refund didn't go through and needs doing from Admin → Store →
+The host's note links the order and says either that Stripe couldn't take it yet and it's
+being asked again, or that the refund didn't go through and needs doing from Admin → Store →
 Orders. A refund that becomes `manual` after the emails went (Stripe answered no on a later
 ask, or never answered for 23 hours) gets the host its own "Refund needed" email. A time
 taken while it was paid for isn't the host's news, so the host hears of it only when its
