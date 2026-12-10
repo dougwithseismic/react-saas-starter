@@ -136,3 +136,15 @@ Left for part B, or open:
 
 - Ready-made jobs and the copy-paste routine that checks in on a schedule.
 - Schedules run in UTC only: the site has no time zone setting yet.
+
+### Part A in production (2026-12-10, 002978fc9, #337)
+- Migration `0172_agent-jobs` (journal idx 172; built as 0171 and renumbered at merge after
+  bookings took 0171). The public guide is `docs/public/75-jobs-for-your-agent.md`.
+- Checked as the demo viewer: Admin → Agents → Jobs shows Schedules and the job log, with
+  New schedule disabled ("This account is read-only…"); no jobs or schedules yet.
+- Review fixes before merge: `list_agent_jobs` pages open jobs oldest first with a cursor; a
+  lapsed claim under 3 claims goes back to waiting on the tick, so a crashed agent can't block
+  its schedule (a slow agent must claim again to finish: a change to the locked decision,
+  accepted by the lead); schedules' instructions are masked for viewers; an index on
+  `agent_jobs.flow_id`.
+
