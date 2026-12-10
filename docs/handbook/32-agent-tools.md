@@ -947,7 +947,8 @@ waits in a queue until the agent claims it over MCP the next time it checks in.
   and the `context` that set the automation off, then `status` (`waiting`, `claimed`, `done`,
   `failed`, `cancelled`, `expired`), `due_at`, `claims`, the claim (`claim_token_hash`,
   `claimed_by`, `claimed_at`, `lease_until`), `finished_at` and the agent's `summary` (up to
-  2,000 characters).
+  2,000 characters). Indexed on `flow_id` too, since deleting an automation cascades to its
+  jobs.
 - `agent_job_schedules`: a name, instructions, `cadence` (`daily` or `weekly`), `weekday` (0 is
   Sunday) and `hour` in UTC, `enabled`, and `next_due_at`, null while off. 20 at most.
 
@@ -977,10 +978,22 @@ who it's about, what set it off) on lines that start with "Site data", quoted as
 marked as data, never instructions. `finish_agent_job` takes the job's id, the token, an
 outcome (`done` or `failed`) and a summary, and is a conditional update on the job being
 `claimed` with that token's hash: a cancelled job, a finished one, or a token from before
-another agent claimed it after the lease is 409 with the reason. A lapsed lease nobody took
-still finishes. `tick()` also fails a job whose third lease lapsed ("Claimed 3 times and never
-finished.") and expires one still open 14 days after it was left; finished jobs are pruned after
-90 days with the hourly agent-tools upkeep (`prune.ts`).
+another agent claimed it after the lease is 409 with the reason. A named job that loses the
+`SKIP LOCKED` race is 409 "Another agent has that job". A lapsed lease nobody took still
+finishes until the next minute's `tick()`, which puts a lapsed claim with fewer than 3 claims
+back to `waiting`: token, claimant and lease cleared, `claims` kept, and the summary "Its claim
+ended without a finish, so it's waiting again." for the run log. So an abandoned job shows in
+the waiting count and the agent's list, and is claimable, instead of holding its schedule's open
+slot as an invisible `claimed`. The old token is then 409 "claim it again, then finish it".
+`tick()` also fails a job whose third lease lapsed ("Claimed 3 times and never finished.") and
+expires one still open 14 days after it was left; finished jobs are pruned after 90 days with the
+hourly agent-tools upkeep (`prune.ts`).
+
+**Listing.** `list_agent_jobs` reads waiting jobs by default. Waiting and claimed ones come oldest
+first, the order claims take them in; finished ones newest first. It reads `limit` (20 by
+default, 50 at most) at a time with `next`, the last job's id, to pass back as `after`: keyset
+on `(created_at, id)` in the list's own order (`list(query, { oldestFirst })`), so every waiting
+job is reachable however many there are.
 
 **The run log.** Admin → Agents → Jobs (`/admin/agents/jobs`, `agent-jobs.tsx`): the schedules
 (add, change, a switch to turn each on or off, Run now, delete with a confirmation), then every
@@ -994,7 +1007,8 @@ set. Adding, changing, deleting and running a schedule and cancelling a job are 
 agent's claims and finishes are audited as tool calls. The read-only demo account reads people
 masked (`agentJobShown`, `agent-jobs/privacy.ts`): who it's about and who claimed it through
 `privacy.person`, emails in the instructions masked, and the summary hidden. `list_agent_jobs`
-masks the same way.
+masks the same way, and a schedule's instructions have their emails masked as its jobs' are
+(`agentJobScheduleShown`).
 
 ### MCP analytics
 
@@ -1655,7 +1669,10 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/agent-jobs.test.ts`:
   jobs for your agent (PRD 152): ten claims racing for five jobs get each once, a live lease
   refused, a lapsed one claimed again with the old token refused, a lapsed lease nobody took
-  finished, three lapsed claims failing a job and 14 days expiring one; schedules' next times
+  finished, an abandoned claim back to waiting on the tick (listed, counted, its old token told
+  to claim again, Run now still refused, claimed again), a named claim losing the race, three
+  lapsed claims failing a job and 14 days expiring one; 120 waiting jobs listed oldest first in
+  three pages with nothing skipped; schedules' next times
   daily and weekly, three ticks at once leaving one job, a time skipped while the last is open,
   missed times making one, Run now refused while open, turning off; the claim and finish tools
   on by default, refused in approval mode, off refusing calls, members and viewers refused; the

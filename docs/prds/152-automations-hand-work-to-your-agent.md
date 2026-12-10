@@ -111,8 +111,14 @@ Decided here, where the PRD left it open or a locked decision met the code:
 - **One SQL statement claims.** `UPDATE … WHERE id = (SELECT … FOR UPDATE SKIP LOCKED)`, with
   the lease on the service's clock and only the token's SHA-256 kept. A lapsed claim with
   fewer than 3 tries is claimable again; the third lapse fails the job on the next tick.
-- **A lapsed lease nobody took still finishes.** Finishing checks the job is `claimed` and the
-  token's hash, not the lease, so a slow agent's work counts unless another agent claimed it.
+- **An abandoned claim goes back to waiting** (from review). The next minute's tick puts a
+  lapsed claim with fewer than 3 claims back to `waiting`, clearing the token, claimant and
+  lease and noting it in the summary, so it shows in the waiting count and the agent's list
+  instead of holding its schedule's open slot unseen. Until that tick a lapsed lease nobody took
+  still finishes (finishing checks `claimed` and the token's hash, not the lease); after it, the
+  old token is told to claim the job again.
+- **The agent lists open jobs oldest first, with a cursor** (from review): `after` pages on
+  `(created_at, id)` in the list's order, so no waiting job is out of reach.
 - **Schedules move their own time first.** The tick moves `next_due_at` by compare-and-set,
   then leaves the job; unique indexes on `(schedule_id, due_at)` and on an open job per
   schedule make a double impossible even if two servers race past the check.
@@ -122,8 +128,9 @@ Decided here, where the PRD left it open or a locked decision met the code:
   disconnected agent can't let a busy automation fill the table. Schedules can't pile up.
 - **The cursor is a job id.** "Show older jobs" pages on `(created_at, id)` from the row the id
   names, all on the server's clock, never a timestamp from the browser.
-- **Viewers read schedules whole.** Their instructions are an admin's words; jobs mask the
-  person, the claimer, emails in the instructions, and the summary.
+- **Viewers read schedules with emails masked.** Jobs mask the person, the claimer, emails in
+  the instructions, and the summary; a schedule's instructions have their emails masked the
+  same way (from review), so the same words read alike in both.
 
 Left for part B, or open:
 
