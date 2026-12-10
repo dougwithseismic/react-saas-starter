@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "34fe3a99ed",
-    "date": "2026-12-10T00:42:32.000Z"
+    "commit": "fb5b9913de",
+    "date": "2026-12-10T01:32:58.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -3203,6 +3203,18 @@
           "apps/server/src/modules/email/library-routes.ts",
           "apps/server/src/modules/email/routes.ts",
           "apps/server/src/modules/email/templates.ts"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/21-the-affiliate-program.md": [
+      {
+        "commit": "c46d40b914",
+        "date": "2026-12-10T00:48:13.000Z",
+        "line": "Affiliates: mask affiliates' referral codes, link keys and coupon codes for the demo viewer",
+        "files": [
+          "apps/server/src/modules/affiliates/privacy.ts",
+          "apps/server/src/modules/affiliates/routes.ts"
         ],
         "more": 0
       }
