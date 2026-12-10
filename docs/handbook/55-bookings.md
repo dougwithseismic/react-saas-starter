@@ -1,6 +1,6 @@
 ---
 title: Bookings
-summary: Paid one-to-one sessions (PRD 153, part A). One host's weekly hours and time off in their own time zone; booking types with a length, a price (or free), a meeting link, a buffer, notice, how far ahead and a cut-off for changes; /book and /book/<slug> in the site's design, with the open times in the booker's time zone. Booking takes the settings row's lock, backed by a partial unique index on a live booking's start, so two people never get one slot. Free bookings are confirmed at once; paid ones are an order of the type's own store product (kind `booking`) through the store's embedded Stripe checkout, the slot held 15 minutes like a ticket's seat and confirmed only by Stripe's webhook. A signed link moves or cancels a booking until its cut-off; a paid one cancelled is refunded what was paid, tax included, and a refund Stripe refuses is asked for again with the same key. Emails carry an .ics file and the meeting link. Admin → Bookings has Bookings, Types and Hours tabs; the read-only demo sees real bookers as initials and masked emails.
+summary: Paid one-to-one sessions (PRD 153, part A). One host's weekly hours and time off in their own time zone; booking types with a length, a price (or free), a meeting link, a buffer, notice, how far ahead and a cut-off for changes; /book and /book/<slug> in the site's design, with the open times in the booker's time zone. Booking takes the settings row's lock, backed by a partial unique index on a live booking's start, so two people never get one slot. Free bookings are confirmed at once; paid ones are an order of the type's own store product (kind `booking`) through the store's embedded Stripe checkout, the slot held 15 minutes like a ticket's seat and confirmed only by Stripe's webhook. A signed link moves or cancels a booking until its cut-off; a paid one cancelled is refunded what was paid, tax included; a refund Stripe never answers is asked for again with the same key, and one it refuses is left to the host, with an email. Emails carry an .ics file and the meeting link. Admin → Bookings has Bookings, Types and Hours tabs; the read-only demo sees real bookers as initials and masked emails.
 area: Product
 order: 55
 ---
@@ -26,7 +26,10 @@ The booking's page (`/bookings/<signed token>`, the link in every email) shows w
 the booker's zone and the host's, the meeting link, the calendar file, Google Calendar's link,
 and **Move it** and **Cancel it** until the cut-off. Moving and booking run the same checks;
 a paid booking cancelled by the booker or the host is refunded what was paid, tax Stripe
-added included.
+added included. A held booking's page says it's waiting for the payment, with the hold's end;
+once Stripe has said the checkout is complete and the webhook hasn't come yet (`confirming` on
+`PublicBooking`: the order's `reserved_until` pushed past the 15 minutes), it says the payment
+is being confirmed instead.
 
 Admin → Bookings lists upcoming bookings (or past and cancelled ones) in the host's zone, with
 the booker, their note, the status and the store order, and cancels one. The tab and the list
@@ -51,9 +54,9 @@ The public guide is `docs/public/74-bookings.md`.
   `expired`), the booker's name, email, time zone and note, the price at booking, the store
   order and line, `version` (bumped by a move, for the .ics `SEQUENCE`), `cancel_reason`
   (`booker`, `host`, `refunded`, `taken`), `mail_pending`, and for a paid one cancelled
-  `refund_key` (the Stripe idempotency key of a refund still owed), `refund_tried_at` and
-  `refunded` (what Stripe took, for the booker's email). A booker's reason for cancelling is
-  added to the note.
+  `refund_state` (`asking`, `retrying`, `refunded` or `manual`), `refund_key` (the Stripe
+  idempotency key, kept while Stripe hasn't answered), `refund_tried_at` and `refunded` (what
+  Stripe took, for the booker's email). A booker's reason for cancelling is added to the note.
   `bookings_live_start_idx` is a unique index on `starts_at` where the status is `held` or
   `confirmed`.
 
@@ -98,7 +101,7 @@ taken back and the order refunded. A refund that takes back a booking's line can
 
 The server's minute ticker (`tick`, from `apps/server/src/index.ts`) ends Stripe sessions past
 their 15 minutes, expires held bookings whose order lapsed so their slots open again, asks
-again for refunds Stripe refused, and sends emails still pending. When Stripe answers that a
+again for refunds Stripe never answered, and sends emails still pending. When Stripe answers that a
 session it was asked to end is already complete, the order's `reserved_until` moves a day on,
 so the slot stays held until the webhook confirms it.
 
@@ -111,10 +114,21 @@ and refuse after `changeUntil` (start less the type's `cutoff_hours`). A move up
 booking in place and bumps `version`. A paid cancellation takes the order line back and asks
 Stripe to refund what's left of the order, `total - amount_refunded` less refunds already asked
 for, so tax Stripe added comes back too. The key (`booking-cancel-<id>`, or `booking-taken-<id>`)
-is saved in `refund_key` in the same transaction as the cancellation and cleared once Stripe
-takes it. If Stripe refuses, or isn't set up, the order's timeline says so once, and the ticker
-asks again with the same key every 10 minutes for 23 hours, inside the life of Stripe's
-idempotency key. The order's timeline says "the booking was cancelled from its page" or "by
+is saved in `refund_key` in the same transaction as the cancellation, with `refund_state`
+`asking`, and the first ask runs once it commits. What happens next depends on Stripe's answer:
+
+- Stripe takes it: `refunded`, and the key goes.
+- Stripe doesn't answer (a `StripeConnectionError`, after the SDK's own two retries):
+  `retrying`, and the ticker asks again with the same key every 10 minutes for 23 hours,
+  inside the life of Stripe's idempotency key. That recovers a refund whose answer was lost
+  without paying it twice. Past 23 hours it's `manual`.
+- Stripe answers with an error, or isn't set up: `manual`, the key goes and it's never asked
+  again. Stripe replays the answer it gave a key for a day, errors included, and the amount
+  is worked out afresh each time, so asking again could only fail. The order's timeline says
+  to refund it there, once. A fresh key is never used, as a refund that went through but
+  whose answer was lost would then be paid twice.
+
+The order's timeline says "the booking was cancelled from its page" or "by
 the host", never the booker's name or reason, because a read-only account reads it and only
 `note` events are hidden there. Admin's cancel does the same with `host`.
 
@@ -128,10 +142,14 @@ booker's email and note. Emails are claimed from `mail_pending` and retried on t
 if they fail; once a session is over its pending email is dropped, bar a paid booking's
 cancellation. A paid booking also gets the store's order confirmation.
 
-A cancellation says "We've refunded £X" only when Stripe took the refund, with the amount it
-took. While the refund is still owed it says the refund is on its way, and the host's note
-says the refund didn't go through, that it's being asked for again, and links the order. A
-time taken while it was paid for isn't the host's news, so the host hears of it only when its
+A cancellation's emails (the booker's and the host's) wait while `refund_state` is `asking`,
+so they say what happened to the money. They say "We've refunded £X" only when Stripe took
+the refund, with the amount it took. While the refund is still owed they say it's on its way.
+The host's note links the order and says either that Stripe didn't answer and it's being
+asked again, or that the refund didn't go through and needs doing from Admin → Store →
+Orders. A refund that becomes `manual` after the emails went (Stripe answered no on a later
+ask, or never answered for 23 hours) gets the host its own "Refund needed" email. A time
+taken while it was paid for isn't the host's news, so the host hears of it only when its
 refund is owed.
 
 ### Admin
@@ -204,6 +222,8 @@ personal.
   on the order's timeline.
 - A booking's link never reaches the request log or analytics.
 - An email says refunded only for an amount Stripe took.
+- A cancellation's emails wait for its refund's first answer.
+- A refund is asked again only while Stripe hasn't answered, and only with the same key.
 
 ## Check it
 
