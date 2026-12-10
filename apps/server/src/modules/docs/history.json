@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "5c42d1935e",
-    "date": "2026-12-10T04:11:21.000Z"
+    "commit": "557fd94e93",
+    "date": "2026-12-10T05:07:26.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -186,8 +186,8 @@
       "commit": "c25f733854"
     },
     "docs/public/52-automations.md": {
-      "hash": "b74b389a0a7398a780e5ebbfb96a952930926bf1",
-      "date": "2026-12-10T04:23:50.000Z",
+      "hash": "760e9304ab896dc81c8d939f6507e709c5036635",
+      "date": "2026-12-10T05:09:30.742Z",
       "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
@@ -243,7 +243,7 @@
     "docs/public/63-events.md": {
       "hash": "05532df8c9695b76d33fbd00d408b9f807ab0286",
       "date": "2026-12-10T04:23:50.000Z",
-      "commit": null
+      "commit": "3db44ab169"
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -294,21 +294,54 @@
       "hash": "1d660e6207985880d93ce87c5ced15b9943475f9",
       "date": "2026-12-10T03:55:19.000Z",
       "commit": "f3305366c3"
+    },
+    "docs/public/74-jobs-for-your-agent.md": {
+      "hash": "4dfceef069cd0894d3dab517afd84d376bec9b5c",
+      "date": "2026-12-10T05:09:30.742Z",
+      "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/52-automations.md",
-      "date": "2026-12-10T04:23:50.000Z",
+      "date": "2026-12-10T05:09:30.742Z",
       "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/74-jobs-for-your-agent.md",
+      "date": "2026-12-10T05:09:30.742Z",
+      "commit": null,
+      "line": "New page",
+      "added": true
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-10T04:23:50.000Z",
+      "commit": "3db44ab169",
       "line": "Events: event messages respect the newsletter's pause and warm-up, and review fixes",
       "added": false
     },
     {
       "file": "docs/public/63-events.md",
       "date": "2026-12-10T04:23:50.000Z",
-      "commit": null,
+      "commit": "3db44ab169",
       "line": "Events: event messages respect the newsletter's pause and warm-up, and review fixes",
+      "added": false
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-10T04:23:49.000Z",
+      "commit": "6b626d4540",
+      "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-10T04:23:49.000Z",
+      "commit": "6b626d4540",
+      "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
       "added": false
     },
     {
@@ -3251,6 +3284,19 @@
     ],
     "docs/public/12-email.md": [
       {
+        "commit": "6b626d4540",
+        "date": "2026-12-10T04:23:49.000Z",
+        "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
+        "files": [
+          "apps/server/src/modules/email/list.ts",
+          "packages/contracts/src/emails.ts",
+          "packages/emails/src/index.ts",
+          "packages/emails/src/layout.tsx",
+          "packages/emails/src/templates/event-follow-up.tsx"
+        ],
+        "more": 0
+      },
+      {
         "commit": "0d3b647bf5",
         "date": "2026-12-10T03:29:00.000Z",
         "line": "Abandoned checkouts on the server: consent at checkout, recording expired sessions, the trigger, resume links, single-use codes and the Orders numbers",
@@ -3414,6 +3460,17 @@
     ],
     "docs/public/25-the-community.md": [
       {
+        "commit": "6b626d4540",
+        "date": "2026-12-10T04:23:49.000Z",
+        "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
+        "files": [
+          "apps/server/src/modules/community/events.ts",
+          "apps/server/src/modules/community/privacy.ts",
+          "packages/contracts/src/community-events.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "f46fc6ddd4",
         "date": "2026-12-10T01:50:54.000Z",
         "line": "The door page, door sales and the attendee list's filters and CSV for events",
@@ -3508,6 +3565,13 @@
       }
     ],
     "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "6b626d4540",
+        "date": "2026-12-10T04:23:49.000Z",
+        "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
+        "files": ["packages/contracts/src/seo.ts"],
+        "more": 0
+      },
       {
         "commit": "f46fc6ddd4",
         "date": "2026-12-10T01:50:54.000Z",
@@ -3679,6 +3743,13 @@
     ],
     "docs/public/41-analytics-and-the-audience.md": [
       {
+        "commit": "6b626d4540",
+        "date": "2026-12-10T04:23:49.000Z",
+        "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
+        "files": ["apps/web/src/features/audience/landing-kit.workshop.tsx"],
+        "more": 0
+      },
+      {
         "commit": "316b2ec136",
         "date": "2026-12-09T15:58:32.000Z",
         "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
@@ -3756,6 +3827,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "6b626d4540",
+        "date": "2026-12-10T04:23:49.000Z",
+        "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "3480142d99",
         "date": "2026-12-10T03:29:00.000Z",
@@ -3985,6 +4063,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "6b626d4540",
+        "date": "2026-12-10T04:23:49.000Z",
+        "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
         "commit": "6653ecf953",
         "date": "2026-12-10T02:33:27.000Z",
         "line": "License keys in Admin → Store → Licenses, a product's settings, an order's page, Account → Orders and the page after checkout",
@@ -4146,6 +4231,13 @@
     ],
     "docs/public/51-agents-and-the-api.md": [
       {
+        "commit": "6b626d4540",
+        "date": "2026-12-10T04:23:49.000Z",
+        "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
+        "files": ["apps/server/src/modules/agent-tools/automation-tools.ts"],
+        "more": 0
+      },
+      {
         "commit": "c739c184dd",
         "date": "2026-12-10T00:25:47.000Z",
         "line": "Affiliates' links in Admin → Links, with their clicks, scans, revenue and QR codes",
@@ -4208,6 +4300,16 @@
       }
     ],
     "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "3db44ab169",
+        "date": "2026-12-10T04:23:50.000Z",
+        "line": "Events: event messages respect the newsletter's pause and warm-up, and review fixes",
+        "files": [
+          "apps/server/src/modules/newsletter/sending.ts",
+          "apps/server/src/modules/newsletter/service.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "44b7926f98",
         "date": "2026-12-10T03:29:00.000Z",

@@ -415,6 +415,14 @@ everyone who signs up, so they work on any site, with no billing or courses.
   take revokes running grants with an `automation:` order id for that organisation and plan.
   Subscriptions are never written.
 - **Notes to the admins** use account mail (`notice`), idempotency key `<step row>:<admin>`.
+- **Ask your agent** (`agent`, PRD 152): instructions for the site's own agent, up to 2,000
+  characters (empty stops it being turned on, `flowProblem`). The step leaves a job about the
+  person in Admin → Agents → Jobs (`leaveStepJob`, one per step row, with their name, address,
+  account and the run's `context`) and they move on at once: the row reads "Left a job for your
+  agent.", or `skipped` with the reason past 500 waiting jobs. The server runs no model: the
+  agent claims the job over MCP when it next checks in, and what it does goes through each
+  tool's own mode. The job goes with the run and the automation. Claiming, leases and the run
+  log are in [Agent tools](agent-tools) → "Jobs for your agent". It can go on a branch's path.
 - **Saving** locks the row (`for update`) and checks, in that transaction, the `baseUpdatedAt`
   an agent read and that an agent's target isn't on and has no active run (people finishing
   after it was turned off would get the new steps); each refusal is a 409. **Turning on**
@@ -614,6 +622,8 @@ Automations for people:
 - Emails go through the newsletter's provider and respect suppressions and unsubscribes; access
   goes through plan grants. Never write subscription state.
 - Every run write checks the claim, and every step's row is written before its effect.
+- The Ask your agent step only leaves a job; never run a model, call an agent or wait for one
+  from the engine.
 - Agents write drafts only; only an admin turns an automation on. No server-side model keys:
   copy an agent wrote comes in through the tools.
 - Only confirmed addresses start; an email row cut off mid-send is resent only on an
@@ -672,6 +682,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/automation-flows.spec.ts tests/e2e/au
   the sixth email in a day waiting a day; unsubscribing after the automation is deleted;
   `forgetFlowAccount`; and an event committed 3 minutes behind the cursor starting someone
   while one 15 minutes behind doesn't.
+- `apps/server/tests/integration/agent-jobs.test.ts`: the Ask your agent step refused empty,
+  leaving one job per person who moves on with "Left a job for your agent.", no second when the
+  step is left again, and the job going with her run (PRD 152).
 - `apps/server/tests/integration/automation-flow-branches.test.ts`: a tag branch taking people
   down each path and on to the step after, with the path and its reason on the row, a run
   picked up again keeping its path, and the yes and no numbers; an opened branch through the
