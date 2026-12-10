@@ -241,9 +241,9 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "caff34fabf1859d16d04139c28e1abafb498fd94",
-      "date": "2026-12-10T00:09:40.000Z",
-      "commit": "771eff741e"
+      "hash": "4ab0eaf666d4592a6fa9d01432778bafefabda19",
+      "date": "2026-12-10T01:50:54.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -287,6 +287,13 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-10T01:50:54.000Z",
+      "commit": null,
+      "line": "The door page, door sales and the attendee list's filters and CSV for events",
+      "added": false
+    },
     {
       "file": "docs/public/21-the-affiliate-program.md",
       "date": "2026-12-10T00:25:47.000Z",
