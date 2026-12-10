@@ -308,6 +308,12 @@ export const auditActions = {
   "agent_tool.called": "Ran a write tool",
   "agent_proposal.approved": "Approved an agent's proposal",
   "agent_proposal.declined": "Declined an agent's proposal",
+  // Jobs for your agent (PRD 152): schedules, and jobs an admin cancels.
+  "agent_job.schedule_created": "Added a schedule for your agent",
+  "agent_job.schedule_updated": "Changed a schedule for your agent",
+  "agent_job.schedule_deleted": "Deleted a schedule for your agent",
+  "agent_job.schedule_run": "Left a job for your agent now",
+  "agent_job.cancelled": "Cancelled a job for your agent",
   "mcp_analytics.settings_updated": "Changed the MCP analytics settings",
   "mcp_analytics.capability_updated": "Marked a missing agent capability",
   // Sample agent activity (PRD 113, part A2): the site patch or the sample
@@ -651,6 +657,9 @@ export const auditTargetTypes = [
   "affiliate_invite",
   "agent_tool",
   "agent_proposal",
+  // Jobs for your agent (PRD 152).
+  "agent_job",
+  "agent_job_schedule",
   // Answers library (PRD 34).
   "answer",
   "author",
