@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "c9ebdca311",
-    "date": "2026-12-10T06:12:55.000Z"
+    "commit": "753ad970e0",
+    "date": "2026-12-10T06:25:45.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -188,7 +188,7 @@
     "docs/public/52-automations.md": {
       "hash": "760e9304ab896dc81c8d939f6507e709c5036635",
       "date": "2026-12-10T06:13:41.000Z",
-      "commit": null
+      "commit": "184548affc"
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
@@ -303,21 +303,21 @@
     "docs/public/75-jobs-for-your-agent.md": {
       "hash": "7743c11ddc7af8726e11d5dde975e6ccd02f212c",
       "date": "2026-12-10T06:13:41.000Z",
-      "commit": null
+      "commit": "298a4af261"
     }
   },
   "changes": [
     {
       "file": "docs/public/52-automations.md",
       "date": "2026-12-10T06:13:41.000Z",
-      "commit": null,
+      "commit": "184548affc",
       "line": "Docs for jobs for your agent: the handbook, a public guide and its history, the changelog and the PRD's notes",
       "added": false
     },
     {
       "file": "docs/public/75-jobs-for-your-agent.md",
       "date": "2026-12-10T06:13:41.000Z",
-      "commit": null,
+      "commit": "298a4af261",
       "line": "Number the jobs for your agent guide 75, after bookings",
       "added": true
     },
@@ -3153,6 +3153,13 @@
   "stale": {
     "docs/public/01-whats-in-the-starter.md": [
       {
+        "commit": "753ad970e0",
+        "date": "2026-12-10T06:25:45.000Z",
+        "line": "Deploy: both services watch packages/emails, and the server watches the web app and public docs it bundles",
+        "files": ["deploy/RAILWAY.md"],
+        "more": 0
+      },
+      {
         "commit": "af9edceae3",
         "date": "2026-12-10T05:20:09.000Z",
         "line": "Booking pages at /book, a booking's page by its signed link, and Admin → Bookings",
@@ -3241,6 +3248,13 @@
     ],
     "docs/public/03-deploy-to-railway.md": [
       {
+        "commit": "753ad970e0",
+        "date": "2026-12-10T06:25:45.000Z",
+        "line": "Deploy: both services watch packages/emails, and the server watches the web app and public docs it bundles",
+        "files": ["deploy/RAILWAY.md"],
+        "more": 0
+      },
+      {
         "commit": "771eff741e",
         "date": "2026-12-10T00:09:40.000Z",
         "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
@@ -3316,6 +3330,13 @@
       }
     ],
     "docs/public/12-email.md": [
+      {
+        "commit": "de09201ad9",
+        "date": "2026-12-10T06:19:22.000Z",
+        "line": "Email canvas: the ticket email's sample gives its button the words a ticket is sent with",
+        "files": ["packages/emails/src/templates/ticket.tsx"],
+        "more": 0
+      },
       {
         "commit": "de46ea8e6a",
         "date": "2026-12-10T06:12:32.000Z",
@@ -3896,6 +3917,13 @@
     ],
     "docs/public/47-the-media-library.md": [
       {
+        "commit": "c98a29b558",
+        "date": "2026-12-10T06:13:33.000Z",
+        "line": "Jobs for your agent: the queue, schedules, claim and finish tools, and the automation step on the server",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
         "commit": "b4fb64b7bc",
         "date": "2026-12-10T05:40:00.000Z",
         "line": "Bookings: ask for a refund again only while Stripe hasn't answered, and hold the cancellation emails for the first ask",
@@ -4152,6 +4180,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "e71c56189c",
+        "date": "2026-12-10T06:13:33.000Z",
+        "line": "Admin → Agents → Jobs: schedules, the run log and the Ask your agent step's fields",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
         "commit": "af9edceae3",
         "date": "2026-12-10T05:20:09.000Z",
         "line": "Booking pages at /book, a booking's page by its signed link, and Admin → Bookings",
@@ -4329,6 +4364,44 @@
       }
     ],
     "docs/public/51-agents-and-the-api.md": [
+      {
+        "commit": "bd7e0b93da",
+        "date": "2026-12-10T06:13:41.000Z",
+        "line": "Jobs for your agent: list open jobs oldest first with a cursor, put abandoned claims back to waiting, and mask schedules' emails for viewers",
+        "files": ["apps/server/src/modules/agent-tools/agent-job-tools.ts"],
+        "more": 0
+      },
+      {
+        "commit": "e71c56189c",
+        "date": "2026-12-10T06:13:33.000Z",
+        "line": "Admin → Agents → Jobs: schedules, the run log and the Ask your agent step's fields",
+        "files": [
+          "apps/web/src/features/admin/agents-shared.tsx",
+          "apps/web/src/features/admin/agents.tsx",
+          "apps/web/src/features/agent-tools/queries.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "c98a29b558",
+        "date": "2026-12-10T06:13:33.000Z",
+        "line": "Jobs for your agent: the queue, schedules, claim and finish tools, and the automation step on the server",
+        "files": [
+          "apps/server/src/modules/agent-tools/agent-job-tools.ts",
+          "apps/server/src/modules/agent-tools/prune.ts",
+          "apps/server/src/modules/agent-tools/registry.ts",
+          "apps/server/src/modules/agent-tools/service.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "9620fb1e33",
+        "date": "2026-12-10T06:13:32.000Z",
+        "line": "Jobs for your agent: contracts, the Ask your agent step and the agent_jobs tables",
+        "files": ["packages/contracts/src/agent-tools.ts"],
+        "more": 0
+      },
       {
         "commit": "6b626d4540",
         "date": "2026-12-10T04:23:49.000Z",
