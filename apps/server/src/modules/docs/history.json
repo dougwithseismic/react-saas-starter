@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "8e27f288e8",
-    "date": "2026-12-10T03:19:27.000Z"
+    "commit": "5c42d1935e",
+    "date": "2026-12-10T04:11:21.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -186,8 +186,8 @@
       "commit": "c25f733854"
     },
     "docs/public/52-automations.md": {
-      "hash": "2bd1a7b2e07e37cd3080bf76b0532a1153c6d9c9",
-      "date": "2026-12-10T03:29:00.000Z",
+      "hash": "b74b389a0a7398a780e5ebbfb96a952930926bf1",
+      "date": "2026-12-10T04:23:50.000Z",
       "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
@@ -223,7 +223,7 @@
     "docs/public/59-the-store.md": {
       "hash": "c33cf0d76ae1cf348a926a4f59f98a34b6f300e3",
       "date": "2026-12-10T03:29:00.000Z",
-      "commit": null
+      "commit": "d77bbdb935"
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
@@ -241,9 +241,9 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "4ab0eaf666d4592a6fa9d01432778bafefabda19",
-      "date": "2026-12-10T01:50:54.000Z",
-      "commit": "f46fc6ddd4"
+      "hash": "05532df8c9695b76d33fbd00d408b9f807ab0286",
+      "date": "2026-12-10T04:23:50.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -293,30 +293,51 @@
     "docs/public/73-abandoned-checkouts.md": {
       "hash": "1d660e6207985880d93ce87c5ced15b9943475f9",
       "date": "2026-12-10T03:55:19.000Z",
-      "commit": null
+      "commit": "f3305366c3"
     }
   },
   "changes": [
     {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-10T04:23:50.000Z",
+      "commit": null,
+      "line": "Events: event messages respect the newsletter's pause and warm-up, and review fixes",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-10T04:23:50.000Z",
+      "commit": null,
+      "line": "Events: event messages respect the newsletter's pause and warm-up, and review fixes",
+      "added": false
+    },
+    {
       "file": "docs/public/73-abandoned-checkouts.md",
       "date": "2026-12-10T03:55:19.000Z",
-      "commit": null,
+      "commit": "f3305366c3",
       "line": "Docs for the abandoned checkouts review fixes: the store handbook page, the PRD's notes, the public guide and its history",
-      "added": true
+      "added": false
     },
     {
       "file": "docs/public/52-automations.md",
       "date": "2026-12-10T03:29:00.000Z",
-      "commit": null,
+      "commit": "d77bbdb935",
       "line": "Docs for abandoned checkouts: the public guide, the store, automations and email handbook pages, the PRD's notes and the changelog",
       "added": false
     },
     {
       "file": "docs/public/59-the-store.md",
       "date": "2026-12-10T03:29:00.000Z",
-      "commit": null,
+      "commit": "d77bbdb935",
       "line": "Docs for abandoned checkouts: the public guide, the store, automations and email handbook pages, the PRD's notes and the changelog",
       "added": false
+    },
+    {
+      "file": "docs/public/73-abandoned-checkouts.md",
+      "date": "2026-12-10T03:29:00.000Z",
+      "commit": "dc39c8a943",
+      "line": "Number the abandoned checkouts guide 73 after the license keys' 72, and regenerate the docs history",
+      "added": true
     },
     {
       "file": "docs/public/72-license-keys.md",
@@ -3230,6 +3251,18 @@
     ],
     "docs/public/12-email.md": [
       {
+        "commit": "0d3b647bf5",
+        "date": "2026-12-10T03:29:00.000Z",
+        "line": "Abandoned checkouts on the server: consent at checkout, recording expired sessions, the trigger, resume links, single-use codes and the Orders numbers",
+        "files": [
+          "apps/server/src/modules/email/list.ts",
+          "packages/emails/src/canvas.ts",
+          "packages/emails/src/designed.tsx",
+          "packages/emails/src/newsletter.tsx"
+        ],
+        "more": 0
+      },
+      {
         "commit": "72586a4ebe",
         "date": "2026-12-10T02:33:27.000Z",
         "line": "License keys: issued with paid orders, revoked by a full refund, checked through three public calls, and managed from the admin",
@@ -3279,6 +3312,29 @@
           "apps/server/src/modules/email/library-routes.ts",
           "apps/server/src/modules/email/routes.ts",
           "apps/server/src/modules/email/templates.ts"
+        ],
+        "more": 0
+      }
+    ],
+    "docs/public/20-plans-and-billing.md": [
+      {
+        "commit": "6cc671f2f9",
+        "date": "2026-12-10T03:55:05.000Z",
+        "line": "Abandoned checkouts: keep rows when written, restore bumps and bundle picks as sold, close links after a purchase, price in today's currency, ask for Stripe recovery with consent",
+        "files": [
+          "apps/server/src/modules/billing/service.ts",
+          "apps/server/src/modules/billing/stripe.ts",
+          "apps/server/src/modules/billing/webhook.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "0d3b647bf5",
+        "date": "2026-12-10T03:29:00.000Z",
+        "line": "Abandoned checkouts on the server: consent at checkout, recording expired sessions, the trigger, resume links, single-use codes and the Orders numbers",
+        "files": [
+          "apps/server/src/modules/billing/stripe.ts",
+          "apps/server/src/modules/billing/webhook.ts"
         ],
         "more": 0
       }
@@ -3700,6 +3756,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "3480142d99",
+        "date": "2026-12-10T03:29:00.000Z",
+        "line": "Abandoned checkouts: list their columns as not searched for library files, and their guide as no feature's own",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "72586a4ebe",
         "date": "2026-12-10T02:33:27.000Z",
@@ -4146,6 +4209,13 @@
     ],
     "docs/public/56-the-newsletter.md": [
       {
+        "commit": "44b7926f98",
+        "date": "2026-12-10T03:29:00.000Z",
+        "line": "Abandoned checkouts: tables, contracts and the checkout_abandoned trigger's schema",
+        "files": ["packages/contracts/src/newsletter-email.ts"],
+        "more": 0
+      },
+      {
         "commit": "d914430812",
         "date": "2026-12-09T19:27:53.000Z",
         "line": "Admin → Emails, refined: the list, an account email's editor and Styles (craft)",
@@ -4176,6 +4246,34 @@
         "more": 0
       }
     ],
+    "docs/public/59-the-store.md": [
+      {
+        "commit": "cc3605d71b",
+        "date": "2026-12-10T04:08:43.000Z",
+        "line": "Orders' abandoned checkouts show nothing recovered in the store's own currency",
+        "files": [
+          "apps/server/src/modules/store/recovery.ts",
+          "apps/web/src/features/store/admin/orders.tsx",
+          "packages/contracts/src/store-recovery.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "6cc671f2f9",
+        "date": "2026-12-10T03:55:05.000Z",
+        "line": "Abandoned checkouts: keep rows when written, restore bumps and bundle picks as sold, close links after a purchase, price in today's currency, ask for Stripe recovery with consent",
+        "files": [
+          "apps/server/src/modules/store/bundles.ts",
+          "apps/server/src/modules/store/checkout.ts",
+          "apps/server/src/modules/store/orders.ts",
+          "apps/server/src/modules/store/recovery-routes.ts",
+          "apps/server/src/modules/store/recovery.ts",
+          "apps/web/src/features/store/cart/resume-page.tsx",
+          "packages/contracts/src/store-recovery.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/60-reusable-components.md": [
       {
         "commit": "39f3c2beac",
@@ -4202,23 +4300,6 @@
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/admin/site-members.tsx"],
-        "more": 0
-      }
-    ],
-    "docs/public/63-events.md": [
-      {
-        "commit": "3afac1c899",
-        "date": "2026-12-10T01:50:54.000Z",
-        "line": "Events: keep door staff links out of analytics and logs, and take back only the check-in an undo names",
-        "files": [
-          "apps/server/src/modules/events/door-routes.ts",
-          "apps/server/src/modules/events/door.ts",
-          "apps/web/src/features/events/door/page.tsx",
-          "apps/web/src/features/events/door/scanner.tsx",
-          "apps/web/src/features/events/door/store.ts",
-          "apps/web/src/features/events/door/use-door.ts",
-          "packages/contracts/src/door.ts"
-        ],
         "more": 0
       }
     ],
@@ -4305,6 +4386,19 @@
         "date": "2026-12-10T03:00:59.000Z",
         "line": "A license key's activations table gives a device's name the room",
         "files": ["apps/web/src/features/licenses/admin-license.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/73-abandoned-checkouts.md": [
+      {
+        "commit": "cc3605d71b",
+        "date": "2026-12-10T04:08:43.000Z",
+        "line": "Orders' abandoned checkouts show nothing recovered in the store's own currency",
+        "files": [
+          "apps/server/src/modules/store/recovery.ts",
+          "apps/web/src/features/store/admin/orders.tsx",
+          "packages/contracts/src/store-recovery.ts"
+        ],
         "more": 0
       }
     ]
