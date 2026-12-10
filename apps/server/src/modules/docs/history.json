@@ -191,8 +191,8 @@
       "commit": "184548affc"
     },
     "docs/public/53-webhooks-and-alerts.md": {
-      "hash": "74fcd00317a3e76e04a40c2d3da633267ea11c49",
-      "date": "2026-12-10T06:52:16.000Z",
+      "hash": "38122164ccc4cd5d517d9e4ec9beef462432c8f4",
+      "date": "2026-12-10T07:49:32.000Z",
       "commit": null
     },
     "docs/public/54-the-glossary.md": {
@@ -211,8 +211,8 @@
       "commit": "316b2ec136"
     },
     "docs/public/57-hooks.md": {
-      "hash": "b528e3e6be3187a33a7835da02f53c05894f0cad",
-      "date": "2026-12-10T06:52:16.000Z",
+      "hash": "b0592c7d1f3d66defb556a30f3ea0dd8b3ed7391",
+      "date": "2026-12-10T07:49:32.000Z",
       "commit": null
     },
     "docs/public/58-product-feeds-and-meta.md": {
@@ -286,8 +286,8 @@
       "commit": "c739c184dd"
     },
     "docs/public/72-license-keys.md": {
-      "hash": "33d8187e98f8d383323646f2b917e3a5b3388caa",
-      "date": "2026-12-10T06:52:16.000Z",
+      "hash": "b152098a4894e2b640b09d902bf647e4b19664f8",
+      "date": "2026-12-10T07:49:32.000Z",
       "commit": null
     },
     "docs/public/73-abandoned-checkouts.md": {
@@ -308,28 +308,28 @@
   },
   "changes": [
     {
-      "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-10T06:52:16.000Z",
-      "commit": null,
-      "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
-      "added": false
-    },
-    {
       "file": "docs/public/53-webhooks-and-alerts.md",
-      "date": "2026-12-10T06:52:16.000Z",
+      "date": "2026-12-10T07:49:32.000Z",
       "commit": null,
-      "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
+      "line": "Docs for license.reinstated, the plan locks, and trials getting a plan's key",
       "added": false
     },
     {
       "file": "docs/public/57-hooks.md",
-      "date": "2026-12-10T06:52:16.000Z",
+      "date": "2026-12-10T07:49:32.000Z",
       "commit": null,
-      "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
+      "line": "Docs for license.reinstated, the plan locks, and trials getting a plan's key",
       "added": false
     },
     {
       "file": "docs/public/72-license-keys.md",
+      "date": "2026-12-10T07:49:32.000Z",
+      "commit": null,
+      "line": "Docs for license.reinstated, the plan locks, and trials getting a plan's key",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
       "date": "2026-12-10T06:52:16.000Z",
       "commit": null,
       "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
