@@ -2,6 +2,23 @@
 
 ## 2026-12-10
 
+### Put your event's details in its emails (PRD 155, part E) · Improved
+- An event's emails can show its details: its title, when it is, where, the price, the host,
+  and links to register or add it to a calendar. This works in the registration confirmation
+  and reminders, the tickets email, the email after the event, and messages to attendees.
+- **Insert → Personalise** lists the details under When, Where and the other groups, with what
+  each holds. Type **{{event.** in any words, the subject line or the preview text to pick one
+  as you type, such as `{{event.when}}`.
+- Each email gets its own event's details as it sends, so one design works for all your
+  events. A detail an event doesn't have, like a doors time, is left out of that email.
+- The canvas shows the email with your next event. The **Previewing** bar over it shows which
+  event that is, and can switch to any other or a sample one. A test send uses the same event.
+- Checks catches a mistyped detail before it goes, in the subject line and preview text too,
+  and suggests the one you probably meant.
+- A long detail, like a full description, stays on one line in a subject or preview text.
+- Try it: in **Admin → Emails**, open **Event**, select **Insert** and pick **When** under
+  Personalise.
+
 ### Build the event page from event blocks, and two more designs (PRD 155, part B) · New
 - The Event details block now comes in pieces too: **Register**, **Add to calendar**,
   **Hosts**, **Agenda**, **Venue**, **Questions**, **Event text** (the description or the
@@ -22,7 +39,6 @@
   that leads with a big date and a countdown, and a conference that puts the speakers first.
   Either keeps your default design's page password, access and search settings.
 - Try it: Admin → Pages → Event, open the editor, and look under **Insert → Event**.
-
 
 ### Give each event its own page design (PRD 155, part C) · New
 - An event's page can have a design of its own: a workshop led by a big date, a conference with

@@ -37,6 +37,7 @@ import {
   type EventRepeat,
   type EventsList,
   eventCalendar,
+  eventEmailValues,
   eventMonth,
   eventPageSlugs,
   eventPath,
@@ -199,6 +200,25 @@ export function createEvents(
   },
 ) {
   const origin = givenOrigin.replace(/\/+$/, "");
+  // An event's fields in its emails (PRD 155, part E), read only for an
+  // email whose design holds one. A reminder to everyone reads them once:
+  // they're kept a few seconds, and only while the event is unchanged.
+  const fieldsKept = new Map<
+    string,
+    { until: number; values: Promise<Record<string, string>> }
+  >();
+  function emailFields(row: EventRow) {
+    const key = `${row.id}:${row.updatedAt.getTime()}`;
+    const at = Date.now();
+    const kept = fieldsKept.get(key);
+    if (kept && kept.until > at) return kept.values;
+    for (const [each, entry] of fieldsKept)
+      if (entry.until <= at) fieldsKept.delete(each);
+    const values = viewOf(row).then((event) => eventEmailValues(event, origin));
+    fieldsKept.set(key, { until: at + 10_000, values });
+    values.catch(() => fieldsKept.delete(key));
+    return values;
+  }
   // After an event (part C2): its email and the feedback it asks for.
   const followUp = createFollowUp(db, { origin, secret, now });
   // Messages to an event's attendees (part C2), by the newsletter's sending.
@@ -212,6 +232,7 @@ export function createEvents(
       Promise.resolve("No sending provider is set up for the newsletter."),
     logger,
     now,
+    emailFields,
   });
   // Tickets (part B): tiers, checkout, the tickets and their emails.
   const tickets = createTickets(db, {
@@ -219,6 +240,7 @@ export function createEvents(
     secret,
     sendEmail,
     emailReady,
+    emailFields,
     logger,
     now,
     gateway,
@@ -588,7 +610,10 @@ export function createEvents(
               { email: registration.email, name: registration.name },
               null,
             ),
-            { idempotencyKey: `event-notice-${notice.id}` },
+            {
+              idempotencyKey: `event-notice-${notice.id}`,
+              fields: () => emailFields(event),
+            },
           );
           sent += 1;
           continue;
@@ -605,7 +630,10 @@ export function createEvents(
             blocks: blocksOf(notice.kind, event),
             url: `${origin}${registrationHref(event.slug ?? "", tokenOf(registration.id))}`,
           },
-          { idempotencyKey: `event-notice-${notice.id}` },
+          {
+            idempotencyKey: `event-notice-${notice.id}`,
+            fields: () => emailFields(event),
+          },
         );
         sent += 1;
       } catch (error) {

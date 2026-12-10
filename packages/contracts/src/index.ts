@@ -106,6 +106,7 @@ export * from "./email-starters.js";
 export * from "./emails.js";
 export * from "./embeds.js";
 export * from "./event-designs.js";
+export * from "./event-email-fields.js";
 export * from "./event-messages.js";
 export * from "./event-reports.js";
 export * from "./events.js";

@@ -10,6 +10,7 @@ import {
   type EmailTree,
   type EmailTreeSlots,
   emailDesignProblems,
+  emailEnvelopeProblems,
   emailTreeProblems,
   newsletterLimits,
 } from "@repo/contracts";
@@ -79,6 +80,18 @@ export function emailChecks({
         "It has no preview text, so inboxes show its first words after the subject.",
       field: "preheader",
     });
+  // A value its subject or preview text names that it isn't given: the
+  // field is focused (account mail, an event's messages).
+  emailEnvelopeProblems({ subject, preheader }, slots).forEach(
+    (problem, index) => {
+      checks.push({
+        id: `envelope-${index}`,
+        level: problem.level,
+        message: problem.message,
+        field: problem.field,
+      });
+    },
+  );
   emailTreeProblems(tree, slots).forEach((problem, index) => {
     checks.push({
       id: `tree-${index}`,

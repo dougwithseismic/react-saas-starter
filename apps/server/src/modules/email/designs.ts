@@ -65,8 +65,16 @@ export type OpenEmail = EditableEmail & {
     baseUpdatedAt?: string,
     event?: EmailVersionEvent,
   ): Promise<{ updatedAt: string }>;
-  /** Sends it, as saved, to the actor; null when its kind doesn't send. */
-  test: ((actor: EmailActor) => Promise<{ sentTo: string[] }>) | null;
+  /**
+   * Sends it, as saved, to the actor; null when its kind doesn't send. An
+   * event's account email takes the canvas's previewed event's fields.
+   */
+  test:
+    | ((
+        actor: EmailActor,
+        fields?: Record<string, string>,
+      ) => Promise<{ sentTo: string[] }>)
+    | null;
 };
 
 export type EmailDesignsDeps = {
@@ -308,8 +316,8 @@ export function createEmailDesigns(deps: EmailDesignsDeps) {
           event === "restored" ? "restored" : "saved",
         );
       },
-      test: async (actor) => {
-        await accounts.test(kind, actor.email, send);
+      test: async (actor, fields) => {
+        await accounts.test(kind, actor.email, send, fields);
         return { sentTo: [actor.email] };
       },
     };

@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   type AccountEmailDesign,
+  calendarLinks,
   type EmailTree,
   type EmailTreeNode,
   emailKey,
@@ -217,6 +218,73 @@ test("account mail on the canvas: drafts, publish, the next send, test, discard 
     );
     assert.ok(drawnTicket.html.includes("/api/tickets/abc.def/qr.gif"));
     assert.ok(!drawnTicket.html.includes("data:image/gif"));
+    // An event's fields (PRD 155, part E): the made-up event's, or those of
+    // the event the canvas previews with; a name that isn't one is blank.
+    const fielded = {
+      design: withText(
+        ticket.draft.design,
+        "On {{event.date}} at {{event.venue}}{{event.nope}}.",
+      ),
+      subject: "{{event.title}}",
+      preheader: "",
+    };
+    const sampled = await ok<{ subject: string; html: string }>(
+      await call(admin.cookie, "POST", "/ticket/design/preview", fielded),
+    );
+    assert.equal(sampled.subject, "Founders' breakfast");
+    assert.match(sampled.html, /On Thu, 14 Jan 2027 at The Old Library\./);
+    const chosen = await ok<{ subject: string; html: string }>(
+      await call(admin.cookie, "POST", "/ticket/design/preview", {
+        ...fielded,
+        fields: {
+          "event.title": "Demo night",
+          "event.date": "Fri 1 Jan 2027",
+          "event.venue": "The Hall",
+        },
+      }),
+    );
+    assert.equal(chosen.subject, "Demo night");
+    assert.match(chosen.html, /On Fri 1 Jan 2027 at The Hall\./);
+    assert.doesNotMatch(chosen.html, /\{\{/);
+    // Values as long as an event's can be: a 20,000-character description
+    // in Cyrillic, and its Google Calendar link, whose 1,500-character
+    // excerpt percent-encodes to six characters a letter. A preview and a
+    // test take them; the subject they fill stays one line of 300.
+    const description = "Три коротких доклада, потом вопросы. "
+      .repeat(600)
+      .slice(0, 20_000);
+    const googleCalendar = calendarLinks({
+      id: "e-long",
+      title: "Вечер основателей",
+      description,
+      startsAt: "2027-01-14T18:00:00.000Z",
+      endsAt: "2027-01-14T21:00:00.000Z",
+      location: "Москва, Тверская улица, 12",
+      url: "http://localhost:4300/events/founders",
+    }).google;
+    // Past the 5,000 a value was capped at.
+    assert.ok(googleCalendar.length > 5_000, `${googleCalendar.length}`);
+    const longFields = {
+      "event.description": description,
+      "event.googleCalendar": googleCalendar,
+    };
+    const longDrawn = await ok<{ subject: string; html: string }>(
+      await call(admin.cookie, "POST", "/ticket/design/preview", {
+        design: withText(
+          ticket.draft.design,
+          "[Add it to Google Calendar]({{event.googleCalendar}})",
+        ),
+        subject: "{{event.description}}\n",
+        preheader: "",
+        fields: longFields,
+      }),
+    );
+    assert.equal(longDrawn.subject, description.slice(0, 300));
+    assert.ok(longDrawn.html.includes("calendar.google.com/calendar/render"));
+    const longTest = await call(admin.cookie, "POST", "/ticket/design/test", {
+      fields: longFields,
+    });
+    assert.equal(longTest.status, 200, await longTest.clone().text());
 
     /* Saves go to the draft; an older draft's save is a clash ---------- */
 
@@ -318,13 +386,29 @@ test("account mail on the canvas: drafts, publish, the next send, test, discard 
       400,
     );
     assert.equal(sentTo(admin.email).length, before);
+    // A value its subject names that it isn't given holds it too: reset
+    // mail has no event, so `{{event.title}}` would arrive blank.
+    const blankSubject = await ok<{ updatedAt: string }>(
+      await call(admin.cookie, "PUT", path, {
+        design: designed,
+        subject: "Reset {{event.title}}",
+        baseUpdatedAt: broken.updatedAt,
+      }),
+    );
+    const refusedSubject = await call(admin.cookie, "POST", `${path}/publish`);
+    assert.equal(refusedSubject.status, 400);
+    assert.equal(
+      (await refusedSubject.json()).error.message,
+      "The subject: {{event.title}} isn't one of this email's values, so it would arrive blank. It can use {{name}}, {{url}}, {{siteName}}.",
+    );
 
     /* With it, the design is what sends -------------------------------- */
 
     await ok(
       await call(admin.cookie, "PUT", path, {
         design: designed,
-        baseUpdatedAt: broken.updatedAt,
+        subject: `Reset for {{name}} at {{siteName}} ${suffix}`,
+        baseUpdatedAt: blankSubject.updatedAt,
       }),
     );
     const published = await ok<AccountEmailDesign>(
@@ -464,6 +548,7 @@ test("account mail on the canvas: drafts, publish, the next send, test, discard 
         .sort(),
       [
         "email.account_draft_discarded",
+        "email.account_draft_saved",
         "email.account_draft_saved",
         "email.account_draft_saved",
         "email.account_draft_saved",

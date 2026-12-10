@@ -139,6 +139,12 @@ as `?event=<slug>`, with links to that event's page and admin page. A layer whos
 on its page. The fields are in `packages/contracts/src/data-fields.ts`; the site editor's page
 says how they work.
 
+**The event's fields in its emails (PRD 155, part E).** The same fields fill an event's
+emails: its confirmation, reminders and changes, its tickets, the email after it and messages
+to its attendees can hold `{{event.when}}` and the rest, listed in Personalise and when typing
+`{{`, and filled from the event each email is about as it sends. Their canvas previews with
+the next upcoming event (or one chosen in the same Previewing bar). See Email's page.
+
 ### Several designs (PRD 155, part C)
 
 A site can have several event page designs, and each event picks one: a workshop led by a big

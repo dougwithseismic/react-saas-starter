@@ -10,7 +10,14 @@ import {
   emailFirstNameSlot,
 } from "@repo/contracts";
 import { PanelRow, PanelSection, Tooltip, toast } from "@repo/ui";
-import { Columns2, Columns3, Newspaper, Plus, UserRound } from "lucide-react";
+import {
+  CalendarDays,
+  Columns2,
+  Columns3,
+  Newspaper,
+  Plus,
+  UserRound,
+} from "lucide-react";
 import { type ReactElement, useCallback, useState } from "react";
 import { useVariantChrome } from "../editor/editor";
 import { revealLayer } from "../editor/layer-actions";
@@ -378,36 +385,13 @@ export function EmailInsertTab({
       )}
       {chips.length > 0 && (
         <PanelSection title="Personalise">
-          <div className="flex flex-wrap gap-1.5 px-2.5">
-            {chips.map((variable) => (
-              <Tooltip
-                key={variable.name}
-                content={
-                  variable.hint ?? `${variable.label}, filled in as it sends`
-                }
-              >
-                <button
-                  type="button"
-                  // Keeps the cursor in the words being typed.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => putIn(variable.name)}
-                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-[#0099ff1f] pr-2.5 pl-2 font-[550] text-[#0b6bcb] outline-none hover:bg-[#0099ff33] focus-visible:ring-2 focus-visible:ring-ring dark:text-[#5cb8ff]"
-                >
-                  <UserRound aria-hidden className="size-3.5 shrink-0" />
-                  <span className="truncate">{variable.label}</span>
-                  {variable.sample && (
-                    <span className="truncate font-normal opacity-70">
-                      e.g. {variable.sample}
-                    </span>
-                  )}
-                </button>
-              </Tooltip>
-            ))}
-          </div>
+          <PersonaliseChips variables={chips} putIn={putIn} />
           <p className="px-2.5 pt-2 text-(--fr-text-muted) leading-[1.6]">
             {chips.length === 1 && chips[0]?.name === "first_name"
               ? "Each reader's own, or “there” when we don't have it. "
-              : "Filled in for each email as it sends. "}
+              : chips.some((variable) => variable.group)
+                ? "Filled in for each email as it sends, the event's from the event it's about. "
+                : "Filled in for each email as it sends. "}
             Click one while you type to put it at the cursor.
           </p>
         </PanelSection>
@@ -430,6 +414,68 @@ export function EmailInsertTab({
       </PanelSection>
     </>
   );
+}
+
+/**
+ * Personalise's values as chips: the email's own first, then an event's
+ * fields under their groups (When, Where…), as the page editor lists them.
+ */
+function PersonaliseChips({
+  variables,
+  putIn,
+}: {
+  variables: readonly EmailVariable[];
+  putIn: (name: string) => void;
+}) {
+  const groups: { group: string; items: EmailVariable[] }[] = [];
+  for (const variable of variables) {
+    const group = variable.group ?? "";
+    const last = groups.at(-1);
+    if (last?.group === group) last.items.push(variable);
+    else groups.push({ group, items: [variable] });
+  }
+  return groups.map(({ group, items }) => (
+    <div key={group || "own"} className={group ? "pt-2" : undefined}>
+      {group && (
+        <p
+          data-personalise-group={group}
+          className="px-2.5 pb-1 font-[550] text-(--fr-text-muted) text-[11px]"
+        >
+          {group}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-1.5 px-2.5">
+        {items.map((variable) => {
+          const Icon = variable.group ? CalendarDays : UserRound;
+          return (
+            <Tooltip
+              key={variable.name}
+              content={
+                variable.hint ?? `${variable.label}, filled in as it sends`
+              }
+            >
+              <button
+                type="button"
+                data-email-variable={variable.name}
+                // Keeps the cursor in the words being typed.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => putIn(variable.name)}
+                className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-[#0099ff1f] pr-2.5 pl-2 font-[550] text-[#0b6bcb] outline-none hover:bg-[#0099ff33] focus-visible:ring-2 focus-visible:ring-ring dark:text-[#5cb8ff]"
+              >
+                <Icon aria-hidden className="size-3.5 shrink-0" />
+                <span className="truncate">{variable.label}</span>
+                {variable.sample && (
+                  <span className="truncate font-normal opacity-70">
+                    e.g. {variable.sample}
+                  </span>
+                )}
+              </button>
+            </Tooltip>
+          );
+        })}
+      </div>
+    </div>
+  ));
 }
 
 /** Says why something can't be added, as the page editor does. */

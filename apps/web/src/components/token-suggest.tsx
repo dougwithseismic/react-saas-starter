@@ -44,10 +44,11 @@ type Trigger = TokenTrigger;
  */
 export const PanelTokenContext = createContext<TokenTrigger | null>(null);
 
-// The braces, then what's typed of a field: `{ev`, `{event.ti`, `{{first`.
+// The braces, then what's typed of a field: `{ev`, `{event.ti`, `{{first`,
+// `{{event.wh`.
 const patterns: Record<Trigger, RegExp> = {
   "{": /(?<!\{)\{([A-Za-z]*(?:\.[A-Za-z]*)?)$/,
-  "{{": /\{\{\s*([A-Za-z_]*)$/,
+  "{{": /\{\{\s*([A-Za-z_]*(?:\.[\w-]*)?)$/,
 };
 
 /** What a token is called inside its braces: `event.title`. */

@@ -5,7 +5,9 @@
  * the list.
  */
 import { z } from "zod";
+import type { DataSourceId } from "./data-fields.js";
 import type { EmailDesign } from "./email-design.js";
+import { eventEmailVariables } from "./event-email-fields.js";
 
 export const emailKinds = [
   "resetPassword",
@@ -62,6 +64,11 @@ export type EmailData = {
    * the event's waitlist.
    */
   ticketReason?: TicketEmailReason;
+  /**
+   * The values of the fields of what it's about, by name: an event's
+   * email's `event.title`, `event.when`… (PRD 155, part E).
+   */
+  fields?: Record<string, string>;
 };
 
 export const ticketEmailReasons = ["bought", "request", "waitlist"] as const;
@@ -155,6 +162,11 @@ type KindVariables = {
   allowed: readonly EmailVariable[];
   /** The ones it's useless without: saving refuses a template missing one. */
   required: readonly EmailVariable[];
+  /**
+   * Our data it's about, whose fields it can hold too: an event's email
+   * fills `{{event.title}}` from its event (PRD 155, part E).
+   */
+  sources?: readonly DataSourceId[];
 };
 
 const linkKind = (...more: EmailVariable[]): KindVariables => ({
@@ -190,13 +202,14 @@ export const emailTemplateVariables: Record<EmailKind, KindVariables> = {
   // Verified reviews (PRD 129): the ask, and a moderator's reason.
   review: messageKind("name"),
   // Events (PRD 147): a registration's confirmation, reminders and changes.
-  event: messageKind("name"),
+  // Each of an event's emails holds its fields too (PRD 155, part E).
+  event: { ...messageKind("name"), sources: ["event"] },
   // Tickets (PRD 147, part B): an attendee's tickets, with their QR codes;
   // `title` is the button's words ("Open your ticket", "See the event").
-  ticket: messageKind("name", "title"),
+  ticket: { ...messageKind("name", "title"), sources: ["event"] },
   // After an event (PRD 147, part C2): the thank-you, or a sorry we missed
   // you; `title` is the button's words ("Watch the replay").
-  eventFollowUp: messageKind("name", "title"),
+  eventFollowUp: { ...messageKind("name", "title"), sources: ["event"] },
   // Bookings (PRD 153): a session booked, moved or cancelled, with its
   // meeting link and calendar file; `title` is the button's words.
   booking: messageKind("name", "title"),
@@ -307,12 +320,36 @@ export const emailKindLabels: Record<
   },
 };
 
+/** A value's name: `siteName`, or a dotted field's, `event.start_time`. */
+const variableName = String.raw`[a-zA-Z]+(?:\.[\w-]+)?`;
+
 /**
  * A `{{name}}` in a template, with the name captured. The save check, the
  * renderer and the editor's chips all read variables with this one pattern.
  * Use it with `matchAll` or `replace`, which don't keep its `lastIndex`.
  */
-export const emailVariablePattern = /\{\{\s*([a-zA-Z]+)\s*\}\}/g;
+export const emailVariablePattern = new RegExp(
+  String.raw`\{\{\s*(${variableName})\s*\}\}`,
+  "g",
+);
+
+/**
+ * Whether account mail reads a name as a value, so one it isn't given
+ * arrives blank; any other `{{…}}` (`{{first_name}}`) arrives as braces.
+ */
+export const emailReadsVariable = (name: string) =>
+  new RegExp(`^${variableName}$`).test(name);
+
+/**
+ * Every name a kind's `{{…}}` can hold: its variables, then the fields of
+ * what it's about (`event.title`).
+ */
+export function emailKindNames(kind: EmailKind): readonly string[] {
+  const { allowed, sources } = emailTemplateVariables[kind];
+  return sources?.includes("event")
+    ? [...allowed, ...eventEmailVariables]
+    : allowed;
+}
 
 /** The `{{name}}` variables in a piece of text, in order. */
 export function emailVariablesIn(text: string): string[] {
@@ -355,14 +392,15 @@ export function emailTemplateProblem(
   kind: EmailKind,
   draft: EmailTemplateDraft,
 ): string | null {
-  const { allowed, required } = emailTemplateVariables[kind];
+  const { allowed, required, sources } = emailTemplateVariables[kind];
   const used = variablesInDoc(
     [draft.subject, draft.preview, draft.content],
     [],
   );
-  const unknown = used.find((name) => !allowed.includes(name as EmailVariable));
+  const names = emailKindNames(kind);
+  const unknown = used.find((name) => !names.includes(name));
   if (unknown)
-    return `{{${unknown}}} isn't one of this email's variables. It can use ${allowed.map((name) => `{{${name}}}`).join(", ")}.`;
+    return `{{${unknown}}} isn't one of this email's variables. It can use ${allowed.map((name) => `{{${name}}}`).join(", ")}${sources?.includes("event") ? ", and its event's fields, like {{event.title}}" : ""}.`;
   const missing = required.filter((name) => !used.includes(name));
   if (missing.length)
     return `Add ${missing.map((name) => `{{${name}}}`).join(" and ")}: this email is no use without ${missing.length > 1 ? "them" : "it"}.`;

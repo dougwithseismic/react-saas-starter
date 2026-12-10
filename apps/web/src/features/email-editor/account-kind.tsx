@@ -16,6 +16,8 @@ import {
   emailKinds,
   emailRenderedSchema,
   emailTemplateTestResultSchema,
+  emailTemplateVariables,
+  eventEmailValuesUsed,
 } from "@repo/contracts";
 import {
   AlertDialog,
@@ -44,6 +46,7 @@ import { api, post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
 import { useReadOnly } from "../admin/export-link";
 import { useVariantChrome } from "../editor/editor";
+import { PreviewingBar } from "../editor/event-preview";
 import { emailListOptions } from "../email/admin/list-queries";
 import { shownListSearch } from "../email/admin/list-search";
 import { emailTemplatesKey, templateApi } from "../email/queries";
@@ -52,10 +55,12 @@ import { clash, useSerial } from "./autosave";
 import { SampleMessage } from "./blocks";
 import type { EmailVariable } from "./canvas";
 import {
+  type EmailDraft,
   EmailEditor,
   type EmailEditorSpec,
   type EmailGo,
 } from "./email-editor";
+import { eventFieldVariables, usePreviewedEventFields } from "./event-fields";
 
 const designApi = (kind: EmailKind) => `${templateApi(kind)}/design`;
 
@@ -153,8 +158,12 @@ function AccountEmailEditor({
   // from what sends.
   const [state, setState] = useState(initial);
   const base = useRef(initial.draft.updatedAt);
+  // The draft as the server keeps it, which a test sends: the event's
+  // fields go with it only as it uses them.
+  const kept = useRef<EmailDraft>(initial.draft);
   const adopt = useCallback((next: AccountEmailDesign) => {
     base.current = next.draft.updatedAt;
+    kept.current = next.draft;
     setState(next);
   }, []);
   // Off, and why, as the list says it: account mail is off only while
@@ -174,14 +183,20 @@ function AccountEmailEditor({
     },
     [queryClient],
   );
+  // An event's email holds its fields too, drawn with the event the
+  // canvas previews (PRD 155, part E); its previews and tests use it.
+  const about = !!emailTemplateVariables[kind].sources?.includes("event");
+  const fields = usePreviewedEventFields(about);
   const variables = useMemo<EmailVariable[]>(
-    () =>
-      initial.variables.map((variable) => ({
+    () => [
+      ...initial.variables.map((variable) => ({
         name: variable.name,
         label: variable.label,
         sample: initial.sample.values[variable.name] ?? "",
       })),
-    [initial],
+      ...(fields ? eventFieldVariables(fields) : []),
+    ],
+    [initial, fields],
   );
   // The sample message as the email draws it, in the canvas's look and
   // view; its links are drawn, not followed, as every link on the canvas.
@@ -211,6 +226,7 @@ function AccountEmailEditor({
               "PUT",
             );
             base.current = saved.updatedAt;
+            kept.current = { ...kept.current, ...patch };
             // Only the first save changes what the panels show (it's a
             // draft now); later ones keep the editor's frame as it is.
             setState((current) =>
@@ -223,14 +239,22 @@ function AccountEmailEditor({
       reload: async () => (await refetch()).draft,
       conflict:
         "This email's draft changed elsewhere (an agent or another tab may have saved it).",
+      // Only the fields it uses: a description or a calendar link can be
+      // long, and most emails hold a few.
       preview: (draft) =>
-        post(`${designApi(kind)}/preview`, emailRenderedSchema, draft).then(
-          (drawn) => drawn.html,
-        ),
+        post(
+          `${designApi(kind)}/preview`,
+          emailRenderedSchema,
+          fields
+            ? { ...draft, fields: eventEmailValuesUsed(fields, draft) }
+            : draft,
+        ).then((drawn) => drawn.html),
       test: () =>
-        post(`${designApi(kind)}/test`, emailTemplateTestResultSchema, {}).then(
-          (sent) => sent.to,
-        ),
+        post(
+          `${designApi(kind)}/test`,
+          emailTemplateTestResultSchema,
+          fields ? { fields: eventEmailValuesUsed(fields, kept.current) } : {},
+        ).then((sent) => sent.to),
       testBlocked: off ? sentence(off) : null,
       limits: { subject: 300, preheader: 300 },
       envelope: true,
@@ -247,8 +271,9 @@ function AccountEmailEditor({
         <AccountPrimary kind={kind} go={go} state={state} adopt={adopt} />
       ),
       tab,
+      banner: about ? <PreviewingBar what="email" /> : undefined,
     }),
-    [kind, state, off, adopt, refetch, variables, message],
+    [kind, state, off, adopt, refetch, variables, message, fields, about],
   );
   return <EmailEditor spec={spec} />;
 }

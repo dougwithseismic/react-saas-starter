@@ -11,6 +11,7 @@ import {
   type EmailKind,
   type EmailTemplateDoc,
   type EmailTree,
+  emailTemplateVariables,
   emailVariables,
 } from "@repo/contracts";
 import type { ComponentType, ReactElement } from "react";
@@ -19,6 +20,7 @@ import { render, toPlainText } from "react-email";
 import { designedAccountWords } from "./account-design.js";
 import { editedWords, fill, variableValues } from "./edited.js";
 import { LayoutContext, type LayoutMode, withOutlook } from "./layout.js";
+import { sampleEventFields } from "./sample-event.js";
 import { previewBrand, type TemplateProps } from "./template.js";
 import Affiliate, { subject as affiliate } from "./templates/affiliate.js";
 import Booking, { subject as booking } from "./templates/booking.js";
@@ -181,19 +183,29 @@ export async function templateDefault(kind: EmailKind, origin: string) {
   };
 }
 
-/** The values a kind's previews and test sends show, linking to `origin`. */
+/**
+ * The values a kind's previews and test sends show, linking to `origin`:
+ * an event's email's fields too, from a sample event (PRD 155, part E).
+ */
 export function sampleData(kind: EmailKind, origin: string): EmailData {
   const sample = templates[kind].component.PreviewProps?.data ?? {
     url: origin,
     name: "Sam",
   };
-  return JSON.parse(
+  const data = JSON.parse(
     JSON.stringify(sample).replaceAll(previewBrand.origin, origin),
   ) as EmailData;
+  return emailTemplateVariables[kind].sources?.includes("event")
+    ? { ...data, fields: sampleEventFields(origin) }
+    : data;
 }
 
-/** A subject is one line: a stray newline would end the header. */
-function oneLine(value: string) {
+/**
+ * A subject is one line: a stray newline would end the header. A preview
+ * line is one too, and both are capped, however long what filled them
+ * (an event's description) was.
+ */
+export function oneLine(value: string) {
   return value.replace(/\s+/g, " ").trim().slice(0, 300);
 }
 

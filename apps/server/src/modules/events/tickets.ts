@@ -583,6 +583,8 @@ export type TicketsDeps = {
   opensSpace?: (userId: string, spaceId: string) => Promise<boolean>;
   /** The after-event email's words for one holder (part C2). */
   followUp?: Pick<FollowUp, "email">;
+  /** An event's fields for its emails (PRD 155, part E). */
+  emailFields?: (event: EventRow) => Promise<Record<string, string>>;
 };
 
 /**
@@ -632,6 +634,9 @@ export function createTickets(db: Database, deps: TicketsDeps) {
   const { secret, logger } = deps;
   const gateway = () => deps.gateway?.() ?? null;
   const checkoutOn = () => !!gateway() && !!deps.publishableKey;
+  /** An event's fields, for a ticket email whose design holds one. */
+  const fieldsOf = (event: EventRow) => async () =>
+    (await deps.emailFields?.(event)) ?? {};
 
   /* Members' tiers (part B2b) --------------------------------------------- */
 
@@ -2445,7 +2450,10 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           title: "See the event",
           url: `${origin}${eventPath(event.slug ?? "")}`,
         },
-        { idempotencyKey: `ticket-sold-out-${orderId}` },
+        {
+          idempotencyKey: `ticket-sold-out-${orderId}`,
+          fields: fieldsOf(event),
+        },
       );
     } catch {
       logger?.warn({ orderId }, "The sold-out ticket email failed");
@@ -2609,6 +2617,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
             idempotencyKey: `event-tickets-${mine
               .map((row) => (row.version ? `${row.id}~${row.version}` : row.id))
               .join(".")}`.slice(0, 255),
+            fields: fieldsOf(event),
           },
         );
         sent += 1;
@@ -2695,7 +2704,10 @@ export function createTickets(db: Database, deps: TicketsDeps) {
               { email: first.email, name: first.name },
               held.some((ticket) => !!ticket.checkedInAt),
             ),
-            { idempotencyKey: `event-holder-notice-${notice.id}` },
+            {
+              idempotencyKey: `event-holder-notice-${notice.id}`,
+              fields: fieldsOf(event),
+            },
           );
         } else {
           const title = event.title;
@@ -2738,7 +2750,10 @@ export function createTickets(db: Database, deps: TicketsDeps) {
               ],
               url: `${origin}${ticketHref(secret, first.id, first.version)}`,
             },
-            { idempotencyKey: `event-holder-notice-${notice.id}` },
+            {
+              idempotencyKey: `event-holder-notice-${notice.id}`,
+              fields: fieldsOf(event),
+            },
           );
         }
         sent += 1;
@@ -3354,7 +3369,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         url: `${origin}${eventPath(event.slug ?? "")}`,
         ...words,
       },
-      { idempotencyKey },
+      { idempotencyKey, fields: fieldsOf(event) },
     );
   }
 
@@ -3731,6 +3746,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         },
         {
           idempotencyKey: `ticket-passed-on-${moved.next.id}-${moved.next.version}`,
+          fields: fieldsOf(moved.event),
         },
       )
       .catch(() => undefined);
@@ -3820,7 +3836,10 @@ export function createTickets(db: Database, deps: TicketsDeps) {
             title: "See the event",
             url: `${origin}${eventPath(done.event.slug ?? "")}`,
           },
-          { idempotencyKey: `ticket-cancelled-${done.row.id}` },
+          {
+            idempotencyKey: `ticket-cancelled-${done.row.id}`,
+            fields: fieldsOf(done.event),
+          },
         )
         .catch(() => undefined);
     await offerPlaces(done.event.id).catch(() => undefined);
