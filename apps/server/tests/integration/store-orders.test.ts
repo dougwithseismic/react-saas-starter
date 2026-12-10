@@ -1614,7 +1614,24 @@ test("the demo's sample orders: paid through the webhook, written once, and remo
       .where(like(schema.storeOrderEvents.orderId, "sample_order_%"));
     assert.ok(Number(timeline?.value) >= 16, "paid and placed, at least");
 
-    // Again: everything's stored, so nothing's written.
+    // Sample orders stored before the spreadsheet model issued keys (PRD
+    // 150 came later) get theirs on the next run, once.
+    const sampleKeys = () =>
+      db
+        .select({ id: schema.licenseKeys.id })
+        .from(schema.licenseKeys)
+        .where(like(schema.licenseKeys.orderId, "sample_order_%"));
+    const issuedKeys = (await sampleKeys()).map((row) => row.id).sort();
+    assert.ok(issuedKeys.length > 0, "the sample orders hold keys");
+    assert.ok(issuedKeys.every((id) => id.startsWith("sample_license_")));
+    await db
+      .delete(schema.licenseKeys)
+      .where(like(schema.licenseKeys.orderId, "sample_order_%"));
+    await db
+      .delete(schema.licenseProducts)
+      .where(like(schema.licenseProducts.productId, "sample_product_%"));
+
+    // Again: everything's stored, so no order is written.
     const second = await planSampleOrders(db, { now: new Date() });
     assert.equal(second.existing, 8);
     assert.deepEqual(await applySampleOrders(db, second, env), {
@@ -1624,6 +1641,9 @@ test("the demo's sample orders: paid through the webhook, written once, and remo
       fulfilled: 0,
       cancelled: 0,
     });
+    assert.equal((await sampleKeys()).length, issuedKeys.length);
+    await applySampleOrders(db, second, env);
+    assert.equal((await sampleKeys()).length, issuedKeys.length);
 
     assert.deepEqual(await removeSampleOrders(db), { orders: 8 });
     const [left] = await db.select({ value: count() }).from(schema.storeOrders);

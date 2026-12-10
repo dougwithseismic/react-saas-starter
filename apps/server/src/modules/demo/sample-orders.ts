@@ -31,8 +31,10 @@ import {
   type Database,
   eq,
   inArray,
+  isNotNull,
   isNull,
   like,
+  ne,
   schema,
 } from "@repo/db";
 import type Stripe from "stripe";
@@ -483,6 +485,33 @@ export async function applySampleOrders(
   for (const sample of plan.orders) {
     const paid = await applyStripeEvent(db, paidEvent(sample), billing);
     if (paid.applied) result.paid += 1;
+  }
+  // A paid order stored before the spreadsheet model issued keys (PRD 150
+  // came after the sample orders) gets its keys now, once, as the webhook
+  // would have made them; an order that has them gets none again.
+  const licenses = createLicenses(db).orderSide;
+  for (const sample of plan.orders) {
+    const id = sample.order.id as string;
+    await db.transaction(async (tx) => {
+      const [order] = await tx
+        .select({ id: schema.storeOrders.id })
+        .from(schema.storeOrders)
+        .where(
+          and(
+            eq(schema.storeOrders.id, id),
+            isNotNull(schema.storeOrders.paidAt),
+            isNull(schema.storeOrders.cancelledAt),
+            ne(schema.storeOrders.status, "refunded"),
+          ),
+        )
+        .for("update");
+      if (!order) return;
+      const items = await tx
+        .select()
+        .from(schema.storeOrderItems)
+        .where(eq(schema.storeOrderItems.orderId, id));
+      await licenses.issue(tx, order, items, sample.paidAt);
+    });
   }
   await addSampleActivations(db);
   // An admin's changes: fulfilled (with tracking) or cancelled, each once.

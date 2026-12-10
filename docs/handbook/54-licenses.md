@@ -122,7 +122,9 @@ key reads `•••••-…-<last group>` (`maskedLicenseKey`), the buyer's n
 and an activation's name (an app's device name can hold a person's) is hidden. A viewer's
 search matches sample rows only. `licenses/samples.ts` gives the sample spreadsheet model the
 setting, so the demo's sample order that bought it gets a key (through the order writer, like
-any other) and one sample activation. The demo's read-only middleware refuses a viewer
+any other) and one sample activation. A paid sample order stored before the setting existed
+gets its keys on the next `demo:sample-data --apply`, once (`applySampleOrders` issues what each
+open order's lines are owed). The demo's read-only middleware refuses a viewer
 cookie's POSTs, so the public calls made from the demo's own browser are refused; apps don't
 send cookies.
 
