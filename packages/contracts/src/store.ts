@@ -71,7 +71,9 @@ export const productStatusLabels: Record<ProductStatus, string> = {
  * or page (PRD 94, part C: "Unlock this page", made from the page's Access
  * settings and never listed in the shop), or ticket (PRD 147, part B: an
  * event's tickets, a variant per tier, made from its Tickets tab in Admin →
- * Events and sold from the event's page alone).
+ * Events and sold from the event's page alone), or booking (PRD 153, part
+ * A: a paid booking type's sessions, one variant whose id is the type's,
+ * made from Admin → Bookings and sold from its booking page alone).
  */
 export const productKinds = [
   "physical",
@@ -80,6 +82,7 @@ export const productKinds = [
   "course",
   "page",
   "ticket",
+  "booking",
 ] as const;
 export type ProductKind = (typeof productKinds)[number];
 export const productKindLabels: Record<ProductKind, string> = {
@@ -89,6 +92,7 @@ export const productKindLabels: Record<ProductKind, string> = {
   course: "Course",
   page: "Page",
   ticket: "Ticket",
+  booking: "Booking",
 };
 /**
  * Kinds that go on the buyer's account and are bought once: a course, or
@@ -105,22 +109,26 @@ export const isAccountKind = (kind: string): kind is AccountKind =>
 /**
  * Kinds whose order line is its own grant, which a refund takes back: a
  * course's, a page's unlock, and an event's tickets (PRD 147, part B),
- * which a line taken back voids.
+ * which a line taken back voids, and a booked session (PRD 153), which a
+ * line taken back cancels.
  */
 export const selfGrantKinds = [
   ...accountKinds,
   "ticket",
+  "booking",
 ] as const satisfies readonly ProductKind[];
 export const isSelfGrantKind = (kind: string) =>
   (selfGrantKinds as readonly string[]).includes(kind);
 /**
  * Kinds never listed in the shop (PRD 94, part C): a page's unlock is sold
  * from its page alone, and an event's tickets from the event's page (PRD
- * 147, part B), with no product page, feed entry or search result.
+ * 147, part B), and a booked session from its booking page (PRD 153), with
+ * no product page, feed entry or search result.
  */
 export const unlistedKinds = [
   "page",
   "ticket",
+  "booking",
 ] as const satisfies readonly ProductKind[];
 export const isListedKind = (kind: string) =>
   !(unlistedKinds as readonly string[]).includes(kind);

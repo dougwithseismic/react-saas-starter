@@ -67,6 +67,7 @@ const {
   storeOrders: orders,
   storeOrderItems: orderItems,
   eventTickets: tickets,
+  bookings,
   courses,
 } = schema;
 type Executor = Database | BillingTransaction;
@@ -649,6 +650,10 @@ export async function saveBundleItems(
         throw notAllowed(
           `${product.title} is an event's tickets, which are sold from the event's page alone`,
         );
+      if (product.kind === "booking")
+        throw notAllowed(
+          `${product.title} is a booked session, which is booked from its own page alone`,
+        );
       if (subscribes && product.kind === "physical")
         throw notAllowed(
           `${product.title} is posted: a bundle that starts a subscription can't hold anything to post. Give months of the plan instead, or take it out.`,
@@ -1222,6 +1227,27 @@ export async function revokeGrants(
         and(
           inArray(tickets.orderItemId, ticketLines),
           ne(tickets.status, "void"),
+        ),
+      );
+  // A booked session (PRD 153): a line taken back cancels it, and its
+  // booker is emailed.
+  const bookingLines = revoked
+    .filter((line) => line.kind === "booking")
+    .map((line) => line.id);
+  if (bookingLines.length)
+    await tx
+      .update(bookings)
+      .set({
+        status: "cancelled",
+        cancelledAt: at,
+        cancelReason: "refunded",
+        mailPending: "cancelled",
+        updatedAt: at,
+      })
+      .where(
+        and(
+          inArray(bookings.orderItemId, bookingLines),
+          inArray(bookings.status, ["held", "confirmed"]),
         ),
       );
   const plans = revoked.filter((line) => line.kind === "plan");

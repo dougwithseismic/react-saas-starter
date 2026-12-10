@@ -123,6 +123,8 @@ const AdminStoreProductPage = lazy(
 const AdminCoursesPage = lazy(() => import("../features/courses/admin/list"));
 const AdminEventsPage = lazy(() => import("../features/events/admin/list"));
 const AdminEventPage = lazy(() => import("../features/events/admin/editor"));
+// Paid one-to-one sessions (PRD 153, part A)
+const AdminBookingsPage = lazy(() => import("../features/bookings/admin/page"));
 // Community (PRD 102, part A1)
 const AdminCommunityPage = lazy(
   () => import("../features/community/admin/page"),
@@ -375,6 +377,20 @@ const TicketPage = closedOr(
   lazyRouteComponent(() => import("../features/events/ticket-page")),
   SiteView,
 );
+// Paid one-to-one sessions (PRD 153, part A): the sessions, a session's
+// times, and a booking's page by its signed link.
+const BookListPage = closedOr(
+  lazyRouteComponent(() => import("../features/bookings/book-list")),
+  SiteView,
+);
+const BookPage = closedOr(
+  lazyRouteComponent(() => import("../features/bookings/book-page")),
+  SiteView,
+);
+const BookingPage = closedOr(
+  lazyRouteComponent(() => import("../features/bookings/booking-page")),
+  SiteView,
+);
 const AdminGlossaryPage = lazy(() => import("../features/glossary/admin/list"));
 const AdminGlossaryImportPage = lazy(
   () => import("../features/glossary/admin/import"),
@@ -454,6 +470,12 @@ import {
 import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { flowSearch } from "../features/automations/search";
 import { billingSearch } from "../features/billing/search";
+import {
+  loadBooking,
+  loadBookingType,
+  loadBookingTypes,
+} from "../features/bookings/routes";
+import { adminBookingsSearch } from "../features/bookings/search";
 import { adminCommentsSearch } from "../features/comments/search";
 import { LiveUpdatesHost } from "../features/community/live-host";
 import {
@@ -1839,6 +1861,14 @@ const adminEvent = createRoute({
   component: AdminEventPage,
   validateSearch: (search) => adminEventSearch.parse(search),
 });
+// Bookings (PRD 153, part A): the bookings, the types and the hours, the
+// tab and upcoming or past in the URL.
+const adminBookings = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "bookings",
+  component: AdminBookingsPage,
+  validateSearch: (search) => adminBookingsSearch.parse(search),
+});
 // Community (PRD 102, part A1): spaces, groups and moderators.
 const adminCommunity = createRoute({
   getParentRoute: () => adminRoute,
@@ -2113,6 +2143,41 @@ const ticketRoute = createRoute({
   head: ({ match }) =>
     closedHead(match.pathname) ??
     cartHead("Your ticket", "A ticket for an event.", match.pathname),
+});
+// Booking a session (PRD 153, part A): the server sends the shell for all
+// three (appPaths), and none is indexed; a booking's link is a secret.
+const bookListRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/book",
+  component: BookListPage,
+  ...closedSite,
+  loader: ({ context }) =>
+    context.siteClosed ? undefined : loadBookingTypes(),
+  head: ({ match }) =>
+    closedHead(match.pathname) ??
+    cartHead("Book a session", "Choose a session and a time.", match.pathname),
+});
+const bookRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/book/$slug",
+  component: BookPage,
+  ...closedSite,
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadBookingType(params.slug),
+  head: ({ match }) =>
+    closedHead(match.pathname) ??
+    cartHead("Book a session", "Choose a time that suits you.", match.pathname),
+});
+const bookingRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/bookings/$token",
+  component: BookingPage,
+  ...closedSite,
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadBooking(params.token),
+  head: ({ match }) =>
+    closedHead(match.pathname) ??
+    cartHead("Your booking", "A booked session.", match.pathname),
 });
 // The door (PRD 147, part C1): an admin's by the event's id, door staff's
 // by a signed link. Outside the app shell, made for a phone; never indexed.
@@ -2569,6 +2634,9 @@ const routeTree = root.addChildren([
   myGiftsRoute,
   giftRedeemRoute,
   ticketRoute,
+  bookListRoute,
+  bookRoute,
+  bookingRoute,
   doorRoute,
   feedbackRoute,
   checkoutCompleteRoute,
@@ -2684,6 +2752,7 @@ const routeTree = root.addChildren([
     adminEmailTemplates,
     adminEvents,
     adminEvent,
+    adminBookings,
     adminCommunity,
     adminComments,
     adminReviews,

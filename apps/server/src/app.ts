@@ -73,6 +73,7 @@ import {
 import { combineHooks } from "./modules/billing/hooks.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
 import type { StoreCheckoutGateway } from "./modules/billing/stripe.js";
+import { createSiteBookings } from "./modules/bookings/site.js";
 import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
@@ -406,6 +407,13 @@ export function createApp(
           // License keys (PRD 150): made when it's paid, revoked by a full
           // refund.
           licenses: createLicenses(db).orderSide,
+          // Bookings (PRD 153): a paid session confirmed, or refunded when
+          // its slot went first.
+          bookings: createSiteBookings(db, env, {
+            gateway: (): StoreCheckoutGateway | null | undefined =>
+              billing.storeGateway,
+            logger,
+          }).orderSide,
           db,
           // A refund or lost chargeback of a bundle that started a subscription
           // (part D2) ends it at Stripe, after the webhook's transaction.

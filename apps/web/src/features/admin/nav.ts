@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   Building2,
+  CalendarClock,
   CalendarDays,
   ChartLine,
   ClipboardList,
@@ -95,6 +96,13 @@ export const adminGroups = [
         to: "/admin/events",
         label: "Events",
         icon: CalendarDays,
+        count: null,
+      },
+      // Paid one-to-one sessions (PRD 153)
+      {
+        to: "/admin/bookings",
+        label: "Bookings",
+        icon: CalendarClock,
         count: null,
       },
       // Community (PRD 102)

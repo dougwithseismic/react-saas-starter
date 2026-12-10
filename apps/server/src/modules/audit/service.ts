@@ -623,6 +623,41 @@ export function createAudit(
             }
           : null;
       }
+      // A booking type (PRD 153), by its title.
+      case "booking_type": {
+        const [row] = await db
+          .select({
+            title: schema.bookingTypes.title,
+            status: schema.bookingTypes.status,
+            price: schema.bookingTypes.price,
+          })
+          .from(schema.bookingTypes)
+          .where(eq(schema.bookingTypes.id, id));
+        return row
+          ? {
+              label: row.title,
+              state: { status: row.status, price: row.price },
+            }
+          : null;
+      }
+      // A booking (PRD 153), by its type's title and start, never the
+      // booker.
+      case "booking": {
+        const [row] = await db
+          .select({
+            title: schema.bookings.title,
+            startsAt: schema.bookings.startsAt,
+            status: schema.bookings.status,
+          })
+          .from(schema.bookings)
+          .where(eq(schema.bookings.id, id));
+        return row
+          ? {
+              label: `${row.title}, ${row.startsAt.toISOString().slice(0, 16).replace("T", " ")} UTC`,
+              state: { status: row.status },
+            }
+          : null;
+      }
       case "video_marker": {
         const [row] = await db
           .select({

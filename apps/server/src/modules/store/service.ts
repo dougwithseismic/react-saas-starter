@@ -973,10 +973,14 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         upgradeFloor?: number | null;
       },
     ) {
-      if (isAccountKind(input.kind) || input.kind === "ticket")
+      if (
+        isAccountKind(input.kind) ||
+        input.kind === "ticket" ||
+        input.kind === "booking"
+      )
         throw new HTTPException(400, {
           message:
-            "Pages, courses and tickets go on sale from their own settings, not as a new product",
+            "Pages, courses, tickets and bookings go on sale from their own settings, not as a new product",
         });
       const id = crypto.randomUUID();
       const at = new Date();
@@ -1144,6 +1148,12 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
             throw new HTTPException(400, {
               message:
                 "A page goes on sale from its own Access settings: open it in the editor and choose Pay to unlock",
+            });
+          // A booking type's product (PRD 153): set from Admin → Bookings.
+          if (existing.kind === "booking" || input.kind === "booking")
+            throw new HTTPException(400, {
+              message:
+                "A booking type's price is set in Admin → Bookings: open the booking type there",
             });
           // An event's tickets (PRD 147, part B): its tiers are set from
           // the event's Tickets tab, never from the store's product editor.
@@ -1467,11 +1477,18 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
               id: products.id,
               pageId: products.pageId,
               eventId: products.eventId,
+              kind: products.kind,
             })
             .from(products)
             .where(eq(products.id, id))
             .for("update");
           if (!row) throw notFound("product");
+          // A booking type's product (PRD 153) goes with its type.
+          if (row.kind === "booking")
+            throw new HTTPException(400, {
+              message:
+                "A booking type's product can't be deleted here: remove the booking type in Admin → Bookings.",
+            });
           // An event's tickets (PRD 147, part B) are its tiers: they go
           // from the event's Tickets tab, which keeps the tickets sold.
           if (row.eventId)

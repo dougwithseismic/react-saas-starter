@@ -63,6 +63,7 @@ import type {
   StoreSessionEvent,
 } from "../billing/hooks.js";
 import { grantPlan, lineGrants } from "../billing/plan-grants.js";
+import type { BookingOrders } from "../bookings/service.js";
 import type { TicketOrders } from "../events/tickets.js";
 import type { Experiments } from "../experiments/service.js";
 import type { LicenseOrders } from "../licenses/service.js";
@@ -190,6 +191,7 @@ function fulfilledWords(kinds: readonly string[]) {
     (has("plan") || has("course") || has("page")) && "a course",
     has("page") && "a page",
     has("ticket") && "a ticket",
+    has("booking") && "a booking",
   ].filter((word): word is string => !!word);
   const last = words.pop();
   return `Fulfilled when paid: every item is ${words.length ? `${words.join(", ")} or ${last}` : last}`;
@@ -541,6 +543,11 @@ export type OrderWriterDeps = {
    * this transaction. The confirmation lists them.
    */
   licenses?: LicenseOrders;
+  /**
+   * Bookings (PRD 153): a paid booking's slot confirmed, or cancelled and
+   * refunded when someone took it first, inside this transaction.
+   */
+  bookings?: BookingOrders;
 };
 
 export type VoidInvoice = (input: {
@@ -1098,6 +1105,16 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         .where(eq(orderItems.orderId, order.id))
         .orderBy(asc(orderItems.position));
     }
+    // Bookings (PRD 153): confirmed now, or cancelled (their line taken
+    // back) when the slot went while this was being paid.
+    if (deps.bookings && items.some((item) => item.kind === "booking")) {
+      await deps.bookings.issue(tx, now, context);
+      items = await tx
+        .select()
+        .from(orderItems)
+        .where(eq(orderItems.orderId, order.id))
+        .orderBy(asc(orderItems.position));
+    }
     // License keys (PRD 150), one per unit of a product that issues them,
     // unless it's all come back already.
     const licenses =
@@ -1117,7 +1134,11 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
     const delivered = new Set(files.map((file) => file.item.id));
     const goods = items.filter(
       (item) =>
-        item.kind !== "bundle" && !(item.kind === "ticket" && item.revokedAt),
+        item.kind !== "bundle" &&
+        !(
+          (item.kind === "ticket" || item.kind === "booking") &&
+          item.revokedAt
+        ),
     );
     if (
       goods.length &&

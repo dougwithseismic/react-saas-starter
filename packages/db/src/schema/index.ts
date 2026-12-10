@@ -9,6 +9,7 @@ export * from "./audit.js";
 export * from "./auth.js";
 export * from "./automations.js";
 export * from "./billing.js";
+export * from "./bookings.js";
 export * from "./comments.js";
 export * from "./community.js";
 export * from "./components.js";

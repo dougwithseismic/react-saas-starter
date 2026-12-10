@@ -392,6 +392,7 @@ export const orderGrantKinds = [
   "plan",
   "page",
   "ticket",
+  "booking",
 ] as const;
 export type OrderGrantKind = (typeof orderGrantKinds)[number];
 

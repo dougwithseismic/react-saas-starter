@@ -1001,6 +1001,37 @@ const featureCopy: Record<string, FeatureCopy> = {
     },
     related: ["billing", "courses", "overlays"],
   },
+  bookings: {
+    pitch:
+      "Sell one-to-one sessions from your own hours: people pick a time in their time zone and pay to book it.",
+    pages: [],
+    points: [
+      "Booking types with a length, a price or free, your meeting link and time kept clear after each.",
+      "Weekly hours and days off in your time zone; bookers see the open times in theirs.",
+      "Paid sessions go through your store's checkout, the time held while they pay, and never booked twice.",
+      "A confirmation with the calendar file and meeting link, and a link to move or cancel it.",
+    ],
+    steps: [
+      {
+        title: "Set your hours",
+        text: "Choose your time zone, the hours you take sessions each day and any days off in Admin → Bookings.",
+      },
+      {
+        title: "Add a session",
+        text: "Give it a title, a length, a price (or none) and your meeting link. It gets its own page under /book.",
+      },
+      {
+        title: "Take bookings",
+        text: "People pick a time and pay, and both of you get an email. They can move or cancel it by its link.",
+      },
+    ],
+    tryIt: {
+      label: "Open Admin → Bookings",
+      href: "/admin/bookings",
+      demo: true,
+    },
+    related: ["store", "events", "courses"],
+  },
   // ---------------------------------------------------- Teach and community
   courses: {
     pitch:

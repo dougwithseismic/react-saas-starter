@@ -393,6 +393,14 @@ export const auditActions = {
   "license.disabled": "Disabled a license key",
   "license.enabled": "Turned a license key back on",
   "license.activation_removed": "Removed a license key's activation",
+  // Bookings (PRD 153, part A).
+  "booking.type_created": "Added a booking type",
+  "booking.type_saved": "Changed a booking type",
+  "booking.type_deleted": "Removed a booking type",
+  "booking.availability_saved": "Changed the hours for bookings",
+  "booking.time_off_added": "Added time off from bookings",
+  "booking.time_off_removed": "Removed time off from bookings",
+  "booking.cancelled": "Cancelled a booking",
   "store.product_suggested": "Suggested a product description",
   "store.product_suggestion_dismissed":
     "Dismissed a suggested product description",
@@ -726,6 +734,9 @@ export const auditTargetTypes = [
   "short_link",
   // A license key (PRD 150).
   "license",
+  // A booking type and a booking (PRD 153).
+  "booking_type",
+  "booking",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

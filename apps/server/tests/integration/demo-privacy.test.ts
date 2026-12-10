@@ -249,6 +249,9 @@ test("the read-only demo login never shows a real person", {
     order: `order_${tag}`,
     // A license key from their order (PRD 150), and the device it's on.
     license: `license_${tag}`,
+    // A session they booked (PRD 153), and its type.
+    bookingType: `booking_type_${tag}`,
+    booking: `booking_${tag}`,
     activation: `activation_${tag}`,
     course: `course_${tag}`,
     enrolment: `enrol_${tag}`,
@@ -1035,6 +1038,32 @@ test("the read-only demo login never shows a real person", {
       id: ids.activation,
       licenseId: ids.license,
       name: `${person.name}'s MacBook`,
+    });
+    // A session they booked (PRD 153), with a note about their dog.
+    await db.insert(schema.bookingTypes).values({
+      id: ids.bookingType,
+      slug: `sweep-${tag}`,
+      title: `Sweep session ${tag}`,
+      minutes: 30,
+    });
+    const bookedAt = new Date(
+      Date.now() +
+        40 * 86_400_000 +
+        Math.floor(Math.random() * 10_000) * 60_000,
+    );
+    await db.insert(schema.bookings).values({
+      id: ids.booking,
+      typeId: ids.bookingType,
+      title: `Sweep session ${tag}`,
+      minutes: 30,
+      startsAt: bookedAt,
+      endsAt: new Date(bookedAt.getTime() + 30 * 60_000),
+      status: "confirmed",
+      name: person.name,
+      email: person.email,
+      timeZone: "Europe/London",
+      note: person.words,
+      userId: real.id,
     });
 
     // A student.
@@ -2164,6 +2193,17 @@ test("the read-only demo login never shows a real person", {
         "the viewer read it too",
       );
     }
+    // Their booking, whole for an admin; the sweep above read the list as
+    // the viewer.
+    {
+      const own = await ok<{
+        bookings: { id: string; email: string; note: string }[];
+      }>(await call("GET", "/api/admin/bookings", admin.cookie));
+      const theirs = own.bookings.find((row) => row.id === ids.booking);
+      assert.equal(theirs?.email, person.email, "the admin reads it whole");
+      assert.equal(theirs?.note, person.words);
+      assert.equal(answered.get("/api/admin/bookings"), 200);
+    }
     // And the same reads with a search for the person, which matches only
     // sample rows for a viewer.
     for (const path of [
@@ -3188,6 +3228,14 @@ test("the read-only demo login never shows a real person", {
     );
   } finally {
     const by = <T>(rows: T[]) => rows;
+    await db
+      .delete(schema.bookings)
+      .where(eq(schema.bookings.id, ids.booking))
+      .catch(() => {});
+    await db
+      .delete(schema.bookingTypes)
+      .where(eq(schema.bookingTypes.id, ids.bookingType))
+      .catch(() => {});
     await db
       .delete(schema.pageCommentThreads)
       .where(eq(schema.pageCommentThreads.id, ids.emailThread))

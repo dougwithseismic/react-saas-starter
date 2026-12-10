@@ -1255,6 +1255,30 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       // the name an app gave an activation.
       [schema.licenseKeys, ["key", "product_title"]],
       [schema.licenseActivations, ["name"]],
+      // Bookings (PRD 153): the host's hours, booking types' words and
+      // meeting links, and bookers' details; no images.
+      [schema.bookingSettings, ["time_zone", "weekly", "notify_email"]],
+      [schema.bookingTimeOff, ["note"]],
+      [
+        schema.bookingTypes,
+        ["slug", "title", "description", "meeting_url", "status"],
+      ],
+      [
+        schema.bookings,
+        [
+          "title",
+          "meeting_url",
+          "status",
+          "name",
+          "email",
+          "time_zone",
+          "note",
+          "cancel_reason",
+          "mail_pending",
+          "refund_state",
+          "refund_key",
+        ],
+      ],
       [
         schema.storeOrderInstalments,
         ["payment_intent_id", "status", "hosted_invoice_url"],

@@ -977,6 +977,47 @@ export const auditRules: AuditRule[] = [
     action: "license.activation_removed",
     target: { type: "license", param: "licenseId" },
   },
+  // Bookings (PRD 153, part A): booking types, the host's hours and time
+  // off, and a booking the host cancelled.
+  {
+    method: "POST",
+    path: "/api/admin/bookings/types",
+    action: "booking.type_created",
+    target: { type: "booking_type", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/bookings/types/{typeId}",
+    action: "booking.type_saved",
+    target: { type: "booking_type", param: "typeId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/bookings/types/{typeId}",
+    action: "booking.type_deleted",
+    target: { type: "booking_type", param: "typeId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/bookings/availability",
+    action: "booking.availability_saved",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/bookings/time-off",
+    action: "booking.time_off_added",
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/bookings/time-off/{timeOffId}",
+    action: "booking.time_off_removed",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/bookings/{bookingId}/cancel",
+    action: "booking.cancelled",
+    target: { type: "booking", param: "bookingId" },
+  },
   // Account emails edited in the admin (PRD 116, part B), by kind.
   {
     method: "PUT",
