@@ -489,8 +489,8 @@ checking:
 
 Next: C3 (receipts and VAT invoices, reports, agent tools).
 
-**Part C3 built (2026-12-10, branch `claude/147c3-reports`):** migration 0172_store-invoices
-at journal idx 172, after bookings' 0171. Built as locked above:
+**Part C3 built (2026-12-10, branch `claude/147c3-reports`):** migration 0173_store-invoices
+at journal idx 173, after 0171_bookings and 152A's 0172_agent-jobs. Built as locked above:
 - invoices on the store for every order of one payment, at `/invoices/<token>`, numbered when
   first opened, with the seller's settings, Stripe's tax ID collection behind a store setting,
   and an admin's audited correction of the buyer's details;
