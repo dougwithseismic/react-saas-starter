@@ -390,6 +390,13 @@ export const siteSettings = pgTable("site_settings", {
   // The paywall (PRD 94) every lock without its own uses: its page id.
   // Empty is none, which falls back to the first paywall.
   defaultPaywall: text("default_paywall").default("").notNull(),
+  // The design (PRD 155, part C) each source's items without one of their
+  // own are drawn with: a page id by source ("event"). None, or one gone,
+  // is the source's first design (the Event page).
+  designDefaults: jsonb("design_defaults")
+    .$type<Partial<Record<string, string>>>()
+    .default({})
+    .notNull(),
   // Free reads (PRD 94, part B): how many locked pages a visitor without
   // access may read a month, on the locks that allow it. 0 is off.
   paywallMeter: jsonb("paywall_meter")
