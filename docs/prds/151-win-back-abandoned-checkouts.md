@@ -73,9 +73,9 @@ module) and PRD 147 part C (events).
 
 ## Implementation notes
 
-Part A, 2026-12-10, migration `0169_checkout-recovery` (after `0168_ticket-door`). The handbook's
-[Store](../handbook/39-store.md#abandoned-checkouts) page has how it works; the public doc is
-`docs/public/72-abandoned-checkouts.md`.
+Part A, 2026-12-10, migration `0171_checkout-recovery` (after `0169_license-keys`; 0170 is
+held for PRD 147 part C2). The handbook's [Store](../handbook/39-store.md#abandoned-checkouts)
+page has how it works; the public doc is `docs/public/73-abandoned-checkouts.md`.
 
 Decided here, where the PRD left it open or a locked decision met the code:
 

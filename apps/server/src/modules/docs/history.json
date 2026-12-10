@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "9da3a45b48",
-    "date": "2026-12-10T02:52:52.000Z"
+    "commit": "20005ea065",
+    "date": "2026-12-10T03:04:42.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -186,9 +186,9 @@
       "commit": "c25f733854"
     },
     "docs/public/52-automations.md": {
-      "hash": "a4422fef7f18fa8299f0e31f3d50fc0cca62a9dd",
-      "date": "2026-12-09T07:07:32.000Z",
-      "commit": "cd8ec2fdf8"
+      "hash": "2bd1a7b2e07e37cd3080bf76b0532a1153c6d9c9",
+      "date": "2026-12-10T03:17:30.000Z",
+      "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
@@ -221,9 +221,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "00fbebdbe3aa6ad167631f4095e939f99df50b81",
-      "date": "2026-12-10T00:09:40.000Z",
-      "commit": "771eff741e"
+      "hash": "c33cf0d76ae1cf348a926a4f59f98a34b6f300e3",
+      "date": "2026-12-10T03:17:30.000Z",
+      "commit": null
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
@@ -289,9 +289,35 @@
       "hash": "d27aa9fc026c2464481caaa3aa2aff353d8686ed",
       "date": "2026-12-10T02:46:36.000Z",
       "commit": "e1e8043d81"
+    },
+    "docs/public/73-abandoned-checkouts.md": {
+      "hash": "168dbfc00750caa87450ac9b295acfc870525878",
+      "date": "2026-12-10T03:17:35.763Z",
+      "commit": null
     }
   },
   "changes": [
+    {
+      "file": "docs/public/73-abandoned-checkouts.md",
+      "date": "2026-12-10T03:17:35.763Z",
+      "commit": null,
+      "line": "New page",
+      "added": true
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-10T03:17:30.000Z",
+      "commit": null,
+      "line": "Docs for abandoned checkouts: the public guide, the store, automations and email handbook pages, the PRD's notes and the changelog",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-10T03:17:30.000Z",
+      "commit": null,
+      "line": "Docs for abandoned checkouts: the public guide, the store, automations and email handbook pages, the PRD's notes and the changelog",
+      "added": false
+    },
     {
       "file": "docs/public/72-license-keys.md",
       "date": "2026-12-10T02:46:36.000Z",
@@ -4064,47 +4090,6 @@
         "more": 0
       }
     ],
-    "docs/public/52-automations.md": [
-      {
-        "commit": "24ab450a1c",
-        "date": "2026-12-09T15:58:26.000Z",
-        "line": "Every email opens as itself in the editor: account emails on the canvas, styles inside each email, posts, history, comments and share links",
-        "files": ["apps/server/src/modules/automations/flow-routes.ts"],
-        "more": 0
-      },
-      {
-        "commit": "f7365d4860",
-        "date": "2026-12-09T15:33:36.000Z",
-        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
-        "files": [
-          "apps/server/src/modules/automations/report.ts",
-          "packages/contracts/src/automations.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "9e22987102",
-        "date": "2026-12-09T14:40:53.000Z",
-        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
-        "files": ["apps/server/src/modules/automations/flow-engine.ts"],
-        "more": 0
-      },
-      {
-        "commit": "bde953eb25",
-        "date": "2026-12-09T12:47:26.000Z",
-        "line": "Build emails in the page editor, in the site's look",
-        "files": [
-          "apps/server/src/modules/automations/flow-engine.ts",
-          "apps/server/src/modules/automations/flow-mail.ts",
-          "apps/server/src/modules/automations/flow-routes.ts",
-          "apps/server/src/modules/automations/flows.ts",
-          "apps/web/src/features/automations/editor.tsx",
-          "apps/web/src/features/automations/fields.tsx",
-          "packages/contracts/src/automation-flows.ts"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/53-webhooks-and-alerts.md": [
       {
         "commit": "c25f733854",
@@ -4188,42 +4173,6 @@
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/feeds/admin/events.tsx"],
-        "more": 0
-      }
-    ],
-    "docs/public/59-the-store.md": [
-      {
-        "commit": "6653ecf953",
-        "date": "2026-12-10T02:33:27.000Z",
-        "line": "License keys in Admin → Store → Licenses, a product's settings, an order's page, Account → Orders and the page after checkout",
-        "files": [
-          "apps/web/src/features/store/admin/order.tsx",
-          "apps/web/src/features/store/admin/product.tsx",
-          "apps/web/src/features/store/admin/shared.tsx",
-          "apps/web/src/features/store/cart/complete-page.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "72586a4ebe",
-        "date": "2026-12-10T02:33:27.000Z",
-        "line": "License keys: issued with paid orders, revoked by a full refund, checked through three public calls, and managed from the admin",
-        "files": [
-          "apps/server/src/modules/store/order-emails.ts",
-          "apps/server/src/modules/store/orders.ts",
-          "packages/emails/src/templates/order.tsx"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "f46fc6ddd4",
-        "date": "2026-12-10T01:50:54.000Z",
-        "line": "The door page, door sales and the attendee list's filters and CSV for events",
-        "files": [
-          "apps/server/src/modules/store/order-admin.ts",
-          "apps/web/src/features/store/admin/order.tsx",
-          "packages/contracts/src/store-orders.ts"
-        ],
         "more": 0
       }
     ],
@@ -4347,6 +4296,15 @@
           "apps/server/src/modules/data-export/service.ts",
           "apps/server/src/modules/data-export/zip.ts"
         ],
+        "more": 0
+      }
+    ],
+    "docs/public/72-license-keys.md": [
+      {
+        "commit": "36cc6649d1",
+        "date": "2026-12-10T03:00:59.000Z",
+        "line": "A license key's activations table gives a device's name the room",
+        "files": ["apps/web/src/features/licenses/admin-license.tsx"],
         "more": 0
       }
     ]

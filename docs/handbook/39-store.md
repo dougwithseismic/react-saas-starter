@@ -1445,7 +1445,7 @@ card shows the waiting count (`GET /api/admin/store/products/{productId}/stock-a
 
 PRD 151. A store checkout that ends unpaid can be won back by an automation: up to two emails
 with a link that puts the cart back, and an optional single-use code. Public doc:
-`docs/public/72-abandoned-checkouts.md`.
+`docs/public/73-abandoned-checkouts.md`.
 
 **Consent at checkout.** Every store session asks for Stripe's promotional-email consent
 (`promotionsConsent` on `StoreSessionInput`, sent as `consent_collection.promotions: "auto"`,
@@ -1555,7 +1555,7 @@ The route masks `recent` emails for a read-only account (`orderRecoveryShown` in
 hidden while searching or filtering), and the order's Payment card says "From abandoned
 checkout #…".
 
-**Storage** (migration `0169_checkout-recovery.sql`):
+**Storage** (migration `0171_checkout-recovery.sql`):
 
 - `store_abandoned_checkouts`: cascades with its order, indexed on `created_at` and
   `lower(email)`;
