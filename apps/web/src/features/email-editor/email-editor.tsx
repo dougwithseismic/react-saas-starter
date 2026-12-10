@@ -160,6 +160,8 @@ export type EmailEditorSpec = {
   cards?: boolean;
   /** A link to it can be shared, to see it signed out. */
   share?: boolean;
+  /** Over the canvas: the event an event's email is previewed with. */
+  banner?: ReactNode;
 };
 
 /** What a primary action reaches: the checks, and getting it ready. */
@@ -552,6 +554,7 @@ function EmailShell({ spec }: { spec: EmailEditorSpec }) {
         viewport: { width: viewport.width, icon: viewIcons[viewport.id] },
         toolbar: <ViewToolbar />,
         title: spec.name,
+        banner: spec.banner,
         note: spec.readOnly ? (
           <span className="text-muted-foreground">{spec.readOnly}</span>
         ) : undefined,
@@ -601,7 +604,9 @@ function EmailVariableSuggest() {
       wordVariables(variables).map((variable) => ({
         token: `{{${variable.name}}}`,
         label: variable.label,
+        group: variable.group,
         value: variable.sample,
+        keywords: variable.keywords,
       })),
     [variables],
   );

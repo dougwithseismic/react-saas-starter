@@ -316,6 +316,8 @@ export type VariantMode = {
     /** The frame's label, for the page's title. */
     title?: string;
     note?: ReactNode;
+    /** Over the canvas (an event's email's Previewing bar, PRD 155). */
+    banner?: ReactNode;
   };
   /** The top bar's middle, in place of the title. */
   center?: ReactNode;
@@ -2414,7 +2416,9 @@ function EditorChrome({
               viewport={variant?.canvas?.viewport ?? viewport}
               drop={!variant?.canvas}
               banner={
-                !variant && !translation ? (
+                variant ? (
+                  variant.canvas?.banner
+                ) : !translation ? (
                   <EventPreviewBar page={page} />
                 ) : undefined
               }

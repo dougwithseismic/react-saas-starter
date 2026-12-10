@@ -4,7 +4,8 @@
  * canvas: its picture, name and date, a search of every event with a page
  * (drafts too) or the made-up one, and links to its page and to edit it. Nothing is saved: the
  * choice is the address's `?event=`, so a link opens the design with the
- * same event.
+ * same event. An event's emails (part E) are previewed with one the same
+ * way.
  */
 import {
   type EventPreview,
@@ -12,6 +13,7 @@ import {
   eventPath,
   isEventDesignSlug,
   type Page,
+  type PublicEvent,
   type SiteEvents,
 } from "@repo/contracts";
 import {
@@ -77,6 +79,16 @@ export function useEventPreview(page: Page): SiteEvents | undefined {
   }, [on, sample, shown]);
 }
 
+/**
+ * The event an event's email is previewed with (part E): the chosen one,
+ * else the soonest upcoming, else the made-up one, as on an event design.
+ */
+export function usePreviewedEvent(on: boolean): PublicEvent | null {
+  const { sample, preview } = usePreview(on);
+  if (!on) return null;
+  return (!sample && preview.data?.shown?.event) || sampleEvent;
+}
+
 type Listed = EventPreview["events"][number];
 
 /** A choice in the search: its name, then its day and marks. */
@@ -104,16 +116,25 @@ function EventChoice({
   );
 }
 
-/**
- * The bar over an event design's canvas: which event fills its fields in,
- * to change it, and links to that event's page and to edit it.
- */
+/** The bar over an event design's canvas, on an event design only. */
 export function EventPreviewBar({ page }: { page: Page }) {
-  const on = isEventDesignSlug(page.slug);
+  return isEventDesignSlug(page.slug) ? <PreviewingBar /> : null;
+}
+
+/**
+ * The bar over an event design's canvas, or an event's email's: which
+ * event fills its fields in, to change it, and links to that event's page
+ * and to edit it.
+ */
+export function PreviewingBar({
+  what = "design",
+}: {
+  /** What's filled in: "design", "email". */
+  what?: string;
+}) {
   const navigate = useNavigate();
-  const { sample, preview } = usePreview(on);
+  const { sample, preview } = usePreview(true);
   const [open, setOpen] = useState(false);
-  if (!on) return null;
   const events = preview.data?.events ?? [];
   const shown = sample ? null : (preview.data?.shown?.event ?? null);
   const event = shown ?? sampleEvent;
@@ -160,7 +181,7 @@ export function EventPreviewBar({ page }: { page: Page }) {
       )}
       <Popover open={open} onOpenChange={setOpen}>
         <Tooltip
-          content="The event this design is filled in with: blue words on the canvas come from it. Nothing is saved."
+          content={`The event this ${what} is filled in with: blue words on the canvas come from it. Nothing is saved.`}
           side="bottom"
         >
           <PopoverTrigger asChild>

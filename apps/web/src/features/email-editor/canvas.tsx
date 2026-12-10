@@ -60,6 +60,10 @@ export type EmailVariable = {
   sample: string;
   /** What it is, said on hover. */
   hint?: string;
+  /** An event's field's group ("When"): Personalise lists it under it. */
+  group?: string;
+  /** Other words it's found by when typed ("name" for Title). */
+  keywords?: readonly string[];
 };
 
 /** An automation's email's one value: the reader's first name. */

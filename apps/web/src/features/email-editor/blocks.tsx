@@ -187,24 +187,35 @@ function useWrapper() {
   return { element, setElement };
 }
 
-/** A value in words, as a chip with its sample. */
+/**
+ * A value in words, as a chip with its sample; one the sample leaves
+ * empty (an event with no doors time) shows its name, faded.
+ */
 function SlotChip({ variable }: { variable: EmailVariable }) {
   return (
     <Tooltip
-      content={variable.hint ?? `${variable.label}, filled in as it sends`}
+      content={
+        variable.sample
+          ? (variable.hint ?? `${variable.label}, filled in as it sends`)
+          : `${variable.label}: empty here, so it's left out`
+      }
     >
       <span
         data-email-slot={variable.name}
-        className="rounded-[4px] bg-[#0099ff26] px-1 text-[#0b6bcb] [box-decoration-break:clone]"
+        className={cn(
+          "rounded-[4px] bg-[#0099ff26] px-1 text-[#0b6bcb] [box-decoration-break:clone]",
+          !variable.sample && "italic opacity-70",
+        )}
       >
-        {variable.sample || variable.name}
+        {variable.sample || variable.label}
       </span>
     </Tooltip>
   );
 }
 
-// Names are camelCase (`siteName`), not lower case only.
-const slotPattern = /(\{\{\s*[a-zA-Z_]+\s*\}\})/;
+// Names are camelCase (`siteName`), not lower case only, and an event's
+// fields are dotted (`event.when`).
+const slotPattern = /(\{\{\s*[a-zA-Z_]+(?:\.[a-zA-Z]+)?\s*\}\})/;
 
 /** Words with each `{{name}}` the email is given drawn as its chip. */
 function withSlots(
@@ -215,7 +226,9 @@ function withSlots(
   if (typeof node === "string") {
     if (!slotPattern.test(node)) return node;
     return node.split(slotPattern).map((piece, index) => {
-      const name = /^\{\{\s*([a-zA-Z_]+)\s*\}\}$/.exec(piece)?.[1];
+      const name = /^\{\{\s*([a-zA-Z_]+(?:\.[a-zA-Z]+)?)\s*\}\}$/.exec(
+        piece,
+      )?.[1];
       const variable = name
         ? variables.find((each) => each.name === name)
         : undefined;
@@ -243,7 +256,7 @@ function withSlots(
 /** Markdown kept as typed, each `{{name}}` unescaped. */
 const asMarkdown = (next: { text: string; markdown: boolean }) =>
   (next.markdown ? next.text : escapeInlineMarkdown(next.text)).replace(
-    /\{\{([a-z\\_]+)\}\}/g,
+    /\{\{([a-zA-Z\\_.]+)\}\}/g,
     (_, name: string) => `{{${name.replaceAll("\\", "")}}}`,
   );
 

@@ -16,6 +16,7 @@ import {
   emailKinds,
   emailRenderedSchema,
   emailTemplateTestResultSchema,
+  emailTemplateVariables,
 } from "@repo/contracts";
 import {
   AlertDialog,
@@ -44,6 +45,7 @@ import { api, post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
 import { useReadOnly } from "../admin/export-link";
 import { useVariantChrome } from "../editor/editor";
+import { PreviewingBar } from "../editor/event-preview";
 import { emailListOptions } from "../email/admin/list-queries";
 import { shownListSearch } from "../email/admin/list-search";
 import { emailTemplatesKey, templateApi } from "../email/queries";
@@ -56,6 +58,7 @@ import {
   type EmailEditorSpec,
   type EmailGo,
 } from "./email-editor";
+import { eventFieldVariables, usePreviewedEventFields } from "./event-fields";
 
 const designApi = (kind: EmailKind) => `${templateApi(kind)}/design`;
 
@@ -174,14 +177,20 @@ function AccountEmailEditor({
     },
     [queryClient],
   );
+  // An event's email holds its fields too, drawn with the event the
+  // canvas previews (PRD 155, part E); its previews and tests use it.
+  const about = !!emailTemplateVariables[kind].sources?.includes("event");
+  const fields = usePreviewedEventFields(about);
   const variables = useMemo<EmailVariable[]>(
-    () =>
-      initial.variables.map((variable) => ({
+    () => [
+      ...initial.variables.map((variable) => ({
         name: variable.name,
         label: variable.label,
         sample: initial.sample.values[variable.name] ?? "",
       })),
-    [initial],
+      ...(fields ? eventFieldVariables(fields) : []),
+    ],
+    [initial, fields],
   );
   // The sample message as the email draws it, in the canvas's look and
   // view; its links are drawn, not followed, as every link on the canvas.
@@ -224,13 +233,17 @@ function AccountEmailEditor({
       conflict:
         "This email's draft changed elsewhere (an agent or another tab may have saved it).",
       preview: (draft) =>
-        post(`${designApi(kind)}/preview`, emailRenderedSchema, draft).then(
-          (drawn) => drawn.html,
-        ),
+        post(
+          `${designApi(kind)}/preview`,
+          emailRenderedSchema,
+          fields ? { ...draft, fields } : draft,
+        ).then((drawn) => drawn.html),
       test: () =>
-        post(`${designApi(kind)}/test`, emailTemplateTestResultSchema, {}).then(
-          (sent) => sent.to,
-        ),
+        post(
+          `${designApi(kind)}/test`,
+          emailTemplateTestResultSchema,
+          fields ? { fields } : {},
+        ).then((sent) => sent.to),
       testBlocked: off ? sentence(off) : null,
       limits: { subject: 300, preheader: 300 },
       envelope: true,
@@ -247,8 +260,9 @@ function AccountEmailEditor({
         <AccountPrimary kind={kind} go={go} state={state} adopt={adopt} />
       ),
       tab,
+      banner: about ? <PreviewingBar what="email" /> : undefined,
     }),
-    [kind, state, off, adopt, refetch, variables, message],
+    [kind, state, off, adopt, refetch, variables, message, fields, about],
   );
   return <EmailEditor spec={spec} />;
 }

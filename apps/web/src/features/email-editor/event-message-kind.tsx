@@ -13,6 +13,7 @@ import {
   type EventMessageUpdate,
   eventMessageLimits,
   eventMessageSchema,
+  eventMessageSlots,
 } from "@repo/contracts";
 import {
   Alert,
@@ -57,11 +58,13 @@ import {
 import { count, people, when } from "../newsletter/admin/shared";
 import { sendingOptions } from "../newsletter/queries";
 import { clash, useSerial } from "./autosave";
+import { firstNameVariable } from "./canvas";
 import {
   EmailEditor,
   type EmailEditorSpec,
   type EmailGo,
 } from "./email-editor";
+import { eventFieldVariables, useMessageEventFields } from "./event-fields";
 
 /** Why nothing changes here, or null. */
 function readOnlyOf(message: EventMessage): string | null {
@@ -225,6 +228,12 @@ function EventMessageEditor({
   };
   const sent = live.status !== "draft";
   const reason = `You're getting this because you have a place at ${event.title}.`;
+  // The reader's first name and the event's fields (PRD 155, part E).
+  const fields = useMessageEventFields(event);
+  const variables = useMemo(
+    () => [firstNameVariable, ...eventFieldVariables(fields)],
+    [fields],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: adopt reads refs
   const spec = useMemo<EmailEditorSpec>(
     () => ({
@@ -278,6 +287,8 @@ function EventMessageEditor({
       },
       envelope: true,
       footer: { reason, links: [{ href: "#", label: "Unsubscribe" }] },
+      variables,
+      slots: eventMessageSlots,
       settings: (
         <PanelSection title="Who gets it">
           <WhoGetsIt
@@ -312,7 +323,17 @@ function EventMessageEditor({
           <SendPrimary go={go} event={event} message={live} onSent={adopt} />
         ),
     }),
-    [live, sending.data?.blocked, sent, put, navigate, initial, viewer, event],
+    [
+      live,
+      sending.data?.blocked,
+      sent,
+      put,
+      navigate,
+      initial,
+      viewer,
+      event,
+      variables,
+    ],
   );
   return <EmailEditor spec={spec} />;
 }

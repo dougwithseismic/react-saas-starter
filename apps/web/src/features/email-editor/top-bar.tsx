@@ -162,15 +162,27 @@ const senderOf = (from: string) =>
   from.replace(/\s*\(.*\)$/, "").trim() ||
   "Your site";
 
-/** How it sits in an inbox: Gmail's list and Apple Mail's. */
+/**
+ * How it sits in an inbox: Gmail's list and Apple Mail's, each `{{name}}`
+ * with its sample, as the canvas draws it.
+ */
 export function InboxPreview() {
   const spec = useEmailSpec();
   const draft = useEmailDraft();
+  const { variables } = useEmailFrame();
   const [app, setApp] = useState<"gmail" | "apple">("gmail");
   const sender = senderOf(draft.from);
-  const subject = draft.subject.trim() || "(no subject)";
+  const sampled = (text: string) =>
+    text.replace(
+      /\{\{\s*([a-zA-Z_]+(?:\.[a-zA-Z]+)?)\s*\}\}/g,
+      (token, name: string) => {
+        const variable = variables.find((each) => each.name === name);
+        return variable ? variable.sample : token;
+      },
+    );
+  const subject = sampled(draft.subject).trim() || "(no subject)";
   const preview =
-    draft.preheader.trim() ||
+    sampled(draft.preheader).trim() ||
     "No preview text: the inbox shows the email's first words here instead.";
   return (
     <Popover>
@@ -259,8 +271,8 @@ export function InboxPreview() {
             : `From ${draft.from}.`}{" "}
           Phones show about 40 characters of the subject and 90 of the preview
           text
-          {spec.kind === "automation" || spec.kind === "event"
-            ? "; a first name shows as the reader's own."
+          {wordVariables(variables).length > 0
+            ? "; values show with their samples, and each reader gets their own."
             : "."}
         </p>
       </PopoverContent>
