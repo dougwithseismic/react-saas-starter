@@ -203,6 +203,42 @@ Done means:
 - Open: none for A. The editor canvas draws no site header or footer (the user doesn't want
   them there).
 
+### Part B (LIVE 2026-12-10, d4b84ac6b, #348, no migration, site patch replaces an unedited Event page)
+
+- Built: event blocks in Insert → Event (Register, Add to calendar, Hosts, Agenda, Venue,
+  Questions, Event text, Event countdown). Each shows the page's event, or one picked in its
+  panel on any other page; a block whose event has nothing for it is left off the site and
+  drawn faded in the editor with the reason. A picked block's own words fill `{event.*}` from
+  its own event. The template's Event page is built from these blocks, with an On now / Ended
+  chip and Watch the replay. Starting designs Workshop and Conference
+  (`eventStartingDesigns`) are part C's `eventDesignStarters`, and a design made from one
+  takes the default's page settings. Event details stays in Insert and keeps working.
+- Site patch: replaces `/events/event` in place (same id, the old copy kept as a version) when
+  the site hasn't edited it; an edited one is left unless `--replace events/event`.
+- Review (fresh agent): no must-fix; fixed a Register box on another page sending the visitor
+  to the event's page (it now confirms in place with `?registration=`), a picked block's words
+  filling from the page's event, starter designs dropping the default's page settings (a
+  password or access rule would not have carried), a pick of the previewed event looking like
+  "this page's event" (now "Always shows <event>, on every event's page"), and the demo
+  viewer's "No event … any more" note.
+- Gates: full e2e 2216 passed on the pre-fix head (chat-spaces:927 passes alone, rich-text:548
+  passes 5/5 on the branch and on main: load); fix head: event specs 51 passed on desktop and
+  mobile, web unit 1685, integration 4/4 (event designs, events, translations, community
+  events), server unit 1481/1482 (the 50 ms redaction timing test at 52 ms under load). The
+  full integration run found bookings-calendar failing on main too, an afternoon-only test
+  bug, fixed on main in 1087b31cb.
+- Production: deploys SUCCESS 18:32Z; the site patch replaced `/`, `/features`,
+  `/features/hooks`, `/customers/this-site` and `/events/event` (all unedited) and left
+  `/store/product` (unpublished changes); a second dry run finds 162 up to date.
+  `/events/launch-workshop` draws the new page (details, Hosts, Agenda, Venue, Questions, the
+  Register box with places left, Add to your calendar); Admin → Events → Designs draws the Event
+  page with the sample event for the demo viewer; `/api/admin/event-designs` lists the
+  Workshop and Conference starters. The viewer has no New design button, so making one from a
+  starter wasn't tried in production.
+- Open: on phones the Register button keeps saying "Register" after registering until the
+  page reloads; the breadcrumb's `<nav>` has no aria-label (layout layers can't carry one);
+  `event-designs.spec.ts` (part A) still waits 5 seconds for "Saved", which can fail under load.
+
 ### Part C (LIVE 2026-12-10, 628eb4aae, #347, migration 0177_event-designs, no site patch)
 
 - Built: event designs are pages under `events/event/…`; each event and series has a nullable
