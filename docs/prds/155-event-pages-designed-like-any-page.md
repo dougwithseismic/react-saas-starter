@@ -176,6 +176,33 @@ Done means:
 
 ## Implementation notes
 
+### Part A (LIVE 2026-12-10, db8506a40, #345, no migration, no site patch)
+- Field tokens `{event.*}` from `packages/contracts/src/data-fields.ts` resolve in every
+  block's words, links (`SiteLink`) and pictures (`useMediaImage`) through
+  `PageDataProvider` in `apps/web/src/features/site/kit/page-data.tsx`, on the server and
+  the client. Unknown names get a "Did you mean …?" note (`closestField`, aliases and
+  keywords) with a one-click fix.
+- Picking a field: type `{` in any words on the canvas or in the Style panel for a searchable
+  list with each field's value (`components/token-suggest.tsx`, shared with the email
+  builder's `{{`), or the **Insert field** button (Popover + Command with search). Filled-in
+  fields show as blue chips in the editor only; an empty field shows its name in a dashed chip.
+- **Previewing** is a bar over the canvas (`EventPreviewBar`), not in the toolbar: search
+  your events (upcoming and past, drafts too) or the sample event, open the event's page or
+  its editor. The address carries `?event=<slug>` (slug, not id, as built).
+- Hide-when-empty: a layer whose bound field is empty is hidden on the site and drawn faded
+  in the editor with the reason (`data-field-hidden`, `hiddenNote`).
+- Changed from the criteria: the "field has no event here" warning lives in the Style panel
+  next to the words, not in Checks.
+- The user's call (2026-12-10): content editors may see draft and unlisted events in the
+  Previewing menu ("I don't mind that").
+- Production, as the demo viewer: the Event page editor shows the Previewing bar with
+  "Live workshop: plan your launch", and its search lists the sample event plus the upcoming
+  events; `/events/launch-workshop` is 200 with header and footer and no `{event.` in the
+  HTML. The template's Event page still uses Event details, so there are no chips on it
+  until part B rebuilds it from bound layers.
+- Open: none for A. The editor canvas draws no site header or footer (the user doesn't want
+  them there).
+
 ### Part D (LIVE 2026-12-10, c9f54f8ff, #344, no migration)
 - Admin → Events → an event: Description, Notes and The chat's summary are the rich text editor
   (kinds `event-description`, `event-notes`, `event-chat-summary`), with the same length limits,
