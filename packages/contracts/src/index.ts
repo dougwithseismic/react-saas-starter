@@ -91,6 +91,7 @@ export * from "./demo-clip.js";
 export * from "./demos.js";
 export * from "./design.js";
 export * from "./design-tasks.js";
+export * from "./designs.js";
 export * from "./doc-video.js";
 export * from "./docs.js";
 export * from "./docs-coverage.js";

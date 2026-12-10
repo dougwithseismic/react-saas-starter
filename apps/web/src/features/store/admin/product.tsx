@@ -17,6 +17,7 @@ import {
   instalmentKinds,
   instalmentProblem,
   isAccountKind,
+  isListedKind,
   issuesLicenseKeys,
   normaliseVariants,
   type ProductInput,
@@ -70,6 +71,7 @@ import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
+import { PageDesignCard } from "../../designs/design-card";
 import { LicenseSettingCard } from "../../licenses/product-setting";
 import { ShareButton } from "../../links/share";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
@@ -83,6 +85,7 @@ import {
 } from "../queries";
 import { BumpEditor } from "./bump";
 import { BundleItemsEditor } from "./bundle-items";
+import { productDesignKind } from "./design-kinds";
 import { MediaEditor } from "./media";
 import { ProductStatusBadge } from "./products";
 import {
@@ -504,6 +507,29 @@ function SuggestedDescription({
 const counter = (text: string, max: number) => `${text.length} / ${max}`;
 const staleMessage =
   "Someone else saved this product. Reload to see their changes.";
+
+/**
+ * Its page's design (PRD 156, part A2): saved on its own, so read from the
+ * product as it is now, not the form's copy.
+ */
+function ProductDesignCard({ product }: { product: AdminProduct }) {
+  const now = useQuery({
+    ...adminProductOptions(product.id),
+    refetchOnWindowFocus: false,
+  }).data;
+  return (
+    <PageDesignCard
+      kind={productDesignKind}
+      item={now ?? product}
+      extra={undefined}
+      held={
+        (now ?? product).inPageTest
+          ? "A split test of this product's page is running or paused, so it shows the Product page until the test ends, whichever design it uses."
+          : undefined
+      }
+    />
+  );
+}
 
 /**
  * Who's waiting for it to come back (PRD 95, part C): a count, never who.
@@ -1166,6 +1192,8 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                 </p>
               )}
             </SettingsCard>
+
+            {isListedKind(saved.kind) && <ProductDesignCard product={saved} />}
 
             {!saved.page && (
               <SettingsCard

@@ -10,9 +10,10 @@ import {
   componentIdsIn,
   componentInstanceBlock,
   defaultOverlaySettings,
+  designSourceOf,
+  designSources,
   effectiveStyle,
   isContentEditor,
-  isEventDesignSlug,
   isModePageSlug,
   isOverlaySlug,
   isPartSlug,
@@ -1577,6 +1578,8 @@ function EditorChrome({
   const livePath = language
     ? localisedPath(language, page.slug)
     : pagePath(page.slug);
+  // A design (PRD 155, 156): drawn at each of its items' addresses.
+  const design = designSourceOf(page.slug);
   // An overlay (PRD 79, part C): drawn at its own size, opened by its link.
   const overlay = isOverlaySlug(page.slug);
   const ownSettings = useOverlaySettings();
@@ -2167,12 +2170,12 @@ function EditorChrome({
                     >
                       {/* The coming soon and maintenance pages (PRD 92) have no
                         address: they show at every one while the site isn't
-                        live. An event design (PRD 155) shows at each of its
-                        events' addresses. */}
+                        live. A design (PRD 155, 156) shows at each of its
+                        events', products' or categories' addresses. */}
                       {isModePageSlug(page.slug)
                         ? "Every address"
-                        : isEventDesignSlug(page.slug)
-                          ? "/events/…"
+                        : design
+                          ? designSources[design].addresses
                           : livePath}
                     </Badge>
                   )}
@@ -2262,13 +2265,13 @@ function EditorChrome({
               ) : (
                 previewButton
               ))}
-            {/* An event design's pages are its events': the Previewing
-                bar opens the one it's drawn with. */}
+            {/* A design's pages are its items': the Previewing bar opens
+                the one it's drawn with. */}
             {!variant &&
               page.status === "published" &&
               !isPartSlug(page.slug) &&
               !isModePageSlug(page.slug) &&
-              !isEventDesignSlug(page.slug) && (
+              !design && (
                 <Button asChild variant="secondary">
                   <a href={livePath} target="_blank" rel="noreferrer">
                     View live

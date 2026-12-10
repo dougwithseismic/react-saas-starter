@@ -51,7 +51,7 @@ import {
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useBlocker, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowUp,
@@ -68,6 +68,7 @@ import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
 import { ClickableRow, EmptyRow, ListToolbar } from "../../admin/list";
 import { slugify } from "../../admin/pages";
+import { PageDesign } from "../../designs/design-card";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { categoryTree, ProductSearch } from "../pick-field";
 import {
@@ -75,6 +76,7 @@ import {
   adminProductsOptions,
   refreshStore,
 } from "../queries";
+import { categoryDesignKind } from "./design-kinds";
 import { Cover } from "./products";
 import {
   finalSlug,
@@ -287,12 +289,9 @@ function CategoryDialog({
   const [initial, setInitial] = useState(draft);
   const dirty = !readOnly && JSON.stringify(draft) !== JSON.stringify(initial);
   // Closing with unsaved edits asks first, where focus was when it asked.
-  const [asking, setAsking] = useState(false);
+  const [askingToClose, setAsking] = useState(false);
   const keep = useRef<HTMLButtonElement>(null);
   const askedFrom = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (asking) keep.current?.focus();
-  }, [asking]);
   const close = () => {
     if (asking) keepEditing();
     else if (dirty && !save.isPending) {
@@ -304,6 +303,7 @@ function CategoryDialog({
     } else onClose();
   };
   const keepEditing = () => {
+    if (leaving.status === "blocked") leaving.reset();
     setAsking(false);
     const back = askedFrom.current;
     requestAnimationFrame(() => back?.isConnected && back.focus());
@@ -369,6 +369,17 @@ function CategoryDialog({
       else toast.error(error.message);
     },
   });
+  // Leaving the page with unsaved edits (its Page design's Edit design or
+  // All designs) asks the same; closing the dialog stays on the page.
+  const leaving = useBlocker({
+    shouldBlockFn: ({ current, next }) => next.pathname !== current.pathname,
+    disabled: !dirty || save.isPending,
+    withResolver: true,
+  });
+  const asking = askingToClose || leaving.status === "blocked";
+  useEffect(() => {
+    if (asking) keep.current?.focus();
+  }, [asking]);
   // Their copy replaces the draft, edits and all.
   const reload = useMutation({
     mutationFn: () =>
@@ -560,6 +571,14 @@ function CategoryDialog({
                 onChange={(next) => set("productIds", next)}
               />
             </GroupField>
+            {/* Saved on its own (PRD 156, part A2), not with the form. */}
+            <GroupField label="Page design">
+              <PageDesign
+                kind={categoryDesignKind}
+                item={category}
+                extra={undefined}
+              />
+            </GroupField>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field
                 label="Title in search"
@@ -618,7 +637,9 @@ function CategoryDialog({
                   type="button"
                   size="sm"
                   variant="danger"
-                  onClick={onClose}
+                  onClick={
+                    leaving.status === "blocked" ? leaving.proceed : onClose
+                  }
                 >
                   Close without saving
                 </Button>

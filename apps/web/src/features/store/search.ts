@@ -21,3 +21,9 @@ export type StoreOrdersSearch = z.infer<typeof storeOrdersSearch>;
 export const storeCategoriesSearch = z.object({
   category: z.string().max(200).optional().catch(undefined),
 });
+
+/** Admin → Store → Designs: the product designs, or `?kind=category`'s. */
+export const storeDesignsSearch = z.object({
+  kind: z.enum(["product", "category"]).optional().catch(undefined),
+});
+export type StoreDesignsSearch = z.infer<typeof storeDesignsSearch>;

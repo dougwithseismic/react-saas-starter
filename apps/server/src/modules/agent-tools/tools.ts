@@ -155,6 +155,7 @@ import { eventTools } from "./event-tools.js";
 import { feedTools } from "./feed-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
 import { hookTools } from "./hook-tools.js";
+import { itemDesignTools } from "./item-design-tools.js";
 import { licenseTools } from "./license-tools.js";
 import { linkTools } from "./link-tools.js";
 import { refusedLinks } from "./links.js";
@@ -249,7 +250,7 @@ export type AgentToolServices = {
   /** Event reports (PRD 147, part C3). */
   eventReports?: EventReports;
   /** Event page designs (PRD 155, part C): listed and chosen. */
-  eventDesigns?: Pick<EventDesigns, "list" | "choose">;
+  eventDesigns?: Pick<EventDesigns, "list" | "names" | "choose">;
   // Levels and points (PRD 102, part C): read and set the levels, read a
   // member's points and correct them.
   communityBelonging?: CommunityBelonging;
@@ -281,6 +282,7 @@ export type AgentToolServices = {
     | "draftProduct"
     | "suggestDescription"
     | "bundleResults"
+    | "designs"
   >;
   storeOrders?: Pick<OrderAdmin, "summary">;
   // The design map (PRD 107): the manifest and the site's pages, read-only.
@@ -1937,6 +1939,23 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...revenueTools({ revenue: services.revenue }),
     // The store (PRD 93, part C).
     ...storeTools({ store: services.store, orders: services.storeOrders }),
+    // Product and category designs (PRD 156, part A2).
+    ...itemDesignTools({
+      source: "product",
+      designs: services.store?.designs.product,
+      chosen: { action: "store.product_design_chosen", targetType: "product" },
+      review: (id) => `/admin/store/products/${encodeURIComponent(id)}`,
+    }),
+    ...itemDesignTools({
+      source: "category",
+      designs: services.store?.designs.category,
+      chosen: {
+        action: "store.category_design_chosen",
+        targetType: "category",
+      },
+      review: (id) =>
+        `/admin/store/categories?category=${encodeURIComponent(id)}`,
+    }),
     // The design map (PRD 107).
     ...designTools({ design: services.design }),
     // MCP usage (PRD 113).

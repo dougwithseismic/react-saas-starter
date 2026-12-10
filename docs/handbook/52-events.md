@@ -151,10 +151,20 @@ A site can have several event page designs, and each event picks one: a workshop
 date, a conference with its speakers first. A **design is a page**: a system page like the
 Event page, with no address of its own, edited in the page editor with the event's fields and
 the Previewing bar. The Event page (`events/event`) is the first design; the others live under
-it (`events/event/<name>`, `designSlugFor` in `packages/contracts/src/event-designs.ts`), so
+it (`events/event/<name>`, `designSlugFor` in `packages/contracts/src/designs.ts`), so
 `isEventDesignSlug` (and `isEventPageSlug`, which covers them) finds every one and
 `pageHasAddress` gives none of them an address. `events` is a reserved address, so a person
 can't make or move a page there: only Designs makes them.
+
+The mechanism is general over sources (PRD 156, part A2): products and categories have designs
+the same way (see [Store](store#several-designs-prd-156-part-a2)). `createDesigns` in
+`apps/server/src/modules/pages/designs.ts` holds the list, New design, Duplicate, Rename, Set
+as default, Delete, `pageFor` and the locks, given a source (its base slug, its items' table,
+how one is listed); `designRoutes` in `pages/design-routes.ts` mounts the Designs routes for
+any source. `events/designs.ts` adds only what's the event's own: listing by date, part B's
+starting designs, and a series' dates taking a choice together (`adders`, the series that add
+dates with a design). On the web, `features/designs/` holds the one Designs tab and Page design
+card, each taking a `DesignKind` (`events/admin/designs.tsx`'s `eventDesignKind`).
 
 - **Which design an event shows.** `community_events.design_id` (null for Default) and
   `site_settings.design_defaults` (`{ event: <page id> }`, migration
@@ -164,7 +174,8 @@ can't make or move a page there: only Designs makes them.
   that page's slug, so the server render and the client draw the same design, and an admin's
   preview of a draft event uses its design too. With no default chosen (`{}`), the Event page
   is the default, which is how every site was before.
-- **Admin → Events → Designs** (`apps/web/src/features/events/admin/designs.tsx`, the
+- **Admin → Events → Designs** (`apps/web/src/features/events/admin/designs.tsx` over
+  `features/designs/designs-tab.tsx`, the
   **Designs** toggle beside Events in the toolbar, `?tab=designs`): each design drawn live,
   filled in with the next event (or the sample), its name, **Default** or **Draft**, and how
   many events use it (the default's count includes the events on Default). A click opens it
@@ -174,14 +185,19 @@ can't make or move a page there: only Designs makes them.
   and the Event page can't do (events fall back to the Event page, so it stays). A default
   unpublished later stops being it: the Event page is the default until another is set, and
   deleting that draft clears it from `design_defaults`. Delete asks first and names the
-  events that will move to the default (the first eight, then how many more). **New design**
+  events that will move to the default (the first eight, then how many more): the list
+  counts each design's events (`uses`) and names only the first 20 (`designSample`), and
+  agents find a design by name from the names alone. **New design**
   asks for a name and what to start from: a copy of the default's draft, or a starting design
   (`eventDesignStarters`, part B's), and opens it in the editor. A new design is published,
   and no event uses it until one chooses it; if the publish is refused (a case study not
   approved), its draft goes too, so trying again gets the same name.
-- **The Page design card** in the event's editor (`admin/design-card.tsx`, an event for
+- **The Page design card** in the event's editor (`admin/design-card.tsx` over
+  `features/designs/design-card.tsx`, an event for
   anyone or unlisted): the design drawn with this event, a select with **Default (<the
-  default's name>)** first and then every design (a draft marked), **Edit design** (the page
+  default's name>)** first and then every other design (a draft marked). The Event page isn't
+  offered by name: chosen (by an agent, say), it's stored as Default, so a template reset that
+  puts it back as a new page has no choice of it to clear. **Edit design** (the page
   editor on the design, previewing this event: `?event=<slug>`), **Preview** (the event's
   page, in a new tab) and **All designs**. A choice saves at once, on its own, not with the
   form; for a date in a series it asks whether the later dates take it too: the ones still to
@@ -206,7 +222,7 @@ can't make or move a page there: only Designs makes them.
   out split tests. A starting design takes the default design's. Admin → Pages won't delete or duplicate a design, and says to use Designs (a
   copy made there is a design too).
 
-Routes (`events/routes.ts`, `designs.ts`), for admins; the demo viewer reads them, with the
+Routes (`events/routes.ts` mounting `designRoutes`, `designs.ts`), for admins; the demo viewer reads them, with the
 events' titles masked as Admin → Events masks them (`communityEventsView(…).title`), and changes
 nothing, and content editors have none of them (the Previewing bar's
 `GET /api/admin/event-pages/preview` is still theirs):

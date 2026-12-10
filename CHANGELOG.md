@@ -2,6 +2,25 @@
 
 ## 2026-12-10
 
+### A design per product and per category (PRD 156, part A2) · New
+- Your store can have several product page designs and several category page designs, and
+  each product or category picks one: a big photo for prints, another layout for courses, a
+  lookbook for one category. Anything without a design of its own uses the default.
+- **Admin → Store → Designs** shows every design drawn with your newest product or category,
+  how many use it, and which is the default or still a draft. Make a new one (it starts as a
+  copy of the default), duplicate, rename or set one as the default. Deleting a design names
+  the products or categories using it, and they move to the default.
+- A product's editor and a category's dialog have a **Page design** card: choose its design,
+  open it in the editor showing this product or category, preview its page, or see all
+  designs. A choice saves straight away.
+- A design that's still a draft isn't shown to visitors: its products show the default until
+  you publish it. The shop's own page, /shop, uses the category default.
+- A product in a running or paused split test of its own page keeps showing the Product page
+  until the test ends, and its Page design card says so.
+- Agents can list the designs and choose one for a product or category, once you turn those
+  tools on in Admin → Agent tools.
+- Try it: Admin → Store → Designs, then New design.
+
 ### Design your newsletter's post page like any page (PRD 156, part B) · New
 - On the newsletter's **Post** page, any words, picture or link can show the post's own
   details: its title, subtitle, excerpt, cover, date, reading time, topics, its authors,

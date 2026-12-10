@@ -111,12 +111,19 @@ export const storeProducts = pgTable(
     // payments of `instalment_price` each (minor units). Null: no plan.
     instalments: integer("instalments"),
     instalmentPrice: integer("instalment_price"),
+    // PRD 156, part A2: the design its page is drawn with (a product
+    // design's page). Null is the default, whichever that is; deleting the
+    // design moves it to the default.
+    designId: text("design_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
   },
   (t) => [
     index("store_products_status_idx").on(t.status, t.updatedAt),
     index("store_products_created_idx").on(t.createdAt),
     // What offers a product as its bump, for deleting it (set null).
     index("store_products_bump_idx").on(t.bumpProductId),
+    index("store_products_design_idx").on(t.designId),
   ],
 );
 
@@ -199,10 +206,18 @@ export const storeCategories = pgTable(
     sort: text("sort").notNull().default("manual"),
     seoTitle: text("seo_title").notNull().default(""),
     seoDescription: text("seo_description").notNull().default(""),
+    // PRD 156, part A2: the design its page is drawn with (a category
+    // design's page), as a product's.
+    designId: text("design_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
-  (t) => [index("store_categories_parent_idx").on(t.parentId, t.position)],
+  (t) => [
+    index("store_categories_parent_idx").on(t.parentId, t.position),
+    index("store_categories_design_idx").on(t.designId),
+  ],
 );
 
 // Which categories a product is in, and its place in each one's own order.

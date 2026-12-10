@@ -68,13 +68,14 @@ const {
   auditLog,
 } = schema;
 // A description an agent suggested (PRD 93, part C) isn't the product's
-// content until someone uses it.
+// content until someone uses it, and the design its page is drawn with
+// (PRD 156, part A2) is how it looks, not what it is.
 type ProductRow = Omit<
   typeof products.$inferSelect,
-  "suggestedDescription" | "suggestedAt"
+  "suggestedDescription" | "suggestedAt" | "designId"
 >;
 type VariantRow = typeof variants.$inferSelect;
-type CategoryRow = typeof categories.$inferSelect;
+type CategoryRow = Omit<typeof categories.$inferSelect, "designId">;
 type LinkRow = { productId: string; categoryId: string; position: number };
 type BundleItemRow = Pick<
   typeof bundleItems.$inferSelect,

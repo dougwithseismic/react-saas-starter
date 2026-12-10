@@ -205,25 +205,21 @@ export const storePageSlugs = {
 } as const;
 export type StorePageKind = keyof typeof storePageSlugs;
 /**
- * Which of the store's system pages a page is, if one. Exactly those two: a
- * page someone made at /store/… before the store reserved it is theirs.
+ * Which of the store's system pages a page is, if one: the Product or the
+ * Category page, or a product or category design under it (PRD 156, part
+ * A2), none with an address of its own. Only Designs makes pages under
+ * the two; any other page someone made at /store/… before the store
+ * reserved it is theirs.
  */
 export const storePageKindOf = (slug: string): StorePageKind | undefined =>
-  slug === storePageSlugs.product
-    ? "product"
-    : slug === storePageSlugs.category
-      ? "category"
-      : undefined;
+  (Object.keys(storePageSlugs) as StorePageKind[]).find(
+    (kind) =>
+      slug === storePageSlugs[kind] ||
+      slug.startsWith(`${storePageSlugs[kind]}/`),
+  );
 
-/** Whether a page is one of the store's system pages. */
+/** Whether a page is one of the store's system pages, or a design of one. */
 export const isStorePageSlug = (slug: string) => !!storePageKindOf(slug);
-
-/** Where a system page shows, for the pages list. */
-export function storePageAddress(slug: string) {
-  return slug === storePageSlugs.category
-    ? "Every category, at /shop/…"
-    : "Every product, at /products/…";
-}
 
 export const productPath = (slug: string) => `/products/${slug}`;
 export const shopPath = "/shop";
@@ -819,6 +815,16 @@ export const adminProductSchema = z.object({
   course: productCourseSchema.optional(),
   /** A page product's page (PRD 94, part C). */
   page: productPageSchema.optional(),
+  /**
+   * The design its page is drawn with (PRD 156, part A2), or null (or
+   * none) for the default. Chosen on its own, not saved with the product.
+   */
+  designId: z.string().nullable().optional(),
+  /**
+   * A split test of its own page is running or paused: its page is the
+   * Product page until the test ends, whatever design it chose.
+   */
+  inPageTest: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   publishedAt: z.string().nullable(),
@@ -1199,6 +1205,8 @@ export const adminCategorySchema = z.object({
   seoTitle: z.string(),
   seoDescription: z.string(),
   productIds: z.array(z.string()),
+  /** The design its page is drawn with (PRD 156, part A2), as a product's. */
+  designId: z.string().nullable().optional(),
   updatedAt: z.string(),
   /** A sample category nobody has edited (PRD 98); see AdminProductRow. */
   sample: z.boolean().optional(),

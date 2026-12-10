@@ -56,6 +56,7 @@ const tabs = [
   { to: "/admin/store/orders", label: "Orders" },
   { to: "/admin/store/licenses", label: "Licenses" },
   { to: "/admin/store/categories", label: "Categories" },
+  { to: "/admin/store/designs", label: "Designs" },
   { to: "/admin/store/discounts", label: "Discounts" },
   { to: "/admin/store/feeds", label: "Feeds" },
   { to: "/admin/store/settings", label: "Settings" },
@@ -63,9 +64,9 @@ const tabs = [
 export type StoreTab = (typeof tabs)[number]["to"];
 
 /**
- * Products, Orders, Licenses, Categories, Discounts, Feeds and Settings,
- * as links (each has its own address). On a phone they wrap onto a second
- * row rather than widening the page or hiding past its edge.
+ * Products, Orders, Licenses, Categories, Designs, Discounts, Feeds and
+ * Settings, as links (each has its own address). On a phone they wrap onto
+ * a second row rather than widening the page or hiding past its edge.
  */
 export function StoreTabs({ current }: { current: StoreTab }) {
   return (

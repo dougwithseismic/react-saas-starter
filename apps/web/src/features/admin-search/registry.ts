@@ -232,6 +232,10 @@ export const screens: Record<string, Info> = {
     label: "Product categories",
     words: ["collections", "categories"],
   },
+  "/admin/store/designs": {
+    label: "Product and category page designs",
+    words: ["templates", "layouts", "product page", "category page", "designs"],
+  },
   "/admin/store/settings": {
     label: "Store settings",
     words: ["currency", "shipping", "tax", "checkout"],

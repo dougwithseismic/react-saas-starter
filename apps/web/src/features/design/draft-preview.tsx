@@ -16,6 +16,7 @@ import {
   newsletterPageSlugs,
   type PageContent,
   type SiteEvents,
+  type SiteStore,
   type SiteStyles,
   sitePartSlugs,
   siteStylesCss,
@@ -83,6 +84,7 @@ export default function DraftPreview({
   page: pageId,
   node,
   events: given,
+  store: givenStore,
   height,
   onDrawn,
   onError,
@@ -96,6 +98,11 @@ export default function DraftPreview({
    * draws the sample event when left out.
    */
   events?: SiteEvents;
+  /**
+   * The product or category a store page or design is filled in with (PRD
+   * 156): the made-up product, or /shop, when left out.
+   */
+  store?: SiteStore;
   /** How much of it the preview shows, in CSS pixels at a desktop's width. */
   height: number;
   /** Called once what's drawn has settled: the draft, its styles, its blocks. */
@@ -115,7 +122,7 @@ export default function DraftPreview({
   // The store's pages are drawn with the made-up product, and /shop (PRD
   // 156), in the store's currency.
   const kind = data && storePageKindOf(data.page.slug);
-  const currency = useStoreCurrency(!!kind);
+  const currency = useStoreCurrency(!!kind && !givenStore);
   const body = useMemo(
     () => (data ? withoutSitePartBlocks(data.page.content) : null),
     [data],
@@ -176,7 +183,8 @@ export default function DraftPreview({
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
   const events =
     given ?? (isEventDesignSlug(data.page.slug) ? sampleSiteEvents : undefined);
-  const store = kind ? sampleStoreIn(kind, currency) : undefined;
+  const store =
+    givenStore ?? (kind ? sampleStoreIn(kind, currency) : undefined);
   // The Post page is drawn with the sample issue (PRD 156, part B).
   const newsletter =
     data.page.slug === newsletterPageSlugs.post

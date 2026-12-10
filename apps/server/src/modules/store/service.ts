@@ -70,7 +70,6 @@ import {
   eq,
   ilike,
   inArray,
-  isNotNull,
   like,
   notInArray,
   or,
@@ -108,6 +107,7 @@ import {
   productCourse,
   unpublishedCourse,
 } from "./course-sales.js";
+import { createStoreDesigns, productPageTest } from "./designs.js";
 import { planOnSale, productPlan } from "./instalments.js";
 import { freePage, listedProduct, productPage } from "./page-sales.js";
 import { createStoreSamples } from "./samples.js";
@@ -232,6 +232,8 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
   };
   // The site template's sample products (PRD 98).
   const samples = createStoreSamples(db);
+  // Product and category designs (PRD 156, part A2).
+  const designs = createStoreDesigns(db);
   /** The untouched samples, read only when a list shows a sample id. */
   const samplesAmong = (ids: string[]) =>
     ids.some((id) => id.startsWith(sampleIdPrefix))
@@ -331,6 +333,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       ...(course ? { course } : {}),
       ...(page ? { page } : {}),
       ...(bump === undefined ? {} : { bump }),
+      designId: row.designId,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       publishedAt: iso(row.publishedAt),
@@ -340,26 +343,35 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
   async function findProduct(id: string) {
     const [row] = await db.select().from(products).where(eq(products.id, id));
     if (!row) throw notFound("product");
-    const [rows, linked, bundles, course, page, bump] = await Promise.all([
-      variantsOf([id]).then((map) => map.get(id) ?? []),
-      db
-        .select({ categoryId: links.categoryId })
-        .from(links)
-        .where(eq(links.productId, id)),
-      row.kind === "bundle" ? loadBundles(db, [id]) : null,
-      productCourse(db, row.courseId),
-      productPage(db, row.pageId),
-      adminBumpOf(db, row),
-    ]);
-    return adminProduct(
-      row,
-      rows,
-      linked.map((link) => link.categoryId),
-      bundles ? (bundles.get(id) ?? []) : undefined,
-      course,
-      page,
-      bump,
-    );
+    const [rows, linked, bundles, course, page, bump, tested] =
+      await Promise.all([
+        variantsOf([id]).then((map) => map.get(id) ?? []),
+        db
+          .select({ categoryId: links.categoryId })
+          .from(links)
+          .where(eq(links.productId, id)),
+        row.kind === "bundle" ? loadBundles(db, [id]) : null,
+        productCourse(db, row.courseId),
+        productPage(db, row.pageId),
+        adminBumpOf(db, row),
+        db
+          .select({ id: schema.experiments.id })
+          .from(schema.experiments)
+          .where(productPageTest(id))
+          .limit(1),
+      ]);
+    return {
+      ...adminProduct(
+        row,
+        rows,
+        linked.map((link) => link.categoryId),
+        bundles ? (bundles.get(id) ?? []) : undefined,
+        course,
+        page,
+        bump,
+      ),
+      inPageTest: tested.length > 0,
+    };
   }
 
   /** Bundles' items, for those of these products that are bundles (part D1). */
@@ -686,6 +698,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
 
   return {
     settings,
+    designs,
     courseSale: courseSales.adminSale,
     sellCourse: courseSales.sell,
     publicCourseSale: courseSales.publicSale,
@@ -777,14 +790,12 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         [activeCount],
         [catCount],
         shadowing,
+        productLive,
+        categoryLive,
       ] = await Promise.all([
         settings(),
         db
-          .select({
-            id: pages.id,
-            slug: pages.slug,
-            publishedAt: pages.publishedAt,
-          })
+          .select({ id: pages.id, slug: pages.slug })
           .from(pages)
           .where(inArray(pages.slug, slugs)),
         db.select({ value: count() }).from(products),
@@ -794,7 +805,12 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           .where(eq(products.status, "active")),
         db.select({ value: count() }).from(categories),
         shadowingPages(),
+        designs.product.defaultLive(),
+        designs.category.defaultLive(),
       ]);
+      // Published: its default design is live (PRD 156, part A2), the page
+      // the store's products or categories are drawn with.
+      const live = { product: productLive, category: categoryLive };
       const untouched = await samples.untouched();
       return {
         settings: saved,
@@ -814,7 +830,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
             kind,
             slug: storePageSlugs[kind],
             id: found?.id ?? null,
-            published: !!found?.publishedAt,
+            published: !!found && live[kind],
           };
         }),
         counts: {
@@ -1582,6 +1598,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         productIds: linked
           .filter((link) => link.categoryId === row.id)
           .map((link) => link.productId),
+        designId: row.designId,
         updatedAt: row.updatedAt.toISOString(),
         ...(untouched?.categories.has(row.id) ? { sample: true } : {}),
       }));
@@ -2170,18 +2187,19 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
 
     shadowingPages,
 
-    /** The store's system pages that are published. */
+    /**
+     * The store's system pages that are published, for the sitemap and
+     * search. Products and categories have a page while their default
+     * design (PRD 156, part A2) is live: `store/product` and
+     * `store/category` stand for either.
+     */
     async livePages() {
-      const rows = await db
-        .select({ slug: pages.slug })
-        .from(pages)
-        .where(
-          and(
-            inArray(pages.slug, Object.values(storePageSlugs)),
-            isNotNull(pages.publishedAt),
-          ),
-        );
-      return new Set(rows.map((row) => row.slug));
+      const live = await Promise.all(
+        (["product", "category"] as const).map(async (kind) =>
+          (await designs[kind].defaultLive()) ? [storePageSlugs[kind]] : [],
+        ),
+      );
+      return new Set(live.flat());
     },
 
     /** Active products and categories, for the sitemap, llms files and search. */

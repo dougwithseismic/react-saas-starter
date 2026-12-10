@@ -1,4 +1,8 @@
-import type { AuditAction, AuditTargetType } from "@repo/contracts";
+import {
+  type AuditAction,
+  type AuditTargetType,
+  designSources,
+} from "@repo/contracts";
 
 type Method = "POST" | "PUT" | "PATCH" | "DELETE";
 // Where the changed record's id comes from: a path parameter, the JSON body,
@@ -3014,6 +3018,51 @@ export const auditRules: AuditRule[] = [
     action: "events.design_chosen",
     target: { type: "community_event", param: "eventId" },
   },
+  // PRD 156, part A2: product and category designs (their pages), and
+  // each product's and category's.
+  ...(["product", "category"] as const).flatMap((source): AuditRule[] => {
+    const designs = `/api/admin/store/${source}-designs`;
+    const made = { type: "page", response: "id" } as const;
+    const design = { type: "page", param: "designId" } as const;
+    return [
+      {
+        method: "POST",
+        path: designs,
+        action: `store.${source}_design_created`,
+        target: made,
+      },
+      {
+        method: "POST",
+        path: `${designs}/{designId}/duplicate`,
+        action: `store.${source}_design_duplicated`,
+        target: made,
+      },
+      {
+        method: "PATCH",
+        path: `${designs}/{designId}`,
+        action: `store.${source}_design_renamed`,
+        target: design,
+      },
+      {
+        method: "PUT",
+        path: `${designs}/{designId}/default`,
+        action: `store.${source}_design_default_set`,
+        target: design,
+      },
+      {
+        method: "DELETE",
+        path: `${designs}/{designId}`,
+        action: `store.${source}_design_deleted`,
+        target: design,
+      },
+      {
+        method: "PUT",
+        path: `/api/admin/store/${designSources[source].many}/{${source}Id}/design`,
+        action: `store.${source}_design_chosen`,
+        target: { type: source, param: `${source}Id` },
+      },
+    ];
+  }),
   // Part C: levels, points and reaction rings.
   {
     method: "PUT",
