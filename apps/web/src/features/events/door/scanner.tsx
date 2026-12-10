@@ -113,8 +113,12 @@ export function Scanner({
         const now = Date.now();
         if (
           text &&
-          !(last.current?.text === text && now - last.current.at < repeatMs)
-        ) {
+          last.current?.text === text &&
+          now - last.current.at < repeatMs
+        )
+          // Still in view: it counts once until it's been away a moment.
+          last.current = { text, at: now };
+        else if (text) {
           last.current = { text, at: now };
           navigator.vibrate?.(60);
           report.current(text);

@@ -351,8 +351,11 @@ turning it off negates it (so the next link is a new version, never an old one a
 staff link whose version isn't the current one gets a 404. The read-only demo opens an admin's
 door page with names as initials, codes and QR hashes blanked and who let them in masked, and
 can't admit or sell (403, as for every viewer write); it never reads the staff link (403), as
-the link is a key. `/door` is an app path (the plain shell, `noindex`), rate-limited to 3,000
-calls per 10 minutes per address.
+the link is a key, so analytics and Admin → Live record it as `/door/:link` and the request
+log as `/api/door/<event id>.:link` (as ticket links are, `/tickets/:token`). The page shows
+the refusal, not its saved copy, once the server refuses it (a link shut, an admin's session
+over), saying how many scans it couldn't send. `/door` is an app path (the plain shell,
+`noindex`, a reserved slug), rate-limited to 3,000 calls per 10 minutes per address.
 
 **The page** (`apps/web/src/features/events/door/`) is made for a phone: counts at the top,
 then **Scan**, **Find** and **Sell** (`?tab=`), and the staff's name asked once and kept on
@@ -372,8 +375,10 @@ them all.
 checked_in_at IS NULL`, storing `checked_in_at`, `checked_in_by` (the admin) or
 `checked_in_name` (the name door staff gave, or "Door staff") and `check_in_key`. Each answer
 is `admitted` (this scan, or the same key sent again), `already` (with when and by whom),
-`undone`, `void` or `unknown` (not this event's, or not issued). Undo clears the check-in. A
-scan's time is the phone's, clamped to the last 48 hours and never ahead of now.
+`undone`, `void` or `unknown` (not this event's, or not issued). An undo names the check-in
+it takes back by its scan's key (`of`; every ticket on the page carries its `checkInKey`), so
+one let in again since, by another phone or after a lost answer, stays in and the phone is told
+(`already`). A scan's time is the phone's, clamped to the last 48 hours and never ahead of now.
 
 **Offline.** The page keeps the last read and its queue of scans in `localStorage` per door
 address (dropped after 7 days) and applies a scan at once. The queue is sent in order as soon

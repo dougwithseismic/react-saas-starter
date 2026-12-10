@@ -25,6 +25,10 @@ export function analyticsPath(path: string) {
       ?.replace(/\/invitations\/[^/]+/, "/invitations/:id")
       // A gift's link redeems it (PRD 121): the token never reaches analytics.
       .replace(/^\/gift\/[^/]+/, "/gift/:token")
+      // A ticket's link opens it and a door staff link lets people in
+      // (PRD 147): neither reaches analytics, Admin → Live included.
+      .replace(/^\/tickets\/(waitlist\/)?[^/]+/, "/tickets/$1:token")
+      .replace(/^\/door\/[^/]+\.[^/]+/, "/door/:link")
       .replace(/\/organisations\/[^/]+/, "/organisations/:id") ?? "/"
   );
 }

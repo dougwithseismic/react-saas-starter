@@ -31,6 +31,13 @@ it("drops credential properties and sensitive invitation URL state", () => {
   expect(analyticsPath("/gift/gift_abc.c2ln?from=email")).toBe("/gift/:token");
   expect(analyticsPath("/gift")).toBe("/gift");
   expect(analyticsPath("/gifts")).toBe("/gifts");
+  // A ticket's link opens it; a door staff link lets people in (PRD 147).
+  expect(analyticsPath("/tickets/t_1.c2ln")).toBe("/tickets/:token");
+  expect(analyticsPath("/tickets/waitlist/w_1.c2ln")).toBe(
+    "/tickets/waitlist/:token",
+  );
+  expect(analyticsPath("/door/evt_1.3.c2ln?tab=sell")).toBe("/door/:link");
+  expect(analyticsPath("/door/evt_1")).toBe("/door/evt_1");
 });
 it("resets prior identity before identifying another account", () => {
   const identify = vi.fn(),

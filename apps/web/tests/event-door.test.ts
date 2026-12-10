@@ -37,6 +37,7 @@ const ticket = (
   status: "valid",
   checkedInAt: null,
   checkedInBy: null,
+  checkInKey: null,
   ...extra,
 });
 
@@ -111,6 +112,7 @@ describe("the door's copy", () => {
         ticketId: "bo",
         kind: "undo" as const,
         at: "2026-12-10T19:03:00.000Z",
+        of: "k2",
         name: "Sam",
       },
       {
@@ -126,8 +128,15 @@ describe("the door's copy", () => {
       checkedInAt: "2026-12-10T19:01:00.000Z",
       checkedInBy: "Sam",
     });
+    expect(seen.find((each) => each.id === "ann")?.checkInKey).toBe("k1");
     expect(seen.find((each) => each.id === "bo")?.checkedInAt).toBeNull();
     expect(countsOf(seen)).toEqual({ admitted: 1, total: 2 });
+    // An undo takes back only the check-in it names, never a later one.
+    const later = withQueue(
+      [ticket("bo", "Bo Baker", { checkedInAt: "x", checkInKey: "kim-1" })],
+      [{ ...(queue[2] as (typeof queue)[number]) }],
+    );
+    expect(later[0]?.checkedInAt).toBe("x");
     expect(outcomeOf(seen[0] ?? null)).toBe("already");
     expect(outcomeOf(seen[1] ?? null)).toBe("admitted");
     expect(outcomeOf(null)).toBe("unknown");
@@ -141,6 +150,7 @@ describe("the door's copy", () => {
           result: "already",
           checkedInAt: "2026-12-10T18:59:00.000Z",
           checkedInBy: "Kim",
+          checkInKey: "kim-1",
         },
         {
           key: "k2",
@@ -148,6 +158,7 @@ describe("the door's copy", () => {
           result: "void",
           checkedInAt: null,
           checkedInBy: null,
+          checkInKey: null,
         },
       ],
       counts: { admitted: 1, total: 1 },
@@ -155,6 +166,7 @@ describe("the door's copy", () => {
     expect(answered.tickets.find((each) => each.id === "ann")).toMatchObject({
       checkedInAt: "2026-12-10T18:59:00.000Z",
       checkedInBy: "Kim",
+      checkInKey: "kim-1",
     });
     expect(answered.tickets.find((each) => each.id === "bo")?.status).toBe(
       "void",

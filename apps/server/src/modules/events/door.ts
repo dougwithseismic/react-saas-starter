@@ -42,7 +42,6 @@ import {
   eq,
   gt,
   inArray,
-  isNotNull,
   isNull,
   schema,
   sql,
@@ -152,6 +151,7 @@ export function createDoor(db: Database, deps: DoorDeps) {
     status: row.status === "valid" ? "valid" : "void",
     checkedInAt: row.checkedInAt?.toISOString() ?? null,
     checkedInBy: row.checkedInName,
+    checkInKey: row.checkInKey,
   });
 
   async function countsFor(eventId: string): Promise<DoorCounts> {
@@ -309,7 +309,10 @@ export function createDoor(db: Database, deps: DoorDeps) {
       const answer = (
         scan: { key: string; ticketId: string },
         result: DoorScanResult,
-        row?: Pick<TicketRow, "checkedInAt" | "checkedInName"> | null,
+        row?: Pick<
+          TicketRow,
+          "checkedInAt" | "checkedInName" | "checkInKey"
+        > | null,
       ) =>
         results.push({
           key: scan.key,
@@ -317,6 +320,7 @@ export function createDoor(db: Database, deps: DoorDeps) {
           result,
           checkedInAt: row?.checkedInAt?.toISOString() ?? null,
           checkedInBy: row?.checkedInName ?? null,
+          checkInKey: row?.checkedInAt ? row.checkInKey : null,
         });
       await db.transaction(async (tx) => {
         for (const scan of input.scans) {
@@ -325,7 +329,9 @@ export function createDoor(db: Database, deps: DoorDeps) {
             eq(tickets.eventId, eventId),
           );
           if (scan.kind === "undo") {
-            await tx
+            // Only the check-in it names: someone let in again since (by
+            // another phone, or after this undo's answer was lost) stays in.
+            const [undone] = await tx
               .update(tickets)
               .set({
                 checkedInAt: null,
@@ -334,12 +340,16 @@ export function createDoor(db: Database, deps: DoorDeps) {
                 checkInKey: null,
                 updatedAt: at,
               })
-              .where(and(own, isNotNull(tickets.checkedInAt)));
-            const [row] = await tx
-              .select({ id: tickets.id })
-              .from(tickets)
-              .where(own);
-            answer(scan, row ? "undone" : "unknown");
+              .where(and(own, eq(tickets.checkInKey, scan.of ?? "")))
+              .returning({ id: tickets.id });
+            if (undone) {
+              answer(scan, "undone");
+              continue;
+            }
+            const [row] = await tx.select().from(tickets).where(own);
+            if (!row) answer(scan, "unknown");
+            else if (row.checkedInAt) answer(scan, "already", row);
+            else answer(scan, "undone");
             continue;
           }
           const [admitted] = await tx
@@ -451,6 +461,9 @@ export function createDoor(db: Database, deps: DoorDeps) {
             `Take ${formatPrice(price, settings.currency)} at least for ${tier.name}`,
           );
         const total = amount * input.quantity;
+        // The order's total is a 32-bit integer of minor units.
+        if (total > 2_147_483_647)
+          throw fail(400, "That's more than one sale can take: split it");
         const [order] = await tx
           .insert(orders)
           .values({

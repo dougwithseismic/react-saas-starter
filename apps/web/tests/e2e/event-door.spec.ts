@@ -38,6 +38,7 @@ const ticket = (change: Partial<DoorTicket>): DoorTicket => ({
   status: "valid",
   checkedInAt: null,
   checkedInBy: null,
+  checkInKey: null,
   ...change,
 });
 
@@ -57,6 +58,7 @@ const tickets = [
     qr: sha("cy"),
     checkedInAt: at(-20 * 60_000),
     checkedInBy: "Kim",
+    checkInKey: "scan-kim-0001",
   }),
   ticket({ id: "t_di", name: "Di Dunn", code: "Q2HS-73NB", qr: sha("di") }),
 ];
@@ -138,11 +140,13 @@ const scan = (page: Page, text: string) =>
   }, text);
 
 type ScansInput = {
-  scans: { key: string; ticketId: string; kind: string }[];
+  scans: { key: string; ticketId: string; kind: string; of?: string }[];
   by?: string;
 };
 type Stub = {
   down: boolean;
+  /** The link's been turned off: every call says so. */
+  closed: boolean;
   scans: ScansInput[];
   sales: Record<string, unknown>[];
   /** What the server says to a scan; by default, what it asked for. */
@@ -165,6 +169,7 @@ async function stubDoor(
   });
   const stub: Stub = {
     down: false,
+    closed: false,
     scans: [],
     sales: [],
     result: () => null,
@@ -183,6 +188,16 @@ async function stubDoor(
     (url) => url.pathname === door,
     (route: Route) => {
       if (stub.down) return route.abort("internetdisconnected");
+      if (stub.closed)
+        return route.fulfill({
+          status: 404,
+          json: {
+            error: {
+              code: "not_found",
+              message: "That door link isn't open any more.",
+            },
+          },
+        });
       const since = new URL(route.request().url()).searchParams.get("since");
       return route.fulfill({
         json: {
@@ -201,26 +216,42 @@ async function stubDoor(
       if (stub.down) return route.abort("internetdisconnected");
       const input = route.request().postDataJSON() as ScansInput;
       stub.scans.push(input);
+      // As the server does: admitted once, and an undo takes back only
+      // the check-in it names.
       const results = input.scans.map((each) => {
         const found = held.find((one) => one.id === each.ticketId);
         const forced = stub.result(each);
+        let result: DoorScans["results"][number]["result"] = "unknown";
         if (found && forced?.result === "already") {
           found.checkedInAt = forced.checkedInAt ?? at(0);
           found.checkedInBy = forced.checkedInBy ?? null;
+          found.checkInKey = "scan-other-phone";
+          result = "already";
         } else if (found && each.kind === "undo") {
-          found.checkedInAt = null;
-          found.checkedInBy = null;
-        } else if (found && !found.checkedInAt) {
-          found.checkedInAt = new Date().toISOString();
-          found.checkedInBy = input.by ?? "Door staff";
+          result =
+            found.checkInKey === each.of || !found.checkedInAt
+              ? "undone"
+              : "already";
+          if (found.checkInKey === each.of) {
+            found.checkedInAt = null;
+            found.checkedInBy = null;
+            found.checkInKey = null;
+          }
+        } else if (found) {
+          if (!found.checkedInAt) {
+            found.checkedInAt = new Date().toISOString();
+            found.checkedInBy = input.by ?? "Door staff";
+            found.checkInKey = each.key;
+          }
+          result = found.checkInKey === each.key ? "admitted" : "already";
         }
         return {
           key: each.key,
           ticketId: each.ticketId,
-          result:
-            forced?.result ?? (each.kind === "undo" ? "undone" : "admitted"),
+          result,
           checkedInAt: found?.checkedInAt ?? null,
           checkedInBy: found?.checkedInBy ?? null,
+          checkInKey: found?.checkInKey ?? null,
         } satisfies DoorScans["results"][number];
       });
       return route.fulfill({
@@ -242,6 +273,7 @@ async function stubDoor(
           qr: sha(`sold-${n}`),
           checkedInAt: new Date().toISOString(),
           checkedInBy: String(input.by ?? "Door staff"),
+          checkInKey: `sale-${n}`,
         }),
       );
       held.push(...sold);
@@ -363,9 +395,11 @@ test("door staff scan a ticket, find someone by name, keep going offline and sel
   await expect(result).toHaveAttribute("data-result", "undone");
   await expect(page.getByTestId("door-admitted")).toHaveText("2");
   await expect.poll(() => stub.scans.length).toBe(3);
+  // The undo names Bo's check-in, so it can't take back a later one.
   expect(stub.scans[2]?.scans[0]).toMatchObject({
     ticketId: "t_bo",
     kind: "undo",
+    of: stub.scans[1]?.scans[0]?.key,
   });
 
   // The connection drops: still let in from the phone's list, kept.
@@ -431,6 +465,14 @@ test("door staff scan a ticket, find someone by name, keep going offline and sel
     },
   ]);
   await expect(page.getByLabel("Name on the tickets")).toHaveValue("");
+
+  // The organiser turns the link off: the copy on the phone stops too.
+  stub.closed = true;
+  await page.getByRole("button", { name: /Read every ticket again/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "This door link is closed" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Let in" })).toHaveCount(0);
 });
 
 test("the demo reads the door masked and can't let anyone in; a closed link says so", async ({
