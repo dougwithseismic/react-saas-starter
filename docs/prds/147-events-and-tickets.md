@@ -503,3 +503,13 @@ Not built: credit notes (a refund shows on the invoice), reverse-charge wording 
 Stripe, and reports of free registrations without tickets or of members' answers to a space's
 event: the report counts tickets, and a space's event has no Report tab.
 
+### Part C3 in production (2026-12-10, b66386ee0, #339)
+
+- Migration `0173_store-invoices`, journal idx 173 after `0172_agent-jobs`.
+- Verified as the demo viewer: an event's Report tab (Operators' meetup: tickets sold, revenue,
+  orders, check-in, tiers, sources, discounts, Export CSV), Admin → Analytics → Events, and Store →
+  Settings → Invoices (seller name, address, VAT number, note, the company/VAT question at
+  checkout). The sample order #1001 shows no invoice link, as intended: sample orders are deleted
+  with their invoices, which would free a number.
+- With C3, every part of PRD 147 is live.
+
