@@ -1126,6 +1126,8 @@ test("an admin sets the tickets an event for anyone sells, and sees each on Peop
     registered: 0,
     sold: 0,
     held: 0,
+    waiting: 0,
+    offered: 0,
     tiers: [],
     checkout: "on",
     productId: null,
@@ -1184,6 +1186,8 @@ test("an admin sets the tickets an event for anyone sells, and sees each on Peop
           approval: false,
           sold: 0,
           held: 0,
+          waiting: 0,
+          offered: 0,
           state: "on_sale",
           ...each,
         })),
@@ -1317,6 +1321,8 @@ test("part B2b: an admin makes a members' tier that needs their yes, answers a r
     approval: true,
     sold: 3,
     held: 1,
+    waiting: 1,
+    offered: 0,
     state: "on_sale",
   };
   let data: AdminEventTickets = {
@@ -1326,6 +1332,8 @@ test("part B2b: an admin makes a members' tier that needs their yes, answers a r
     registered: 0,
     sold: 3,
     held: 1,
+    waiting: 1,
+    offered: 0,
     tiers: [guestList],
     checkout: "on",
     productId: "prod_tickets",
@@ -1434,6 +1442,17 @@ test("part B2b: an admin makes a members' tier that needs their yes, answers a r
   await expect(
     page.getByRole("switch", { name: /^Needs your yes/ }),
   ).toBeChecked();
+  // A request waiting for a yes is counted as that, not as in checkout.
+  await expect(
+    page.getByText("3 sold, 1 in checkout, 1 waiting for your yes.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("3 sold · 1 in checkout · 1 waiting for your yes", {
+      exact: true,
+    }),
+  ).toBeVisible();
 
   // A request, answered.
   const requests = page.getByRole("listitem").filter({ hasText: "Ana Reyes" });

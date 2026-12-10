@@ -547,6 +547,9 @@ export const adminTicketTierSchema = z.object({
   /** Valid tickets of this tier, and those in an open checkout. */
   sold: z.number().int(),
   held: z.number().int(),
+  /** Its tickets waiting for the host's yes, and places kept for waitlist offers. */
+  waiting: z.number().int(),
+  offered: z.number().int(),
   state: z.enum(ticketTierStates),
 });
 export type AdminTicketTier = z.infer<typeof adminTicketTierSchema>;
@@ -566,8 +569,14 @@ export const adminEventTicketsSchema = z.object({
   capacity: z.number().int().nullable(),
   /** Free registrations already made, which take places too. */
   registered: z.number().int(),
+  /**
+   * Valid tickets; those in an open checkout; those waiting for the
+   * host's yes; places kept for waitlist offers. Each takes a place.
+   */
   sold: z.number().int(),
   held: z.number().int(),
+  waiting: z.number().int(),
+  offered: z.number().int(),
   tiers: z.array(adminTicketTierSchema),
   checkout: z.enum(ticketCheckoutModes),
   /** Its store product, once it has tiers (for Admin → Store → Orders). */

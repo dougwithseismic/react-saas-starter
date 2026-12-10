@@ -1,5 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
+
+import type { TicketEmailReason } from "@repo/contracts";
 import {
   Action,
   greeting,
@@ -14,7 +16,14 @@ import { previewBrand, type TemplateProps } from "../template.js";
 // person, whoever bought them. `blocks` carry when and where, then each
 // ticket's QR code and link; `url` is their (first) ticket's page. The
 // same kind tells a buyer when the event sold out before their payment
-// went through, and that it was refunded.
+// went through, and that it was refunded. Part B2b's requests and
+// waitlist mails are this kind too, each with a footer true for it.
+const reasons: Record<TicketEmailReason, string> = {
+  bought: "Tickets were bought for you at",
+  request: "You asked for tickets at",
+  waitlist: "You joined an event's waitlist at",
+};
+
 export const subject = ({ data, brand }: TemplateProps) =>
   data.subject || `Your ticket from ${brand.name}`;
 
@@ -24,7 +33,7 @@ export default function Ticket(props: TemplateProps) {
     <Layout
       brand={brand}
       preview={data.body?.split("\n")[0] ?? subject(props)}
-      reason="Tickets were bought for you at"
+      reason={reasons[data.ticketReason ?? "bought"]}
     >
       <Title>{subject(props)}</Title>
       <Paragraph>{greeting(data.name)}</Paragraph>

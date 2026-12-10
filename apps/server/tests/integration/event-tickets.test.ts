@@ -502,7 +502,9 @@ test("event tickets: tiers, checkout, webhook, ticket page and refunds", {
           baseUpdatedAt: counted.updatedAt,
           tiers: counted.tiers
             .slice(1)
-            .map(({ sold, held, state, ...tier }: Json) => tier),
+            .map(
+              ({ sold, held, waiting, offered, state, ...tier }: Json) => tier,
+            ),
         })
       ).status,
       409,
