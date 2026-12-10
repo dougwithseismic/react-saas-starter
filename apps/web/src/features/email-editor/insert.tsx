@@ -437,7 +437,10 @@ function PersonaliseChips({
   return groups.map(({ group, items }) => (
     <div key={group || "own"} className={group ? "pt-2" : undefined}>
       {group && (
-        <p className="px-2.5 pb-1 font-[550] text-(--fr-text-muted) text-[11px]">
+        <p
+          data-personalise-group={group}
+          className="px-2.5 pb-1 font-[550] text-(--fr-text-muted) text-[11px]"
+        >
           {group}
         </p>
       )}

@@ -699,6 +699,9 @@ function EmailWatcher() {
       "size",
       settled,
       brand?.state.updatedAt ?? "",
+      // An event's email is drawn with the previewed event's values: a
+      // new event draws it again (PRD 155, part E).
+      spec.variables?.map((variable) => variable.sample) ?? [],
     ],
     queryFn: () =>
       (spec.preview as NonNullable<typeof spec.preview>)({

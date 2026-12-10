@@ -68,10 +68,14 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   published post or a product on sale) and, in an automation's email or a message to an
 event's attendees, **Personalise**: a
   `{{first_name}}` chip, drawn as "Sam" on the canvas, put where you're typing or added as
-  "Hi {{first_name}},". Text and headings are typed in place (double-click); a block's other
-  settings are in the Style panel.
+  "Hi {{first_name}},". An event's emails (its account emails and its messages to attendees)
+  list the event's fields after it, under their groups (Event, When, Where…), each with its
+  value for the event the canvas previews (see **An event's fields in its emails** below). Text
+  and headings are typed in place (double-click); a block's other settings are in the Style
+  panel.
 - **Typing `{{`** in an email's words lists the values Personalise offers, each with its
-  sample ("First name · Sam"), narrowed by what follows (`{{fir`, or a word of its label):
+  sample ("First name · Sam"), narrowed by what follows (`{{fir`, `{{event.wh`, or a word of
+  its label or another word for it, "venue" for Where's fields):
   arrow keys choose, Enter or Tab puts the whole `{{name}}` in, Escape closes the list and
   keeps what's typed. It works on the canvas while typing in place, in the Style panel's words
   (the context `PanelTokenContext` marks them) and in the subject line and preview text. It's
@@ -395,12 +399,49 @@ a row with neither words nor design, so the template in code sends at once.
 | --- | --- |
 | `GET`, `PUT /api/admin/email/templates/{kind}/design` | the kind's draft, what sends now, its values and footer, and samples for the canvas (its values, and its message with any blocks); saves the draft |
 | `POST …/design/publish`, `…/discard`, `…/reset` | each answers the kind as it is after |
-| `POST …/design/preview` | the draft drawn with sample values (`{ subject, html, bytes }`); saves nothing, so viewers may |
-| `POST …/design/test` | sends the draft with sample values to the signed-in admin |
+| `POST …/design/preview` | the draft drawn with sample values (`{ subject, html, bytes }`), an event's kinds with the `fields` sent (the previewed event's); saves nothing, so viewers may |
+| `POST …/design/test` | sends the draft with sample values to the signed-in admin; an optional `{ fields }` as the preview's |
 | `GET /api/admin/emails/{key}/versions[/{id}]`, `POST …/versions/{id}/restore` | any email's history by its key, one version with its HTML, and Restore |
 | `GET`, `POST /api/admin/emails/{key}/comments` and the rest | its comment threads, as a page's |
 | `GET`, `POST /api/admin/emails/{key}/preview-links`, `DELETE …/{linkId}` | its share links |
 | `GET /api/preview/email/{token}` | public: the shared email, drawn as it is now, with `previewHeaders` |
+
+**An event's fields in its emails (PRD 155, part E).** The kinds whose `emailTemplateVariables`
+entry names the event as a source (`sources: ["event"]`: `event`, `ticket`, `eventFollowUp`) and
+messages to an event's attendees can hold `{{event.title}}`, `{{event.when}}` and the rest of
+the fields an event's page designs use, from the one registry in
+`packages/contracts/src/data-fields.ts` (part A): dotted names, read by `emailVariablePattern`.
+`packages/contracts/src/event-email-fields.ts` turns them into an email's: every field but the
+pictures (an email's picture is chosen for it), with `eventEmailValues(event, origin)` giving
+each its value as the page formats it (dates in the event's time zone), a description's
+Markdown as its plain words, and links absolute on the site (**Register or tickets** is the
+page's `#register`); a field the event leaves empty is "". `fillEventFields` and
+`fillEventFieldsInTree` fill them (escaped in a text's Markdown), and a name that isn't a field
+arrives blank, never as braces. One design per kind is filled per event.
+
+- **Sending.** `createEmailSender` takes a lazy `fields` with each send; it's read only when the
+  edit that sends holds `{{event.` (`usesEventFields`), and a lookup that fails is a retryable
+  failure. The events module passes `emailFields(event)` (`events/service.ts`: the event's
+  public view, cached for ten seconds by id and `updatedAt` so a batch reads it once) to every
+  confirmation, reminder, change, ticket, waitlist and after-event send, and to messages to
+  attendees, which fill it after `{{first_name}}` (a field's value is never filled again) and
+  retry a delivery whose fields couldn't be read.
+- **Checks.** `withEventFields(slots)` adds the fields to a kind's `accountEmailSlots` and to
+  `eventMessageSlots`: a link field can be a button's whole link (`{{event.register}}`), and a
+  name that isn't a field is an error that names the nearest ("Did you mean {{event.title}}?",
+  `closestField`).
+- **The canvas** previews an event's email with the next upcoming event, else part A's sample
+  event, named in the **Previewing** bar over it (`PreviewingBar` in
+  `apps/web/src/features/editor/event-preview.tsx`, the page editor's, kept in the address as
+  `?event=<slug>`). Its chips draw that event's values (an empty one shows its name, faded),
+  and the preview and test send carry them as `fields` (`eventEmailValuesSchema`). Without
+  them (a share link, History, an agent's look) the server draws the emails package's sample
+  event, the breakfast the kinds' sample messages are about (`packages/emails/src/sample-event.ts`).
+  A message to attendees is drawn with its own event's values (`useMessageEventFields`).
+- **The demo login** (role `viewer`) never sees a real event's fields: a message's preview fills
+  them with "Hidden in the demo" and links with nothing, its footer naming no event either, as
+  the events admin hides a title; the canvas does the same. An account email's canvas previews
+  with what the event pages' preview answers, which already hides real events from it.
 
 An email's key is `account:<kind>`, `post:<id>` (a campaign or post), `template:<id>` or
 `automation:<flowId>:<stepId>` (`emailKey` and `parseEmailKey` in
@@ -993,6 +1034,13 @@ Easy DKIM, and add the three DKIM records SES shows for it.
   uses, the test send, Reset, a failing lookup still sending, and the audit log.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/email-templates.spec.ts`: the editor
   against a stubbed API.
+- `tests/unit/event-email-fields.test.ts`: an event's fields in its emails (PRD 155, part E):
+  the values, filling and blanks, the checks and their links, and a send that reads the fields
+  only for a design holding one. `tests/integration/event-messages.test.ts` and
+  `email-account-design.test.ts` fill them in a message's preview and send, an after-event
+  email's saved edit and an account design's preview, hidden from the demo login;
+  `tests/e2e/event-email-fields.spec.ts` covers Personalise, `{{event.` suggestions and the
+  Previewing bar.
 - `tests/unit/email-fonts.test.ts`: the email fonts route serves each face as woff2 to any
   origin, cached for a year, and nothing else.
 - `tests/unit/email-design.test.ts`: the site-made design's yellow pill and blue links, Outlook's
