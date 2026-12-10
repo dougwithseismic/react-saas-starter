@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "753ad970e0",
-    "date": "2026-12-10T06:25:45.000Z"
+    "commit": "61556e66ea",
+    "date": "2026-12-10T06:27:38.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -131,9 +131,9 @@
       "commit": "b2aee0ee29"
     },
     "docs/public/41-analytics-and-the-audience.md": {
-      "hash": "c0311982ffb6ce273fcd4cede0f9a4b36b8d8937",
-      "date": "2026-12-09T01:16:16.000Z",
-      "commit": "fa8b6be117"
+      "hash": "3875e0f65fd0c3b3d721143fd8beb272843095c5",
+      "date": "2026-12-10T06:32:29.000Z",
+      "commit": null
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -221,9 +221,9 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "c33cf0d76ae1cf348a926a4f59f98a34b6f300e3",
-      "date": "2026-12-10T03:29:00.000Z",
-      "commit": "d77bbdb935"
+      "hash": "4c60e7fc198653fb1063ac17adf3fc3208db1889",
+      "date": "2026-12-10T06:32:29.000Z",
+      "commit": null
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
@@ -241,9 +241,9 @@
       "commit": "8a22d9d515"
     },
     "docs/public/63-events.md": {
-      "hash": "05532df8c9695b76d33fbd00d408b9f807ab0286",
-      "date": "2026-12-10T04:23:50.000Z",
-      "commit": "3db44ab169"
+      "hash": "bb25a3eb94986ad97ad5e04a6921a54a7f2d1a5b",
+      "date": "2026-12-10T06:32:29.000Z",
+      "commit": null
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -307,6 +307,27 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-12-10T06:32:29.000Z",
+      "commit": null,
+      "line": "Docs for invoices, event reports and event tools: the public guides, the handbook pages, the PRD's notes and the changelog",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-10T06:32:29.000Z",
+      "commit": null,
+      "line": "Docs for invoices, event reports and event tools: the public guides, the handbook pages, the PRD's notes and the changelog",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-10T06:32:29.000Z",
+      "commit": null,
+      "line": "Docs for invoices, event reports and event tools: the public guides, the handbook pages, the PRD's notes and the changelog",
+      "added": false
+    },
     {
       "file": "docs/public/52-automations.md",
       "date": "2026-12-10T06:13:41.000Z",
@@ -3830,45 +3851,6 @@
         "more": 0
       }
     ],
-    "docs/public/41-analytics-and-the-audience.md": [
-      {
-        "commit": "6b626d4540",
-        "date": "2026-12-10T04:23:49.000Z",
-        "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
-        "files": ["apps/web/src/features/audience/landing-kit.workshop.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "316b2ec136",
-        "date": "2026-12-09T15:58:32.000Z",
-        "line": "Follow-ups: styles, levels, referrals and a price on /pricing's first screen",
-        "files": [
-          "apps/server/src/modules/audience/service.ts",
-          "apps/web/src/features/audience/api.ts",
-          "packages/contracts/src/audience.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "f7365d4860",
-        "date": "2026-12-09T15:33:36.000Z",
-        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
-        "files": ["apps/web/src/features/admin/analytics.tsx"],
-        "more": 0
-      },
-      {
-        "commit": "e05c7bb971",
-        "date": "2026-12-09T03:36:22.000Z",
-        "line": "Newsletter sample issues and the demo's sample traffic report",
-        "files": [
-          "apps/server/src/modules/analytics/routes.ts",
-          "apps/server/src/modules/analytics/sample-overview.ts",
-          "apps/web/src/features/admin/analytics.tsx",
-          "packages/contracts/src/analytics.ts"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/43-overlays.md": [
       {
         "commit": "f04ae22f8e",
@@ -4520,48 +4502,6 @@
         "more": 0
       }
     ],
-    "docs/public/59-the-store.md": [
-      {
-        "commit": "0dbf0f323a",
-        "date": "2026-12-10T05:20:09.000Z",
-        "line": "Bookings on the server: booking types, the host's hours and time off, open slots, free and paid bookings, moves, cancels and refunds",
-        "files": [
-          "apps/server/src/modules/store/bundles.ts",
-          "apps/server/src/modules/store/cart.ts",
-          "apps/server/src/modules/store/orders.ts",
-          "apps/server/src/modules/store/service.ts",
-          "packages/contracts/src/store-checkout.ts",
-          "packages/contracts/src/store.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "cc3605d71b",
-        "date": "2026-12-10T04:08:43.000Z",
-        "line": "Orders' abandoned checkouts show nothing recovered in the store's own currency",
-        "files": [
-          "apps/server/src/modules/store/recovery.ts",
-          "apps/web/src/features/store/admin/orders.tsx",
-          "packages/contracts/src/store-recovery.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "6cc671f2f9",
-        "date": "2026-12-10T03:55:05.000Z",
-        "line": "Abandoned checkouts: keep rows when written, restore bumps and bundle picks as sold, close links after a purchase, price in today's currency, ask for Stripe recovery with consent",
-        "files": [
-          "apps/server/src/modules/store/bundles.ts",
-          "apps/server/src/modules/store/checkout.ts",
-          "apps/server/src/modules/store/orders.ts",
-          "apps/server/src/modules/store/recovery-routes.ts",
-          "apps/server/src/modules/store/recovery.ts",
-          "apps/web/src/features/store/cart/resume-page.tsx",
-          "packages/contracts/src/store-recovery.ts"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/60-reusable-components.md": [
       {
         "commit": "39f3c2beac",
@@ -4588,18 +4528,6 @@
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/admin/site-members.tsx"],
-        "more": 0
-      }
-    ],
-    "docs/public/63-events.md": [
-      {
-        "commit": "de46ea8e6a",
-        "date": "2026-12-10T06:12:32.000Z",
-        "line": "Email canvas: the sample ticket's QR code loads, and Images off hides the message's pictures",
-        "files": [
-          "apps/server/src/modules/events/ticket-qr.ts",
-          "apps/server/src/modules/events/tickets.ts"
-        ],
         "more": 0
       }
     ],
