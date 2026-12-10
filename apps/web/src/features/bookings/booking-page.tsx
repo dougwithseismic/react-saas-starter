@@ -264,11 +264,18 @@ function Details({
       {booking.status === "held" ? (
         <div className="bk-banner bk-waiting" role="status">
           <span className="ck-spinner" aria-hidden="true" />
-          <span>
-            Waiting for your payment to go through.
-            {booking.reservedUntil &&
-              ` Your time is held until ${bookingClock(booking.reservedUntil, zone)}.`}
-          </span>
+          {booking.confirming ? (
+            <span>
+              Your payment went through and we're confirming it. Your time stays
+              held until it's done.
+            </span>
+          ) : (
+            <span>
+              Waiting for your payment to go through.
+              {booking.reservedUntil &&
+                ` Your time is held until ${bookingClock(booking.reservedUntil, zone)}.`}
+            </span>
+          )}
         </div>
       ) : booking.status === "cancelled" || booking.status === "expired" ? (
         <p className="bk-banner" role="status">

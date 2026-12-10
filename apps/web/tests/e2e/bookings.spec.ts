@@ -95,6 +95,7 @@ const booking = (changes: Partial<PublicBooking> = {}): PublicBooking => {
     calendar: "/api/bookings/bk1.sig/ics",
     changeUntil: iso(new Date(startsAt).getTime() - day),
     reservedUntil: null,
+    confirming: false,
     typeHref: "/book/intro-call",
     ...changes,
   };
@@ -397,13 +398,15 @@ test("a paid session says when the time was just taken, holds the next while Str
         price: strategy.price,
         calendar: "/api/bookings/bk2.sig/ics",
         typeHref: "/book/strategy-session",
-        ...(asked === 1
+        ...(asked <= 2
           ? {
               status: "held",
               meetingUrl: null,
               calendar: null,
               changeUntil: null,
-              reservedUntil: iso(Date.now() + 15 * minute),
+              // Then the checkout went through, waiting for the webhook.
+              reservedUntil: asked === 1 ? iso(Date.now() + 15 * minute) : null,
+              confirming: asked === 2,
             }
           : {}),
       }),
@@ -417,6 +420,9 @@ test("a paid session says when the time was just taken, holds the next while Str
   await expect(page.getByRole("link", { name: "Join the call" })).toHaveCount(
     0,
   );
+  await expect(
+    page.getByText(/Your payment went through and we're confirming it\./),
+  ).toBeVisible({ timeout: 10_000 });
   await expect(
     page.getByText("You're booked. We've emailed ada@example.com."),
   ).toBeVisible({ timeout: 10_000 });

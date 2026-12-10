@@ -1,5 +1,5 @@
 {
-  "id": "d72a5c84-ea0c-42a5-96ee-cad8faa3ea27",
+  "id": "d7267ee2-3bf3-4a94-bd90-be8cc849811e",
   "prevId": "66e474c9-5ff3-44a9-ba2a-20bfa7e3a23d",
   "version": "7",
   "dialect": "postgresql",
@@ -9792,6 +9792,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "refund_state": {
+          "name": "refund_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "refund_key": {
           "name": "refund_key",
           "type": "text",
@@ -9915,7 +9921,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"bookings\".\"refund_key\" is not null",
+          "where": "\"bookings\".\"refund_state\" in ('asking', 'retrying')",
           "concurrently": false,
           "method": "btree",
           "with": {}

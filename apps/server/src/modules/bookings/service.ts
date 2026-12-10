@@ -151,6 +151,21 @@ const refundWhy: Record<Exclude<CancelReason, "refunded">, string> = {
 };
 const sentence = (words: string) =>
   `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+/**
+ * A cancelled paid booking's refund: `asking` until its first ask has an
+ * outcome (its cancellation's emails wait for that), `retrying` while
+ * Stripe never answered, then `refunded`, or `manual` for the host.
+ */
+type RefundState = "asking" | "retrying" | "refunded" | "manual";
+const refundInFlight = (state: string | null) =>
+  state === "asking" || state === "retrying";
+/**
+ * Stripe never answered (a dropped connection or a timeout, after the
+ * SDK's own retries): the only failure worth asking again with the same
+ * key, which recovers a refund whose answer was lost without paying twice.
+ */
+const noAnswer = (error: unknown) =>
+  (error as { type?: unknown } | null)?.type === "StripeConnectionError";
 
 const fail = (status: 400 | 403 | 404 | 409 | 410 | 503, message: string) =>
   new HTTPException(status, { message });
@@ -877,6 +892,12 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     ]);
     const confirmed = row.status === "confirmed";
     const until = changeUntil(row, type);
+    // The ticker holds a paid checkout a day for its webhook, past the
+    // hold it was booked with: it's being confirmed, not waiting on a clock.
+    const confirming =
+      row.status === "held" &&
+      !!order?.reservedUntil &&
+      order.reservedUntil.getTime() > row.createdAt.getTime() + holdFor;
     return {
       title: row.title,
       minutes: row.minutes,
@@ -899,9 +920,10 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       calendar: confirmed ? icsPath(token) : null,
       changeUntil: until?.toISOString() ?? null,
       reservedUntil:
-        row.status === "held"
+        row.status === "held" && !confirming
           ? (order?.reservedUntil?.toISOString() ?? null)
           : null,
+      confirming,
       typeHref: type?.status === "active" ? bookTypePath(type.slug) : null,
     };
   }
@@ -1034,7 +1056,9 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           note: note
             ? [row.note, `Cancelled: ${note}`].filter(Boolean).join("\n\n")
             : row.note,
+          // Its emails wait for the refund's first ask (`asking`).
           mailPending: "cancelled",
+          refundState: refundKey ? "asking" : null,
           refundKey,
           refundTriedAt: refundKey ? at : null,
           updatedAt: at,
@@ -1050,7 +1074,8 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         });
       return { row, refundKey };
     });
-    if (done.refundKey) await settleRefund(done.row.id, true);
+    // Should this fail, the ticker asks again in 10 minutes.
+    if (done.refundKey) await settleRefund(done.row.id).catch(() => undefined);
     await mailDue([done.row.id]).catch(() => undefined);
   }
 
@@ -1105,36 +1130,42 @@ export function createBookings(db: Database, deps: BookingsDeps) {
 
   /**
    * Asks Stripe to refund what's left of a booking's order (a booking is
-   * its order's only line), noted on its timeline. The amount Stripe took,
-   * 0 when nothing was left, or null when it wasn't refunded: without
-   * Stripe, or when Stripe refused, the timeline says so the first time.
+   * its order's only line), noted on its timeline. `refunded` with what
+   * Stripe took (0 when nothing was left); `retry` when Stripe never
+   * answered, after the SDK's own retries, so the same key can be asked
+   * again without refunding twice; `manual` when Stripe answered no, or
+   * isn't set up, and the timeline says to refund it by hand. Stripe
+   * replays an answer, error or not, to the same key for a day, so asking
+   * again after one is pointless.
    */
   async function refund(
     orderId: string,
-    words: { key: string; why: string; quiet: boolean },
-  ): Promise<number | null> {
+    words: { key: string; why: string },
+  ): Promise<
+    | { status: "refunded"; amount: number }
+    | { status: "retry" }
+    | { status: "manual" }
+  > {
     const [order] = await db
       .select()
       .from(orders)
       .where(eq(orders.id, orderId));
-    if (!order) return 0;
+    if (!order) return { status: "refunded", amount: 0 };
     const { pending, owed } = await owedOn(order);
-    if (owed <= 0) return 0;
+    if (owed <= 0) return { status: "refunded", amount: 0 };
     const money = formatPrice(owed, order.currency);
-    const note = (message: string) =>
-      words.quiet
-        ? undefined
-        : recordOrderEvent(db, {
-            orderId,
-            kind: "note",
-            message: `${message}: refund it here`,
-            at: new Date(),
-          }).catch(() => undefined);
+    const byHand = async (message: string) => {
+      await recordOrderEvent(db, {
+        orderId,
+        kind: "note",
+        message: `${message}: refund it here`,
+        at: new Date(),
+      }).catch(() => undefined);
+      return { status: "manual" as const };
+    };
     const stripe = gateway();
-    if (!stripe || !order.stripePaymentIntentId) {
-      await note(`This order is owed ${money} (${words.why})`);
-      return null;
-    }
+    if (!stripe || !order.stripePaymentIntentId)
+      return byHand(`This order is owed ${money} (${words.why})`);
     try {
       const made = await stripe.refund({
         paymentIntentId: order.stripePaymentIntentId,
@@ -1150,52 +1181,116 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         refundedAfter: confirmedRefunds(order) + pending + made.amount,
         message: `Asked Stripe to refund ${formatPrice(made.amount, order.currency)}: ${words.why}`,
       }).catch(() => undefined);
-      return made.amount;
+      return { status: "refunded", amount: made.amount };
     } catch (error) {
+      const errorName = error instanceof Error ? error.name : "Error";
+      if (noAnswer(error)) {
+        logger?.warn(
+          { orderId, errorName },
+          "Stripe didn't answer a booking's refund; it's asked again with the same key",
+        );
+        return { status: "retry" };
+      }
       logger?.warn(
-        { orderId, errorName: error instanceof Error ? error.name : "Error" },
-        "Refunding a booking failed; it's asked for again, or refund it from Admin → Store → Orders",
+        { orderId, errorName },
+        "Stripe refused a booking's refund; refund it from Admin → Store → Orders",
       );
-      await note(`Refunding ${money} failed (${words.why})`);
-      return null;
+      return byHand(`Stripe refused to refund ${money} (${words.why})`);
     }
   }
 
   /**
    * Asks for a cancelled booking's refund with the key it was given when
-   * it was cancelled. Taken (or nothing left to refund), the key goes and
-   * the amount is kept for the booker's email; refused, the key stays and
-   * the ticker asks again.
+   * it was cancelled, and records the outcome: the key goes once Stripe
+   * has answered (or nothing was left to refund). A refund that needs
+   * doing by hand after its cancellation's emails went (Stripe answered no
+   * on a later ask) gets the host its own email.
    */
-  async function settleRefund(id: string, first: boolean) {
+  async function settleRefund(id: string) {
     const [row] = await db.select().from(bookings).where(eq(bookings.id, id));
-    if (!row?.orderId || !row.refundKey) return;
+    if (!row?.orderId || !row.refundKey || !refundInFlight(row.refundState))
+      return;
     const reason = (row.cancelReason ?? "host") as CancelReason;
-    const made = await refund(row.orderId, {
+    const outcome = await refund(row.orderId, {
       key: row.refundKey,
       why: refundWhy[reason === "refunded" ? "host" : reason],
-      quiet: !first,
     });
-    if (made === null) return;
-    await db
+    const mine = and(
+      eq(bookings.id, row.id),
+      eq(bookings.refundKey, row.refundKey),
+    );
+    if (outcome.status === "retry") {
+      await db.update(bookings).set({ refundState: "retrying" }).where(mine);
+      return;
+    }
+    const [done] = await db
       .update(bookings)
-      .set({ refundKey: null, refunded: sql`${bookings.refunded} + ${made}` })
-      .where(
-        and(eq(bookings.id, row.id), eq(bookings.refundKey, row.refundKey)),
-      );
+      .set(
+        outcome.status === "refunded"
+          ? {
+              refundState: "refunded",
+              refundKey: null,
+              refunded: sql`${bookings.refunded} + ${outcome.amount}`,
+            }
+          : { refundState: "manual", refundKey: null },
+      )
+      .where(mine)
+      .returning();
+    // Its cancellation's emails went while it was asked again: the host
+    // hears now. Emails still to go say it themselves.
+    if (outcome.status === "manual" && done && !done.mailPending)
+      await refundByHandMail(done);
   }
 
-  /** Refunds Stripe refused, asked for again every 10 minutes for a day. */
+  /**
+   * Refunds Stripe never answered, asked for again with the same key every
+   * 10 minutes, and a first ask that never finished (the server stopped).
+   * Past 23 hours, inside the life of Stripe's idempotency key, they're
+   * left to the host.
+   */
   async function retryRefunds() {
     const at = now();
+    const tooOld = new Date(at.getTime() - refundRetryFor);
+    const stale = await db
+      .select({ id: bookings.id, state: bookings.refundState })
+      .from(bookings)
+      .where(
+        and(
+          inArray(bookings.refundState, ["asking", "retrying"]),
+          lte(bookings.cancelledAt, tooOld),
+        ),
+      )
+      .limit(20);
+    for (const item of stale) {
+      const [row] = await db
+        .update(bookings)
+        .set({ refundState: "manual", refundKey: null })
+        .where(
+          and(
+            eq(bookings.id, item.id),
+            eq(bookings.refundState, item.state ?? ""),
+          ),
+        )
+        .returning();
+      if (!row?.orderId) continue;
+      await recordOrderEvent(db, {
+        orderId: row.orderId,
+        kind: "note",
+        message:
+          "Stripe didn't answer when asked to refund this booking for a day: refund it here",
+        at: new Date(),
+      }).catch(() => undefined);
+      if (!row.mailPending) await refundByHandMail(row);
+    }
+    const lastAsked = new Date(at.getTime() - refundRetry);
     const due = await db
       .select({ id: bookings.id })
       .from(bookings)
       .where(
         and(
-          isNotNull(bookings.refundKey),
-          lte(bookings.refundTriedAt, new Date(at.getTime() - refundRetry)),
-          gt(bookings.cancelledAt, new Date(at.getTime() - refundRetryFor)),
+          inArray(bookings.refundState, ["asking", "retrying"]),
+          lte(bookings.refundTriedAt, lastAsked),
+          gt(bookings.cancelledAt, tooOld),
         ),
       )
       .limit(20);
@@ -1208,13 +1303,13 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         .where(
           and(
             eq(bookings.id, item.id),
-            isNotNull(bookings.refundKey),
-            lte(bookings.refundTriedAt, new Date(at.getTime() - refundRetry)),
+            inArray(bookings.refundState, ["asking", "retrying"]),
+            lte(bookings.refundTriedAt, lastAsked),
           ),
         )
         .returning({ id: bookings.id });
       if (!claimed) continue;
-      await settleRefund(claimed.id, false);
+      await settleRefund(claimed.id);
       settled += 1;
     }
     return settled;
@@ -1282,6 +1377,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
             cancelledAt: at,
             cancelReason: "taken",
             mailPending: "cancelled",
+            refundState: "asking",
             refundKey: `booking-taken-${row.id}`,
             refundTriedAt: at,
             updatedAt: at,
@@ -1295,7 +1391,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
             at,
           });
         context.afterCommit(() => {
-          void settleRefund(row.id, true)
+          void settleRefund(row.id)
             .then(() => mailDue([row.id]))
             .catch(() => undefined);
         });
@@ -1424,25 +1520,66 @@ export function createBookings(db: Database, deps: BookingsDeps) {
 
   /**
    * A cancelled paid booking's money, in words: what Stripe took to
-   * refund, or what's still owed while its refund is being asked for.
+   * refund, or what's still owed while Stripe is being asked again or the
+   * host is to refund it.
    */
   async function refundOf(row: BookingRow) {
-    if (!row.orderId || row.cancelReason === "refunded") return null;
+    const state = row.refundState as RefundState | null;
+    if (!row.orderId || !state) return null;
     const [order] = await db
       .select()
       .from(orders)
       .where(eq(orders.id, row.orderId));
     if (!order) return null;
-    const owed = row.refundKey ? (await owedOn(order)).owed : 0;
+    const owed = state === "refunded" ? 0 : (await owedOn(order)).owed;
     return {
+      state,
       number: order.number,
       orderId: order.id,
       refunded:
-        !row.refundKey && row.refunded > 0
+        state === "refunded" && row.refunded > 0
           ? formatPrice(row.refunded, order.currency)
           : "",
       owed: owed > 0 ? formatPrice(owed, order.currency) : "",
     };
+  }
+
+  const orderUrl = (orderId: string) =>
+    `${origin}/admin/store/orders/${encodeURIComponent(orderId)}`;
+
+  /** The host's email when a refund Stripe was being asked again for
+   * needs doing by hand after all. */
+  async function refundByHandMail(row: BookingRow) {
+    if (!deps.sendEmail || !deps.emailReady) return;
+    const money = await refundOf(row);
+    const settings = await readSettings();
+    if (!money?.owed || !settings.notifyEmail) return;
+    const when = bookingWhenWords(row, settings.timeZone);
+    await deps
+      .sendEmail(
+        {
+          kind: "booking",
+          email: settings.notifyEmail,
+          name: "there",
+          subject: `Refund needed: ${row.title} with ${row.name}`,
+          body: [
+            `The refund of ${row.name}'s ${money.owed} for ${row.title} on ${when} didn't go through: refund order #${money.number} from Admin → Store → Orders.`,
+            `Their email: ${row.email}`,
+          ].join("\n\n"),
+          title: "Open the order",
+          url: orderUrl(money.orderId),
+        },
+        { idempotencyKey: `booking-${row.id}-refund-by-hand` },
+      )
+      .catch((error: unknown) =>
+        logger?.warn(
+          {
+            bookingId: row.id,
+            errorName: error instanceof Error ? error.name : "Error",
+          },
+          "A booking's refund email to the host failed; its order's timeline says to refund it",
+        ),
+      );
   }
 
   /**
@@ -1458,6 +1595,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
   ) {
     const taken = kind === "cancelled" && row.cancelReason === "taken";
     if (taken && !money?.owed) return;
+    // `owed` is only ever set once the first ask had its answer.
     const settings = await readSettings();
     if (!settings.notifyEmail || !deps.sendEmail) return;
     const when = bookingWhenWords(row, settings.timeZone);
@@ -1469,12 +1607,11 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           : taken
             ? `${row.name} paid for ${row.title} on ${when}, but the time was taken while they were paying, so it isn't booked.`
             : `${row.title} with ${row.name} on ${when} is cancelled.`;
-    // Without Stripe the ticker can't ask again: the host refunds it.
     const owed = !money?.owed
       ? ""
-      : gateway()
-        ? `Refunding their ${money.owed} didn't go through. It's asked for again every 10 minutes for a day, or refund order #${money.number} from Admin → Store → Orders.`
-        : `Refunding their ${money.owed} didn't go through: refund order #${money.number} from Admin → Store → Orders.`;
+      : money.state === "retrying"
+        ? `Stripe didn't answer when asked to refund their ${money.owed}. It's asked again every 10 minutes, and you'll get an email if it needs refunding by hand.`
+        : `The refund of their ${money.owed} didn't go through: refund order #${money.number} from Admin → Store → Orders.`;
     await deps.sendEmail(
       {
         kind: "booking",
@@ -1497,9 +1634,8 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           .filter(Boolean)
           .join("\n\n"),
         title: owed ? "Open the order" : "Open bookings",
-        url: owed
-          ? `${origin}/admin/store/orders/${encodeURIComponent(money?.orderId ?? "")}`
-          : `${origin}/admin/bookings`,
+        url:
+          owed && money ? orderUrl(money.orderId) : `${origin}/admin/bookings`,
       },
       { idempotencyKey: `${key}-host` },
     );
@@ -1534,6 +1670,9 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       .where(
         and(
           isNotNull(bookings.mailPending),
+          // A cancellation's emails wait for its refund's first ask, so
+          // they say what really happened to the money.
+          or(isNull(bookings.refundState), ne(bookings.refundState, "asking")),
           ids ? inArray(bookings.id, ids) : undefined,
         ),
       )
@@ -1629,7 +1768,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         }
       }
     }
-    const refunds = stripe ? await retryRefunds() : 0;
+    const refunds = await retryRefunds();
     const expired = await expireLapsed(db);
     const mail = await mailDue();
     return { expired: expired.length, refunds, ...mail };

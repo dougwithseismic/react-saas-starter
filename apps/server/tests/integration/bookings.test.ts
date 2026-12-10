@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { bookingClock, zonedDay } from "@repo/contracts";
 import { and, createDatabase, eq, inArray, schema, sql } from "@repo/db";
+import Stripe from "stripe";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
@@ -104,7 +105,10 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
   const sessions: { id: string; orderId: string; total: number }[] = [];
   const refunds: { paymentIntent: string; amount: number; key?: string }[] = [];
   const refundTries: string[] = [];
-  let refundFails = false;
+  // Stripe never answers (after the SDK's own retries), or answers no.
+  let refundFails: "no answer" | "refused" | null = null;
+  // While set, a refund waits for it: Stripe taking its time.
+  let refundGate: Promise<void> | null = null;
   const expired: string[] = [];
   // Sessions paid just as the ticker asks Stripe to end them.
   const completed = new Set<string>();
@@ -131,7 +135,16 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     async retirePromotionCode() {},
     async refund(input) {
       refundTries.push(input.idempotencyKey ?? "");
-      if (refundFails) throw new Error("Stripe didn't answer");
+      if (refundGate) await refundGate;
+      if (refundFails === "no answer")
+        throw new Stripe.errors.StripeConnectionError({
+          message: "Request aborted due to timeout being reached (10000ms)",
+        });
+      if (refundFails === "refused")
+        throw new Stripe.errors.StripeInvalidRequestError({
+          type: "invalid_request_error",
+          message: "Charge has already been refunded.",
+        });
       refunds.push({
         paymentIntent: input.paymentIntentId,
         amount: input.amount,
@@ -839,12 +852,32 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
 
     /* Cancelling --------------------------------------------------------- */
 
-    // A paid booking cancelled by its link is refunded in full.
-    const cancelled = await ok(
-      await call("POST", `${api(pay.href)}/cancel`, undefined, {
-        reason: "Something came up",
-      }),
+    // A paid booking cancelled by its link is refunded in full. Its emails
+    // wait for the refund's first ask, however long Stripe takes, so they
+    // say what happened to the money.
+    const payKey = `booking-cancel-${(await rowOf(pay.href)).id}`;
+    let answer = () => {};
+    refundGate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const cancelling = call("POST", `${api(pay.href)}/cancel`, undefined, {
+      reason: "Something came up",
+    });
+    await eventually(() => refundTries.includes(payKey));
+    await bookings.tick();
+    await bookings.mailDue();
+    assert.ok(
+      !sent.some(
+        (message) =>
+          /^Cancelled/.test(message.subject ?? "") &&
+          (message.email === `barbara-${suffix}@example.com` ||
+            (message.subject ?? "").includes("Barbara")),
+      ),
+      "no cancellation email before the refund's first ask is answered",
     );
+    refundGate = null;
+    answer();
+    const cancelled = await ok(await cancelling);
     assert.equal(cancelled.status, "cancelled");
     assert.match(cancelled.cancelReason ?? "", /You cancelled/);
     const paidRow = await rowOf(pay.href);
@@ -897,7 +930,7 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
       409,
     );
 
-    /* A refund Stripe refuses -------------------------------------------- */
+    /* A refund Stripe never answers -------------------------------------- */
 
     const s7 = nth(d7, 0);
     const unlucky = await ok(
@@ -908,7 +941,7 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     );
     const unluckyOrder = (await rowOf(unlucky.href)).orderId ?? "";
     await paid(unluckyOrder, `pi_bookings_d_${suffix}`);
-    refundFails = true;
+    refundFails = "no answer";
     await ok(
       await call("POST", `${api(unlucky.href)}/cancel`, undefined, {
         reason: "",
@@ -916,8 +949,11 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     );
     const owedRow = await rowOf(unlucky.href);
     const owedKey = `booking-cancel-${owedRow.id}`;
+    const triesOf = (key: string) =>
+      refundTries.filter((tried) => tried === key).length;
     assert.equal(owedRow.status, "cancelled");
-    assert.equal(owedRow.refundKey, owedKey, "the refund is still owed");
+    assert.equal(owedRow.refundState, "retrying");
+    assert.equal(owedRow.refundKey, owedKey, "kept to ask again");
     assert.equal(owedRow.refunded, 0);
     await bookings.mailDue();
     const owedMail = sent.find(
@@ -933,36 +969,141 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
         /^Cancelled/.test(message.subject ?? "") &&
         (message.subject ?? "").includes("Hedy"),
     );
-    assert.match(hostOwed?.body ?? "", /Refunding their £90\.00 didn't go/);
+    assert.match(
+      hostOwed?.body ?? "",
+      /Stripe didn't answer when asked to refund their £90\.00/,
+    );
     assert.ok(
       (hostOwed?.url ?? "").endsWith(`/admin/store/orders/${unluckyOrder}`),
       "the host is sent to the order",
     );
-    // The ticker waits ten minutes before asking again.
-    refundFails = false;
+    const backdate = (id: string) =>
+      db
+        .update(schema.bookings)
+        .set({ refundTriedAt: new Date(Date.now() - 11 * 60_000) })
+        .where(eq(schema.bookings.id, id));
+    // The ticker waits ten minutes, then asks again with the same key,
+    // for as long as Stripe doesn't answer.
     await bookings.tick();
-    assert.equal((await rowOf(unlucky.href)).refundKey, owedKey);
-    await db
-      .update(schema.bookings)
-      .set({ refundTriedAt: new Date(Date.now() - 11 * 60_000) })
-      .where(eq(schema.bookings.id, owedRow.id));
+    assert.equal(triesOf(owedKey), 1);
+    await backdate(owedRow.id);
+    await bookings.tick();
+    assert.equal(triesOf(owedKey), 2);
+    assert.equal((await rowOf(unlucky.href)).refundState, "retrying");
+    refundFails = null;
+    await backdate(owedRow.id);
     await bookings.tick();
     const settled = await rowOf(unlucky.href);
+    assert.equal(settled.refundState, "refunded");
     assert.equal(settled.refundKey, null);
     assert.equal(settled.refunded, 9000);
-    assert.equal(
-      refundTries.filter((key) => key === owedKey).length,
-      2,
-      "asked twice, with the same key",
-    );
+    assert.equal(triesOf(owedKey), 3, "asked three times, with the same key");
     assert.equal(refunds.find((made) => made.key === owedKey)?.amount, 9000);
     // Taken once, never asked for again.
-    await db
-      .update(schema.bookings)
-      .set({ refundTriedAt: new Date(Date.now() - 11 * 60_000) })
-      .where(eq(schema.bookings.id, owedRow.id));
+    await backdate(owedRow.id);
     await bookings.tick();
-    assert.equal(refundTries.filter((key) => key === owedKey).length, 2);
+    assert.equal(triesOf(owedKey), 3);
+
+    /* A refund Stripe refuses -------------------------------------------- */
+
+    // Stripe gives the same answer to the same key for a day, so a refund
+    // it refused is never asked for again: the host refunds it by hand.
+    const refusing = await ok(
+      await call("POST", `/api/book/${strategy.slug}`, undefined, {
+        startsAt: nth(d7, 4),
+        ...booker("Katherine"),
+      }),
+    );
+    const refusedOrder = (await rowOf(refusing.href)).orderId ?? "";
+    await paid(refusedOrder, `pi_bookings_e_${suffix}`);
+    refundFails = "refused";
+    await ok(
+      await call("POST", `${api(refusing.href)}/cancel`, undefined, {
+        reason: "",
+      }),
+    );
+    const refusedRow = await rowOf(refusing.href);
+    const refusedKey = `booking-cancel-${refusedRow.id}`;
+    assert.equal(refusedRow.refundState, "manual");
+    assert.equal(refusedRow.refundKey, null);
+    assert.equal(refusedRow.refunded, 0);
+    assert.equal(triesOf(refusedKey), 1);
+    await bookings.mailDue();
+    const refusedMail = sent.find(
+      (message) =>
+        message.email === `katherine-${suffix}@example.com` &&
+        /^Cancelled/.test(message.subject ?? ""),
+    );
+    assert.match(refusedMail?.body ?? "", /Your £90\.00 refund is on its way/);
+    const hostRefused = sent.find(
+      (message) =>
+        message.email === `host-${suffix}@example.com` &&
+        /^Cancelled/.test(message.subject ?? "") &&
+        (message.subject ?? "").includes("Katherine"),
+    );
+    assert.match(
+      hostRefused?.body ?? "",
+      /The refund of their £90\.00 didn't go through: refund order #\d+ from Admin → Store → Orders\./,
+    );
+    assert.ok(
+      (hostRefused?.url ?? "").endsWith(`/admin/store/orders/${refusedOrder}`),
+    );
+    const refusedTimeline = await db
+      .select()
+      .from(schema.storeOrderEvents)
+      .where(eq(schema.storeOrderEvents.orderId, refusedOrder));
+    assert.ok(
+      refusedTimeline.some(
+        (event) =>
+          event.kind === "note" &&
+          /Stripe refused to refund £90\.00/.test(event.message),
+      ),
+      "its timeline says to refund it",
+    );
+    await backdate(refusedRow.id);
+    await bookings.tick();
+    assert.equal(triesOf(refusedKey), 1, "never asked again");
+
+    // Stripe didn't answer, then answered no: the host is emailed then.
+    const wavering = await ok(
+      await call("POST", `/api/book/${strategy.slug}`, undefined, {
+        startsAt: nth(d7, 8),
+        ...booker("Mary"),
+      }),
+    );
+    const laterOrder = (await rowOf(wavering.href)).orderId ?? "";
+    await paid(laterOrder, `pi_bookings_f_${suffix}`);
+    refundFails = "no answer";
+    await ok(
+      await call("POST", `${api(wavering.href)}/cancel`, undefined, {
+        reason: "",
+      }),
+    );
+    const laterRow = await rowOf(wavering.href);
+    const laterKey = `booking-cancel-${laterRow.id}`;
+    await bookings.mailDue();
+    assert.equal((await rowOf(wavering.href)).mailPending, null);
+    refundFails = "refused";
+    await backdate(laterRow.id);
+    await bookings.tick();
+    const gaveUp = await rowOf(wavering.href);
+    assert.equal(gaveUp.refundState, "manual");
+    assert.equal(gaveUp.refundKey, null);
+    assert.equal(triesOf(laterKey), 2);
+    const byHand = sent.find(
+      (message) =>
+        message.email === `host-${suffix}@example.com` &&
+        /^Refund needed/.test(message.subject ?? "") &&
+        (message.subject ?? "").includes("Mary"),
+    );
+    assert.match(
+      byHand?.body ?? "",
+      /didn't go through: refund order #\d+ from Admin → Store → Orders\./,
+    );
+    assert.ok(
+      (byHand?.url ?? "").endsWith(`/admin/store/orders/${laterOrder}`),
+    );
+    refundFails = null;
 
     /* The cut-off -------------------------------------------------------- */
 

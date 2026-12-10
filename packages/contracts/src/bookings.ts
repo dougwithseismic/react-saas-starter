@@ -352,6 +352,9 @@ export const publicBookingSchema = z.object({
   changeUntil: z.string().nullable(),
   /** A held booking's hold, while it's paid for. */
   reservedUntil: z.string().nullable(),
+  /** A held booking whose checkout went through and waits for Stripe's
+   * webhook to confirm the payment (its hold is no deadline any more). */
+  confirming: z.boolean(),
   /** Its type's page, to book another. */
   typeHref: z.string().nullable(),
 });

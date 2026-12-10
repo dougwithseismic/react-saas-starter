@@ -125,9 +125,12 @@ export const bookings = pgTable(
     movedAt: at("moved_at"),
     mailPending: text("mail_pending"),
     mailedAt: at("mailed_at"),
-    // A paid booking cancelled: the key its refund is asked for with, kept
-    // until Stripe takes it, so the ticker asks again with the same key;
-    // when it was last asked; and what Stripe took, for the booker's email.
+    // A paid booking cancelled: its refund's state (`asking` until the
+    // first ask has an outcome, and its emails wait for it; `retrying`
+    // while Stripe never answered; `refunded`; `manual` once Stripe said
+    // no or isn't set up), the key it's asked for with while Stripe hasn't
+    // answered, when it was last asked, and what Stripe took.
+    refundState: text("refund_state"),
     refundKey: text("refund_key"),
     refundTriedAt: at("refund_tried_at"),
     refunded: integer("refunded").notNull().default(0),
@@ -146,6 +149,6 @@ export const bookings = pgTable(
       .where(sql`${t.mailPending} is not null`),
     index("bookings_refund_idx")
       .on(t.refundTriedAt)
-      .where(sql`${t.refundKey} is not null`),
+      .where(sql`${t.refundState} in ('asking', 'retrying')`),
   ],
 );
