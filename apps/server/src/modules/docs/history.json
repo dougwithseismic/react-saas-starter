@@ -292,16 +292,16 @@
     },
     "docs/public/73-abandoned-checkouts.md": {
       "hash": "1d660e6207985880d93ce87c5ced15b9943475f9",
-      "date": "2026-12-10T03:46:09.389Z",
+      "date": "2026-12-10T03:55:19.000Z",
       "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/73-abandoned-checkouts.md",
-      "date": "2026-12-10T03:46:09.389Z",
+      "date": "2026-12-10T03:55:19.000Z",
       "commit": null,
-      "line": "New page",
+      "line": "Docs for the abandoned checkouts review fixes: the store handbook page, the PRD's notes, the public guide and its history",
       "added": true
     },
     {
