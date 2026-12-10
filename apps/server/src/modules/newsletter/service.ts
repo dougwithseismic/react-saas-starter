@@ -40,11 +40,13 @@ import {
   type PodcastAudioMime,
   type Poll,
   type PostAccess,
+  type PostAuthor,
   type PostCard,
   type PostCover,
   type PostDelivery,
   type PostKind,
   type PostListQuery,
+  type PostPagePreview,
   type PostStatus,
   type PostUpdate,
   type PublicPost,
@@ -69,6 +71,7 @@ import {
   segmentSchema,
   sendsEmail,
   settlePoll,
+  shortTextPlain,
   showsOnWeb,
   slugFrom,
   subjectTestSchema,
@@ -218,11 +221,12 @@ export type NewsletterServiceDeps = {
 };
 
 /** A read of the parts shared by the admin and public sides. */
-async function authorsOf(db: Db, ids: string[]) {
-  const byPost = new Map<
-    string,
-    { id: string; slug: string; name: string; role: string; photoUrl: string }[]
-  >();
+async function authorsOf(
+  db: Db,
+  ids: string[],
+  { bios = false }: { bios?: boolean } = {},
+) {
+  const byPost = new Map<string, (PostAuthor & { id: string })[]>();
   if (!ids.length) return byPost;
   const rows = await db
     .select({
@@ -232,14 +236,20 @@ async function authorsOf(db: Db, ids: string[]) {
       name: authors.name,
       role: authors.role,
       photoUrl: authors.photoUrl,
+      // Only a post's page shows the bio, as plain words (PRD 156, part B).
+      ...(bios ? { bio: authors.bio, bioFormat: authors.bioFormat } : {}),
     })
     .from(postAuthors)
     .innerJoin(authors, eq(authors.id, postAuthors.authorId))
     .where(inArray(postAuthors.postId, ids))
     .orderBy(asc(postAuthors.position));
-  for (const { postId, ...author } of rows) {
+  for (const { postId, bio, bioFormat, ...author } of rows) {
     const list = byPost.get(postId) ?? [];
-    list.push(author);
+    list.push(
+      bio === undefined
+        ? author
+        : { ...author, bio: shortTextPlain(bio, bioFormat) },
+    );
     byPost.set(postId, list);
   }
   return byPost;
@@ -1383,7 +1393,7 @@ export function createNewsletterPosts(
       const [found] = await db.select().from(posts).where(eq(posts.slug, slug));
       const visible = !!found && postOnSite(found);
       if (!found || (!visible && !admin)) throw notFound();
-      const [card] = await cards([found]);
+      const [card] = await cards([found], { bios: true });
       const access = hasPaidPart(found) ? accessOf(found) : null;
       const check = access ? await lock(access) : null;
       const open = !check || check.open;
@@ -1447,6 +1457,45 @@ export function createNewsletterPosts(
         ...(check ? { signedIn: check.signedIn } : {}),
         ...(check?.paywall ? { paywalls: [check.paywall] } : {}),
       };
+    },
+
+    /**
+     * What the page editor can preview the Post page with (PRD 156, part
+     * B): every post with a page on the web, newest first (drafts, which
+     * have no date yet, after by their last change). Only published ones
+     * unless `drafts`. Read only.
+     */
+    async pageItems({
+      drafts,
+    }: {
+      drafts: boolean;
+    }): Promise<PostPagePreview["items"]> {
+      const rows = await db
+        .select({
+          id: posts.id,
+          slug: posts.slug,
+          title: posts.title,
+          status: posts.status,
+          cover: posts.cover,
+        })
+        .from(posts)
+        .where(
+          and(
+            ne(posts.delivery, "email"),
+            drafts ? undefined : eq(posts.status, "published"),
+          ),
+        )
+        .orderBy(
+          sql`${posts.publishedAt} desc nulls last`,
+          desc(posts.updatedAt),
+          asc(posts.id),
+        )
+        .limit(200);
+      return rows.map((row) => ({
+        ...row,
+        status: row.status as PostStatus,
+        cover: coverOf(row)?.src ?? null,
+      }));
     },
 
     /** Whether a post's address is one visitors can't see yet (an admin's preview). */
@@ -1565,11 +1614,14 @@ export function createNewsletterPosts(
     },
   };
 
-  /** Archive cards, with authors, topics and reading time. */
-  async function cards(rows: PostRow[]): Promise<PostCard[]> {
+  /** Posts as cards; a post's page has its authors' bios too (`bios`). */
+  async function cards(
+    rows: PostRow[],
+    { bios = false }: { bios?: boolean } = {},
+  ): Promise<PostCard[]> {
     const ids = rows.map((post) => post.id);
     const [byAuthor, byTopic] = await Promise.all([
-      authorsOf(db, ids),
+      authorsOf(db, ids, { bios }),
       topicsOf(db, ids),
     ]);
     return rows.map((post) => ({

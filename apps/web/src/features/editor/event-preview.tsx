@@ -45,10 +45,8 @@ import {
   sampleSiteEvents,
   shownEvents,
 } from "../events/queries";
+import { sampleChoice } from "./previewing-bar";
 import { patchEditorSearch } from "./search";
-
-/** `?event=` for the made-up event: no event's address starts with `_`. */
-const sampleChoice = "_sample";
 
 function usePreview(on: boolean) {
   const chosen = useSearch({

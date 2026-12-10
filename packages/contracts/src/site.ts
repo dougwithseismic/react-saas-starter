@@ -130,6 +130,11 @@ export const siteBlockNames = [
   "NewsletterSignup",
   // Recommendations (PRD 100, part C2)
   "NewsletterRecommendations",
+  // A post's page in pieces (PRD 156, part B): its authors, its topics
+  // and its body with the paywall break.
+  "PostAuthors",
+  "PostTopics",
+  "PostBody",
   // Members' home (PRD 101, part A)
   "MembersWelcome",
   "MembersContinue",
@@ -232,9 +237,25 @@ export const productPieceBlockNames = [
 export const isProductPieceBlock = (name: string | undefined) =>
   (productPieceBlockNames as readonly (string | undefined)[]).includes(name);
 
-/** Whether a block (by name) is one of an event's or a product's pieces. */
+/**
+ * The pieces of a post's page (PRD 156, part B), inserted as an event's
+ * are. Each shows the page's post.
+ */
+export const postPieceBlockNames = [
+  "PostAuthors",
+  "PostTopics",
+  "PostBody",
+] as const satisfies readonly SiteBlockName[];
+
+/** Whether a block (by name) is one of a post's pieces. */
+export const isPostPieceBlock = (name: string | undefined) =>
+  (postPieceBlockNames as readonly (string | undefined)[]).includes(name);
+
+/** Whether a block (by name) is one of an event's, a product's or a post's pieces. */
 export const isPieceBlock = (name: string | undefined) =>
-  isEventPieceBlock(name) || isProductPieceBlock(name);
+  isEventPieceBlock(name) ||
+  isProductPieceBlock(name) ||
+  isPostPieceBlock(name);
 
 /**
  * How many items a block's lists hold: the editor's "Add" stops here and

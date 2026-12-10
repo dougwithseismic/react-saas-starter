@@ -2913,6 +2913,56 @@ work as the Event page does, with the same tokens, pickers, chips and hidden-whe
   more from the category. Product details stays in Insert and keeps working. The site patch replaces an
   unedited Product page (template point 88, see [Deployment](deployment)).
 
+**Post and author fields, and the Post blocks (PRD 156, part B).** The newsletter's Post page
+(`newsletter/post`) works as the store's pages do, with the same tokens, pickers, chips and
+hidden-when-empty rules.
+
+- **Fields.** `postFields` and `authorFields` in `data-fields.ts`, sources `post` and `author`
+  in `dataSourceIds`. A post has its title, subtitle, excerpt (its search description, else
+  its body's first words: never the paid part), authors ("Robin Hale and Maya Osei"), Paid
+  ("Paid" on a post with a paid part, else empty) and access ("Paid" or "Free"), the date and
+  reading time as the page prints them ("24 Nov 2026", "4 min read" or "Episode, 45 min"),
+  its topics, first topic and that topic's archive link, its cover with alt text, and its
+  link. The author is the post's first: name, role, bio (plain words), photo and their page;
+  with no author every author field is empty. `newsletterPageData` turns the page's
+  `SiteNewsletter` into `PageData`, which `PageDataProvider` takes as `newsletter` on the
+  public page, the server render, the live editor, the editor and a design's preview. No field
+  reads `paidBody`, so the paid part can't reach a layer.
+- **Previewing.** `PostPreviewBar` (`features/editor/post-preview.tsx`, on the shared
+  `PreviewingBar`) over the Post page's canvas: the post shown (cover, title, date, status)
+  with every post that has a page on the web, published first, then drafts, scheduled and
+  archived, and a made-up **Sample post**. The choice is `?post=<slug>` (`_sample`) and saves
+  nothing. It reads `GET /api/admin/newsletter/page-preview?post=` (admins, the demo viewer
+  and content editors), which answers the posts and the one shown, by default the newest
+  published; drafts, scheduled and archived posts only for an admin. The one shown is always
+  sealed, whoever asks: its paid part is left out and the paywall a signed-out reader gets
+  (`paywallFor`) is drawn in its place, so the paid words never reach the editor. With no
+  posts, or for the demo viewer (whose answer lists published posts by id, without
+  their titles, addresses or covers, and shows none), the sample is used. A design's live
+  preview uses the sample.
+- **Drafts.** The pages API fills a draft or scheduled post's page only for an admin
+  (`preview: true`); the demo viewer gets 404 like a visitor, as it does for a draft product.
+- **Blocks.** Insert → **Post** has Authors, Topics and Post body (`PostAuthors`,
+  `PostTopics`, `PostBody` in `features/newsletter/blocks/pieces.tsx`, listed in
+  `postPieceBlockNames`). Authors draws every author as the byline (photos, names linked to
+  their pages, the date and reading time) or as cards with their roles and bios; Topics the
+  chips, each linked to the archive showing it; Post body the episode's player, the body (or
+  its design), then the paid part for a reader who passes the lock or the break line and the
+  paywall, the poll, the preview mark on a draft and, on the site, the comments (loaded with
+  the server render by `prefetchNewsletter`, as Newsletter post's are). They're Newsletter
+  post's parts (`post.tsx`: `PostColumn`, `PostBodyParts`, `TopicChips`, `PostComments`),
+  which it still draws itself with; the byline's date and reading time are `postDay` and
+  `postReadingTime`, as `{post.date}` and `{post.readingTime}` are. Only the post's page reads
+  its authors' bios. Each shows the page's post, else in the editor the sample with
+  a note. Topics with no topics, and Authors as cards with no authors, are left out on the site
+  and faded in the editor ("Hidden on the site: this post has no topics."), as the product
+  blocks are; the byline keeps the date and reading time without an author.
+- **Template.** The template's Post page (`site-template/pages/newsletter.ts`) is these
+  blocks and bound layers in one reading column: Topics, the title, the subtitle and the
+  byline, the cover, then Post body; then the signup (a Newsletter signup block). A post
+  without a subtitle or a cover leaves those layers out. Newsletter post stays in Insert and
+  keeps working. The site patch replaces an unedited Post page (template point 89).
+
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,
 so a figure written into a page's props would stay as it was the day it was installed. Pages
 name plan facts instead, and `packages/contracts/src/plan-facts.ts` fills them in from `plans`

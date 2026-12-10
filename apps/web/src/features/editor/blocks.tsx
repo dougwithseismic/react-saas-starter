@@ -13,6 +13,7 @@ import {
   expand,
   growthBlockNames,
   isPieceBlock,
+  postPieceBlockNames,
   productPieceBlockNames,
   type SiteBlockName,
   siteBlockNames,
@@ -286,13 +287,15 @@ export const insertGroups: [string, string[]][] = [
   ["Event", [...eventPieceBlockNames]],
   // A product's page in pieces (PRD 156, part A1), as an event's.
   ["Product", [...productPieceBlockNames]],
+  // A post's page in pieces (PRD 156, part B).
+  ["Post", [...postPieceBlockNames]],
   // Social proof, What's new and the plan quiz (PRD 95, part B): small
   // enough for an overlay's corner.
   ["Marketing", [...growthBlockNames]],
   // The store's catalogue (PRD 93)
   ["Store", storeBlockNames.filter((name) => !isPieceBlock(name))],
   // The newsletter's post, archive and signup (PRD 100)
-  ["Newsletter", [...newsletterBlockNames]],
+  ["Newsletter", newsletterBlockNames.filter((name) => !isPieceBlock(name))],
   // Members' home: the member's own courses, orders and plan (PRD 101)
   ["Members' home", [...membersBlockNames]],
   // The community's home, spaces and threads (PRD 102)

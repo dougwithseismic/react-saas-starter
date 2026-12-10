@@ -176,7 +176,7 @@ test("a friend's link is kept for the visit and sent with the signup", async ({
   await page.goto(`/newsletter?friend=${friend}`);
   await page.getByRole("link", { name: post.title }).click();
   await expect(page).toHaveURL(new RegExp(`/newsletter/${post.slug}$`));
-  const signup = page.locator(".nl-post-signup");
+  const signup = page.locator(".nl-signup-block");
   await signup.getByLabel("Email address").fill("friend@example.com");
   await signup.getByRole("button", { name: "Subscribe" }).click();
   await expect
@@ -306,7 +306,7 @@ test("the archive lists recommended newsletters through the counting link, and t
 
   // Under the post's signup, once it's done: the first three only.
   await page.getByRole("link", { name: post.title }).click();
-  const signup = page.locator(".nl-post-signup");
+  const signup = page.locator(".nl-signup-block");
   await expect(
     signup.getByText("While you wait, newsletters we read"),
   ).toHaveCount(0);

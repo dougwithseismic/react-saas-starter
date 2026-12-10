@@ -434,6 +434,71 @@
     margin-inline: auto;
   }
 
+  /* --- The Post blocks (PRD 156, part B) -------------------------------- */
+  .nl-piece-box,
+  .nl-piece {
+    min-width: 0;
+  }
+  .nl-piece,
+  .nl-piece > [data-field-hidden] {
+    display: grid;
+    gap: 32px;
+  }
+  .nl-piece[data-top][data-narrow] {
+    max-width: 760px;
+    margin-inline: auto;
+    width: 100%;
+  }
+  .nl-piece > .nl-note {
+    margin: 0;
+  }
+  /* Post body fills its piece, which keeps to 760px on a band of its own. */
+  .nl-piece .nl-post,
+  .nl-piece .nl-post-comments {
+    max-width: none;
+    width: 100%;
+  }
+  /* The authors as cards: photo beside name, role and bio. */
+  .nl-authors {
+    display: grid;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .nl-author {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    border-radius: var(--radius);
+    padding: 20px;
+    background: var(--paper);
+  }
+  .nl-author .nl-avatar {
+    width: 64px;
+    height: 64px;
+    font-size: 18px;
+  }
+  .nl-author-name,
+  .nl-author-role,
+  .nl-author-bio {
+    margin: 0;
+  }
+  .nl-author-name {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .site .nl-author-name a {
+    color: inherit;
+  }
+  .nl-author-role {
+    color: var(--muted);
+  }
+  .nl-author-bio {
+    margin-top: 8px;
+    color: var(--dark-text);
+  }
+
   /* --- The archive ------------------------------------------------------ */
   .nl-archive-head {
     display: grid;

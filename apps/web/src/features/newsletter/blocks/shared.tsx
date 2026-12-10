@@ -4,11 +4,16 @@
  * email form, so a signup is confirmed from an email like every other), and
  * the notes the editor shows where a visitor would see something else.
  */
-import { authorPath, episodeLength, type PostCard } from "@repo/contracts";
+import {
+  authorPath,
+  newsletterTopicPath,
+  type PostCard,
+  postDay,
+  postReadingTime,
+} from "@repo/contracts";
 import { useRouterState } from "@tanstack/react-router";
 import { Podcast, TriangleAlert } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
-import { formatDay } from "../../answers/format";
 import { EmailForm } from "../../audience/email-form";
 import { signup } from "../../site/blocks/audience";
 import { cx } from "../../site/blocks/pages/shared";
@@ -19,7 +24,7 @@ import "./newsletter.css";
 
 /** The archive filtered to a topic, in the language given. */
 export const topicHref = (slug: string, language: string | null = null) =>
-  `${archivePath(language)}?topic=${encodeURIComponent(slug)}`;
+  newsletterTopicPath(slug, archivePath(language));
 
 /**
  * The page's language when it's one of the site's other ones (part C2),
@@ -40,7 +45,7 @@ const initials = (name: string) =>
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
 
-function Avatar({ author }: { author: PostCard["authors"][number] }) {
+export function Avatar({ author }: { author: PostCard["authors"][number] }) {
   return author.photoUrl ? (
     <img
       src={author.photoUrl}
@@ -79,16 +84,16 @@ export function joined<T>(
 export function PostWhen({ post }: { post: PostCard }) {
   return (
     <>
-      <time dateTime={post.publishedAt}>{formatDay(post.publishedAt)}</time>
+      <time dateTime={post.publishedAt}>{postDay(post.publishedAt)}</time>
       <span aria-hidden="true"> · </span>
       <span className="nl-sr">, </span>
       {post.episodeSeconds ? (
         <span className="nl-ep-badge">
           <Podcast size={14} aria-hidden="true" />
-          Episode, {episodeLength(post.episodeSeconds)}
+          {postReadingTime(post)}
         </span>
       ) : (
-        `${post.readingMinutes} min read`
+        postReadingTime(post)
       )}
     </>
   );

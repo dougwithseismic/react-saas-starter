@@ -20,6 +20,7 @@ import {
   isStorePageSlug,
   lessonAddress,
   localisedPath,
+  newsletterPageSlugs,
   overlayHref,
   overlayName,
   overlayPreviewParam,
@@ -238,6 +239,7 @@ import {
   PageTemplate,
 } from "./page-settings";
 import { resolver } from "./panels";
+import { PostPreviewBar, usePostPreview } from "./post-preview";
 import { PublishControls } from "./publish-menu";
 import { shortcutFor, shortcutText, zoomShortcuts } from "./shortcuts";
 import { ShortcutsSheet } from "./shortcuts-sheet";
@@ -2423,6 +2425,8 @@ function EditorChrome({
                 ) : !translation ? (
                   isStorePageSlug(page.slug) ? (
                     <StorePreviewBar page={page} />
+                  ) : page.slug === newsletterPageSlugs.post ? (
+                    <PostPreviewBar page={page} />
                   ) : (
                     <EventPreviewBar page={page} />
                   )
@@ -2940,9 +2944,11 @@ export function EditorShell({
     () => componentIdsIn(page.content).size > 0,
   );
   // The Event page's design is drawn with an event (PRD 155), the store's
-  // pages with a product or a category (PRD 156).
+  // pages with a product or a category (PRD 156), the Post page with a
+  // post (PRD 156, part B).
   const events = useEventPreview(page);
   const store = useStorePreview(page);
+  const newsletter = usePostPreview(page);
   if (components.isPending && holdsInstances) return <Loading page />;
   return (
     <TooltipProvider delayDuration={400}>
@@ -2955,9 +2961,14 @@ export function EditorShell({
             main: variant?.main,
             events,
             store,
+            newsletter,
           }}
         >
-          <PageDataProvider events={events} store={store}>
+          <PageDataProvider
+            events={events}
+            store={store}
+            newsletter={newsletter}
+          >
             <PageFieldSuggest />
             <EditorMedia>
               <CanvasEditorsProvider>

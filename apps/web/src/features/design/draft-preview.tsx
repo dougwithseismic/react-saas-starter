@@ -13,6 +13,7 @@
 import {
   isEventDesignSlug,
   type NavMode,
+  newsletterPageSlugs,
   type PageContent,
   type SiteEvents,
   type SiteStyles,
@@ -32,6 +33,7 @@ import {
 } from "react";
 import { sampleSiteEvents } from "../events/queries";
 import { ExperimentContext } from "../experiments/split-test";
+import { sampleSiteNewsletter } from "../newsletter/blocks/sample";
 import { SiteContext } from "../site/kit/editable";
 import { MediaContext } from "../site/kit/media";
 import { StillMotion } from "../site/kit/motion";
@@ -175,6 +177,11 @@ export default function DraftPreview({
   const events =
     given ?? (isEventDesignSlug(data.page.slug) ? sampleSiteEvents : undefined);
   const store = kind ? sampleStoreIn(kind, currency) : undefined;
+  // The Post page is drawn with the sample issue (PRD 156, part B).
+  const newsletter =
+    data.page.slug === newsletterPageSlugs.post
+      ? sampleSiteNewsletter
+      : undefined;
   const drawn = (key: string, content: PageContent, asPart: boolean) => (
     <SiteContext.Provider
       value={{
@@ -183,6 +190,7 @@ export default function DraftPreview({
         preview: true,
         ...(events && !asPart ? { events } : {}),
         ...(store && !asPart ? { store } : {}),
+        ...(newsletter && !asPart ? { newsletter } : {}),
       }}
     >
       <Content key={key} content={content} />
@@ -197,7 +205,11 @@ export default function DraftPreview({
       <SiteStylesContext.Provider value={draftStyles}>
         <SharedSiteSheet styles={draftStyles} />
         <MediaContext.Provider value={media}>
-          <PageDataProvider events={events} store={store}>
+          <PageDataProvider
+            events={events}
+            store={store}
+            newsletter={newsletter}
+          >
             {/* Split tests show their first variant; no one is assigned. */}
             <ExperimentContext.Provider value={noTests}>
               <StillMotion>

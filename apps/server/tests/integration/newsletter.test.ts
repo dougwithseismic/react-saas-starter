@@ -9,6 +9,7 @@ import test from "node:test";
 import {
   newsletterPageSlugs,
   opensLabel,
+  type PostPagePreview,
   paywallBreakLine,
   type SiteNewsletter,
 } from "@repo/contracts";
@@ -184,7 +185,10 @@ test("the newsletter: write, publish, send and what visitors see", {
       "X-Render-Request": "1",
       "user-agent": browser,
     });
-  async function signup(name: string, role?: "admin" | "viewer") {
+  async function signup(
+    name: string,
+    role?: "admin" | "viewer" | "content-editor",
+  ) {
     const response = await auth.api.signUpEmail({
       body: {
         email: `${name}-${suffix}@example.com`,
@@ -268,6 +272,7 @@ test("the newsletter: write, publish, send and what visitors see", {
     const admin = await signup("nl-admin", "admin");
     const viewer = await signup("nl-viewer", "viewer");
     const member = await signup("nl-member");
+    const editor = await signup("nl-editor", "content-editor");
 
     // Admin → Newsletter is the admins'; viewers read, signed-in members
     // and visitors don't.
@@ -425,6 +430,78 @@ test("the newsletter: write, publish, send and what visitors see", {
       ((await preview.json()).newsletter as SiteNewsletter).kind === "post",
       true,
     );
+
+    // The page editor previews the Post page with any post that has a page,
+    // drafts too (PRD 156, part B), as a reader without the paid part sees
+    // it, whoever asks: its author's bio comes too. Only the admin side
+    // can ask, and a viewer doesn't get drafts on the site any more.
+    const author = await ok(
+      await call("POST", "/api/admin/authors", admin.cookie, {
+        name: `Robin ${suffix}`,
+        slug: `robin-${suffix.toLowerCase()}`,
+        role: "Founder",
+        bio: "Writes about **pricing**.",
+        bioFormat: "markdown",
+      }),
+      201,
+    );
+    clock = new Date(clock.getTime() + 1000);
+    await ok(
+      await call(
+        "PUT",
+        `/api/admin/newsletter/posts/${created.id}`,
+        admin.cookie,
+        { baseUpdatedAt: retitled.updatedAt, authorIds: [author.id] },
+      ),
+    );
+    assert.equal(
+      (await call("GET", `/api/pages?path=/newsletter/${slug}`, viewer.cookie))
+        .status,
+      404,
+    );
+    const previewPath = "/api/admin/newsletter/page-preview";
+    assert.equal((await call("GET", previewPath)).status, 401);
+    assert.equal((await call("GET", previewPath, member.cookie)).status, 403);
+    const previewed = await call(
+      "GET",
+      `${previewPath}?post=${slug}`,
+      admin.cookie,
+    );
+    const previewedText = await previewed.text();
+    assert.ok(!previewedText.includes(`Members-only numbers ${suffix}`));
+    const previewedPost = JSON.parse(previewedText) as PostPagePreview;
+    assert.equal(previewedPost.shown?.post.slug, slug);
+    assert.equal(previewedPost.shown?.preview, true);
+    assert.equal(previewedPost.shown?.post.paidBody, null);
+    assert.ok(previewedPost.shown?.post.sealed);
+    assert.deepEqual(previewedPost.shown?.post.authors[0], {
+      slug: author.slug,
+      name: author.name,
+      role: "Founder",
+      photoUrl: "",
+      bio: "Writes about pricing.",
+    });
+    assert.equal(
+      previewedPost.items.find((item) => item.id === created.id)?.status,
+      "draft",
+    );
+    // The demo viewer designs with the sample: no draft, its name nor its
+    // address.
+    const masked = await call(
+      "GET",
+      `${previewPath}?post=${slug}`,
+      viewer.cookie,
+    );
+    const maskedText = await masked.text();
+    assert.equal((JSON.parse(maskedText) as PostPagePreview).shown, null);
+    assert.ok(!maskedText.includes(`Spring pricing notes ${suffix}`));
+    assert.ok(!maskedText.includes(slug));
+    // A content editor designs with the published posts only.
+    const editorPreview = (await ok(
+      await call("GET", `${previewPath}?post=${slug}`, editor.cookie),
+    )) as PostPagePreview;
+    assert.equal(editorPreview.shown, null);
+    assert.ok(editorPreview.items.every((item) => item.status === "published"));
 
     const pollPath = `/api/newsletter/posts/${created.id}/poll`;
     assert.equal((await call("GET", pollPath)).status, 404);
@@ -1180,6 +1257,9 @@ test("the newsletter: write, publish, send and what visitors see", {
     await db
       .delete(schema.newsletterPosts)
       .where(like(schema.newsletterPosts.title, `%${suffix}%`));
+    await db
+      .delete(schema.authors)
+      .where(like(schema.authors.name, `%${suffix}%`));
     if (emails.length) {
       await db
         .delete(schema.newsletterSuppressions)

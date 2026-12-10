@@ -10,6 +10,7 @@ import type {
   PostCard,
   PublicPost,
   PublicRecommendation,
+  SiteNewsletter,
 } from "@repo/contracts";
 
 const authors: PostCard["authors"] = [
@@ -21,6 +22,18 @@ const authors: PostCard["authors"] = [
     photoUrl: "",
   },
 ];
+
+/** The authors as a post's page has them: with their bios (PRD 156). */
+const bios: Record<string, string> = {
+  "sample-author":
+    "Robin started the company after ten years of pricing software for other people. Writes about pricing, packaging and the numbers behind them.",
+  "sample-editor":
+    "Maya runs growth: onboarding, the newsletter and every test on the pricing page.",
+};
+const authorsWithBios = authors.map((author) => ({
+  ...author,
+  bio: bios[author.slug],
+}));
 
 const topics = {
   pricing: { slug: "pricing", name: "Pricing" },
@@ -68,7 +81,7 @@ export const samplePost: PublicPost = {
     src: "/site/post-a.webp",
     alt: "Two people talking across a round table with a laptop open between them",
   },
-  authors,
+  authors: authorsWithBios,
   topics: [topics.pricing, topics.growth],
   publishedAt: "2026-11-24T09:00:00.000Z",
   paid: true,
@@ -80,6 +93,16 @@ export const samplePost: PublicPost = {
   seoTitle: "",
   seoDescription: "",
   poll: null,
+};
+
+/**
+ * The sample issue as the Post page shows it: on the editor's canvas with
+ * no post picked (PRD 156, part B) and in Admin → Design's drawings.
+ */
+export const sampleSiteNewsletter: SiteNewsletter = {
+  kind: "post",
+  post: samplePost,
+  preview: false,
 };
 
 const card = (

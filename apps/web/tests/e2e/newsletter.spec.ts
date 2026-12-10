@@ -229,8 +229,9 @@ test("a visitor reads a paid post's free part, meets the paywall and signs up fr
   await expect(page.getByText(paidWords)).toHaveCount(0);
   await expect(page.locator(".nl-paid")).toHaveCount(0);
 
-  // The signup under the post, tagged as the post's.
-  const signup = page.locator(".nl-post-signup");
+  // The signup under the post (a Newsletter signup block since PRD 156,
+  // part B), tagged as the post's.
+  const signup = page.locator(".nl-signup-block");
   await expect(
     signup.getByRole("heading", { name: "Get the next issue by email" }),
   ).toBeVisible();

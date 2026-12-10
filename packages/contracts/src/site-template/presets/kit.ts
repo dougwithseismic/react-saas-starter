@@ -113,6 +113,13 @@ export type TextOptions = Common & {
   fill?: { from: string; to: string };
   placeholder?: string;
 };
+/** A block by its name, as the layer `layer`, with its props as given. */
+export const block = (
+  name: BlockSpec["block"],
+  layer: string,
+  props: Record<string, unknown> = {},
+): BlockSpec => ({ block: name, name: layer, props });
+
 /** Text edited in place. Empty text renders nothing on the published page. */
 export function text(value: string | undefined, options: TextOptions = {}) {
   const { name, ...props } = options;
