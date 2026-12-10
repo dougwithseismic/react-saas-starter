@@ -17,7 +17,11 @@ import {
   type UtmKey,
   utmKeys,
 } from "@repo/contracts";
-import type { ClientAnalyticsPlugin, EventProperties } from "./analytics-core";
+import {
+  analyticsPath,
+  type ClientAnalyticsPlugin,
+  type EventProperties,
+} from "./analytics-core";
 import { postJson } from "./beacon";
 import { helloWaiting } from "./live-hello";
 
@@ -152,7 +156,7 @@ export function firstPartyPlugin(
   const deliver = options.send ?? send;
   const beat = options.beat ?? ((body: LiveBeat) => void sendBeat(body));
   const live = options.session ?? (() => currentSession());
-  const path = options.path ?? (() => window.location.pathname);
+  const path = options.path ?? (() => analyticsPath(window.location.pathname));
   const referrer = options.referrer ?? (() => document.referrer);
   const search = options.search ?? (() => window.location.search);
   let queue: Queued[] = [];

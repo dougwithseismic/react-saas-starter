@@ -70,6 +70,7 @@ function masked(c: Context<AppEnv>, state: DoorState): DoorState {
             code: "····-····",
             qr: "",
             checkedInBy: ticket.checkedInBy && privacy.name(ticket.checkedInBy),
+            checkInKey: null,
           },
     ),
   };

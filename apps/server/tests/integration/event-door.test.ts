@@ -117,7 +117,14 @@ test("event door: check-in, offline scans, door sales and the attendee list", {
     key: string,
     at = new Date(),
     kind: "admit" | "undo" = "admit",
-  ) => ({ key: `scan-${key}-${suffix}`, ticketId, kind, at: at.toISOString() });
+    of?: string,
+  ) => ({
+    key: `scan-${key}-${suffix}`,
+    ticketId,
+    kind,
+    at: at.toISOString(),
+    of,
+  });
 
   try {
     await db.delete(schema.storeSettings);
@@ -340,12 +347,25 @@ test("event door: check-in, offline scans, door sales and the attendee list", {
     assert.equal(annIn.checkedInBy, null);
     assert.equal(annIn.checkInKey, firstScan.key);
 
+    assert.equal(scanned.results[0].checkInKey, firstScan.key);
+    // The second phone learns which check-in it is, for an undo to name.
+    assert.equal(scanned.results[1].checkInKey, firstScan.key);
+    // An undo must name the check-in it takes back.
+    assert.equal(
+      (
+        await call("POST", `${staffUrl}/scans`, undefined, {
+          scans: [scan(ann.id, "a2b", new Date(), "undo")],
+        })
+      ).status,
+      400,
+    );
+
     // Taken back by an admin, then admitted by them; a time ahead of now
     // (a phone's wrong clock) is taken as now.
     const undone = await ok(
       await call("POST", `${doorUrl}/scans`, admin.cookie, {
         scans: [
-          scan(ann.id, "a3", new Date(), "undo"),
+          scan(ann.id, "a3", new Date(), "undo", firstScan.key),
           scan(ann.id, "a4", new Date(Date.now() + day)),
         ],
       }),
@@ -360,6 +380,22 @@ test("event door: check-in, offline scans, door sales and the attendee list", {
     const readmitted = await ticketRow(ann.id);
     assert.equal(readmitted.checkedInBy, admin.id);
     assert.ok((readmitted.checkedInAt?.getTime() ?? 0) <= Date.now());
+    // An undo of the first check-in arriving late (a phone that was
+    // offline, or a lost answer sent again) leaves the later one alone.
+    const late = await ok(
+      await call("POST", `${staffUrl}/scans`, undefined, {
+        scans: [scan(ann.id, "a3", new Date(), "undo", firstScan.key)],
+      }),
+    );
+    assert.deepEqual(
+      late.results.map((each: Json) => [
+        each.result,
+        each.checkedInBy,
+        each.checkInKey,
+      ]),
+      [["already", admin.name, scan(ann.id, "a4").key]],
+    );
+    assert.equal((await ticketRow(ann.id)).checkedInBy, admin.id);
 
     // Not this event's, made up, or void.
     const strangers = await ok(

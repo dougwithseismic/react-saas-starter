@@ -65,6 +65,11 @@ export const doorTicketSchema = z.object({
   checkedInAt: z.string().nullable(),
   /** Who let them in: an admin's name or the name door staff gave. */
   checkedInBy: z.string().nullable(),
+  /**
+   * The key of the scan that let them in: an undo names it, so it takes
+   * back that check-in and never a later one.
+   */
+  checkInKey: z.string().nullable().default(null),
 });
 export type DoorTicket = z.infer<typeof doorTicketSchema>;
 
@@ -123,14 +128,24 @@ const staffNameSchema = z
   .transform((value) => value || undefined);
 
 /** One scan, as the page kept it: an admit, or one taken back. */
-export const doorScanSchema = z.object({
-  /** Made on the phone, so a scan sent again is the same scan. */
-  key: z.string().min(8).max(64),
-  ticketId: z.string().min(1).max(100),
-  kind: z.enum(["admit", "undo"]),
-  /** When it was scanned, by the phone's clock. */
-  at: z.string().datetime({ offset: true }),
-});
+export const doorScanSchema = z
+  .object({
+    /** Made on the phone, so a scan sent again is the same scan. */
+    key: z.string().min(8).max(64),
+    ticketId: z.string().min(1).max(100),
+    kind: z.enum(["admit", "undo"]),
+    /** When it was scanned, by the phone's clock. */
+    at: z.string().datetime({ offset: true }),
+    /**
+     * An undo's check-in: the key of the scan that let them in. Someone let
+     * in again since (by another phone, or this one) stays in.
+     */
+    of: z.string().min(8).max(64).optional(),
+  })
+  .refine((scan) => scan.kind === "admit" || !!scan.of, {
+    message: "Say which check-in to take back",
+    path: ["of"],
+  });
 export type DoorScan = z.infer<typeof doorScanSchema>;
 
 export const doorScansInputSchema = z.object({
@@ -161,6 +176,8 @@ export const doorScansSchema = z.object({
       result: z.enum(doorScanResults),
       checkedInAt: z.string().nullable(),
       checkedInBy: z.string().nullable(),
+      /** The check-in's own key, for an undo to name. */
+      checkInKey: z.string().nullable().default(null),
     }),
   ),
   counts: doorCountsSchema,

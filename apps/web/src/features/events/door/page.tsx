@@ -106,7 +106,9 @@ const failureWords = (failure: unknown) =>
 export default function DoorPage() {
   const { id = "" } = useParams({ strict: false }) as { id?: string };
   const door = useDoor(id);
-  if (door.refused && !door.state) return <Refused door={door} id={id} />;
+  // Refused by the server (a link shut, a session over): the copy on the
+  // phone can't let anyone else in, as nothing it did would be sent.
+  if (door.refused) return <Refused door={door} id={id} />;
   if (!door.state)
     return door.loading ? (
       <main
@@ -134,6 +136,10 @@ export default function DoorPage() {
 function Refused({ door, id }: { door: Door; id: string }) {
   const status = door.refused?.status;
   const staffLink = isDoorLink(id);
+  const waiting = door.queue.length;
+  const unsent = waiting
+    ? ` ${waiting === 1 ? "1 scan" : `${waiting} scans`} on this phone ${waiting === 1 ? "hasn't" : "haven't"} reached the server${status === 401 ? ": they're sent once you sign in again." : status === 404 && staffLink ? " and can't with this link: tell the organiser who you let in." : "."}`
+    : "";
   return (
     <main id="main-content" className="grid min-h-dvh place-items-center p-6">
       <EmptyState
@@ -147,13 +153,13 @@ function Refused({ door, id }: { door: Door; id: string }) {
                 ? "This door link is closed"
                 : "No such event"
         }
-        description={
+        description={`${
           status === 401
             ? "Admins sign in to open it. Door staff use the link the organiser sent them, no account needed."
             : status === 403
               ? "Ask the organiser for the door staff link."
-              : door.refused?.message
-        }
+              : (door.refused?.message ?? "")
+        }${unsent}`}
         action={
           status === 401 ? (
             <Button asChild>
@@ -226,12 +232,17 @@ function DoorScreen({
     });
   }
   function undo(ticket: DoorTicket) {
+    // The check-in as the phone has it now (a banner's ticket is from
+    // before it was let in): the undo takes back that one only.
+    const of = door.tickets.find((each) => each.id === ticket.id)?.checkInKey;
+    if (!of) return;
     const key = scanKey();
     door.enqueue({
       key,
       ticketId: ticket.id,
       kind: "undo",
       at: new Date().toISOString(),
+      of,
       name: who,
     });
     setBanner({
@@ -568,11 +579,13 @@ function Notices({
           onDismiss={() => door.dismissNotice(notice.key)}
         >
           {notice.ticket?.name ?? "A ticket"}:{" "}
-          {notice.result === "already"
-            ? `already let in${notice.checkedInAt ? ` at ${clock(notice.checkedInAt)}` : ""}${notice.checkedInBy ? ` by ${notice.checkedInBy}` : ""}, before this phone's scan reached the server.`
-            : notice.result === "void"
-              ? "refunded or cancelled, though this phone let them in."
-              : "not a ticket for this event, though this phone let them in."}
+          {notice.kind === "undo"
+            ? `let in again${notice.checkedInAt ? ` at ${clock(notice.checkedInAt)}` : ""}${notice.checkedInBy ? ` by ${notice.checkedInBy}` : ""} before this phone's undo reached the server, so they're still in.`
+            : notice.result === "already"
+              ? `already let in${notice.checkedInAt ? ` at ${clock(notice.checkedInAt)}` : ""}${notice.checkedInBy ? ` by ${notice.checkedInBy}` : ""}, before this phone's scan reached the server.`
+              : notice.result === "void"
+                ? "refunded or cancelled, though this phone let them in."
+                : "not a ticket for this event, though this phone let them in."}
         </Alert>
       ))}
     </section>
@@ -694,7 +707,7 @@ function FindList({
               <Button
                 variant="ghost"
                 onClick={() => onUndo(ticket)}
-                disabled={!writes}
+                disabled={!writes || !ticket.checkInKey}
                 aria-label={`Take back ${ticket.name}'s check-in`}
               >
                 <Undo2 aria-hidden />

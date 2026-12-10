@@ -34,6 +34,7 @@ const snapshotSchema = z.object({
       ticketId: z.string(),
       kind: z.enum(["admit", "undo"]),
       at: z.string(),
+      of: z.string().optional(),
       name: z.string(),
     }),
   ),
@@ -128,6 +129,7 @@ export function applyResults(state: DoorState, answer: DoorScans): DoorState {
         ...ticket,
         checkedInAt: result.checkedInAt,
         checkedInBy: result.checkedInBy,
+        checkInKey: result.checkInKey,
       };
     }),
   };
@@ -140,13 +142,21 @@ export function withQueue(tickets: DoorTicket[], queue: QueuedScan[]) {
   for (const scan of queue) {
     const ticket = byId.get(scan.ticketId);
     if (ticket?.status !== "valid") continue;
-    if (scan.kind === "undo")
-      byId.set(ticket.id, { ...ticket, checkedInAt: null, checkedInBy: null });
-    else if (!ticket.checkedInAt)
+    // An undo takes back only the check-in it names, as the server does.
+    if (scan.kind === "undo") {
+      if (ticket.checkInKey === scan.of)
+        byId.set(ticket.id, {
+          ...ticket,
+          checkedInAt: null,
+          checkedInBy: null,
+          checkInKey: null,
+        });
+    } else if (!ticket.checkedInAt)
       byId.set(ticket.id, {
         ...ticket,
         checkedInAt: scan.at,
         checkedInBy: scan.name || null,
+        checkInKey: scan.key,
       });
   }
   return tickets.map((ticket) => byId.get(ticket.id) ?? ticket);

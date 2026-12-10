@@ -294,10 +294,11 @@ export const reservedPaths = [
   // The community (PRD 102): its home, spaces and threads, and its system
   // page. An owner can move it elsewhere in Site settings → Community.
   "community",
-  // Events (PRD 147): the list, each event and their system pages; and
-  // each ticket's page at its signed link (part B).
+  // Events (PRD 147): the list, each event and their system pages; each
+  // ticket's page at its signed link (part B); and the door page (C1).
   "events",
   "tickets",
+  "door",
   // The UI kit's frames, which /ui-kit draws its components in (PRD 108,
   // part C2).
   "ui-kit-frame",

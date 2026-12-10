@@ -37,6 +37,8 @@ const fullEveryMs = 2 * 60_000;
 /** Something the server said that the phone hadn't guessed. */
 export type DoorNotice = {
   key: string;
+  /** An admit someone beat this phone to, or an undo of a check-in that's gone. */
+  kind: "admit" | "undo";
   ticket: DoorTicket | null;
   result: DoorScanResult;
   checkedInAt: string | null;
@@ -128,24 +130,33 @@ export function useDoor(id: string) {
         const sent = new Set(batch.map((scan) => scan.key));
         keepQueue(queueRef.current.filter((scan) => !sent.has(scan.key)));
         setSendError(null);
+        // A read already on its way may predate these scans: it's dropped,
+        // so it can't overwrite their answers (the next one comes in 5s).
+        await client.cancelQueries({ queryKey: key, exact: true });
         const before = client.getQueryData<DoorState>(key);
         client.setQueryData<DoorState>(key, (current) =>
           current ? applyResults(current, answer) : current,
         );
-        const surprises: DoorNotice[] = answer.results
-          .filter((each) => {
-            const scan = batch.find((one) => one.key === each.key);
-            return scan?.kind === "admit" && each.result !== "admitted";
-          })
-          .map((each) => ({
-            key: each.key,
-            ticket:
-              before?.tickets.find((ticket) => ticket.id === each.ticketId) ??
-              null,
-            result: each.result,
-            checkedInAt: each.checkedInAt,
-            checkedInBy: each.checkedInBy,
-          }));
+        const surprises: DoorNotice[] = answer.results.flatMap((each) => {
+          const scan = batch.find((one) => one.key === each.key);
+          const differs =
+            scan?.kind === "admit"
+              ? each.result !== "admitted"
+              : each.result === "already";
+          if (!scan || !differs) return [];
+          return [
+            {
+              key: each.key,
+              kind: scan.kind,
+              ticket:
+                before?.tickets.find((ticket) => ticket.id === each.ticketId) ??
+                null,
+              result: each.result,
+              checkedInAt: each.checkedInAt,
+              checkedInBy: each.checkedInBy,
+            },
+          ];
+        });
         if (surprises.length)
           setNotices((current) => [...surprises, ...current].slice(0, 20));
       }
