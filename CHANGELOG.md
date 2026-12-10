@@ -2,6 +2,24 @@
 
 ## 2026-12-10
 
+### License keys with each sale, checked from your app (PRD 150, part A) · New
+- A download or bundle can issue license keys: on its page in **Admin → Store → Products**,
+  turn on **Issue a license key**, set how many devices one key can be active on (or leave it
+  blank for no limit), and whether it lasts forever or a number of days from the order.
+- Each copy sold makes one key, free orders included: 25 characters in five groups, without
+  letters and digits that look alike. Buyers get them in the order email, on the page after
+  checkout and in **Account → Orders**, each with **Copy**.
+- Your app checks a key with three calls that need no sign-in and answer any website or app:
+  validate, activate on a device, and deactivate. Answers say whether the key is active,
+  expired, disabled or refunded, its product, expiry and activations, and never who bought
+  it. The docs have examples in curl, JavaScript and Python.
+- **Admin → Store → Licenses** lists every key, searched by key, product or buyer and filtered
+  by status. A key's page shows its activations: disable it, turn it back on, or remove an
+  activation to free its place. An order's page lists its keys.
+- A full refund turns the order's keys off; a partial refund leaves them working.
+- Try it: turn on **Issue a license key** on a download, buy it with a 100% discount code, and
+  check the key from your terminal with the curl example in the docs.
+
 ### The demo account no longer sees affiliates' referral codes · Fixed
 - In **Admin → Affiliates**, the read-only demo account sees real affiliates' referral codes,
   named links and coupon codes as their first letter only (`q•••`), as it already did for their

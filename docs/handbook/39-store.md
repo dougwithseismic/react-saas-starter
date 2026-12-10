@@ -1159,6 +1159,16 @@ timeline by `refundPending`, now in `timeline.ts` beside `confirmedRefunds`) thr
 order against its limit as well as a checkout still being paid for. A ticket's cancel and the
 refund webhook lock the order's row before the ticket's, so the two never wait on each other.
 
+## License keys
+
+PRD 150 part A gives digital products and bundles license keys (see
+[License keys](licenses)). The store's side is small: `storeOrderHooks` takes
+`OrderWriterDeps.licenses`, `pay()` calls its `issue` after the tickets (in the webhook's
+transaction) and passes the keys to `confirm()`, whose email adds `licenseKeysPart` after the
+downloads, and `revokeIfRefunded` calls `revoke` when a refund leaves the order `refunded`.
+The order's admin page, the page after checkout and Account → Orders read the keys from the
+licenses module's own routes.
+
 ## Order bumps
 
 Part A1 of PRD 126. A product can offer one more product at checkout: one tick box, in the same
