@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "557fd94e93",
-    "date": "2026-12-10T05:07:26.000Z"
+    "commit": "f66be8b0b5",
+    "date": "2026-12-10T05:08:55.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -187,7 +187,7 @@
     },
     "docs/public/52-automations.md": {
       "hash": "760e9304ab896dc81c8d939f6507e709c5036635",
-      "date": "2026-12-10T05:09:30.742Z",
+      "date": "2026-12-10T05:39:41.000Z",
       "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
@@ -296,25 +296,25 @@
       "commit": "f3305366c3"
     },
     "docs/public/74-jobs-for-your-agent.md": {
-      "hash": "4dfceef069cd0894d3dab517afd84d376bec9b5c",
-      "date": "2026-12-10T05:09:30.742Z",
+      "hash": "7743c11ddc7af8726e11d5dde975e6ccd02f212c",
+      "date": "2026-12-10T05:44:00.648Z",
       "commit": null
     }
   },
   "changes": [
     {
-      "file": "docs/public/52-automations.md",
-      "date": "2026-12-10T05:09:30.742Z",
-      "commit": null,
-      "line": "Updated",
-      "added": false
-    },
-    {
       "file": "docs/public/74-jobs-for-your-agent.md",
-      "date": "2026-12-10T05:09:30.742Z",
+      "date": "2026-12-10T05:44:00.648Z",
       "commit": null,
       "line": "New page",
       "added": true
+    },
+    {
+      "file": "docs/public/52-automations.md",
+      "date": "2026-12-10T05:39:41.000Z",
+      "commit": null,
+      "line": "Docs for jobs for your agent: the handbook, a public guide and its history, the changelog and the PRD's notes",
+      "added": false
     },
     {
       "file": "docs/public/52-automations.md",

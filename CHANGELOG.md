@@ -11,9 +11,9 @@
   once. A schedule never has two jobs open, and a time it misses while its last job is still
   open is skipped.
 - Your agent claims jobs over MCP with three new tools: list the waiting jobs, claim one (for
-  30 minutes, so two agents never take the same job) and finish it with a summary. A job
-  claimed three times without being finished fails, and one nobody finishes within 14 days
-  expires.
+  30 minutes, so two agents never take the same job) and finish it with a summary. A claim
+  that runs out puts the job back with the waiting ones. A job claimed three times without
+  being finished fails, and one nobody finishes within 14 days expires.
 - Whatever your agent does for a job follows each tool's own Off, Approval or On mode, so a
   post it drafts under Approval waits for you. Claiming and finishing are Off or On only, and
   on by default.
