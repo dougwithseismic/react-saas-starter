@@ -25,3 +25,22 @@ Owns a new `modules/bookings` and `features/bookings`, plus a `booking` entry in
 Stays out of the events module (PRD 147).
 
 ## Implementation notes
+
+### Part A in production (2026-12-10, afef49863, #336)
+- Migration `0171_bookings` (journal idx 171): booking types, hours, time off, bookings, with
+  `refund_key`, `refund_state`, `refund_tried_at` and `refunded` for cancelled paid bookings.
+- Checked as the demo viewer: Admin → Bookings lists upcoming and past bookings (none yet),
+  Types and Hours read as "The read-only demo can't change these", `/book` says there's nothing
+  to book until a type exists. Production billing is off (no Stripe keys), so paid types can't
+  take checkout there yet; free types book at once.
+- Three review rounds before merge:
+  - booking link tokens are masked in the request log and analytics (`/bookings/:token`);
+  - order timeline events no longer carry the booker's name or reason (the reason lives in the
+    booking's note, hidden from the viewer);
+  - refunds use what's left of the order, tax included;
+  - a checkout Stripe calls complete keeps its hold 24h until the webhook;
+  - refunds retry with the same idempotency key only after a connection error or a 429. Any
+    other Stripe answer, or 23 hours, hands it to the host with the order link, and
+    cancellation emails wait for the first attempt's outcome.
+- Open for part B: busy times from an iCal feed, reminders, packages.
+
