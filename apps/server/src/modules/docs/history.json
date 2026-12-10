@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "f66be8b0b5",
-    "date": "2026-12-10T05:08:55.000Z"
+    "commit": "13f0c194cd",
+    "date": "2026-12-10T06:09:35.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -298,15 +298,29 @@
     "docs/public/74-bookings.md": {
       "hash": "a9848cfc15122cbdb6d0bf8ccaf0d67c676951e7",
       "date": "2026-12-10T05:40:00.000Z",
-      "commit": null
+      "commit": "2a48fd0b51"
     }
   },
   "changes": [
     {
       "file": "docs/public/74-bookings.md",
       "date": "2026-12-10T05:40:00.000Z",
-      "commit": null,
+      "commit": "2a48fd0b51",
       "line": "Docs for the bookings refund states, the cancellation emails held for the first ask, and the page confirming a payment",
+      "added": false
+    },
+    {
+      "file": "docs/public/74-bookings.md",
+      "date": "2026-12-10T05:20:10.000Z",
+      "commit": "e15fb38ee6",
+      "line": "Docs for the bookings review fixes: refunds with tax and their retry, the slot held for a late webhook, the timeline kept clear of bookers, links out of the logs, and migration 0171",
+      "added": false
+    },
+    {
+      "file": "docs/public/74-bookings.md",
+      "date": "2026-12-10T05:20:09.000Z",
+      "commit": "f39b038bc0",
+      "line": "Docs for bookings: the public guide, the handbook page, the store and email pages, and the changelog",
       "added": true
     },
     {
@@ -3120,6 +3134,13 @@
   "stale": {
     "docs/public/01-whats-in-the-starter.md": [
       {
+        "commit": "af9edceae3",
+        "date": "2026-12-10T05:20:09.000Z",
+        "line": "Booking pages at /book, a booking's page by its signed link, and Admin → Bookings",
+        "files": ["packages/contracts/src/feature-catalogue.ts"],
+        "more": 0
+      },
+      {
         "commit": "771eff741e",
         "date": "2026-12-10T00:09:40.000Z",
         "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
@@ -3276,6 +3297,17 @@
       }
     ],
     "docs/public/12-email.md": [
+      {
+        "commit": "0dbf0f323a",
+        "date": "2026-12-10T05:20:09.000Z",
+        "line": "Bookings on the server: booking types, the host's hours and time off, open slots, free and paid bookings, moves, cancels and refunds",
+        "files": [
+          "packages/contracts/src/emails.ts",
+          "packages/emails/src/index.ts",
+          "packages/emails/src/templates/booking.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "6b626d4540",
         "date": "2026-12-10T04:23:49.000Z",
@@ -3559,6 +3591,13 @@
     ],
     "docs/public/32-search-engines-and-assistants.md": [
       {
+        "commit": "0dbf0f323a",
+        "date": "2026-12-10T05:20:09.000Z",
+        "line": "Bookings on the server: booking types, the host's hours and time off, open slots, free and paid bookings, moves, cancels and refunds",
+        "files": ["packages/contracts/src/seo.ts"],
+        "more": 0
+      },
+      {
         "commit": "6b626d4540",
         "date": "2026-12-10T04:23:49.000Z",
         "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
@@ -3821,6 +3860,27 @@
     ],
     "docs/public/47-the-media-library.md": [
       {
+        "commit": "b4fb64b7bc",
+        "date": "2026-12-10T05:40:00.000Z",
+        "line": "Bookings: ask for a refund again only while Stripe hasn't answered, and hold the cancellation emails for the first ask",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
+        "commit": "e46ed48c6f",
+        "date": "2026-12-10T05:20:10.000Z",
+        "line": "Bookings: list the refund key as not searched for library files",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
+        "commit": "0dbf0f323a",
+        "date": "2026-12-10T05:20:09.000Z",
+        "line": "Bookings on the server: booking types, the host's hours and time off, open slots, free and paid bookings, moves, cancels and refunds",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
         "commit": "6b626d4540",
         "date": "2026-12-10T04:23:49.000Z",
         "line": "Events: messages to attendees on the email canvas, holders' reminders, the email after an event with feedback, and ticket triggers for automations",
@@ -4055,6 +4115,16 @@
       }
     ],
     "docs/public/50-the-admin-panel.md": [
+      {
+        "commit": "af9edceae3",
+        "date": "2026-12-10T05:20:09.000Z",
+        "line": "Booking pages at /book, a booking's page by its signed link, and Admin → Bookings",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/admin/nav.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "6b626d4540",
         "date": "2026-12-10T04:23:49.000Z",
@@ -4343,6 +4413,20 @@
     ],
     "docs/public/59-the-store.md": [
       {
+        "commit": "0dbf0f323a",
+        "date": "2026-12-10T05:20:09.000Z",
+        "line": "Bookings on the server: booking types, the host's hours and time off, open slots, free and paid bookings, moves, cancels and refunds",
+        "files": [
+          "apps/server/src/modules/store/bundles.ts",
+          "apps/server/src/modules/store/cart.ts",
+          "apps/server/src/modules/store/orders.ts",
+          "apps/server/src/modules/store/service.ts",
+          "packages/contracts/src/store-checkout.ts",
+          "packages/contracts/src/store.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "cc3605d71b",
         "date": "2026-12-10T04:08:43.000Z",
         "line": "Orders' abandoned checkouts show nothing recovered in the store's own currency",
@@ -4494,6 +4578,15 @@
           "apps/web/src/features/store/admin/orders.tsx",
           "packages/contracts/src/store-recovery.ts"
         ],
+        "more": 0
+      }
+    ],
+    "docs/public/74-bookings.md": [
+      {
+        "commit": "282f626b59",
+        "date": "2026-12-10T05:49:11.000Z",
+        "line": "Bookings: the refund cut-off waits for an ask still out, a retry that finds nothing owed records what was refunded, and a 429 is asked again",
+        "files": ["apps/server/src/modules/bookings/service.ts"],
         "more": 0
       }
     ]
