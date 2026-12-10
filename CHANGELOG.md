@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-10
+
+### Your affiliates' links beside your own in Admin → Links, with their clicks, scans, revenue and QR codes (PRD 148, part C2) · New
+- Each approved affiliate's referral links are listed in **Admin → Links**, marked
+  **Affiliate**: their main link and every named link they've made.
+- **Whose links**, above the list, shows everything, only your own short links, or only
+  affiliates'. Search finds an affiliate's links by their name.
+- Each one has the same numbers as your links: clicks, scans, sign-ups, orders and revenue,
+  its stats page, and a QR code to download as SVG, PNG or a print sheet.
+- An affiliate's link opens read-only, with a way through to the affiliate in **Admin →
+  Affiliates**. Where it goes is still set as before.
+- A paused affiliate's links, and links they delete, move to **Archived** with their numbers,
+  and come back if the affiliate is approved again.
+- Their `/r/` addresses work exactly as before: the referral cookie, attribution and
+  commissions don't change.
+- Try it: open **Admin → Links**, choose **Affiliates** under **Whose links**, and open one to
+  see its clicks and download its QR code.
+
 ## 2026-12-09
 
 ### Tickets for members only, tickets that need your yes, a waitlist for sold-out events, and refunding everyone when you cancel (PRD 147, part B2b) · New
