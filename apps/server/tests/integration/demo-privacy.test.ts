@@ -35,6 +35,7 @@ import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { hiddenInDemo } from "../../src/lib/demo-privacy.js";
 import { modernVersion } from "../../src/modules/agent-tools/mcp.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { generateLicenseKey } from "../../src/modules/licenses/service.js";
 import { createMcpAnalytics } from "../../src/modules/mcp-analytics/index.js";
 
 test("the read-only demo login never shows a real person", {
@@ -103,6 +104,7 @@ test("the read-only demo login never shows a real person", {
     // Their address on the course they were imported into from Teachable.
     imported: `mquill.${tag}@oldschool.example`,
   };
+  const licenseKey = generateLicenseKey();
   const needles: [string, string][] = [
     ["email", person.email],
     ["name", person.name],
@@ -117,6 +119,9 @@ test("the read-only demo login never shows a real person", {
     ["invite token", person.token],
     ["ad click", person.click],
     ["imported student's address", person.imported],
+    // The license key they bought (PRD 150): a viewer reads its last
+    // group only.
+    ["license key", licenseKey.slice(0, 17)],
   ];
   const leaks: string[] = [];
   // Their number however it's written: "07700 900 461", "+44-7700-900461".
@@ -242,6 +247,9 @@ test("the read-only demo login never shows a real person", {
     webhookEvent: `whevt_${tag}`,
     delivery: `whd_${tag}`,
     order: `order_${tag}`,
+    // A license key from their order (PRD 150), and the device it's on.
+    license: `license_${tag}`,
+    activation: `activation_${tag}`,
     course: `course_${tag}`,
     enrolment: `enrol_${tag}`,
     importedEnrolment: `enrol_import_${tag}`,
@@ -1013,6 +1021,20 @@ test("the read-only demo login never shows a real person", {
       status: "failed",
       lastError: `Meta refused ${person.email}`,
       orderId: ids.order,
+    });
+    // The license key their order issued (PRD 150), on a device their app
+    // named after them.
+    await db.insert(schema.licenseKeys).values({
+      id: ids.license,
+      key: licenseKey,
+      productTitle: `Sweep app ${tag}`,
+      orderId: ids.order,
+      activationLimit: 2,
+    });
+    await db.insert(schema.licenseActivations).values({
+      id: ids.activation,
+      licenseId: ids.license,
+      name: `${person.name}'s MacBook`,
     });
 
     // A student.
@@ -1999,6 +2021,8 @@ test("the read-only demo login never shows a real person", {
         eventId: ids.appEvent,
         runId: ids.hookRun,
         orderId: ids.order,
+        // Their license key: cut to its last group, the device's name hidden.
+        licenseId: ids.license,
         endpointId: ids.endpoint,
         // A link they changed: its history names them.
         linkId: ids.link,
@@ -2107,6 +2131,24 @@ test("the read-only demo login never shows a real person", {
         "and their place on the waitlist",
       );
     }
+    // Their license key, whole for an admin with its device's name; the
+    // sweep above read it as the viewer.
+    {
+      const own = await ok<{ key: string; instances: { name: string }[] }>(
+        await call(
+          "GET",
+          `/api/admin/store/licenses/${ids.license}`,
+          admin.cookie,
+        ),
+      );
+      assert.equal(own.key, licenseKey, "the admin reads the key whole");
+      assert.equal(own.instances[0]?.name, `${person.name}'s MacBook`);
+      assert.equal(
+        answered.get("/api/admin/store/licenses/:licenseId"),
+        200,
+        "the viewer read it too",
+      );
+    }
     // And the same reads with a search for the person, which matches only
     // sample rows for a viewer.
     for (const path of [
@@ -2119,6 +2161,7 @@ test("the read-only demo login never shows a real person", {
       `/api/admin/forms/${form.id}/submissions`,
       "/api/admin/affiliates/commissions",
       "/api/admin/store/orders",
+      "/api/admin/store/licenses",
       `/api/admin/courses/${ids.course}/students`,
       "/api/community/search",
       "/api/community/members",

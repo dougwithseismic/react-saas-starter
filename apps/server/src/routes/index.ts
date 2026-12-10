@@ -200,6 +200,8 @@ import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { hookRoutes } from "../modules/hooks/routes.js";
 import { type AppEvents, createAppEvents } from "../modules/hooks/service.js";
+import { licenseRoutes } from "../modules/licenses/routes.js";
+import { createLicenses } from "../modules/licenses/service.js";
 import { createLinkBulk } from "../modules/links/bulk.js";
 import {
   createQrCodes,
@@ -1343,6 +1345,7 @@ export function apiRoutes(
     )
     .route("/api", storeRoutes(auth, store, pages, { stockAlerts }))
     .route("/api", orderRoutes(auth, storeOrders))
+    .route("/api", licenseRoutes(auth, createLicenses(db)))
     .route("/api", siteExportRoutes(auth, createSiteExport(db)))
     .route("/api", membersRoutes(auth, membersHome, viewers, siteSettings))
     .route("/api", memberProfileRoutes(auth, profiles))

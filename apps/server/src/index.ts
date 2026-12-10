@@ -81,6 +81,7 @@ import {
 } from "./modules/forms/files.js";
 import { type Job, withStarterJobs } from "./modules/hooks/define.js";
 import { createAppEvents } from "./modules/hooks/service.js";
+import { createLicenses } from "./modules/licenses/service.js";
 import { createLinkJobs } from "./modules/links/health.js";
 import { createLinks } from "./modules/links/service.js";
 import { mcpAnalyticsFromEnv } from "./modules/mcp-analytics/index.js";
@@ -328,6 +329,8 @@ const billing = createBilling(db, env, {
           billing.storeGateway,
         logger,
       }).orderSide,
+      // License keys (PRD 150): made when it's paid, revoked by a full refund.
+      licenses: createLicenses(db).orderSide,
       db,
       // A refund or lost chargeback of a bundle that started a subscription
       // (part D2) ends it at Stripe, after the webhook's transaction.

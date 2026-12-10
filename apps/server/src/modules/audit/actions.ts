@@ -951,6 +951,32 @@ export const auditRules: AuditRule[] = [
     action: "store.product_suggestion_dismissed",
     target: { type: "product", param: "productId" },
   },
+  // License keys (PRD 150, part A): a product's setting, and a key turned
+  // off, on, or freed of one activation.
+  {
+    method: "PUT",
+    path: "/api/admin/store/products/{productId}/license",
+    action: "store.license_setting_saved",
+    target: { type: "product", param: "productId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/store/licenses/{licenseId}/disable",
+    action: "license.disabled",
+    target: { type: "license", param: "licenseId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/store/licenses/{licenseId}/enable",
+    action: "license.enabled",
+    target: { type: "license", param: "licenseId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/store/licenses/{licenseId}/activations/{activationId}",
+    action: "license.activation_removed",
+    target: { type: "license", param: "licenseId" },
+  },
   // Account emails edited in the admin (PRD 116, part B), by kind.
   {
     method: "PUT",
