@@ -1,5 +1,5 @@
 {
-  "id": "d57a7948-0582-4b34-a3b5-d04f9a62b26d",
+  "id": "d72a5c84-ea0c-42a5-96ee-cad8faa3ea27",
   "prevId": "66e474c9-5ff3-44a9-ba2a-20bfa7e3a23d",
   "version": "7",
   "dialect": "postgresql",
@@ -9792,6 +9792,25 @@
           "primaryKey": false,
           "notNull": false
         },
+        "refund_key": {
+          "name": "refund_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refund_tried_at": {
+          "name": "refund_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refunded": {
+          "name": "refunded",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9881,6 +9900,22 @@
           ],
           "isUnique": false,
           "where": "\"bookings\".\"mail_pending\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bookings_refund_idx": {
+          "name": "bookings_refund_idx",
+          "columns": [
+            {
+              "expression": "refund_tried_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"bookings\".\"refund_key\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

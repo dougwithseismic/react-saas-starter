@@ -58,6 +58,9 @@ CREATE TABLE "bookings" (
 	"moved_at" timestamp with time zone,
 	"mail_pending" text,
 	"mailed_at" timestamp with time zone,
+	"refund_key" text,
+	"refund_tried_at" timestamp with time zone,
+	"refunded" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -75,4 +78,5 @@ CREATE UNIQUE INDEX "bookings_live_start_idx" ON "bookings" USING btree ("starts
 CREATE INDEX "bookings_starts_idx" ON "bookings" USING btree ("starts_at");--> statement-breakpoint
 CREATE INDEX "bookings_order_idx" ON "bookings" USING btree ("order_id");--> statement-breakpoint
 CREATE INDEX "bookings_type_idx" ON "bookings" USING btree ("type_id");--> statement-breakpoint
-CREATE INDEX "bookings_mail_idx" ON "bookings" USING btree ("updated_at") WHERE "bookings"."mail_pending" is not null;
+CREATE INDEX "bookings_mail_idx" ON "bookings" USING btree ("updated_at") WHERE "bookings"."mail_pending" is not null;--> statement-breakpoint
+CREATE INDEX "bookings_refund_idx" ON "bookings" USING btree ("refund_tried_at") WHERE "bookings"."refund_key" is not null;
