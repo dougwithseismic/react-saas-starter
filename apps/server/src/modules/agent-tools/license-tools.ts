@@ -2,7 +2,8 @@
  * License keys for agents (PRD 150, part B): list them, read one, and
  * disable or turn one back on. The same service Admin → Store → Licenses
  * calls, so statuses, plans' keys and events (`license.revoked` on a
- * disable) follow the same rules. The two writes are off until an admin
+ * disable, `license.reinstated` on an enable that makes it work) follow
+ * the same rules. The two writes are off until an admin
  * turns them on in Admin → Agents, or sets them to wait for approval,
  * and each is audited as the admin's own change is. No tool makes a key:
  * orders and plans do. A read-only account sees keys as the admin panel
@@ -210,7 +211,7 @@ export function licenseTools({ licenses }: { licenses?: Licenses }) {
       name: "enable_license",
       title: "Turn a license key back on",
       description:
-        "Turns a disabled license key back on, with the activations it had. A plan's key works again only while its workspace's plan gives one, and one past its date stays expired. A key whose order was refunded can't be turned back on. Nothing is sent to hooks or webhooks. Name the key by its id or the key itself.",
+        "Turns a disabled license key back on, with the activations it had. A plan's key works again only while its workspace's plan gives one, and one past its date stays expired. A key whose order was refunded can't be turned back on. If the key works once it's on, `license.reinstated` goes to hooks and webhooks. Name the key by its id or the key itself.",
       audience: "admin",
       input: refInput,
       annotations: writes,

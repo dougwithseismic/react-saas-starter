@@ -10,8 +10,8 @@
  * Stripe's webhook gives the workspace the plan. It works while the
  * workspace's subscription gives a plan with the setting on (past due
  * included, as for every other entitlement) and stops when it ends. Keys
- * raise `license.activated`, `license.deactivated` and `license.revoked`
- * for hooks and outbound webhooks, and agents list, read, disable and
+ * raise `license.activated`, `license.deactivated`, `license.revoked` and
+ * `license.reinstated` for hooks and outbound webhooks, and agents list, read, disable and
  * re-enable them.
  */
 import { z } from "zod";
@@ -439,6 +439,17 @@ export const licenseRevokedReasons = [
   "plan_ended",
 ] as const;
 export type LicenseRevokedReason = (typeof licenseRevokedReasons)[number];
+/**
+ * Why a key works again, in `license.reinstated`: its workspace subscribed
+ * again (or moved back onto a plan that gives one), an admin ticked its
+ * plan again, or an admin turned the key back on.
+ */
+export const licenseReinstatedReasons = [
+  "resubscribed",
+  "plan_enabled",
+  "enabled",
+] as const;
+export type LicenseReinstatedReason = (typeof licenseReinstatedReasons)[number];
 
 /** Whether a plan's id is a paid one, which can give a key. */
 export const isLicensePlan = (plan: string): plan is PaidPlanId =>

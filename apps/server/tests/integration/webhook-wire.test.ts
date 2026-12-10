@@ -30,6 +30,7 @@ const licenseEvents = [
   ["license.activated", "license.activated:wire_fixture"],
   ["license.deactivated", "license.deactivated:wire_fixture"],
   ["license.revoked", "license.revoked:wire_fixture"],
+  ["license.reinstated", "license.reinstated:wire_fixture"],
 ] as const;
 const keys = [
   `payment.first:${organizationId}`,

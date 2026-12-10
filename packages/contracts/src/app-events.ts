@@ -5,6 +5,7 @@ import { planIdSchema } from "./billing.js";
 import { enrolmentSources } from "./courses.js";
 import {
   licenseDeactivatedBy,
+  licenseReinstatedReasons,
   licenseRevokedReasons,
   licenseStatuses,
 } from "./licenses.js";
@@ -749,6 +750,30 @@ export const appEvents = {
       },
       reason: "plan_ended",
       revokedAt: "2026-12-31T00:00:00.000Z",
+    },
+  }),
+  "license.reinstated": appEvent({
+    label: "A license key works again",
+    description:
+      "A license key that had stopped works again: its workspace subscribed again, an admin gave its plan keys again, or an admin turned it back on.",
+    sentWhen:
+      "A workspace whose plan's key had stopped subscribes again or moves back onto a plan that gives one, an admin ticks the plan again, or an admin turns a disabled key back on and it's active. Once per change.",
+    schema: z.object({
+      license,
+      /** resubscribed, plan_enabled (the plan ticked again), or enabled (an admin). */
+      reason: z.enum(licenseReinstatedReasons),
+      reinstatedAt: at,
+    }),
+    sample: {
+      license: {
+        ...sampleLicense,
+        product: { id: null, name: "Pro" },
+        plan: "pro",
+        order: null,
+        organization: sampleOrganization,
+      },
+      reason: "resubscribed",
+      reinstatedAt: "2027-01-08T09:30:00.000Z",
     },
   }),
 };

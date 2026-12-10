@@ -21,7 +21,8 @@
  * (the `ended`, `keyPlan`, `limitNow` and `endsAt` fragments), so it
  * follows past due, a cancellation at the period's end and the end itself
  * exactly as billing's entitlements do. Changes raise `license.activated`,
- * `license.deactivated` and `license.revoked` in their own transaction.
+ * `license.deactivated`, `license.revoked` and `license.reinstated` in
+ * their own transaction.
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import {
@@ -44,6 +45,7 @@ import {
   type LicenseInstance,
   type LicensePlan,
   type LicensePlanInput,
+  type LicenseReinstatedReason,
   type LicenseRevokedReason,
   type LicenseSetting,
   type LicenseSettingInput,
@@ -79,6 +81,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
   or,
   type SQL,
@@ -113,6 +116,7 @@ type OrderRow = typeof orders.$inferSelect;
 type OrderItemRow = typeof orderItems.$inferSelect;
 type KeyRow = typeof keys.$inferSelect;
 type ActivationRow = typeof activations.$inferSelect;
+type PlanSettingRow = typeof planSettings.$inferSelect;
 
 const dayMs = 24 * 60 * 60 * 1000;
 export const licensePageSize = 25;
@@ -174,7 +178,8 @@ export type LicenseOrders = {
 export type LicenseEventName =
   | "license.activated"
   | "license.deactivated"
-  | "license.revoked";
+  | "license.revoked"
+  | "license.reinstated";
 
 /**
  * Where license events go: `appEvents.license`, which saves each in the
@@ -186,6 +191,16 @@ export type LicenseEvents = {
     name: N,
     payload: AppEventPayload<N>,
     options?: { key?: string; context?: BillingHookContext },
+  ): Promise<void>;
+  /**
+   * Many events of one name at once (a plan's keys stopping or working
+   * again), saved in a few statements rather than one at a time.
+   */
+  licenses<N extends LicenseEventName>(
+    tx: BillingTransaction,
+    name: N,
+    items: { payload: AppEventPayload<N>; key?: string }[],
+    options?: { context?: BillingHookContext },
   ): Promise<void>;
 };
 
@@ -424,14 +439,7 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
     return found;
   }
 
-  /** A key as its events carry it, read in the change's transaction. */
-  async function eventLicense(
-    runner: Executor,
-    id: string,
-  ): Promise<EventLicense | null> {
-    const [found] = await listed(runner).where(eq(keys.id, id));
-    if (!found) return null;
-    const row = adminRow(found, now());
+  function toEventLicense(row: AdminLicenseRow): EventLicense {
     return {
       id: row.id,
       key: row.key,
@@ -443,6 +451,27 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
       expiresAt: row.expiresAt,
       activations: row.activations,
     };
+  }
+
+  /** A key as its events carry it, read in the change's transaction. */
+  async function eventLicense(
+    runner: Executor,
+    id: string,
+  ): Promise<EventLicense | null> {
+    const [found] = await listed(runner).where(eq(keys.id, id));
+    return found ? toEventLicense(adminRow(found, now())) : null;
+  }
+
+  /** Every key a condition matches, as events carry them: one query. */
+  async function eventLicenses(
+    runner: Executor,
+    where: SQL,
+  ): Promise<EventLicense[]> {
+    const at = now();
+    const rows = await listed(runner)
+      .where(where)
+      .orderBy(asc(keys.createdAt), asc(keys.id));
+    return rows.map((found) => toEventLicense(adminRow(found, at)));
   }
 
   /** Raises `license.revoked` for a key that just stopped. */
@@ -460,6 +489,29 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
       tx,
       "license.revoked",
       { license, reason, revokedAt: at.toISOString() },
+      options,
+    );
+  }
+
+  /**
+   * Raises `license.reinstated` for a key that just started working again,
+   * once it reads active (a key turned back on that has expired since
+   * doesn't work, so it says nothing).
+   */
+  async function reinstated(
+    tx: BillingTransaction,
+    id: string,
+    reason: LicenseReinstatedReason,
+    at: Date,
+    options: { key?: string; context?: BillingHookContext } = {},
+  ) {
+    if (!events) return;
+    const license = await eventLicense(tx, id);
+    if (license?.status !== "active") return;
+    await events.license(
+      tx,
+      "license.reinstated",
+      { license, reason, reinstatedAt: at.toISOString() },
       options,
     );
   }
@@ -635,16 +687,34 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
 
   // --- Plans' keys (part B) ------------------------------------------------
 
-  /** A paid plan's setting, or null when it doesn't give a key. */
-  async function planSettingOn(runner: Executor, plan: string) {
+  /**
+   * A paid plan's setting, share-locked for the rest of the transaction,
+   * or null when it doesn't give a key. An admin's tick or untick
+   * (`savePlan`) locks the row for update, so a webhook's change and the
+   * admin's never interleave: the second waits for the first and reads
+   * what it saved. The row is made (off) the first time a plan is seen,
+   * so there's always one to lock, even before an admin's first tick.
+   */
+  async function lockedPlanSetting(
+    tx: BillingTransaction,
+    plan: string,
+  ): Promise<PlanSettingRow | null> {
     if (!isLicensePlan(plan)) return null;
-    const [row] = await runner
-      .select()
-      .from(planSettings)
-      .where(
-        and(eq(planSettings.planId, plan), eq(planSettings.enabled, true)),
-      );
-    return row ?? null;
+    const read = () =>
+      tx
+        .select()
+        .from(planSettings)
+        .where(eq(planSettings.planId, plan))
+        .for("share");
+    let [row] = await read();
+    if (!row) {
+      await tx
+        .insert(planSettings)
+        .values({ planId: plan, enabled: false })
+        .onConflictDoNothing({ target: planSettings.planId });
+      [row] = await read();
+    }
+    return row?.enabled ? row : null;
   }
 
   /**
@@ -694,15 +764,36 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
 
   /**
    * Billing's listener, inside Stripe's webhook transaction: a workspace
-   * moved onto a plan that gives a key gets it; one whose plan stopped
-   * giving it (the subscription ended, or moved to a plan without keys)
-   * raises `license.revoked`, unless an admin had disabled it already.
+   * moved onto a plan that gives a key gets it, and a key that had stopped
+   * (it was on no plan that gives one) raises `license.reinstated`; one
+   * whose plan stopped giving it (the subscription ended, or moved to a
+   * plan without keys) raises `license.revoked`. A key an admin disabled
+   * says neither. Both are keyed on the Stripe event, so a retry adds
+   * nothing.
    */
   const hooks: BillingHooks = {
     planChanged: [
       async (changed, tx, context) => {
         const at = now();
-        const to = await planSettingOn(tx, changed.to.plan);
+        // Both plans' settings, share-locked in one order (see above).
+        const settingOf = new Map<string, PlanSettingRow | null>();
+        for (const plan of [
+          ...new Set([changed.from.plan, changed.to.plan]),
+        ].sort())
+          settingOf.set(plan, await lockedPlanSetting(tx, plan));
+        const from = settingOf.get(changed.from.plan) ?? null;
+        const to = settingOf.get(changed.to.plan) ?? null;
+        // The workspace's key, locked against an admin's disable or enable.
+        const [key] = await tx
+          .select({
+            id: keys.id,
+            disabledAt: keys.disabledAt,
+            revokedAt: keys.revokedAt,
+          })
+          .from(keys)
+          .where(eq(keys.organizationId, changed.organizationId))
+          .for("update");
+        const live = key && !key.disabledAt && !key.revokedAt;
         if (to && isLicensePlan(changed.to.plan)) {
           await givePlanKeys(
             tx,
@@ -711,21 +802,16 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
             to,
             at,
           );
+          // It worked only while the plan before gave a key.
+          if (live && !from)
+            await reinstated(tx, key.id, "resubscribed", at, {
+              key: `license.reinstated:${key.id}:${changed.eventId}`,
+              context,
+            });
           return;
         }
-        if (changed.from.plan === changed.to.plan) return;
-        if (!(await planSettingOn(tx, changed.from.plan))) return;
-        const [key] = await tx
-          .select({ id: keys.id })
-          .from(keys)
-          .where(
-            and(
-              eq(keys.organizationId, changed.organizationId),
-              isNull(keys.disabledAt),
-              isNull(keys.revokedAt),
-            ),
-          );
-        if (key)
+        if (changed.from.plan === changed.to.plan || !from) return;
+        if (live)
           await revoked(tx, key.id, "plan_ended", at, {
             key: `license.revoked:${key.id}:${changed.eventId}`,
             context,
@@ -1137,10 +1223,16 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
           message:
             "This key's order was refunded, so it can't be turned back on.",
         });
-      await db
-        .update(keys)
-        .set({ disabledAt: null, disabledBy: null, updatedAt: now() })
-        .where(eq(keys.id, id));
+      await db.transaction(async (tx) => {
+        const at = now();
+        const [done] = await tx
+          .update(keys)
+          .set({ disabledAt: null, disabledBy: null, updatedAt: at })
+          .where(and(eq(keys.id, id), isNotNull(keys.disabledAt)))
+          .returning({ id: keys.id });
+        // Only the call that turned it on, and only if it works now.
+        if (done) await reinstated(tx, id, "enabled", at);
+      });
       return {
         license: await get(id),
         message: `Turned ${licenseKeyEnding(found.row.key)} back on.`,
@@ -1208,32 +1300,30 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
 
     /**
      * Saves a plan's setting. Ticking it gives a key to each workspace on
-     * the plan that hasn't one; unticking it stops theirs, each raising
-     * `license.revoked`. The number of activations applies to every key
-     * the plan gives at once.
+     * the plan that hasn't one, and the keys it had given before work
+     * again, each raising `license.reinstated`; unticking it stops theirs,
+     * each raising `license.revoked`. The number of activations applies to
+     * every key the plan gives at once. The keys are read in one query and
+     * their events saved in batches, so a busy plan is a few statements.
      */
     async savePlan(plan: PaidPlanId, input: LicensePlanInput) {
       const result = await db.transaction(async (tx) => {
         const at = now();
+        // Locked for update: a webhook's change waits (`lockedPlanSetting`).
         const [before] = await tx
           .select()
           .from(planSettings)
           .where(eq(planSettings.planId, plan))
           .for("update");
-        // The keys this plan gives now, which unticking stops.
-        const stopping =
-          before?.enabled && !input.enabled
-            ? await tx
-                .select({ id: keys.id })
-                .from(keys)
-                .where(
-                  and(
-                    sql`${keyPlan} = ${plan}`,
-                    isNull(keys.disabledAt),
-                    isNull(keys.revokedAt),
-                  ),
-                )
-            : [];
+        const wasOn = Boolean(before?.enabled);
+        // The plan's workspaces' keys that an admin hasn't stopped: those it
+        // gives while it's ticked.
+        const theirs = and(
+          isNotNull(keys.organizationId),
+          sql`${subscribedPlan} = ${plan}`,
+          isNull(keys.disabledAt),
+          isNull(keys.revokedAt),
+        ) as SQL;
         const values = {
           enabled: input.enabled,
           activationLimit: input.activationLimit,
@@ -1244,6 +1334,7 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
           .values({ planId: plan, ...values })
           .onConflictDoUpdate({ target: planSettings.planId, set: values });
         let made = 0;
+        let stopped = 0;
         if (input.enabled) {
           const on = await workspacesOn(tx, plan);
           made = await givePlanKeys(
@@ -1253,9 +1344,45 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
             input,
             at,
           );
+          // Ticked again: the keys made before now (not this save's) had
+          // stopped, and work again.
+          if (!wasOn && events) {
+            const back = await eventLicenses(
+              tx,
+              and(theirs, lt(keys.createdAt, at)) as SQL,
+            );
+            await events.licenses(
+              tx,
+              "license.reinstated",
+              back
+                .filter((license) => license.status === "active")
+                .map((license) => ({
+                  payload: {
+                    license,
+                    reason: "plan_enabled" as const,
+                    reinstatedAt: at.toISOString(),
+                  },
+                })),
+            );
+          }
+        } else if (wasOn) {
+          // Unticked: the keys it gave until this save, read as they are now.
+          const ending = await eventLicenses(tx, theirs);
+          stopped = ending.length;
+          if (events)
+            await events.licenses(
+              tx,
+              "license.revoked",
+              ending.map((license) => ({
+                payload: {
+                  license,
+                  reason: "plan_ended" as const,
+                  revokedAt: at.toISOString(),
+                },
+              })),
+            );
         }
-        for (const { id } of stopping) await revoked(tx, id, "plan_ended", at);
-        return { made, stopped: stopping.length };
+        return { made, stopped };
       });
       const saved = await planSetting(plan);
       const name = plans[plan].name;
