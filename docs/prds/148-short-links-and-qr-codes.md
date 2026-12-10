@@ -261,7 +261,9 @@ working, no meters, and revenue attribution with no pixel.
   time would help a large programme; the sync sends one parameter per affiliate (a limit near
   65,000); the report filters the demo viewer's rows after taking the top N; affiliate clicks now
   take last-click revenue credit from earlier `/go/` clicks, rotation arms included. Before this
-  part, and still open: Admin → Affiliates shows affiliates' codes to the demo viewer unmasked.
+  part, fixed 2026-12-10 (90abe7757): Admin → Affiliates showed affiliates' codes, named link keys
+  and coupon codes to the demo viewer unmasked; they now read as their first character (`q•••`),
+  and the demo privacy sweep covers those routes with an approved affiliate.
 
 - Affiliates' links on the same system: each approved affiliate's main link (`/r/<code>`) and
   named links (`/r/<key>`) are mirror rows in `short_links` (`subject_kind` `affiliate` or
