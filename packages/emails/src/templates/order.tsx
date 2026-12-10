@@ -24,7 +24,9 @@ Order.PreviewProps = {
     url: "https://starter.example.com/store/complete?session=cs_123",
     name: "Sam",
     subject: "Your order is confirmed",
-    body: "Thanks for your order, Sam. Here's what you bought.\n\nPricing playbook: £29.00\nTotal: £29.00",
+    // A license key's block (PRD 150) as the store writes it, after the
+    // downloads.
+    body: "Thanks for your order, Sam. Here's what you bought.\n\nUnit economics model: £29.00\nTotal: £29.00\n\nYour license key (your account's orders page always shows them):\nUnit economics model (on 3 devices): K7QF2-9XHMA-4D2RT-W8NPE-4FQ2K",
   },
   brand: previewBrand,
 } satisfies TemplateProps;

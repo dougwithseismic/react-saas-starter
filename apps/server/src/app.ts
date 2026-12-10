@@ -4,6 +4,7 @@ import {
   atMembersHome,
   changelogFeedPath,
   docsChangesFeedPath,
+  isLicenseApiPath,
   latestChangelogDate,
   newsletterAddress,
   newsletterFeedPath,
@@ -144,6 +145,7 @@ import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
 import { appRoutes } from "./modules/hooks/app-routes.js";
 import { type AppEvents, createAppEvents } from "./modules/hooks/service.js";
+import { createLicenses } from "./modules/licenses/service.js";
 import {
   createShortDomain,
   type ShortDomainAdapters,
@@ -401,6 +403,9 @@ export function createApp(
               billing.storeGateway,
             logger,
           }).orderSide,
+          // License keys (PRD 150): made when it's paid, revoked by a full
+          // refund.
+          licenses: createLicenses(db).orderSide,
           db,
           // A refund or lost chargeback of a bundle that started a subscription
           // (part D2) ends it at Stripe, after the webhook's transaction.
@@ -472,17 +477,27 @@ export function createApp(
         ? mediaHeaders
         : pageHeaders)(c, next),
   );
-  app.use(
-    "*",
-    cors({
-      origin: env.APP_ORIGIN,
-      credentials: true,
-      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      // X-Agent-Client: the site's own agent clients name themselves for
-      // MCP analytics (PRD 113).
-      allowHeaders: ["Content-Type", "Authorization", "X-Agent-Client"],
-      exposeHeaders: ["X-Request-Id"],
-    }),
+  const appCors = cors({
+    origin: env.APP_ORIGIN,
+    credentials: true,
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    // X-Agent-Client: the site's own agent clients name themselves for
+    // MCP analytics (PRD 113).
+    allowHeaders: ["Content-Type", "Authorization", "X-Agent-Client"],
+    exposeHeaders: ["X-Request-Id"],
+  });
+  // The license checks (PRD 150) answer any origin, so a seller's desktop
+  // or browser app can call them: no cookie goes, and the key is the
+  // secret.
+  const licenseCors = cors({
+    origin: "*",
+    allowMethods: ["POST", "OPTIONS"],
+    allowHeaders: ["Content-Type"],
+    exposeHeaders: ["X-Request-Id", "Retry-After"],
+    maxAge: 86_400,
+  });
+  app.use("*", (c, next) =>
+    (isLicenseApiPath(c.req.path) ? licenseCors : appCors)(c, next),
   );
   const smallBodies = bodyLimit({
     maxSize: 1024 * 1024,

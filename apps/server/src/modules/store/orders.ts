@@ -65,6 +65,7 @@ import type {
 import { grantPlan, lineGrants } from "../billing/plan-grants.js";
 import type { TicketOrders } from "../events/tickets.js";
 import type { Experiments } from "../experiments/service.js";
+import type { LicenseOrders } from "../licenses/service.js";
 import { paywallSaleConversion } from "../paywalls/attribution.js";
 import {
   type CancelSubscription,
@@ -78,6 +79,8 @@ import { downloadUrl } from "./downloads.js";
 import {
   type DownloadLink,
   downloadsPart,
+  type LicenseKeyLine,
+  licenseKeysPart,
   refundedEmail,
 } from "./order-emails.js";
 import {
@@ -373,6 +376,8 @@ export function confirmationEmail(
   downloads: DownloadLink[] = [],
   /** Checked out signed out: no account to find fresh links in. */
   guest = false,
+  /** Its license keys (PRD 150), one per unit of a product that issues them. */
+  licenses: LicenseKeyLine[] = [],
 ) {
   const money = (amount: number) => formatPrice(amount, order.currency);
   const rows: [string, string][] = [
@@ -430,12 +435,14 @@ export function confirmationEmail(
     ? addressLines(order.shippingAddress)
     : [];
   const files = downloadsPart(downloads, guest);
+  const keys = licenseKeysPart(licenses, guest);
   const body = [
     `Thanks for your order, ${name}. Here's what you bought.`,
     "",
     ...rows.map(([label, value]) => `${label}: ${value}`),
     ...(address.length ? ["", "Shipping to:", ...address] : []),
     ...files.body,
+    ...keys.body,
   ].join("\n");
   const html = [
     `<p>Thanks for your order, ${escapeHtml(name)}. Here's what you bought.</p>`,
@@ -449,6 +456,7 @@ export function confirmationEmail(
       ? [`<p>Shipping to:<br>${address.map(escapeHtml).join("<br>")}</p>`]
       : []),
     files.html,
+    keys.html,
   ].join("");
   return { subject: `Order #${order.number} confirmed`, body, html };
 }
@@ -526,6 +534,12 @@ export type OrderWriterDeps = {
    * and refunded when their event filled first, inside this transaction.
    */
   tickets?: TicketOrders;
+  /**
+   * License keys (PRD 150): a paid order's keys made, one per unit of a
+   * product that issues them, and a fully refunded order's revoked, inside
+   * this transaction. The confirmation lists them.
+   */
+  licenses?: LicenseOrders;
 };
 
 export type VoidInvoice = (input: {
@@ -1107,6 +1121,12 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         .where(eq(orderItems.orderId, order.id))
         .orderBy(asc(orderItems.position));
     }
+    // License keys (PRD 150), one per unit of a product that issues them,
+    // unless it's all come back already.
+    const licenses =
+      deps.licenses && now.status !== "refunded"
+        ? await deps.licenses.issue(tx, now, items, event.at)
+        : [];
     await recordOrderEvent(tx, {
       orderId: now.id,
       kind: "paid",
@@ -1209,7 +1229,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
           occurredAt: event.at,
         },
       ]);
-      void confirm(shown, now, session.id, links);
+      void confirm(shown, now, session.id, links, licenses);
     });
   }
 
@@ -1228,6 +1248,8 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
     context: BillingHookContext,
   ) {
     if (order.status !== "refunded") return;
+    // Its license keys stop working (PRD 150); a partial refund leaves them.
+    await deps.licenses?.revoke(tx, order, at);
     const { cancel: bundled } = await revokeGrants(tx, {
       orderId: order.id,
       ids: null,
@@ -1349,6 +1371,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
     row: OrderRow,
     sessionId: string,
     links: DownloadLink[],
+    licenses: LicenseKeyLine[] = [],
   ) {
     if (!row.email) return;
     if (!deps.sendEmail || !deps.emailReady) {
@@ -1359,7 +1382,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       return;
     }
     const name = row.name?.split(" ")[0] || "there";
-    const email = confirmationEmail(order, name, links, !row.userId);
+    const email = confirmationEmail(order, name, links, !row.userId, licenses);
     try {
       await deps.sendEmail({
         kind: "order",

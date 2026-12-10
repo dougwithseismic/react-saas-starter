@@ -50,6 +50,56 @@ export function downloadsPart(links: DownloadLink[], guest = false) {
   };
 }
 
+/** A license key the confirmation lists (PRD 150). */
+export type LicenseKeyLine = {
+  key: string;
+  product: string;
+  expiresAt: Date | null;
+  activationLimit: number | null;
+};
+
+/** "On 3 devices, until 3 March 2027": what a key allows, in words. */
+function licenseTerms(line: LicenseKeyLine) {
+  const devices =
+    line.activationLimit === null
+      ? null
+      : `on ${line.activationLimit} ${line.activationLimit === 1 ? "device" : "devices"}`;
+  const until = line.expiresAt ? `until ${day(line.expiresAt)}` : null;
+  return [devices, until].filter(Boolean).join(", ");
+}
+
+/**
+ * The license keys' part of the confirmation, text and HTML: each key with
+ * its product and what it allows, and where to find them again.
+ */
+export function licenseKeysPart(keys: LicenseKeyLine[], guest = false) {
+  if (!keys.length) return { body: [] as string[], html: "" };
+  const again = guest
+    ? "Keep this email: it's where your keys are."
+    : "Your account's orders page always shows them.";
+  const heading = keys.length === 1 ? "Your license key" : "Your license keys";
+  const label = (line: LicenseKeyLine) => {
+    const terms = licenseTerms(line);
+    return terms ? `${line.product} (${terms})` : line.product;
+  };
+  return {
+    body: [
+      "",
+      `${heading} (${again.charAt(0).toLowerCase()}${again.slice(1, -1)}):`,
+      ...keys.map((line) => `${label(line)}: ${line.key}`),
+    ],
+    html: [
+      `<p>${heading}. ${escapeHtml(again)}</p>`,
+      '<table role="presentation" cellpadding="6" style="border-collapse:collapse;width:100%">',
+      ...keys.map(
+        (line) =>
+          `<tr><td>${escapeHtml(label(line))}</td><td style="text-align:right;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:0.04em;white-space:nowrap">${escapeHtml(line.key)}</td></tr>`,
+      ),
+      "</table>",
+    ].join(""),
+  };
+}
+
 /** Fresh download links an admin sent for an order. */
 export function downloadsEmail(
   order: { number: number },

@@ -1229,6 +1229,10 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
         ],
       ],
       [schema.storeOrderEvents, ["kind", "message", "stripe_refund_id"]],
+      // License keys (PRD 150): the key, the product's title at sale, and
+      // the name an app gave an activation.
+      [schema.licenseKeys, ["key", "product_title"]],
+      [schema.licenseActivations, ["name"]],
       [
         schema.storeOrderInstalments,
         ["payment_intent_id", "status", "hosted_invoice_url"],

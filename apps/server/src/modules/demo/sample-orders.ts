@@ -39,6 +39,11 @@ import type Stripe from "stripe";
 import type { Environment } from "../../config/env.js";
 import { planPrices } from "../billing/config.js";
 import { applyStripeEvent } from "../billing/webhook.js";
+import {
+  addSampleActivations,
+  addSampleLicenseSetting,
+} from "../licenses/samples.js";
+import { createLicenses } from "../licenses/service.js";
 import { storeOrderHooks } from "../store/orders.js";
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -443,6 +448,8 @@ export async function applySampleOrders(
   };
   if (!plan.orders.length) return result;
   await db.transaction(async (tx) => {
+    // The sample spreadsheet model issues license keys (PRD 150).
+    await addSampleLicenseSetting(tx);
     for (const sample of plan.orders) {
       const inserted = await tx
         .insert(schema.storeOrders)
@@ -465,6 +472,7 @@ export async function applySampleOrders(
     hooks: storeOrderHooks({
       appOrigin: env.APP_ORIGIN,
       logger: { info() {}, warn: note("warning") },
+      licenses: createLicenses(db).orderSide,
     }),
     logger: { warn: note("warning") },
   };
@@ -476,6 +484,7 @@ export async function applySampleOrders(
     const paid = await applyStripeEvent(db, paidEvent(sample), billing);
     if (paid.applied) result.paid += 1;
   }
+  await addSampleActivations(db);
   // An admin's changes: fulfilled (with tracking) or cancelled, each once.
   for (const sample of plan.orders) {
     const { spec, order } = sample;

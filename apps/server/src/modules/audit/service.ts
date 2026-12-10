@@ -12,6 +12,7 @@ import {
   type DesignTaskPreset,
   designTaskPresetLabels,
   isSampleData,
+  licenseKeyEnding,
   toCsv,
   type WorkspaceAuditEntry,
   type WorkspaceAuditQuery,
@@ -602,6 +603,23 @@ export function createAudit(
           ? {
               label: row.title,
               state: { status: row.status, impact: row.impact },
+            }
+          : null;
+      }
+      // A license key (PRD 150): by its last group, never whole.
+      case "license": {
+        const [row] = await db
+          .select({
+            key: schema.licenseKeys.key,
+            disabledAt: schema.licenseKeys.disabledAt,
+            revokedAt: schema.licenseKeys.revokedAt,
+          })
+          .from(schema.licenseKeys)
+          .where(eq(schema.licenseKeys.id, id));
+        return row
+          ? {
+              label: licenseKeyEnding(row.key),
+              state: { disabled: !!row.disabledAt, refunded: !!row.revokedAt },
             }
           : null;
       }
