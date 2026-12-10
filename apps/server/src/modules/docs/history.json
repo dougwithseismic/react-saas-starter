@@ -221,8 +221,8 @@
       "commit": "2c3dc46af1"
     },
     "docs/public/59-the-store.md": {
-      "hash": "4c60e7fc198653fb1063ac17adf3fc3208db1889",
-      "date": "2026-12-10T06:32:29.000Z",
+      "hash": "3bee3acc29fdcd43c85bacad1fe667696f090dd4",
+      "date": "2026-12-10T07:07:21.000Z",
       "commit": null
     },
     "docs/public/60-reusable-components.md": {
@@ -308,14 +308,14 @@
   },
   "changes": [
     {
-      "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-10T06:32:29.000Z",
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-10T07:07:21.000Z",
       "commit": null,
-      "line": "Docs for invoices, event reports and event tools: the public guides, the handbook pages, the PRD's notes and the changelog",
+      "line": "Invoices take added or included tax from the order, sample orders have none, and ticket checkouts keep the page without its query",
       "added": false
     },
     {
-      "file": "docs/public/59-the-store.md",
+      "file": "docs/public/41-analytics-and-the-audience.md",
       "date": "2026-12-10T06:32:29.000Z",
       "commit": null,
       "line": "Docs for invoices, event reports and event tools: the public guides, the handbook pages, the PRD's notes and the changelog",
