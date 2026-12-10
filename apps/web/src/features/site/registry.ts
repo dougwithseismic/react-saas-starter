@@ -7,6 +7,7 @@ import type { UserComponent } from "@craftjs/core";
 import { AnswerCards } from "../answers/block";
 import { communityBlocks } from "../community";
 import { courseBlocks } from "../courses/blocks";
+import { coursePieces } from "../courses/pieces";
 import { eventBlocks } from "../events/blocks";
 import { GlossaryBlock } from "../glossary/block";
 import { TermOfTheDay } from "../glossary/today-block";
@@ -86,6 +87,7 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   TermOfTheDay: TermOfTheDay as UserComponent<never>,
   // Courses (PRD 99, part A)
   ...courseBlocks,
+  ...coursePieces,
   // The newsletter's post and archive (PRD 100, part A)
   ...newsletterBlocks,
   // Members' home (PRD 101, part A)

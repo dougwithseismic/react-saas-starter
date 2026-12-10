@@ -42,6 +42,27 @@
 - The demo account no longer sees draft posts on the site, as visitors don't.
 - Try it: Admin → Pages → Newsletter post, open the editor, and pick a post in the
   Previewing bar.
+### Design your course pages like any page (PRD 156, part C1) · New
+- On the **Course** page, any words, picture or button can show the course's own details:
+  its name, summary, "2 modules · 3 lessons · 34 min", the price ("Free", or nothing for a
+  course only a plan opens), the was price and the saving, instalments, what it's included
+  with, the instructor's name, role, bio and photo, the cover, and links to enrol, the first
+  free lesson and the instructor's page. Type `{` in any words, or use **Insert field**, to
+  pick one.
+- Anything showing a detail a course doesn't have, such as a price on a plan-only course, is
+  left off that course's page. In the editor it shows faded, with why.
+- A **Previewing** bar over the Course page in the editor draws the page with any of your
+  courses, drafts too, or a sample course to design with. The link keeps the one you picked.
+- **Insert → Course** has the course page in pieces: **Lessons**, **Enrol box**, **Price**
+  and **Instructor**.
+- The template's Course page is now built from these pieces: the Home / Courses trail, the
+  course's name, facts, teacher and cover beside a card with the price and the Enrol box,
+  then the lessons, the instructor and the questions. A site that hasn't changed its Course
+  page gets the new one with the next site update; one you changed keeps yours, and the
+  older course blocks still work.
+- A draft course's page shows only to admins. Lessons only enrolled students can open never
+  show their content on the course page or in the editor.
+- Try it: Admin → Pages → Course, open the editor, and pick a course in the Previewing bar.
 
 ### Design your product pages like any page (PRD 156, part A1) · New
 - On the store's **Product** page, any words, picture or button can show the product's own

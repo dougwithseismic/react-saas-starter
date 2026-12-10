@@ -23,6 +23,7 @@ import {
   type CourseInput,
   type CourseOfferState,
   type CourseOutline,
+  type CoursePagePreview,
   type CourseProgress,
   type CourseStudents,
   type CourseStudentsQuery,
@@ -2210,6 +2211,29 @@ export function createCourses(
           map.set(coursePath(old), coursePath(row.slug));
       }
       return map;
+    },
+
+    /**
+     * What the page editor can preview the Course page with (PRD 156, part
+     * C1): every course, drafts too, newest change first. Read only.
+     */
+    async pageItems(): Promise<CoursePagePreview["items"]> {
+      const rows = await db
+        .select({
+          id: courses.id,
+          slug: courses.slug,
+          title: courses.title,
+          status: courses.status,
+          cover: sql<string | null>`${courses.cover}->>'src'`,
+        })
+        .from(courses)
+        .orderBy(desc(courses.updatedAt), asc(courses.id))
+        .limit(200);
+      return rows.map((row) => ({
+        ...row,
+        status: row.status === "published" ? "published" : "draft",
+        cover: row.cover || null,
+      }));
     },
 
     /** Whether staff opening this course address need its draft (the renderer). */

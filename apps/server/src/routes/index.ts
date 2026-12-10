@@ -1336,10 +1336,16 @@ export function apiRoutes(
         components,
         siteGate: gate,
         store: storePages(store, auth),
-        course: coursePages(courses, auth, {
-          translations: courseTranslations,
-          languages: () => siteSettings.current(),
-        }),
+        course: coursePages(
+          courses,
+          auth,
+          {
+            translations: courseTranslations,
+            languages: () => siteSettings.current(),
+          },
+          // Its price fields (PRD 156, part C1).
+          (courseId) => store.publicCourseSale(courseId),
+        ),
         // A product's and a course's page with a Reviews block carry their
         // verified reviews (PRD 129), for the rating in their structured
         // data.
@@ -1410,10 +1416,18 @@ export function apiRoutes(
     .route("/api", memberProfileRoutes(auth, profiles))
     .route(
       "/api",
-      courseRoutes(auth, courses, pages, viewers, env.BETTER_AUTH_SECRET, {
-        origin: env.APP_ORIGIN,
-        name: () => site.identity().then((identity) => identity.name),
-      }),
+      courseRoutes(
+        auth,
+        courses,
+        pages,
+        viewers,
+        env.BETTER_AUTH_SECRET,
+        {
+          origin: env.APP_ORIGIN,
+          name: () => site.identity().then((identity) => identity.name),
+        },
+        (courseId) => store.publicCourseSale(courseId),
+      ),
     )
     .route("/api", courseTranslationRoutes(auth, courseTranslations))
     .route("/api", courseImportRoutes(auth, courseImports))

@@ -675,6 +675,12 @@ body limit (`isCourseImportUpload`).
 (`courses/list`) are designed once in the editor. Their blocks are in
 `apps/web/src/features/courses/blocks.tsx`: Course hero, Outcomes, Syllabus, What's included,
 Teacher, FAQ, Offer and Course list. The renderer passes the course as `SiteContext.course`.
+Since PRD 156 (part C1) the Course page's layers can also use the course's fields
+(`{course.title}`, `{course.price}`, `{course.lessons}`, `{course.instructor}`, the cover, the
+enrol link and so on), and Insert → **Course** has Lessons, Enrol box, Price and Instructor;
+the editor's **Previewing** bar draws the page with any course, drafts too. A draft course's
+page fills in only for an admin. The template's Course page is built from them: see
+[Site editor](site-editor).
 Courses are in the sitemap, llms files and site search (`sources.ts`); a locked lesson is
 noindex, and a draft course's lessons are kept out of site search and the public
 `list_site_pages` agent tool too. The Course page can be A/B tested (part B2): a test on it runs

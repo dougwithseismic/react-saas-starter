@@ -33,6 +33,7 @@ import {
 import { playerTime } from "./podcast.js";
 import { pageReviewsSchema, reviewStructuredData } from "./reviews.js";
 import { absoluteUrl, breadcrumbs, imageAddressSchema } from "./seo.js";
+import { publicCourseSaleSchema } from "./store.js";
 
 export const courseLimits = {
   title: 120,
@@ -754,8 +755,31 @@ export const siteCourseSchema = z.object({
   // On a course's page (PRD 129): its rating and newest reviews, counting
   // only verified reviews that aren't hidden. Left out with none.
   reviews: pageReviewsSchema.optional(),
+  // On a course's page (PRD 156, part C1): how the store sells it alone,
+  // for its price fields; null when it isn't on sale.
+  sale: publicCourseSaleSchema.nullable().optional(),
 });
 export type SiteCourse = z.infer<typeof siteCourseSchema>;
+
+/**
+ * What the page editor previews the Course page with (PRD 156, part C1):
+ * every course, drafts too, newest change first, and the one asked for as
+ * its page shows it. With none asked for, the newest published one; null
+ * with no course to show.
+ */
+export const coursePagePreviewSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      slug: z.string(),
+      title: z.string(),
+      status: courseStatusSchema,
+      cover: z.string().nullable(),
+    }),
+  ),
+  shown: siteCourseSchema.nullable(),
+});
+export type CoursePagePreview = z.infer<typeof coursePagePreviewSchema>;
 
 /* The learner's own -------------------------------------------------------- */
 

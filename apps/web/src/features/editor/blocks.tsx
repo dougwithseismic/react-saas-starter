@@ -9,6 +9,7 @@ import {
   appBlockName,
   appBlocks,
   type BlockSpec,
+  coursePieceBlockNames,
   eventPieceBlockNames,
   expand,
   growthBlockNames,
@@ -289,6 +290,8 @@ export const insertGroups: [string, string[]][] = [
   ["Product", [...productPieceBlockNames]],
   // A post's page in pieces (PRD 156, part B).
   ["Post", [...postPieceBlockNames]],
+  // A course's page in pieces (PRD 156, part C1), as an event's.
+  ["Course", [...coursePieceBlockNames]],
   // Social proof, What's new and the plan quiz (PRD 95, part B): small
   // enough for an overlay's corner.
   ["Marketing", [...growthBlockNames]],

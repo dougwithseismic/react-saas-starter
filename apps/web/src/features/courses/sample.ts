@@ -65,3 +65,10 @@ export const editorSampleSite: SiteCourse = {
   kind: "course",
   course: editorSampleCourse,
 };
+
+/**
+ * Whether a course is the editor's sample: that very object, since a site
+ * can publish its own copy of the template's course, with the same id.
+ */
+export const isEditorSample = (course: PublicCourse) =>
+  course === editorSampleCourse;

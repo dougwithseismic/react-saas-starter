@@ -418,6 +418,54 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
     const draft = await shown(`/courses/${slug}`, admin.cookie);
     assert.equal(draft.body.course.preview, true);
     assert.equal(draft.cache, "private, no-store");
+    // Not sold on its own: its price fields stay empty (PRD 156, part C1).
+    assert.equal(draft.body.course.sale, null);
+    // The demo viewer is a visitor to a draft course's page: its fields
+    // fill for an admin only.
+    const looker = await signup("course-looker");
+    await db
+      .update(schema.user)
+      .set({ role: "viewer" })
+      .where(eq(schema.user.id, looker.id));
+    assert.equal(
+      (await call("GET", `/api/pages?path=/courses/${slug}`, looker.cookie))
+        .status,
+      404,
+    );
+
+    // The page editor previews the Course page with any course, drafts
+    // too (PRD 156, part C1). Only the admin side can ask.
+    const previewPath = "/api/admin/course-pages/preview";
+    for (const cookie of [undefined, reader.cookie])
+      assert.ok(
+        [401, 403].includes((await call("GET", previewPath, cookie)).status),
+      );
+    const designed = await ok(
+      await call("GET", `${previewPath}?course=${slug}`, admin.cookie),
+    );
+    assert.equal(designed.shown?.course?.slug, slug);
+    assert.equal(designed.shown?.preview, true);
+    assert.equal(designed.shown?.sale, null);
+    assert.equal(
+      designed.items.find((item: { slug: string }) => item.slug === slug)
+        ?.status,
+      "draft",
+    );
+    // Its outline, never a lesson's words.
+    assert.ok(designed.shown.course.totals.lessons > 0);
+    assert.ok(!JSON.stringify(designed).includes(words("Pick a customer")));
+    // The demo viewer designs with the sample: no real course, nor its
+    // name or address.
+    const masked = await ok(
+      await call("GET", `${previewPath}?course=${slug}`, looker.cookie),
+    );
+    assert.equal(masked.shown, null);
+    assert.ok(!JSON.stringify(masked).includes("Launch it"));
+    assert.ok(!JSON.stringify(masked).includes(slug));
+    assert.equal(
+      masked.items.find((item: { id: string }) => item.id === created.id)?.slug,
+      created.id,
+    );
     // Nor does the site's search find its published lessons.
     const searched = await ok(
       await call("GET", `/api/site/search?q=${encodeURIComponent("Welcome")}`),

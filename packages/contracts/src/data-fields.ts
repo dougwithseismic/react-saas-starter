@@ -15,13 +15,31 @@
  * category's page `{category.title}` from its category, formatted as the
  * product page formats them. Then the newsletter's (part B): a post's page
  * fills `{post.title}` or `{post.readingTime}` from its post, and
- * `{author.name}` or `{author.photo}` from its first author.
+ * `{author.name}` or `{author.photo}` from its first author. A course's
+ * page (part C1) fills `{course.price}`, `{course.lessons}` or
+ * `{course.instructor}` from its course, its published outline only: no
+ * lesson's content is a field.
  *
  * The functions read the event's helpers only when called, so this file can
  * sit anywhere in the contracts' import graph.
  */
 import { authorPath, markdownText } from "./answers.js";
 import { eventPlaceLabels } from "./community-events.js";
+import {
+  countWord,
+  courseFacts,
+  courseWords,
+  previewWord,
+  teacherNames,
+} from "./course-words.js";
+import {
+  courseAccessSentence,
+  courseLessons,
+  coursePath,
+  formatMinutes,
+  type PublicCourse,
+  type SiteCourse,
+} from "./courses.js";
 import {
   eventClock,
   eventDay,
@@ -44,6 +62,7 @@ import { type PageReviews, ratingText, reviewCountText } from "./reviews.js";
 import {
   categoryPath,
   formatPrice,
+  type InstalmentPlan,
   instalmentTotal,
   type PublicCategory,
   type PublicProduct,
@@ -84,6 +103,7 @@ export const dataSourceIds = [
   "category",
   "post",
   "author",
+  "course",
 ] as const;
 export type DataSourceId = (typeof dataSourceIds)[number];
 
@@ -111,6 +131,14 @@ export type PageCategory = { category?: PublicCategory | null };
  */
 export type PageAuthor = { author: PostAuthor | null };
 
+/**
+ * A course as its page shows it (PRD 156, part C1): its published outline,
+ * its sale when the store sells it alone, and the page language's words.
+ */
+export type PageCourse = Pick<SiteCourse, "sale" | "words"> & {
+  course: PublicCourse;
+};
+
 /** The items a page is showing, by source. */
 export type PageData = {
   event?: PublicEvent | null;
@@ -118,6 +146,7 @@ export type PageData = {
   category?: PageCategory | null;
   post?: PublicPost | null;
   author?: PageAuthor | null;
+  course?: PageCourse | null;
 };
 
 /** What a store page's data fills fields from: its product or category. */
@@ -135,6 +164,15 @@ export function newsletterPageData(
   if (newsletter?.kind !== "post") return {};
   const { post } = newsletter;
   return { post, author: { author: post.authors[0] ?? null } };
+}
+
+/** What a course's page fills fields from: its course, never a lesson's. */
+export function coursePageData(
+  site: SiteCourse | undefined,
+): Pick<PageData, "course"> {
+  if (site?.kind !== "course" || !site.course) return {};
+  const { course, sale, words } = site;
+  return { course: { course, sale, words } };
 }
 
 const field = (
@@ -624,6 +662,191 @@ export const authorFields: readonly DataField[] = [
   ),
 ];
 
+/**
+ * A course's fields (PRD 156, part C1), and its instructor's: its first
+ * teacher, as an event's first host.
+ */
+export const courseFields: readonly DataField[] = [
+  field("title", "Title", "Course"),
+  field("summary", "Summary", "Course", "text", undefined, "has no summary"),
+  field(
+    "about",
+    "About",
+    "Course",
+    "text",
+    "What it's about, from Details",
+    "has nothing about it",
+  ),
+  field(
+    "facts",
+    "Facts",
+    "Course",
+    "text",
+    "3 modules · 11 lessons · 1 h 25 min",
+    "has no published lessons",
+  ),
+  field(
+    "lessons",
+    "Lessons",
+    "Course",
+    "text",
+    "11 lessons, counted from the published ones",
+    "has no published lessons",
+  ),
+  field(
+    "modules",
+    "Modules",
+    "Course",
+    "text",
+    "3 modules",
+    "has no published lessons",
+  ),
+  field(
+    "length",
+    "Length",
+    "Course",
+    "text",
+    "1 h 25 min: its lessons' minutes added up",
+    "has no lesson lengths",
+  ),
+  field(
+    "previews",
+    "Free previews",
+    "Course",
+    "text",
+    "2 free preview lessons, open to anyone",
+    "has no free previews",
+  ),
+  field(
+    "access",
+    "Who it opens for",
+    "Course",
+    "text",
+    "Free with an account., or Included with Pro.",
+  ),
+  field(
+    "certificate",
+    "Certificate",
+    "Course",
+    "text",
+    "Shows Certificate of completion only on a course that gives one",
+    "gives no certificate",
+  ),
+  field(
+    "price",
+    "Price",
+    "Price",
+    "text",
+    "£49.00 as checkout charges it, or Free",
+    "isn't sold on its own",
+  ),
+  field(
+    "compareAt",
+    "Was price",
+    "Price",
+    "text",
+    "Its price before the reduction, only while it's reduced",
+    "isn't reduced",
+  ),
+  field("saving", "Saving", "Price", "text", "Save £20", "isn't reduced"),
+  field(
+    "instalments",
+    "Instalments",
+    "Price",
+    "text",
+    "or 3 monthly payments of £20",
+    "can't be paid in instalments",
+  ),
+  field(
+    "instructor",
+    "Instructor's name",
+    "Instructor",
+    "text",
+    "Its first teacher",
+    "names no instructor",
+  ),
+  field(
+    "instructorRole",
+    "Instructor's role",
+    "Instructor",
+    "text",
+    undefined,
+    "has no role for its instructor",
+  ),
+  field(
+    "instructorBio",
+    "Instructor's bio",
+    "Instructor",
+    "text",
+    undefined,
+    "has no bio for its instructor",
+  ),
+  {
+    ...field(
+      "instructorPhoto",
+      "Instructor's photo",
+      "Instructor",
+      "image",
+      undefined,
+      "has no photo of its instructor",
+    ),
+    alt: "instructor",
+  },
+  field(
+    "teachers",
+    "Every teacher",
+    "Instructor",
+    "text",
+    "Ada Lovelace and Grace Hopper",
+    "names no instructor",
+  ),
+  {
+    ...field("cover", "Cover", "Pictures", "image", undefined, "has no cover"),
+    alt: "coverAlt",
+  },
+  field(
+    "coverAlt",
+    "Cover's description",
+    "Pictures",
+    "text",
+    undefined,
+    "has no cover description",
+  ),
+  field("url", "The course's page", "Links", "link"),
+  field(
+    "enrol",
+    "To the Enrol box",
+    "Links",
+    "link",
+    "Jumps to its ways in: Buy, Enrol, Join or Continue",
+    "has no lessons to take yet",
+  ),
+  field(
+    "buy",
+    "To Buy",
+    "Links",
+    "link",
+    "Jumps to the Enrol box, only while it's sold on its own",
+    "isn't sold on its own",
+  ),
+  field(
+    "preview",
+    "First free preview",
+    "Links",
+    "link",
+    undefined,
+    "has no free previews",
+  ),
+  field(
+    "instructorUrl",
+    "Instructor's page",
+    "Links",
+    "link",
+    undefined,
+    "names no instructor",
+  ),
+];
+
 export const dataSources: Record<
   DataSourceId,
   {
@@ -638,6 +861,7 @@ export const dataSources: Record<
   category: { label: "Category", fields: categoryFields, item: "a category" },
   post: { label: "Post", fields: postFields, item: "a post" },
   author: { label: "Author", fields: authorFields, item: "an author" },
+  course: { label: "Course", fields: courseFields, item: "a course" },
 };
 
 /** The token a field is written as: `{event.title}`. */
@@ -700,6 +924,11 @@ const fieldAliases: Record<string, readonly string[]> = {
   role: ["job", "position", "line"],
   bio: ["about", "description"],
   photo: ["image", "picture", "avatar", "headshot"],
+  // A course's (PRD 156, part C1).
+  lessons: ["syllabus", "outline", "curriculum"],
+  length: ["duration", "hours", "minutes"],
+  instructor: ["teacher", "tutor", "author"],
+  enrol: ["enroll", "join", "start"],
 };
 export const fieldKeywords = (item: DataField): readonly string[] =>
   fieldAliases[item.key] ?? [];
@@ -941,6 +1170,13 @@ function buyable(item: PageProduct) {
   );
 }
 
+/** "or 3 monthly payments of £10 (£30 in all)": a payment plan, in words. */
+const instalmentWords = (
+  plan: InstalmentPlan,
+  money: (amount: number) => string,
+) =>
+  `or ${plan.payments} monthly payments of ${money(plan.price)} (${money(instalmentTotal(plan))} in all)`;
+
 /**
  * A product's value for a field, formatted as its page shows it: "" when
  * it has none (no sale, no second picture), undefined with no such field.
@@ -989,12 +1225,10 @@ export function productFieldValue(
         : item.pricesIncludeTax
           ? "Tax included."
           : "Tax is added at checkout.";
-    case "instalments": {
-      const plan = product.instalments;
-      return plan
-        ? `or ${plan.payments} monthly payments of ${money(plan.price)} (${money(instalmentTotal(plan))} in all)`
+    case "instalments":
+      return product.instalments
+        ? instalmentWords(product.instalments, money)
         : "";
-    }
     case "stock":
       return stockWords(product);
     case "soldOut":
@@ -1146,6 +1380,96 @@ export function authorFieldValue(
 }
 
 /**
+ * The course page's anchor for its Enrol box: `{course.enrol}` and
+ * `{course.buy}` jump there, and so does a sealed lesson's "Enrol".
+ */
+export const courseEnrolAnchor = "enrol";
+
+/**
+ * A course's value for a field, as its page shows it: "" when it has none
+ * (no sale, no teacher), undefined with no such field. Only what its page
+ * shows visitors: the published outline, never a lesson's content.
+ */
+export function courseFieldValue(
+  item: PageCourse,
+  key: string,
+): string | undefined {
+  const { course } = item;
+  const words = courseWords(item.words);
+  const { totals, access } = course;
+  // Sold alone in the store (never a free course), as checkout charges it:
+  // none while checkout is off, as the Enrol box then has no Buy.
+  const sold = item.sale?.checkout || item.sale?.checkoutPreview;
+  const sale = access.free || !sold ? null : (item.sale ?? null);
+  const money = (amount: number) => formatPrice(amount, sale?.currency ?? "");
+  const reduced =
+    sale?.compareAtPrice != null && sale.compareAtPrice > sale.price
+      ? sale.compareAtPrice
+      : null;
+  const teacher = course.teachers[0];
+  const preview = () => courseLessons(course).find((lesson) => lesson.preview);
+  switch (key) {
+    case "title":
+      return course.title;
+    case "summary":
+      return course.summary;
+    case "about":
+      return course.about;
+    case "facts":
+      return totals.lessons ? courseFacts(course, words).join(" · ") : "";
+    case "lessons":
+      return totals.lessons ? countWord(words, totals.lessons, "lesson") : "";
+    case "modules":
+      return totals.lessons ? countWord(words, totals.modules, "module") : "";
+    case "length":
+      return formatMinutes(totals.minutes);
+    case "previews":
+      return totals.previews ? previewWord(words, totals.previews) : "";
+    case "access":
+      return courseAccessSentence(access);
+    case "certificate":
+      return course.certificates ? "Certificate of completion" : "";
+    case "price":
+      if (access.free) return words.free;
+      return sale ? money(sale.price) : access.email ? words.free : "";
+    case "compareAt":
+      return reduced === null ? "" : money(reduced);
+    case "saving":
+      return reduced === null || !sale
+        ? ""
+        : `Save ${money(reduced - sale.price)}`;
+    case "instalments":
+      return sale?.instalments ? instalmentWords(sale.instalments, money) : "";
+    case "instructor":
+      return teacher?.name ?? "";
+    case "instructorRole":
+      return teacher?.role ?? "";
+    case "instructorBio":
+      return teacher?.bio ?? "";
+    case "instructorPhoto":
+      return teacher?.photoUrl ?? "";
+    case "teachers":
+      return teacherNames(course);
+    case "cover":
+      return course.cover?.src ?? "";
+    case "coverAlt":
+      return course.cover?.alt ?? "";
+    case "url":
+      return coursePath(course.slug);
+    case "enrol":
+      return totals.lessons ? `#${courseEnrolAnchor}` : "";
+    case "buy":
+      return sale && totals.lessons ? `#${courseEnrolAnchor}` : "";
+    case "preview":
+      return preview()?.path ?? "";
+    case "instructorUrl":
+      return teacher ? authorPath(teacher.slug) : "";
+    default:
+      return undefined;
+  }
+}
+
+/**
  * The product fields its reviews fill: a page using one carries the
  * product's reviews, as a page with a Reviews block does.
  */
@@ -1193,6 +1517,7 @@ function sourceValue(
     return categoryFieldValue(item as PageCategory, key);
   if (source === "post") return postFieldValue(item as PublicPost, key);
   if (source === "author") return authorFieldValue(item as PageAuthor, key);
+  if (source === "course") return courseFieldValue(item as PageCourse, key);
   return eventFieldValue(item as PublicEvent, key);
 }
 

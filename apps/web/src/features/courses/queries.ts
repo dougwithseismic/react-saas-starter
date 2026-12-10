@@ -28,6 +28,7 @@ import {
   courseImportListSchema,
   courseImportSchema,
   courseJoinSchema,
+  coursePagePreviewSchema,
   courseProgressSchema,
   courseRemindersSchema,
   courseRemovedSchema,
@@ -261,6 +262,23 @@ export const adminCourseOptions = (id: string) =>
         adminCourseSchema,
         signal,
       ),
+  });
+
+/**
+ * What the page editor previews the Course page with (PRD 156, part C1):
+ * every course, and the one asked for (the newest published without).
+ */
+export const coursePagePreviewOptions = (slug?: string) =>
+  queryOptions({
+    queryKey: ["admin", "course-pages", "preview", slug ?? ""],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/course-pages/preview${slug ? `?course=${encodeURIComponent(slug)}` : ""}`,
+        coursePagePreviewSchema,
+        signal,
+      ),
+    staleTime: 30_000,
+    placeholderData: (previous) => previous,
   });
 
 /** The lesson a page is, for the editor's lesson settings; null when it isn't one. */

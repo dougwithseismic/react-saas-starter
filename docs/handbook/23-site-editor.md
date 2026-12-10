@@ -2974,6 +2974,47 @@ hidden-when-empty rules.
   without a subtitle or a cover leaves those layers out. Newsletter post stays in Insert and
   keeps working. The site patch replaces an unedited Post page (template point 89).
 
+**Course fields and the course blocks (PRD 156, part C1).** The Course page (`courses/course`)
+works as the Product page does, with the same tokens, pickers, chips and hidden-when-empty rules.
+
+- **Fields.** `courseFields` in `data-fields.ts`, source `course`: the name, summary, about,
+  facts ("2 modules · 3 lessons · 34 min"), lessons, modules, length, free previews, access
+  ("Included with Pro."), certificate; price ("£49.00", "Free", or empty for a course only a
+  plan opens), was price, saving, instalments; the instructor (the first teacher), their role,
+  bio and photo, and every teacher's name; the cover and its alt text; and links to the
+  course's page, the Enrol box (`#enrol`, empty with no lessons), Buy (`#enrol` while it's on
+  sale), the first free lesson and the instructor's author page. `courseFieldValue` formats
+  them with the course's fixed words (`course-words.ts`, which the course blocks and
+  translations share). Only the course's published outline is read: lesson titles, lengths
+  and which are free previews, never a lesson's content. `coursePageData` turns the page's
+  `SiteCourse` into `PageData`, which `PageDataProvider` takes as `course`; the course page's
+  `SiteCourse` now carries its store sale (`sale`, from `publicCourseSale`) for the price fields,
+  which the Enrol box's Buy reads too rather than asking for it again (`useCourseSale`). The
+  price and Buy fields are empty while checkout is off and there's no checkout preview.
+- **Previewing.** `CoursePreviewBar` (`features/editor/course-preview.tsx`), drawn by the shared
+  `PreviewingBar`: the course shown (cover, name, price, lessons, Draft) with every course,
+  published then drafts, and a made-up **Sample course**. The choice is `?course=<slug>`
+  (`_sample`) and saves nothing. It reads `GET /api/admin/course-pages/preview?course=`
+  (admins, the demo viewer and content editors), which answers the courses and the one shown as
+  its page shows it, with its sale; left out, the newest published course. The demo viewer
+  gets the courses by id, their names masked and without covers, and shows none, so the
+  sample is used. A design's live preview uses the sample course.
+- **Drafts.** The pages API fills a draft course's page only for an admin (`preview: true`);
+  everyone else gets 404. Its lessons' pages are as before.
+- **Blocks.** Insert → **Course** has Lessons, Enrol box, Price and Instructor (`CourseLessons`,
+  `CourseEnrol`, `CoursePrice`, `CourseInstructor` in `features/courses/pieces.tsx`, listed in
+  `coursePieceBlockNames`). Each shows the page's course, or in the editor with none the sample
+  with a note; there's no per-block course pick yet. A block placed on the page draws its own
+  white band, in a column a box (`PiecePlaced`). Price is left out for a course that isn't
+  sold on its own, Instructor for one that names no teacher, Lessons for one with none; in the
+  editor they're faded with the reason. Only the Enrol box carries the `enrol` id.
+- **Template.** The template's Course page (`site-template/pages/courses.ts`) is a breadcrumb,
+  the name, summary, facts, teachers and cover bound to the course's fields beside a sticky
+  card with the Price and the Enrol box, then What you'll learn, Lessons, What's included,
+  Instructor, Reviews, Questions and a closing band whose button goes to `{course.enrol}`. The
+  older Course hero, Syllabus, Teacher and Offer blocks stay in Insert and keep working. The
+  site patch replaces an unedited Course page (template point 90) and leaves an edited one.
+
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,
 so a figure written into a page's props would stay as it was the day it was installed. Pages
 name plan facts instead, and `packages/contracts/src/plan-facts.ts` fills them in from `plans`

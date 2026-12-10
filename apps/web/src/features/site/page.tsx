@@ -429,6 +429,7 @@ export default function SiteView(): ReactNode {
                         events={data.events}
                         store={data.store}
                         newsletter={data.newsletter}
+                        course={data.course}
                       >
                         <main id="main-content">
                           {data.locked ? (

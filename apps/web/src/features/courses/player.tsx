@@ -35,6 +35,7 @@ import {
   type CourseProgress,
   type CourseWords,
   countWord,
+  courseEnrolAnchor,
   courseLessons,
   coursePath,
   courseWords,
@@ -551,7 +552,7 @@ function Player({
     : 0;
   // A preview someone can't keep going from: the quiet enrol bar.
   const enrol = !sealed && !open && lesson.preview && !!state;
-  const enrolHref = `${coursePath(course.slug)}#enrol`;
+  const enrolHref = `${coursePath(course.slug)}#${courseEnrolAnchor}`;
 
   const markButton = (className: string) => (
     <button

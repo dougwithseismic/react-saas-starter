@@ -20,6 +20,7 @@ import { Check } from "lucide-react";
 import { useId, useState } from "react";
 import { ApiError } from "../../lib/auth-client";
 import { useHydrated } from "../../lib/ssr";
+import { useSite } from "../site/kit/editable";
 import { signInHref, signUpHref } from "../site/paywall/actions";
 import { purchaseModeOf } from "../store/blocks/purchase";
 import { PreviewLabel } from "../store/cart/preview-label";
@@ -30,11 +31,19 @@ import { courseProgressOptions } from "./queries";
 /** The course's sale, when it has one; never for a free course. */
 export function useCourseSale(courseId: string, free: boolean) {
   const hydrated = useHydrated();
+  // The course's own page carries its sale (PRD 156, part C1): not asked
+  // for again. Shown only once hydrated, as when it's fetched.
+  const { course: site } = useSite();
+  const known =
+    site?.kind === "course" && site.course?.id === courseId
+      ? site.sale
+      : undefined;
   const sale = useQuery({
     ...courseSaleOptions(courseId),
     enabled: hydrated && !free,
+    ...(known === undefined ? {} : { initialData: { sale: known } }),
   });
-  const found = sale.data?.sale ?? null;
+  const found = hydrated ? (sale.data?.sale ?? null) : null;
   // Nothing to buy with (no Stripe, no preview): no Buy button either.
   return found && purchaseModeOf(found) !== "off" ? found : null;
 }

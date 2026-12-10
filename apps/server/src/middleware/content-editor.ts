@@ -53,6 +53,8 @@ const routes: [methods: string[], path: RegExp][] = [
   [["GET"], /^\/api\/admin\/store\/page-preview$/],
   // The post the newsletter's Post page is previewed with (PRD 156, part B).
   [["GET"], /^\/api\/admin\/newsletter\/page-preview$/],
+  // The course the Course page is previewed with (PRD 156, part C1).
+  [["GET"], /^\/api\/admin\/course-pages\/preview$/],
 ];
 
 /** Whether a content editor may make this request to an admin route. */
