@@ -2,6 +2,7 @@ CREATE TABLE "booking_calendar" (
 	"id" text PRIMARY KEY NOT NULL,
 	"url" text NOT NULL,
 	"busy" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"skipped" integer DEFAULT 0 NOT NULL,
 	"synced_at" timestamp with time zone,
 	"tried_at" timestamp with time zone,
 	"error" text,

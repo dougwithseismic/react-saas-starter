@@ -1,5 +1,5 @@
 {
-  "id": "8cf10f27-02bd-4493-8e89-23eec376af4c",
+  "id": "86e7f2cc-01de-4fba-b058-60b4fb0a3002",
   "prevId": "de2e543d-3361-49b2-ae2a-e382b4749612",
   "version": "7",
   "dialect": "postgresql",
@@ -9887,6 +9887,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "skipped": {
+          "name": "skipped",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "synced_at": {
           "name": "synced_at",

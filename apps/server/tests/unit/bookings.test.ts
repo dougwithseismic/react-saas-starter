@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   bookingAvailabilityInputSchema,
+  bookingBusySpans,
   bookingClashes,
   bookingCreateInputSchema,
   bookingLengthWords,
   bookingSlotDays,
   bookingSlots,
   bookingSlug,
+  bookingSpansClash,
   bookingTypeInputSchema,
   bookingWeeklySchema,
   bookingWhenWords,
@@ -39,6 +41,7 @@ const type = {
   noticeMinutes: 0,
   horizonDays: 7,
 };
+const dayMs = 86_400_000;
 const everyDay = (start: string, end: string) =>
   Object.fromEntries(
     ["1", "2", "3", "4", "5", "6", "7"].map((day) => [day, [{ start, end }]]),
@@ -227,6 +230,109 @@ test("a live booking and its buffer, the larger of the two, keep slots away", ()
     "2026-12-14T11:00:00.000Z",
     "2026-12-14T11:30:00.000Z",
   ]);
+});
+
+test("busy times read once as sorted, merged spans clash exactly as one by one", () => {
+  // A seeded run of random busy times and sessions: the spans agree with
+  // bookingClashes on every one, buffers on either side included.
+  let seed = 153;
+  const random = (below: number) => {
+    seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return seed % below;
+  };
+  const base = Date.parse("2027-01-04T00:00:00Z");
+  const minute = 60_000;
+  for (let round = 0; round < 200; round++) {
+    const busy = Array.from({ length: random(12) }, () => {
+      const start = base + random(48 * 60) * minute;
+      return {
+        startsAt: new Date(start).toISOString(),
+        endsAt: new Date(start + (1 + random(120)) * minute).toISOString(),
+        bufferMinutes: [0, 0, 5, 15, 30][random(5)] as number,
+      };
+    });
+    const bufferMinutes = [0, 10, 15][random(3)] as number;
+    const spans = bookingBusySpans(busy, bufferMinutes, {
+      from: base - dayMs,
+      to: base + 3 * dayMs,
+    });
+    for (let i = 0; i < 40; i++) {
+      const start = base + random(48 * 60) * minute;
+      const end = start + (5 + random(90)) * minute;
+      assert.equal(
+        bookingSpansClash(spans, start, end),
+        bookingClashes(busy, { start, end, bufferMinutes }),
+        `round ${round}, ${new Date(start).toISOString()}`,
+      );
+    }
+  }
+  // Touching spans merge; times outside the window are left out.
+  const spans = bookingBusySpans(
+    [
+      {
+        startsAt: "2027-01-04T10:00:00Z",
+        endsAt: "2027-01-04T11:00:00Z",
+        bufferMinutes: 0,
+      },
+      {
+        startsAt: "2027-01-04T11:00:00Z",
+        endsAt: "2027-01-04T12:00:00Z",
+        bufferMinutes: 0,
+      },
+      {
+        startsAt: "2026-01-04T10:00:00Z",
+        endsAt: "2026-01-04T11:00:00Z",
+        bufferMinutes: 0,
+      },
+    ],
+    0,
+    { from: base, to: base + dayMs },
+  );
+  assert.deepEqual(spans, {
+    starts: [Date.parse("2027-01-04T10:00:00Z")],
+    ends: [Date.parse("2027-01-04T12:00:00Z")],
+  });
+});
+
+test("thousands of busy times from a calendar don't slow the page", () => {
+  // 5,000 busy times over 180 days (a full calendar's worth) and a
+  // 10-minute type open all day for 180 days: some 26,000 starts. One by
+  // one that was 130 million comparisons.
+  const now = new Date("2027-01-04T00:00:00Z");
+  const busy = Array.from({ length: 5_000 }, (_, i) => {
+    const start = now.getTime() + i * 50 * 60_000 + 7 * 60_000;
+    return {
+      startsAt: new Date(start).toISOString(),
+      endsAt: new Date(start + 20 * 60_000).toISOString(),
+      bufferMinutes: 0,
+    };
+  });
+  const input = {
+    type: { ...type, minutes: 10, horizonDays: 180 },
+    timeZone: "UTC",
+    weekly: everyDay("00:00", "24:00"),
+    timeOff: [],
+    busy,
+    now,
+  };
+  const started = performance.now();
+  const slots = bookingSlots(input);
+  const took = performance.now() - started;
+  assert.ok(took < 1_000, `took ${took} ms`);
+  // None clashes, checked the slow way on a sample.
+  for (const slot of slots.filter((_, i) => i % 97 === 0)) {
+    const start = Date.parse(slot);
+    assert.equal(
+      bookingClashes(busy, {
+        start,
+        end: start + 10 * 60_000,
+        bufferMinutes: 0,
+      }),
+      false,
+    );
+  }
+  // The first busy time is 00:07 to 00:27: 00:00 clashes, 00:30 doesn't.
+  assert.equal(slots[0], "2027-01-04T00:30:00.000Z");
 });
 
 test("a slot reads in the booker's own zone, grouped by their days", () => {

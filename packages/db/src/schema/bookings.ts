@@ -40,6 +40,8 @@ export const bookingSettings = pgTable("booking_settings", {
 // no response, log or audit entry carries it, only its host. The server
 // reads it every 15 minutes; a read that fails keeps the busy times it
 // had (`synced_at` is when they were read) and says why in `error`.
+// `skipped`: events the last good read left out because they couldn't be
+// read (a rule that can't be followed, too many repeats before now).
 export const bookingCalendar = pgTable("booking_calendar", {
   id: text("id").primaryKey(),
   url: text("url").notNull(),
@@ -47,6 +49,7 @@ export const bookingCalendar = pgTable("booking_calendar", {
     .$type<{ startsAt: string; endsAt: string }[]>()
     .notNull()
     .default([]),
+  skipped: integer("skipped").notNull().default(0),
   syncedAt: at("synced_at"),
   triedAt: at("tried_at"),
   error: text("error"),

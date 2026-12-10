@@ -257,6 +257,12 @@ export const bookingCalendarSchema = z.object({
   error: z.string().nullable(),
   /** Busy times kept from the last good read, still to come. */
   busy: z.number().int(),
+  /**
+   * Events the last good read left out because they couldn't be read (a
+   * repeating rule that can't be followed, too many repeats before now):
+   * their times don't come off the open times.
+   */
+  skipped: z.number().int(),
   /** The next few of them, soonest first. */
   next: z.array(bookingBusySchema),
   /** How often it's read, in minutes. */
@@ -606,6 +612,58 @@ export function bookingClashes(
 }
 
 /**
+ * Busy times as spans a session of `bufferMinutes` mustn't overlap (ms):
+ * each widened on both sides by the larger of its buffer and the
+ * session's, those that can't touch `from` to `to` left out, then sorted
+ * and merged. Read once, then checked against any number of sessions with
+ * `bookingSpansClash`, in the same terms as `bookingClashes`.
+ */
+export function bookingBusySpans(
+  busy: readonly BookingBusy[],
+  bufferMinutes: number,
+  { from, to }: { from: number; to: number },
+) {
+  const spans: [number, number][] = [];
+  for (const row of busy) {
+    const gap = Math.max(row.bufferMinutes, bufferMinutes) * 60_000;
+    const start = new Date(row.startsAt).getTime() - gap;
+    const end = new Date(row.endsAt).getTime() + gap;
+    if (end > from && start < to) spans.push([start, end]);
+  }
+  spans.sort((a, b) => a[0] - b[0]);
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (const [start, end] of spans) {
+    const last = ends.length - 1;
+    if (last >= 0 && start <= (ends[last] as number))
+      ends[last] = Math.max(ends[last] as number, end);
+    else {
+      starts.push(start);
+      ends.push(end);
+    }
+  }
+  return { starts, ends };
+}
+
+/** Whether a session at `start` to `end` (ms) overlaps one of the spans. */
+export function bookingSpansClash(
+  spans: { starts: readonly number[]; ends: readonly number[] },
+  start: number,
+  end: number,
+) {
+  // The first span that ends after the session starts: the spans are
+  // apart and sorted, so their ends are too.
+  let low = 0;
+  let high = spans.ends.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((spans.ends[middle] as number) > start) high = middle;
+    else low = middle + 1;
+  }
+  return low < spans.starts.length && (spans.starts[low] as number) < end;
+}
+
+/**
  * The open slots of a booking type, as instants (ISO), earliest first.
  * Each day in the host's zone from now (plus the notice) to the horizon,
  * each range of that weekday's hours, a start every 30 minutes (or every
@@ -631,7 +689,12 @@ export function bookingSlots(input: {
   const step = Math.min(30, type.minutes) * 60_000;
   const earliest = now.getTime() + type.noticeMinutes * 60_000;
   const latest = now.getTime() + type.horizonDays * 86_400_000;
-  const { busy } = input;
+  // Read once: thousands of busy times from the host's calendar, checked
+  // against every start, would otherwise be read again for each.
+  const spans = bookingBusySpans(input.busy, type.bufferMinutes, {
+    from: earliest,
+    to: latest + length,
+  });
   const off = (day: string) =>
     timeOff.some((row) => row.startsOn <= day && day <= row.endsOn);
   const out = new Set<number>();
@@ -643,12 +706,7 @@ export function bookingSlots(input: {
       const to = zonedInstant(day, clockMinutes(range.end), timeZone);
       for (let start = from; start + length <= to; start += step) {
         if (start < earliest || start > latest) continue;
-        const session = {
-          start,
-          end: start + length,
-          bufferMinutes: type.bufferMinutes,
-        };
-        if (!bookingClashes(busy, session)) out.add(start);
+        if (!bookingSpansClash(spans, start, start + length)) out.add(start);
       }
     }
   }

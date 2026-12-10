@@ -2,7 +2,8 @@
  * Admin → Bookings → Hours → Your calendar (PRD 153, part B): the host's
  * private calendar address (an iCal feed), whose busy times come off the
  * open times. The server reads it every 15 minutes; a read that fails
- * keeps the busy times it had and says why here. The address is a secret:
+ * keeps the busy times it had and says why here, and events it couldn't
+ * read (left out, the rest kept) are counted here. The address is a secret:
  * once saved it's never sent back, only its host, so replacing it means
  * pasting it again.
  */
@@ -177,6 +178,14 @@ function Connected({
             ? `Read ${relativeTime(calendar.syncedAt)}: ${busy}. Read again every ${calendar.everyMinutes} minutes.`
             : "Not read yet."}
         </p>
+        {calendar.skipped > 0 && (
+          <p className="text-[12px] text-foreground">
+            {calendar.skipped === 1
+              ? "1 event in your calendar couldn't be read, so its times are still open to book."
+              : `${calendar.skipped} events in your calendar couldn't be read, so their times are still open to book.`}{" "}
+            A repeating event with an unusual rule can do this.
+          </p>
+        )}
         {calendar.error && (
           <p role="alert" className="text-[12px] text-destructive">
             {calendar.triedAt

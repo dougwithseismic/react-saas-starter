@@ -87,10 +87,11 @@ import {
   refundPending,
 } from "../store/timeline.js";
 import {
-  busyFromCalendar,
   CalendarError,
+  type CalendarParser,
   type CalendarReader,
   calendarLimits,
+  parseInWorker,
 } from "./calendar.js";
 import { bookingHref, bookingIdOf, bookingToken } from "./links.js";
 
@@ -135,6 +136,11 @@ export type BookingsDeps = {
    * guard); tests pass a stub. Unset, no calendar can be added.
    */
   readCalendar?: CalendarReader;
+  /**
+   * Reads a calendar file's busy times: in a worker thread ended after 5
+   * seconds (calendar.ts), unless a test passes its own.
+   */
+  parseCalendar?: CalendarParser;
 };
 
 /**
@@ -332,7 +338,10 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     const [off, busy, calendar] = await Promise.all([
       timeOffRows(runner),
       busyOf(runner, except),
-      calendarBusy(runner),
+      calendarBusy(
+        runner,
+        now().getTime() + (session.horizonDays + 1) * 24 * hour,
+      ),
     ]);
     return bookingSlots({
       type: session,
@@ -355,18 +364,31 @@ export function createBookings(db: Database, deps: BookingsDeps) {
   }
 
   /**
-   * The busy times kept from the host's calendar, still to come. Each
-   * keeps a session's own buffer clear of it, as a booking does. Only
-   * booking and moving check them: a slot held while it's paid for isn't
-   * taken back because the calendar filled it meanwhile.
+   * The busy times kept from the host's calendar, still to come and
+   * starting before `until` (ms): a type's horizon. Each keeps a session's
+   * own buffer clear of it, as a booking does. Only booking and moving
+   * check them: a slot held while it's paid for isn't taken back because
+   * the calendar filled it meanwhile.
    */
-  async function calendarBusy(runner: Runner): Promise<BookingBusy[]> {
+  async function calendarBusy(
+    runner: Runner,
+    until: number,
+  ): Promise<BookingBusy[]> {
     const row = await calendarRow(runner);
     if (!row) return [];
     const after = now().getTime() - 24 * hour;
-    return row.busy
-      .filter((block) => Date.parse(block.endsAt) > after)
-      .map((block) => ({ ...block, bufferMinutes: 0 }));
+    const kept: BookingBusy[] = [];
+    for (const block of row.busy) {
+      const startsAt = Date.parse(block.startsAt);
+      const endsAt = Date.parse(block.endsAt);
+      if (endsAt > after && startsAt < until)
+        kept.push({
+          startsAt: new Date(startsAt),
+          endsAt: new Date(endsAt),
+          bufferMinutes: 0,
+        });
+    }
+    return kept;
   }
 
   /** The calendar as the host sees it: never its address, only its host. */
@@ -384,19 +406,25 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       triedAt: row?.triedAt?.toISOString() ?? null,
       error: row?.error ?? null,
       busy: ahead.length,
+      skipped: row?.skipped ?? 0,
       next: ahead.slice(0, 5),
       everyMinutes: calendarLimits.everyMinutes,
     };
   }
 
-  /** Reads a calendar's busy times in the host's zone; CalendarError if not. */
+  const parseCalendar = deps.parseCalendar ?? parseInWorker();
+
+  /**
+   * Reads a calendar's busy times in the host's zone, and how many of its
+   * events couldn't be read; CalendarError if it can't be read at all.
+   */
   async function readBusy(url: string) {
     if (!deps.readCalendar)
       throw new CalendarError("Calendars can't be read on this server.");
     const text = await deps.readCalendar(url);
     const settings = await readSettings();
     const at = now().getTime();
-    return busyFromCalendar(text, {
+    return parseCalendar(text, {
       zone: settings.timeZone,
       from: at - 24 * hour,
       to: at + calendarLimits.aheadDays * 24 * hour,
@@ -424,9 +452,9 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     if (!parsed.success)
       throw fail(400, parsed.error.issues[0]?.message ?? "Check the address");
     const url = parsed.data.url;
-    let busy: Awaited<ReturnType<typeof readBusy>>;
+    let read: Awaited<ReturnType<typeof readBusy>>;
     try {
-      busy = await readBusy(url);
+      read = await readBusy(url);
     } catch (error) {
       logger?.warn(
         { reason: readFailure(error) },
@@ -438,7 +466,8 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     const at = now();
     const values = {
       url,
-      busy,
+      busy: read.busy,
+      skipped: read.skipped,
       syncedAt: at,
       triedAt: at,
       error: null,
@@ -493,10 +522,15 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       eq(calendarTable.url, row.url),
     );
     try {
-      const busy = await readBusy(row.url);
+      const read = await readBusy(row.url);
       await db
         .update(calendarTable)
-        .set({ busy, syncedAt: now(), error: null })
+        .set({
+          busy: read.busy,
+          skipped: read.skipped,
+          syncedAt: now(),
+          error: null,
+        })
         .where(same);
     } catch (error) {
       logger?.warn(

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
@@ -11,8 +12,10 @@ import {
 import {
   busyFromCalendar,
   CalendarError,
+  calendarLimits,
   calendarTarget,
   createCalendarReader,
+  parseInWorker,
 } from "../../src/modules/bookings/calendar.js";
 
 /*
@@ -25,6 +28,12 @@ import {
  * plain http and credentials refused, a size cap, a timeout, redirects
  * re-checked, and errors that never carry the address. Plus reminders'
  * rules and words.
+ *
+ * And files meant to hurt (PR #341's review): a rule ical.js never
+ * returns from, read in a worker that's ended; series from 1970 started
+ * near the window, and the ones that still can't reach it counted; one
+ * bad event left out, not the whole calendar; events with no UID, or a
+ * UID that two series share.
  */
 
 const zone = "America/New_York";
@@ -46,7 +55,12 @@ const event = (...lines: string[]) => [
 ];
 const iso = (value: string) => new Date(value).toISOString();
 const read = (text: string, window = { from, to }) =>
-  busyFromCalendar(text, { zone, ...window });
+  busyFromCalendar(text, { zone, ...window }).busy;
+const readAll = (
+  text: string,
+  options: Partial<Parameters<typeof busyFromCalendar>[1]> = {},
+) => busyFromCalendar(text, { zone, from, to, ...options });
+const day = 86_400_000;
 
 test("timed events: UTC, an IANA TZID, a zone the file defines, and none", () => {
   const busy = read(
@@ -416,4 +430,299 @@ test("reminders: up to three, each 10 minutes to a week ahead, furthest first", 
   assert.equal(bookingReminderWords(10_080), "1 week");
   assert.equal(bookingReminderWords(60), "1 hour");
   assert.equal(bookingReminderWords(30), "30 minutes");
+});
+
+/* Files meant to hurt (PR #341's review) ------------------------------------ */
+
+const fixture = (name: string) =>
+  readFileSync(
+    new URL(`../fixtures/calendars/${name}`, import.meta.url),
+    "utf8",
+  );
+
+test("a rule that never matches is left out before it's walked, and counted", () => {
+  // February 30th daily and February 31st hourly: ical.js walks both for
+  // ever. Left out (2), the rest read, at once.
+  const started = performance.now();
+  const read = readAll(fixture("never-matches.ics"));
+  assert.ok(performance.now() - started < 1_000);
+  assert.equal(read.skipped, 2);
+  assert.deepEqual(read.busy, [
+    {
+      startsAt: iso("2027-01-08T12:00:00Z"),
+      endsAt: iso("2027-01-08T12:30:00Z"),
+    },
+  ]);
+});
+
+test("in the worker, a rule ical.js never returns from is ended, and the server keeps answering", async () => {
+  // A good file reads in the worker as it does here.
+  const parse = parseInWorker({ parseMs: 1_000 });
+  const good = await parse(fixture("bad-events.ics"), { zone, from, to });
+  assert.deepEqual(good, readAll(fixture("bad-events.ics")));
+
+  // The never-matching rules with the check before walking turned off:
+  // ical.js spins, and the worker is ended after its second.
+  let ticks = 0;
+  const ticking = setInterval(() => ticks++, 20);
+  const started = performance.now();
+  await assert.rejects(
+    parse(fixture("never-matches.ics"), {
+      zone,
+      from,
+      to,
+      precheck: false,
+    }),
+    (error: unknown) =>
+      error instanceof CalendarError &&
+      !error.refused &&
+      /took longer than a second to read/.test(error.message),
+  );
+  clearInterval(ticking);
+  const waited = performance.now() - started;
+  assert.ok(waited >= 1_000 && waited < 8_000, `ended after ${waited} ms`);
+  // This thread was free all along: the interval kept firing.
+  assert.ok(ticks >= 25, `${ticks} ticks while the worker spun`);
+  assert.equal(calendarLimits.parseMs, 5_000);
+});
+
+test("series from 1970 start near the window, quickly, the TZID path too", () => {
+  // Ten daily events since 1970 in a TZID the file doesn't define: each
+  // used to spend its 20,000 steps before 2027 and read nothing.
+  const started = performance.now();
+  const read = readAll(fixture("since-1970.ics"));
+  const took = performance.now() - started;
+  assert.ok(took < 1_500, `took ${took} ms`);
+  assert.equal(read.skipped, 0);
+  // Every day of January and February 2027, ten half hours each.
+  assert.equal(read.busy.length, 59 * 10);
+  // 08:00 in Berlin is 07:00 UTC in winter.
+  assert.equal(read.busy[0]?.startsAt, iso("2027-01-01T07:00:00Z"));
+  assert.equal(read.busy.at(-1)?.startsAt, iso("2027-02-28T16:00:00Z"));
+});
+
+test("a COUNT is cut by the occurrences passed; weekly and hourly keep their pattern", () => {
+  // Daily from 1 January 1970, the last occurrence on 15 January 2027:
+  // more than the 20,000 steps a series may take, read from near the end.
+  const last = Date.UTC(2027, 0, 15);
+  const count = (last - Date.UTC(1970, 0, 1)) / day + 1;
+  assert.ok(count > calendarLimits.perEvent);
+  const counted = readAll(
+    ics(
+      ...event(
+        "UID:counted",
+        "DTSTART:19700101T060000Z",
+        "DTEND:19700101T063000Z",
+        `RRULE:FREQ=DAILY;COUNT=${count}`,
+      ),
+      // Over long before the window: nothing, and nothing left out.
+      ...event(
+        "UID:over",
+        "DTSTART:19700101T070000Z",
+        "DTEND:19700101T073000Z",
+        "RRULE:FREQ=DAILY;COUNT=20000",
+      ),
+    ),
+  );
+  assert.equal(counted.skipped, 0);
+  assert.equal(counted.busy.length, 15);
+  assert.equal(counted.busy.at(-1)?.startsAt, iso("2027-01-15T06:00:00Z"));
+
+  // Mondays and Wednesdays since a Monday in 1970.
+  const weekly = read(
+    ics(
+      ...event(
+        "UID:weekly",
+        "DTSTART:19700105T150000Z",
+        "DTEND:19700105T160000Z",
+        "RRULE:FREQ=WEEKLY;BYDAY=MO,WE",
+      ),
+    ),
+    { from, to: Date.parse("2027-01-15T00:00:00Z") },
+  );
+  assert.deepEqual(
+    weekly.map((block) => block.startsAt),
+    [
+      iso("2027-01-04T15:00:00Z"),
+      iso("2027-01-06T15:00:00Z"),
+      iso("2027-01-11T15:00:00Z"),
+      iso("2027-01-13T15:00:00Z"),
+    ],
+  );
+
+  // Every 5 hours since 1970: still on its 5-hour beat in 2027.
+  const start = Date.UTC(1970, 0, 1);
+  const hourly = read(
+    ics(
+      ...event(
+        "UID:hourly",
+        "DTSTART:19700101T000000Z",
+        "DTEND:19700101T001000Z",
+        "RRULE:FREQ=HOURLY;INTERVAL=5",
+      ),
+    ),
+    { from, to: from + 2 * day },
+  );
+  assert.ok(hourly.length >= 9);
+  for (const block of hourly)
+    assert.equal((Date.parse(block.startsAt) - start) % (5 * 3_600_000), 0);
+});
+
+test("a series that still can't reach the window, or runs out of time, is counted", () => {
+  // A COUNT with BY parts can't be cut by arithmetic: walked from 2000 at
+  // two a hour, its 20,000 steps end in 2001.
+  const capped = readAll(
+    ics(
+      ...event(
+        "UID:capped",
+        "DTSTART:20000101T000000Z",
+        "DTEND:20000101T000500Z",
+        "RRULE:FREQ=HOURLY;BYMINUTE=0,30;COUNT=1000000",
+      ),
+      ...event("UID:single", "DTSTART:20270108T120000Z", "DURATION:PT30M"),
+    ),
+  );
+  assert.equal(capped.skipped, 1);
+  assert.equal(capped.busy.length, 1);
+
+  // No time left: every series is left out and counted; single events
+  // are still read.
+  const late = readAll(fixture("since-1970.ics"), { budgetMs: 0 });
+  assert.equal(late.skipped, 10);
+  assert.deepEqual(late.busy, []);
+});
+
+test("one event that can't be read is left out and counted; the rest are read", () => {
+  // WEEKLY with BYMONTHDAY: ical.js throws when it's walked.
+  const walked = readAll(fixture("bad-events.ics"));
+  assert.equal(walked.skipped, 1);
+  assert.deepEqual(walked.busy, [
+    {
+      startsAt: iso("2027-01-12T08:00:00Z"),
+      endsAt: iso("2027-01-12T08:30:00Z"),
+    },
+  ]);
+
+  // A month 13: ical.js refuses the whole file for it, so each event is
+  // read on its own, still with the file's time zones.
+  const refused = readAll(
+    fixture("bad-events.ics").replace(
+      "RRULE:FREQ=WEEKLY;BYMONTHDAY=1",
+      "RRULE:FREQ=DAILY;BYMONTH=13",
+    ),
+  );
+  assert.equal(refused.skipped, 1);
+  assert.deepEqual(refused.busy, walked.busy);
+});
+
+test("events with no UID are read; series sharing a UID are all kept, each with its own moves", () => {
+  const read = readAll(
+    ics(
+      // No UID: a single event, and a short series.
+      ...event("DTSTART:20270108T120000Z", "DURATION:PT30M"),
+      ...event(
+        "DTSTART:20270109T120000Z",
+        "DURATION:PT30M",
+        "RRULE:FREQ=DAILY;COUNT=2",
+      ),
+      // Two series with one UID: both kept. The move goes to the one that
+      // started last before it.
+      ...event(
+        "UID:shared",
+        "DTSTART:20270111T080000Z",
+        "DURATION:PT30M",
+        "RRULE:FREQ=DAILY;COUNT=3",
+      ),
+      ...event(
+        "UID:shared",
+        "DTSTART:20270201T080000Z",
+        "DURATION:PT30M",
+        "RRULE:FREQ=DAILY;COUNT=3",
+      ),
+      ...event(
+        "UID:shared",
+        "RECURRENCE-ID:20270202T080000Z",
+        "DTSTART:20270202T170000Z",
+        "DURATION:PT30M",
+      ),
+      // Two single events with one UID: both kept.
+      ...event("UID:twice", "DTSTART:20270115T100000Z", "DURATION:PT30M"),
+      ...event("UID:twice", "DTSTART:20270116T100000Z", "DURATION:PT30M"),
+    ),
+  );
+  assert.equal(read.skipped, 0);
+  assert.deepEqual(
+    read.busy.map((block) => block.startsAt),
+    [
+      iso("2027-01-08T12:00:00Z"),
+      iso("2027-01-09T12:00:00Z"),
+      iso("2027-01-10T12:00:00Z"),
+      iso("2027-01-11T08:00:00Z"),
+      iso("2027-01-12T08:00:00Z"),
+      iso("2027-01-13T08:00:00Z"),
+      iso("2027-01-15T10:00:00Z"),
+      iso("2027-01-16T10:00:00Z"),
+      iso("2027-02-01T08:00:00Z"),
+      iso("2027-02-02T17:00:00Z"),
+      iso("2027-02-03T08:00:00Z"),
+    ],
+  );
+});
+
+test("a move or cancel touches only its own series, even from before where the walk starts", () => {
+  const busy = read(
+    ics(
+      // Two daily series at 09:00 UTC; B's 5 January is cancelled. A's
+      // stays: ical.js on its own gave every series every move in the file.
+      ...event(
+        "UID:a",
+        "DTSTART:20270101T090000Z",
+        "DTEND:20270101T093000Z",
+        "RRULE:FREQ=DAILY;COUNT=7",
+      ),
+      ...event(
+        "UID:b",
+        "DTSTART:20270101T090000Z",
+        "DTEND:20270101T100000Z",
+        "RRULE:FREQ=DAILY;COUNT=7",
+      ),
+      ...event(
+        "UID:b",
+        "RECURRENCE-ID:20270105T090000Z",
+        "DTSTART:20270105T090000Z",
+        "DTEND:20270105T100000Z",
+        "STATUS:CANCELLED",
+      ),
+      // A series since 1970 with its 1975 occurrence moved into 2027: the
+      // walk starts near 2027, and the move still counts.
+      ...event(
+        "UID:old",
+        "DTSTART:19700101T050000Z",
+        "DTEND:19700101T051000Z",
+        "RRULE:FREQ=DAILY;UNTIL=19800101T000000Z",
+      ),
+      ...event(
+        "UID:old",
+        "RECURRENCE-ID:19750101T050000Z",
+        "DTSTART:20270110T150000Z",
+        "DTEND:20270110T160000Z",
+      ),
+    ),
+    { from, to: Date.parse("2027-01-12T00:00:00Z") },
+  );
+  const on = (date: string) =>
+    busy.filter((block) => block.startsAt.startsWith(date));
+  assert.deepEqual(on("2027-01-05"), [
+    {
+      startsAt: iso("2027-01-05T09:00:00Z"),
+      endsAt: iso("2027-01-05T09:30:00Z"),
+    },
+  ]);
+  assert.equal(on("2027-01-06")[0]?.endsAt, iso("2027-01-06T10:00:00Z"));
+  assert.deepEqual(on("2027-01-10"), [
+    {
+      startsAt: iso("2027-01-10T15:00:00Z"),
+      endsAt: iso("2027-01-10T16:00:00Z"),
+    },
+  ]);
 });
