@@ -62,10 +62,10 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   then, such a change is skipped and needs `railway up` from a clean export of main.
 
 - **Courses (PRD 99, part B2 live since 2026-12-02)**: certificates are off on the sample course
-  in production; turn them on in Admin → Courses → the course → Details if you want them. The
-  lesson clips have captions but no voice: adding narration needs a text-to-speech service we're
-  licensed to ship (say which, and it goes in the recorder), then `pnpm demos:record` and
-  `pnpm demos:publish` for the 11 `course-*` clips.
+  in production; turn them on in Admin → Courses → the course → Details if you want them. The 11
+  lesson clips are published (2026-12-10) with captions and no voice: adding narration needs a
+  text-to-speech service we're licensed to ship (say which, and it goes in the recorder), then
+  `pnpm demos:record course-…` and `pnpm demos:publish` for the `course-*` clips again.
 - **The Fit for Business bundle (PRD 93, part D)**: publish the draft bundle in Admin → Store so
   the store's bundle shows on the site.
 

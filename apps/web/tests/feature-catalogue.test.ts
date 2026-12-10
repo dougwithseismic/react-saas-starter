@@ -47,7 +47,7 @@ import {
 } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import { featureIcons } from "../src/features/site/kit/glyph";
-import { recipes } from "./demos/recipes";
+import { lessonRecipes, recipes } from "./demos/recipes";
 
 const docsDir = new URL("../../../docs/public/", import.meta.url);
 const docFiles = new Map(
@@ -349,13 +349,19 @@ describe("each feature's docs and clip", () => {
     );
   });
 
-  it("publishes only a live feature's clip or the montage, under its docs page", () => {
+  it("publishes only a live feature's clip, the montage or a lesson's, under its docs page", () => {
     // Production gets a clip after its feature is deployed (pnpm demos:publish),
     // so the merge that ships a feature can't have one: until then the places
     // that play it show nothing.
+    const lessonClips = new Set(lessonRecipes.map((recipe) => recipe.feature));
     for (const [key, clip] of Object.entries(published)) {
       if (key === montageClip.key) {
         expect(clip.docs, key).toBe(montageClip.docs);
+        continue;
+      }
+      // The sample course's lesson clips play in its lessons, not on a docs page.
+      if (lessonClips.has(key)) {
+        expect(clip.docs, key).toBeNull();
         continue;
       }
       const feature = liveFeatures.find((each) => each.clip === key);
