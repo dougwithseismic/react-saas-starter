@@ -4,7 +4,7 @@ summary: Sell one-to-one sessions from your own hours. People pick a time in the
 section: Billing
 covers-screens: /admin/bookings
 covers-api: Bookings
-sources: apps/server/src/modules/bookings/**, packages/contracts/src/bookings.ts, packages/db/src/schema/bookings.ts, apps/web/src/features/bookings/**, packages/emails/src/templates/booking.tsx
+sources: apps/server/src/modules/bookings/**, packages/contracts/src/bookings.ts, packages/db/src/schema/bookings.ts, apps/web/src/features/bookings/**, packages/emails/src/templates/booking.tsx, packages/emails/src/templates/booking-reminder.tsx, apps/server/src/modules/agent-tools/booking-tools.ts
 ---
 
 Bookings let people book a session with you: an intro call, a paid hour of advice, a review of their work. You say when you're free and what each session is. They pick a time on your site, in their own time zone, and pay if it isn't free. Both of you get an email, with a calendar file and the meeting link.
@@ -23,6 +23,25 @@ Press **Save**. The booking pages show the new hours straight away.
 
 Under **Time off**, add the days you're away: a single day, or from one day until another. Those days offer no times. Bookings already made on them stay; cancel them yourself if you need to.
 
+## Connect your calendar
+
+So nobody books you when you're already busy, connect your own calendar under **Hours → Your calendar**. Its busy times come off the times people can book. Only when you're busy is read, never what your events say, and you don't sign in to Google or Microsoft.
+
+1. Copy your calendar's private address:
+   - **Google Calendar:** Settings, then your calendar under **Settings for my calendars**, then **Secret address in iCal format**.
+   - **Outlook:** Settings, **Calendar**, **Shared calendars**, **Publish a calendar**, then the **ICS** link.
+2. Paste it into **Private address** and press **Connect**. It's read straight away to check it. If it can't be read, you're told why and nothing is saved.
+
+Your calendar is read again every 15 minutes. The card shows when it was last read and your next busy times. Press **Read now** after adding an event you want counted at once.
+
+- **All-day events** close the whole day, in your time zone.
+- **Repeating events** count every time they happen, less the ones you've removed.
+- **Events shown as free**, and cancelled ones, don't count.
+
+If a read fails, say your calendar's server is down, the card says why and when it last tried, and the busy times from the last good read still count. It's tried again every 15 minutes. If your calendar refuses the address, copy it again: it may have been reset.
+
+The address lets anyone who has it read your calendar, so it's kept secret. Once saved, only its site shows, such as `calendar.google.com/…`. To change it, press **Replace the address** and paste the new one. **Remove** stops its busy times counting and deletes the address here. Your calendar isn't touched either way.
+
 ## Add a session
 
 Open **Admin → Bookings → Types** and press **New type**.
@@ -39,6 +58,8 @@ Open **Admin → Bookings → Types** and press **New type**.
 | Notice | How soon a session can start from now, in hours. |
 | Open ahead | How many days ahead people can book. |
 | Changes until | How many hours before the start the booker can still move or cancel it. |
+| Reminders | Up to three emails before each session: 15 or 30 minutes, 1 or 2 hours, a day, 2 days or a week before. A new session starts with a day and an hour before. Untick them all to send none. |
+| Remind me too | You get the same reminders, at the **Email to** address in **Hours**, with the booker's email and note. |
 | On the booking page | Turn it off to hide the session without deleting it. |
 
 Times are offered every 30 minutes inside your hours, or as often as the session's length when it's shorter than that.
@@ -68,6 +89,14 @@ The link in every booking email opens the booking's page. Until the time set in 
 
 After that time, the page says to reply to the confirmation email instead.
 
+## Reminders
+
+Before each session, the booker gets the reminders its type has: when it is in their time zone, how soon it starts, the meeting link, and a link to their booking's page to move or cancel it while they still can. With **Remind me too** on, you get them as well, in your time zone.
+
+Each reminder goes once. A moved booking gets reminders for its new time, and none for its old one. A cancelled booking gets none. A reminder whose time had already passed when the session was booked isn't sent, so someone booking for this afternoon gets their confirmation, not a day-before reminder too.
+
+Each reminder's wording is under **Admin → Emails**, as **Booking reminder**.
+
 You can cancel any booking still to come from the **Bookings** tab: press **Cancel** on its row. The booker gets an email, and a paid booking is refunded in full.
 
 The refund includes any tax added at checkout, and the cancellation emails go once Stripe has answered. If Stripe doesn't answer, the booker's email says their refund is on its way and it's asked for again every 10 minutes for up to a day. If Stripe turns it down, it isn't asked for again: you get an email with a link to the order, to refund it yourself from **Admin → Store → Orders**.
@@ -82,4 +111,8 @@ If Stripe isn't connected, a paid session shows **Needs Stripe** in the Types ta
 
 ## The demo
 
-The read-only demo account sees **Admin → Bookings** with real bookers' names as initials and their emails masked, and can't change anything.
+The read-only demo account sees **Admin → Bookings** with real bookers' names as initials and their emails masked, and can't change anything. It sees whether a calendar is connected and its busy times, but not its address or even its site.
+
+## Agents
+
+An agent connected to your site can list your bookings and read one, list your session types, and read your hours, days off, calendar and open times. It can also cancel a booking, but that's off until you turn it on in **Admin → Agents**, and even then every cancellation waits for an admin to approve it. Approved, it's cancelled as if you'd pressed **Cancel**: the booker is emailed and a paid booking refunded in full.

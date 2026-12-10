@@ -1,6 +1,6 @@
 ---
 title: Bookings
-summary: Paid one-to-one sessions (PRD 153, part A). One host's weekly hours and time off in their own time zone; booking types with a length, a price (or free), a meeting link, a buffer, notice, how far ahead and a cut-off for changes; /book and /book/<slug> in the site's design, with the open times in the booker's time zone. Booking takes the settings row's lock, backed by a partial unique index on a live booking's start, so two people never get one slot. Free bookings are confirmed at once; paid ones are an order of the type's own store product (kind `booking`) through the store's embedded Stripe checkout, the slot held 15 minutes like a ticket's seat and confirmed only by Stripe's webhook. A signed link moves or cancels a booking until its cut-off; a paid one cancelled is refunded what was paid, tax included; a refund Stripe never answers is asked for again with the same key, and one it refuses is left to the host, with an email. Emails carry an .ics file and the meeting link. Admin → Bookings has Bookings, Types and Hours tabs; the read-only demo sees real bookers as initials and masked emails.
+summary: Paid one-to-one sessions (PRD 153, parts A and B). One host's weekly hours and time off in their own time zone; booking types with a length, a price (or free), a meeting link, a buffer, notice, how far ahead and a cut-off for changes; /book and /book/<slug> in the site's design, with the open times in the booker's time zone. Booking takes the settings row's lock, backed by a partial unique index on a live booking's start, so two people never get one slot. Free bookings are confirmed at once; paid ones are an order of the type's own store product (kind `booking`) through the store's embedded Stripe checkout, the slot held 15 minutes like a ticket's seat and confirmed only by Stripe's webhook. A signed link moves or cancels a booking until its cut-off; a paid one cancelled is refunded what was paid, tax included; a refund Stripe never answers is asked for again with the same key, and one it refuses is left to the host, with an email. Emails carry an .ics file and the meeting link. Admin → Bookings has Bookings, Types and Hours tabs; the read-only demo sees real bookers as initials and masked emails. Part B: the host's private calendar address (iCal), read every 15 minutes through the webhooks' address guard, takes its busy times off the open times, keeps the last good read when a read fails, and is never returned, logged or audited; reminders per type (up to three, to the booker and optionally the host) go from the ticker once per booking version; agent tools list and read bookings, types and availability, and cancel one with an admin's approval.
 area: Product
 order: 55
 ---
@@ -35,6 +35,20 @@ Admin → Bookings lists upcoming bookings (or past and cancelled ones) in the h
 the booker, their note, the status and the store order, and cancels one. The tab and the list
 are in the URL (`?tab=types|hours`, `?when=past`).
 
+Part B adds three things:
+
+- **The host's calendar.** Hours → Your calendar takes the private address of the host's own
+  calendar (Google's "Secret address in iCal format", Outlook's published ICS link), with no
+  sign-in to Google or Microsoft. Its busy times come off the open times. The card shows its
+  host only (`calendar.google.com/…`), when it was last read, the next busy times, and why the
+  last read failed if it did; **Read now**, **Replace the address** and **Remove**.
+- **Reminders.** Each type picks up to three reminders (from ten minutes to a week before; a new
+  type starts with a day and an hour), emailed to the booker with the time, the meeting link and
+  the booking's page, and with **Remind me too** to the host's notify address.
+- **Agent tools** for bookings, on the registry (see below and [Agent tools](agent-tools)).
+
+Packages of sessions (part B's third item) are left for a follow-up.
+
 The public guide is `docs/public/74-bookings.md`.
 
 ## How it works
@@ -60,6 +74,17 @@ The public guide is `docs/public/74-bookings.md`.
   `bookings_live_start_idx` is a unique index on `starts_at` where the status is `held` or
   `confirmed`.
 
+Part B, migration `0173_bookings-calendar-reminders.sql`:
+
+- `booking_calendar`: one row (`id = 'default'`) when a calendar is connected: `url` (the
+  secret address), `busy` (JSON instants, merged, soonest first), `synced_at` (the last good
+  read), `tried_at` (the last try, read or not, also the ticker's claim), `error` (why the last
+  try failed, in words for the host; null when it worked) and `updated_by`.
+- `booking_types.reminders` (JSON minutes before the start, furthest first; `[]` sends none)
+  and `remind_host`.
+- `bookings.reminded`: the minutes of the nearest reminder dealt with for this time, null until
+  one is; a move sets it back to null.
+
 ### Slots
 
 `bookingSlots` in `packages/contracts/src/bookings.ts` (pure, unit-tested) walks each day from
@@ -68,6 +93,67 @@ now to the type's horizon in the host's zone, skips time off, and steps through 
 (`bookingClashes`, keeping the larger of the two buffers between them), isn't offered. Slots are
 instants (ISO); the booker's zone only changes how they read (`bookingSlotDays`,
 `bookingClock`, `bookingWhenWords`, all in `en-GB` and the given zone).
+
+### The host's calendar
+
+`apps/server/src/modules/bookings/calendar.ts`. `createCalendarReader` reads the address the
+way a webhook is sent (`resolveTarget` from `modules/webhooks/address.ts`): `webcal://` is read
+as `https://`; plain http, credentials in the address, ports other than 443 and 8443, and
+private, loopback, link-local and metadata addresses are refused; the connection is pinned to
+the address that was checked; a redirect (three at most) is checked again before it's
+followed; the whole read has 10 seconds and 5 MB. Local addresses are allowed only when
+`localWebhooksAllowed(env)` is (`WEBHOOKS_ALLOW_LOCAL=on`, not production, on localhost), which
+is how the integration test reads its stub. Every failure is a `CalendarError` with words for
+the host and a `detail` for the log; neither ever holds the address.
+
+`busyFromCalendar` parses the file with `ical.js`: every event that isn't `CANCELLED` or
+`TRANSP:TRANSPARENT` is busy; an all-day event is the whole day in the host's zone; recurring
+events (`RRULE` with `EXDATE`, and moved occurrences by `RECURRENCE-ID`) are expanded over the
+next 190 days (capped at 20,000 occurrences an event, 200,000 in all); a time in a `VTIMEZONE`
+the file defines is read in it, a `TZID` it doesn't define as that IANA zone, and a floating
+time in the host's zone. Overlapping blocks merge; 5,000 are kept.
+
+The service (`service.ts`):
+
+- `saveCalendar` (`PUT /api/admin/bookings/calendar`, `{ url }`) reads the address first. One
+  that doesn't read is refused (400, with why) and whatever was saved before stays.
+- `syncCalendar` reads it again: `POST …/calendar/sync` now, and the minute ticker once
+  `tried_at` is 15 minutes old, claimed by updating `tried_at` so two servers don't both read
+  it. A read that fails keeps `busy` and `synced_at` and sets `error`; the next good read
+  clears it. A read's result is saved only if the address wasn't replaced or removed
+  meanwhile. Saving the hours with a new time zone clears `tried_at`, so the next tick reads
+  it again: all-day and floating events move with the zone.
+- `DELETE …/calendar` removes the row, and its busy times with it.
+- `calendarBusy` feeds the busy times to the slots as clashes with no buffer, for booking,
+  moving and the booking page. Confirming a booking held while it's paid for doesn't check
+  them: a slot isn't taken back because the calendar filled it meanwhile.
+
+The address never leaves the server: `calendarState` returns `bookingCalendarAddress(url)`
+(its host and `/…`), and `calendarShown` in `routes.ts` turns even that into "Hidden in the
+demo" for a viewer. The three writes have audit rules with `routeDetails: true`, so only what
+the route sets is recorded (`booking.calendar_saved`: host and busy count;
+`booking.calendar_synced`: busy count and whether it failed; `booking.calendar_removed`:
+nothing), never the request body. The log gets the failure's `detail` only.
+
+### Reminders
+
+`remindDue`, from the minute ticker after the pending emails. For each confirmed booking still
+to come (within a week), the nearest of its type's reminders whose time has come and that's
+nearer than `reminded` is claimed by setting `reminded` (checked against the booking's
+`version` and old `reminded`, so two servers never send one) and sent with
+`mailReminder`, kind `bookingReminder`, with the idempotency key
+`booking-<id>-reminder-<version>-<minutes>`. Reminders whose time came before the booking was
+made or last moved are claimed without sending: the confirmation just went. A cancelled booking
+gets none (only `confirmed` ones are read). A move bumps `version` and clears `reminded`, so the
+new time gets its own and the old time's never go. If sending fails, `reminded` is put back for
+the next tick.
+
+The email says how soon it really starts ("in 1 hour", "in 24 hours", worked out when it's
+sent, so a late one doesn't say a day when it's an hour), when in the booker's zone, the meeting
+link, and to move or cancel it from its page while it still can. With `remind_host` and a notify
+address, the host gets one at the same times, in their zone, with the booker's email and note.
+The template is `packages/emails/src/templates/booking-reminder.tsx`, on the account emails list
+and the email canvas like every kind.
 
 ### Booking and the race
 
@@ -166,13 +252,27 @@ refund is owed.
 `requireAdmin`; viewers read and the demo's read-only middleware refuses their writes. Every
 write has an audit rule (`booking.type_created`, `booking.type_saved`, `booking.type_deleted`,
 `booking.availability_saved`, `booking.time_off_added`, `booking.time_off_removed`,
-`booking.cancelled`).
+`booking.cancelled`). Part B adds `/calendar` (get, put, delete) and `/calendar/sync` (post),
+audited as `booking.calendar_saved`, `booking.calendar_synced` and `booking.calendar_removed`
+with the route's details only.
+
+### Agent tools
+
+`apps/server/src/modules/agent-tools/booking-tools.ts`, admins only, on the registry with its
+settings, call log and audit: `list_bookings`, `get_booking`, `list_booking_types` and
+`get_booking_availability` read (on by default); `cancel_booking` has `needsApproval`, so it's
+off until enabled and every call then waits for an admin's approval, and runs as that admin
+through `admin.cancel` (the booker emailed, a paid booking refunded) with `booking.cancelled`
+recorded. A viewer reads bookers through `bookingShown`, and the calendar's address as "Hidden
+in the demo".
 
 ### The demo
 
 `privacy.ts`'s `bookingShown`: unless a booking, its order or its user is the demo's own or a
 sample's, a viewer reads the booker's name as initials, their email masked and their note
-hidden. The public booking page answers whoever holds the link and has no viewer case.
+hidden. The public booking page answers whoever holds the link and has no viewer case. The
+calendar card shows a viewer that a calendar is connected, its busy times and when it was read,
+with "Hidden in the demo" for its host and no buttons.
 
 ### Pages and crawlers
 
@@ -183,21 +283,28 @@ hidden. The public booking page answers whoever holds the link and has no viewer
 ## Where it lives
 
 - `apps/server/src/modules/bookings/`: `service.ts` (slots, booking, holds, moves, cancels,
-  refunds, emails, the ticker, admin), `routes.ts`, `privacy.ts`, `links.ts`, `site.ts`.
+  refunds, emails, reminders, the calendar's state and reads, the ticker, admin), `calendar.ts`
+  (the guarded reader and the iCal parser), `routes.ts`, `privacy.ts`, `links.ts`, `site.ts`.
+- `apps/server/src/modules/agent-tools/booking-tools.ts`.
 - `packages/contracts/src/bookings.ts`: limits, schemas, slots, words, paths.
-- `packages/db/src/schema/bookings.ts` and `packages/db/drizzle/0171_bookings.sql`.
+- `packages/db/src/schema/bookings.ts`, `packages/db/drizzle/0171_bookings.sql` and
+  `0173_bookings-calendar-reminders.sql`.
 - `apps/server/src/modules/store/orders.ts` (the `bookings` dep in `pay()`), `store/bundles.ts`
   (`revokeGrants`), `store/cart.ts` and `store/service.ts` (the kind refused).
-- `packages/emails/src/templates/booking.tsx`.
+- `packages/emails/src/templates/booking.tsx` and `booking-reminder.tsx`.
 - `apps/web/src/features/bookings/`: `book-list.tsx`, `book-page.tsx`, `booking-page.tsx`,
-  `slot-picker.tsx`, `admin/` (the list, types and hours), `queries.ts`, `routes.ts`.
+  `slot-picker.tsx`, `admin/` (the list, types with their reminders, hours, and
+  `calendar.tsx`), `queries.ts`, `routes.ts`.
 - `apps/server/src/middleware/request-log.ts` (`loggedPath`) and
   `apps/web/src/lib/analytics-core.ts` (`analyticsPath`): a booking's link is logged and
   tracked as `/bookings/:token` and `/api/bookings/:token/…`.
 - Tests: `apps/server/tests/unit/bookings.test.ts` (slots, zones, DST),
   `apps/server/tests/unit/booking-paths.test.ts` (the link kept out of the log),
   `apps/server/tests/integration/bookings.test.ts` (the race, holds, webhook, moves, refunds,
-  admin), the demo sweep in `demo-privacy.test.ts`, and `apps/web/tests/e2e/bookings.spec.ts`.
+  admin), `apps/server/tests/unit/booking-calendar.test.ts` (the parser, recurrence across a
+  clock change, the guarded reader against a stub), `apps/server/tests/integration/bookings-calendar.test.ts`
+  (the calendar end to end against a local stub, reminders, the agent tools), the demo sweep
+  in `demo-privacy.test.ts`, and `apps/web/tests/e2e/bookings.spec.ts`.
 
 ## Change it
 
@@ -210,6 +317,17 @@ expectations. The server and the page both read slots from the server, so nothin
 
 Part A has one settings row. More hosts means a host id on types, settings, time off and
 bookings, and the lock and the unique index per host.
+
+### Read the calendar more or less often
+
+`calendarLimits.everyMinutes` in `calendar.ts` (the card says it, from `everyMinutes` in the
+state). The ticker runs every minute, so anything from a minute up works.
+
+### Offer other reminder times
+
+`bookingReminderChoices` in contracts are the boxes the type dialog shows; the API takes any
+minutes between `bookingLimits.reminderMin` and `reminderMax`, three at most. A type saved with
+another time through the API shows it as a box too.
 
 ### Add a field to the booking form
 
@@ -230,13 +348,19 @@ personal.
 - An email says refunded only for an amount Stripe took.
 - A cancellation's emails wait for its refund's first answer.
 - A refund is asked again only while Stripe hasn't answered, and only with the same key.
+- The calendar's address never leaves the server: no response, log line, audit entry or
+  analytics event holds it. Only its host is shown, and not that to a viewer.
+- The calendar is read only through the address guard; tests read a local stub, never a real
+  calendar.
+- A failed read keeps the last good busy times.
+- A reminder goes once per booking and time; none for a cancelled booking.
 
 ## Check it
 
 ```bash
 cd apps/server
-pnpm -s tsx --test tests/unit/bookings.test.ts tests/unit/booking-paths.test.ts
-TEST_DATABASE_URL=… pnpm -s tsx --test --test-concurrency=1 tests/integration/bookings.test.ts tests/integration/demo-privacy.test.ts
+pnpm -s tsx --test tests/unit/bookings.test.ts tests/unit/booking-paths.test.ts tests/unit/booking-calendar.test.ts
+TEST_DATABASE_URL=… pnpm -s tsx --test --test-concurrency=1 tests/integration/bookings.test.ts tests/integration/bookings-calendar.test.ts tests/integration/demo-privacy.test.ts
 cd ../web
 pnpm exec playwright test tests/e2e/bookings.spec.ts
 ```

@@ -2,6 +2,27 @@
 
 ## 2026-12-10
 
+### Bookings: your calendar's busy times, reminders, and agent tools (PRD 153, part B) · New
+- Connect your own calendar in **Admin → Bookings → Hours → Your calendar** by pasting its
+  private address (Google's secret iCal address or Outlook's published ICS link). No sign-in to
+  Google or Microsoft. Its busy times come off the times people can book.
+- All-day events close the day, repeating events count every time they happen, and events
+  shown as free don't count. It's read every 15 minutes, or now with **Read now**.
+- If a read fails, the card says why and when it last tried, and the busy times from the last
+  good read still count.
+- The address stays secret: once saved, only its site shows, and the read-only demo doesn't
+  see even that.
+- Each session type can send up to three reminders, from 15 minutes to a week before, to the
+  booker and, with **Remind me too**, to you. A new type starts with a day and an hour before.
+  A moved booking gets reminders for its new time; a cancelled one gets none.
+- The reminder is a new email, **Booking reminder**, in **Admin → Emails**.
+- Your agent can list and read bookings, session types and your availability, and cancel a
+  booking once you turn that on in **Admin → Agents**. Every cancellation waits for your
+  approval.
+- Packages of sessions are coming next.
+- Try it: paste your calendar's secret iCal address under **Hours**, then open `/book` and see
+  your busy times gone.
+
 ### Hand work to your agent (PRD 152, part A) · New
 - A new automation step, **Ask your agent**: write instructions, and each person who reaches
   it leaves a job about them for your own AI agent, then moves straight on. The site runs no

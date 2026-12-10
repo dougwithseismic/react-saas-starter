@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "753ad970e0",
-    "date": "2026-12-10T06:25:45.000Z"
+    "commit": "bc5212a78b",
+    "date": "2026-12-10T07:10:21.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -296,9 +296,9 @@
       "commit": "f3305366c3"
     },
     "docs/public/74-bookings.md": {
-      "hash": "a9848cfc15122cbdb6d0bf8ccaf0d67c676951e7",
-      "date": "2026-12-10T05:40:00.000Z",
-      "commit": "2a48fd0b51"
+      "hash": "adda1cf4596129a89eba07803df0eac9274e706d",
+      "date": "2026-12-10T07:24:02.000Z",
+      "commit": null
     },
     "docs/public/75-jobs-for-your-agent.md": {
       "hash": "7743c11ddc7af8726e11d5dde975e6ccd02f212c",
@@ -307,6 +307,13 @@
     }
   },
   "changes": [
+    {
+      "file": "docs/public/74-bookings.md",
+      "date": "2026-12-10T07:24:02.000Z",
+      "commit": null,
+      "line": "Bookings part B, the host's calendar, reminders and agent tools",
+      "added": false
+    },
     {
       "file": "docs/public/52-automations.md",
       "date": "2026-12-10T06:13:41.000Z",
@@ -4699,15 +4706,6 @@
           "apps/web/src/features/store/admin/orders.tsx",
           "packages/contracts/src/store-recovery.ts"
         ],
-        "more": 0
-      }
-    ],
-    "docs/public/74-bookings.md": [
-      {
-        "commit": "282f626b59",
-        "date": "2026-12-10T05:49:11.000Z",
-        "line": "Bookings: the refund cut-off waits for an ask still out, a retry that finds nothing owed records what was refunded, and a 429 is asked again",
-        "files": ["apps/server/src/modules/bookings/service.ts"],
         "more": 0
       }
     ]

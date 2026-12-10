@@ -44,3 +44,19 @@ Stays out of the events module (PRD 147).
     cancellation emails wait for the first attempt's outcome.
 - Open for part B: busy times from an iCal feed, reminders, packages.
 
+### Part B, first PR: the calendar, reminders, agent tools (items 1, 2 and 4)
+- Migration `0173_bookings-calendar-reminders`: `booking_calendar` (one row), and
+  `booking_types.reminders`, `booking_types.remind_host`, `bookings.reminded`.
+- The calendar address is read through the webhooks' address guard (https on 443 or 8443,
+  public addresses only, pinned, redirects re-checked, 10 s, 5 MB); `webcal://` is https.
+  Saving reads it first and refuses one that doesn't read. The ticker reads it every 15
+  minutes with a claim; a failed read keeps the last busy times and records why. The address
+  is never returned (host only; "Hidden in the demo" for a viewer), logged or audited (audit
+  rules record only the route's details).
+- Busy times apply to booking and moving, not to confirming a held paid booking.
+- Reminders: none by default in the API, a day and an hour for a new type in the admin; up to
+  three, 10 minutes to a week; once per booking version; stale ones (before booking or move)
+  claimed without sending; the host's copy needs `remind_host` and the notify address.
+- `cancel_booking` is `needsApproval` and runs as the approving admin through the host cancel.
+- Open: packages of sessions (item 3), in a follow-up PR.
+

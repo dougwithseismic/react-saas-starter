@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms`, `request_capability` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`, `events_status`, `ad_returns`, `revenue_report`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage`, `list_support_conversations`, `read_support_conversation`, `search_help`, `draft_support_reply`, `send_support_reply`, `resolve_support_conversation`, `draft_answer_from_conversation`, `list_support_saved_replies`, `list_agent_jobs`, `claim_agent_job`, `finish_agent_job` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`, `events_status`, `ad_returns`, `revenue_report`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage`, `list_support_conversations`, `read_support_conversation`, `search_help`, `draft_support_reply`, `send_support_reply`, `resolve_support_conversation`, `draft_answer_from_conversation`, `list_support_saved_replies`, `list_agent_jobs`, `claim_agent_job`, `finish_agent_job`, `list_bookings`, `get_booking`, `list_booking_types`, `get_booking_availability`, `cancel_booking` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -38,7 +38,7 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `set_free_reads`, `save_course_translation`, `save_post_translation`, `save_component_variants`, `update_design_task`,
 `reply_to_annotation`, `mark_annotation_fixed`, `draft_community_post`, `community_moderate`,
 `create_community_event`, `community_set_levels`, `community_correct_points`,
-`draft_incident_update`, `write_review_brief`) are off until an admin
+`draft_incident_update`, `write_review_brief`, `cancel_booking`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -567,6 +567,21 @@ an admin approves it, and then it's posted as that admin with the same `status.i
 audit entry as Admin → Status. An incident that's missing or already resolved fails the
 approved run (`NOT_FOUND`, `CONFLICT`). See [Status page](status).
 
+The bookings tools (PRD 153 part B, `booking-tools.ts`, admins only) read what Admin → Bookings
+shows. `list_bookings` (`{ when? }`: `upcoming`, the default, or `past`) lists up to 200 with the
+booker, their note, the price and the store order; `get_booking` (`{ bookingId }`) reads one
+(`NOT_FOUND` for an id that doesn't exist); `list_booking_types` lists the types with their
+reminders; `get_booking_availability` (`{ type? }`, a type's id or slug) reads the host's zone,
+weekly hours, time off and calendar (connected, last read, last error, busy times to come), and
+with a type its open times as its booking page offers them (60 at most, and how many more). A
+viewer reads bookers masked through `bookingShown`, and never the calendar's address (no one
+does: only its host is returned, and a viewer gets "Hidden in the demo" for that too).
+`cancel_booking` (`{ bookingId }`) has `needsApproval`, so it's off by default and every call
+waits as a proposal. Approved, it cancels the booking as that admin, as Admin → Bookings'
+Cancel does: the booker is emailed, a paid booking is refunded in full through Stripe, and
+`booking.cancelled` is recorded with the tool's call. Nothing here makes or moves a booking, or
+changes hours, types or the calendar. See [Bookings](bookings).
+
 The newsletter tools (PRD 100, `newsletter-tools.ts`, admins only) let an agent write issues but
 never send one. `draft_post` writes a new draft (title, Markdown body, an optional `paidBody`
 below the paywall break with its `access` lock, topics, delivery, subject, preview line, SEO and
@@ -762,7 +777,7 @@ Making, changing or revoking a token is refused while impersonating
 the one in code). Without a row a tool is enabled when `readOnlyHint` is true. The mode is derived:
 off when not enabled, approval when enabled and `requires_approval` on a tool that writes, else
 on. `enabled: true` without a mode means on. Read-only tools can't be set to approval (400).
-A tool defined with `needsApproval: true` (`draft_incident_update`) is always in approval mode
+A tool defined with `needsApproval: true` (`draft_incident_update`, `cancel_booking`) is always in approval mode
 when it's enabled, whatever `requires_approval` says. `enabled: true` turns it on in approval
 mode, `mode: "on"` is refused (400, "This tool always waits for an admin's approval"), and
 Admin → Agents offers only Off and Approval for it (`approvalOnly` in the admin list).
@@ -1718,4 +1733,7 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/status.test.ts`:
   `draft_incident_update` off by default, refused when set straight to on, waiting for approval
   even with `requires_approval` cleared, and posted as the admin who approved it (PRD 72).
+- `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/bookings-calendar.test.ts`:
+  the bookings tools' reads, a viewer's masked, and `cancel_booking` off until enabled, refused
+  when set straight to on, and run as the approving admin (PRD 153 part B).
 - `pnpm verify` from the repo root.
