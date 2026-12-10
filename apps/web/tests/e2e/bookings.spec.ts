@@ -680,6 +680,7 @@ const noCalendar: BookingCalendar = {
   triedAt: null,
   error: null,
   busy: 0,
+  skipped: 0,
   next: [],
   everyMinutes: 15,
 };
@@ -692,6 +693,7 @@ const connectedCalendar = (
   triedAt: now,
   error: null,
   busy: 3,
+  skipped: 0,
   next: [
     { startsAt: first, endsAt: iso(new Date(first).getTime() + 60 * minute) },
   ],
@@ -788,12 +790,15 @@ async function stubAdmin(
       }
       // The host's calendar (part B): its address never comes back.
       if (url.pathname === "/api/admin/bookings/calendar") {
-        if (request.method() === "PUT") calendar = connectedCalendar();
+        // Two of its events couldn't be read: left out, and said so.
+        if (request.method() === "PUT")
+          calendar = connectedCalendar({ skipped: 2 });
         if (request.method() === "DELETE") calendar = noCalendar;
         return route.fulfill({ json: calendar });
       }
       if (url.pathname === "/api/admin/bookings/calendar/sync") {
         calendar = connectedCalendar({
+          skipped: 2,
           triedAt: iso(Date.now()),
           error: "Your calendar's server answered HTTP 500. We'll try again.",
         });
@@ -928,6 +933,11 @@ test("Admin → Bookings lists bookings, cancels one, and keeps types and hours 
   await expect(page.getByText("calendar.example.test/…")).toBeVisible();
   await expect(page.getByText(/3 busy times to come/)).toBeVisible();
   await expect(page.getByText(/^Busy /)).toBeVisible();
+  await expect(
+    page.getByText(
+      /2 events in your calendar couldn't be read, so their times are still open to book\./,
+    ),
+  ).toBeVisible();
   await expect(page.getByText("private-e2e")).toHaveCount(0);
   await page.getByRole("button", { name: "Read now" }).click();
   await expect(

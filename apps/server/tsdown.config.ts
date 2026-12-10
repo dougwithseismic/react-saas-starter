@@ -16,6 +16,9 @@ export default defineConfig({
     "src/migrate.ts",
     "src/demos-apply.ts",
     "src/site-patch.ts",
+    // The booking calendar's reader runs in a worker thread, loaded from
+    // dist/calendar-worker.mjs beside the bundle (bookings/calendar.ts).
+    { "calendar-worker": "src/modules/bookings/calendar-worker.ts" },
   ],
   format: "esm",
   platform: "node",

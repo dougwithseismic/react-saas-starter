@@ -12,18 +12,15 @@
  * redirect followed only after its own check, no cookies, at most 5 MB in
  * one 10-second deadline.
  *
- * Busy times: every event that isn't cancelled or marked free, all-day
- * ones as whole days in the host's time zone, recurring ones (RRULE with
- * EXDATE, and moved occurrences by RECURRENCE-ID) expanded over the next
- * months. A time with a time zone the file defines (VTIMEZONE) is read in
- * it; a TZID the file doesn't define is taken as the IANA zone of that
- * name; a time with no zone at all is the host's.
+ * The file is read for its busy times (calendar-parse.ts) in a worker
+ * thread, ended after 5 seconds: one repeating event can keep ical.js
+ * busy for ever, and it mustn't hold up the server's other requests. A
+ * read that's ended is a failed read, like any other.
  */
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { LookupFunction } from "node:net";
-import { isTimeZone, zonedInstant } from "@repo/contracts";
-import ICAL from "ical.js";
+import { Worker, type WorkerOptions } from "node:worker_threads";
 import {
   type AddressPolicy,
   type ResolvedAddress,
@@ -31,12 +28,31 @@ import {
   resolveTarget,
   WebhookAddressError,
 } from "../webhooks/address.js";
+import {
+  CalendarError,
+  type CalendarRead,
+  type CalendarWorkerInput,
+  type CalendarWorkerMessage,
+  type ParseOptions,
+  parseLimits,
+} from "./calendar-parse.js";
 
-/** A busy time, as instants (ISO). */
-export type CalendarBlock = { startsAt: string; endsAt: string };
+export {
+  busyFromCalendar,
+  type CalendarBlock,
+  CalendarError,
+  type CalendarRead,
+  type ParseOptions,
+} from "./calendar-parse.js";
 
 /** Reads a calendar's address to its text; replaceable in tests. */
 export type CalendarReader = (url: string) => Promise<string>;
+
+/** Reads a calendar file's busy times; replaceable in tests. */
+export type CalendarParser = (
+  text: string,
+  options: ParseOptions,
+) => Promise<CalendarRead>;
 
 export const calendarLimits = {
   /** The whole read, redirects included. */
@@ -47,29 +63,13 @@ export const calendarLimits = {
   everyMinutes: 15,
   /** How far ahead busy times are kept: past any type's horizon. */
   aheadDays: 190,
-  /** The most busy times kept, soonest first. */
-  maxBlocks: 5_000,
-  /** The most occurrences walked, per event and in all. */
-  perEvent: 20_000,
-  total: 200_000,
+  /** The worker's time to load, then to read the file, before it's ended. */
+  startMs: 10_000,
+  parseMs: 5_000,
+  /** The most memory the worker may take. */
+  workerMb: 256,
+  ...parseLimits,
 } as const;
-
-/**
- * Why a calendar couldn't be read, in words for its host. `refused`: the
- * address itself isn't allowed (not https, private, credentials in it),
- * so it's never saved. `detail` is for the server's log, and never holds
- * the address.
- */
-export class CalendarError extends Error {
-  override name = "CalendarError";
-  readonly refused: boolean;
-  readonly detail: string;
-  constructor(message: string, refused = false, detail: string = message) {
-    super(message);
-    this.refused = refused;
-    this.detail = detail;
-  }
-}
 
 /** The address to read: `webcal://` is https. */
 export const calendarTarget = (raw: string) =>
@@ -254,154 +254,111 @@ export function createCalendarReader(
   };
 }
 
-/* Reading the file -------------------------------------------------------- */
-
-const pad = (value: number) => String(value).padStart(2, "0");
-const dayOf = (time: ICAL.Time) =>
-  `${time.year}-${pad(time.month)}-${pad(time.day)}`;
-const nextDay = (day: string) =>
-  new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
-    .toISOString()
-    .slice(0, 10);
+/* Reading the file, in a worker -------------------------------------------- */
 
 /**
- * An iCal time as an instant (ms). All-day: midnight in the host's zone.
- * A zone the file defines, or UTC: as it says. A TZID it doesn't define:
- * that IANA zone, else the host's; no zone at all: the host's.
+ * Starts the worker beside this file: calendar-worker.mjs beside the
+ * server's bundle once built. From the source (dev and tests run
+ * TypeScript through tsx), calendar-worker.ts, with tsx's loader
+ * registered in the worker first: a worker doesn't get it from its parent.
  */
-function instantOf(time: ICAL.Time, tzid: string | undefined, zone: string) {
-  if (time.isDate) return zonedInstant(dayOf(time), 0, zone);
-  const named = time.zone?.tzid;
-  if (named && named !== "floating") return time.toUnixTime() * 1000;
-  const where = tzid && isTimeZone(tzid) ? tzid : zone;
-  return (
-    zonedInstant(dayOf(time), time.hour * 60 + time.minute, where) +
-    time.second * 1000
+function startWorker(options: WorkerOptions) {
+  if (!import.meta.url.endsWith(".ts"))
+    return new Worker(
+      new URL("./calendar-worker.mjs", import.meta.url),
+      options,
+    );
+  const loader = JSON.stringify(import.meta.resolve("tsx/esm/api"));
+  const file = JSON.stringify(
+    new URL("./calendar-worker.ts", import.meta.url).href,
+  );
+  return new Worker(
+    `import(${loader}).then((tsx) => { tsx.register(); return import(${file}); });`,
+    { ...options, eval: true },
   );
 }
 
-/**
- * The TZID a time was written with, which ical.js keeps (untyped) when the
- * file doesn't define that zone; an occurrence's own time loses it.
- */
-const tzidOf = (time: ICAL.Time | null | undefined) =>
-  (time as { timezone?: string } | null | undefined)?.timezone;
-
-const propertyOf = (event: ICAL.Event, name: string) =>
-  String(event.component.getFirstPropertyValue(name) ?? "").toUpperCase();
-/** Not busy: cancelled, or marked free ("Show as: free"). */
-const free = (event: ICAL.Event) =>
-  propertyOf(event, "status") === "CANCELLED" ||
-  propertyOf(event, "transp") === "TRANSPARENT";
-
-const notCalendar =
-  "That address didn't send a calendar. Use your calendar's iCal (.ics) address.";
+const failedRead = "Your calendar couldn't be read. We'll try again.";
 
 /**
- * The busy times in a calendar file between `from` and `to` (ms), merged
- * where they overlap, soonest first. Throws CalendarError when it isn't a
- * calendar.
+ * Reads calendar files in a worker thread that's ended when it takes too
+ * long (`parseMs` once loaded, `startMs` to load) or takes too much
+ * memory: either is a failed read, with words for the host.
  */
-export function busyFromCalendar(
-  text: string,
-  { zone, from, to }: { zone: string; from: number; to: number },
-): CalendarBlock[] {
-  const body = text.replace(/^﻿/, "");
-  if (!/^\s*BEGIN:VCALENDAR/i.test(body))
-    throw new CalendarError(notCalendar, false, "not a calendar");
-  let roots: ICAL.Component[];
-  try {
-    const parsed = ICAL.parse(body) as unknown[];
-    const list = (typeof parsed[0] === "string" ? [parsed] : parsed) as never[];
-    roots = list.map((jcal) => new ICAL.Component(jcal));
-  } catch {
-    throw new CalendarError(
-      "Your calendar couldn't be read: it isn't a valid iCal file.",
+export function parseInWorker(
+  limits: { parseMs?: number; startMs?: number } = {},
+): CalendarParser {
+  const parseMs = limits.parseMs ?? calendarLimits.parseMs;
+  const startMs = limits.startMs ?? calendarLimits.startMs;
+  const seconds = Math.max(1, Math.round(parseMs / 1000));
+  const tooSlow = () =>
+    new CalendarError(
+      `Your calendar took longer than ${seconds === 1 ? "a second" : `${seconds} seconds`} to read, so we stopped. A repeating event with an unusual rule can do this.`,
       false,
-      "unparseable",
+      "took too long to read",
     );
-  }
-  const events: ICAL.Event[] = [];
-  for (const root of roots)
-    for (const component of root.getAllSubcomponents("vevent")) {
+  return (text, options) =>
+    new Promise<CalendarRead>((resolve, reject) => {
+      const input: CalendarWorkerInput = { text, options };
+      let worker: Worker;
       try {
-        events.push(new ICAL.Event(component));
-      } catch {
-        // An event ical.js can't read is left out, not the whole calendar.
+        worker = startWorker({
+          workerData: input,
+          resourceLimits: { maxOldGenerationSizeMb: calendarLimits.workerMb },
+        });
+      } catch (error) {
+        reject(
+          new CalendarError(
+            failedRead,
+            false,
+            error instanceof Error ? error.name : "worker failed",
+          ),
+        );
+        return;
       }
-    }
-  // Moved or cancelled occurrences go to their series, by UID.
-  const series = new Map<string, ICAL.Event>();
-  for (const event of events)
-    if (!event.isRecurrenceException() && event.uid)
-      series.set(event.uid, event);
-  const singles: ICAL.Event[] = [];
-  for (const event of events) {
-    if (!event.isRecurrenceException()) continue;
-    const master = series.get(event.uid);
-    if (master?.isRecurring()) {
-      try {
-        master.relateException(event);
-        continue;
-      } catch {
-        // Unrelated: read it on its own.
-      }
-    }
-    singles.push(event);
-  }
-
-  const raw: [number, number][] = [];
-  const add = (
-    item: ICAL.Event,
-    startTime: ICAL.Time,
-    endTime: ICAL.Time | null,
-  ) => {
-    if (free(item)) return;
-    const start = instantOf(startTime, tzidOf(item.startDate), zone);
-    let end = endTime
-      ? instantOf(endTime, tzidOf(item.endDate) ?? tzidOf(item.startDate), zone)
-      : start;
-    // An all-day event with no end is that one day.
-    if (startTime.isDate && end <= start)
-      end = zonedInstant(nextDay(dayOf(startTime)), 0, zone);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start)
-      return;
-    if (end > from && start < to) raw.push([start, end]);
-  };
-
-  let walked = 0;
-  for (const event of [...series.values(), ...singles]) {
-    if (!event.startDate) continue;
-    if (!event.isRecurring()) {
-      add(event, event.startDate, event.endDate);
-      continue;
-    }
-    const iterator = event.iterator();
-    let count = 0;
-    for (
-      let next = iterator.next();
-      next && count < calendarLimits.perEvent && walked < calendarLimits.total;
-      next = iterator.next()
-    ) {
-      count++;
-      walked++;
-      // The series' own time for this occurrence: past the window, done.
-      if (instantOf(next, tzidOf(event.startDate), zone) >= to + 86_400_000)
-        break;
-      const details = event.getOccurrenceDetails(next);
-      add(details.item, details.startDate, details.endDate);
-    }
-  }
-
-  raw.sort((a, b) => a[0] - b[0]);
-  const merged: [number, number][] = [];
-  for (const [start, end] of raw) {
-    const last = merged.at(-1);
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
-    else merged.push([start, end]);
-  }
-  return merged.slice(0, calendarLimits.maxBlocks).map(([start, end]) => ({
-    startsAt: new Date(start).toISOString(),
-    endsAt: new Date(end).toISOString(),
-  }));
+      let settled = false;
+      let timer: NodeJS.Timeout | undefined;
+      const finish = (settle: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        void worker.terminate();
+        settle();
+      };
+      timer = setTimeout(
+        () =>
+          finish(() =>
+            reject(new CalendarError(failedRead, false, "worker didn't load")),
+          ),
+        startMs,
+      );
+      worker.on("message", (message: CalendarWorkerMessage) => {
+        if (message.kind === "started") {
+          clearTimeout(timer);
+          timer = setTimeout(() => finish(() => reject(tooSlow())), parseMs);
+        } else if (message.kind === "read") finish(() => resolve(message.read));
+        else
+          finish(() =>
+            reject(new CalendarError(message.message, false, message.detail)),
+          );
+      });
+      worker.on("error", (error: Error & { code?: string }) =>
+        finish(() =>
+          reject(
+            error.code === "ERR_WORKER_OUT_OF_MEMORY"
+              ? new CalendarError(
+                  "Your calendar needed more memory to read than we allow. Share a calendar with fewer events.",
+                  false,
+                  "out of memory",
+                )
+              : new CalendarError(failedRead, false, error.name),
+          ),
+        ),
+      );
+      worker.on("exit", (code) =>
+        finish(() =>
+          reject(new CalendarError(failedRead, false, `worker exited ${code}`)),
+        ),
+      );
+    });
 }

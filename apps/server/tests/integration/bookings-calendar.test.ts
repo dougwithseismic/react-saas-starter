@@ -9,7 +9,10 @@ import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import type { SendEmail } from "../../src/modules/auth/email.js";
-import { createCalendarReader } from "../../src/modules/bookings/calendar.js";
+import {
+  createCalendarReader,
+  parseInWorker,
+} from "../../src/modules/bookings/calendar.js";
 import { createBookings } from "../../src/modules/bookings/service.js";
 import { testIp } from "./client-ip.js";
 
@@ -24,7 +27,10 @@ import { testIp } from "./client-ip.js";
  * and says why; the ticker reads it again every 15 minutes; removing it
  * opens the times again. The address never comes back from the API (its
  * host only, and not that for the read-only demo), nor reaches the audit
- * or the log; a viewer changes nothing.
+ * or the log; a viewer changes nothing. Events that can't be read are
+ * left out and counted, the rest kept; a file that hangs the reader has
+ * its worker ended, which is a failed read; the booking page is rate
+ * limited.
  *
  * Reminders: sent at a type's times to the booker and, when asked, the
  * host; one whose time came before the booking was made isn't sent; none
@@ -795,6 +801,152 @@ test("bookings: reminders at a type's times, none stale or cancelled, a moved bo
     await db
       .delete(schema.agentToolSettings)
       .where(inArray(schema.agentToolSettings.name, tools));
+    await tearDown();
+  }
+});
+
+test("bookings: a calendar's unreadable events are left out and counted, one that hangs the reader is ended and its last read kept; the page is rate limited", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { env, db, app, suffix, call, ok, signup, wipe, tearDown, host } =
+    await setUp();
+  const secret = `secret-token-${suffix}`;
+  let file = ics();
+  const server = createServer((request, response) => {
+    if (request.url !== `/${secret}/basic.ics`) {
+      response.statusCode = 404;
+      response.end();
+    } else {
+      response.setHeader("content-type", "text/calendar");
+      response.end(file);
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const address = `http://127.0.0.1:${port}/${secret}/basic.ics`;
+  const logged: string[] = [];
+
+  try {
+    await wipe();
+    const admin = await signup("hurt-admin", "admin");
+    const intro = await host(admin.cookie);
+    const slots = async () =>
+      (await ok(await call("GET", `/api/book/${intro.slug}`)))
+        .slots as string[];
+    const busyAt = (await slots()).find(
+      (slot) => Date.parse(slot) > Date.now() + 2 * day,
+    );
+    assert.ok(busyAt);
+    const plus = (iso: string, minutes: number) =>
+      new Date(Date.parse(iso) + minutes * minute).toISOString();
+    const repeating = (uid: string, rule: string) => [
+      "BEGIN:VEVENT",
+      `UID:${uid}`,
+      "DTSTAMP:20261201T000000Z",
+      `DTSTART:${stamp(busyAt)}`,
+      "DURATION:PT1H",
+      `RRULE:${rule}`,
+      "END:VEVENT",
+    ];
+    file = ics(
+      timed("dentist", busyAt, 60),
+      // ical.js throws walking this one: left out, the rest read.
+      repeating("weekly", "FREQ=WEEKLY;BYMONTHDAY=1"),
+      // And never returns from this one: left out before it's walked.
+      repeating("february-30", "FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30"),
+      // No UID: still busy.
+      [
+        "BEGIN:VEVENT",
+        "DTSTAMP:20261201T000000Z",
+        `DTSTART:${stamp(plus(busyAt, 120))}`,
+        "DURATION:PT30M",
+        "END:VEVENT",
+      ],
+    );
+
+    // Read in the server's own worker, as it is in production.
+    const connected = await ok(
+      await call("PUT", "/api/admin/bookings/calendar", admin.cookie, {
+        url: address,
+      }),
+    );
+    assert.equal(connected.error, null);
+    assert.equal(connected.busy, 2, "the dentist and the event with no UID");
+    assert.equal(connected.skipped, 2, "the two that couldn't be read");
+    let open = await slots();
+    assert.ok(!open.includes(busyAt));
+    assert.ok(!open.includes(plus(busyAt, 120)));
+
+    // The never-returning rule with the check before walking turned off,
+    // and a second to read: the worker is ended, the server answers all
+    // the while, and the last good read stays with the error to show.
+    let clock = new Date(Date.now() + 16 * minute);
+    const ticker = createBookings(db, {
+      origin: "http://localhost:4300",
+      secret: "test-secret-with-at-least-thirty-two-characters",
+      readCalendar: createCalendarReader({ allowLocal: true }),
+      parseCalendar: (text, options) =>
+        parseInWorker({ parseMs: 1_000 })(text, {
+          ...options,
+          precheck: false,
+        }),
+      now: () => clock,
+      logger: {
+        warn: (details, message) =>
+          logged.push(`${message} ${JSON.stringify(details)}`),
+      },
+    });
+    let done = false;
+    const ticking = ticker.tick().finally(() => {
+      done = true;
+    });
+    let answered = 0;
+    while (!done) {
+      const response = await call("GET", `/api/book/${intro.slug}`);
+      if (!done && response.status === 200) answered++;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal((await ticking).calendarRead, true);
+    assert.ok(answered >= 5, `${answered} pages served while it spun`);
+    const failed = await ok(
+      await call("GET", "/api/admin/bookings/calendar", admin.cookie),
+    );
+    assert.match(failed.error, /took longer than a second to read/);
+    assert.equal(failed.busy, 2, "the last good read's busy times stay");
+    assert.equal(failed.skipped, 2);
+    assert.equal(failed.syncedAt, connected.syncedAt);
+    open = await slots();
+    assert.ok(!open.includes(busyAt), "and still count");
+    assert.ok(logged.some((line) => line.includes("took too long to read")));
+    assert.ok(logged.every((line) => !line.includes(secret)));
+
+    // A read that works again clears the error and the count.
+    file = ics(timed("dentist", busyAt, 60));
+    clock = new Date(clock.getTime() + 16 * minute);
+    assert.equal((await ticker.tick()).calendarRead, true);
+    const fixed = await ok(
+      await call("GET", "/api/admin/bookings/calendar", admin.cookie),
+    );
+    assert.equal(fixed.error, null);
+    assert.equal(fixed.busy, 1);
+    assert.equal(fixed.skipped, 0);
+
+    // The booking page: 120 reads in ten minutes from one address, then
+    // a 429 with when to try again. Another address still gets it.
+    const from = "198.51.100.153";
+    const page = () =>
+      app.request(`/api/book/${intro.slug}`, {
+        headers: { origin: env.APP_ORIGIN, [CLIENT_IP_HEADER]: from },
+      });
+    for (let i = 0; i < 120; i++)
+      assert.equal((await page()).status, 200, `read ${i + 1}`);
+    const limited = await page();
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get("retry-after")) > 0);
+    assert.equal((await call("GET", `/api/book/${intro.slug}`)).status, 200);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
     await tearDown();
   }
 });

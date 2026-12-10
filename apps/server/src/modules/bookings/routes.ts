@@ -73,8 +73,11 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
   // Bookings per address in ten minutes: a few, not a script filling the
   // diary or sending emails to made-up addresses.
   const booking = rateLimit({ limit: 10, windowMs: 10 * 60 * 1000 });
+  // A booking page works out every open time, against the host's calendar
+  // too: plenty for someone choosing a time, not a script asking all day.
+  const bookingPage = rateLimit({ limit: 120, windowMs: 10 * 60 * 1000 });
   app.use("/book/:slug", async (c, next) =>
-    c.req.method === "POST" ? booking(c, next) : next(),
+    c.req.method === "POST" ? booking(c, next) : bookingPage(c, next),
   );
   app.use("/bookings/*", rateLimit({ limit: 120, windowMs: 10 * 60 * 1000 }));
   app.use("/admin/bookings", requireAdmin(auth));
@@ -114,6 +117,7 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
               content: json(bookingPageSchema),
             },
             404: notFound,
+            429: errorResponse("Too many requests from here"),
           },
         }),
         async (c) => {
