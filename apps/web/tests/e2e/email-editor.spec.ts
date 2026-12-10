@@ -244,6 +244,76 @@ test("a template and an automation's email open in the editor, and the old style
   await expect(page).toHaveURL(/\/admin\/email$/);
 });
 
+test("typing {{ in an email's words suggests its values, with their samples", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(
+    isMobile,
+    "Typing in place, the Style panel and the top bar need a wide screen",
+  );
+  const { flowSaves } = await signedIn(page, "admin");
+  await page.goto("/admin/automations/people/flow_welcome/emails/step-hello");
+  await expect(canvas(page)).toContainText("Thanks for signing up.");
+  const suggested = page.getByRole("listbox", { name: "Fields" });
+
+  // On the canvas: "{{fir" lists the first name with its sample, and Enter
+  // puts the whole value in, drawn as its chip once typing ends.
+  // The canvas's text editor loads in the background: a double-click
+  // before it's there only chooses the block.
+  const typing = canvas(page).getByRole("textbox", { name: "Text" });
+  await expect(async () => {
+    await canvas(page).getByText("Thanks for signing up.").dblclick();
+    await expect(typing).toBeFocused({ timeout: 1000 });
+  }).toPass();
+  await typing.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    range.collapse(false);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+  });
+  await page.keyboard.type(" See you soon, {{fir");
+  const first = suggested.getByRole("option").first();
+  await expect(first).toContainText("First name");
+  await expect(first).toContainText("Sam");
+  await page.keyboard.press("Enter");
+  await expect(suggested).toBeHidden();
+  await expect(typing).toContainText("See you soon, {{first_name}}");
+  await page.keyboard.press("Escape");
+  await expect(canvas(page).locator("[data-email-slot]")).toHaveCount(2);
+  await expect(canvas(page)).toContainText("See you soon, Sam");
+  await expect
+    .poll(() => JSON.stringify(flowSaves.at(-1) ?? ""))
+    .toContain("See you soon, {{first_name}}");
+
+  // The Style panel's words: Escape closes the list and keeps what's typed.
+  await page
+    .getByRole("navigation", { name: "Layers" })
+    .getByRole("button", { name: /^Text Thanks for signing up/ })
+    .click();
+  const style = page.getByRole("complementary", { name: "Style" });
+  const words = style.getByRole("textbox", { name: "Words" });
+  await words.click();
+  await words.evaluate((field: HTMLTextAreaElement) =>
+    field.setSelectionRange(field.value.length, field.value.length),
+  );
+  await words.pressSequentially(" {{");
+  await expect(suggested.getByRole("option")).toHaveText([/First name/]);
+  await words.press("Escape");
+  await expect(suggested).toBeHidden();
+  await expect(words).toHaveValue(/\{\{$/);
+
+  // The subject line: Tab puts it in too.
+  const subject = page.getByRole("textbox", { name: "Subject", exact: true });
+  await subject.fill("Welcome aboard, ");
+  await subject.pressSequentially("{{na");
+  await expect(first).toContainText("First name");
+  await subject.press("Tab");
+  await expect(subject).toHaveValue("Welcome aboard, {{first_name}}");
+  await expect(subject).toBeFocused();
+});
+
 test("the demo login opens a campaign but changes nothing", async ({
   page,
   isMobile,

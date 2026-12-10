@@ -40,6 +40,11 @@ import {
   useState,
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
+import {
+  PanelTokenContext,
+  TokenSuggest,
+  type TokenSuggestion,
+} from "../../components/token-suggest";
 import { useReadOnly } from "../admin/export-link";
 import {
   EditorShell,
@@ -59,6 +64,8 @@ import {
   emailViews,
   firstNameVariable,
   useEmailCardsLookup,
+  useEmailFrame,
+  wordVariables,
 } from "./canvas";
 import {
   ChecksTab,
@@ -566,12 +573,47 @@ function EmailShell({ spec }: { spec: EmailEditorSpec }) {
           <QueryBridge into={query} />
           <EmailWatcher />
           <OpenOnTab />
+          {!readOnly && <EmailVariableSuggest />}
         </>
       ),
     }),
     [spec, readOnly, serial, adopt, viewport, footerId, flush],
   );
-  return <EditorShell key={page.id} page={page} variant={variant} />;
+  // The Style panel's words take the email's values as they're typed.
+  const { variables } = useEmailFrame();
+  const typed = !readOnly && wordVariables(variables).length > 0;
+  return (
+    <PanelTokenContext.Provider value={typed ? "{{" : null}>
+      <EditorShell key={page.id} page={page} variant={variant} />
+    </PanelTokenContext.Provider>
+  );
+}
+
+/**
+ * Typing "{{" in the email's words (the canvas, the Style panel, the
+ * subject line and preview text) lists its values, each with its sample,
+ * as Personalise does.
+ */
+function EmailVariableSuggest() {
+  const { variables } = useEmailFrame();
+  const suggestions = useMemo<TokenSuggestion[]>(
+    () =>
+      wordVariables(variables).map((variable) => ({
+        token: `{{${variable.name}}}`,
+        label: variable.label,
+        value: variable.sample,
+      })),
+    [variables],
+  );
+  return (
+    <TokenSuggest
+      suggestions={suggestions}
+      trigger="{{"
+      within="[data-email-root]"
+      title="Personalise: filled in for each reader as it sends"
+      emptyValue="Filled in as it sends"
+    />
+  );
 }
 
 /* The canvas's views ------------------------------------------------------- */

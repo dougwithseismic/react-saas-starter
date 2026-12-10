@@ -11,6 +11,7 @@
  */
 import { cn } from "@repo/ui";
 import {
+  createContext,
   type ReactNode,
   useCallback,
   useEffect,
@@ -33,7 +34,15 @@ export type TokenSuggestion = {
   keywords?: readonly string[];
 };
 
-type Trigger = "{" | "{{";
+export type TokenTrigger = "{" | "{{";
+type Trigger = TokenTrigger;
+
+/**
+ * The braces the Style panel's words take where an editor lists its values
+ * as they're typed: the email builder's `{{`. Unset, a panel field is
+ * marked only by what it knows itself (a page's fields).
+ */
+export const PanelTokenContext = createContext<TokenTrigger | null>(null);
 
 // The braces, then what's typed of a field: `{ev`, `{event.ti`, `{{first`.
 const patterns: Record<Trigger, RegExp> = {
@@ -197,9 +206,9 @@ export function TokenSuggest({
   }, [look]);
 
   const pick = useCallback(
-    (item: TokenSuggestion | undefined) => {
-      if (!found || !item) return;
-      found.choose();
+    (item: TokenSuggestion | undefined, typed: Found | null = found) => {
+      if (!typed || !item) return;
+      typed.choose();
       document.execCommand("insertText", false, item.token);
       setFound(null);
     },
@@ -216,7 +225,18 @@ export function TokenSuggest({
       if (step) {
         setActive((now) => (now + step + matches.length) % matches.length);
       } else if (event.key === "Enter" || event.key === "Tab") {
-        pick(matches[active]);
+        // What's typed as the key goes down: a key pressed straight after
+        // the last letter comes before the list has caught up, and the
+        // token replaces every letter typed.
+        const typed = findTyped(trigger, within);
+        const same = typed?.key === found?.key;
+        const fits =
+          typed && same ? rankSuggestions(suggestions, typed.query) : [];
+        if (!typed || !fits.length) {
+          setFound(null);
+          return;
+        }
+        pick(typed.query === found?.query ? matches[active] : fits[0], typed);
       } else if (event.key === "Escape") {
         dismissed.current = found?.key ?? null;
         setFound(null);
@@ -226,7 +246,7 @@ export function TokenSuggest({
     };
     window.addEventListener("keydown", keys, true);
     return () => window.removeEventListener("keydown", keys, true);
-  }, [open, matches, active, pick, found]);
+  }, [open, matches, active, pick, found, trigger, within, suggestions]);
 
   // The chosen one stays in view as the arrows move.
   useEffect(() => {

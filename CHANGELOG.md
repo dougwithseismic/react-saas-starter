@@ -2,6 +2,16 @@
 
 ## 2026-12-10
 
+### Type {{ in an email to pick its values as you type · Improved
+- In the email builder, type **{{** in an email's words to pick a value as you type, as **{**
+  does on site pages. The list shows each value with its sample, such as First name and Sam,
+  and narrows as you type more (`{{fir`). Arrow keys choose one, Enter or Tab puts it in, and
+  Escape closes the list. It shows as a blue chip on the canvas.
+- It works on the canvas, in the Style panel's words, and in the subject line and preview
+  text, wherever the email has values to offer: an automation's email, a message to an event's
+  attendees, or an account email.
+- Try it: open an automation's email, double-click its text and type **{{**.
+
 ### Design the event page with the event's own fields (PRD 155, part A) · New
 - Any layer on the Event page can show the event's details: a heading made of its title and
   when, a picture that is its cover, a button that opens its registration or tickets. Type

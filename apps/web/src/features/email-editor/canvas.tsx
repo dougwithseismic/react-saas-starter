@@ -70,6 +70,13 @@ export const firstNameVariable: EmailVariable = {
   hint: "Each reader's first name, or “there” when we don't have it",
 };
 
+/**
+ * The values words take, as Personalise and typing "{{" offer them: an
+ * action link and a message have blocks of their own.
+ */
+export const wordVariables = (variables: readonly EmailVariable[]) =>
+  variables.filter((each) => each.name !== "url" && each.name !== "body");
+
 export type EmailFrameInfo = {
   view: EmailView;
   /** The brand as it's being styled: the canvas follows each change. */

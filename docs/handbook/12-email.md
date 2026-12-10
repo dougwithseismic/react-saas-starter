@@ -70,6 +70,16 @@ event's attendees, **Personalise**: a
   `{{first_name}}` chip, drawn as "Sam" on the canvas, put where you're typing or added as
   "Hi {{first_name}},". Text and headings are typed in place (double-click); a block's other
   settings are in the Style panel.
+- **Typing `{{`** in an email's words lists the values Personalise offers, each with its
+  sample ("First name · Sam"), narrowed by what follows (`{{fir`, or a word of its label):
+  arrow keys choose, Enter or Tab puts the whole `{{name}}` in, Escape closes the list and
+  keeps what's typed. It works on the canvas while typing in place, in the Style panel's words
+  (the context `PanelTokenContext` marks them) and in the subject line and preview text. It's
+  the page editor's `{` list for an item's fields (`TokenSuggest` in
+  `apps/web/src/components/token-suggest.tsx`), mounted by `EmailVariableSuggest` in
+  `email-editor.tsx` with `wordVariables`: the same list as the Personalise chips, so an
+  account email's `{{url}}` and `{{body}}`, which have their own blocks, aren't offered. An
+  email with no values (a campaign, a template) lists nothing.
 - Every email ends with **the footer**: why they're getting it, Unsubscribe and the postal
   address. It's never deleted, cut, moved or duplicated; double-click it to add a note of your
   own. Duplicate asks the parent first, as paste does, so a row's column isn't duplicated into a

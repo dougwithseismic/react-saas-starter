@@ -29,7 +29,7 @@ import {
   EmailText,
   emailBlockIcon,
 } from "./blocks";
-import type { EmailVariable } from "./canvas";
+import { type EmailVariable, wordVariables } from "./canvas";
 
 type Insertable = {
   id: string;
@@ -332,9 +332,7 @@ export function EmailInsertTab({
 }) {
   const insert = useEmailInsert();
   const putIn = useInsertVariable();
-  const chips = variables.filter(
-    (each) => each.name !== "url" && each.name !== "body",
-  );
+  const chips = wordVariables(variables);
   const [picking, setPicking] = useState(false);
   const addCard = (card: EmailCardRef) =>
     insert(
