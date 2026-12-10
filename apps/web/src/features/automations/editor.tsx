@@ -527,6 +527,7 @@ function Editor({
           <StepsCard
             flowId={flow.id}
             steps={draft.steps}
+            checkout={draft.trigger.type === "checkout_abandoned"}
             stats={detail.stats}
             options={options}
             tagList={ids.tags}

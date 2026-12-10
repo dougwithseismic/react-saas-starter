@@ -2,13 +2,15 @@
  * Admin → Store → Orders (PRD 93, part C): every order that reached
  * checkout's payment, newest first, searched by number, email or name and
  * filtered by what's left to do, all in the URL. Abandoned checkouts
- * aren't orders and don't show. An order paid in instalments (PRD 126)
- * says where its plan is.
+ * aren't orders and don't show in the list; above it, the last 30 days'
+ * abandoned and recovered checkouts (PRD 151). An order paid in
+ * instalments (PRD 126) says where its plan is.
  */
 import {
   formatPrice,
   type OrderFilter,
   type OrderPlanState,
+  type OrderRecovery,
   type OrderStage,
   type OrderStatus,
   orderFilterLabels,
@@ -32,6 +34,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, Receipt } from "lucide-react";
+import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { ExportLink } from "../../admin/export-link";
 import { ClickableRow, EmptyRow, ListToolbar, Pager } from "../../admin/list";
@@ -113,6 +116,80 @@ function EmptyState() {
   );
 }
 
+function Figure({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-0.5">
+      <dt className="text-(--fr-text-muted) text-[11px]">{label}</dt>
+      <dd className="font-[550] text-[15px] text-foreground tabular-nums">
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * The last 30 days' abandoned checkouts (PRD 151): how many, how many may
+ * be emailed, and what came back through a resume link.
+ */
+function RecoveryStrip({ recovery }: { recovery: OrderRecovery }) {
+  return (
+    <section
+      aria-label="Abandoned checkouts"
+      className="mx-5 mt-4 grid gap-3 rounded-md border border-(--fr-card-border) px-4 py-3"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-[550] text-[13px] text-foreground">
+          Abandoned checkouts, last {recovery.days} days
+        </h2>
+        <Link
+          to="/admin/automations"
+          className="text-[12px] text-(--fr-text-muted) underline underline-offset-2 hover:text-foreground"
+        >
+          Email them with an automation
+        </Link>
+      </div>
+      <dl className="flex flex-wrap gap-x-8 gap-y-2">
+        <Figure label="Abandoned">{recovery.abandoned.toLocaleString()}</Figure>
+        <Figure label="May be emailed">
+          {recovery.askable.toLocaleString()}
+        </Figure>
+        <Figure label="Recovered">{recovery.recovered.toLocaleString()}</Figure>
+        <Figure label="Recovered revenue">
+          {recovery.revenue.length
+            ? recovery.revenue
+                .map((each) => formatPrice(each.amount, each.currency))
+                .join(" · ")
+            : formatPrice(0, "usd")}
+        </Figure>
+      </dl>
+      {recovery.recent.length > 0 && (
+        <ul
+          aria-label="Latest abandoned checkouts"
+          className="grid text-[12px]"
+        >
+          {recovery.recent.map((row) => (
+            <li
+              key={row.orderId}
+              className="flex items-center gap-3 border-(--fr-card-border) border-t py-1.5"
+            >
+              <span className="min-w-0 flex-1 truncate text-foreground">
+                {row.email}
+              </span>
+              {row.recovered && <Badge variant="success">Recovered</Badge>}
+              <span className="whitespace-nowrap tabular-nums">
+                {formatPrice(row.total, row.currency)}
+              </span>
+              <span className="whitespace-nowrap text-(--fr-text-muted) max-md:hidden">
+                {orderTime(row.abandonedAt)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export default function AdminStoreOrdersPage() {
   const search = useSearch({ from: "/admin/store/orders" });
   const navigate = useNavigate({ from: "/admin/store/orders" });
@@ -156,9 +233,17 @@ export default function AdminStoreOrdersPage() {
             <Loading />
           </div>
         ) : empty ? (
-          <EmptyState />
+          <>
+            {data.recovery && data.recovery.abandoned > 0 && (
+              <RecoveryStrip recovery={data.recovery} />
+            )}
+            <EmptyState />
+          </>
         ) : (
           <>
+            {data.recovery && !filtered && (
+              <RecoveryStrip recovery={data.recovery} />
+            )}
             <div className="flex items-center gap-2.5 overflow-x-auto px-5 pt-4 pb-1">
               <Segmented
                 type="single"

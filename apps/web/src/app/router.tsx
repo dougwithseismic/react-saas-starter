@@ -347,6 +347,10 @@ const CheckoutCompletePage = closedOr(
   lazyRouteComponent(() => import("../features/store/cart/complete-page")),
   SiteView,
 );
+const CheckoutResumePage = closedOr(
+  lazyRouteComponent(() => import("../features/store/cart/resume-page")),
+  SiteView,
+);
 // Gift memberships (PRD 121): buying one, the giver's own, and a gift's link.
 const GiftBuyPage = closedOr(
   lazyRouteComponent(() => import("../features/gifts/buy-page")),
@@ -2037,6 +2041,17 @@ const checkoutCompleteRoute = createRoute({
     closedHead(match.pathname) ??
     cartHead("Thank you", "Your order.", match.pathname),
 });
+// An abandoned checkout's resume link (PRD 151): a secret, never indexed.
+const checkoutResumeRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/checkout/resume/$token",
+  component: CheckoutResumePage,
+  ...closedSite,
+  loader: ({ context }) => (context.siteClosed ? undefined : loadCartChrome()),
+  head: ({ match }) =>
+    closedHead(match.pathname) ??
+    cartHead("Your cart", "Come back to your cart.", match.pathname),
+});
 // Gift memberships (PRD 121): the server sends the shell for all three
 // (appPaths), and none is indexed; a gift's link is a secret.
 const giftBuyRoute = createRoute({
@@ -2506,6 +2521,7 @@ const routeTree = root.addChildren([
   ticketRoute,
   doorRoute,
   checkoutCompleteRoute,
+  checkoutResumeRoute,
   emailPreferences,
   emailPoll,
   emailCourseReminders,

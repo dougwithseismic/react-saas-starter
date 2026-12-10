@@ -259,6 +259,11 @@
     font-size: 13px;
     font-weight: 500;
   }
+  /* A resume link's notes are sentences (PRD 151), so they wrap. */
+  .ct-issue[data-note] {
+    width: auto;
+    border-radius: var(--radius);
+  }
   .ct-actions {
     display: flex;
     align-items: center;

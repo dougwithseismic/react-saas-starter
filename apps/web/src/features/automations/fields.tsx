@@ -32,6 +32,7 @@ import {
   type PlanId,
   paidPlanIds,
   planIds,
+  recoveryLimits,
   templateForFlowEmail,
   waitText,
 } from "@repo/contracts";
@@ -117,11 +118,14 @@ const triggerHints: Partial<Record<FlowTriggerType, string>> = {
   event_attended:
     "When a community event they said they're going to has ended.",
   inactive: "No visit and no sign-in from them for this many days.",
+  checkout_abandoned:
+    "When their store checkout ends unpaid, if they ticked the box for offers at checkout or get your newsletter. Once a week at most, and anyone who buys leaves it.",
 };
 
 function newTrigger(type: FlowTriggerType, before: FlowTrigger): FlowTrigger {
   switch (type) {
     case "bought":
+    case "checkout_abandoned":
       return { type, product: null };
     case "plan_started":
     case "plan_cancelled":
@@ -197,8 +201,12 @@ export function TriggerCard({
             ))}
           </Select>
         </Field>
-        {trigger.type === "bought" && (
-          <Field label="Product" htmlFor={ids.detail}>
+        {(trigger.type === "bought" ||
+          trigger.type === "checkout_abandoned") && (
+          <Field
+            label={trigger.type === "bought" ? "Product" : "With this product"}
+            htmlFor={ids.detail}
+          >
             <Select
               id={ids.detail}
               value={trigger.product ?? ""}
@@ -502,6 +510,8 @@ type StepContext = {
   issue: Issue;
   test: StepTest;
   readOnly: boolean;
+  /** Started by an abandoned checkout (PRD 151): its emails may make a code. */
+  checkout: boolean;
 };
 
 /** "step 2's yes path, step 1", for a button's label. */
@@ -614,6 +624,7 @@ function EmailFields({
   at,
   test,
   readOnly,
+  checkout,
   onChange,
 }: {
   step: EmailStep;
@@ -621,8 +632,10 @@ function EmailFields({
   at: IssueAt;
   test: StepTest;
   readOnly: boolean;
+  checkout: boolean;
   onChange: (step: FlowLeafStep) => void;
 }) {
+  const percentId = useId();
   const blocked = test.blocked(step.id);
   const editBlocked = test.edit.blocked(step.id);
   const [templates, setTemplates] = useState<"use" | "save" | null>(null);
@@ -740,15 +753,59 @@ function EmailFields({
           />
         </Field>
       )}
-      <CheckboxField
-        label="It markets something"
-        description="A plan, an offer or anything to buy. It goes only to people who agreed to marketing email by subscribing to the newsletter; anyone else is passed over."
-        checked={step.marketing === true}
-        disabled={readOnly}
-        onCheckedChange={(checked) =>
-          onChange({ ...step, marketing: checked === true })
-        }
-      />
+      {checkout ? (
+        <>
+          <p className="text-(--fr-text-muted)">
+            It goes only to people who ticked the box for offers at checkout, or
+            who get your newsletter. Its button opens their cart again, once,
+            for {recoveryLimits.linkDays} days.
+          </p>
+          <CheckboxField
+            label="Add a single-use code"
+            description={`Made from your store's discounts as the email goes: it works once, until the link expires, and it's in the cart when they open it. Needs discount codes on in the store's settings.`}
+            checked={!!step.discount}
+            disabled={readOnly}
+            onCheckedChange={(checked) =>
+              onChange({
+                ...step,
+                discount:
+                  checked === true
+                    ? { percentOff: step.discount?.percentOff ?? 10 }
+                    : null,
+              })
+            }
+          />
+          {step.discount && (
+            <Field
+              label="Percent off"
+              htmlFor={percentId}
+              className="w-36"
+              error={at("discount")}
+              hint={`${recoveryLimits.percentOff.min} to ${recoveryLimits.percentOff.max}.`}
+            >
+              <NumberInput
+                id={percentId}
+                value={step.discount.percentOff}
+                min={recoveryLimits.percentOff.min}
+                max={recoveryLimits.percentOff.max}
+                onValue={(percentOff) =>
+                  onChange({ ...step, discount: { percentOff } })
+                }
+              />
+            </Field>
+          )}
+        </>
+      ) : (
+        <CheckboxField
+          label="It markets something"
+          description="A plan, an offer or anything to buy. It goes only to people who agreed to marketing email by subscribing to the newsletter; anyone else is passed over."
+          checked={step.marketing === true}
+          disabled={readOnly}
+          onCheckedChange={(checked) =>
+            onChange({ ...step, marketing: checked === true })
+          }
+        />
+      )}
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -803,6 +860,7 @@ function LeafFields({
   at,
   test,
   readOnly,
+  checkout,
   onChange,
 }: {
   step: FlowLeafStep;
@@ -811,6 +869,7 @@ function LeafFields({
   at: IssueAt;
   test: StepTest;
   readOnly: boolean;
+  checkout: boolean;
   onChange: (step: FlowLeafStep) => void;
 }) {
   const ids = { a: useId(), b: useId(), c: useId() };
@@ -871,6 +930,7 @@ function LeafFields({
           at={at}
           test={test}
           readOnly={readOnly}
+          checkout={checkout}
           onChange={onChange}
         />
       );
@@ -1250,6 +1310,7 @@ function StepCard({
           at={(key) => ctx.issue([...issuePath, key])}
           test={ctx.test}
           readOnly={ctx.readOnly}
+          checkout={ctx.checkout}
           onChange={onChange}
         />
       )}
@@ -1267,6 +1328,7 @@ export function StepsCard({
   readOnly,
   issue,
   test,
+  checkout = false,
   onChange,
 }: {
   flowId: string;
@@ -1277,6 +1339,8 @@ export function StepsCard({
   readOnly: boolean;
   issue: Issue;
   test: StepTest;
+  /** Started by an abandoned checkout (PRD 151). */
+  checkout?: boolean;
   onChange: (steps: FlowStep[]) => void;
 }) {
   const ctx: StepContext = {
@@ -1289,6 +1353,7 @@ export function StepsCard({
     issue,
     test,
     readOnly,
+    checkout,
   };
   const total = flowAllSteps(steps).length;
   const full = steps.length >= flowLimits.steps || total >= flowLimits.allSteps;

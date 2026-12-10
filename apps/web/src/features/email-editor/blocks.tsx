@@ -39,6 +39,7 @@ import {
   DesignedButton,
   DesignedColumns,
   DesignedHeading,
+  DesignedMessage,
   DesignedSection,
   DesignedText,
   type DesignKit,
@@ -117,6 +118,14 @@ import {
 /** The renderers' kit for this canvas: set by the email, read by each block. */
 const EmailKitContext = createContext<DesignKit | null>(null);
 const useKit = () => useContext(EmailKitContext) as DesignKit;
+
+/**
+ * Words the server writes for a message block as inline Markdown (PRD
+ * 151: an abandoned checkout's cart), drawn in the email's own styles.
+ */
+export function KitMessage({ markdown }: { markdown: string }) {
+  return <DesignedMessage markdown={markdown} kit={useKit()} />;
+}
 
 /** The sample a first name shows as on the canvas. */
 export const sampleFirstName = "Sam";

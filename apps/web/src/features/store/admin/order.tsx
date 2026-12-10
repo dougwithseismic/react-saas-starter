@@ -1019,6 +1019,14 @@ function Payment({ order }: { order: AdminOrder }) {
         {order.amountRefunded > 0 && (
           <Row label="Refunded">{money(order, order.amountRefunded)}</Row>
         )}
+        {/* Paid through an abandoned checkout's resume link (PRD 151). */}
+        {order.recovered && (
+          <Row label="Recovered">
+            From abandoned checkout #{order.recovered.fromOrder.number}, emailed{" "}
+            {orderTime(order.recovered.sentAt)}
+            {order.recovered.code ? `, with ${order.recovered.code}` : ""}
+          </Row>
+        )}
         {order.refundPending > 0 && (
           <Row label="Refund pending">{money(order, order.refundPending)}</Row>
         )}

@@ -7,6 +7,8 @@ import { useEditor } from "@craftjs/core";
 import {
   type AdminPost,
   adminPostSchema,
+  checkoutEmailSlots,
+  checkoutExampleMessage,
   type EmailSavedTemplate,
   type EmailTree,
   emailKey,
@@ -69,6 +71,8 @@ import {
   subscriberReason,
   useSerial,
 } from "./autosave";
+import { KitMessage } from "./blocks";
+import { firstNameVariable } from "./canvas";
 import {
   type EmailDraft,
   EmailEditor,
@@ -805,6 +809,27 @@ function AutomationEmailEditor({
   );
   const place = flowPlaces(flow.steps).get(step.id)?.name ?? "Email";
   const on = live.status === "on";
+  // An abandoned checkout's email (PRD 151): its resume link and the cart
+  // in its message block, drawn with an example cart as it sends.
+  const checkout = flow.trigger.type === "checkout_abandoned";
+  const percentOff = step.discount?.percentOff ?? null;
+  const checkoutParts = useMemo(() => {
+    if (!checkout) return null;
+    const origin = window.location.origin;
+    return {
+      variables: [
+        firstNameVariable,
+        {
+          name: "url",
+          label: "Resume link",
+          sample: `${origin}/cart`,
+          hint: "Opens their cart again, once, for 30 days.",
+        },
+      ],
+      message: <KitMessage markdown={checkoutExampleMessage(percentOff)} />,
+      slots: checkoutEmailSlots,
+    };
+  }, [checkout, percentOff]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once per email
   const spec = useMemo<EmailEditorSpec>(
     () => ({
@@ -813,6 +838,7 @@ function AutomationEmailEditor({
       emailKey: emailKey("automation", flow.id, step.id),
       share: true,
       name: `${live.name} · ${place}`,
+      ...(checkoutParts ?? {}),
       initial: {
         design:
           (step.design as EmailTree | null | undefined) ??
@@ -887,6 +913,7 @@ function AutomationEmailEditor({
               body: step.body,
               design: draft.design,
             },
+            ...(checkout ? { checkout: { percentOff } } : {}),
           },
         ).then((drawn) => drawn.html),
       test: () =>
@@ -929,7 +956,14 @@ function AutomationEmailEditor({
       ),
       primary: (go) => <SaveButton go={go} what="to the automation" />,
     }),
-    [live.name, live.status, siteName, email.ready, email.reason],
+    [
+      live.name,
+      live.status,
+      siteName,
+      email.ready,
+      email.reason,
+      checkoutParts,
+    ],
   );
   return <EmailEditor spec={spec} />;
 }

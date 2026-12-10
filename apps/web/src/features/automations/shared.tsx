@@ -57,6 +57,10 @@ export function triggerDetail(trigger: FlowTrigger, options: FlowOptions) {
         ? (options.products.find((each) => each.slug === trigger.product)
             ?.title ?? trigger.product)
         : "Any product";
+    case "checkout_abandoned":
+      return trigger.product
+        ? `With ${options.products.find((each) => each.slug === trigger.product)?.title ?? trigger.product}`
+        : null;
     case "plan_started":
     case "plan_cancelled":
       return trigger.plan ? planName(trigger.plan, options) : "Any paid plan";
