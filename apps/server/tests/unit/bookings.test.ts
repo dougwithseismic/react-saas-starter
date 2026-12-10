@@ -1,0 +1,397 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  bookingAvailabilityInputSchema,
+  bookingClashes,
+  bookingCreateInputSchema,
+  bookingLengthWords,
+  bookingSlotDays,
+  bookingSlots,
+  bookingSlug,
+  bookingTypeInputSchema,
+  bookingWeeklySchema,
+  bookingWhenWords,
+  defaultBookingWeekly,
+  readBookingWeekly,
+  sampleDataPrefix,
+  zonedDay,
+  zonedInstant,
+} from "@repo/contracts";
+import { hiddenInDemo, privacyFor } from "../../src/lib/demo-privacy.js";
+import {
+  bookingHref,
+  bookingIdOf,
+  bookingToken,
+} from "../../src/modules/bookings/links.js";
+import { bookingShown } from "../../src/modules/bookings/privacy.js";
+
+/*
+ * Bookings (PRD 153, part A) without a database: the open slots of a
+ * type from the host's weekly hours in their own time zone (across the
+ * clocks changing), time off, notice, horizon and buffers; how a slot
+ * reads in a booker's zone; the inputs' rules; the signed links; and a
+ * read-only account's view of a booker.
+ */
+
+const type = {
+  minutes: 30,
+  bufferMinutes: 0,
+  noticeMinutes: 0,
+  horizonDays: 7,
+};
+const everyDay = (start: string, end: string) =>
+  Object.fromEntries(
+    ["1", "2", "3", "4", "5", "6", "7"].map((day) => [day, [{ start, end }]]),
+  ) as typeof defaultBookingWeekly;
+
+test("a zone's wall clock to an instant and back, either side of the clocks changing", () => {
+  // London in winter is UTC; in summer, an hour ahead.
+  assert.equal(
+    new Date(zonedInstant("2026-12-14", 9 * 60, "Europe/London")).toISOString(),
+    "2026-12-14T09:00:00.000Z",
+  );
+  assert.equal(
+    new Date(zonedInstant("2027-06-14", 9 * 60, "Europe/London")).toISOString(),
+    "2027-06-14T08:00:00.000Z",
+  );
+  // New York is five hours behind London in winter.
+  assert.equal(
+    new Date(
+      zonedInstant("2026-12-14", 9 * 60, "America/New_York"),
+    ).toISOString(),
+    "2026-12-14T14:00:00.000Z",
+  );
+  // The day the clocks go forward in London (28 March 2027): 09:00 is BST.
+  assert.equal(
+    new Date(zonedInstant("2027-03-28", 9 * 60, "Europe/London")).toISOString(),
+    "2027-03-28T08:00:00.000Z",
+  );
+  // Kolkata's half hour.
+  assert.equal(
+    new Date(zonedInstant("2026-12-14", 9 * 60, "Asia/Kolkata")).toISOString(),
+    "2026-12-14T03:30:00.000Z",
+  );
+  // An instant late in the evening in New York is the next day in London.
+  assert.equal(
+    zonedDay("2026-12-15T02:00:00Z", "America/New_York"),
+    "2026-12-14",
+  );
+  assert.equal(zonedDay("2026-12-15T02:00:00Z", "Europe/London"), "2026-12-15");
+});
+
+test("slots follow the host's hours in their zone, across the clocks changing", () => {
+  // Saturday 27 March 2027, the day before London's clocks go forward.
+  const now = new Date("2027-03-27T00:00:00Z");
+  const slots = bookingSlots({
+    type: { ...type, minutes: 60, horizonDays: 2 },
+    timeZone: "Europe/London",
+    weekly: everyDay("09:00", "11:00"),
+    timeOff: [],
+    busy: [],
+    now,
+  });
+  // An hour's session every half hour from 09:00 to 10:00: Saturday's in
+  // GMT, Sunday's in BST. Monday is past the horizon (two days on).
+  assert.deepEqual(slots, [
+    "2027-03-27T09:00:00.000Z",
+    "2027-03-27T09:30:00.000Z",
+    "2027-03-27T10:00:00.000Z",
+    "2027-03-28T08:00:00.000Z",
+    "2027-03-28T08:30:00.000Z",
+    "2027-03-28T09:00:00.000Z",
+  ]);
+});
+
+test("a step of 30 minutes, or the length when it's shorter, inside each range", () => {
+  const now = new Date("2026-12-14T00:00:00Z"); // a Monday
+  const day = { ...type, horizonDays: 0 };
+  const weekly = everyDay("09:00", "10:30");
+  const half = bookingSlots({
+    type: { ...day, minutes: 45 },
+    timeZone: "UTC",
+    weekly,
+    timeOff: [],
+    busy: [],
+    now,
+  });
+  assert.deepEqual(half, []);
+  const today = bookingSlots({
+    type: { ...type, minutes: 45, horizonDays: 1 },
+    timeZone: "UTC",
+    weekly,
+    timeOff: [],
+    busy: [],
+    now,
+  }).filter((slot) => slot.startsWith("2026-12-14"));
+  assert.deepEqual(today, [
+    "2026-12-14T09:00:00.000Z",
+    "2026-12-14T09:30:00.000Z",
+  ]);
+  const short = bookingSlots({
+    type: { ...type, minutes: 15, horizonDays: 1 },
+    timeZone: "UTC",
+    weekly: everyDay("09:00", "10:00"),
+    timeOff: [],
+    busy: [],
+    now,
+  }).filter((slot) => slot.startsWith("2026-12-14"));
+  assert.equal(short.length, 4);
+  // Two ranges in a day, and a day with none.
+  const split = bookingSlots({
+    type: { ...type, minutes: 60, horizonDays: 1 },
+    timeZone: "UTC",
+    weekly: {
+      ...defaultBookingWeekly,
+      "1": [
+        { start: "09:00", end: "10:00" },
+        { start: "14:00", end: "15:00" },
+      ],
+      "2": [],
+    },
+    timeOff: [],
+    busy: [],
+    now,
+  });
+  assert.deepEqual(split, [
+    "2026-12-14T09:00:00.000Z",
+    "2026-12-14T14:00:00.000Z",
+  ]);
+});
+
+test("notice, horizon and time off leave slots out", () => {
+  const now = new Date("2026-12-14T08:00:00Z"); // Monday 08:00 in London
+  const weekly = everyDay("09:00", "12:00");
+  const all = (input: Partial<Parameters<typeof bookingSlots>[0]>) =>
+    bookingSlots({
+      type: { ...type, minutes: 60, horizonDays: 4 },
+      timeZone: "Europe/London",
+      weekly,
+      timeOff: [],
+      busy: [],
+      now,
+      ...input,
+    });
+  // Four hours' notice: Monday's first is 12:00, which doesn't fit.
+  const notice = all({
+    type: { ...type, minutes: 60, noticeMinutes: 240, horizonDays: 4 },
+  });
+  assert.ok(!notice.some((slot) => slot.startsWith("2026-12-14")));
+  assert.equal(notice[0], "2026-12-15T09:00:00.000Z");
+  // A day off, both ends included, in the host's zone.
+  const off = all({
+    timeOff: [{ startsOn: "2026-12-15", endsOn: "2026-12-16" }],
+  });
+  assert.ok(!off.some((slot) => /2026-12-1[56]/.test(slot)));
+  assert.ok(off.some((slot) => slot.startsWith("2026-12-17")));
+  // Nothing past the horizon.
+  const horizon = all({
+    type: { ...type, minutes: 60, horizonDays: 1 },
+  });
+  assert.ok(horizon.every((slot) => slot < "2026-12-15T08:00:01.000Z"));
+});
+
+test("a live booking and its buffer, the larger of the two, keep slots away", () => {
+  const busy = [
+    {
+      startsAt: "2026-12-14T10:00:00Z",
+      endsAt: "2026-12-14T10:30:00Z",
+      bufferMinutes: 15,
+    },
+  ];
+  // Overlapping and too close are clashes; a clear gap isn't.
+  const at = (start: string, minutes = 30, bufferMinutes = 0) => ({
+    start: Date.parse(start),
+    end: Date.parse(start) + minutes * 60_000,
+    bufferMinutes,
+  });
+  assert.equal(bookingClashes(busy, at("2026-12-14T10:00:00Z")), true);
+  assert.equal(bookingClashes(busy, at("2026-12-14T10:30:00Z")), true);
+  assert.equal(bookingClashes(busy, at("2026-12-14T09:30:00Z")), true);
+  assert.equal(bookingClashes(busy, at("2026-12-14T10:45:00Z")), false);
+  assert.equal(bookingClashes(busy, at("2026-12-14T09:15:00Z")), false);
+  assert.equal(
+    bookingClashes(busy, at("2026-12-14T10:45:00Z", 30, 30)),
+    true,
+    "the new session's own larger buffer counts too",
+  );
+  const slots = bookingSlots({
+    type: { ...type, minutes: 30, horizonDays: 1 },
+    timeZone: "UTC",
+    weekly: everyDay("09:00", "12:00"),
+    timeOff: [],
+    busy,
+    now: new Date("2026-12-14T00:00:00Z"),
+  }).filter((slot) => slot.startsWith("2026-12-14"));
+  assert.deepEqual(slots, [
+    "2026-12-14T09:00:00.000Z",
+    "2026-12-14T11:00:00.000Z",
+    "2026-12-14T11:30:00.000Z",
+  ]);
+});
+
+test("a slot reads in the booker's own zone, grouped by their days", () => {
+  const booking = {
+    startsAt: "2026-12-14T23:30:00Z",
+    endsAt: "2026-12-15T00:00:00Z",
+  };
+  assert.equal(
+    bookingWhenWords(booking, "Europe/London"),
+    "Monday 14 December 2026, 23:30 to 00:00 (London time)",
+  );
+  assert.equal(
+    bookingWhenWords(booking, "Asia/Tokyo"),
+    "Tuesday 15 December 2026, 08:30 to 09:00 (Tokyo time)",
+  );
+  assert.equal(
+    bookingWhenWords(booking, "America/New_York"),
+    "Monday 14 December 2026, 18:30 to 19:00 (New York time)",
+  );
+  // The same three slots are one day in Tokyo and two in London.
+  const slots = [
+    "2026-12-14T22:00:00Z",
+    "2026-12-14T23:30:00Z",
+    "2026-12-15T09:00:00Z",
+  ];
+  assert.deepEqual(
+    bookingSlotDays(slots, "Asia/Tokyo").map((day) => [
+      day.day,
+      day.slots.length,
+    ]),
+    [["2026-12-15", 3]],
+  );
+  assert.deepEqual(
+    bookingSlotDays(slots, "Europe/London").map((day) => [
+      day.label,
+      day.slots.length,
+    ]),
+    [
+      ["Monday 14 December", 2],
+      ["Tuesday 15 December", 1],
+    ],
+  );
+  assert.equal(bookingLengthWords(90), "1 hour 30 minutes");
+  assert.equal(bookingLengthWords(30), "30 minutes");
+  assert.equal(bookingSlug("Intro call: 30 mins!"), "intro-call-30-mins");
+});
+
+test("the inputs' rules", () => {
+  // Overlapping ranges, an end before a start, a missing day.
+  assert.equal(
+    bookingWeeklySchema.safeParse({
+      ...defaultBookingWeekly,
+      "1": [
+        { start: "09:00", end: "12:00" },
+        { start: "11:00", end: "13:00" },
+      ],
+    }).success,
+    false,
+  );
+  assert.equal(
+    bookingWeeklySchema.safeParse({
+      ...defaultBookingWeekly,
+      "1": [{ start: "12:00", end: "09:00" }],
+    }).success,
+    false,
+  );
+  assert.deepEqual(readBookingWeekly({ "1": [] }), defaultBookingWeekly);
+  assert.equal(
+    bookingWeeklySchema.safeParse(everyDay("00:00", "24:00")).success,
+    true,
+  );
+  // A zone must be a real one.
+  assert.equal(
+    bookingAvailabilityInputSchema.safeParse({
+      timeZone: "Mars/Olympus",
+      weekly: defaultBookingWeekly,
+      notifyEmail: "",
+    }).success,
+    false,
+  );
+  // A meeting link is https; a price isn't negative.
+  assert.equal(
+    bookingTypeInputSchema.safeParse({
+      title: "Call",
+      minutes: 30,
+      price: 0,
+      meetingUrl: "http://meet.example.com/x",
+    }).success,
+    false,
+  );
+  assert.equal(
+    bookingTypeInputSchema.safeParse({ title: "Call", minutes: 30, price: -1 })
+      .success,
+    false,
+  );
+  // A start says its offset.
+  assert.equal(
+    bookingCreateInputSchema.safeParse({
+      startsAt: "2026-12-14T10:00:00",
+      name: "Ada",
+      email: "ada@example.com",
+      timeZone: "Europe/London",
+    }).success,
+    false,
+  );
+});
+
+test("a booking's link is signed: a changed one isn't a booking", () => {
+  const secret = "test-secret-with-at-least-thirty-two-characters";
+  const id = "0b7c2f4e-1a2b-4c3d-8e9f-000000000001";
+  const token = bookingToken(secret, id);
+  assert.equal(bookingIdOf(secret, token), id);
+  assert.equal(
+    bookingHref(secret, id),
+    `/bookings/${encodeURIComponent(token)}`,
+  );
+  assert.equal(bookingIdOf(secret, `${token}x`), null);
+  assert.equal(
+    bookingIdOf("another-secret-with-thirty-two-characters!", token),
+    null,
+  );
+  assert.equal(
+    bookingIdOf(
+      secret,
+      token.replace(id, "0b7c2f4e-1a2b-4c3d-8e9f-000000000002"),
+    ),
+    null,
+  );
+});
+
+test("a read-only account sees a booker's initials, a masked email and no note", () => {
+  const row = {
+    id: "booking-1",
+    title: "Intro call",
+    startsAt: "2026-12-14T10:00:00.000Z",
+    endsAt: "2026-12-14T10:30:00.000Z",
+    status: "confirmed" as const,
+    cancelReason: null,
+    name: "Grace Hopper",
+    email: "grace@example.com",
+    timeZone: "Europe/London",
+    note: "About the compiler",
+    price: 0,
+    orderId: null,
+    orderNumber: null,
+    createdAt: "2026-12-10T10:00:00.000Z",
+    userId: "user-1",
+  };
+  const viewer = privacyFor({ id: "viewer-1", role: "viewer" });
+  const shown = bookingShown(row, viewer);
+  assert.equal(shown.name, "G. H.");
+  assert.equal(shown.email, "g•••@e•••.com");
+  assert.equal(shown.note, hiddenInDemo);
+  assert.equal("userId" in shown, false);
+  assert.equal(shown.startsAt, row.startsAt);
+  // An admin sees it whole, and so does the viewer for the demo's own
+  // sample bookings.
+  assert.equal(
+    bookingShown(row, privacyFor({ id: "admin-1", role: "admin" })).email,
+    "grace@example.com",
+  );
+  const sample = bookingShown(
+    { ...row, id: `${sampleDataPrefix}booking-1` },
+    viewer,
+  );
+  assert.equal(sample.name, "Grace Hopper");
+  assert.equal(sample.note, "About the compiler");
+});

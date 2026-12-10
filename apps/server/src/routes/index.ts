@@ -72,6 +72,8 @@ import { missingStoreCheckoutSettings } from "../modules/billing/config.js";
 import { giftRoutes } from "../modules/billing/gift-routes.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
+import { bookingRoutes } from "../modules/bookings/routes.js";
+import { createSiteBookings } from "../modules/bookings/site.js";
 import { commentsRoutes } from "../modules/comments/routes.js";
 import {
   type CommentsService,
@@ -1364,6 +1366,18 @@ export function apiRoutes(
     .route("/api", storeRoutes(auth, store, pages, { stockAlerts }))
     .route("/api", orderRoutes(auth, storeOrders))
     .route("/api", licenseRoutes(auth, createLicenses(db)))
+    .route(
+      "/api",
+      bookingRoutes(
+        auth,
+        createSiteBookings(db, env, {
+          gateway: () => billing.storeGateway,
+          siteTitle: () =>
+            siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+          logger: createLogger(env),
+        }),
+      ),
+    )
     .route("/api", siteExportRoutes(auth, createSiteExport(db)))
     .route("/api", membersRoutes(auth, membersHome, viewers, siteSettings))
     .route("/api", memberProfileRoutes(auth, profiles))

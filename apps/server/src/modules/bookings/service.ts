@@ -1,0 +1,1572 @@
+/*
+ * Paid one-to-one sessions (PRD 153, part A) as the server runs them.
+ *
+ * One host's schedule: weekly hours and time off in their own time zone,
+ * and booking types (title, length, price, meeting link, buffer, notice).
+ * A type's page offers the open slots; booking one takes the settings
+ * row's lock, so two people can never take one slot (and a unique index
+ * on a live booking's start backs it up). Free bookings are confirmed at
+ * once. Paid ones go through the store's Stripe checkout as an order of
+ * the type's own product (kind `booking`): the slot is held for 15
+ * minutes while it's paid for, as a ticket's seat is, and Stripe's
+ * webhook (the store's order writer) confirms it, or refunds the payment
+ * when the slot went in the meantime. The booking's signed link moves or
+ * cancels it until its cut-off, under the same lock; a paid booking
+ * cancelled is refunded in full.
+ */
+import {
+  type AdminBooking,
+  type AdminBookingType,
+  type BookingAvailability,
+  type BookingBusy,
+  type BookingCreated,
+  type BookingStatus,
+  type BookingTypeStatus,
+  bookingAvailabilityInputSchema,
+  bookingCancelInputSchema,
+  bookingClashes,
+  bookingCreateInputSchema,
+  bookingLimits,
+  bookingMoveInputSchema,
+  bookingSlots,
+  bookingSlug,
+  bookingTimeOffInputSchema,
+  bookingTypeInputSchema,
+  bookingWhenWords,
+  bookTypePath,
+  calendarFile,
+  calendarLinks,
+  defaultBookingWeekly,
+  type EmailBlock,
+  formatPrice,
+  type PublicBooking,
+  readBookingWeekly,
+  storeCheckoutBranding,
+} from "@repo/contracts";
+import {
+  and,
+  asc,
+  count,
+  type Database,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  lte,
+  ne,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import type { SendEmail } from "../auth/email.js";
+import type {
+  BillingHookContext,
+  BillingTransaction,
+} from "../billing/hooks.js";
+import type { StoreCheckoutGateway } from "../billing/stripe.js";
+import { revokeGrants } from "../store/bundles.js";
+import { readStoreSettings } from "../store/service.js";
+import {
+  confirmedRefunds,
+  recordOrderEvent,
+  recordRefundRequest,
+  refundPending,
+} from "../store/timeline.js";
+import { bookingHref, bookingIdOf, bookingToken } from "./links.js";
+
+const {
+  bookingSettings: settingsTable,
+  bookingTimeOff: timeOff,
+  bookingTypes: types,
+  bookings,
+  storeProducts: products,
+  storeVariants: variants,
+  storeOrders: orders,
+  storeOrderItems: orderItems,
+} = schema;
+
+type TypeRow = typeof types.$inferSelect;
+type BookingRow = typeof bookings.$inferSelect;
+type OrderRow = typeof orders.$inferSelect;
+type Runner = Pick<Database, "select">;
+type Executor = Database | BillingTransaction;
+
+export type BookingsLogger = {
+  warn: (details: Record<string, unknown>, message: string) => void;
+};
+
+export type BookingsDeps = {
+  /** The site's address, for links in emails. */
+  origin: string;
+  /** Signs bookings' links (BETTER_AUTH_SECRET). */
+  secret: string;
+  /** The site's name as saved, on Stripe's form and calendar files. */
+  siteName?: () => Promise<string>;
+  sendEmail?: SendEmail;
+  emailReady?: boolean;
+  /** The store's Stripe calls; unset (or null) while Stripe isn't set up. */
+  gateway?: () => StoreCheckoutGateway | null | undefined;
+  publishableKey?: string;
+  logger?: BookingsLogger;
+  now?: () => Date;
+};
+
+/**
+ * Bookings' side of the store's order writer: Stripe's webhook calls it
+ * inside its transaction once a booking's order is paid (orders.ts, `pay`).
+ */
+export type BookingOrders = {
+  issue(
+    tx: BillingTransaction,
+    order: OrderRow,
+    context: BillingHookContext,
+  ): Promise<void>;
+};
+
+/** Why a booking was cancelled, as stored. */
+type CancelReason = "booker" | "host" | "refunded" | "taken";
+const cancelWords: Record<CancelReason, string> = {
+  booker: "You cancelled this booking.",
+  host: "The host cancelled this booking.",
+  refunded: "This booking was cancelled when its payment was refunded.",
+  taken:
+    "That time was taken while you were paying, so this booking didn't go through and your payment is coming back.",
+};
+type MailKind = "confirmed" | "moved" | "cancelled";
+
+const fail = (status: 400 | 403 | 404 | 409 | 410 | 503, message: string) =>
+  new HTTPException(status, { message });
+const settingsId = "default";
+const defaultZone = "Europe/London";
+const holdFor = bookingLimits.holdMinutes * 60_000;
+const sessionFor = 31 * 60_000;
+const hour = 60 * 60_000;
+const goneMessage = "That booking type isn't open for bookings";
+const takenMessage =
+  "That time has just gone. Choose another from the times shown.";
+const notBooking = "This link isn't a booking";
+
+/** A form a bot filled in: its hidden field, or sent faster than a person. */
+const looksAutomated = (input: { nickname?: string; elapsedMs?: number }) =>
+  !!input.nickname || (input.elapsedMs ?? 10_000) < 1_500;
+
+/**
+ * A held booking whose order no longer keeps it: closed unpaid, or still
+ * open past its 15 minutes. A paid (or settling) order's never is.
+ */
+const orderLapsed = sql`exists (select 1 from ${orders} where ${orders.id} = ${bookings.orderId} and (${orders.status} in ('expired', 'failed', 'cancelled') or (${orders.status} = 'pending' and (${orders.reservedUntil} is null or ${orders.reservedUntil} <= now()))))`;
+/** A booking that takes its slot: confirmed, or held by an open checkout. */
+const live = sql`(${bookings.status} = 'confirmed' or (${bookings.status} = 'held' and not ${orderLapsed}))`;
+
+/** Postgres's unique-violation code on the live-start index. */
+function isTakenStart(error: unknown) {
+  const found = error as {
+    code?: string;
+    constraint?: string;
+    cause?: { code?: string; constraint?: string };
+  };
+  const pg = found?.cause ?? found;
+  return pg?.code === "23505" && pg.constraint === "bookings_live_start_idx";
+}
+
+export function createBookings(db: Database, deps: BookingsDeps) {
+  const origin = deps.origin.replace(/\/+$/, "");
+  const now = deps.now ?? (() => new Date());
+  const { secret, logger } = deps;
+  const gateway = () => deps.gateway?.() ?? null;
+  const checkoutOn = () => !!gateway() && !!deps.publishableKey;
+  const siteName = async () => (await deps.siteName?.()) || "Bookings";
+
+  /* Settings ---------------------------------------------------------------- */
+
+  async function readSettings(runner: Runner = db) {
+    const [row] = await runner
+      .select()
+      .from(settingsTable)
+      .where(eq(settingsTable.id, settingsId));
+    return {
+      timeZone: row?.timeZone ?? defaultZone,
+      weekly: row ? readBookingWeekly(row.weekly) : defaultBookingWeekly,
+      notifyEmail: row?.notifyEmail ?? "",
+    };
+  }
+
+  /**
+   * The settings row, locked for the transaction: every booking, move and
+   * payment takes it first, so their checks of what's free never overlap.
+   */
+  async function lockSettings(tx: Executor) {
+    await tx
+      .insert(settingsTable)
+      .values({ id: settingsId, weekly: defaultBookingWeekly })
+      .onConflictDoNothing();
+    const [row] = await tx
+      .select()
+      .from(settingsTable)
+      .where(eq(settingsTable.id, settingsId))
+      .for("update");
+    return {
+      timeZone: row?.timeZone ?? defaultZone,
+      weekly: row ? readBookingWeekly(row.weekly) : defaultBookingWeekly,
+      notifyEmail: row?.notifyEmail ?? "",
+    };
+  }
+
+  /** Held bookings whose checkout lapsed or closed: their slots go back. */
+  async function expireLapsed(tx: Executor, except?: string) {
+    const at = now();
+    return tx
+      .update(bookings)
+      .set({ status: "expired", updatedAt: at })
+      .where(
+        and(
+          eq(bookings.status, "held"),
+          orderLapsed,
+          except ? ne(bookings.id, except) : undefined,
+        ),
+      )
+      .returning({ id: bookings.id });
+  }
+
+  async function timeOffRows(runner: Runner = db) {
+    return runner
+      .select()
+      .from(timeOff)
+      .orderBy(asc(timeOff.startsOn), asc(timeOff.createdAt));
+  }
+
+  /** Live bookings still to come (less one being moved or paid). */
+  async function busyOf(runner: Runner, except?: string) {
+    const rows = await runner
+      .select({
+        startsAt: bookings.startsAt,
+        endsAt: bookings.endsAt,
+        bufferMinutes: bookings.bufferMinutes,
+      })
+      .from(bookings)
+      .where(
+        and(
+          live,
+          gt(bookings.endsAt, new Date(now().getTime() - 24 * hour)),
+          except ? ne(bookings.id, except) : undefined,
+        ),
+      );
+    return rows satisfies BookingBusy[];
+  }
+
+  async function slotsFor(
+    runner: Runner,
+    session: {
+      minutes: number;
+      bufferMinutes: number;
+      noticeMinutes: number;
+      horizonDays: number;
+    },
+    settings: Awaited<ReturnType<typeof readSettings>>,
+    except?: string,
+  ) {
+    const [off, busy] = await Promise.all([
+      timeOffRows(runner),
+      busyOf(runner, except),
+    ]);
+    return bookingSlots({
+      type: session,
+      timeZone: settings.timeZone,
+      weekly: settings.weekly,
+      timeOff: off,
+      busy,
+      now: now(),
+    });
+  }
+
+  /* Types ------------------------------------------------------------------- */
+
+  const publicType = (row: TypeRow) => ({
+    slug: row.slug,
+    title: row.title,
+    description: row.description,
+    minutes: row.minutes,
+    price: row.price,
+  });
+
+  async function activeType(runner: Runner, slug: string) {
+    const [row] = await runner
+      .select()
+      .from(types)
+      .where(and(eq(types.slug, slug), eq(types.status, "active")));
+    return row ?? null;
+  }
+
+  async function upcomingByType(runner: Runner = db) {
+    const rows = await runner
+      .select({ typeId: bookings.typeId, upcoming: count() })
+      .from(bookings)
+      .where(and(live, gt(bookings.endsAt, now())))
+      .groupBy(bookings.typeId);
+    return new Map(rows.map((row) => [row.typeId, Number(row.upcoming)]));
+  }
+
+  const adminType = (row: TypeRow, upcoming: number): AdminBookingType => ({
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    description: row.description,
+    minutes: row.minutes,
+    price: row.price,
+    meetingUrl: row.meetingUrl,
+    bufferMinutes: row.bufferMinutes,
+    noticeMinutes: row.noticeMinutes,
+    horizonDays: row.horizonDays,
+    cutoffHours: row.cutoffHours,
+    status: row.status as BookingTypeStatus,
+    position: row.position,
+    upcoming,
+    productId: row.productId,
+  });
+
+  async function listTypes() {
+    const [rows, upcoming, store] = await Promise.all([
+      db
+        .select()
+        .from(types)
+        .orderBy(asc(types.position), asc(types.createdAt)),
+      upcomingByType(),
+      readStoreSettings(db),
+    ]);
+    return {
+      types: rows.map((row) => adminType(row, upcoming.get(row.id) ?? 0)),
+      currency: store.currency,
+      checkout: checkoutOn(),
+    };
+  }
+
+  /** A free address from a title, or the one asked for if it's free. */
+  async function slugFor(
+    tx: Executor,
+    asked: string,
+    title: string,
+    except?: string,
+  ) {
+    const taken = async (slug: string) => {
+      const [row] = await tx
+        .select({ id: types.id })
+        .from(types)
+        .where(
+          and(eq(types.slug, slug), except ? ne(types.id, except) : undefined),
+        );
+      return !!row;
+    };
+    if (asked) {
+      if (await taken(asked))
+        throw fail(409, "Another booking type already uses that address");
+      return asked;
+    }
+    const base = bookingSlug(title);
+    for (let n = 1; n < 100; n++) {
+      const slug = n === 1 ? base : `${base}-${n}`;
+      if (!(await taken(slug))) return slug;
+    }
+    return `${base}-${crypto.randomUUID().slice(0, 8)}`;
+  }
+
+  /**
+   * A paid type's store product (kind `booking`, unlisted), one variant
+   * whose id is the type's at its price: made the first time it's paid,
+   * kept in step with the type, archived once it's free or hidden.
+   */
+  async function syncProduct(
+    tx: Executor,
+    row: TypeRow,
+    actorId: string | null,
+  ) {
+    const at = now();
+    const selling = row.price > 0 && row.status === "active";
+    const [product] = row.productId
+      ? await tx.select().from(products).where(eq(products.id, row.productId))
+      : [];
+    if (!product) {
+      if (row.price <= 0) return;
+      const id = crypto.randomUUID();
+      await tx.insert(products).values({
+        id,
+        slug: `booking-${row.id}`,
+        title: row.title,
+        description: row.description,
+        kind: "booking",
+        status: selling ? "active" : "archived",
+        options: [],
+        createdBy: actorId,
+        updatedBy: actorId,
+        createdAt: at,
+        updatedAt: at,
+        publishedAt: at,
+      });
+      await tx
+        .insert(variants)
+        .values({
+          id: row.id,
+          productId: id,
+          position: 0,
+          options: [],
+          price: row.price,
+          createdAt: at,
+          updatedAt: at,
+        })
+        .onConflictDoUpdate({
+          target: variants.id,
+          set: { productId: id, price: row.price, updatedAt: at },
+        });
+      await tx.update(types).set({ productId: id }).where(eq(types.id, row.id));
+      return;
+    }
+    await tx
+      .update(products)
+      .set({
+        title: row.title,
+        description: row.description,
+        status: selling ? "active" : "archived",
+        updatedBy: actorId,
+        updatedAt: at,
+      })
+      .where(eq(products.id, product.id));
+    if (row.price > 0)
+      await tx
+        .insert(variants)
+        .values({
+          id: row.id,
+          productId: product.id,
+          position: 0,
+          options: [],
+          price: row.price,
+          createdAt: at,
+          updatedAt: at,
+        })
+        .onConflictDoUpdate({
+          target: variants.id,
+          set: { price: row.price, available: true, updatedAt: at },
+        });
+  }
+
+  async function oneType(id: string) {
+    const [row] = await db.select().from(types).where(eq(types.id, id));
+    if (!row) throw fail(404, "That booking type doesn't exist");
+    const upcoming = await upcomingByType();
+    return adminType(row, upcoming.get(row.id) ?? 0);
+  }
+
+  async function createType(raw: unknown, actorId: string) {
+    const input = bookingTypeInputSchema.parse(raw);
+    const id = await db.transaction(async (tx) => {
+      const [{ total } = { total: 0 }] = await tx
+        .select({ total: count() })
+        .from(types);
+      if (Number(total) >= bookingLimits.types)
+        throw fail(
+          409,
+          `You can have ${bookingLimits.types} booking types at most`,
+        );
+      const at = now();
+      const [row] = await tx
+        .insert(types)
+        .values({
+          id: crypto.randomUUID(),
+          ...input,
+          slug: await slugFor(tx, input.slug, input.title),
+          position: Number(total),
+          createdAt: at,
+          updatedAt: at,
+        })
+        .returning();
+      if (!row) throw fail(409, "That booking type wasn't saved");
+      await syncProduct(tx, row, actorId);
+      return row.id;
+    });
+    return oneType(id);
+  }
+
+  async function saveType(id: string, raw: unknown, actorId: string) {
+    const input = bookingTypeInputSchema.parse(raw);
+    await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(types)
+        .where(eq(types.id, id))
+        .for("update");
+      if (!existing) throw fail(404, "That booking type doesn't exist");
+      const [row] = await tx
+        .update(types)
+        .set({
+          ...input,
+          slug: await slugFor(
+            tx,
+            input.slug || existing.slug,
+            input.title,
+            existing.id,
+          ),
+          updatedAt: now(),
+        })
+        .where(eq(types.id, id))
+        .returning();
+      if (row) await syncProduct(tx, row, actorId);
+    });
+    return oneType(id);
+  }
+
+  async function deleteType(id: string, actorId: string) {
+    await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(types)
+        .where(eq(types.id, id))
+        .for("update");
+      if (!row) throw fail(404, "That booking type doesn't exist");
+      const [{ upcoming } = { upcoming: 0 }] = await tx
+        .select({ upcoming: count() })
+        .from(bookings)
+        .where(and(eq(bookings.typeId, id), live, gt(bookings.endsAt, now())));
+      if (Number(upcoming) > 0)
+        throw fail(
+          409,
+          "It has bookings still to come: hide it instead, so nobody new can book it",
+        );
+      // Its product stays for the orders that bought it, archived.
+      if (row.productId)
+        await tx
+          .update(products)
+          .set({ status: "archived", updatedBy: actorId, updatedAt: now() })
+          .where(eq(products.id, row.productId));
+      await tx.delete(types).where(eq(types.id, id));
+    });
+    return { ok: true as const };
+  }
+
+  /* Availability ------------------------------------------------------------ */
+
+  async function availability(): Promise<BookingAvailability> {
+    const [settings, off] = await Promise.all([readSettings(), timeOffRows()]);
+    return {
+      ...settings,
+      timeOff: off.map((row) => ({
+        id: row.id,
+        startsOn: row.startsOn,
+        endsOn: row.endsOn,
+        note: row.note,
+      })),
+    };
+  }
+
+  async function saveAvailability(raw: unknown, actorId: string) {
+    const input = bookingAvailabilityInputSchema.parse(raw);
+    await db.transaction(async (tx) => {
+      await lockSettings(tx);
+      await tx
+        .update(settingsTable)
+        .set({
+          timeZone: input.timeZone,
+          weekly: input.weekly,
+          notifyEmail: input.notifyEmail || null,
+          updatedBy: actorId,
+          updatedAt: now(),
+        })
+        .where(eq(settingsTable.id, settingsId));
+    });
+    return availability();
+  }
+
+  async function addTimeOff(raw: unknown) {
+    const input = bookingTimeOffInputSchema.parse(raw);
+    const [{ total } = { total: 0 }] = await db
+      .select({ total: count() })
+      .from(timeOff);
+    if (Number(total) >= bookingLimits.timeOff)
+      throw fail(409, "Remove some past time off first");
+    await db.insert(timeOff).values({
+      id: crypto.randomUUID(),
+      startsOn: input.startsOn,
+      endsOn: input.endsOn,
+      note: input.note,
+    });
+    return availability();
+  }
+
+  async function removeTimeOff(id: string) {
+    const gone = await db
+      .delete(timeOff)
+      .where(eq(timeOff.id, id))
+      .returning({ id: timeOff.id });
+    if (!gone.length) throw fail(404, "That time off doesn't exist");
+    return availability();
+  }
+
+  /* The booking page -------------------------------------------------------- */
+
+  async function list() {
+    const [rows, store] = await Promise.all([
+      db
+        .select()
+        .from(types)
+        .where(eq(types.status, "active"))
+        .orderBy(asc(types.position), asc(types.createdAt)),
+      readStoreSettings(db),
+    ]);
+    return {
+      types: rows
+        .filter((row) => row.price === 0 || checkoutOn())
+        .map(publicType),
+      currency: store.currency,
+    };
+  }
+
+  async function page(slug: string) {
+    const row = await activeType(db, slug);
+    if (!row) throw fail(404, goneMessage);
+    const [settings, store] = await Promise.all([
+      readSettings(),
+      readStoreSettings(db),
+    ]);
+    const payable = row.price === 0 || checkoutOn();
+    return {
+      type: publicType(row),
+      currency: store.currency,
+      hostTimeZone: settings.timeZone,
+      slots: payable ? await slotsFor(db, row, settings) : [],
+      payable,
+    };
+  }
+
+  /**
+   * Books a slot of a type. Free: confirmed and emailed now. Paid: held
+   * for 15 minutes in a store order paid through Stripe's embedded
+   * checkout; Stripe's webhook confirms it.
+   */
+  async function book(
+    slug: string,
+    raw: unknown,
+    viewer: { id: string } | null = null,
+  ): Promise<BookingCreated> {
+    const input = bookingCreateInputSchema.parse(raw);
+    if (looksAutomated(input))
+      throw fail(400, "That didn't go through. Try again.");
+    const store = await readStoreSettings(db);
+    const startsAt = new Date(input.startsAt);
+    const placed = await db
+      .transaction(async (tx) => {
+        const settings = await lockSettings(tx);
+        const row = await activeType(tx, slug);
+        if (!row) throw fail(404, goneMessage);
+        if (row.price > 0 && !checkoutOn())
+          throw fail(
+            503,
+            "Paid sessions can't be booked here yet. Try again later.",
+          );
+        await expireLapsed(tx);
+        const open = await slotsFor(tx, row, settings);
+        if (!open.includes(startsAt.toISOString()))
+          throw fail(409, takenMessage);
+        const at = now();
+        const id = crypto.randomUUID();
+        const endsAt = new Date(startsAt.getTime() + row.minutes * 60_000);
+        let orderId: string | null = null;
+        let orderItemId: string | null = null;
+        let number = 0;
+        const reservedUntil = new Date(Date.now() + holdFor);
+        if (row.price > 0) {
+          if (!row.productId) await syncProduct(tx, row, null);
+          const [fresh] = await tx
+            .select({ productId: types.productId })
+            .from(types)
+            .where(eq(types.id, row.id));
+          orderId = crypto.randomUUID();
+          orderItemId = crypto.randomUUID();
+          const [order] = await tx
+            .insert(orders)
+            .values({
+              id: orderId,
+              cartId: null,
+              userId: viewer?.id ?? null,
+              currency: store.currency,
+              subtotal: row.price,
+              discount: 0,
+              total: row.price,
+              promotionCodes: [],
+              email: input.email,
+              name: input.name,
+              reservedUntil,
+            })
+            .returning({ number: orders.number });
+          number = order?.number ?? 0;
+          await tx.insert(orderItems).values({
+            id: orderItemId,
+            orderId,
+            position: 0,
+            productId: fresh?.productId ?? null,
+            variantId: row.id,
+            title: row.title,
+            variantTitle: bookingWhenWords(
+              { startsAt, endsAt },
+              settings.timeZone,
+            ),
+            image: null,
+            kind: "booking",
+            unitPrice: row.price,
+            quantity: 1,
+          });
+        }
+        await tx.insert(bookings).values({
+          id,
+          typeId: row.id,
+          title: row.title,
+          minutes: row.minutes,
+          bufferMinutes: row.bufferMinutes,
+          meetingUrl: row.meetingUrl,
+          startsAt,
+          endsAt,
+          status: orderId ? "held" : "confirmed",
+          name: input.name,
+          email: input.email.toLowerCase(),
+          timeZone: input.timeZone,
+          note: input.note,
+          price: row.price,
+          orderId,
+          orderItemId,
+          userId: viewer?.id ?? null,
+          mailPending: orderId ? null : "confirmed",
+          createdAt: at,
+          updatedAt: at,
+        });
+        return { id, row, orderId, number, reservedUntil, startsAt, endsAt };
+      })
+      .catch((error: unknown) => {
+        if (isTakenStart(error)) throw fail(409, takenMessage);
+        throw error;
+      });
+    const href = bookingHref(secret, placed.id);
+    if (!placed.orderId) {
+      await mailDue([placed.id]).catch(() => undefined);
+      return { kind: "booked", href };
+    }
+    const stripe = gateway();
+    if (!stripe || !deps.publishableKey) {
+      await db.delete(orders).where(eq(orders.id, placed.orderId));
+      throw fail(
+        503,
+        "Paid sessions can't be booked here yet. Try again later.",
+      );
+    }
+    let session: { id: string; clientSecret: string };
+    try {
+      session = await stripe.createSession({
+        orderId: placed.orderId,
+        orderNumber: placed.number,
+        currency: store.currency,
+        lines: [
+          {
+            name: placed.row.title,
+            description: bookingWhenWords(placed, input.timeZone),
+            image: null,
+            unitAmount: placed.row.price,
+            quantity: 1,
+          },
+        ],
+        email: input.email,
+        returnUrl: `${origin}${href}`,
+        expiresAt: new Date(Date.now() + sessionFor),
+        shipping: null,
+        automaticTax: store.taxMode === "stripe",
+        pricesIncludeTax: store.pricesIncludeTax,
+        coupon: null,
+        phone: false,
+        branding: {
+          ...storeCheckoutBranding,
+          displayName: await siteName(),
+        },
+      });
+    } catch (error) {
+      // Nothing to pay: the slot goes back with its order.
+      await db.delete(orders).where(eq(orders.id, placed.orderId));
+      logger?.warn(
+        { errorName: error instanceof Error ? error.name : "Error" },
+        "Opening a booking's checkout failed",
+      );
+      throw fail(503, "Stripe didn't answer. Try again in a moment.");
+    }
+    await db
+      .update(orders)
+      .set({ stripeSessionId: session.id, updatedAt: new Date() })
+      .where(eq(orders.id, placed.orderId));
+    return {
+      kind: "pay",
+      href,
+      clientSecret: session.clientSecret,
+      publishableKey: deps.publishableKey,
+      reservedUntil: placed.reservedUntil.toISOString(),
+      total: placed.row.price,
+      currency: store.currency,
+    };
+  }
+
+  /* A booking by its link --------------------------------------------------- */
+
+  async function byToken(runner: Runner, token: string, lock = false) {
+    const id = bookingIdOf(secret, token);
+    if (!id) throw fail(404, notBooking);
+    const query = runner.select().from(bookings).where(eq(bookings.id, id));
+    const [row] = lock ? await query.for("update") : await query;
+    if (!row) throw fail(404, notBooking);
+    return row;
+  }
+
+  async function typeOf(runner: Runner, row: BookingRow) {
+    if (!row.typeId) return null;
+    const [found] = await runner
+      .select()
+      .from(types)
+      .where(eq(types.id, row.typeId));
+    return found ?? null;
+  }
+
+  /** Until when the booker can cancel or move it here; null: not now. */
+  function changeUntil(row: BookingRow, type: TypeRow | null) {
+    if (row.status !== "confirmed") return null;
+    const cutoff = (type?.cutoffHours ?? 24) * hour;
+    const until = new Date(row.startsAt.getTime() - cutoff);
+    return until > now() ? until : null;
+  }
+
+  const icsPath = (token: string) =>
+    `/api/bookings/${encodeURIComponent(token)}/ics`;
+
+  async function view(token: string): Promise<PublicBooking> {
+    const row = await byToken(db, token);
+    const [type, settings, store, order] = await Promise.all([
+      typeOf(db, row),
+      readSettings(),
+      readStoreSettings(db),
+      row.orderId
+        ? db
+            .select({
+              reservedUntil: orders.reservedUntil,
+              currency: orders.currency,
+            })
+            .from(orders)
+            .where(eq(orders.id, row.orderId))
+            .then((rows) => rows[0] ?? null)
+        : null,
+    ]);
+    const confirmed = row.status === "confirmed";
+    const until = changeUntil(row, type);
+    return {
+      title: row.title,
+      minutes: row.minutes,
+      startsAt: row.startsAt.toISOString(),
+      endsAt: row.endsAt.toISOString(),
+      status: row.status as BookingStatus,
+      cancelReason:
+        row.status === "cancelled"
+          ? (cancelWords[row.cancelReason as CancelReason] ?? null)
+          : row.status === "expired"
+            ? "The time to pay ran out, so this slot went back. Choose a time again to book."
+            : null,
+      name: row.name,
+      email: row.email,
+      timeZone: row.timeZone,
+      hostTimeZone: settings.timeZone,
+      price: row.price,
+      currency: order?.currency ?? store.currency,
+      meetingUrl: confirmed ? row.meetingUrl || null : null,
+      calendar: confirmed ? icsPath(token) : null,
+      changeUntil: until?.toISOString() ?? null,
+      reservedUntil:
+        row.status === "held"
+          ? (order?.reservedUntil?.toISOString() ?? null)
+          : null,
+      typeHref: type?.status === "active" ? bookTypePath(type.slug) : null,
+    };
+  }
+
+  /** The times a booking can move to: its type's open slots, less its own. */
+  async function moveSlots(token: string) {
+    const row = await byToken(db, token);
+    const [type, settings] = await Promise.all([
+      typeOf(db, row),
+      readSettings(),
+    ]);
+    if (!type || !changeUntil(row, type))
+      return { slots: [], hostTimeZone: settings.timeZone };
+    return {
+      slots: await slotsFor(
+        db,
+        {
+          minutes: row.minutes,
+          bufferMinutes: row.bufferMinutes,
+          noticeMinutes: type.noticeMinutes,
+          horizonDays: type.horizonDays,
+        },
+        settings,
+        row.id,
+      ).then((slots) =>
+        slots.filter((slot) => slot !== row.startsAt.toISOString()),
+      ),
+      hostTimeZone: settings.timeZone,
+    };
+  }
+
+  async function move(token: string, raw: unknown) {
+    const input = bookingMoveInputSchema.parse(raw);
+    const startsAt = new Date(input.startsAt);
+    await db
+      .transaction(async (tx) => {
+        const settings = await lockSettings(tx);
+        const row = await byToken(tx, token, true);
+        const type = await typeOf(tx, row);
+        if (!type || !changeUntil(row, type))
+          throw fail(
+            409,
+            row.status === "confirmed"
+              ? "It's too close to the start to move it here. Reply to your booking's email instead."
+              : "This booking can't be moved",
+          );
+        await expireLapsed(tx);
+        const open = await slotsFor(
+          tx,
+          {
+            minutes: row.minutes,
+            bufferMinutes: row.bufferMinutes,
+            noticeMinutes: type.noticeMinutes,
+            horizonDays: type.horizonDays,
+          },
+          settings,
+          row.id,
+        );
+        if (!open.includes(startsAt.toISOString()))
+          throw fail(409, takenMessage);
+        const at = now();
+        const endsAt = new Date(startsAt.getTime() + row.minutes * 60_000);
+        await tx
+          .update(bookings)
+          .set({
+            startsAt,
+            endsAt,
+            version: row.version + 1,
+            movedAt: at,
+            mailPending: "moved",
+            updatedAt: at,
+          })
+          .where(eq(bookings.id, row.id));
+        // The order's line says the new time.
+        if (row.orderItemId)
+          await tx
+            .update(orderItems)
+            .set({
+              variantTitle: bookingWhenWords(
+                { startsAt, endsAt },
+                settings.timeZone,
+              ),
+            })
+            .where(eq(orderItems.id, row.orderItemId));
+      })
+      .catch((error: unknown) => {
+        if (isTakenStart(error)) throw fail(409, takenMessage);
+        throw error;
+      });
+    const id = bookingIdOf(secret, token) ?? "";
+    await mailDue([id]).catch(() => undefined);
+    return view(token);
+  }
+
+  /**
+   * Cancels a confirmed booking: the booker's before its cut-off, or the
+   * host's any time. Paid, its order's line is taken back and its price
+   * refunded through Stripe once the change is saved.
+   */
+  async function cancelRow(
+    id: string,
+    reason: "booker" | "host",
+    note: string,
+    actorId: string | null,
+  ) {
+    const done = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(bookings)
+        .where(eq(bookings.id, id))
+        .for("update");
+      if (!row) throw fail(404, notBooking);
+      if (row.status !== "confirmed")
+        throw fail(409, "Only a confirmed booking can be cancelled");
+      if (reason === "booker" && !changeUntil(row, await typeOf(tx, row)))
+        throw fail(
+          409,
+          "It's too close to the start to cancel it here. Reply to your booking's email instead.",
+        );
+      const at = now();
+      await tx
+        .update(bookings)
+        .set({
+          status: "cancelled",
+          cancelledAt: at,
+          cancelReason: reason,
+          mailPending: "cancelled",
+          updatedAt: at,
+        })
+        .where(eq(bookings.id, row.id));
+      const why =
+        reason === "booker"
+          ? `Booking cancelled by ${row.name}${note ? `: ${note}` : ""}`
+          : "Booking cancelled by the host";
+      if (row.orderId && row.orderItemId)
+        await revokeGrants(tx, {
+          orderId: row.orderId,
+          ids: [row.orderItemId],
+          why,
+          actorId,
+          at,
+        });
+      return { row, why };
+    });
+    if (done.row.orderId && done.row.price > 0)
+      await refund(done.row.orderId, done.row.price, {
+        key: `booking-cancel-${done.row.id}`,
+        why: done.why.replace(/^Booking /, "the booking was "),
+      });
+    await mailDue([done.row.id]).catch(() => undefined);
+  }
+
+  async function cancel(token: string, raw: unknown) {
+    const input = bookingCancelInputSchema.parse(raw);
+    const id = bookingIdOf(secret, token);
+    if (!id) throw fail(404, notBooking);
+    await cancelRow(id, "booker", input.reason, null);
+    return view(token);
+  }
+
+  async function ics(token: string) {
+    const row = await byToken(db, token);
+    if (row.status !== "confirmed" && row.status !== "cancelled")
+      throw fail(404, "This booking isn't confirmed");
+    const name = await siteName();
+    const page = `${origin}${bookingHref(secret, row.id)}`;
+    return {
+      file: calendarFile(
+        [
+          {
+            id: `booking-${row.id}`,
+            title: `${row.title} with ${name}`,
+            description: [
+              row.meetingUrl ? `Join: ${row.meetingUrl}` : "",
+              `Move or cancel it: ${page}`,
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
+            startsAt: row.startsAt,
+            endsAt: row.endsAt,
+            location: row.meetingUrl,
+            url: page,
+            cancelled: row.status === "cancelled",
+            updatedAt: row.cancelledAt ?? row.movedAt ?? row.createdAt,
+          },
+        ],
+        { name, host: new URL(origin).host, now: now() },
+      ),
+      name: row.title,
+    };
+  }
+
+  /* Refunds ----------------------------------------------------------------- */
+
+  /**
+   * Asks Stripe to refund up to `amount` of an order, never more than
+   * it's still owed; noted on its timeline. Without Stripe, or when it
+   * refuses, the timeline says to refund it by hand.
+   */
+  async function refund(
+    orderId: string,
+    amount: number,
+    words: { key: string; why: string },
+  ) {
+    const [order] = await db
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId));
+    if (!order) return 0;
+    const pending = await refundPending(db, order);
+    const owed = Math.min(amount, order.total - order.amountRefunded - pending);
+    if (owed <= 0) return 0;
+    const money = formatPrice(owed, order.currency);
+    const note = (message: string) =>
+      recordOrderEvent(db, {
+        orderId,
+        kind: "note",
+        message: `${message}: refund it here`,
+        at: new Date(),
+      }).catch(() => undefined);
+    const stripe = gateway();
+    if (!stripe || !order.stripePaymentIntentId) {
+      await note(`This order is owed ${money} (${words.why})`);
+      return 0;
+    }
+    try {
+      const made = await stripe.refund({
+        paymentIntentId: order.stripePaymentIntentId,
+        amount: owed,
+        orderId,
+        reason: "requested_by_customer",
+        idempotencyKey: words.key,
+      });
+      await recordRefundRequest(db, {
+        orderId,
+        refundId: made.id,
+        amount: made.amount,
+        refundedAfter: confirmedRefunds(order) + pending + made.amount,
+        message: `Asked Stripe to refund ${formatPrice(made.amount, order.currency)}: ${words.why}`,
+      }).catch(() => undefined);
+      return made.amount;
+    } catch (error) {
+      logger?.warn(
+        { orderId, errorName: error instanceof Error ? error.name : "Error" },
+        "Refunding a booking failed; refund it from Admin → Store → Orders",
+      );
+      await note(`Refunding ${money} failed (${words.why})`);
+      return 0;
+    }
+  }
+
+  /* The webhook ------------------------------------------------------------- */
+
+  const orderSide: BookingOrders = {
+    async issue(tx, order, context) {
+      const own = await tx
+        .select()
+        .from(bookings)
+        .where(eq(bookings.orderId, order.id));
+      if (!own.length) return;
+      const at = now();
+      if (order.status === "refunded") {
+        await tx
+          .update(bookings)
+          .set({
+            status: "cancelled",
+            cancelledAt: at,
+            cancelReason: "refunded",
+            updatedAt: at,
+          })
+          .where(
+            and(
+              eq(bookings.orderId, order.id),
+              inArray(bookings.status, ["held", "confirmed"]),
+            ),
+          );
+        return;
+      }
+      const waiting = own.filter(
+        (row) => row.status === "held" || row.status === "expired",
+      );
+      if (!waiting.length) return;
+      await lockSettings(tx);
+      for (const row of waiting) {
+        // Its slot, unless someone took it while this was paid for.
+        await expireLapsed(tx, row.id);
+        const busy = await busyOf(tx, row.id);
+        const free = !bookingClashes(busy, {
+          start: row.startsAt.getTime(),
+          end: row.endsAt.getTime(),
+          bufferMinutes: row.bufferMinutes,
+        });
+        if (free) {
+          await tx
+            .update(bookings)
+            .set({
+              status: "confirmed",
+              mailPending: "confirmed",
+              updatedAt: at,
+            })
+            .where(eq(bookings.id, row.id));
+          context.afterCommit(
+            () => void mailDue([row.id]).catch(() => undefined),
+          );
+          continue;
+        }
+        await tx
+          .update(bookings)
+          .set({
+            status: "cancelled",
+            cancelledAt: at,
+            cancelReason: "taken",
+            mailPending: "cancelled",
+            updatedAt: at,
+          })
+          .where(eq(bookings.id, row.id));
+        if (row.orderItemId)
+          await revokeGrants(tx, {
+            orderId: order.id,
+            ids: [row.orderItemId],
+            why: "The time was taken before the payment went through",
+            at,
+          });
+        context.afterCommit(() => {
+          void refund(order.id, row.price, {
+            key: `booking-taken-${row.id}`,
+            why: "the time was taken before the payment went through",
+          })
+            .then(() => mailDue([row.id]))
+            .catch(() => undefined);
+        });
+      }
+    },
+  };
+
+  /* Emails ------------------------------------------------------------------ */
+
+  const firstName = (name: string) => name.split(" ")[0] || "there";
+
+  function blocksOf(row: BookingRow, zone: string, token: string) {
+    const page = `${origin}${bookingHref(secret, row.id)}`;
+    const calendar = calendarLinks({
+      id: row.id,
+      title: row.title,
+      description: row.meetingUrl ? `Join: ${row.meetingUrl}` : "",
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+      location: row.meetingUrl,
+      url: page,
+    });
+    const blocks: EmailBlock[] = [
+      {
+        type: "table",
+        rows: [
+          ["When", bookingWhenWords(row, zone)],
+          [
+            "Where",
+            row.meetingUrl || "The host will send the details before it starts",
+          ],
+        ],
+        strong: 0,
+      },
+    ];
+    if (row.meetingUrl)
+      blocks.push({
+        type: "link",
+        href: row.meetingUrl,
+        label: "Join the call",
+      });
+    blocks.push(
+      {
+        type: "link",
+        href: `${origin}${icsPath(token)}`,
+        label: "Add to your calendar",
+      },
+      { type: "link", href: calendar.google, label: "Add to Google Calendar" },
+    );
+    return blocks;
+  }
+
+  async function mailOne(row: BookingRow, kind: MailKind) {
+    if (!deps.sendEmail) return;
+    const token = bookingToken(secret, row.id);
+    const page = `${origin}${bookingHref(secret, row.id)}`;
+    const zone = row.timeZone;
+    const when = bookingWhenWords(row, zone);
+    const key = `booking-${row.id}-${kind}-${row.version}`;
+    const paid = row.price > 0 && !!row.orderId;
+    if (kind === "cancelled") {
+      const reason = (row.cancelReason ?? "host") as CancelReason;
+      const [type] = row.typeId
+        ? await db.select().from(types).where(eq(types.id, row.typeId))
+        : [];
+      const again =
+        type?.status === "active"
+          ? `${origin}${bookTypePath(type.slug)}`
+          : page;
+      const money = paid
+        ? formatPrice(row.price, (await currencyOf(row)) ?? "GBP")
+        : "";
+      const body = [
+        reason === "taken"
+          ? `The time you chose for ${row.title} (${when}) was taken while you were paying, so it isn't booked.`
+          : `Your ${row.title} on ${when} is cancelled${reason === "host" ? " by the host" : ""}.`,
+        paid && reason !== "refunded"
+          ? `We've refunded your ${money} in full: it shows on your statement in 5 to 10 days.`
+          : "",
+        type?.status === "active"
+          ? "You can book another time whenever suits you."
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      await deps.sendEmail(
+        {
+          kind: "booking",
+          email: row.email,
+          name: firstName(row.name),
+          subject:
+            reason === "taken"
+              ? `That time was taken: your payment is coming back`
+              : `Cancelled: ${row.title}`,
+          body,
+          title:
+            type?.status === "active"
+              ? "Book another time"
+              : "See your booking",
+          url: again,
+        },
+        { idempotencyKey: key },
+      );
+    } else {
+      const moved = kind === "moved";
+      await deps.sendEmail(
+        {
+          kind: "booking",
+          email: row.email,
+          name: firstName(row.name),
+          subject: moved
+            ? `New time: ${row.title}`
+            : `You're booked: ${row.title}`,
+          body: moved
+            ? `Your ${row.title} has moved to ${when}. The calendar file below replaces the old one.`
+            : `Your ${row.title} is booked for ${when}.${row.meetingUrl ? " Join with the link below at the time." : ""} If your plans change, move or cancel it from your booking's page.`,
+          blocks: blocksOf(row, zone, token),
+          title: "See your booking",
+          url: page,
+        },
+        { idempotencyKey: key },
+      );
+    }
+    await notifyHost(row, kind, key);
+  }
+
+  async function currencyOf(row: BookingRow) {
+    if (!row.orderId) return null;
+    const [order] = await db
+      .select({ currency: orders.currency })
+      .from(orders)
+      .where(eq(orders.id, row.orderId));
+    return order?.currency ?? null;
+  }
+
+  /** The host's note of a booking, a new time or a cancellation. */
+  async function notifyHost(row: BookingRow, kind: MailKind, key: string) {
+    const settings = await readSettings();
+    if (!settings.notifyEmail || !deps.sendEmail) return;
+    const when = bookingWhenWords(row, settings.timeZone);
+    const lead =
+      kind === "confirmed"
+        ? `${row.name} booked ${row.title} for ${when}.`
+        : kind === "moved"
+          ? `${row.name} moved ${row.title} to ${when}.`
+          : `${row.title} with ${row.name} on ${when} is cancelled.`;
+    await deps.sendEmail(
+      {
+        kind: "booking",
+        email: settings.notifyEmail,
+        name: "there",
+        subject:
+          kind === "confirmed"
+            ? `New booking: ${row.title} with ${row.name}`
+            : kind === "moved"
+              ? `Moved: ${row.title} with ${row.name}`
+              : `Cancelled: ${row.title} with ${row.name}`,
+        body: [
+          lead,
+          `Their email: ${row.email}`,
+          row.note ? `Their note: ${row.note}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        title: "Open bookings",
+        url: `${origin}/admin/bookings`,
+      },
+      { idempotencyKey: `${key}-host` },
+    );
+  }
+
+  /**
+   * Sends bookings' emails still to send (or only these). Each is claimed
+   * first, so two servers never send one; a failure puts it back for the
+   * next tick.
+   */
+  async function mailDue(ids?: string[]) {
+    if (!deps.sendEmail || !deps.emailReady) return { sent: 0, failed: 0 };
+    const due = await db
+      .select({ id: bookings.id, kind: bookings.mailPending })
+      .from(bookings)
+      .where(
+        and(
+          isNotNull(bookings.mailPending),
+          ids ? inArray(bookings.id, ids) : undefined,
+        ),
+      )
+      .orderBy(asc(bookings.updatedAt))
+      .limit(50);
+    let sent = 0;
+    let failed = 0;
+    for (const item of due) {
+      const kind = item.kind as MailKind;
+      const [row] = await db
+        .update(bookings)
+        .set({ mailPending: null })
+        .where(and(eq(bookings.id, item.id), eq(bookings.mailPending, kind)))
+        .returning();
+      if (!row) continue;
+      try {
+        await mailOne(row, kind);
+        await db
+          .update(bookings)
+          .set({ mailedAt: now() })
+          .where(eq(bookings.id, row.id));
+        sent += 1;
+      } catch (error) {
+        failed += 1;
+        logger?.warn(
+          {
+            bookingId: row.id,
+            errorName: error instanceof Error ? error.name : "Error",
+          },
+          "A booking's email failed; it's tried again on the next tick",
+        );
+        await db
+          .update(bookings)
+          .set({ mailPending: kind })
+          .where(
+            and(eq(bookings.id, row.id), sql`${bookings.mailPending} is null`),
+          );
+      }
+    }
+    return { sent, failed };
+  }
+
+  /* The ticker -------------------------------------------------------------- */
+
+  /**
+   * Every minute on the server: open checkouts past their 15 minutes are
+   * ended at Stripe (the webhook closes their orders), held bookings
+   * whose checkout lapsed or closed give their slots back, and emails
+   * that failed are tried again.
+   */
+  async function tick() {
+    const stripe = gateway();
+    if (stripe) {
+      const lapsed = await db
+        .selectDistinct({ id: orders.id, session: orders.stripeSessionId })
+        .from(orders)
+        .innerJoin(bookings, eq(bookings.orderId, orders.id))
+        .where(
+          and(
+            eq(orders.status, "pending"),
+            lte(orders.reservedUntil, sql`now()`),
+            isNotNull(orders.stripeSessionId),
+            eq(bookings.status, "held"),
+          ),
+        )
+        .limit(50);
+      for (const order of lapsed) {
+        if (!order.session) continue;
+        try {
+          if ((await stripe.expireSession(order.session)) === "complete")
+            continue;
+          await db
+            .update(orders)
+            .set({ reservedUntil: null, updatedAt: new Date() })
+            .where(and(eq(orders.id, order.id), eq(orders.status, "pending")));
+        } catch {
+          logger?.warn(
+            { orderId: order.id },
+            "Ending a lapsed booking checkout failed",
+          );
+        }
+      }
+    }
+    const expired = await expireLapsed(db);
+    const mail = await mailDue();
+    return { expired: expired.length, ...mail };
+  }
+
+  /* Admin ------------------------------------------------------------------- */
+
+  async function adminList(when: "upcoming" | "past") {
+    const at = now();
+    const where: SQL | undefined =
+      when === "upcoming"
+        ? and(live, gt(bookings.endsAt, at))
+        : and(
+            ne(bookings.status, "expired"),
+            or(lte(bookings.endsAt, at), eq(bookings.status, "cancelled")),
+          );
+    const [rows, settings, store] = await Promise.all([
+      db
+        .select({ booking: bookings, number: orders.number })
+        .from(bookings)
+        .leftJoin(orders, eq(orders.id, bookings.orderId))
+        .where(where)
+        .orderBy(
+          when === "upcoming"
+            ? asc(bookings.startsAt)
+            : desc(bookings.startsAt),
+        )
+        .limit(200),
+      readSettings(),
+      readStoreSettings(db),
+    ]);
+    return {
+      bookings: rows.map(
+        ({
+          booking: row,
+          number,
+        }): AdminBooking & { userId: string | null } => ({
+          id: row.id,
+          title: row.title,
+          startsAt: row.startsAt.toISOString(),
+          endsAt: row.endsAt.toISOString(),
+          status: row.status as BookingStatus,
+          cancelReason: row.cancelReason,
+          name: row.name,
+          email: row.email,
+          timeZone: row.timeZone,
+          note: row.note,
+          price: row.price,
+          orderId: row.orderId,
+          orderNumber: number ?? null,
+          createdAt: row.createdAt.toISOString(),
+          userId: row.userId,
+        }),
+      ),
+      currency: store.currency,
+      hostTimeZone: settings.timeZone,
+    };
+  }
+
+  async function hostCancel(id: string, actorId: string) {
+    await cancelRow(id, "host", "", actorId);
+    return { ok: true as const };
+  }
+
+  return {
+    list,
+    page,
+    book,
+    view,
+    moveSlots,
+    move,
+    cancel,
+    ics,
+    tick,
+    mailDue,
+    orderSide,
+    admin: {
+      types: listTypes,
+      createType,
+      saveType,
+      deleteType,
+      availability,
+      saveAvailability,
+      addTimeOff,
+      removeTimeOff,
+      list: adminList,
+      cancel: hostCancel,
+    },
+  };
+}
+
+export type Bookings = ReturnType<typeof createBookings>;

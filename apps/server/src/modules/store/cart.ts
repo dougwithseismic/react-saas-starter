@@ -893,8 +893,10 @@ export function createCart(db: Database, deps: CartDeps) {
       .from(variants)
       .innerJoin(products, eq(products.id, variants.productId))
       .where(eq(variants.id, variantId));
-    // An event's tickets (PRD 147, part B) are bought from its page alone.
-    if (!row || row.product.kind === "ticket") throw notForSale();
+    // An event's tickets (PRD 147, part B) are bought from its page alone,
+    // and a booked session (PRD 153) from its booking page.
+    if (!row || row.product.kind === "ticket" || row.product.kind === "booking")
+      throw notForSale();
     if (row.product.kind === "bundle") {
       const loaded =
         (await loadBundles(db, [row.product.id])).get(row.product.id) ?? [];

@@ -40,6 +40,7 @@ import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
 import type { StoreCheckoutGateway } from "./modules/billing/stripe.js";
+import { createSiteBookings } from "./modules/bookings/site.js";
 import { createComments } from "./modules/comments/service.js";
 import { createCommunityEvents } from "./modules/community/events.js";
 import { createCommunityMail } from "./modules/community/mail.js";
@@ -333,6 +334,13 @@ const billing = createBilling(db, env, {
       }).orderSide,
       // License keys (PRD 150): made when it's paid, revoked by a full refund.
       licenses: createLicenses(db).orderSide,
+      // Bookings (PRD 153): a paid session confirmed, or refunded when its
+      // slot went first.
+      bookings: createSiteBookings(db, env, {
+        gateway: (): StoreCheckoutGateway | null | undefined =>
+          billing.storeGateway,
+        logger,
+      }).orderSide,
       db,
       // A refund or lost chargeback of a bundle that started a subscription
       // (part D2) ends it at Stripe, after the webhook's transaction.
@@ -488,6 +496,31 @@ async function tickEventMail() {
 }
 const eventMailTicks = setInterval(() => void tickEventMail(), 60 * 1000);
 eventMailTicks.unref();
+// Bookings (PRD 153): lapsed checkouts ended and their slots given back,
+// and emails that failed tried again, every minute.
+const siteBookings = createSiteBookings(db, env, {
+  gateway: (): StoreCheckoutGateway | null | undefined => billing.storeGateway,
+  siteTitle: () =>
+    feedSettings.current().then((saved) => saved.name || env.APP_NAME),
+  logger,
+});
+let bookingsTicking = false;
+async function tickBookings() {
+  if (bookingsTicking) return;
+  bookingsTicking = true;
+  try {
+    await siteBookings.tick();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Bookings' tick failed; the next run retries",
+    );
+  } finally {
+    bookingsTicking = false;
+  }
+}
+const bookingTicks = setInterval(() => void tickBookings(), 60 * 1000);
+bookingTicks.unref();
 // Short links (PRD 148): swaps every minute, destinations checked daily.
 const links = createLinks(db, { origin: env.APP_ORIGIN, logger });
 const linkJobs = createLinkJobs(db, links, {
@@ -1380,6 +1413,7 @@ async function shutdown() {
   clearInterval(reviewMailTicks);
   clearInterval(communityMailTicks);
   clearInterval(eventMailTicks);
+  clearInterval(bookingTicks);
   clearInterval(automationFlowTicks);
   clearInterval(communityPushTicks);
   clearInterval(messagePushTicks);

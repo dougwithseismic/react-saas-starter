@@ -59,6 +59,10 @@ export const appPaths = [
   "admin",
   "affiliates",
   "api",
+  // Paid one-to-one sessions (PRD 153): the booking pages, and each
+  // booking's page, whose link is a secret.
+  "book",
+  "bookings",
   // The store's cart and checkout (PRD 93, part B): a visitor's own.
   "cart",
   "checkout",

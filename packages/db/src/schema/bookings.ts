@@ -1,0 +1,142 @@
+import { sql } from "drizzle-orm";
+import {
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth.js";
+import { storeOrderItems, storeOrders, storeProducts } from "./store.js";
+
+const at = (name: string) => timestamp(name, { withTimezone: true });
+
+// PRD 153, part A: paid one-to-one sessions. One host's schedule for the
+// site, one row ('default'): the time zone their hours are in, the hours
+// they take bookings each weekday ({ "1": [{ start: "09:00", end: "17:00" }],
+// … "7": [] }, ISO weekdays, Monday 1) and where a new booking is
+// announced. Every booking's transaction locks this row, so two people can
+// never take one slot.
+export const bookingSettings = pgTable("booking_settings", {
+  id: text("id").primaryKey(),
+  timeZone: text("time_zone").notNull().default("Europe/London"),
+  weekly: jsonb("weekly")
+    .$type<Record<string, { start: string; end: string }[]>>()
+    .notNull()
+    .default({}),
+  notifyEmail: text("notify_email"),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// Whole days off, in the host's own time zone, both ends included.
+export const bookingTimeOff = pgTable(
+  "booking_time_off",
+  {
+    id: text("id").primaryKey(),
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on").notNull(),
+    note: text("note").notNull().default(""),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("booking_time_off_dates_idx").on(t.startsOn, t.endsOn)],
+);
+
+// What can be booked: a 30-minute intro call, an hour's review. Free
+// (price 0) books at once; paid goes through the store's checkout as its
+// own unlisted product (kind `booking`, `product_id`, one variant whose id
+// is this type's). The buffer keeps time clear after a session, the notice
+// how soon one can start, the horizon how far ahead, and the cutoff how
+// close to its start the booker can still cancel or move it.
+export const bookingTypes = pgTable(
+  "booking_types",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    minutes: integer("minutes").notNull(),
+    price: integer("price").notNull().default(0),
+    meetingUrl: text("meeting_url").notNull().default(""),
+    bufferMinutes: integer("buffer_minutes").notNull().default(0),
+    noticeMinutes: integer("notice_minutes").notNull().default(240),
+    horizonDays: integer("horizon_days").notNull().default(30),
+    cutoffHours: integer("cutoff_hours").notNull().default(24),
+    status: text("status").notNull().default("active"),
+    position: integer("position").notNull().default(0),
+    productId: text("product_id").references(() => storeProducts.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("booking_types_slug_idx").on(t.slug),
+    index("booking_types_position_idx").on(t.position, t.createdAt),
+  ],
+);
+
+// One booked session. Its type's title, length, buffer and meeting link
+// are kept as they were booked, so editing the type later moves nothing
+// already booked. `held`: a paid booking waiting on Stripe, its slot kept
+// while its order is (15 minutes, as a ticket's seat); `confirmed`, then
+// `cancelled` (by the booker, the host or a refund) or `expired` (never
+// paid). Moving it keeps the row and the order and bumps `version`, so
+// its calendar file replaces the old one. No two live bookings start at
+// once (the index); the locked settings row keeps buffers and overlaps
+// apart. `mail_pending` is an email still to send ('confirmed',
+// 'moved', 'cancelled'), claimed before sending so it goes once.
+export const bookings = pgTable(
+  "bookings",
+  {
+    id: text("id").primaryKey(),
+    typeId: text("type_id").references(() => bookingTypes.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    minutes: integer("minutes").notNull(),
+    bufferMinutes: integer("buffer_minutes").notNull().default(0),
+    meetingUrl: text("meeting_url").notNull().default(""),
+    startsAt: at("starts_at").notNull(),
+    endsAt: at("ends_at").notNull(),
+    status: text("status").notNull(),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    timeZone: text("time_zone").notNull(),
+    note: text("note").notNull().default(""),
+    price: integer("price").notNull().default(0),
+    orderId: text("order_id").references(() => storeOrders.id, {
+      onDelete: "cascade",
+    }),
+    orderItemId: text("order_item_id").references(() => storeOrderItems.id, {
+      onDelete: "set null",
+    }),
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    version: integer("version").notNull().default(0),
+    cancelledAt: at("cancelled_at"),
+    cancelReason: text("cancel_reason"),
+    movedAt: at("moved_at"),
+    mailPending: text("mail_pending"),
+    mailedAt: at("mailed_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("bookings_live_start_idx")
+      .on(t.startsAt)
+      .where(sql`${t.status} in ('held', 'confirmed')`),
+    index("bookings_starts_idx").on(t.startsAt),
+    index("bookings_order_idx").on(t.orderId),
+    index("bookings_type_idx").on(t.typeId),
+    index("bookings_mail_idx")
+      .on(t.updatedAt)
+      .where(sql`${t.mailPending} is not null`),
+  ],
+);

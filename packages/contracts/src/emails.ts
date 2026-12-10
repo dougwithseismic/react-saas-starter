@@ -28,6 +28,7 @@ export const emailKinds = [
   "event",
   "ticket",
   "eventFollowUp",
+  "booking",
 ] as const;
 
 export type EmailKind = (typeof emailKinds)[number];
@@ -160,6 +161,9 @@ export const emailTemplateVariables: Record<EmailKind, KindVariables> = {
   // After an event (PRD 147, part C2): the thank-you, or a sorry we missed
   // you; `title` is the button's words ("Watch the replay").
   eventFollowUp: messageKind("name", "title"),
+  // Bookings (PRD 153): a session booked, moved or cancelled, with its
+  // meeting link and calendar file; `title` is the button's words.
+  booking: messageKind("name", "title"),
 };
 
 /** Each kind as the admin lists it. */
@@ -251,6 +255,11 @@ export const emailKindLabels: Record<
     label: "After an event",
     description:
       "The thank-you after an event, with the replay, how it went and what's next; a ticket holder who wasn't let in gets a sorry we missed you.",
+  },
+  booking: {
+    label: "Booking",
+    description:
+      "A booked session's confirmation with its meeting link and calendar file, a new time, a cancellation, and the host's note of each.",
   },
 };
 
@@ -509,6 +518,10 @@ export const emailKindSenders: Record<
   eventFollowUp: {
     to: "Each attendee",
     sentBy: "Two hours after an event ends",
+  },
+  booking: {
+    to: "Whoever booked, and the host",
+    sentBy: "Booking a session, moving it or cancelling it",
   },
 };
 

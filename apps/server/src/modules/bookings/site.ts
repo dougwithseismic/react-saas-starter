@@ -1,0 +1,33 @@
+/**
+ * Bookings (PRD 153) as the server runs them. The server's own (index.ts,
+ * which ticks it and gives the store's order writer its side), the app's
+ * and the routes' are each made here, so none of them misses a part.
+ */
+import type { Database } from "@repo/db";
+import type { Environment } from "../../config/env.js";
+import { createEmailSender, emailConfigured } from "../auth/email.js";
+import type { StoreCheckoutGateway } from "../billing/stripe.js";
+import { type BookingsLogger, createBookings } from "./service.js";
+
+export function createSiteBookings(
+  db: Database,
+  env: Environment,
+  deps: {
+    /** The store's Stripe calls, for paid sessions. */
+    gateway: () => StoreCheckoutGateway | null | undefined;
+    /** The site's name as saved, at the top of Stripe's form. */
+    siteTitle?: () => Promise<string>;
+    logger?: BookingsLogger;
+  },
+) {
+  return createBookings(db, {
+    origin: env.APP_ORIGIN,
+    secret: env.BETTER_AUTH_SECRET,
+    siteName: deps.siteTitle ?? (async () => env.APP_NAME),
+    sendEmail: createEmailSender(env),
+    emailReady: emailConfigured(env),
+    gateway: deps.gateway,
+    publishableKey: env.STRIPE_PUBLISHABLE_KEY,
+    logger: deps.logger,
+  });
+}

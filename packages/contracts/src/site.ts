@@ -306,6 +306,10 @@ export const reservedPaths = [
   "ui-kit-frame",
   // Short links and their QR codes (PRD 148): /go/<key>.
   "go",
+  // Paid one-to-one sessions (PRD 153): the booking pages at /book, and
+  // each booking's page at its signed link.
+  "book",
+  "bookings",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */
