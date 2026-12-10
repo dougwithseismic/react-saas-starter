@@ -469,6 +469,11 @@ export const tabs: readonly TabInfo[] = [
       ],
       ["revenue", "Revenue analytics", ["money", "sales", "mrr"]],
       ["store", "Store analytics", ["sales", "orders"]],
+      [
+        "events",
+        "Event analytics",
+        ["ticket sales", "check-in rate", "no-shows", "event report"],
+      ],
       ["ads", "Ads analytics", ["roas", "ad spend", "campaigns"]],
       ["newsletter", "Newsletter analytics", ["opens", "clicks"]],
       ["community", "Community analytics", ["engagement"]],
