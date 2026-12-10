@@ -382,6 +382,11 @@ export const auditActions = {
   "store.order_refund_requested": "Refunded an order",
   "store.order_note_added": "Added a note to an order",
   "store.order_downloads_sent": "Sent an order's download links again",
+  // License keys (PRD 150, part A).
+  "store.license_setting_saved": "Changed a product's license keys",
+  "license.disabled": "Disabled a license key",
+  "license.enabled": "Turned a license key back on",
+  "license.activation_removed": "Removed a license key's activation",
   "store.product_suggested": "Suggested a product description",
   "store.product_suggestion_dismissed":
     "Dismissed a suggested product description",
@@ -713,6 +718,8 @@ export const auditTargetTypes = [
   "support_saved_reply",
   // A short link (PRD 148).
   "short_link",
+  // A license key (PRD 150).
+  "license",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

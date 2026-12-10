@@ -22,6 +22,7 @@ export * from "./feeds.js";
 export * from "./forms.js";
 export * from "./glossary.js";
 export * from "./hooks.js";
+export * from "./licenses.js";
 export * from "./links.js";
 export * from "./media.js";
 export * from "./member-profiles.js";
