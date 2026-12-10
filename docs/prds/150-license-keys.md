@@ -88,3 +88,37 @@ order listener; it doesn't touch `store/checkout.ts`. It runs beside PRD 151 (au
 store's recovery file) and PRD 147 part C (events).
 
 ## Implementation notes
+
+### Part A in production (2026-12-10, e1e8043d8, #333)
+
+Built by a background agent for the lead, reviewed and fixed before merge. Migration
+`0169_license-keys` (journal idx 168): `license_products`, `license_keys`,
+`license_activations`.
+
+- **Gates:** lint, types, web unit 1,665 passed (1 skipped), build; e2e 129 passed and 3
+  skipped across licenses, store-orders, store-admin, store-checkout, store-payment-plans,
+  store-bundles, store-bundle-plans, course-sales and admin-search, then 52 passed on licenses,
+  meta-feeds and store-orders after the fixes. Server: licenses, the store suites, demo-privacy,
+  demo samples, workspace audit and feeds pass on a fresh database.
+- **Fixed before merge, from the review:**
+  - A key kept validating after its order closed without a full refund (cancelled, a payment
+    plan stopped, a bundle line taken back), while the download closed. Status now folds the
+    order's `cancelled_at`/`suspended_at` and the line's `revoked_at` in as `disabled`, in the
+    service and in the SQL behind the filter and counts. The key comes back if the order opens
+    again.
+  - The demo viewer could read a purchase's Stripe checkout session id in Feeds → Events, and that
+    id opens the order's page after checkout, keys included. The viewer now sees `cs_…` and its
+    last four characters.
+  - The admin key page loaded every activation; it now loads the live ones plus the ended ones
+    it shows.
+- **Verified in production** (as the demo viewer and with curl): `POST /api/licenses/validate`
+  answers 404 `LICENSE_NOT_FOUND` for an unknown key, with `access-control-allow-origin: *`; Admin →
+  Store → Licenses shows its empty state; the product page's License keys card is there; the docs
+  page `/docs/license-keys` is live. Site patch dry run 0/0.
+- **Open:**
+  - The demo has no sample key. The sample order was stored before the setting existed, and
+    `applySampleOrders` keys only orders it writes, so the viewer's Licenses list is empty until
+    the sample orders are written again.
+  - `activate` isn't idempotent: a retry uses another place.
+  - `license_keys.order_item_id` has no index (order lines are rarely deleted).
+  - There's no test of two concurrent activations; the code locks the key row.
