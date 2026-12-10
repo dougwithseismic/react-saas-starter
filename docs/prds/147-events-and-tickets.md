@@ -166,6 +166,50 @@ flow into the newsletter, community and courses.
   (the store's tax settings decide the VAT).
   - Agents get event tools (create, publish, read sales and attendees).
 
+### Receipts, reports and agent tools (part C3, locked 2026-12-10)
+- **Built on the store, for every order.** The store already sends a receipt (the "Order #N
+  confirmed" email); it had no invoice. Invoices are the store's, for any paid order of one
+  payment (tickets, products, door sales), not a ticket-only copy.
+  - One page per order at a signed link, `/invoices/<token>`: the seller, the buyer, the lines,
+    discount, shipping, tax and total, paid on what date and how, and any refund under it. It's
+    HTML with a Print button (the browser saves it as a PDF); there's no PDF library to add.
+  - Linked from the confirmation email, Account → Orders and Admin → Store → Orders.
+  - Its number is given when it's first opened (`INV-0001`, one sequence, never reused), with the
+    seller's details as they were then, so a later settings change doesn't rewrite it. Its date is
+    the day it was issued and its date of supply the day it was paid.
+  - Orders on a plan or in instalments keep Stripe's invoices, one per payment, as now. Pending
+    and expired orders have none. Free tickets have no order, so no invoice.
+  - Credit notes are parked: a refund shows on the invoice, which isn't reissued.
+- **The seller** is new store settings: a legal name, an address, a VAT (tax) number and a note
+  printed at the foot (for reverse-charge or payment wording). Without a name the site's name is
+  used.
+- **The buyer's company and VAT number** come from Stripe's checkout: a store setting, "Ask for a
+  company and VAT number", turns on Stripe's tax ID collection for one-off payments (off by
+  default, so existing checkouts don't change). The webhook keeps the business name, the tax ID
+  and the billing address on the order. An admin can correct the company, VAT number and address
+  on an invoice (for a door sale, say), audited; the invoice shows it was amended.
+- **The VAT is the store's tax settings'.** With Stripe Tax, the invoice shows the tax Stripe
+  charged (included in the prices or added); titled "VAT invoice" when the seller has a VAT
+  number and tax was charged. With tax off it shows no tax. No reverse-charge wording is worked
+  out (Stripe's reason isn't in the webhook): the seller's note can say it.
+- **Where buyers came from.** Ticket checkout records the same attribution as the store's (the
+  visitor, consented click IDs, the page), plus this visit's referrer and UTM tags, which the
+  browser already keeps for overlay rules (as forms send them). The store's checkout records the
+  visit too. An order's source is its UTM source, else its referrer's source, else the visitor's
+  first touch, else direct.
+- **Reports:**
+  - a Report tab on each event: tickets sold by tier and by day, revenue (what buyers paid for
+    tickets and fees, less refunds), discount codes and the group discount with tickets and money
+    off, sources (orders, tickets, revenue), door sales, and the check-in rate with no-shows
+    (valid tickets not let in once the event has ended);
+  - across events: Admin → Analytics → Events, in the house 7/30/90-day windows, with the same
+    sections over the window and a row per event linking to its Report tab;
+  - a CSV of an event's report; the demo viewer sees the numbers but no buyer.
+- **Agent tools** live in `agent-tools/event-tools.ts`: `create_event` (a draft, never published),
+  `publish_event`, `get_event_report` and `list_event_attendees`. The writers are off by default
+  and go through Off / Approval / On like every other; the readers mask people for the demo
+  viewer.
+
 ### Not now (parked)
 - Reserved seating plans.
 - Apple and Google Wallet passes: table stakes at Ticket Tailor, Luma, Tito and pretix, so the
