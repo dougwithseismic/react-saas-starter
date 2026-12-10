@@ -15,7 +15,8 @@ import { createAuth } from "../../src/modules/auth/auth.js";
  * Ready-made jobs (PRD 152, part B), against a database. Only admins add
  * one, audited; its name, words and time come from the server; a second
  * click is refused while a schedule has its name, renaming that schedule
- * frees it, and the cap of 20 schedules holds.
+ * frees it, and the cap of 20 schedules holds, for adds at the same moment
+ * too.
  */
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's loose read of JSON
@@ -209,12 +210,42 @@ test("ready-made jobs: admins add them as schedules, once each", {
       .delete(schema.agentJobSchedules)
       .where(inArray(schema.agentJobSchedules.id, [added.id, second.id]));
 
-    // The cap holds: at 20 schedules, a ready-made job is refused too.
+    // Two adds of one ready-made job at the same moment, as two admins
+    // pressing Add together: one is made, the other refused.
+    const support = agentJobTemplates.find(
+      (template) => template.id === "support-drafts",
+    );
+    assert.ok(support);
+    const together = await Promise.all([
+      call("POST", path, admin.cookie, { template: support.id }),
+      call("POST", path, admin.cookie, { template: support.id }),
+    ]);
+    assert.deepEqual(
+      together.map((response) => response.status).sort(),
+      [201, 409],
+      "one made, one refused",
+    );
+    assert.equal(
+      (
+        await db
+          .select({ n: count() })
+          .from(schema.agentJobSchedules)
+          .where(eq(schema.agentJobSchedules.name, support.name))
+      )[0]?.n,
+      1,
+      "one schedule",
+    );
+    await db
+      .delete(schema.agentJobSchedules)
+      .where(eq(schema.agentJobSchedules.name, support.name));
+
+    // The cap holds for adds at the same moment: with room for one, a
+    // ready-made job and a schedule written by hand don't both get in.
     const [taken] = await db
       .select({ n: count() })
       .from(schema.agentJobSchedules);
     const room = agentJobLimits.schedules - (taken?.n ?? 0);
-    for (let n = 0; n < room; n++) {
+    for (let n = 0; n < room - 1; n++) {
       const id = randomUUID();
       filler.push(id);
       await db.insert(schema.agentJobSchedules).values({
@@ -229,8 +260,32 @@ test("ready-made jobs: admins add them as schedules, once each", {
         updatedBy: admin.id,
       });
     }
+    const raced = await Promise.all([
+      call("POST", path, admin.cookie, { template: "broken-links" }),
+      call("POST", "/api/admin/agent-jobs/schedules", admin.cookie, {
+        name: `By hand ${suffix}`,
+        instructions: "Fill the last slot.",
+        cadence: "daily",
+        weekday: 1,
+        hour: 9,
+        enabled: false,
+      }),
+    ]);
+    const byHand = raced[1];
+    if (byHand?.status === 201) filler.push((await byHand.clone().json()).id);
+    assert.deepEqual(
+      raced.map((response) => response.status).sort(),
+      [201, 409],
+      "one got the last slot",
+    );
+    assert.equal(
+      (await db.select({ n: count() }).from(schema.agentJobSchedules))[0]?.n,
+      agentJobLimits.schedules,
+      "no more than the cap",
+    );
+    // At 20 schedules, a ready-made job is refused.
     const full = await call("POST", path, admin.cookie, {
-      template: "broken-links",
+      template: "weekly-newsletter",
     });
     assert.equal(full.status, 409);
     assert.match(

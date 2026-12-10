@@ -212,8 +212,10 @@ public guide `docs/public/75-jobs-for-your-agent.md` has both, with the routine 
 - **Ready-made jobs** are `agentJobTemplates` in `packages/contracts/src/agent-job-templates.ts`:
   the four the decisions name, at their default times. `POST
   /api/admin/agent-jobs/schedules/from-template` (`addTemplate`) builds the schedule from the
-  code, refuses a name a schedule already has and goes through `createSchedule` for the cap,
-  audited as `agent_job.schedule_created`. Admin → Agents → Jobs shows a card per template
+  code, refuses a name a schedule already has and keeps the cap, audited as
+  `agent_job.schedule_created`. It and `createSchedule` check and insert under one advisory
+  lock (`152, 1`) in a transaction, so adds at the same moment can't make a duplicate or pass
+  the cap. Admin → Agents → Jobs shows a card per template
   under the schedules (`ReadyMadeJobs`): when it runs, what it does, what to turn on first and,
   folded, what the agent is told; **Add**, then **Added**. The section is open while the site
   has no schedules, folded once it has some, and hides once all four are added.

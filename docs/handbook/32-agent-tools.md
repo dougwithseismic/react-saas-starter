@@ -1051,8 +1051,11 @@ card per template with **Add**, which posts
 `POST /api/admin/agent-jobs/schedules/from-template` with `{ template }`. `addTemplate` builds
 the schedule from the code (`agentJobTemplateSchedule`: on, at the default time; anything else
 in the body is ignored), refuses with 409 while a schedule has the template's name (the card
-reads **Added**; renaming the schedule frees it) and goes through `createSchedule`, so the cap
-of 20 holds. It's `requireAdmin` with the `admin` role for the write, audited as
+reads **Added**, and a refused add refetches the list so the card catches up; renaming the
+schedule frees it) and keeps the cap of 20. Both it and `createSchedule` go through
+`insertSchedule`, which checks the name, counts and inserts in one transaction holding
+`pg_advisory_xact_lock(152, 1)`, so two adds at the same moment can't both take a template's
+name or both get the last slot. It's `requireAdmin` with the `admin` role for the write, audited as
 `agent_job.schedule_created` with the template's id in the details. The section is a
 `<details>` that starts open while the site has no schedules and folded once it has some, with
 the count still to add in its summary, and it hides once every template is added. Viewers see
