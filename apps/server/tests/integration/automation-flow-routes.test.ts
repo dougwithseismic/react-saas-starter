@@ -196,6 +196,7 @@ test("automations for people: admins change them, read-only accounts read them m
         ["win-back", null],
         ["unfinished-course", null],
         ["failed-payment", null],
+        ["abandoned-checkout", null],
       ],
     );
     // This server has no Stripe keys: the starters whose trigger billing
@@ -206,7 +207,12 @@ test("automations for people: admins change them, read-only accounts read them m
       empty.starters.map((starter) => [starter.id, starter.cantFire]),
     );
     assert.equal(waits.get("welcome-member"), null);
-    for (const id of ["welcome-pro", "welcome-team", "win-back"])
+    for (const id of [
+      "welcome-pro",
+      "welcome-team",
+      "win-back",
+      "abandoned-checkout",
+    ])
       assert.match(waits.get(id) ?? "", /^Billing is switched off/, id);
     assert.match(waits.get("failed-payment") ?? "", /no payments are taken/);
     // With billing on, none of them wait on it.
@@ -216,7 +222,12 @@ test("automations for people: admins change them, read-only accounts read them m
       sendEmail: null,
       billing: () => true,
     }).list();
-    for (const id of ["welcome-pro", "welcome-team", "win-back"])
+    for (const id of [
+      "welcome-pro",
+      "welcome-team",
+      "win-back",
+      "abandoned-checkout",
+    ])
       assert.equal(
         billed.starters.find((starter) => starter.id === id)?.cantFire,
         null,

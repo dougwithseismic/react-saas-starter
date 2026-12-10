@@ -4,7 +4,7 @@
  * hidden. Items, amounts, statuses and dates stay, and so do the demo's own
  * orders.
  */
-import type { AdminOrder, AdminOrderRow } from "@repo/contracts";
+import type { AdminOrder, AdminOrderRow, OrderRecovery } from "@repo/contracts";
 import type { Privacy } from "../../lib/demo-privacy.js";
 
 export function orderRowShown(row: AdminOrderRow, privacy: Privacy) {
@@ -13,6 +13,20 @@ export function orderRowShown(row: AdminOrderRow, privacy: Privacy) {
     ...row,
     name: privacy.name(row.name),
     email: privacy.email(row.email),
+  };
+}
+
+/** Abandoned checkouts (PRD 151): the people who left them, masked. */
+export function orderRecoveryShown(
+  recovery: OrderRecovery,
+  privacy: Privacy,
+): OrderRecovery {
+  return {
+    ...recovery,
+    recent: recovery.recent.map((row) => ({
+      ...row,
+      email: privacy.email(row.email, row.orderId),
+    })),
   };
 }
 

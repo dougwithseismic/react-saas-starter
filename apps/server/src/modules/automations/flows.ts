@@ -15,6 +15,7 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  checkoutExampleMessage,
   emailTreeHasContent,
   type Flow,
   type FlowActivity,
@@ -73,8 +74,10 @@ import {
   type SendEmail,
 } from "../auth/email.js";
 import { missingBillingSettings } from "../billing/config.js";
+import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import type { Transport } from "../email/transport.js";
 import { readSettings } from "../newsletter/service.js";
+import { createRecovery } from "../store/recovery.js";
 import { type FlowSiteState, triggerCantFire } from "./can-fire.js";
 import { createFlowEngine, readFlow } from "./flow-engine.js";
 import {
@@ -125,12 +128,25 @@ export function createAutomationFlows(
     block: () => Promise<string | null>;
     /** Account mail for notes to the admins; tests pass their own. */
     sendEmail?: SendEmail | null;
+    /**
+     * The store's Stripe gateway, for an abandoned checkout's code (PRD
+     * 151); read when an email makes one, since billing may come later.
+     */
+    storeGateway?: () => StoreCheckoutGateway | null | undefined;
     logger?: Pick<Logger, "info" | "warn">;
     now?: () => Date;
   },
 ) {
   const now = deps.now ?? (() => new Date());
   const origin = env.APP_ORIGIN.replace(/\/+$/, "");
+  /**
+   * What an abandoned checkout's email shows before there's a checkout (a
+   * preview, a test): the example cart, and a button to the cart.
+   */
+  const exampleValues = (percentOff: number | null | undefined) => ({
+    url: `${origin}/cart`,
+    message: checkoutExampleMessage(percentOff, now()),
+  });
   const engine = createFlowEngine(db, {
     transport: deps.transport,
     block: deps.block,
@@ -143,6 +159,12 @@ export function createAutomationFlows(
     origin,
     siteName: env.APP_NAME,
     secret: env.BETTER_AUTH_SECRET,
+    recovery: createRecovery(db, {
+      secret: env.BETTER_AUTH_SECRET,
+      origin,
+      gateway: () => deps.storeGateway?.() ?? null,
+      now,
+    }),
     logger: deps.logger,
     now,
   });
@@ -763,6 +785,7 @@ export function createAutomationFlows(
     async preview(
       step: FlowEmailPreview["step"],
       by: { email: string; name: string },
+      checkout?: FlowEmailPreview["checkout"],
     ) {
       const { settings } = await readSettings(db);
       const message = await renderFlowEmail({
@@ -774,6 +797,7 @@ export function createAutomationFlows(
         origin,
         postalAddress: settings.postalAddress,
         links: null,
+        values: checkout ? exampleValues(checkout.percentOff) : undefined,
       });
       return { html: message.html };
     },
@@ -806,6 +830,10 @@ export function createAutomationFlows(
         origin,
         postalAddress: state.postalAddress,
         links: null,
+        values:
+          read?.trigger.type === "checkout_abandoned"
+            ? exampleValues(step.discount?.percentOff)
+            : undefined,
       });
       let result: Awaited<ReturnType<Transport["send"]>>[number] | undefined;
       try {

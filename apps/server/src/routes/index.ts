@@ -377,6 +377,8 @@ import { createOrderAdmin } from "../modules/store/order-admin.js";
 import { orderRoutes } from "../modules/store/order-routes.js";
 import { ownedProducts } from "../modules/store/owned.js";
 import { createStockAlerts } from "../modules/store/promos.js";
+import { createRecovery } from "../modules/store/recovery.js";
+import { recoveryRoutes } from "../modules/store/recovery-routes.js";
 import { storePages, storeRoutes } from "../modules/store/routes.js";
 import {
   checkoutOn,
@@ -804,6 +806,8 @@ export function apiRoutes(
     createAutomationFlows(db, env, {
       transport: () => newsletter.provider.transport,
       block: () => newsletter.sending.block(),
+      // An abandoned checkout's code (PRD 151) is a store discount.
+      storeGateway: () => billing.storeGateway,
       logger: createLogger(env),
     });
   // Support chat (PRD 140), live on the same channel, with its files
@@ -991,8 +995,16 @@ export function apiRoutes(
     emailReady: emailConfigured(env),
     logger: createLogger(env),
   });
+  // Abandoned checkouts won back (PRD 151): their resume links, and the
+  // Orders page's Recovered numbers.
+  const recovery = createRecovery(db, {
+    secret: env.BETTER_AUTH_SECRET,
+    origin: env.APP_ORIGIN,
+    gateway: () => billing.storeGateway ?? null,
+  });
   const storeOrders = createOrderAdmin(db, {
     gateway: billing.storeGateway,
+    recovery,
     appOrigin: env.APP_ORIGIN,
     secret: env.BETTER_AUTH_SECRET,
     stripeLive: env.STRIPE_SECRET_KEY?.startsWith("sk_live_") ?? false,
@@ -1365,6 +1377,13 @@ export function apiRoutes(
         secure: env.NODE_ENV === "production",
         countryHeader,
         events,
+      }),
+    )
+    .route(
+      "/api",
+      recoveryRoutes(auth, recovery, checkout, {
+        secret: env.BETTER_AUTH_SECRET,
+        secure: env.NODE_ENV === "production",
       }),
     )
     .route(

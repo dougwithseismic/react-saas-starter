@@ -6,13 +6,20 @@
  * which email it came from, and the address, so it still works once the
  * automation (and that row) is deleted. Part B adds an open pixel, signed
  * for opens alone, so a branch can ask whether an email was opened.
+ *
+ * An abandoned checkout's emails (PRD 151) have two values of their own:
+ * `{{url}}`, its resume link, and the message block's words (the cart's
+ * lines, total and code), which the server writes for each email.
  */
 import {
+  checkoutEmailButton,
   type EmailCardData,
   type EmailDesign,
   type EmailFrame,
   type EmailTree,
+  escapeInlineMarkdown,
   fillEmail,
+  fillEmailTree,
   fillFirstName,
   mapEmailTreeText,
 } from "@repo/contracts";
@@ -106,8 +113,23 @@ export async function renderFlowEmail(input: {
   design?: EmailDesign;
   /** Its cards (PRD 145, part B), looked up now unless given. */
   cards?: Record<string, EmailCardData>;
+  /**
+   * An abandoned checkout's resume link and message block (PRD 151). An
+   * email written as words, with no design, gets the message after them,
+   * and the link too when they don't use `{{url}}`.
+   */
+  values?: { url: string; message: string };
 }): Promise<OutgoingEmail> {
   const subject = fillFirstName(input.step.subject, input.name);
+  const values = input.values;
+  const linked = (text: string) =>
+    values ? text.replaceAll("{{url}}", values.url) : text;
+  const design = input.step.design
+    ? mapEmailTreeText(input.step.design, (text) =>
+        fillFirstName(text, input.name),
+      )
+    : null;
+  const body = linked(fillFirstName(input.step.body, input.name));
   const frame: EmailFrame = {
     siteName: input.siteName,
     origin: input.origin,
@@ -127,17 +149,34 @@ export async function renderFlowEmail(input: {
       title: subject,
       subtitle: "",
       cover: null,
-      body: fillFirstName(input.step.body, input.name),
+      body:
+        values && !design
+          ? [
+              body,
+              // Its lines keep their breaks in the body's Markdown.
+              values.message.replace(/([^\n])\n(?!\n)/g, "$1  \n"),
+              input.step.body.includes("{{url}}")
+                ? ""
+                : `[${checkoutEmailButton}](${values.url})`,
+            ]
+              .filter(Boolean)
+              .join("\n\n")
+          : body,
       paidBody: "",
       access: null,
       preheader: fillFirstName(input.step.preheader, input.name),
       authors: [],
-      // The design's words carry the first name as the body's do.
-      design: input.step.design
-        ? mapEmailTreeText(input.step.design, (text) =>
-            fillFirstName(text, input.name),
-          )
-        : null,
+      // The design's words carry the first name as the body's do, and an
+      // abandoned checkout's link where `{{url}}` is.
+      design:
+        design && values
+          ? fillEmailTree(design, (value, kind) =>
+              kind === "markdown"
+                ? value.replaceAll("{{url}}", escapeInlineMarkdown(values.url))
+                : linked(value),
+            )
+          : design,
+      message: values?.message ?? null,
       cards:
         input.cards ??
         (await emailCardsFor([input.step.body], input.step.design)),

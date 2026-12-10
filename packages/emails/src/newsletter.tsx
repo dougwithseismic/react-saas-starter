@@ -397,8 +397,14 @@ function cardText(ctx: Ctx, kind: EmailCardKind, ref: string) {
 }
 
 /** What a design's blocks (PRD 146) need from this email. */
-function designKit(ctx: Ctx, frame: EmailFrame): DesignKit {
+function designKit(
+  ctx: Ctx,
+  frame: EmailFrame,
+  message: string | null,
+): DesignKit {
   return {
+    // The words the server wrote for this email (PRD 151).
+    ...(message ? { messageMarkdown: message } : {}),
     link: (raw) => linkSlot(ctx, raw),
     image: (src, alt) => {
       const url = absolute(ctx.origin, src);
@@ -751,7 +757,7 @@ export async function renderNewsletterEmail(
   const parts: EmailPart[][] = design ? [] : [emailPartsOf(post.body).parts];
   if (!design && hasPaidPart(post) && !sealed)
     parts.push(emailPartsOf(post.paidBody).parts);
-  const kit = design ? designKit(ctx, frame) : null;
+  const kit = design ? designKit(ctx, frame, post.message ?? null) : null;
 
   // Links are numbered as met: the web link, the words, then the upgrade.
   const webLink = frame.webUrl ? linkSlot(ctx, frame.webUrl) : null;

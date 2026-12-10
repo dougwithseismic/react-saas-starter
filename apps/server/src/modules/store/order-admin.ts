@@ -96,6 +96,7 @@ import {
   publicOrder,
 } from "./orders.js";
 import { orderPlan, planPayUrl } from "./plan-orders.js";
+import type { Recovery } from "./recovery.js";
 import {
   confirmedRefunds,
   recordOrderEvent,
@@ -142,6 +143,11 @@ export type OrderAdminDeps = {
   emailSetup?: string;
   logger?: Pick<Logger, "info" | "warn" | "error">;
   media?: Pick<Media, "original" | "read">;
+  /**
+   * Abandoned checkouts won back (PRD 151): the list's Recovered numbers
+   * and a recovered order's note.
+   */
+  recovery?: Pick<Recovery, "summary" | "recoveredOf">;
   /** The app's `order.fulfilled` event, inside the change's transaction. */
   onFulfilled?: (
     tx: BillingTransaction,
@@ -659,6 +665,8 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
             : {}),
         }));
     const intent = order.stripePaymentIntentId;
+    const recovered =
+      (await deps.recovery?.recoveredOf(order.recoveryLinkId)) ?? null;
     return {
       id: order.id,
       number: order.number,
@@ -722,6 +730,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
       shippingAddress: shown.shippingAddress,
       shippingRate: order.shippingRate,
       promotionCodes: shown.promotionCodes,
+      recovered,
       note: order.note,
       payment: {
         paymentIntent: intent,
@@ -816,7 +825,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         query.sampleOnly ? sampleRow(orders.id) : undefined,
       );
       const where = and(matching, filterCondition(query.status));
-      const [rows, [totals]] = await Promise.all([
+      const [rows, [totals], recovery] = await Promise.all([
         db
           .select({
             order: orders,
@@ -837,6 +846,8 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
           })
           .from(orders)
           .where(matching),
+        // Abandoned checkouts won back (PRD 151), above the first page.
+        query.page === 1 ? deps.recovery?.summary() : undefined,
       ]);
       const counts = {
         all: Number(totals?.all ?? 0),
@@ -869,6 +880,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         total: query.status ? counts[query.status] : counts.all,
         pageSize: adminOrderPageSize,
         counts,
+        ...(recovery ? { recovery } : {}),
       };
     },
 

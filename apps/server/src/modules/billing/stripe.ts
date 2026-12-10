@@ -748,6 +748,13 @@ export type StoreSessionInput = {
    * say yes. Payment mode only.
    */
   captureLater?: boolean;
+  /**
+   * Ask for consent to promotional email (PRD 151): Stripe's
+   * `consent_collection.promotions: "auto"`, which shows its box only where
+   * the law needs one. An account Stripe won't ask it for (it's for US
+   * merchants) opens the session without it, and isn't asked again.
+   */
+  promotionsConsent?: boolean;
   /** The site's name and look, so the form matches the page around it. */
   branding: {
     displayName: string;
@@ -847,11 +854,22 @@ export interface StoreCheckoutGateway {
   }): Promise<void>;
 }
 
+/** Stripe refused the consent box (an account outside the US, say). */
+function consentRefused(error: unknown) {
+  return (
+    error instanceof Stripe.errors.StripeInvalidRequestError &&
+    `${error.param ?? ""} ${error.message}`.includes("consent_collection")
+  );
+}
+
 export function createStripeStoreCheckout(
   stripe: Stripe,
 ): StoreCheckoutGateway {
   // A price's currency never changes, so each is asked of Stripe once.
   const currencies = new Map<string, Promise<string>>();
+  // The modes Stripe refused the promotional-email consent box in, on this
+  // account: never asked again.
+  const consentRefusedIn = new Set<string>();
   return {
     async createSession(input) {
       const taxBehavior = input.pricesIncludeTax ? "inclusive" : "exclusive";
@@ -881,104 +899,119 @@ export function createStripeStoreCheckout(
       }));
       const subscription = input.subscription;
       const subscriptionMetadata = { ...subscription?.metadata, ...metadata };
-      const session = await stripe.checkout.sessions.create(
-        {
-          ui_mode: "embedded_page",
-          return_url: input.returnUrl,
-          client_reference_id: input.orderId,
-          expires_at: Math.floor(input.expiresAt.getTime() / 1000),
-          ...(subscription
-            ? {
-                mode: "subscription" as const,
-                customer: subscription.customerId,
-                // Stripe's tax needs the customer's address, and refuses an
-                // existing customer without one unless Checkout may save
-                // what the buyer types.
-                ...(input.automaticTax
-                  ? { customer_update: { address: "auto" as const } }
-                  : {}),
+      const params: Stripe.Checkout.SessionCreateParams = {
+        ui_mode: "embedded_page",
+        return_url: input.returnUrl,
+        client_reference_id: input.orderId,
+        expires_at: Math.floor(input.expiresAt.getTime() / 1000),
+        ...(subscription
+          ? {
+              mode: "subscription" as const,
+              customer: subscription.customerId,
+              // Stripe's tax needs the customer's address, and refuses an
+              // existing customer without one unless Checkout may save
+              // what the buyer types.
+              ...(input.automaticTax
+                ? { customer_update: { address: "auto" as const } }
+                : {}),
+              metadata: subscriptionMetadata,
+              subscription_data: {
                 metadata: subscriptionMetadata,
+                description: `Order #${input.orderNumber}`,
+              },
+              line_items: [
+                {
+                  price: subscription.priceId,
+                  quantity: subscription.quantity,
+                },
+                ...lines,
+              ],
+            }
+          : plan
+            ? {
+                // Checkout makes the buyer a customer of their own.
+                mode: "subscription" as const,
+                metadata,
                 subscription_data: {
-                  metadata: subscriptionMetadata,
+                  metadata,
                   description: `Order #${input.orderNumber}`,
                 },
-                line_items: [
-                  {
-                    price: subscription.priceId,
-                    quantity: subscription.quantity,
-                  },
-                  ...lines,
-                ],
+                line_items: lines,
+                ...(input.email ? { customer_email: input.email } : {}),
               }
-            : plan
-              ? {
-                  // Checkout makes the buyer a customer of their own.
-                  mode: "subscription" as const,
-                  metadata,
-                  subscription_data: {
-                    metadata,
-                    description: `Order #${input.orderNumber}`,
-                  },
-                  line_items: lines,
-                  ...(input.email ? { customer_email: input.email } : {}),
-                }
-              : {
-                  mode: "payment" as const,
-                  metadata,
-                  payment_intent_data: {
-                    metadata: { storeOrderId: input.orderId },
-                    description: `Order #${input.orderNumber}`,
-                    ...(input.captureLater
-                      ? { capture_method: "manual" as const }
-                      : {}),
-                  },
-                  line_items: lines,
-                  ...(input.email ? { customer_email: input.email } : {}),
-                  customer_creation: "if_required" as const,
-                }),
-          ...(input.shipping && !subscription && !plan
-            ? {
-                shipping_address_collection: {
-                  allowed_countries: input.shipping
-                    .countries as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry[],
+            : {
+                mode: "payment" as const,
+                metadata,
+                payment_intent_data: {
+                  metadata: { storeOrderId: input.orderId },
+                  description: `Order #${input.orderNumber}`,
+                  ...(input.captureLater
+                    ? { capture_method: "manual" as const }
+                    : {}),
                 },
-                ...(input.shipping.rates.length
-                  ? {
-                      shipping_options: input.shipping.rates.map((rate) => ({
-                        shipping_rate_data: {
-                          type: "fixed_amount" as const,
-                          display_name: rate.name,
-                          fixed_amount: { amount: rate.amount, currency },
-                          ...(input.automaticTax
-                            ? { tax_behavior: taxBehavior }
-                            : {}),
-                        },
-                      })),
-                    }
-                  : {}),
-              }
-            : {}),
-          ...(input.automaticTax ? { automatic_tax: { enabled: true } } : {}),
-          // Only the code the server checked, as its coupon: no field in
-          // Stripe's form, so affiliate and plan codes never work here.
-          ...(input.coupon && !subscription && !plan
-            ? { discounts: [{ coupon: input.coupon }] }
-            : {}),
-          ...(input.phone
-            ? { phone_number_collection: { enabled: true } }
-            : {}),
-          branding_settings: {
-            display_name: input.branding.displayName,
-            button_color: input.branding.buttonColor,
-            background_color: input.branding.backgroundColor,
-            border_style: input.branding.borderStyle,
-            font_family: input.branding
-              .fontFamily as Stripe.Checkout.SessionCreateParams.BrandingSettings.FontFamily,
-          },
+                line_items: lines,
+                ...(input.email ? { customer_email: input.email } : {}),
+                customer_creation: "if_required" as const,
+              }),
+        ...(input.shipping && !subscription && !plan
+          ? {
+              shipping_address_collection: {
+                allowed_countries: input.shipping
+                  .countries as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry[],
+              },
+              ...(input.shipping.rates.length
+                ? {
+                    shipping_options: input.shipping.rates.map((rate) => ({
+                      shipping_rate_data: {
+                        type: "fixed_amount" as const,
+                        display_name: rate.name,
+                        fixed_amount: { amount: rate.amount, currency },
+                        ...(input.automaticTax
+                          ? { tax_behavior: taxBehavior }
+                          : {}),
+                      },
+                    })),
+                  }
+                : {}),
+            }
+          : {}),
+        ...(input.automaticTax ? { automatic_tax: { enabled: true } } : {}),
+        // Only the code the server checked, as its coupon: no field in
+        // Stripe's form, so affiliate and plan codes never work here.
+        ...(input.coupon && !subscription && !plan
+          ? { discounts: [{ coupon: input.coupon }] }
+          : {}),
+        ...(input.phone ? { phone_number_collection: { enabled: true } } : {}),
+        branding_settings: {
+          display_name: input.branding.displayName,
+          button_color: input.branding.buttonColor,
+          background_color: input.branding.backgroundColor,
+          border_style: input.branding.borderStyle,
+          font_family: input.branding
+            .fontFamily as Stripe.Checkout.SessionCreateParams.BrandingSettings.FontFamily,
         },
-        // A retry of the same order reuses the session it made.
-        { idempotencyKey: `store-order-${input.orderId}` },
-      );
+      };
+      // A retry of the same order reuses the session it made.
+      const key = `store-order-${input.orderId}`;
+      const mode = params.mode ?? "payment";
+      const asking = !!input.promotionsConsent && !consentRefusedIn.has(mode);
+      let session: Stripe.Checkout.Session;
+      try {
+        session = await stripe.checkout.sessions.create(
+          asking
+            ? { ...params, consent_collection: { promotions: "auto" } }
+            : params,
+          { idempotencyKey: key },
+        );
+      } catch (error) {
+        if (!asking || !consentRefused(error)) throw error;
+        // Not for this account (outside the US): the session goes without
+        // the box, as do the ones after it.
+        consentRefusedIn.add(mode);
+        session = await stripe.checkout.sessions.create(params, {
+          idempotencyKey: `${key}-no-consent`,
+        });
+      }
       if (!session.client_secret)
         throw new Error("Checkout session has no client secret");
       return { id: session.id, clientSecret: session.client_secret };

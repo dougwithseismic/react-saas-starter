@@ -24,7 +24,7 @@ import { requireAdmin } from "../../middleware/admin.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import type { Auth } from "../auth/auth.js";
 import type { OrderAdmin } from "./order-admin.js";
-import { orderRowShown, orderShown } from "./privacy.js";
+import { orderRecoveryShown, orderRowShown, orderShown } from "./privacy.js";
 
 const tags = ["Store"];
 const orderParams = z.object({ orderId: z.string().min(1).max(100) });
@@ -90,6 +90,9 @@ export function orderRoutes(auth: Auth, orders: OrderAdmin) {
             {
               ...list,
               items: list.items.map((row) => orderRowShown(row, privacy)),
+              ...(list.recovery
+                ? { recovery: orderRecoveryShown(list.recovery, privacy) }
+                : {}),
             },
             200,
           );

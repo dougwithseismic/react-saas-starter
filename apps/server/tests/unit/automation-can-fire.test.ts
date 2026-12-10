@@ -43,6 +43,7 @@ const triggers: Record<FlowTrigger["type"], FlowTrigger> = {
   inactive: { type: "inactive", days: 30 },
   plan_changed: { type: "plan_changed", from: null, to: null },
   payment_failed: { type: "payment_failed" },
+  checkout_abandoned: { type: "checkout_abandoned", product: null },
 };
 
 test("every trigger can fire on a site with billing on and a course", () => {
@@ -63,6 +64,7 @@ test("plan, payment and store triggers can't fire while billing is off", () => {
     "plan_cancelled",
     "plan_changed",
     "payment_failed",
+    "checkout_abandoned",
   ]);
   assert.equal(
     triggerCantFire(triggers.plan_started, off),

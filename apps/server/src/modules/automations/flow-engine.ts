@@ -12,7 +12,12 @@
  * again, for rows stamped before it but committed after it was read.
  * Inactivity is looked for once an hour (claimed in `job_runs`), in one
  * query for every automation, and a tag step starts the automations
- * waiting for its tag at once, three in a row at most. Anything that happened before an automation was turned on
+ * waiting for its tag at once, three in a row at most. Abandoned store
+ * checkouts (PRD 151) are read from `store_abandoned_checkouts`, which the
+ * Stripe webhook fills only for people who may be emailed about them; each
+ * starts its person once a week at most, they leave once they've bought,
+ * and its emails carry the checkout's resume link and message (from
+ * `deps.recovery`). Anything that happened before an automation was turned on
  * starts nobody, and only people whose address is confirmed start: an
  * account's verified email, a newsletter confirmation or a paid order's.
  *
@@ -58,6 +63,7 @@ import {
   type PlanId,
   personConditionText,
   plans,
+  recoveryLimits,
   waitMs,
   waitText,
 } from "@repo/contracts";
@@ -85,6 +91,7 @@ import { emailCardsFor } from "../email/cards.js";
 import { type Transport, TransportError } from "../email/transport.js";
 import { readSettings } from "../newsletter/service.js";
 import { plansOf } from "../paywalls/access.js";
+import { paidSince } from "../store/recovery.js";
 import { flowEmailLinks, renderFlowEmail } from "./flow-mail.js";
 import { matchPeople, segmentRules } from "./segment-match.js";
 
@@ -105,6 +112,9 @@ const {
   newsletterSuppressions,
   peopleSegments,
   planGrants,
+  storeAbandonedCheckouts: abandonedCheckouts,
+  storeOrderItems,
+  storeProducts,
   subscribers,
   subscriptions,
   user: users,
@@ -115,6 +125,7 @@ export const flowJobs = {
   subscribers: "automations.flows.subscribers",
   events: "automations.flows.events",
   inactive: "automations.flows.inactive",
+  abandoned: "automations.flows.abandoned",
 } as const;
 
 const minute = 60_000;
@@ -140,6 +151,8 @@ const retryMs = 5 * minute;
 const quietBand = 2 * day;
 /** Automations a tag can start in a row, so two can't start each other forever. */
 const tagHops = 3;
+/** Days between two abandoned-checkout runs for one address (PRD 151). */
+const checkoutRunDays = recoveryLimits.runDays;
 /** Automation emails one address gets in a day, at most; the rest wait. */
 const emailsPerDay = 5;
 /** Plan grants an automation gave carry this before their order ids. */
@@ -244,6 +257,7 @@ function fires(trigger: FlowTrigger, signal: Signal) {
   if (trigger.type !== signal.type) return false;
   switch (trigger.type) {
     case "bought":
+    case "checkout_abandoned":
       return (
         trigger.product === null ||
         (signal.products ?? []).includes(trigger.product)
@@ -288,6 +302,21 @@ type EmailState =
   | { ready: true; sender: Transport; from: string; postalAddress: string }
   | { ready: false; reason: string };
 
+/**
+ * An abandoned checkout's email (PRD 151): its resume link, message block
+ * and code, made once per step row (store/recovery.ts), or why it can't go.
+ */
+export type FlowRecovery = {
+  prepare(input: {
+    stepRowId: string;
+    orderId: string;
+    percentOff: number | null;
+  }): Promise<
+    | { url: string; message: string; code: string | null; note?: string }
+    | { skip: string }
+  >;
+};
+
 export type FlowEngineDeps = {
   /** The newsletter's provider, which automations' emails go through. */
   transport: () => Transport | null;
@@ -298,6 +327,8 @@ export type FlowEngineDeps = {
   origin: string;
   siteName: string;
   secret: string;
+  /** Abandoned checkouts' links; without it their emails don't go. */
+  recovery?: FlowRecovery;
   logger?: Pick<Logger, "info" | "warn">;
   now?: () => Date;
 };
@@ -499,8 +530,20 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     return conditionText(condition, found?.name);
   }
 
+  /**
+   * An abandoned checkout's person who has bought since (PRD 151): an
+   * order by their address, or from that cart, paid after it.
+   */
+  async function boughtSince(run: Checked) {
+    const context = run.context as RunContext;
+    if (context.trigger !== "checkout_abandoned" || !context.orderId)
+      return false;
+    return paidSince(db, run.email, context.orderId);
+  }
+
   /** The first condition someone doesn't meet, in words; null if none. */
   async function unmet(flow: LiveFlow, run: Checked) {
+    if (await boughtSince(run)) return "They've bought from the store since";
     for (const condition of flow.conditions)
       if (!(await holds(condition, run))) return describe(condition);
     return null;
@@ -546,6 +589,23 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
         .where(and(eq(runs.flowId, flow.id), eq(runs.userId, person.userId)))
         .limit(1);
       if (theirs) return false;
+    }
+    // An abandoned checkout starts its person once a week at most, in all
+    // its automations together (PRD 151).
+    if (signal.context.trigger === "checkout_abandoned") {
+      const since = new Date(now().getTime() - checkoutRunDays * day);
+      const [recent] = await db
+        .select({ id: runs.id })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.email, email),
+            sql`${runs.context}->>'trigger' = 'checkout_abandoned'`,
+            gt(runs.startedAt, since),
+          ),
+        )
+        .limit(1);
+      if (recent) return false;
     }
     const run = { email, userId: person.userId, context: signal.context };
     if (await unmet(flow, run)) return false;
@@ -897,6 +957,63 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
   }
 
   /**
+   * Abandoned store checkouts (PRD 151), as the webhook kept them: only
+   * people who may be emailed about them are there. Each is its own entry,
+   * with its order's products for a trigger that names one.
+   */
+  async function fromAbandoned(live: LiveFlow[], after: Date, until: Date) {
+    const listening = wants(live, ["checkout_abandoned"]);
+    if (!listening.length) return { end: until, started: 0 };
+    const inWindow = (end: Date) =>
+      and(
+        gt(abandonedCheckouts.createdAt, after),
+        lte(abandonedCheckouts.createdAt, end),
+      );
+    const [last] = await db
+      .select({ at: abandonedCheckouts.createdAt })
+      .from(abandonedCheckouts)
+      .where(inWindow(until))
+      .orderBy(asc(abandonedCheckouts.createdAt))
+      .offset(batch - 1)
+      .limit(1);
+    const end = windowEnd(last, until);
+    const rows = await db
+      .select()
+      .from(abandonedCheckouts)
+      .where(inWindow(end))
+      .orderBy(asc(abandonedCheckouts.createdAt));
+    const sold = rows.length
+      ? await db
+          .select({
+            orderId: storeOrderItems.orderId,
+            slug: storeProducts.slug,
+          })
+          .from(storeOrderItems)
+          .innerJoin(
+            storeProducts,
+            eq(storeProducts.id, storeOrderItems.productId),
+          )
+          .where(
+            inArray(
+              storeOrderItems.orderId,
+              rows.map((row) => row.orderId),
+            ),
+          )
+      : [];
+    const signals: Signal[] = rows.map((row) => ({
+      type: "checkout_abandoned",
+      at: row.createdAt,
+      key: `checkout-abandoned:${row.orderId}`,
+      context: { trigger: "checkout_abandoned", orderId: row.orderId },
+      products: sold
+        .filter((each) => each.orderId === row.orderId)
+        .map((each) => each.slug),
+      people: once(async () => [await personByEmail(row.email)]),
+    }));
+    return { end, started: await start(signals, listening) };
+  }
+
+  /**
    * Once an hour (claimed in job_runs), each inactivity automation starts
    * the people whose last visit or sign-in passed its days in the last two
    * days. Their last sign-in is their session's, their last visit their
@@ -1055,8 +1172,20 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     return { kind: "failed", detail };
   }
 
-  /** Why someone mustn't be emailed, or null. */
-  async function stopped(email: string, marketing: boolean) {
+  /** Whether an abandoned checkout's person ticked Stripe's box (PRD 151). */
+  async function consentedAtCheckout(orderId: string) {
+    const [kept] = await db
+      .select({ consent: abandonedCheckouts.consent })
+      .from(abandonedCheckouts)
+      .where(eq(abandonedCheckouts.orderId, orderId));
+    return kept?.consent === "checkout";
+  }
+
+  /**
+   * Why someone mustn't be emailed, or null. `agreed` is consent to
+   * marketing given elsewhere: Stripe's box at checkout (PRD 151).
+   */
+  async function stopped(email: string, marketing: boolean, agreed = false) {
     const [suppressed] = await db
       .select({ email: newsletterSuppressions.email })
       .from(newsletterSuppressions)
@@ -1078,7 +1207,7 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     if (subscriber?.status === "unsubscribed")
       return "Not sent: they unsubscribed from the newsletter.";
     // Marketing goes only to people who agreed to it (PRD 145, part C).
-    if (marketing && subscriber?.status !== "confirmed")
+    if (marketing && !agreed && subscriber?.status !== "confirmed")
       return "Not sent: it markets something, and they haven't agreed to marketing email (they haven't a confirmed newsletter subscription).";
     return null;
   }
@@ -1107,7 +1236,14 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       );
       return { kind: "done" };
     }
-    const stop = await stopped(run.email, step.marketing === true);
+    // An abandoned checkout's emails market, always (PRD 151): to someone
+    // who ticked Stripe's box, or who's still a confirmed subscriber.
+    const context = run.context as RunContext;
+    const checkout =
+      context.trigger === "checkout_abandoned" ? context.orderId : undefined;
+    const stop = checkout
+      ? await stopped(run.email, true, await consentedAtCheckout(checkout))
+      : await stopped(run.email, step.marketing === true);
     if (stop) {
       await settle(row.id, "skipped", stop);
       return { kind: "done" };
@@ -1140,6 +1276,40 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     // without its cards.
     const cards = await emailCardsFor([step.body], step.design);
     if (!cards) return tryAgain(row, "Its cards couldn't be looked up", true);
+    // An abandoned checkout's resume link, message and code, made once for
+    // this email (a retry finds the same).
+    let values: { url: string; message: string } | undefined;
+    let note: string | undefined;
+    if (checkout) {
+      if (!deps.recovery) {
+        await settle(
+          row.id,
+          "skipped",
+          "Not sent: the store can't make its link here.",
+        );
+        return { kind: "done" };
+      }
+      let prepared: Awaited<ReturnType<FlowRecovery["prepare"]>>;
+      try {
+        prepared = await deps.recovery.prepare({
+          stepRowId: row.id,
+          orderId: checkout,
+          percentOff: step.discount?.percentOff ?? null,
+        });
+      } catch {
+        return tryAgain(row, "Its link and code couldn't be made", true);
+      }
+      if ("skip" in prepared) {
+        await settle(row.id, "skipped", prepared.skip);
+        return { kind: "done" };
+      }
+      values = { url: prepared.url, message: prepared.message };
+      note = prepared.code
+        ? `Sent, with the code ${prepared.code}`
+        : prepared.note
+          ? `Sent. ${prepared.note}`
+          : undefined;
+    }
     const message = await renderFlowEmail({
       step,
       cards,
@@ -1150,6 +1320,7 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       origin,
       postalAddress: state.postalAddress,
       links: flowEmailLinks(origin, deps.secret, row.id, run.email),
+      values,
     });
     // A try after a retry is marked as sending again, so being cut off
     // during it reads as cut off too.
@@ -1161,7 +1332,7 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     try {
       const [result] = await state.sender.send([message], row.id);
       if (result?.ok) {
-        await settle(row.id, "sent", "Sent", {
+        await settle(row.id, "sent", note ?? "Sent", {
           tries: row.tries + 1,
           sentAt: now(),
         });
@@ -1656,6 +1827,9 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       );
       started += await advance(flowJobs.events, at, (after, until) =>
         fromEvents(live, after, until),
+      );
+      started += await advance(flowJobs.abandoned, at, (after, until) =>
+        fromAbandoned(live, after, until),
       );
       started += await fromInactivity(live, at);
       const email = once(emailState);

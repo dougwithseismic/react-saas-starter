@@ -203,6 +203,8 @@ if (env.NODE_ENV === "production" && newsletter.provider.problem)
 const automationFlows = createAutomationFlows(db, env, {
   transport: () => newsletter.provider.transport,
   block: () => newsletter.sending.block(),
+  // An abandoned checkout's code (PRD 151): billing is made further down.
+  storeGateway: () => billing.storeGateway,
   logger,
 });
 // The media bin (PRD 131): a bulk delete puts files there, still served.

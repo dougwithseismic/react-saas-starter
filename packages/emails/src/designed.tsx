@@ -70,6 +70,12 @@ export type DesignKit = {
    * the words the server writes for each one. Without it, there's none.
    */
   message?: () => ReactNode;
+  /**
+   * The message block's words as inline Markdown (PRD 151: an abandoned
+   * checkout's cart), drawn as a body text block, in the text part too.
+   * `message` comes first when both are given.
+   */
+  messageMarkdown?: string;
 };
 
 /** The card is 600 px; a section's sides are 40 px each, as the frame's words. */
@@ -168,6 +174,34 @@ function phrasingText(
       }
     })
     .join("");
+}
+
+/**
+ * Words the server writes for a message block (PRD 151), as inline
+ * Markdown: drawn as a body text block, the same on the canvas as in the
+ * inbox.
+ */
+export function DesignedMessage({
+  markdown,
+  kit,
+}: {
+  markdown: string;
+  kit: DesignKit;
+}) {
+  return (
+    <DesignedText
+      style="body"
+      align="left"
+      paragraphs={designedParagraphs(markdown, kit)}
+    />
+  );
+}
+
+/** A message block's inline Markdown in the text part. */
+export function designedMessageText(markdown: string, kit: DesignKit) {
+  return inlineMarkdownRuns(markdown)
+    .map((run) => phrasingText(run.children, kit))
+    .join("\n\n");
 }
 
 /** A text's paragraphs: each its own line of words, with the room between kept. */
@@ -558,6 +592,8 @@ export function designedLeaf(
     case "EmailMessage":
       return kit.message ? (
         <Fragment key={key}>{kit.message()}</Fragment>
+      ) : kit.messageMarkdown ? (
+        <DesignedMessage key={key} markdown={kit.messageMarkdown} kit={kit} />
       ) : null;
     default:
       return null;
@@ -966,6 +1002,12 @@ function leafText(block: EmailLeafView, kit: DesignKit): string {
       return block.props.ref.trim()
         ? kit.cardText(block.props.kind, block.props.ref.trim())
         : "";
+    case "EmailMessage": {
+      const words = kit.messageMarkdown
+        ? designedMessageText(kit.messageMarkdown, kit).trim()
+        : "";
+      return words ? `${words}\n\n` : "";
+    }
     default:
       return "";
   }

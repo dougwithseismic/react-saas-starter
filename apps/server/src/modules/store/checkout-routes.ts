@@ -60,6 +60,41 @@ export type CheckoutRouteOptions = {
   events?: Pick<EventStore, "enqueue">;
 };
 
+/** The cart's owner: its signed cookie, and who's signed in. */
+export async function cartOwnerOf(
+  c: Context<AppEnv>,
+  auth: Auth,
+  secret: string,
+): Promise<CartOwner & { email: string | null }> {
+  const [signed, session] = await Promise.all([
+    getSignedCookie(c, secret, cartCookie),
+    requestSession(c, auth),
+  ]);
+  return {
+    cartId: typeof signed === "string" && signed ? signed : null,
+    userId: session?.user.id ?? null,
+    email: session?.user.email ?? null,
+  };
+}
+
+/** Keeps the cookie in step with the cart it names. */
+export async function rememberCart(
+  c: Context<AppEnv>,
+  found: { forget: boolean; created?: boolean; cart?: { id: string } | null },
+  options: Pick<CheckoutRouteOptions, "secret" | "secure">,
+) {
+  c.header("Cache-Control", noStore);
+  if (found.created && found.cart)
+    await setSignedCookie(c, cartCookie, found.cart.id, options.secret, {
+      httpOnly: true,
+      sameSite: "Lax",
+      secure: options.secure,
+      path: "/",
+      maxAge: cartLimits.days * 24 * 60 * 60,
+    });
+  else if (found.forget) deleteCookie(c, cartCookie, { path: "/" });
+}
+
 /** The store's cart and checkout, public; and Admin → Store → Discounts. */
 export function checkoutRoutes(
   auth: Auth,
@@ -73,36 +108,11 @@ export function checkoutRoutes(
   app.use("/admin/store/discounts", requireAdmin(auth));
   app.use("/admin/store/discounts/*", requireAdmin(auth));
 
-  /** The cart's owner: its signed cookie, and who's signed in. */
-  async function ownerOf(
-    c: Context<AppEnv>,
-  ): Promise<CartOwner & { email: string | null }> {
-    const [signed, session] = await Promise.all([
-      getSignedCookie(c, options.secret, cartCookie),
-      requestSession(c, auth),
-    ]);
-    return {
-      cartId: typeof signed === "string" && signed ? signed : null,
-      userId: session?.user.id ?? null,
-      email: session?.user.email ?? null,
-    };
-  }
-  /** Keeps the cookie in step with the cart it names. */
-  async function remember(
+  const ownerOf = (c: Context<AppEnv>) => cartOwnerOf(c, auth, options.secret);
+  const remember = (
     c: Context<AppEnv>,
     found: { forget: boolean; created?: boolean; cart?: { id: string } | null },
-  ) {
-    c.header("Cache-Control", noStore);
-    if (found.created && found.cart)
-      await setSignedCookie(c, cartCookie, found.cart.id, options.secret, {
-        httpOnly: true,
-        sameSite: "Lax",
-        secure: options.secure,
-        path: "/",
-        maxAge: cartLimits.days * 24 * 60 * 60,
-      });
-    else if (found.forget) deleteCookie(c, cartCookie, { path: "/" });
-  }
+  ) => rememberCart(c, found, options);
   /** A store event from this visitor, unless the cookie banner says no. */
   function track(
     c: Context<AppEnv>,

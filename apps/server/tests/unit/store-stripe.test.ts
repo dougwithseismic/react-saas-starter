@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type Stripe from "stripe";
+import Stripe from "stripe";
 import {
   createStripeStoreCheckout,
   type StoreSessionInput,
@@ -162,5 +162,79 @@ test("a store session names each line and takes only the server's coupon", async
   assert.equal(
     lines.some((line) => "product" in line.price_data),
     false,
+  );
+});
+
+// PRD 151: store sessions ask for promotional-email consent, which Stripe
+// shows only where the law needs a box. An account Stripe won't ask it for
+// (outside the US) gets the session without it, and isn't asked again.
+test("a store session asks for promotional-email consent, and goes without it where Stripe refuses", async () => {
+  const { stripe, sent } = fakeStripe();
+  const gateway = createStripeStoreCheckout(stripe);
+  await gateway.createSession({ ...session(null), promotionsConsent: true });
+  await gateway.createSession(session(null));
+  const [asked, plain] = sent["sessions.create"] as Record<string, unknown>[];
+  assert.deepEqual(asked?.consent_collection, { promotions: "auto" });
+  assert.equal("consent_collection" in (plain ?? {}), false);
+
+  const keys: string[] = [];
+  const params: Record<string, unknown>[] = [];
+  const refusing = {
+    checkout: {
+      sessions: {
+        async create(
+          given: Record<string, unknown>,
+          options: { idempotencyKey: string },
+        ) {
+          params.push(given);
+          keys.push(options.idempotencyKey);
+          if ("consent_collection" in given)
+            throw new Stripe.errors.StripeInvalidRequestError({
+              type: "invalid_request_error",
+              message:
+                "consent_collection.promotions is only available to US merchants.",
+              param: "consent_collection[promotions]",
+            });
+          return { id: "cs_test_2", client_secret: "cs_test_2_secret" };
+        },
+      },
+    },
+  } as unknown as Stripe;
+  const outside = createStripeStoreCheckout(refusing);
+  const opened = await outside.createSession({
+    ...session(null),
+    promotionsConsent: true,
+  });
+  assert.equal(opened.id, "cs_test_2");
+  // Asked once, then again without the box under its own key.
+  assert.deepEqual(keys, [
+    "store-order-order_1",
+    "store-order-order_1-no-consent",
+  ]);
+  assert.equal("consent_collection" in (params[1] ?? {}), false);
+  // The next session isn't asked for it at all.
+  await outside.createSession({
+    ...session(null),
+    orderId: "order_2",
+    promotionsConsent: true,
+  });
+  assert.deepEqual(keys.slice(2), ["store-order-order_2"]);
+  // Any other refusal is Stripe's to report.
+  const broken = createStripeStoreCheckout({
+    checkout: {
+      sessions: {
+        async create() {
+          throw new Stripe.errors.StripeInvalidRequestError({
+            type: "invalid_request_error",
+            message: "No such price",
+            param: "line_items[0][price]",
+          });
+        },
+      },
+    },
+  } as unknown as Stripe);
+  await assert.rejects(
+    broken.createSession({ ...session(null), promotionsConsent: true }),
+    /No such price/,
   );
 });

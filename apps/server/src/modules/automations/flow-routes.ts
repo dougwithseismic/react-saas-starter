@@ -88,11 +88,13 @@ export function automationFlowRoutes(
       async (c) => {
         const { user } = c.get("session");
         spendEmailPreview(c, user.id);
+        const { step, checkout } = c.req.valid("json");
         return c.json(
-          await flows.preview(c.req.valid("json").step, {
-            email: user.email,
-            name: user.name,
-          }),
+          await flows.preview(
+            step,
+            { email: user.email, name: user.name },
+            checkout,
+          ),
           200,
         );
       },

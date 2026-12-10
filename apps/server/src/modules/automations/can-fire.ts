@@ -21,6 +21,7 @@ export type FlowSiteState = {
 
 const needsBilling: Partial<Record<FlowTrigger["type"], string>> = {
   bought: "nobody can buy from the store",
+  checkout_abandoned: "nobody can check out from the store",
   plan_started: "nobody can start a paid plan",
   plan_cancelled: "nobody has a paid plan to cancel",
   plan_changed: "nobody can change plan",

@@ -84,6 +84,16 @@ const {
   eventTicketTiers: ticketTiers,
 } = schema;
 
+/** An abandoned order's line, as a resume link puts it back (PRD 151). */
+export type RestartLine = {
+  /** Null once the variant was deleted. */
+  variantId: string | null;
+  title: string;
+  quantity: number;
+  /** Added at checkout as an order bump: ticked again, not added. */
+  bump: boolean;
+};
+
 /** The browser that opened checkout, kept for a server-side Purchase (PRD 103). */
 export type CheckoutVisitor = {
   visitorId: string | null;
@@ -424,6 +434,76 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
     },
 
     /**
+     * A checkout started again from an abandoned order's lines (PRD 151),
+     * for its resume link. Each line goes into the visitor's cart as a
+     * shopper would add it, at today's price and stock, up to the quantity
+     * it had (one still in the cart isn't doubled); one that's gone or sold
+     * out is left out, and the notices say so. An order bump is ticked
+     * again where the cart still offers it. The link's code goes on the
+     * cart, and the cart keeps the link, so the order checkout makes from
+     * it counts as recovered once it's paid. The page then opens checkout
+     * as for any cart.
+     */
+    async restart(
+      given: CartOwner,
+      lines: RestartLine[],
+      link: { id: string; code: string | null },
+    ) {
+      let owner = given;
+      const notices: string[] = [];
+      let created = false;
+      let forget = false;
+      const before = await deps.cart.get(owner);
+      forget ||= before.forget;
+      if (before.cart) owner = { ...owner, cartId: before.cart.id };
+      const had = new Map(
+        before.value.lines.map((line) => [line.variantId, line.quantity]),
+      );
+      const leftOut = (title: string, error: unknown) => {
+        if (!(error instanceof HTTPException) || error.status >= 500)
+          throw error;
+        notices.push(`${title} can't be bought now, so it's left out.`);
+      };
+      for (const line of lines.filter((each) => !each.bump)) {
+        if (!line.variantId) {
+          notices.push(`${line.title} isn't sold any more, so it's left out.`);
+          continue;
+        }
+        const missing = line.quantity - (had.get(line.variantId) ?? 0);
+        if (missing <= 0) continue;
+        try {
+          const added = await deps.cart.add(owner, line.variantId, missing);
+          created ||= added.created;
+          forget ||= added.forget;
+          owner = { ...owner, cartId: added.cart?.id ?? owner.cartId };
+          if (added.change.notice)
+            notices.push(`${line.title}: ${added.change.notice}.`);
+        } catch (error) {
+          leftOut(line.title, error);
+        }
+      }
+      for (const line of lines.filter((each) => each.bump))
+        await deps.cart
+          .bump(owner, true)
+          .catch((error: unknown) => leftOut(line.title, error));
+      if (link.code)
+        await deps.cart.applyCode(owner, link.code).catch((error: unknown) => {
+          if (!(error instanceof HTTPException) || error.status >= 500)
+            throw error;
+          notices.push(
+            `Your code ${link.code} couldn't go on: ${error.message}.`,
+          );
+        });
+      const { cart: row } = await deps.cart.find(owner);
+      if (row)
+        await db
+          .update(carts)
+          .set({ recoveryLinkId: link.id, updatedAt: new Date() })
+          .where(eq(carts.id, row.id));
+      return { cart: row, created, forget, notices };
+    },
+
+    /**
      * Opens Stripe's form for the cart: holds its stock in a pending order
      * and starts a session for it. An earlier open checkout of the same
      * cart stops holding stock and its session is ended.
@@ -538,12 +618,37 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       const placed = await db
         .transaction(async (tx) => {
           const [locked] = await tx
-            .select({ instalments: carts.instalments })
+            .select({
+              instalments: carts.instalments,
+              recoveryLinkId: carts.recoveryLinkId,
+            })
             .from(carts)
             .where(eq(carts.id, row.id))
             .for("update");
           // Paying in instalments was turned off since the read.
           if (instalments && !locked?.instalments) throw new CartChanged();
+          // A resume link (PRD 151) recovers one paid order: the cart keeps
+          // it for a retried checkout, not for what's bought later.
+          const [recoveredBy] = locked?.recoveryLinkId
+            ? await tx
+                .select({ id: orders.id })
+                .from(orders)
+                .where(
+                  and(
+                    eq(orders.recoveryLinkId, locked.recoveryLinkId),
+                    inArray(orders.status, [
+                      "processing",
+                      "paid",
+                      "partially_refunded",
+                      "refunded",
+                    ]),
+                  ),
+                )
+                .limit(1)
+            : [];
+          const recoveryLinkId = recoveredBy
+            ? null
+            : (locked?.recoveryLinkId ?? null);
           // The database's clock, as the check after Stripe uses.
           const earlier = await tx
             .update(orders)
@@ -779,6 +884,9 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               reservedUntil: new Date(Date.now() + holdFor),
               attribution: visitor.attribution,
               referral: visitor.referral ?? null,
+              // Filled from an abandoned checkout's resume link (PRD 151):
+              // paid, it's recovered.
+              recoveryLinkId,
             })
             .returning({ number: orders.number });
           await tx.insert(orderItems).values(sold);
@@ -849,6 +957,9 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             pricesIncludeTax: settings.pricesIncludeTax,
             coupon,
             phone: settings.collectPhone,
+            // Who may be asked back if they leave it (PRD 151): Stripe's
+            // box, shown only where the law needs one.
+            promotionsConsent: true,
             // A bundle that starts its plan's subscription (part D2): the
             // workspace, buyer and plan, and the one-time part of the first
             // invoice, which the plan's commission leaves out.

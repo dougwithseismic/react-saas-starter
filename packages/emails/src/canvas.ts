@@ -12,6 +12,7 @@ export {
   DesignedDivider,
   DesignedHeading,
   DesignedImage,
+  DesignedMessage,
   DesignedSection,
   DesignedSocialLinks,
   DesignedSpacer,

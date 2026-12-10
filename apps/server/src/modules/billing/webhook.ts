@@ -13,6 +13,7 @@ import type {
   AnalyticsProperties,
 } from "../analytics/analytics.js";
 import { paywallConversion } from "../paywalls/attribution.js";
+import { recordAbandonedCheckout } from "../store/recovery.js";
 import {
   type PlanPrices,
   planForPrice,
@@ -155,7 +156,13 @@ export async function applyStripeEvent(
         await storeSession(context, "async_payment_failed", event.data.object);
         break;
       case "checkout.session.expired":
-        await storeSession(context, "expired", event.data.object);
+        // Marked expired, a store checkout's buyer may be asked back (PRD 151).
+        if (await storeSession(context, "expired", event.data.object))
+          await recordAbandonedCheckout(
+            context.tx,
+            event.data.object,
+            context.at,
+          );
         break;
       // A store payment that was only authorised (PRD 147, part B2b: a
       // ticket that needs the host's yes), charged or released: its order
