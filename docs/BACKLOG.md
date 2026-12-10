@@ -56,10 +56,6 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   records no countries in production. To turn it on, proxy starter.withseismic.com through
   Cloudflare (orange cloud; a DNS change), keep the `*.up.railway.app` address private, then
   pick Cloudflare under Admin → Site settings → Countries.
-- **Railway watch paths**: add `/apps/web/**`, `/packages/ui/**` and `/docs/public/**` to the
-  server service (Settings → Source → Watch paths; the CLI can't set them) so a web-only or
-  docs-only change still rebuilds the server that serves the crawlable pages and `/docs`. Until
-  then, such a change is skipped and needs `railway up` from a clean export of main.
 
 - **Courses (PRD 99, part B2 live since 2026-12-02)**: certificates are off on the sample course
   in production; turn them on in Admin → Courses → the course → Details if you want them. The 11

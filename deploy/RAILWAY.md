@@ -46,6 +46,7 @@ Watch paths:
 /packages/ui/**
 /packages/db/**
 /packages/contracts/**
+/packages/emails/**
 /packages/typescript-config/**
 /deploy/server.Dockerfile
 /package.json
@@ -136,6 +137,7 @@ Watch paths:
 /apps/web/**
 /packages/ui/**
 /packages/contracts/**
+/packages/emails/**
 /packages/typescript-config/**
 /deploy/web.Dockerfile
 /deploy/Caddyfile

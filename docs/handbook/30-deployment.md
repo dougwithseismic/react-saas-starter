@@ -92,7 +92,10 @@ is `/`, which Caddy answers with 200 itself for Railway's checker (`Host: health
 so a deploy never waits on the server or the site's status (in maintenance mode, PRD 92, every page
 answers 503). Settings live in the template's service settings, not `railway.json`. The Dockerfile path
 is set with `RAILWAY_DOCKERFILE_PATH`. `deploy/RAILWAY.md` has every setting, watch path and
-variable.
+variable. A push to `main` rebuilds only the services whose watch paths it touches, so each service
+watches every workspace package its image builds from (the server's includes `apps/web`, whose SSR
+bundle it serves). The dashboard's Watch paths field sets them; `railway environment edit` doesn't,
+but the API's `serviceInstanceUpdate` mutation (`railway api`) does.
 
 ### Docker Compose
 
