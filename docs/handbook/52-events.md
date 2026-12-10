@@ -39,11 +39,14 @@ A top-level entry in the admin nav (`/admin/events`), built on the Pages list an
   full page in the store product editor's pattern: sections for the audience (the picker, the
   address at `/events/…` for anyone or unlisted, the space for a space event, category and
   tags), the event, when, where, hosts and speakers, agenda, questions, places and refunds,
-  and after it ends the recording, notes and the chat's summary. A sticky bar saves, with
-  **Save as draft** and **Publish** for a draft, **Unpublish** and **Save** once published.
-  Leaving with unsaved changes asks first. The header has **View** (or **Preview** for a
-  draft), **Cancel event** and **Delete**, both confirmed, with the series choice for a date
-  in a series.
+  and after it ends the recording, notes and the chat's summary. The description, notes and
+  chat's summary are written in the rich text editor (`MarkdownEditor`, as a product's
+  description is) and stored as Markdown; getting there, accessibility, a question's answer,
+  the refund policy and a host's line stay plain text, as the page and emails show them. A
+  sticky bar saves, with **Save as draft** and **Publish** for a draft, **Unpublish** and
+  **Save** once published. Leaving with unsaved changes asks first. The header has **View**
+  (or **Preview** for a draft), **Cancel event** and **Delete**, both confirmed, with the
+  series choice for a date in a series.
 - **Tickets** (`?tab=tickets`, an event for anyone or unlisted) sells tickets instead of free
   registration: see [Tickets](#tickets-part-b1).
 - **People** (`?tab=people`) lists who registered or answered, and each valid ticket as its

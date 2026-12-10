@@ -922,6 +922,12 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
   await expect(cy.getByText("No answer", { exact: true })).toBeVisible();
   await page.getByRole("radio", { name: "Details" }).click();
 
+  // Its notes open in the rich text editor as they were written (PRD 155,
+  // part D).
+  await expect(
+    page.getByRole("textbox", { name: "Notes", exact: true }),
+  ).toHaveText("We covered the launch.");
+
   // The replay goes to a chosen module.
   await page.getByRole("button", { name: "Make the replay a lesson" }).click();
   const replay = page.getByRole("dialog", { name: "Make the replay a lesson" });
@@ -944,6 +950,13 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
   await expect(page).toHaveURL(/\/admin\/events\/new/);
   await page.getByRole("radio", { name: /^Members of a space/ }).check();
   await page.getByLabel("Title", { exact: true }).fill("Office hours");
+  // The description is written as it will look, and sent as Markdown.
+  await page.getByRole("textbox", { name: "Description", exact: true }).click();
+  await page.keyboard.type("Bring a ");
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.keyboard.type("question");
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.keyboard.type(".");
   await expect(page.getByLabel("Time zone")).toHaveValue("Europe/London");
   await page.getByLabel("Meeting link").fill("https://meet.example.test/oh");
   await page.getByRole("spinbutton", { name: /^Places/ }).fill("20");
@@ -954,6 +967,7 @@ test("an admin adds an event, sees who answered and makes its replay a lesson", 
     audience: "space",
     spaceId: general.id,
     title: "Office hours",
+    description: "Bring a **question**.",
     timeZone: "Europe/London",
     place: "online",
     meetingUrl: "https://meet.example.test/oh",

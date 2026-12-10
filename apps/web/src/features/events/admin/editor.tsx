@@ -9,7 +9,9 @@
  * and staff link and the list's filters and CSV (part C1, ./people); the
  * Tickets tab (part B) sells tickets instead of free registration
  * (./tickets). The Report tab (part C3, ./report) is its sales, sources
- * and check-in.
+ * and check-in. The description, notes and chat's summary are Markdown,
+ * written in the rich text editor (PRD 155, part D); the venue's notes,
+ * answers, refund policy and hosts' lines are plain text, as shown.
  */
 import {
   type AdminCommunityEvent,
@@ -83,6 +85,7 @@ import {
   adminEventsOptions,
 } from "../../community/queries";
 import { ShareButton } from "../../links/share";
+import { MarkdownEditor } from "../../markdown/markdown-editor";
 import {
   finalSlug,
   ImageField,
@@ -617,15 +620,17 @@ function EventEditor({
                   />
                 </Field>
                 <Field label="Description" htmlFor={ids.description} optional>
-                  <Textarea
+                  <MarkdownEditor
                     id={ids.description}
-                    rows={6}
-                    maxLength={communityEventLimits.description}
+                    kind="event-description"
+                    label="Description"
+                    self={pageHref ?? undefined}
                     value={draft.description}
-                    placeholder="What it's about, who it's for, what to bring. Markdown works."
-                    onChange={(change) =>
-                      set("description", change.target.value)
-                    }
+                    limit={communityEventLimits.description}
+                    readOnly={readOnly}
+                    minHeight={160}
+                    placeholder="What it's about, who it's for, what to bring"
+                    onChange={(markdown) => set("description", markdown)}
                   />
                 </Field>
                 <ImageField
@@ -1230,23 +1235,31 @@ function EventEditor({
                     onChange={(value) => set("recording", value)}
                   />
                   <Field label="Notes" htmlFor={ids.notes} optional>
-                    <Textarea
+                    <MarkdownEditor
                       id={ids.notes}
-                      rows={4}
-                      maxLength={communityEventLimits.notes}
+                      kind="event-notes"
+                      label="Notes"
+                      self={pageHref ?? undefined}
                       value={draft.notes}
-                      onChange={(change) => set("notes", change.target.value)}
+                      limit={communityEventLimits.notes}
+                      readOnly={readOnly}
+                      minHeight={140}
+                      placeholder="What was covered"
+                      onChange={(markdown) => set("notes", markdown)}
                     />
                   </Field>
                   <Field label="The chat's summary" htmlFor={ids.chat} optional>
-                    <Textarea
+                    <MarkdownEditor
                       id={ids.chat}
-                      rows={3}
-                      maxLength={communityEventLimits.notes}
+                      kind="event-chat-summary"
+                      label="The chat's summary"
+                      self={pageHref ?? undefined}
                       value={draft.chatSummary}
-                      onChange={(change) =>
-                        set("chatSummary", change.target.value)
-                      }
+                      limit={communityEventLimits.notes}
+                      readOnly={readOnly}
+                      minHeight={120}
+                      placeholder="What people asked and shared"
+                      onChange={(markdown) => set("chatSummary", markdown)}
                     />
                   </Field>
                   {event.replay ? (
