@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import {
   type AdminCommunityEvent,
@@ -223,6 +225,19 @@ async function stubEvent(page: Page) {
 
 const canvas = (page: Page) => page.locator("[data-email-root]");
 
+/** With SHOTS_DIR set: the page, named for the project it ran in. */
+async function shot(page: Page, name: string) {
+  const dir = process.env.SHOTS_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.waitForTimeout(300);
+  const project = test.info().project.name;
+  await page.screenshot({
+    path: join(dir, `${name}-${project}.png`),
+    fullPage: true,
+  });
+}
+
 test("an admin emails an event's attendees from People, on the email canvas", async ({
   page,
   isMobile,
@@ -241,6 +256,7 @@ test("an admin emails an event's attendees from People, on the email canvas", as
   );
   const card = page.getByTestId("event-messages");
   await expect(card).toContainText("No messages yet.");
+  await shot(page, "people");
 
   // A new message opens as itself on the canvas, with its own footer.
   await card.getByRole("button", { name: "Email attendees" }).click();
@@ -263,6 +279,7 @@ test("an admin emails an event's attendees from People, on the email canvas", as
       "Goes to 1 person",
     );
     await expect(who).toContainText("Everyone with a VIP ticket.");
+    await shot(page, "editor-who-gets-it");
     await expect
       .poll(() =>
         saves.some(
@@ -278,6 +295,7 @@ test("an admin emails an event's attendees from People, on the email canvas", as
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Send to the attendees" });
   await expect(dialog).toContainText("You can't unsend it.");
+  await shot(page, "send-dialog");
   const people = isMobile ? "2 people" : "1 person";
   await dialog.getByRole("button", { name: `Send to ${people}` }).click();
   await expect(page.getByText(`Sent. It's going to ${people}.`)).toBeVisible();
@@ -286,6 +304,7 @@ test("an admin emails an event's attendees from People, on the email canvas", as
   await expect(
     page.getByRole("button", { name: "Send", exact: true }),
   ).toHaveCount(0);
+  await shot(page, "sent-results");
 });
 
 test("an attendee says how it was from the email's link, with no sign-in", async ({
@@ -334,6 +353,7 @@ test("an attendee says how it was from the email's link, with no sign-in", async
   await page.getByLabel("Anything to add?").fill("More time for questions");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Sent. Thank you.")).toBeVisible();
+  await shot(page, "feedback");
   expect(answers.at(-1)).toEqual({
     score: 4,
     comment: "More time for questions",
@@ -361,9 +381,11 @@ test("an attendee stops an event's messages from the email's link", async ({
   await expect(
     page.getByRole("heading", { name: "Stop messages about this event?" }),
   ).toBeVisible();
+  await shot(page, "stop-ask");
   await page.getByRole("button", { name: "Stop these messages" }).click();
   await expect(page.getByRole("heading", { name: "Stopped" })).toBeVisible();
   await expect(page.getByText("ana@example.com")).toBeVisible();
+  await shot(page, "stopped");
   expect(stops).toEqual([{ token: "c3RvcC1hbmEtc3VwcGVy.c2ln" }]);
 
   // No token: nothing to stop.

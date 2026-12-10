@@ -1861,6 +1861,19 @@ test("the read-only demo login never shows a real person", {
         ],
       }),
     );
+    // A message to its attendees (PRD 147, part C2), saved and sent by
+    // them as if they were an admin: who wrote it is a person.
+    const message = await ok<{ id: string }>(
+      await call(
+        "POST",
+        `/api/admin/events/${ticketed.id}/messages`,
+        admin.cookie,
+      ),
+    );
+    await db
+      .update(schema.eventMessages)
+      .set({ updatedBy: real.id, sentBy: real.id })
+      .where(eq(schema.eventMessages.id, message.id));
 
     // Their own agent over MCP (PRD 113), with full capture on: its name
     // and user agent, what they sent and what came back (their account),
@@ -1992,6 +2005,8 @@ test("the read-only demo login never shows a real person", {
         return communityEvent.id;
       if (name === "eventId" && path.startsWith("/api/admin/events/"))
         return ticketed.id;
+      if (name === "messageId" && path.startsWith("/api/admin/events/"))
+        return message.id;
       const values: Record<string, string> = {
         formId: form.id,
         submissionId: ids.submission,
