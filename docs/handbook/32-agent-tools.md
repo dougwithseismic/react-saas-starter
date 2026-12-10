@@ -938,7 +938,7 @@ caller's `client`); `/api/mcp` ignores it. It only names a harness: it grants no
 PRD 152, part A. The server runs no model and holds no model key: work for the site's own agent
 waits in a queue until the agent claims it over MCP the next time it checks in.
 `modules/agent-jobs/` (`createAgentJobs`) keeps it, in two tables (migration
-`0171_agent-jobs.sql`):
+`0172_agent-jobs.sql`):
 
 - `agent_jobs`: one job: where it came from (`source` `automation` or `schedule`, with
   `flow_id`, `step_row_id` and `step_id`, or `schedule_id`), a `title` (the automation's or
@@ -1497,7 +1497,7 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `apps/server/src/modules/agent-tools/agent-job-tools.ts`: the job tools and `claimPrompt`
   (PRD 152); `packages/contracts/src/agent-jobs.ts`: limits, statuses, the DTOs,
   `agentJobScheduleText` and `nextAgentJobDue`; `packages/db/src/schema/agent-jobs.ts`: the
-  tables (`packages/db/drizzle/0171_agent-jobs.sql`); `apps/server/src/modules/agent-jobs/`:
+  tables (`packages/db/drizzle/0172_agent-jobs.sql`); `apps/server/src/modules/agent-jobs/`:
   the service, routes and masking; `apps/web/src/features/admin/agent-jobs.tsx`: Agents → Jobs.
 - `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,
   `apps/server/tests/unit/handbook.test.ts`, `apps/web/tests/e2e/agents.spec.ts`: tests.
