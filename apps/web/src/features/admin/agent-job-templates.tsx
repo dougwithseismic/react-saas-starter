@@ -60,7 +60,8 @@ export function ReadyMadeJobs({
         agentJobScheduleSchema,
         { template },
       ),
-    onSuccess: () =>
+    // On a refusal too: after a 409 another admin's add shows as Added.
+    onSettled: () =>
       void queryClient.invalidateQueries({ queryKey: agentJobsKey }),
   });
   const names = new Set(schedules.map((schedule) => schedule.name));
