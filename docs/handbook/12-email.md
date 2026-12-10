@@ -269,7 +269,7 @@ The kinds, their templates and who sends them:
 | `review` | `review.tsx` | the ask for a review after an order or a finished course, once per person per thing, with a link that stops them, and the note to a reviewer whose review a moderator hid (`reviews/mail.ts`, [Verified reviews](reviews)) |
 | `gift` | `gift.tsx` | a gift membership's link to its recipient, on the giver's chosen day (`billing/gifts.ts`, [Billing](billing)); its "ending soon" invitation goes as a `notice` |
 | `event` | `event.tsx` | an event's registration: the confirmation, reminders, a cancellation or new time, a waitlist place ([Events](events)) |
-| `ticket` | `ticket.tsx` | an event's tickets, one email per attendee with a QR code per ticket, and the apology when a lapsed checkout's places were sold (`events/tickets.ts`, [Events](events)) |
+| `ticket` | `ticket.tsx` | an event's tickets, one email per attendee with a QR code per ticket, the apology when a lapsed checkout's places were sold, and requests and waitlist mails, whose footer `ticketReason` picks (`events/tickets.ts`, [Events](events)) |
 
 Each template uses the fields it needs. `subject` and `body` carry the words for notices,
 enquiries, form emails, orders and course emails; `html` replaces `body` where the server made

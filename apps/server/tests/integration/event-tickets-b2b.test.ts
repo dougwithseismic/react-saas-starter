@@ -499,9 +499,13 @@ test("event tickets B2b: members' tiers, approval, the waitlist, a cancelled eve
     assert.equal(requested.count, 2);
     const until = new Date(requested.until).getTime();
     assert.ok(Math.abs(until - (Date.now() + 7 * day)) < 60_000);
+    // Its footer says they asked, not that tickets were bought for them.
     assert.deepEqual(
-      mailTo(buyer("Ana").email).map((each) => each.subject),
-      [`Your request for Night ${slug} is with the host`],
+      mailTo(buyer("Ana").email).map((each) => [
+        each.subject,
+        each.ticketReason,
+      ]),
+      [[`Your request for Night ${slug} is with the host`, "request"]],
     );
     const pendingAna = (await ticketsOf({ eventId: event.id })).filter(
       (row) => row.email === buyer("Ana").email,
@@ -510,13 +514,16 @@ test("event tickets B2b: members' tiers, approval, the waitlist, a cancelled eve
       pendingAna.map((row) => row.status),
       ["pending", "pending"],
     );
-    // Their places are kept while they wait.
+    // Their places are kept while they wait, counted as waiting for the
+    // host's yes, not as in checkout.
     let view = await ok(await call("GET", ticketsPath, admin.cookie));
-    assert.equal(
-      view.tiers.find((tier: Json) => tier.id === askTier).held +
-        view.tiers.find((tier: Json) => tier.id === askTier).sold,
-      2,
+    const askCounts = view.tiers.find((tier: Json) => tier.id === askTier);
+    assert.deepEqual(
+      [askCounts.sold, askCounts.held, askCounts.waiting, askCounts.offered],
+      [0, 0, 2, 0],
     );
+    assert.equal(view.waiting, 2);
+    assert.equal(view.held, 0);
     await ask("Bo");
     await ask("Cy");
     view = await ok(await call("GET", ticketsPath, admin.cookie));
@@ -586,10 +593,11 @@ test("event tickets B2b: members' tiers, approval, the waitlist, a cancelled eve
       (row) => row.email === buyer("Cy").email,
     );
     assert.equal(cyTicket?.voidReason, "unanswered");
-    assert.ok(
-      mailTo(buyer("Cy").email).some(
+    assert.equal(
+      mailTo(buyer("Cy").email).find(
         (each) => each.subject === `Your request for Night ${slug} lapsed`,
-      ),
+      )?.ticketReason,
+      "request",
     );
 
     /* A paid ticket that needs the host's yes ---------------------------- */
@@ -759,11 +767,12 @@ test("event tickets B2b: members' tiers, approval, the waitlist, a cancelled eve
     assert.equal((await visitor())?.waitlist, true);
     assert.deepEqual(await join("Fay"), { result: "joined" });
     assert.deepEqual(await join("Fay"), { result: "already" });
-    assert.ok(
-      mailTo(buyer("Fay").email).some(
+    assert.equal(
+      mailTo(buyer("Fay").email).find(
         (each) =>
           each.subject === `You're on the waitlist for Night ${smallSlug}`,
-      ),
+      )?.ticketReason,
+      "waitlist",
     );
     // A bot's sign-up is answered like any, and kept nowhere.
     assert.deepEqual(await join("Bot", { nickname: "bot" }), {
@@ -804,6 +813,7 @@ test("event tickets B2b: members' tiers, approval, the waitlist, a cancelled eve
         each.subject === `A place at Night ${smallSlug} is yours for 24 hours`,
     );
     assert.ok(offerMail);
+    assert.equal(offerMail.ticketReason, "waitlist");
     assert.ok(offerMail.url?.includes(`?offer=${encodeURIComponent(fayLink)}`));
     const fayView = await visitor(fayLink);
     assert.equal(fayView?.offer?.state, "offered");
@@ -984,6 +994,13 @@ test("event tickets B2b: members' tiers, approval, the waitlist, a cancelled eve
       ).length;
     assert.equal(told(buyer("Ana").email), 1);
     assert.equal(told(buyer("Member").email), 1);
+    // A holder's tickets were bought for them: the footer's default.
+    assert.equal(
+      mailTo(buyer("Member").email).find(
+        (each) => each.subject === `Night ${slug} is cancelled`,
+      )?.ticketReason,
+      undefined,
+    );
 
     /* Paid after its request ended, or after its event was cancelled ------ */
 

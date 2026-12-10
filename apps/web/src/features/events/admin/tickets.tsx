@@ -329,6 +329,24 @@ function MembersField({
   );
 }
 
+/**
+ * "3 sold, 1 in checkout, 2 waiting for your yes": the places taken, by
+ * kind, leaving out the kinds with none.
+ */
+function takenWords(
+  taken: Pick<AdminTicketTier, "sold" | "held" | "waiting" | "offered">,
+  between: string,
+) {
+  return [
+    `${taken.sold} sold`,
+    taken.held ? `${taken.held} in checkout` : "",
+    taken.waiting ? `${taken.waiting} waiting for your yes` : "",
+    taken.offered ? `${taken.offered} offered to the waitlist` : "",
+  ]
+    .filter(Boolean)
+    .join(between);
+}
+
 function TierCard({
   tier,
   index,
@@ -355,7 +373,11 @@ function TierCard({
   const id = useId();
   const [moneyProblem, setMoneyProblem] = useState<string | null>(null);
   const saved = tier.saved;
-  const taken = (saved?.sold ?? 0) + (saved?.held ?? 0);
+  const taken =
+    (saved?.sold ?? 0) +
+    (saved?.held ?? 0) +
+    (saved?.waiting ?? 0) +
+    (saved?.offered ?? 0);
   return (
     <li className="grid gap-4 rounded-[10px] border border-(--fr-card-border) p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -365,9 +387,8 @@ function TierCard({
         {saved && (
           <>
             <span className="text-(--fr-text-muted) tabular-nums">
-              {saved.sold} sold
-              {saved.held ? ` · ${saved.held} in checkout` : ""}
-              {saved.capacity !== null ? ` of ${saved.capacity}` : ""}
+              {takenWords(saved, " · ")}
+              {saved.capacity !== null ? ` · ${saved.capacity} places` : ""}
             </span>
             <Badge variant={saved.state === "on_sale" ? "success" : "outline"}>
               {ticketTierStateLabels[saved.state]}
@@ -852,8 +873,7 @@ function TicketsForm({
             {capacityWords}
             {data.capacity !== null &&
               ` across every ticket and free registration (${data.registered} registered before tickets)`}
-            . {data.sold} sold
-            {data.held ? `, ${data.held} in checkout now` : ""}.
+            . {takenWords(data, ", ")}.
           </p>
           {tiers.length ? (
             <ul className="grid gap-3">

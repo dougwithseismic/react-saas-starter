@@ -82,6 +82,7 @@ import {
   type TicketCheckout,
   type TicketCodeDiscount,
   type TicketDecision,
+  type TicketEmailReason,
   type TicketMembers,
   type TicketRefundAll,
   type TicketSettings,
@@ -246,10 +247,15 @@ const offerCheckout = sql`exists (select 1 from ${orders} where ${orders.id} = $
  */
 const offerHolds = sql`(${waitlist.status} = 'offered' and ${waitlist.offerUntil} > now() and not ${offerCheckout})`;
 
+/** A tier's places taken: none yet. `held` is every kind held together. */
+const noneTaken = { sold: 0, held: 0, checkout: 0, waiting: 0, offered: 0 };
+type Taken = typeof noneTaken;
+
 /**
  * The tiers' places taken, by tier, and the event's: valid, and held (an
- * open checkout, a ticket waiting for the host's yes, a waitlist offer).
- * `except` leaves out an order, `exceptOffer` an offer (its own place).
+ * open checkout, a ticket waiting for the host's yes, a waitlist offer),
+ * with the held ones by kind for the admin. `except` leaves out an order,
+ * `exceptOffer` an offer (its own place).
  */
 async function countsOf(
   runner: Runner,
@@ -261,7 +267,8 @@ async function countsOf(
       .select({
         tierId: tickets.tierId,
         sold: sql<number>`count(*) filter (where ${tickets.status} = 'valid')::int`,
-        held: sql<number>`count(*) filter (where (${tickets.status} = 'held' and ${holding}) or ${waitingYes})::int`,
+        checkout: sql<number>`count(*) filter (where ${tickets.status} = 'held' and ${holding})::int`,
+        waiting: sql<number>`count(*) filter (where ${waitingYes})::int`,
       })
       .from(tickets)
       .leftJoin(orders, eq(orders.id, tickets.orderId))
@@ -287,23 +294,32 @@ async function countsOf(
       )
       .groupBy(waitlist.tierId),
   ]);
-  const byTier = new Map<string, { sold: number; held: number }>();
-  let held = 0;
+  const byTier = new Map<string, Taken>();
+  const all = { ...noneTaken };
+  const add = (tierId: string | null, more: Partial<Taken>) => {
+    const tier = tierId ? (byTier.get(tierId) ?? { ...noneTaken }) : null;
+    for (const key of Object.keys(more) as (keyof Taken)[]) {
+      const n = Number(more[key] ?? 0);
+      all[key] += n;
+      if (tier) tier[key] += n;
+    }
+    if (tierId && tier) byTier.set(tierId, tier);
+  };
   for (const row of rows) {
-    held += Number(row.held);
-    if (row.tierId)
-      byTier.set(row.tierId, {
-        sold: Number(row.sold),
-        held: Number(row.held),
-      });
+    const checkout = Number(row.checkout);
+    const waiting = Number(row.waiting);
+    add(row.tierId, {
+      sold: Number(row.sold),
+      held: checkout + waiting,
+      checkout,
+      waiting,
+    });
   }
   for (const row of offers) {
-    held += Number(row.n);
-    if (!row.tierId) continue;
-    const taken = byTier.get(row.tierId) ?? { sold: 0, held: 0 };
-    byTier.set(row.tierId, { ...taken, held: taken.held + Number(row.n) });
+    const n = Number(row.n);
+    add(row.tierId, { held: n, offered: n });
   }
-  return { byTier, held };
+  return { byTier, held: all.held, kinds: all };
 }
 
 /** The event's ticket product, if it has one. */
@@ -1018,7 +1034,9 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           members: readTicketMembers(tier.members),
           approval: tier.approval,
           sold: taken?.sold ?? 0,
-          held: taken?.held ?? 0,
+          held: taken?.checkout ?? 0,
+          waiting: taken?.waiting ?? 0,
+          offered: taken?.offered ?? 0,
           state: stateOf(tier, remaining, event, at),
         };
       },
@@ -1031,7 +1049,9 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       capacity: event.capacity,
       registered,
       sold,
-      held: counts.held,
+      held: counts.kinds.checkout,
+      waiting: counts.kinds.waiting,
+      offered: counts.kinds.offered,
       tiers: list,
       checkout: checkoutOn() ? "on" : "off",
       productId: product?.id ?? null,
@@ -2801,8 +2821,12 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           .returning();
         if (!row) continue;
         offered.push(row);
-        const taken = counts.byTier.get(pick.tier.id) ?? { sold: 0, held: 0 };
-        counts.byTier.set(pick.tier.id, { ...taken, held: taken.held + 1 });
+        const taken = counts.byTier.get(pick.tier.id) ?? noneTaken;
+        counts.byTier.set(pick.tier.id, {
+          ...taken,
+          held: taken.held + 1,
+          offered: taken.offered + 1,
+        });
         if (eventLeft !== null) eventLeft -= 1;
       }
       return offered;
@@ -3152,7 +3176,14 @@ export function createTickets(db: Database, deps: TicketsDeps) {
   async function ticketMail(
     event: EventRow,
     to: { email: string; name: string },
-    words: { subject: string; body: string; title?: string; url?: string },
+    words: {
+      subject: string;
+      body: string;
+      title?: string;
+      url?: string;
+      /** The footer's why: tickets bought for them unless they asked or queued. */
+      ticketReason?: TicketEmailReason;
+    },
     idempotencyKey: string,
   ) {
     if (!deps.sendEmail || !deps.emailReady) return;
@@ -3186,6 +3217,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       { email: first.buyerEmail, name: buyer.name || first.name },
       {
         subject: `Your request for ${event.title} is with the host`,
+        ticketReason: "request",
         body:
           total > 0
             ? `Thanks: your request for ${many ? `${list.length} tickets` : "a ticket"} to ${event.title} is with the host. Your card is authorised for ${money} but not charged. If they say yes, it's charged and ${many ? "the tickets are" : "the ticket is"} emailed to you; if they say no, or haven't answered by ${by}, the hold is released and nothing is taken.`
@@ -3226,7 +3258,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
     await ticketMail(
       event,
       { email: first.buyerEmail, name: buyerName || first.name },
-      words,
+      { ...words, ticketReason: "request" },
       `ticket-${reason}-${first.requestId ?? first.id}`,
     );
   }
@@ -3241,6 +3273,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         body: `${event.title} is sold out, so you're on its waitlist. If a place frees up, we'll email you and keep it for you for ${ticketLimits.offerHours} hours. Changed your mind? Leave the waitlist from the link below.`,
         title: "Your place in line",
         url: `${origin}${offerHref(event, row.id)}`,
+        ticketReason: "waitlist",
       },
       `ticket-waitlist-${row.id}`,
     );
@@ -3282,6 +3315,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
             body: `A place at ${event.title} has freed up, and it's kept for you until ${dayWords(row.offerUntil, event)}. Buy it from the link below before then; after that it goes to the next in line. Not going? Pass it on from the same page.`,
             title: "Buy your place",
             url: `${origin}${offerHref(event, row.id)}`,
+            ticketReason: "waitlist",
           },
           `ticket-offer-${row.id}-${row.offeredAt?.getTime() ?? 0}`,
         );

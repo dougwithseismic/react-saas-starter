@@ -53,7 +53,16 @@ export type EmailData = {
   unsubscribeUrl?: string;
   title?: string;
   replyTo?: string;
+  /**
+   * Why a ticket email came, for its footer (PRD 147): tickets were bought
+   * for them (the default), they asked the host for some, or they joined
+   * the event's waitlist.
+   */
+  ticketReason?: TicketEmailReason;
 };
+
+export const ticketEmailReasons = ["bought", "request", "waitlist"] as const;
+export type TicketEmailReason = (typeof ticketEmailReasons)[number];
 
 /** The product an email comes from, and the design it's drawn in (PRD 145). */
 export type EmailBrand = { name: string; origin: string; design?: EmailDesign };

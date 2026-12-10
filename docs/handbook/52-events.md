@@ -128,7 +128,8 @@ event's **Tickets** tab in Admin → Events holds its **tiers**, in order, each 
 - an **access code**: the tier is hidden from the page until someone types it (codes are
   matched without case or spaces, never sent to the page).
 
-Each tier shows how many are sold and in checkout, and its state (on sale, not yet, ended,
+Each tier shows how many are sold, in checkout, waiting for the host's yes and offered to the
+waitlist (`held`, `waiting`, `offered`, each counted by `countsOf`), and its state (on sale, not yet, ended,
 sold out). Saving (`PUT /api/admin/events/<id>/tickets`, admin `role`, passkey step-up,
 audited as `events.tickets_saved`) keeps one store product of kind `ticket` per event
 (`store_products.event_id`), a variant per tier carrying its price, and the tier's rules in
@@ -165,6 +166,8 @@ lapsed hold and voids held tickets once their order closes unpaid (`expired`).
 **The ticket email** (kind `ticket`, in Admin → Emails) goes to each attendee once, with every
 ticket of theirs for the event: when and where, a QR code per ticket (an image from
 `/api/tickets/<token>/qr.gif`), its door code and a link to its page, and calendar links.
+The same kind carries part B2b's request and waitlist mails; `ticketReason` (`bought`, the
+default, `request` or `waitlist`) picks a footer that's true for each.
 **The ticket's page** at `/tickets/<token>` (a signed id, like a registration's) shows the
 name, tier, when and where, the QR code (the page's own address, for the door to scan), the
 code, the online link from 15 minutes before, Add to calendar and the refund policy; a void

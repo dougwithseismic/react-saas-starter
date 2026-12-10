@@ -159,3 +159,28 @@ test("saving refuses a missing required variable or one the kind isn't given", (
     /Add \{\{body\}\}/,
   );
 });
+
+test("a ticket email's footer says why it came: bought, asked for, or a waitlist", async () => {
+  const data = sampleData("ticket", brand.origin);
+  const footer = async (
+    ticketReason?: "bought" | "request" | "waitlist",
+    edit?: EmailTemplateDraft,
+  ) =>
+    (await renderEmail("ticket", { ...data, ticketReason }, brand, edit)).html;
+  assert.match(await footer(), /Tickets were bought for you at/);
+  assert.match(await footer("bought"), /Tickets were bought for you at/);
+  const asked = await footer("request");
+  assert.match(asked, /You asked for tickets at/);
+  assert.ok(!asked.includes("bought for you"));
+  assert.match(
+    await footer("waitlist"),
+    /You joined an event&#x27;s waitlist at|You joined an event's waitlist at/,
+  );
+  // An admin's edit keeps the template's frame, so its footer too.
+  const edited = await footer("request", {
+    subject: "{{subject}}",
+    preview: "",
+    content: doc(paragraph(text("{{body}}"))),
+  });
+  assert.match(edited, /You asked for tickets at/);
+});
