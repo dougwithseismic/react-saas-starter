@@ -66,9 +66,10 @@ test("the changelog parses into days and entries, newest first", () => {
 test("the repo's own CHANGELOG.md parses into the public shape", async () => {
   const file = findChangelogFile();
   assert.ok(file, "CHANGELOG.md should be found above the server");
-  const changelog = changelogSchema.parse(
-    parseChangelog(await readFile(file, "utf8")),
-  );
+  const text = await readFile(file, "utf8");
+  // A merge that left its conflict markers behind.
+  assert.doesNotMatch(text, /^(<{7}|\|{7}|={7}|>{7})( |$)/m);
+  const changelog = changelogSchema.parse(parseChangelog(text));
   assert.ok(changelog.days.length > 0);
   for (const day of changelog.days)
     for (const entry of day.entries) {

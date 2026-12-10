@@ -2,6 +2,23 @@
 
 ## 2026-12-10
 
+### Email your event's attendees, remind ticket holders, and ask how it went (PRD 147, part C2) · New
+- **People → Email attendees** opens a message on the same email canvas as campaigns. Choose
+  who gets it in the right panel (some tiers, or only the people who were or weren't let in),
+  watch the count, send yourself a test, then send it once. Its **Results** tab shows who got
+  it, who was left out and why.
+- Each message carries a link that stops that event's messages only, and skips anyone who has
+  unsubscribed from your newsletter.
+- Ticket holders get a reminder a day and an hour before, with their QR codes for a venue or
+  the link for an online event, and an email if the start time moves.
+- Two hours after it ends, everyone who came gets a thank-you with the replay or the event's
+  page, your next few events, and "How was it?" from 1 to 5 with room for a comment. Anyone
+  with a ticket the door didn't scan gets a sorry-we-missed-you instead. The People tab shows
+  how it went: the average, the spread and each comment.
+- Automations can start when someone **buys a ticket** or **checks in**, for any event or
+  one. Tag them, add them to a segment or send them a sequence.
+- Try it: **Admin → Events**, open an event, then **People → Email attendees**.
+
 ### Win back abandoned checkouts automatically (PRD 151) · New
 - A new ready-made automation, **Win back an abandoned checkout**: an hour after someone leaves
   your store's checkout unpaid, an email with their cart and a **Return to your cart** button,
@@ -39,6 +56,20 @@
 - A full refund turns the order's keys off; a partial refund leaves them working.
 - Try it: turn on **Issue a license key** on a download, buy it with a 100% discount code, and
   check the key from your terminal with the curl example in the docs.
+
+### A door page for your event: scan tickets, sell at the door, and export who came (PRD 147, part C1) · New
+- Open the door page from an event's **People** tab to check people in from your phone: scan
+  their ticket's QR code, or search by name or door code. Each ticket gets in once; a second
+  phone is told when and by whom, and a mistaken scan can be undone.
+- It keeps working when the signal drops. Scans wait on the phone and go through, in order,
+  when it's back.
+- Give door staff their own link without an account. Making a new one, or turning it off,
+  shuts the old one.
+- Sell at the door for cash or card. The ticket is let in at once and emailed if they give an
+  address, and the order shows as paid at the door.
+- The People tab filters by name, tier and who's in, shows when each person arrived and who let
+  them in, and exports everyone as a CSV.
+- Try it: **Admin → Events**, open an event with tickets, then **People → Open the door page**.
 
 ### The demo account no longer sees affiliates' referral codes · Fixed
 - In **Admin → Affiliates**, the read-only demo account sees real affiliates' referral codes,
@@ -144,7 +175,6 @@
 - Try it: start a test on a page, open a link to that page in **Admin → Links**, set its
   **Variant** to B and scan its code.
 
-||||||| parent of b150a5b60 (Ticket options for events: codes for an event or its tiers, a group discount, a booking fee, questions, names later, transfers and cancelling (PRD 147, part B2a))
 ### Admin → Emails is easier to read and safer to edit · Improved
 - Each group of emails says under its heading what it is, and why it's off when it is. Click
   anywhere on a row or card to open the email; folded groups stay folded while you work.
@@ -154,7 +184,6 @@
 - Keyboard fixes: closing a panel or sheet puts you back where you were, and pressing Enter twice
   on a phone no longer deletes the selected block.
 - Try it: **Admin → Emails**, then open **Reset password**.
-||||||| parent of be6922cd0 (wip: PRD 147 part B2a)
 
 ### Tickets for your events, free or paid by card (PRD 147, part B1) · New
 - An event for anyone can sell tickets instead of free registration. Open it in
