@@ -252,11 +252,18 @@ test("bookings: the host's calendar takes its busy times off, kept secret, kept 
       (await ok(await call("GET", `/api/book/${intro.slug}`)))
         .slots as string[];
 
-    // Days two and more ahead, by the host's day, so nothing's too soon.
+    // Whole days two and more ahead, by the host's day, so nothing's too
+    // soon. The day two days from now is left out: the clock cuts it short
+    // in the afternoon, and its fifth slot would be near closing.
+    const cutShort = zonedDay(
+      new Date(Date.now() + 2 * day).toISOString(),
+      hostZone,
+    );
     const byDay = new Map<string, string[]>();
     for (const slot of await slots())
       if (Date.parse(slot) > Date.now() + 2 * day) {
         const key = zonedDay(slot, hostZone);
+        if (key === cutShort) continue;
         byDay.set(key, [...(byDay.get(key) ?? []), slot]);
       }
     const days = [...byDay.entries()];
