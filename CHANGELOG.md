@@ -2,10 +2,11 @@
 
 ## 2026-12-10
 
-### Invoices for every order, and reports and agent tools for your events (PRD 147, part C3) · New
-- Every paid order now has an invoice: products, tickets and door sales. The confirmation
-  email, **Account → Orders** and the order in **Admin → Store → Orders** link to it, and
-  **Print or save as PDF** prints it.
+### Invoices for your orders, and reports and agent tools for your events (PRD 147, part C3) · New
+- Every order paid in one go now has an invoice: products, tickets and door sales. Payment
+  plans keep Stripe's invoice for each payment. The confirmation email, **Account → Orders**
+  and the order in **Admin → Store → Orders** link to it, and **Print or save as PDF** prints
+  it.
 - Each invoice gets the next number (`INV-0001` and on) the first time it's opened, and keeps
   your details as they were then. Add your legal name, address, VAT number and a note for the
   foot under **Invoices** in **Admin → Store → Settings**. With a VAT number and tax charged,
