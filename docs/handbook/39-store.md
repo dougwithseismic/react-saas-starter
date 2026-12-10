@@ -1738,7 +1738,7 @@ checkout #…".
   (handing store sessions and charges to the order writer); `experiments/service.ts`
   (`creditOrder`, `refundOrder`); `setup/service.ts` (the "Store checkout" step);
   `auth/email.ts` (the `order` template).
-- Invoices (PRD 147 part C3): `packages/db/drizzle/0172_store-invoices.sql` (`store_invoices`,
+- Invoices (PRD 147 part C3): `packages/db/drizzle/0173_store-invoices.sql` (`store_invoices`,
   the order's buyer columns, the seller's settings), the invoice's schemas in
   `packages/contracts/src/store-orders.ts`,
   `apps/server/src/modules/store/invoices.ts`, `invoice-routes.ts`, `checkout-visitor.ts` (the

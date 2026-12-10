@@ -595,7 +595,7 @@ Like every writer, the two writers can be set to wait for approval in Admin → 
   `apps/web/src/features/events/admin/messages.tsx` (People's cards),
   `apps/web/src/features/events/messages/` (`feedback-page.tsx`, `stop-page.tsx`,
   `queries.ts`); the triggers are in `apps/server/src/modules/automations/flow-engine.ts`.
-- Reports and agent tools: `packages/db/drizzle/0172_store-invoices.sql` (`event_tickets.visit`,
+- Reports and agent tools: `packages/db/drizzle/0173_store-invoices.sql` (`event_tickets.visit`,
   `visitor_id`, with the store's invoice columns), `packages/contracts/src/event-reports.ts`,
   `apps/server/src/modules/events/reports.ts`, `report-routes.ts`,
   `apps/server/src/modules/agent-tools/event-tools.ts`,
