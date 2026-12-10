@@ -38,7 +38,9 @@ Your calendar is read again every 15 minutes. The card shows when it was last re
 - **Repeating events** count every time they happen, less the ones you've removed.
 - **Events shown as free**, and cancelled ones, don't count.
 
-If a read fails, say your calendar's server is down, the card says why and when it last tried, and the busy times from the last good read still count. It's tried again every 15 minutes. If your calendar refuses the address, copy it again: it may have been reset.
+If a read fails, say your calendar's server is down, the card says why and when it last tried, and the busy times from the last good read still count. It's tried again every 15 minutes. If your calendar refuses the address, copy it again: it may have been reset. A calendar that takes longer than 5 seconds to read is stopped and counts as a failed read too.
+
+If one of your events can't be read, usually a repeating event with an unusual rule, it's left out and the rest still count. The card says how many were left out: their times stay open to book, so block them some other way or change the event.
 
 The address lets anyone who has it read your calendar, so it's kept secret. Once saved, only its site shows, such as `calendar.google.com/…`. To change it, press **Replace the address** and paste the new one. **Remove** stops its busy times counting and deletes the address here. Your calendar isn't touched either way.
 

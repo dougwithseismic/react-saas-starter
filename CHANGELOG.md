@@ -69,7 +69,9 @@
 - All-day events close the day, repeating events count every time they happen, and events
   shown as free don't count. It's read every 15 minutes, or now with **Read now**.
 - If a read fails, the card says why and when it last tried, and the busy times from the last
-  good read still count.
+  good read still count. A calendar that takes longer than 5 seconds to read is stopped.
+- An event that can't be read, usually a repeating one with an unusual rule, is left out and
+  the rest still count; the card says how many were left out.
 - The address stays secret: once saved, only its site shows, and the read-only demo doesn't
   see even that.
 - Each session type can send up to three reminders, from 15 minutes to a week before, to the
