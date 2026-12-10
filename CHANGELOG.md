@@ -40,7 +40,6 @@
 - The read-only demo sees the reports in full and attendees masked, and gets no invoices.
 - Try it: open an event in **Admin → Events** and choose **Report**, or open a paid order in
   **Admin → Store → Orders** and choose **Open invoice**.
-||||||| parent of 594905949 (Ready-made jobs for your agent, and a Claude Code routine that checks in hourly)
 
 ### License keys with your plans, webhooks when keys are used, and agent tools (PRD 150, part B) · New
 - A paid plan can come with a license key: in **Admin → Store → Licenses**, turn it on for Pro
