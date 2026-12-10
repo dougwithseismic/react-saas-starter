@@ -236,3 +236,15 @@ Open:
 - `/schedule` (a cloud routine) waits for the MCP server to sign agents in with OAuth, so a
   claude.ai connector can reach it without a committed token.
 - Schedules still run in UTC only.
+
+### Part B in production (2026-12-10, 4e5824146, #342)
+
+- No migration. Templates are code in contracts; adding one and creating a schedule both take
+  `pg_advisory_xact_lock(152, 1)` around the name check, the count and the insert.
+- Verified as the demo viewer: Admin → Agents → Jobs shows no schedules, "Ready-made jobs · 4 to
+  add" open with each job's schedule, what it does, what to turn on and what the agent is told,
+  Add disabled; "Check in every hour" shows `claim_agent_job` On, the `claude mcp add --scope
+  user` line with `<your token>`, and the routine to copy.
+- Open: no `/schedule` (cloud task) option until the MCP server takes OAuth; times are UTC only.
+- With part B, every part of PRD 152 is live.
+
