@@ -18,6 +18,7 @@ import {
   emailTreeBuilder,
   emailTreeProblems,
   emailTreeRoot,
+  emailTreeView,
   emailVariablePattern,
   eventEmailFields,
   eventEmailValueMax,
@@ -289,6 +290,25 @@ test("values as long as an event's go with a preview or test: a 20,000-character
     eventEmailValuesUsed(values, { subject: "Hello", preheader: "" }),
     {},
   );
+
+  // Filled in, they're drawn whole, though a saved design's text holds
+  // 5,000 characters and a link 2,000.
+  add("EmailText", band, { text: "{{event.description}}" });
+  const view = emailTreeView(fillEventFieldsInTree(tree as EmailTree, values))
+    .flatMap((section) => section.blocks)
+    .map((block) => ("props" in block ? block.props : {}));
+  assert.ok(
+    view.some(
+      (props) =>
+        "href" in props && props.href === google && google.length > 2000,
+    ),
+  );
+  assert.ok(
+    view.some(
+      (props) => "text" in props && props.text === values["event.description"],
+    ),
+  );
+  assert.ok((values["event.description"]?.length ?? 0) > 5000);
 });
 
 test("a field's name can hold _, digits and -: checked and blanked like any other", () => {

@@ -271,7 +271,10 @@ const strictProps = Object.fromEntries(
 
 /**
  * A block's props as the render and the canvas read them: each one that's
- * missing or out of range is its default.
+ * missing or out of range is its default. Words that are only too long are
+ * kept: a saved design is held to the limits (`emailTreeSchema`), and one
+ * filled in as it's sent can run past them, an event's 20,000-character
+ * description in a text or its calendar link in a button (PRD 155, part E).
  */
 export function emailBlockProps<N extends EmailBlockName>(
   name: N,
@@ -285,8 +288,14 @@ export function emailBlockProps<N extends EmailBlockName>(
   const defaults = emailBlockDefaults[name] as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(shape)) {
-    const parsed = (shape[key] as z.ZodType).safeParse(given[key]);
-    out[key] = parsed.success ? parsed.data : defaults[key];
+    const value = given[key];
+    const parsed = (shape[key] as z.ZodType).safeParse(value);
+    out[key] = parsed.success
+      ? parsed.data
+      : typeof value === "string" &&
+          parsed.error.issues.every((issue) => issue.code === "too_big")
+        ? value
+        : defaults[key];
   }
   return out as EmailBlockProps<N>;
 }

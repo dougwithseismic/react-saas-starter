@@ -553,6 +553,7 @@ test("account mail on the canvas: drafts, publish, the next send, test, discard 
         "email.account_draft_saved",
         "email.account_draft_saved",
         "email.account_draft_saved",
+        "email.account_draft_saved",
         "email.account_published",
         "email.account_reset",
         "email.account_test_sent",

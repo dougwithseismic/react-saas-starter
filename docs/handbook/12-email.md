@@ -429,7 +429,10 @@ arrives blank, never as braces. One design per kind is filled per event.
   attendees, which fill it after `{{first_name}}` (a field's value is never filled again) and
   retry a delivery whose fields couldn't be read. A message's subject and preview text, once
   filled, are one line and capped at 300 characters, as an account email's are (`oneLine` in
-  `packages/emails/src/index.ts`): a description or directions can't spill over lines.
+  `packages/emails/src/index.ts`): a description or directions can't spill over lines. In
+  the design a value is drawn whole: `emailBlockProps` keeps words that are only too long (a
+  saved design is held to the limits by `emailTreeSchema`), so a 20,000-character description
+  in a text, or a Cyrillic event's calendar link in a button, isn't dropped.
 - **Checks.** `withEventFields(slots)` adds the fields to a kind's `accountEmailSlots` and to
   `eventMessageSlots`: a link field can be a button's whole link (`{{event.register}}`), and a
   name that isn't a field is an error that names the nearest ("Did you mean {{event.title}}?",
