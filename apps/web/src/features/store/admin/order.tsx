@@ -6,8 +6,9 @@
  * refund all or part (confirmed with the amount, and shown as pending until
  * Stripe confirms), send a guest's download links again, and add notes.
  * A bundle's line lists what it granted; a partial refund can take back
- * the grants picked (part D1). Viewers read it all and change nothing; the
- * server checks again either way.
+ * the grants picked (part D1). Its invoice opens from here, and an admin
+ * corrects the buyer's business details on it (PRD 147, part C3). Viewers
+ * read it all and change nothing; the server checks again either way.
  */
 import {
   type AdminOrder,
@@ -61,6 +62,7 @@ import { queryClient } from "../../../lib/query-client";
 import { formatDay } from "../../answers/format";
 import { OrderLicenses } from "../../licenses/order-keys";
 import { adminOrderOptions, refreshOrders } from "../order-queries";
+import { OrderInvoice } from "./order-invoice";
 import { orderTime, PaymentBadge, PlanBadge, StageBadge } from "./orders";
 import { Cover } from "./products";
 import { MoneyInput, useReadOnly } from "./shared";
@@ -1204,6 +1206,7 @@ export default function AdminStoreOrderPage() {
                   <Fulfilment order={order} />
                   <Plan order={order} />
                   <Payment order={order} />
+                  <OrderInvoice order={order} readOnly={readOnly} />
                 </div>
               </div>
               <FulfilDialog

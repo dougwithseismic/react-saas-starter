@@ -946,6 +946,9 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "request_id",
           "checked_in_name",
           "check_in_key",
+          // Where a ticket's buyer came from (part C3), for reports.
+          "visit",
+          "visitor_id",
         ],
       ],
       // Part C2: what went to ticket holders, who a message went to (and
@@ -1248,6 +1251,26 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "tracking_number",
           "tracking_url",
           "door_payment",
+          // A business buyer's details for their invoice (PRD 147, C3).
+          "buyer_company",
+          "buyer_tax_id",
+          "billing_address",
+        ],
+      ],
+      // An order's invoice (part C3): its number's seller and buyer as
+      // they stood when it was issued, typed words with no pictures.
+      [
+        schema.storeInvoices,
+        [
+          "seller_name",
+          "seller_address",
+          "seller_tax_number",
+          "note",
+          "buyer_name",
+          "buyer_email",
+          "buyer_company",
+          "buyer_tax_id",
+          "buyer_address",
         ],
       ],
       [schema.storeOrderEvents, ["kind", "message", "stripe_refund_id"]],
@@ -1301,7 +1324,19 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "tier_ids",
         ],
       ],
-      [schema.storeSettings, ["currency", "shipping_zones", "tax_mode"]],
+      [
+        schema.storeSettings,
+        [
+          "currency",
+          "shipping_zones",
+          "tax_mode",
+          // The seller's details on an invoice (part C3).
+          "invoice_name",
+          "invoice_address",
+          "tax_number",
+          "invoice_note",
+        ],
+      ],
       [schema.storeBundleItems, ["plan"]],
       [schema.storeStockAlerts, ["email"]],
       [

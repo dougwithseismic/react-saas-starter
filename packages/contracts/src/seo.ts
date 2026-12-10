@@ -80,6 +80,8 @@ export const appPaths = [
   "gift",
   "gifts",
   "invitations",
+  // An order's invoice (PRD 147, part C3): its link shows the buyer.
+  "invoices",
   "onboarding",
   // Organisation settings (PRD 90); the old address redirects to them.
   "organisation",

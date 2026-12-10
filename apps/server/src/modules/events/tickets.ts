@@ -134,6 +134,7 @@ import {
 import { viewerOf } from "../courses/service.js";
 import { revokeGrants } from "../store/bundles.js";
 import { discountIssue, timesUsed } from "../store/cart.js";
+import type { CheckoutVisitor } from "../store/checkout.js";
 import { readStoreSettings } from "../store/service.js";
 import {
   confirmedRefunds,
@@ -555,6 +556,12 @@ const qrContent = (
   id: string,
   version: number,
 ) => `${origin}${ticketHref(secret, id, version)}`;
+
+/** The browser that opened a ticket checkout (part C3). */
+export type TicketVisitor = Pick<
+  CheckoutVisitor,
+  "visitorId" | "attribution" | "referral"
+>;
 
 export type TicketsDeps = {
   /** The site's address, for links in emails and the QR codes. */
@@ -1302,6 +1309,12 @@ export function createTickets(db: Database, deps: TicketsDeps) {
     slug: string,
     raw: unknown,
     viewer: { id: string } | null = null,
+    /**
+     * The browser that opened it (part C3), as the store's checkout keeps
+     * it: on a paid order for its Purchase and referral, and the visit on
+     * each ticket for where sales came from.
+     */
+    visitor: TicketVisitor | null = null,
   ): Promise<TicketCheckout> {
     const input = ticketCheckoutInputSchema.parse(raw);
     // A form bots fill in: refused, and nothing kept.
@@ -1515,6 +1528,9 @@ export function createTickets(db: Database, deps: TicketsDeps) {
             email: input.buyer.email,
             name: input.buyer.name,
             reservedUntil,
+            visitorId: visitor?.visitorId ?? null,
+            attribution: visitor?.attribution ?? null,
+            referral: visitor?.referral ?? null,
           })
           .returning({ number: orders.number });
         number = order?.number ?? 0;
@@ -1566,6 +1582,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
               issuedAt: valid && !approval ? at : null,
               requestId,
               approvalUntil,
+              visit: visitor?.attribution.visit ?? null,
+              visitorId: visitor?.visitorId ?? null,
               code: newCode(),
               createdAt: at,
               updatedAt: at,
@@ -1673,6 +1691,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         pricesIncludeTax: settings.pricesIncludeTax,
         coupon,
         phone: false,
+        taxIds: settings.collectTaxIds,
         // Needs the host's yes: the card is only authorised for now.
         captureLater: placed.approval,
         branding: {

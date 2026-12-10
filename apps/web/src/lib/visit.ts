@@ -3,7 +3,9 @@
  * part B): its visit number, this visit's pages, start, referrer and UTM
  * tags, the forms it has sent (and when, PRD 95 part B) and the test
  * variants it's in. Kept in this
- * browser's storage and never sent anywhere: the rules are decided here.
+ * browser's storage: the rules are decided here. Only a checkout sends
+ * anything, this visit's referrer and campaign tags, for where its sales
+ * came from (PRD 147, part C3).
  * Small, in the page's own code, so every page view counts even when no
  * overlay loads.
  *
@@ -11,6 +13,7 @@
  * view, and every tab shares it (localStorage). A top banner's room
  * (overlays/room.tsx) reads the same record before the first paint.
  */
+import type { CheckoutVisit } from "@repo/contracts";
 
 type Visit = {
   id: string;
@@ -73,6 +76,18 @@ function current(now = Date.now()): Visit | null {
     now - visit.lastActive < visitTimeout
     ? visit
     : null;
+}
+
+/** The visit a checkout starts in, as the order keeps it (PRD 147, part C3). */
+export function checkoutVisit(): CheckoutVisit {
+  const visit = current();
+  const utm: CheckoutVisit["utm"] = {};
+  // Kept as `source`, sent as `utm_source`.
+  for (const key of utmKeys) {
+    const value = visit?.utm[key];
+    if (typeof value === "string" && value) utm[`utm_${key}`] = value;
+  }
+  return { referrer: visit?.referrer?.slice(0, 2000) ?? null, utm };
 }
 
 /** This visit's id, or null when the last one has run out. */

@@ -85,6 +85,7 @@ import {
   revokeGrants,
 } from "./bundles.js";
 import { readDownloadToken } from "./downloads.js";
+import { invoiceable, invoiceUrl } from "./invoices.js";
 import { downloadsEmail, shippedEmail } from "./order-emails.js";
 import {
   chargedLines,
@@ -740,6 +741,9 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         door: isDoorPayment(order.doorPayment) ? order.doorPayment : null,
       },
       oversold: order.oversold,
+      invoiceUrl: invoiceable(order)
+        ? invoiceUrl(deps.appOrigin, deps.secret, order.id)
+        : null,
       fulfilledAt: iso(order.fulfilledAt),
       trackingNumber: order.trackingNumber,
       trackingUrl: order.trackingUrl,
@@ -1351,6 +1355,9 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         downloads: downloadLinks(deps.appOrigin, deps.secret, id, files).map(
           (link) => ({ ...link, expiresAt: link.expiresAt.toISOString() }),
         ),
+        invoiceUrl: invoiceable(order)
+          ? invoiceUrl(deps.appOrigin, deps.secret, order.id)
+          : null,
       };
     },
 

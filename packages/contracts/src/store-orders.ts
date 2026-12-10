@@ -304,6 +304,11 @@ export const adminOrderSchema = z.object({
     door: z.enum(["cash", "card"]).nullable().optional(),
   }),
   oversold: z.boolean(),
+  /**
+   * Its invoice's signed link (PRD 147, part C3): an order paid in one
+   * payment has one. None for a read-only account.
+   */
+  invoiceUrl: z.string().nullable().optional(),
   fulfilledAt: z.string().nullable(),
   trackingNumber: z.string(),
   trackingUrl: z.string(),
@@ -441,6 +446,8 @@ export const accountOrderSchema = publicOrderSchema.extend({
   cancelledAt: z.string().nullable(),
   /** Fresh links for its digital items, while the order stands. */
   downloads: z.array(orderDownloadSchema),
+  /** Its invoice (PRD 147, part C3), when it was paid in one payment. */
+  invoiceUrl: z.string().nullable().optional(),
 });
 export type AccountOrder = z.infer<typeof accountOrderSchema>;
 
@@ -506,3 +513,83 @@ export const storeFunnelSchema = z.object({
   ),
 });
 export type StoreFunnel = z.infer<typeof storeFunnelSchema>;
+
+// --- Invoices (PRD 147, part C3) ---------------------------------------------
+
+/** The statuses an order has an invoice in: paid, whatever came back since. */
+export const invoicedStatuses = [
+  "paid",
+  "partially_refunded",
+  "refunded",
+] as const satisfies readonly OrderStatus[];
+
+/** An invoice's number as printed: INV-0001. */
+export const invoiceNumberText = (number: number) =>
+  `INV-${String(number).padStart(4, "0")}`;
+
+/** An order's invoice, at its signed link `/invoices/<token>`. */
+export const storeInvoiceSchema = z.object({
+  number: z.string(),
+  /** "VAT invoice" when the seller has a VAT number and tax was charged. */
+  title: z.enum(["Invoice", "VAT invoice"]),
+  issuedAt: z.string(),
+  /** When it was paid: the date of supply. */
+  suppliedAt: z.string(),
+  /** An admin corrected the buyer's details since. */
+  amendedAt: z.string().nullable(),
+  orderNumber: z.number().int(),
+  currency: z.string(),
+  seller: z.object({
+    name: z.string(),
+    address: z.string(),
+    taxNumber: z.string(),
+  }),
+  buyer: z.object({
+    name: z.string(),
+    email: z.string(),
+    company: z.string(),
+    taxId: z.string(),
+    address: z.string(),
+  }),
+  lines: z.array(
+    z.object({
+      title: z.string(),
+      quantity: z.number().int(),
+      unitPrice: z.number().int(),
+      amount: z.number().int(),
+    }),
+  ),
+  subtotal: z.number().int(),
+  discount: z.number().int(),
+  discountCodes: z.array(z.string()),
+  shipping: z.number().int(),
+  tax: z.number().int(),
+  total: z.number().int(),
+  /** Prices include the tax (shown as "includes"), or it was added. */
+  pricesIncludeTax: z.boolean(),
+  paidWith: z.enum(["online", "cash", "card"]),
+  /** What's come back since, shown under the total; it isn't reissued. */
+  refunded: z.number().int(),
+  refundedAt: z.string().nullable(),
+  note: z.string(),
+});
+export type StoreInvoice = z.infer<typeof storeInvoiceSchema>;
+
+/** What an admin can correct on an issued invoice. */
+export const invoiceBuyerSchema = z.object({
+  company: z.string().trim().max(200),
+  taxId: z.string().trim().max(60),
+  address: z.string().trim().max(1000),
+});
+export type InvoiceBuyer = z.infer<typeof invoiceBuyerSchema>;
+
+/** Admin → Store → Orders: an order's invoice link, and the invoice once issued. */
+export const adminOrderInvoiceSchema = z.object({
+  /** Its signed link; none for the demo viewer, or an order without one. */
+  url: z.string().nullable(),
+  invoice: storeInvoiceSchema.nullable(),
+});
+export type AdminOrderInvoice = z.infer<typeof adminOrderInvoiceSchema>;
+
+/** An invoice's page, at its signed token. */
+export const invoicePath = (token: string) => `/invoices/${token}`;

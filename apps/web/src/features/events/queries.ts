@@ -42,6 +42,7 @@ import {
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { api, post, remove } from "../../lib/api";
+import { checkoutVisit } from "../../lib/visit";
 import { adminKey } from "../admin/queries";
 
 export const eventsKey = ["events"] as const;
@@ -178,7 +179,8 @@ export const buyTickets = (slug: string, input: TicketCheckoutInput) =>
   post(
     `/api/events/${encodeURIComponent(slug)}/checkout`,
     ticketCheckoutSchema,
-    input,
+    // Where the sale came from (part C3): the page and this visit.
+    { ...input, pageUrl: window.location.href, visit: checkoutVisit() },
   );
 
 /** A ticket by its signed token (the link in its email). */

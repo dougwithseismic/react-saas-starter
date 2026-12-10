@@ -394,6 +394,8 @@ export const auditActions = {
   "store.order_refund_requested": "Refunded an order",
   "store.order_note_added": "Added a note to an order",
   "store.order_downloads_sent": "Sent an order's download links again",
+  // Invoices (PRD 147, part C3).
+  "store.invoice_updated": "Corrected the buyer's details on an invoice",
   // License keys (PRD 150, part A).
   "store.license_setting_saved": "Changed a product's license keys",
   "license.disabled": "Disabled a license key",

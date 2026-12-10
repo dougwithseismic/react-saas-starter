@@ -1,7 +1,8 @@
 /*
  * Admin → Store → Settings (PRD 93, part A): the currency every price is
  * in, whether prices include tax, checkout's shipping, tax and codes (part
- * B), and the two system pages that show every product and category.
+ * B), invoices (PRD 147, part C3), and the two system pages that show
+ * every product and category.
  */
 import {
   formatPrice,
@@ -32,6 +33,7 @@ import { post } from "../../../lib/api";
 import { ListToolbar, Tile } from "../../admin/list";
 import { refreshStore, storeOverviewOptions } from "../queries";
 import { CheckoutSettings } from "./checkout-settings";
+import { InvoiceSettings } from "./invoice-settings";
 import { StorePagesAlert, StoreTabs, useReadOnly } from "./shared";
 
 const currencyName = (code: string) => {
@@ -224,6 +226,23 @@ export default function AdminStoreSettingsPage() {
                     overview.data.settings.promotionCodes,
                     overview.data.settings.collectPhone,
                     overview.data.settings.checkoutPreview,
+                  ])}
+                  overview={overview.data}
+                  readOnly={readOnly}
+                />
+              </SettingsCard>
+              <SettingsCard
+                find="store.invoices"
+                title="Invoices"
+                description="Every order paid in one go has an invoice to view and print, linked from its confirmation email and order pages. It keeps these details as they were when it was first opened."
+              >
+                <InvoiceSettings
+                  key={JSON.stringify([
+                    overview.data.settings.invoiceName,
+                    overview.data.settings.invoiceAddress,
+                    overview.data.settings.taxNumber,
+                    overview.data.settings.invoiceNote,
+                    overview.data.settings.collectTaxIds,
                   ])}
                   overview={overview.data}
                   readOnly={readOnly}

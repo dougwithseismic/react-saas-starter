@@ -1004,6 +1004,31 @@ test("the read-only demo login never shows a real person", {
       note: person.words,
       userId: real.id,
       paidAt: now,
+      // Their business, for the invoice (PRD 147, part C3).
+      buyerCompany: "Quillfeather Bindery Ltd",
+      buyerTaxId: { type: "gb_vat", value: "GB900461123" },
+      billingAddress: {
+        line1: person.street,
+        line2: null,
+        city: "Bramblecombe",
+        state: null,
+        postalCode: "BR4 9QF",
+        country: "GB",
+      },
+    });
+    // The invoice it was issued, with them on it.
+    await db.insert(schema.storeInvoices).values({
+      orderId: ids.order,
+      number: 900_000 + Math.floor(Math.random() * 99_999),
+      sellerName: "Sweep Shop",
+      sellerAddress: "",
+      sellerTaxNumber: "",
+      note: "",
+      buyerName: person.name,
+      buyerEmail: person.email,
+      buyerCompany: "Quillfeather Bindery Ltd",
+      buyerTaxId: "GB900461123",
+      buyerAddress: `${person.street}\nBramblecombe\nBR4 9QF`,
     });
     await db.insert(schema.storeOrderEvents).values({
       id: `${ids.order}_note`,
@@ -2761,6 +2786,7 @@ test("the read-only demo login never shows a real person", {
       "/api/admin/webhooks/:endpointId/deliveries",
       "/api/admin/store/orders",
       "/api/admin/store/orders/:orderId",
+      "/api/admin/store/orders/:orderId/invoice",
       "/api/admin/store/meta",
       "/api/admin/courses/:courseId/students",
       "/api/admin/agent-tools/proposals",

@@ -945,6 +945,13 @@ export const auditRules: AuditRule[] = [
     action: "store.order_downloads_sent",
     target: { type: "order", param: "orderId" },
   },
+  // An invoice's buyer details corrected (PRD 147, part C3).
+  {
+    method: "PUT",
+    path: "/api/admin/store/orders/{orderId}/invoice",
+    action: "store.invoice_updated",
+    target: { type: "order", param: "orderId" },
+  },
   {
     method: "DELETE",
     path: "/api/admin/store/products/{productId}/suggestion",
