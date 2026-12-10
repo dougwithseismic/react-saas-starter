@@ -26,11 +26,17 @@ import {
   emailBlockSchema,
   emailTemplateVariables,
 } from "./emails.js";
+import {
+  eventEmailValuesSchema,
+  withEventFields,
+} from "./event-email-fields.js";
 
 /** What an account email is given as it's sent, for its checks. */
 export function accountEmailSlots(kind: EmailKind): EmailTreeSlots {
-  const { allowed, required } = emailTemplateVariables[kind];
-  return { variables: allowed, required };
+  const { allowed, required, sources } = emailTemplateVariables[kind];
+  const slots = { variables: allowed, required };
+  // An event's emails hold its fields too (PRD 155, part E).
+  return sources?.includes("event") ? withEventFields(slots) : slots;
 }
 
 /* Converting a template ------------------------------------------------- */
@@ -398,4 +404,11 @@ export const accountEmailPreviewSchema = z.object({
   design: emailTreeSchema,
   subject: z.string().max(300),
   preheader: z.string().max(300),
+  /** An event's email: the previewed event's fields (PRD 155, part E). */
+  fields: eventEmailValuesSchema.optional(),
+});
+
+/** A test of an account email: an event's, with the previewed event's fields. */
+export const accountEmailTestSchema = z.object({
+  fields: eventEmailValuesSchema.optional(),
 });

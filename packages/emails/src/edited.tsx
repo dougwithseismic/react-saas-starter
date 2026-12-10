@@ -32,9 +32,13 @@ import {
   Words,
 } from "./layout.js";
 
-type Values = Record<EmailVariable, string>;
+/** Each `{{name}}`'s value: `name`, `siteName`, an event's `event.when`. */
+type Values = Record<string, string>;
 
-/** Each variable's value: the email's field of that name, or the site's name. */
+/**
+ * Each variable's value: the email's field of that name, or the site's
+ * name; then the fields of what it's about (an event's, PRD 155 part E).
+ */
 export function variableValues(data: EmailData, brand: EmailBrand): Values {
   const fields = data as Partial<Record<EmailVariable, string>>;
   const values = Object.fromEntries(
@@ -42,15 +46,18 @@ export function variableValues(data: EmailData, brand: EmailBrand): Values {
       name,
       fields[name as EmailVariable] ?? "",
     ]),
-  ) as Values;
-  return { ...values, siteName: brand.name };
+  );
+  return { ...data.fields, ...values, siteName: brand.name };
 }
 
-/** Text with its variables filled in; one the kind isn't given is blank. */
+/**
+ * Text with its variables filled in; one the kind isn't given (or an
+ * event's field it hasn't got) is blank, never braces.
+ */
 export function fill(value: string, values: Values) {
   return value.replace(
     emailVariablePattern,
-    (_, name: string) => values[name as EmailVariable] ?? "",
+    (_, name: string) => values[name] ?? "",
   );
 }
 

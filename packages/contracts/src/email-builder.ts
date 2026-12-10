@@ -615,22 +615,32 @@ export type EmailTreeProblem = {
  * design is a broadcast's, which has no slots but the first name.
  */
 export type EmailTreeSlots = {
-  /** Every `{{name}}` it's given. */
+  /** Every `{{name}}` it's given, an event's `{{event.title}}` too. */
   variables: readonly string[];
   /** The ones it needs: `url` as a button's link, `body` as the message. */
   required: readonly string[];
+  /** The ones that are addresses, a link whole: `{{event.url}}` (PRD 155). */
+  links?: readonly string[];
+  /** The value someone most likely meant by one it isn't given. */
+  near?: (name: string) => string | undefined;
 };
 
-/** The `{{name}}` slots in some text. */
+/** The `{{name}}` slots in some text: `first_name`, `event.when`. */
 const slotsIn = (text: string) =>
-  [...text.matchAll(/\{\{\s*([a-zA-Z_]+)\s*\}\}/g)].map(
+  [...text.matchAll(/\{\{\s*([a-zA-Z_]+(?:\.[a-zA-Z]+)?)\s*\}\}/g)].map(
     (match) => match[1] ?? "",
   );
 
-/** A link as a design may keep it: an address, or the action link's slot. */
-const linkOk = (href: string, slots?: EmailTreeSlots) =>
-  !!emailButtonHref(href) ||
-  (!!slots?.variables.includes("url") && isEmailUrlSlot(href));
+/**
+ * A link as a design may keep it: an address, the action link's slot, or
+ * a value that's an address (an event's page).
+ */
+const linkOk = (href: string, slots?: EmailTreeSlots) => {
+  if (emailButtonHref(href)) return true;
+  if (slots?.variables.includes("url") && isEmailUrlSlot(href)) return true;
+  const whole = /^\{\{\s*([a-zA-Z]+\.[a-zA-Z]+)\s*\}\}$/.exec(href.trim());
+  return !!whole?.[1] && !!slots?.links?.includes(whole[1]);
+};
 
 /**
  * What's wrong with a design before it goes out: errors block the send
@@ -793,15 +803,26 @@ function slotProblems(
   const problems: EmailTreeProblem[] = [];
   const given = new Set(slots.variables);
   const unknown = new Set<string>();
+  // An event's fields are many: they're named by one, not listed.
+  const own = slots.variables.filter((each) => !each.includes("."));
+  const fields = slots.variables.some((each) => each.startsWith("event."));
+  const canUse = [
+    ...own.map((each) => `{{${each}}}`),
+    ...(fields ? ["its event's fields, like {{event.title}}"] : []),
+  ];
   for (const block of blocks)
     for (const words of blockWords(block))
       for (const name of slotsIn(words))
         if (!given.has(name) && !unknown.has(name)) {
           unknown.add(name);
+          const near = slots.near?.(name);
           problems.push({
             kind: "content",
             level: "error",
-            message: `{{${name}}} isn't one of this email's values, so it would arrive as braces. It can use ${slots.variables.map((each) => `{{${each}}}`).join(", ")}.`,
+            message:
+              fields && name.startsWith("event.")
+                ? `{{${name}}} isn't one of an event's fields, so it would arrive blank.${near ? ` Did you mean {{${near}}}?` : ""}`
+                : `{{${name}}} isn't one of this email's values, so it would arrive as braces. It can use ${canUse.join(", ")}.`,
             nodeId: block.id,
           });
         }
@@ -1046,7 +1067,7 @@ export function starterEmailTree(): EmailTree {
  */
 export function escapeWords(text: string) {
   return text
-    .split(/(\{\{\s*[a-z_][a-z0-9_]*\s*\}\})/gi)
+    .split(/(\{\{\s*[a-z_][a-z0-9_]*(?:\.[a-z][a-z0-9]*)?\s*\}\})/gi)
     .map((part, index) => (index % 2 ? part : escapeInlineMarkdown(part)))
     .join("");
 }
