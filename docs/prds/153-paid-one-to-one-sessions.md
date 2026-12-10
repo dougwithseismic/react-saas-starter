@@ -100,3 +100,20 @@ Stays out of the events module (PRD 147).
   events (part B added none for bookings).
 - Demo: buyers through `creditShown` (initials, masked emails), the Packages tab's controls off
   with the read-only title.
+
+### Part B2 in production (2026-12-10, 5711ffe0a, #343)
+
+- Migration 0176_booking-packages. A package sells several sessions of one paid type; credits are
+  issued only by the paid order's webhook (one per order line, replays grant nothing), spent under
+  a row lock so two bookings never take the last one, and given back on cancel only while the
+  package hasn't run out. A full refund voids what's left; booked sessions stay for the host.
+- Review fixes before merge: no give-back to an expired package (emails and the booking page say
+  so only when it happens), no admin adjustments on an expired one, the package routes' middleware
+  no longer catches a type whose address is `packages`, `processing` orders show as being paid for
+  in Account, no packages for free types (and a sold type can't be made free), and any purchase,
+  lapsed ones included, blocks deleting a package.
+- Checked as the demo viewer: Admin → Bookings → Packages shows the empty state and New package
+  disabled with the read-only title; `/api/book` answers 200.
+- With B2, every part of PRD 153 is live. Open: a package covers one type (handbook 55 sketches
+  several).
+
