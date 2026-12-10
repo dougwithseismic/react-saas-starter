@@ -1,6 +1,6 @@
 ---
 title: Bookings
-summary: Paid one-to-one sessions (PRD 153, parts A and B). One host's weekly hours and time off in their own time zone; booking types with a length, a price (or free), a meeting link, a buffer, notice, how far ahead and a cut-off for changes; /book and /book/<slug> in the site's design, with the open times in the booker's time zone. Booking takes the settings row's lock, backed by a partial unique index on a live booking's start, so two people never get one slot. Free bookings are confirmed at once; paid ones are an order of the type's own store product (kind `booking`) through the store's embedded Stripe checkout, the slot held 15 minutes like a ticket's seat and confirmed only by Stripe's webhook. A signed link moves or cancels a booking until its cut-off; a paid one cancelled is refunded what was paid, tax included; a refund Stripe never answers is asked for again with the same key, and one it refuses is left to the host, with an email. Emails carry an .ics file and the meeting link. Admin → Bookings has Bookings, Types and Hours tabs; the read-only demo sees real bookers as initials and masked emails. Part B: the host's private calendar address (iCal), read every 15 minutes through the webhooks' address guard, takes its busy times off the open times, keeps the last good read when a read fails, and is never returned, logged or audited; reminders per type (up to three, to the booker and optionally the host) go from the ticker once per booking version; agent tools list and read bookings, types and availability, and cancel one with an admin's approval.
+summary: Paid one-to-one sessions (PRD 153, parts A and B). One host's weekly hours and time off in their own time zone; booking types with a length, a price (or free), a meeting link, a buffer, notice, how far ahead and a cut-off for changes; /book and /book/<slug> in the site's design, with the open times in the booker's time zone. Booking takes the settings row's lock, backed by a partial unique index on a live booking's start, so two people never get one slot. Free bookings are confirmed at once; paid ones are an order of the type's own store product (kind `booking`) through the store's embedded Stripe checkout, the slot held 15 minutes like a ticket's seat and confirmed only by Stripe's webhook. A signed link moves or cancels a booking until its cut-off; a paid one cancelled is refunded what was paid, tax included; a refund Stripe never answers is asked for again with the same key, and one it refuses is left to the host, with an email. Emails carry an .ics file and the meeting link. Admin → Bookings has Bookings, Types and Hours tabs; the read-only demo sees real bookers as initials and masked emails. Part B: the host's private calendar address (iCal), read every 15 minutes through the webhooks' address guard and parsed in a worker thread that's ended after 5 seconds, takes its busy times off the open times, leaves out and counts events it can't read, keeps the last good read when a read fails, and is never returned, logged or audited; reminders per type (up to three, to the booker and optionally the host) go from the ticker once per booking version; agent tools list and read bookings, types and availability, and cancel one with an admin's approval.
 area: Product
 order: 55
 ---
@@ -40,8 +40,9 @@ Part B adds three things:
 - **The host's calendar.** Hours → Your calendar takes the private address of the host's own
   calendar (Google's "Secret address in iCal format", Outlook's published ICS link), with no
   sign-in to Google or Microsoft. Its busy times come off the open times. The card shows its
-  host only (`calendar.google.com/…`), when it was last read, the next busy times, and why the
-  last read failed if it did; **Read now**, **Replace the address** and **Remove**.
+  host only (`calendar.google.com/…`), when it was last read, the next busy times, how many of
+  its events couldn't be read (their times stay open), and why the last read failed if it did;
+  **Read now**, **Replace the address** and **Remove**.
 - **Reminders.** Each type picks up to three reminders (from ten minutes to a week before; a new
   type starts with a day and an hour), emailed to the booker with the time, the meeting link and
   the booking's page, and with **Remind me too** to the host's notify address.
@@ -77,7 +78,8 @@ The public guide is `docs/public/74-bookings.md`.
 Part B, migration `0173_bookings-calendar-reminders.sql`:
 
 - `booking_calendar`: one row (`id = 'default'`) when a calendar is connected: `url` (the
-  secret address), `busy` (JSON instants, merged, soonest first), `synced_at` (the last good
+  secret address), `busy` (JSON instants, merged, soonest first), `skipped` (how many of its
+  events the last good read left out), `synced_at` (the last good
   read), `tried_at` (the last try, read or not, also the ticker's claim), `error` (why the last
   try failed, in words for the host; null when it worked) and `updated_by`.
 - `booking_types.reminders` (JSON minutes before the start, furthest first; `[]` sends none)
@@ -90,9 +92,16 @@ Part B, migration `0173_bookings-calendar-reminders.sql`:
 `bookingSlots` in `packages/contracts/src/bookings.ts` (pure, unit-tested) walks each day from
 now to the type's horizon in the host's zone, skips time off, and steps through each range in
 `min(30, length)` minutes. A start inside the notice, or that clashes with a live booking
-(`bookingClashes`, keeping the larger of the two buffers between them), isn't offered. Slots are
+(keeping the larger of the two buffers between them), isn't offered. The busy times are read
+once into sorted, merged spans, each widened by that larger buffer (`bookingBusySpans`), and
+each start is checked with a binary search (`bookingSpansClash`), so thousands of calendar busy
+times don't make the page slow; `bookingClashes` is the same test for one session. Slots are
 instants (ISO); the booker's zone only changes how they read (`bookingSlotDays`,
 `bookingClock`, `bookingWhenWords`, all in `en-GB` and the given zone).
+
+`GET /api/book/{slug}` works the slots out on every read, so it's rate limited per address
+like the booking itself: 120 reads in ten minutes (`bookingPage` in `routes.ts`), then 429
+with `Retry-After`. `POST` keeps its own 10.
 
 ### The host's calendar
 
@@ -106,12 +115,42 @@ followed; the whole read has 10 seconds and 5 MB. Local addresses are allowed on
 is how the integration test reads its stub. Every failure is a `CalendarError` with words for
 the host and a `detail` for the log; neither ever holds the address.
 
-`busyFromCalendar` parses the file with `ical.js`: every event that isn't `CANCELLED` or
-`TRANSP:TRANSPARENT` is busy; an all-day event is the whole day in the host's zone; recurring
-events (`RRULE` with `EXDATE`, and moved occurrences by `RECURRENCE-ID`) are expanded over the
-next 190 days (capped at 20,000 occurrences an event, 200,000 in all); a time in a `VTIMEZONE`
-the file defines is read in it, a `TZID` it doesn't define as that IANA zone, and a floating
-time in the host's zone. Overlapping blocks merge; 5,000 are kept.
+`busyFromCalendar` in `calendar-parse.ts` parses the file with `ical.js` and returns
+`{ busy, skipped }`: every event that isn't `CANCELLED` or `TRANSP:TRANSPARENT` is busy; an
+all-day event is the whole day in the host's zone; recurring events (`RRULE` with `EXDATE`, and
+moved occurrences by `RECURRENCE-ID`) are expanded over the next 190 days; a time in a
+`VTIMEZONE` the file defines is read in it, a `TZID` it doesn't define as that IANA zone, and a
+floating time in the host's zone. Overlapping blocks merge; 5,000 are kept.
+
+A calendar file is someone else's text, so the parser doesn't trust it:
+
+- **It runs in a worker.** `parseInWorker` (in `calendar.ts`) parses in a `worker_threads`
+  worker (`calendar-worker.ts`, built to `dist/calendar-worker.mjs`) with a 256 MB heap. It
+  has 10 seconds to start and `calendarLimits.parseMs` (5 seconds) to read; then it's
+  terminated and the read fails ("Your calendar took longer than 5 seconds to read…"). Some
+  rules (`FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30`) send ical.js into a loop it never leaves; the
+  worker keeps that off the server's own thread. From the source (dev and tests) the worker
+  registers tsx's loader itself, since a worker doesn't get it from its parent.
+- **Rules that can never match are left out before they're walked** (`neverMatches`: no
+  `BYMONTH` and `BYMONTHDAY` pair is a real date), and counted.
+- **A series starts near the window.** One `RRULE` of `DAILY`, `WEEKLY`, `HOURLY` or
+  `MINUTELY` is fast-forwarded by whole cycles of its `INTERVAL` to just before the window
+  (`startNear`), so a daily event from 1970 doesn't spend its steps on the past; with a
+  `COUNT` (and no `BY…` parts or `RDATE`) the count is cut by the occurrences passed. Moves
+  and cancels (`RECURRENCE-ID`) from before where the walk starts still apply.
+- **What still can't reach the window is counted, not dropped quietly.** A series that hits
+  its caps (20,000 occurrences an event, 200,000 in all) before the window ends, or the
+  parser's own 3 seconds, is counted in `skipped`.
+- **One bad event doesn't lose the calendar.** An event ical.js throws on is left out and
+  counted. A file ical.js refuses whole (a `BYMONTH=13`) is read again event by event, each
+  with the file's `VTIMEZONE`s; it fails only when no event reads.
+- **Every event is kept by itself.** An event with no `UID` is read as it is; events sharing a
+  `UID` are all kept. A moved occurrence goes to the series with its `UID` that started last
+  before it, and only to that series (ical.js alone hands every series every move in the
+  file).
+
+The card says "N events in your calendar couldn't be read, so their times are still open to
+book" when `skipped` isn't 0.
 
 The service (`service.ts`):
 
@@ -125,7 +164,10 @@ The service (`service.ts`):
   it again: all-day and floating events move with the zone.
 - `DELETE …/calendar` removes the row, and its busy times with it.
 - `calendarBusy` feeds the busy times to the slots as clashes with no buffer, for booking,
-  moving and the booking page. Confirming a booking held while it's paid for doesn't check
+  moving and the booking page, trimmed to the type's horizon.
+- A failed read includes the worker being ended: `busy`, `skipped` and `synced_at` stay, and
+  `error` says it took too long. The parser is a dep (`parseCalendar`), so a test can give it
+  a shorter time. Confirming a booking held while it's paid for doesn't check
   them: a slot isn't taken back because the calendar filled it meanwhile.
 
 The address never leaves the server: `calendarState` returns `bookingCalendarAddress(url)`
@@ -284,7 +326,9 @@ with "Hidden in the demo" for its host and no buttons.
 
 - `apps/server/src/modules/bookings/`: `service.ts` (slots, booking, holds, moves, cancels,
   refunds, emails, reminders, the calendar's state and reads, the ticker, admin), `calendar.ts`
-  (the guarded reader and the iCal parser), `routes.ts`, `privacy.ts`, `links.ts`, `site.ts`.
+  (the guarded reader and the worker that parses), `calendar-parse.ts` (the iCal parser),
+  `calendar-worker.ts`, `routes.ts`, `privacy.ts`, `links.ts`, `site.ts`.
+- `apps/server/tsdown.config.ts`: the worker is its own entry, `dist/calendar-worker.mjs`.
 - `apps/server/src/modules/agent-tools/booking-tools.ts`.
 - `packages/contracts/src/bookings.ts`: limits, schemas, slots, words, paths.
 - `packages/db/src/schema/bookings.ts`, `packages/db/drizzle/0171_bookings.sql` and
@@ -298,12 +342,16 @@ with "Hidden in the demo" for its host and no buttons.
 - `apps/server/src/middleware/request-log.ts` (`loggedPath`) and
   `apps/web/src/lib/analytics-core.ts` (`analyticsPath`): a booking's link is logged and
   tracked as `/bookings/:token` and `/api/bookings/:token/…`.
-- Tests: `apps/server/tests/unit/bookings.test.ts` (slots, zones, DST),
+- Tests: `apps/server/tests/unit/bookings.test.ts` (slots, zones, DST, the spans against
+  `bookingClashes`, 5,000 busy times),
   `apps/server/tests/unit/booking-paths.test.ts` (the link kept out of the log),
   `apps/server/tests/integration/bookings.test.ts` (the race, holds, webhook, moves, refunds,
   admin), `apps/server/tests/unit/booking-calendar.test.ts` (the parser, recurrence across a
-  clock change, the guarded reader against a stub), `apps/server/tests/integration/bookings-calendar.test.ts`
-  (the calendar end to end against a local stub, reminders, the agent tools), the demo sweep
+  clock change, the guarded reader against a stub, and the files under
+  `tests/fixtures/calendars/`: rules that never match, the worker ended, series from 1970, bad
+  events, shared and missing UIDs), `apps/server/tests/integration/bookings-calendar.test.ts`
+  (the calendar end to end against a local stub, events left out, a read ended, the page's
+  rate limit, reminders, the agent tools), the demo sweep
   in `demo-privacy.test.ts`, and `apps/web/tests/e2e/bookings.spec.ts`.
 
 ## Change it
@@ -353,6 +401,8 @@ personal.
 - The calendar is read only through the address guard; tests read a local stub, never a real
   calendar.
 - A failed read keeps the last good busy times.
+- A calendar file is parsed only in the worker, which is ended after `parseMs`; nothing in it
+  can hold the server's thread.
 - A reminder goes once per booking and time; none for a cancelled booking.
 
 ## Check it

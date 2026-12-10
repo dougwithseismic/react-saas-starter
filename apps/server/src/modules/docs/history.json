@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "bc5212a78b",
-    "date": "2026-12-10T07:10:21.000Z"
+    "commit": "55c39cc368",
+    "date": "2026-12-10T07:26:05.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -296,8 +296,8 @@
       "commit": "f3305366c3"
     },
     "docs/public/74-bookings.md": {
-      "hash": "adda1cf4596129a89eba07803df0eac9274e706d",
-      "date": "2026-12-10T07:24:02.000Z",
+      "hash": "b32a678dc315f6b79a2c3a5682f96460df0205b3",
+      "date": "2026-12-10T08:13:31.000Z",
       "commit": null
     },
     "docs/public/75-jobs-for-your-agent.md": {
@@ -309,9 +309,9 @@
   "changes": [
     {
       "file": "docs/public/74-bookings.md",
-      "date": "2026-12-10T07:24:02.000Z",
+      "date": "2026-12-10T08:13:31.000Z",
       "commit": null,
-      "line": "Bookings part B, the host's calendar, reminders and agent tools",
+      "line": "Bookings calendar parsed in a worker, unreadable events counted",
       "added": false
     },
     {
