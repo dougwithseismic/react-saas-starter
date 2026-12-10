@@ -213,11 +213,14 @@ export function eventMessageRoutes(
       }),
       async (c) => {
         spendEmailPreview(c, c.get("session").user.id);
+        const { eventId } = c.req.valid("param");
+        // A read-only demo account doesn't see a real event's fields, as
+        // the events admin hides its title (PRD 155, part E).
+        const privacy = privacyOf(c);
         return c.json(
-          await events.messages.preview(
-            c.req.valid("param").eventId,
-            c.req.valid("json"),
-          ),
+          await events.messages.preview(eventId, c.req.valid("json"), {
+            hidden: privacy.masks && !privacy.shows(eventId),
+          }),
           200,
         );
       },

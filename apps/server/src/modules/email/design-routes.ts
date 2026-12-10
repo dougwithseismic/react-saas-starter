@@ -11,6 +11,7 @@ import {
   accountEmailPreviewSchema,
   accountEmailSavedSchema,
   accountEmailSaveSchema,
+  accountEmailTestSchema,
   editableEmailSchema,
   emailKeySchema,
   emailKindSchema,
@@ -292,7 +293,10 @@ export function emailDesignRoutes(
           tags,
           security: signedIn,
           middleware: [emptyBodyAsJson] as const,
-          request: { params: kindParams },
+          request: {
+            params: kindParams,
+            body: { required: false, content: json(accountEmailTestSchema) },
+          },
           responses: {
             200: {
               description:
@@ -316,7 +320,7 @@ export function emailDesignRoutes(
             `account:${c.req.valid("param").kind}`,
           );
           try {
-            await opened.test?.(actor(c));
+            await opened.test?.(actor(c), c.req.valid("json")?.fields);
           } catch (error) {
             if (error instanceof HTTPException) throw error;
             throw new HTTPException(502, {

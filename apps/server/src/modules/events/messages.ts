@@ -36,12 +36,17 @@ import {
   emailTreeSchema,
   eventMessageAudienceSchema,
   eventMessageLimits,
+  eventMessageSlots,
   eventPath,
   eventWhenWords,
   fillEmail,
+  fillEventFields,
+  fillEventFieldsInTree,
   fillFirstName,
   fromAddress,
+  hiddenEventEmailValues,
   mapEmailTreeText,
+  usesEventFields,
 } from "@repo/contracts";
 import {
   and,
@@ -58,6 +63,7 @@ import {
 } from "@repo/db";
 import { renderNewsletterEmail } from "@repo/emails";
 import { HTTPException } from "hono/http-exception";
+import { hiddenInDemo } from "../../lib/demo-privacy.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
 import { currentEmailDesign } from "../email/brand.js";
 import { emailCardsFor } from "../email/cards.js";
@@ -137,6 +143,8 @@ export type EventMessagesDeps = {
     warn: (details: Record<string, unknown>, message: string) => void;
   };
   now?: () => Date;
+  /** An event's fields for its emails (PRD 155, part E). */
+  emailFields?: (event: EventRow) => Promise<Record<string, string>>;
 };
 
 /** Who a message goes to, by address: the first name each was given. */
@@ -342,10 +350,27 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
     };
   }
 
+  /**
+   * The event's fields a message fills in (PRD 155, part E): looked up
+   * only when it holds one, and hidden from a read-only demo account.
+   */
+  async function fieldsFor(
+    event: EventRow,
+    message: { subject: string; preheader: string; design: EmailTree },
+    hidden = false,
+  ): Promise<Record<string, string>> {
+    if (!usesEventFields([message.subject, message.preheader, message.design]))
+      return {};
+    if (hidden) return hiddenEventEmailValues(hiddenInDemo);
+    return (await deps.emailFields?.(event)) ?? {};
+  }
+
   /** One message for one person, ready for the newsletter's transport. */
   async function render(input: {
     message: { subject: string; preheader: string; design: EmailTree };
     event: EventRow;
+    /** The event's fields, by name (`event.when`). */
+    fields: Record<string, string>;
     to: Recipient;
     from: string;
     postalAddress: string;
@@ -354,7 +379,12 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
     stop: { page: string; oneClick: string } | null;
   }): Promise<OutgoingEmail> {
     const name = input.to.name || null;
-    const subject = fillFirstName(input.message.subject, name);
+    // The first name, then the event's fields: a field's value is the
+    // event's words, never filled again.
+    const subject = fillEventFields(
+      fillFirstName(input.message.subject, name),
+      input.fields,
+    );
     const frame: EmailFrame = {
       siteName: deps.siteName,
       origin,
@@ -377,10 +407,16 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
         body: "",
         paidBody: "",
         access: null,
-        preheader: fillFirstName(input.message.preheader, name),
+        preheader: fillEventFields(
+          fillFirstName(input.message.preheader, name),
+          input.fields,
+        ),
         authors: [],
-        design: mapEmailTreeText(input.message.design, (text) =>
-          fillFirstName(text, name),
+        design: fillEventFieldsInTree(
+          mapEmailTreeText(input.message.design, (text) =>
+            fillFirstName(text, name),
+          ),
+          input.fields,
         ),
         cards: input.cards,
       },
@@ -425,7 +461,7 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
   /** Why it can't go: no subject, or what the design's check calls an error. */
   function sendProblem(message: { subject: string; design: EmailTree }) {
     if (!message.subject.trim()) return "Give it a subject line first.";
-    const error = emailTreeProblems(message.design).find(
+    const error = emailTreeProblems(message.design, eventMessageSlots).find(
       (problem) => problem.level === "error",
     );
     return error?.message ?? null;
@@ -575,15 +611,27 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
           );
           continue;
         }
+        const message = {
+          subject: row.message.subject,
+          preheader: row.message.preheader,
+          design,
+        };
+        const fields = await fieldsFor(row.event, message).catch(() => null);
+        if (!fields) {
+          await retry(
+            row.delivery,
+            "Its event's fields couldn't be looked up",
+            true,
+            at,
+          );
+          continue;
+        }
         outgoing.push({
           row,
           email: await render({
-            message: {
-              subject: row.message.subject,
-              preheader: row.message.preheader,
-              design,
-            },
+            message,
             event: row.event,
+            fields,
             to: { email: row.delivery.email, name: row.delivery.name },
             from: state.from,
             postalAddress: state.postalAddress,
@@ -795,10 +843,15 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
       };
     },
 
-    /** The design as it would arrive, with a sample first name. */
+    /**
+     * The design as it would arrive, with a sample first name and the
+     * event's fields.
+     */
     async preview(
       eventId: string,
       input: { subject: string; preheader: string; design: EmailTree },
+      /** A read-only demo account's: the event's fields hidden. */
+      { hidden = false }: { hidden?: boolean } = {},
     ) {
       const event = await eventOf(eventId);
       const { settings } = await readSettings(db);
@@ -806,6 +859,7 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
       const email = await render({
         message: input,
         event,
+        fields: await fieldsFor(event, input, hidden),
         to: { email: "", name: "" },
         from: fromAddress(settings, deps.siteName),
         postalAddress: settings.postalAddress,
@@ -830,9 +884,15 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
       const design = designOf(row);
       const cards = await emailCardsFor([""], design);
       if (!cards) throw fail(409, "Its cards couldn't be looked up; try again");
+      const message = {
+        subject: row.subject,
+        preheader: row.preheader,
+        design,
+      };
       const email = await render({
-        message: { subject: row.subject, preheader: row.preheader, design },
+        message,
         event,
+        fields: await fieldsFor(event, message),
         to: { email: to.email, name: to.name.split(/\s+/)[0] ?? "" },
         from: state.from,
         postalAddress: state.postalAddress,

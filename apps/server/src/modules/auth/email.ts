@@ -6,7 +6,12 @@
  * address, nothing is sent and features say email isn't set up.
  */
 import { randomUUID } from "node:crypto";
-import { type EmailData, type EmailKind, emailKinds } from "@repo/contracts";
+import {
+  type EmailData,
+  type EmailKind,
+  emailKinds,
+  usesEventFields,
+} from "@repo/contracts";
 import { type EmailEdit, renderEmail } from "@repo/emails";
 import { APIError } from "better-auth/api";
 import type { Environment } from "../../config/env.js";
@@ -108,6 +113,11 @@ type SendOptions = {
    * the template in code. Without it, the edit an admin saved is used.
    */
   edit?: EmailEdit | null;
+  /**
+   * The fields of the event it's about (`event.title`…, PRD 155 part E),
+   * looked up only when the edit that sends holds one.
+   */
+  fields?: () => Promise<Record<string, string>>;
 };
 
 function notConfigured() {
@@ -148,6 +158,8 @@ export function createEmailSender(
     };
     const saved = options.edit === undefined;
     const edit = saved ? await templateEdit(kind) : options.edit;
+    if (options.fields && edit && usesEventFields(edit))
+      data.fields = { ...(await options.fields()), ...data.fields };
     let rendered: Awaited<ReturnType<typeof renderEmail>>;
     try {
       rendered = await renderEmail(kind, data, brand, edit);

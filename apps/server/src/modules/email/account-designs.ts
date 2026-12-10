@@ -305,14 +305,23 @@ export function createAccountDesigns(
     return discard(kind);
   }
 
+  /**
+   * The sample values, an event's email's fields the canvas's previewed
+   * event's when it sends them (PRD 155, part E).
+   */
+  const sampleOf = (kind: EmailKind, fields?: Record<string, string>) => {
+    const sample = sampleData(kind, site.origin);
+    return fields && sample.fields ? { ...sample, fields } : sample;
+  };
+
   /** A draft drawn as it would arrive, with sample values. */
   async function preview(
     kind: EmailKind,
-    draft: Draft,
+    draft: Draft & { fields?: Record<string, string> },
   ): Promise<EmailRendered> {
     const email = await renderEmail(
       kind,
-      sampleData(kind, site.origin),
+      sampleOf(kind, draft.fields),
       { ...site, design: await currentEmailDesign() },
       {
         subject: draft.subject,
@@ -329,12 +338,17 @@ export function createAccountDesigns(
   }
 
   /** The draft, as it is, to one address with sample values. */
-  async function test(kind: EmailKind, to: string, send: SendEmail) {
+  async function test(
+    kind: EmailKind,
+    to: string,
+    send: SendEmail,
+    fields?: Record<string, string>,
+  ) {
     const { draft } = await current(kind);
     const problem = refusal(draft, kind);
     if (problem) throw new HTTPException(400, { message: problem });
     await send(
-      { kind, email: to, ...sampleData(kind, site.origin) },
+      { kind, email: to, ...sampleOf(kind, fields) },
       {
         edit: {
           subject: draft.subject,
