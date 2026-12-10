@@ -109,7 +109,8 @@ function Activations({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Name</TableHead>
+              {/* The name takes the room the others leave, cut short only past it. */}
+              <TableHead className="w-full">Name</TableHead>
               <TableHead className="max-sm:hidden">Activated</TableHead>
               <TableHead className="text-right">
                 <span className="sr-only">Actions</span>
@@ -119,7 +120,7 @@ function Activations({
           <TableBody>
             {license.instances.map((instance) => (
               <TableRow key={instance.id}>
-                <TableCell className="max-w-0">
+                <TableCell className="w-full max-w-0">
                   <span className="grid min-w-0">
                     <span className="truncate text-foreground">
                       {instance.name}
