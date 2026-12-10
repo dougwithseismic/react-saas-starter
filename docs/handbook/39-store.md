@@ -1583,7 +1583,7 @@ The route masks `recent` emails for a read-only account (`orderRecoveryShown` in
 hidden while searching or filtering), and the order's Payment card says "From abandoned
 checkout #…".
 
-**Storage** (migration `0171_checkout-recovery.sql`):
+**Storage** (migration `0169_checkout-recovery.sql`):
 
 - `store_abandoned_checkouts`: cascades with its order, indexed on `created_at` and
   `lower(email)`;

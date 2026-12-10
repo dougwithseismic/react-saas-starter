@@ -134,7 +134,7 @@ send cookies.
   `routes.ts`, `privacy.ts`, `samples.ts`.
 - `packages/contracts/src/licenses.ts`: the alphabet and format, statuses, limits, schemas,
   error codes, `isLicenseApiPath`.
-- `packages/db/src/schema/licenses.ts` and `packages/db/drizzle/0169_license-keys.sql`:
+- `packages/db/src/schema/licenses.ts` and `packages/db/drizzle/0168_license-keys.sql`:
   `license_products`, `license_keys`, `license_activations`.
 - `apps/server/src/modules/store/orders.ts` (the `licenses` dep, `pay()` and
   `revokeIfRefunded`) and `store/order-emails.ts` (`licenseKeysPart`).

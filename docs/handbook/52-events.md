@@ -528,7 +528,7 @@ sales are orders with `door_payment`; feedback is `event_feedback` and message r
   (`event_ticket_tiers.members`, `approval`, `event_tickets.request_id`, `approval_until`, `approved_at`,
   `cancel_told_at`, the `pending` status, `event_ticket_waitlist`); the capture and release
   are `capturePayment` and `cancelPayment` in `apps/server/src/modules/billing/stripe.ts`.
-- The door and the attendee list: `packages/db/drizzle/0168_ticket-door.sql`
+- The door and the attendee list: `packages/db/drizzle/0167_ticket-door.sql`
   (`event_tickets.checked_in_at`, `checked_in_by`, `checked_in_name`, `check_in_key`,
   `event_ticket_settings.door_version`, `store_orders.door_payment`),
   `packages/contracts/src/door.ts`, `apps/server/src/modules/events/door.ts`, `door-routes.ts`,

@@ -142,6 +142,16 @@ for it in `design-system/components.tsx`.
 3. Review the new SQL in `packages/db/drizzle/` and commit it with `meta/`.
 4. Apply it with `DATABASE_URL=... pnpm db:migrate`, and migrate the test database too.
 
+A migration's number is its place in the journal: `0170_x.sql` is the entry with `idx` 170, and
+its snapshot is `meta/0170_snapshot.json`. Keep it that way. drizzle-kit takes the snapshot whose
+file name sorts last as the schema to diff against, and names the next migration after the last
+`idx`. So a number that runs ahead of the journal, or a migration that sorts before the one it
+follows, makes the next `db:generate` repeat old statements or overwrite a snapshot. When two
+branches each add a migration, whichever merges second takes the next number on main, a `when`
+later than every entry before it, and a snapshot regenerated on top of main's last one. A
+migration already applied can still be renamed: the runner compares only `when` with the last
+one applied.
+
 ### Add an admin page
 
 1. Add the server route under `/admin/...` and guard it with `requireAdmin(auth)`.
