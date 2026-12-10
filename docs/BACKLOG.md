@@ -638,7 +638,7 @@ appends a step beside PRD 151's trigger in `automation-flows.ts`; PRD 153 owns `
 They run beside PRD 147 part C (events).
 
 ## UX
-- [ ] (seen 2026-12-10 verifying PRD 150) A license key's page in Admin → Store → Licenses cuts a device's name short ("Office MacBoo…") in the activations table with half the card empty: let the Name column take the room. S.
+- [x] (LIVE 2026-12-10 36cc6649d; seen verifying PRD 150) A license key's page in Admin → Store → Licenses cuts a device's name short ("Office MacBoo…") in the activations table with half the card empty: let the Name column take the room. S.
 
 
 Deep pass on production, 2026-12-07 (desktop and iPhone 13; evidence in the lead's scratchpad `uxpass/`). Worst first:

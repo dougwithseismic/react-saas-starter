@@ -121,8 +121,8 @@ Built by a background agent for the lead, reviewed and fixed before merge. Migra
     what each open sample order's lines are owed, once; `demo:sample-data --apply` in production
     added the setting, the key for sample order #1008 and its sample device. The viewer sees it
     whole, and `validate` answers it `active`, 1 of 3.
-  - The key page's activations table cuts a device's name short ("Office MacBoo…") with room
-    to spare.
+  - (Fixed the same day, 36cc6649d.) The key page's activations table cut a device's name short
+    ("Office MacBoo…") with room to spare; the Name column now takes the free width.
   - `activate` isn't idempotent: a retry uses another place.
   - `license_keys.order_item_id` has no index (order lines are rarely deleted).
   - There's no test of two concurrent activations; the code locks the key row.
