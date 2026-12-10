@@ -436,7 +436,9 @@ test("an event's Page design card chooses its design and opens it previewing thi
     "Workshop",
     "Conference (draft)",
   ]);
-  // The default, drawn with this event.
+  // The default, drawn with this event. A preview draws near the screen,
+  // and on a phone the card is below the fold.
+  await card.scrollIntoViewIfNeeded();
   await expect(
     card.locator("[data-draft-preview]").getByText("Event page design"),
   ).toBeAttached();
