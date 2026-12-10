@@ -2,6 +2,25 @@
 
 ## 2026-12-10
 
+### Paid one-to-one sessions, booked from your own hours (PRD 153, part A) · New
+- **Admin → Bookings → Hours** sets the days and hours you take sessions, in your time zone,
+  and the days you're away.
+- **Admin → Bookings → Types** adds the sessions people book: a title, a length, a price or
+  free, your meeting link, time kept clear after each, the notice you need, how far ahead and
+  until when it can be moved or cancelled.
+- Your sessions are at `/book`, each with its own page in your site's design. People see the
+  open times in their own time zone, pick one and give their name and email.
+- A free session is booked at once. A paid one goes through your store's checkout, without
+  leaving the page, with the time held for 15 minutes while they pay.
+- Two people can never book the same time: whoever comes second is told plainly and picks
+  another.
+- The confirmation email has the meeting link and a calendar file. The booking's own page
+  moves it to another open time or cancels it, and a paid one is refunded in full.
+- **Admin → Bookings** lists bookings to come and past ones, and cancels one with a full
+  refund. The read-only demo sees bookers as initials.
+- Try it: set your hours, add a free 30-minute intro call in **Admin → Bookings → Types**, and
+  book it from `/book/intro-call` in a private window.
+
 ### Email your event's attendees, remind ticket holders, and ask how it went (PRD 147, part C2) · New
 - **People → Email attendees** opens a message on the same email canvas as campaigns. Choose
   who gets it in the right panel (some tiers, or only the people who were or weren't let in),

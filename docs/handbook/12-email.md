@@ -16,8 +16,8 @@ are two streams, each from its own subdomain, so one can't hurt the other's repu
   notices, notices to admins, the [Audience](audience)'s confirmations, downloads, enquiries,
   tool results and paywall links, [Forms](forms)' notices and auto-replies, [Store](store)
   orders, [Courses](courses)' emails to students, gift memberships ([Billing](billing)),
-  review requests ([Verified reviews](reviews)) and [Events](events)' registrations, tickets and
-  the email after an event.
+  review requests ([Verified reviews](reviews)), [Events](events)' registrations, tickets and
+  the email after an event, and [Bookings](bookings)' confirmations, moves and cancellations.
 - **The [Newsletter](newsletter)** goes from its own sender on a `news.` subdomain, set in
   Admin → Newsletter → Sending. Its broadcasts and welcome emails carry one-click unsubscribe and
   their own suppressions.
@@ -288,6 +288,7 @@ The kinds, their templates and who sends them:
 | `event` | `event.tsx` | an event's registration: the confirmation, reminders, a cancellation or new time, a waitlist place ([Events](events)) |
 | `ticket` | `ticket.tsx` | an event's tickets, one email per attendee with a QR code per ticket, the apology when a lapsed checkout's places were sold, and requests and waitlist mails, whose footer `ticketReason` picks; and ticket holders' reminders a day and an hour before and a new time (`events/tickets.ts`, [Events](events)) |
 | `eventFollowUp` | `event-follow-up.tsx` | two hours after an event: thanks for coming (or joining) with "How was it?" as five score links (the `choices` block), or a sorry we missed you to a ticket holder who wasn't let in; the replay or the event's page, and what's next (`events/follow-up.ts`, [Events](events)) |
+| `booking` | `booking.tsx` | a booked session confirmed, moved or cancelled, in the booker's time zone with the meeting link, a button to the booking's page and its .ics attached, and the host's note of each (`bookings/service.ts`, [Bookings](bookings)) |
 
 Each template uses the fields it needs. `subject` and `body` carry the words for notices,
 enquiries, form emails, orders and course emails; `html` replaces `body` where the server made

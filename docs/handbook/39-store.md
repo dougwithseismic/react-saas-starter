@@ -1169,6 +1169,22 @@ downloads, and `revokeIfRefunded` calls `revoke` when a refund leaves the order 
 The order's admin page, the page after checkout and Account → Orders read the keys from the
 licenses module's own routes.
 
+## Bookings
+
+PRD 153 part A sells one-to-one sessions through the store's checkout (see
+[Bookings](bookings)). Each paid booking type has one product of kind `booking`, unlisted,
+with one variant whose id is the type's, made and archived only from Admin → Bookings:
+picking Booking as a kind in Admin → Store, editing or deleting the product there, putting it
+in a cart or a bundle answers 400 and says where to go. Bumps never offer it (`bumpKinds`).
+The booking page buys it straight through `POST /api/book/<slug>`, which makes an order with no
+cart (one line of kind `booking`) held for 15 minutes, then opens the same `EmbeddedStripe`.
+
+The paid webhook's `pay()` calls `OrderWriterDeps.bookings.issue` in its transaction, which
+confirms the booking, or cancels it and refunds the order when a lapsed checkout's slot was
+taken meanwhile. `booking` is a self-grant kind: a refund that takes its line back cancels the
+booking in `revokeGrants`, and the line reads "Refunded" in Account → Orders. The order email
+calls it "a booking".
+
 ## Order bumps
 
 Part A1 of PRD 126. A product can offer one more product at checkout: one tick box, in the same
