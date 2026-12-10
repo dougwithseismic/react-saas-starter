@@ -352,25 +352,49 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
     };
   }
 
-  async function createSchedule(input: AgentJobScheduleInput, adminId: string) {
-    const [taken] = await db.select({ n: count() }).from(schedules);
-    if ((taken?.n ?? 0) >= agentJobLimits.schedules)
-      throw new HTTPException(409, {
-        message: `There can be ${agentJobLimits.schedules} schedules at most: delete one first`,
-      });
-    const at = now();
-    const [row] = await db
-      .insert(schedules)
-      .values({
-        id: randomUUID(),
-        ...input,
-        nextDueAt: input.enabled ? nextAgentJobDue(input, at) : null,
-        createdBy: adminId,
-        updatedBy: adminId,
-        createdAt: at,
-        updatedAt: at,
-      })
-      .returning();
+  /**
+   * Adds a schedule. The checks and the insert hold the schedules' lock
+   * (PRD 152's key), so two adds at once can't pass the cap between them,
+   * nor both take a ready-made job's name (`onlyName`).
+   */
+  async function insertSchedule(
+    input: AgentJobScheduleInput,
+    adminId: string,
+    onlyName?: string,
+  ) {
+    const row = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(152, 1)`);
+      if (onlyName) {
+        const [same] = await tx
+          .select({ id: schedules.id })
+          .from(schedules)
+          .where(eq(schedules.name, onlyName))
+          .limit(1);
+        if (same)
+          throw new HTTPException(409, {
+            message: `There's a schedule called “${onlyName}” already: change that one instead`,
+          });
+      }
+      const [taken] = await tx.select({ n: count() }).from(schedules);
+      if ((taken?.n ?? 0) >= agentJobLimits.schedules)
+        throw new HTTPException(409, {
+          message: `There can be ${agentJobLimits.schedules} schedules at most: delete one first`,
+        });
+      const at = now();
+      const [inserted] = await tx
+        .insert(schedules)
+        .values({
+          id: randomUUID(),
+          ...input,
+          nextDueAt: input.enabled ? nextAgentJobDue(input, at) : null,
+          createdBy: adminId,
+          updatedBy: adminId,
+          createdAt: at,
+          updatedAt: at,
+        })
+        .returning();
+      return inserted;
+    });
     if (!row) throw scheduleNotFound();
     return scheduleShown(row);
   }
@@ -561,12 +585,14 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
       };
     },
 
-    createSchedule,
+    createSchedule: (input: AgentJobScheduleInput, adminId: string) =>
+      insertSchedule(input, adminId),
 
     /**
      * A ready-made job (PRD 152, part B) added as a schedule, on, at its
      * default time; the words come from the code. Refused while a schedule
-     * has its name, so a second click doesn't make a second.
+     * has its name, so a second click, or a second admin, doesn't make a
+     * second.
      */
     async addTemplate(id: AgentJobTemplateId, adminId: string) {
       const template = agentJobTemplates.find((each) => each.id === id);
@@ -574,16 +600,11 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
         throw new HTTPException(400, {
           message: "That ready-made job doesn't exist",
         });
-      const [same] = await db
-        .select({ id: schedules.id })
-        .from(schedules)
-        .where(eq(schedules.name, template.name))
-        .limit(1);
-      if (same)
-        throw new HTTPException(409, {
-          message: `There's a schedule called “${template.name}” already: change that one instead`,
-        });
-      return createSchedule(agentJobTemplateSchedule(template), adminId);
+      return insertSchedule(
+        agentJobTemplateSchedule(template),
+        adminId,
+        template.name,
+      );
     },
 
     async updateSchedule(
