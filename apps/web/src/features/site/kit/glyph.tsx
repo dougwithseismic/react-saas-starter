@@ -7,6 +7,7 @@ import {
   Bot,
   Building2,
   Calculator,
+  CalendarCheck,
   CalendarClock,
   CalendarDays,
   Code2,
@@ -152,6 +153,8 @@ export const featureIcons = {
   support: Headset,
   // Short links and QR codes (PRD 148)
   qr: QrCode,
+  // Paid one-to-one sessions (PRD 153)
+  bookings: CalendarCheck,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

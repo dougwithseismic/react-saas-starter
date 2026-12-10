@@ -282,6 +282,19 @@ export const screens: Record<string, Info> = {
       "tickets",
     ],
   },
+  "/admin/bookings": {
+    label: "Bookings",
+    words: [
+      "appointments",
+      "sessions",
+      "one to one",
+      "1:1",
+      "coaching",
+      "consultations",
+      "calendly",
+      "scheduling",
+    ],
+  },
   "/admin/community": {
     label: "Community",
     words: ["forum", "spaces", "discussions", "groups", "moderation"],
@@ -554,6 +567,18 @@ export const tabs: readonly TabInfo[] = [
     label,
     words,
   })),
+  {
+    screen: "/admin/bookings",
+    search: "tab=types",
+    label: "Booking types",
+    words: ["session types", "intro call", "meeting link", "price"],
+  },
+  {
+    screen: "/admin/bookings",
+    search: "tab=hours",
+    label: "Booking hours",
+    words: ["availability", "working hours", "time off", "holiday"],
+  },
   {
     screen: "/admin/comments",
     search: "view=all",

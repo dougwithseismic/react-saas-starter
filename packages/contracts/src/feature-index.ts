@@ -353,6 +353,16 @@ export const featureIndex: FeatureSummary[] = [
     docs: "members-only-content",
     clip: "paywalls",
   },
+  {
+    key: "bookings",
+    name: "Bookings",
+    short: "Paid one-to-one sessions",
+    group: "sell",
+    status: "building",
+    icon: "bookings",
+    docs: "bookings",
+    clip: "bookings",
+  },
   // ---------------------------------------------------- Teach and community
   {
     key: "courses",
