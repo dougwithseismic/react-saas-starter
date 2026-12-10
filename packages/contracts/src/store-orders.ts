@@ -18,6 +18,7 @@ import {
   orderStatuses,
   publicOrderSchema,
 } from "./store-checkout.js";
+import { orderRecoveredSchema, orderRecoverySchema } from "./store-recovery.js";
 
 export const orderLimits = {
   note: 2000,
@@ -160,6 +161,11 @@ export const adminOrderListSchema = z.object({
     refunded: z.number().int(),
     cancelled: z.number().int(),
   }),
+  /**
+   * Abandoned checkouts and the orders their resume links won back (PRD
+   * 151), over the last 30 days.
+   */
+  recovery: orderRecoverySchema.optional(),
 });
 export type AdminOrderList = z.infer<typeof adminOrderListSchema>;
 
@@ -283,6 +289,8 @@ export const adminOrderSchema = z.object({
   shippingAddress: orderAddressSchema.nullable(),
   shippingRate: z.string().nullable(),
   promotionCodes: z.array(z.string()),
+  /** Paid through an abandoned checkout's resume link (PRD 151). */
+  recovered: orderRecoveredSchema.nullable().optional(),
   /** The buyer's note from the cart. */
   note: z.string(),
   payment: z.object({

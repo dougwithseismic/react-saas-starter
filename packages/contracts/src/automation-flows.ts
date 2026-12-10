@@ -18,6 +18,12 @@ import {
   personConditionOptions,
   personTagSchema,
 } from "./segments.js";
+import {
+  checkoutEmailSlots,
+  recoveryFirstDesign,
+  recoveryLimits,
+  recoverySecondDesign,
+} from "./store-recovery.js";
 
 /*
  * Automations for people (PRD 123): a trigger, optional conditions, and
@@ -70,6 +76,7 @@ export const flowTriggerTypes = [
   "inactive",
   "plan_changed",
   "payment_failed",
+  "checkout_abandoned",
 ] as const;
 export type FlowTriggerType = (typeof flowTriggerTypes)[number];
 
@@ -120,6 +127,14 @@ export const flowTriggerSchema = z.discriminatedUnion("type", [
   }),
   /** Stripe couldn't take a payment from their organisation. */
   z.object({ type: z.literal("payment_failed") }),
+  /**
+   * A store checkout of theirs expired unpaid (PRD 151), and they may be
+   * emailed about it; a product's slug narrows it to carts that had it.
+   */
+  z.object({
+    type: z.literal("checkout_abandoned"),
+    product: z.string().nullable(),
+  }),
 ]);
 export type FlowTrigger = z.infer<typeof flowTriggerSchema>;
 
@@ -136,6 +151,7 @@ export const flowTriggerLabels: Record<FlowTriggerType, string> = {
   inactive: "Goes quiet",
   plan_changed: "Changes plan",
   payment_failed: "A payment fails",
+  checkout_abandoned: "Leaves a checkout",
 };
 
 /* Conditions --------------------------------------------------------- */
@@ -261,6 +277,21 @@ const flowLeafStepOptions = [
      * and `{{first_name}}` in them is filled as in the body.
      */
     design: emailTreeSchema.nullable().optional(),
+    /**
+     * An abandoned checkout's email (PRD 151): a single-use code for this
+     * much off, made from the store's discounts as the email is sent and
+     * expiring with its resume link. Null or missing: no code.
+     */
+    discount: z
+      .object({
+        percentOff: z
+          .number()
+          .int()
+          .min(recoveryLimits.percentOff.min)
+          .max(recoveryLimits.percentOff.max),
+      })
+      .nullable()
+      .optional(),
   }),
   z.object({
     id: stepId,
@@ -480,7 +511,14 @@ export type FlowInput = z.infer<typeof flowInputSchema>;
  * What stops an automation being turned on, in plain words; null when it
  * can go. Drafts can be saved with any of these.
  */
-export function flowProblem(flow: Pick<FlowInput, "steps">): string | null {
+export function flowProblem(
+  flow: Pick<FlowInput, "steps"> & { trigger?: FlowTrigger },
+): string | null {
+  // An abandoned checkout's emails have its link and its message (PRD 151).
+  const slots =
+    flow.trigger?.type === "checkout_abandoned"
+      ? checkoutEmailSlots
+      : undefined;
   const places = [...flowPlaces(flow.steps).values()];
   if (
     !places.some(({ step }) => step.type !== "wait" && step.type !== "branch")
@@ -489,12 +527,14 @@ export function flowProblem(flow: Pick<FlowInput, "steps">): string | null {
   for (const { step, name, order } of places) {
     if (step.type === "email" && step.design) {
       if (!step.subject) return `${name}'s email needs a subject.`;
-      const problem = emailTreeProblems(step.design).find(
+      const problem = emailTreeProblems(step.design, slots).find(
         (each) => each.level === "error",
       );
       if (problem) return `${name}'s email: ${problem.message}`;
     } else if (step.type === "email" && (!step.subject || !step.body.trim()))
       return `${name}'s email needs a subject and words.`;
+    if (step.type === "email" && step.discount && !slots)
+      return `${name}'s email makes a code, which only an abandoned checkout's emails can do.`;
     if (step.type === "notify" && !step.subject)
       return `${name}'s note to the admins needs a subject.`;
     if (step.type !== "branch") continue;
@@ -684,6 +724,14 @@ export const flowEmailPreviewSchema = z.object({
     body: z.string().max(flowLimits.bodyMax),
     design: emailTreeSchema.nullable().optional(),
   }),
+  /**
+   * An abandoned checkout's email (PRD 151): drawn with an example cart in
+   * its message block, and a code when the step makes one.
+   */
+  checkout: z
+    .object({ percentOff: z.number().int().nullable() })
+    .nullable()
+    .optional(),
 });
 export type FlowEmailPreview = z.infer<typeof flowEmailPreviewSchema>;
 export const flowTestResultSchema = z.object({ sentTo: z.string() });
@@ -1006,6 +1054,36 @@ export const flowStarters: readonly FlowStarter[] = [
           },
         ],
         no: [],
+      },
+    ],
+  },
+  {
+    id: "abandoned-checkout",
+    name: "Win back an abandoned checkout",
+    description:
+      "When a store checkout expires unpaid: an hour later an email with their cart and a link that opens it again, then a day later a reminder, with a single-use code if you set one. Only people who agreed to marketing email, once a week at most, and anyone who buys leaves it.",
+    trigger: { type: "checkout_abandoned", product: null },
+    conditions: [],
+    repeat: true,
+    steps: [
+      { id: "wait-1-hour", type: "wait", amount: 1, unit: "hours" },
+      {
+        id: "your-cart",
+        type: "email",
+        subject: "You left something in your cart",
+        preheader: "It's saved just as you left it.",
+        body: "Hi {{first_name}}, your cart is saved just as you left it.",
+        design: recoveryFirstDesign,
+      },
+      { id: "wait-1-day", type: "wait", amount: 1, unit: "days" },
+      {
+        id: "still-waiting",
+        type: "email",
+        subject: "Your cart is still waiting",
+        preheader: "Everything's where you left it.",
+        body: "Hi {{first_name}}, your cart is still saved.",
+        design: recoverySecondDesign,
+        discount: null,
       },
     ],
   },

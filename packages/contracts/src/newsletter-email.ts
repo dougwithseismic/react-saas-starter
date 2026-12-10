@@ -63,6 +63,12 @@ export type EmailPost = {
    * body; a designed email has no paywall break.
    */
   design?: EmailTree | null;
+  /**
+   * The design's message block (PRD 151): Markdown the server writes for
+   * each email, like an abandoned checkout's cart. Without it, the block
+   * draws nothing.
+   */
+  message?: string | null;
   /** A poll (PRD 120), at the end of what each copy reads. */
   poll?: Pick<
     PollSettings,

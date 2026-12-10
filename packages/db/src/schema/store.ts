@@ -269,6 +269,10 @@ export const storeCarts = pgTable(
     // The buyer chose to pay in instalments (PRD 126): checkout uses the
     // product's payment plan while the cart is that product alone.
     instalments: boolean("instalments").notNull().default(false),
+    // Filled again from an abandoned checkout's resume link (PRD 151): the
+    // order checkout makes from it carries the link, so it counts as
+    // recovered once it's paid.
+    recoveryLinkId: text("recovery_link_id"),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
     expiresAt: at("expires_at").notNull(),
@@ -429,6 +433,12 @@ export const storeOrders = pgTable(
     trackingNumber: text("tracking_number").notNull().default(""),
     trackingUrl: text("tracking_url").notNull().default(""),
     cancelledAt: at("cancelled_at"),
+    // The resume link of an abandoned checkout this order came from (PRD
+    // 151): paid, it's a recovered order.
+    recoveryLinkId: text("recovery_link_id").references(
+      (): AnyPgColumn => storeRecoveryLinks.id,
+      { onDelete: "set null" },
+    ),
     // Creation time of the last Stripe event applied.
     stripeEventAt: at("stripe_event_at"),
     paidAt: at("paid_at"),
@@ -451,6 +461,9 @@ export const storeOrders = pgTable(
       "store_orders_door_payment",
       sql`${t.doorPayment} is null or ${t.doorPayment} in ('cash', 'card')`,
     ),
+    index("store_orders_recovery_idx")
+      .on(t.recoveryLinkId)
+      .where(sql`${t.recoveryLinkId} is not null`),
   ],
 );
 
@@ -659,4 +672,50 @@ export const storeStockAlerts = pgTable(
       .where(sql`${table.sentAt} is null`),
     index("store_stock_alerts_email_idx").on(table.email),
   ],
+);
+
+// Win back abandoned checkouts (PRD 151). A store checkout that expired
+// unpaid, kept by billing's webhook once it has marked the order expired,
+// only for someone who may be emailed about it: they ticked Stripe's
+// promotional-email box (`checkout`), or they're a confirmed newsletter
+// subscriber, who agreed to marketing (`subscriber`). Automations for
+// people read these rows (the `checkout_abandoned` trigger).
+export const storeAbandonedCheckouts = pgTable(
+  "store_abandoned_checkouts",
+  {
+    orderId: text("order_id")
+      .primaryKey()
+      .references(() => storeOrders.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    consent: text("consent").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("store_abandoned_checkouts_created_idx").on(t.createdAt),
+    index("store_abandoned_checkouts_email_idx").on(sql`lower(${t.email})`),
+  ],
+);
+
+// A resume link (PRD 151): one per automation email that carried it (the
+// email's step row, so sending it again makes no second link), good once
+// for 30 days. Opening it fills the visitor's cart from the order's lines;
+// the code made for the email, if any, expires with it.
+export const storeRecoveryLinks = pgTable(
+  "store_recovery_links",
+  {
+    id: text("id").primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => storeOrders.id, { onDelete: "cascade" }),
+    // The automation email's step row (`automation_flow_steps`); no
+    // reference, so the link outlives an automation that's deleted.
+    stepRowId: text("step_row_id").unique(),
+    discountId: text("discount_id").references(() => storeDiscounts.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: at("expires_at").notNull(),
+    usedAt: at("used_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("store_recovery_links_order_idx").on(t.orderId)],
 );

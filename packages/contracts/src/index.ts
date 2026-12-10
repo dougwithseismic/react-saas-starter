@@ -189,6 +189,7 @@ export * from "./store.js";
 export * from "./store-checkout.js";
 export * from "./store-orders.js";
 export * from "./store-promos.js";
+export * from "./store-recovery.js";
 export * from "./support.js";
 export * from "./support-agent.js";
 export * from "./support-files.js";
