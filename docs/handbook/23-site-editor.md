@@ -2908,10 +2908,9 @@ work as the Event page does, with the same tokens, pickers, chips and hidden-whe
 - **Template.** The template's Product page (`site-template/pages/store.ts`) is these blocks
   and bound layers: the breadcrumb row (Home / Shop / category / product, as inline Markdown
   texts, the category's step gone when there's none), then the Gallery beside a sticky column
-  with the On sale chip, the name, the rating (linking to `#reviews`), Price, Stock, Bundle
-  contents and the Buy box; then the description in an Article, Product reviews, and more from
-  the category. No summary layer: without a search description it would repeat the
-  description's first paragraph. Product details stays in Insert and keeps working. The site patch replaces an
+  with the On sale chip, the name, the rating (linking to `#reviews`), Price, the Summary, Stock,
+  Bundle contents and the Buy box; then the description in an Article, Product reviews, and
+  more from the category. Product details stays in Insert and keeps working. The site patch replaces an
   unedited Product page (template point 88, see [Deployment](deployment)).
 
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,

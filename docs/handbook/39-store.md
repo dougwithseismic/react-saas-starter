@@ -386,8 +386,8 @@ draw what the existing endpoints answer and buy through the existing paths.
 The template's Product page is built from these blocks and bound layers (the Home / Shop /
 category / product breadcrumb row as Product details drew it, the On sale chip, the name, the
 rating linking to the reviews, the description in an Article) with "You might also like" below.
-It has no summary layer: with no search description, `{product.summary}` is the description's
-first paragraph, which the Article shows anyway. Product details stays in Insert and keeps
+Its Summary layer under the price is `{product.summary}`: the search description, else the
+description's first paragraph, which then shows twice (left as is). Product details stays in Insert and keeps
 working. The site patch replaces an unedited Product page and
 leaves an edited one, which `--replace store/product` takes (template point 88, see
 [Deployment](deployment)).

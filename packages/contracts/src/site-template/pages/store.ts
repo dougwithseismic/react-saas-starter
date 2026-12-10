@@ -150,6 +150,12 @@ export function productPageSections(): BlockSpec[] {
                   size: "medium",
                   showTax: true,
                 }),
+                text("{product.summary}", {
+                  name: "Summary",
+                  tag: "p",
+                  preset: "body",
+                  style: sx({ color: muted }),
+                }),
                 block("ProductStock", "Stock"),
                 block("ProductBundle", "Bundle contents"),
                 block("ProductBuyBox", "Buy box", {
