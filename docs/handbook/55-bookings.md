@@ -1,6 +1,6 @@
 ---
 title: Bookings
-summary: Paid one-to-one sessions (PRD 153, parts A and B). One host's weekly hours and time off in their own time zone; booking types with a length, a price (or free), a meeting link, a buffer, notice, how far ahead and a cut-off for changes; /book and /book/<slug> in the site's design, with the open times in the booker's time zone. Booking takes the settings row's lock, backed by a partial unique index on a live booking's start, so two people never get one slot. Free bookings are confirmed at once; paid ones are an order of the type's own store product (kind `booking`) through the store's embedded Stripe checkout, the slot held 15 minutes like a ticket's seat and confirmed only by Stripe's webhook. A signed link moves or cancels a booking until its cut-off; a paid one cancelled is refunded what was paid, tax included; a refund Stripe never answers is asked for again with the same key, and one it refuses is left to the host, with an email. Emails carry an .ics file and the meeting link. Admin → Bookings has Bookings, Types and Hours tabs; the read-only demo sees real bookers as initials and masked emails. Part B: the host's private calendar address (iCal), read every 15 minutes through the webhooks' address guard and parsed in a worker thread that's ended after 5 seconds, takes its busy times off the open times, leaves out and counts events it can't read, keeps the last good read when a read fails, and is never returned, logged or audited; reminders per type (up to three, to the booker and optionally the host) go from the ticker once per booking version; agent tools list and read bookings, types and availability, and cancel one with an admin's approval.
+summary: Paid one-to-one sessions (PRD 153, parts A, B and B2). One host's weekly hours and time off in their own time zone; booking types with a length, a price (or free), a meeting link, a buffer, notice, how far ahead and a cut-off for changes; /book and /book/<slug> in the site's design, with the open times in the booker's time zone. Booking takes the settings row's lock, backed by a partial unique index on a live booking's start, so two people never get one slot. Free bookings are confirmed at once; paid ones are an order of the type's own store product (kind `booking`) through the store's embedded Stripe checkout, the slot held 15 minutes like a ticket's seat and confirmed only by Stripe's webhook. A signed link moves or cancels a booking until its cut-off; a paid one cancelled is refunded what was paid, tax included; a refund Stripe never answers is asked for again with the same key, and one it refuses is left to the host, with an email. Emails carry an .ics file and the meeting link. Admin → Bookings has Bookings, Types and Hours tabs; the read-only demo sees real bookers as initials and masked emails. Part B: the host's private calendar address (iCal), read every 15 minutes through the webhooks' address guard and parsed in a worker thread that's ended after 5 seconds, takes its busy times off the open times, leaves out and counts events it can't read, keeps the last good read when a read fails, and is never returned, logged or audited; reminders per type (up to three, to the booker and optionally the host) go from the ticker once per booking version; agent tools list and read bookings, types and availability, and cancel one with an admin's approval. Part B2: packages of N sessions of one type at a package price, bought signed in through the store's checkout (an unlisted product of kind `booking`), their credits turned on only by Stripe's webhook; a session booked from a credit skips checkout, spent by a conditional update under the settings lock so two bookings never take the last one; cancelling gives it back, moving keeps it, a full refund cancels what's left (booked sessions stay); admins add or take off a session, audited; Account → Orders lists the buyer's packages; `list_booking_packages` reads them.
 area: Product
 order: 55
 ---
@@ -48,7 +48,16 @@ Part B adds three things:
   the booking's page, and with **Remind me too** to the host's notify address.
 - **Agent tools** for bookings, on the registry (see below and [Agent tools](agent-tools)).
 
-Packages of sessions (part B's third item) are left for a follow-up.
+Part B2 adds **packages of sessions**. Admin → Bookings → Packages sells N sessions of one
+booking type at a package price, with an optional number of days they last from the purchase.
+`/book` lists the packages on sale under the types; buying one takes an account (signed out,
+**Sign in to buy** comes back to `/book`), and Stripe's embedded form takes the payment in a
+dialog. Once the webhook says it's paid, the buyer has that many **credits** of the type:
+the type's page offers "From your <package>" (chosen for them, with paying instead as the
+other choice) and books with no checkout. Account → Orders shows each package with the
+sessions left, until when, and **Book a session**. A package opens to its buyers
+(`?tab=packages&package=<id>`), each with sessions used and left, where an admin adds or takes
+off one.
 
 The public guide is `docs/public/74-bookings.md`.
 
@@ -86,6 +95,21 @@ Part B, migration `0175_bookings-calendar-reminders.sql`:
   and `remind_host`.
 - `bookings.reminded`: the minutes of the nearest reminder dealt with for this time, null until
   one is; a move sets it back to null.
+
+Part B2, migration `0176_booking-packages.sql`:
+
+- `booking_packages`: `type_id` (restrict: a type a package sells can't be deleted), `title`,
+  `sessions`, `price`, `expiry_days` (null: they don't run out), `status` (`active` or
+  `hidden`), `position` and `product_id`.
+- `booking_credits`: one per package bought, the buyer's to book from. `package_id` and
+  `type_id` (set null; `title` keeps the package's name), `user_id` (cascade), `order_id`
+  (cascade) and `order_item_id` (unique), `status` (`pending` while its checkout is open,
+  `active` once paid, `refunded`, or `lapsed` when the checkout closed unpaid), `sessions` as
+  bought, `used`, `added` (an admin's changes, plus or minus), `voided` (cancelled by a
+  refund), `expiry_days` as bought, `paid_at`, `expires_at` (from `paid_at`), `mail_pending`
+  and `mailed_at`. Left to book is `sessions + added - used - voided`.
+- `bookings.credit_id` (set null) and `bookings.credit_back` (a cancellation gave the session
+  back).
 
 ### Slots
 
@@ -233,6 +257,55 @@ again for refunds Stripe never answered, and sends emails still pending. When St
 session it was asked to end is already complete, the order's `reserved_until` moves a day on,
 so the slot stays held until the webhook confirms it.
 
+### Packages of sessions
+
+Each package has one unlisted store product of kind `booking` too (slug
+`booking-package-<id>`, one variant whose id is the package's at its price), on sale while the
+package and its type are on and archived otherwise. A package is of a paid type: a free type
+gets none (400), and a type a package sells can't be made free (409), so a free type's page
+offers no credits and booking one never spends a session. A package with any purchase, a
+`lapsed` one too (a late payment still turns it on), can be switched off but not deleted. Once
+bought (any credit not `lapsed`) its type can't change. A type with a package can't be
+deleted.
+
+`POST /api/book/packages/{packageId}` (signed in; the demo's read-only middleware refuses a
+viewer, as it does every `/api/book` write) is the only path the sign-in and booking limit
+middleware is registered on: `/book/packages/*` would match `/book/packages` too, the page of a
+type whose address is `packages`. It makes a store order of the product with
+`reserved_until` 31 minutes ahead (a Checkout Session's life), its line, and a `pending`
+credit, then opens Stripe's embedded session with `returnUrl` on Account → Orders. Stripe's
+webhook is the only thing that turns it on: `orderSide.issue` calls `issueCredits` first, which
+sets the credit `active` with `paid_at` and `expires_at`, or `refunded` if the order was
+refunded before it came, and emails the buyer and the host. The ticker lapses a pending credit
+whose order expired, failed or was cancelled; a late payment still turns a lapsed one on.
+Account → Orders shows a pending credit as being paid for while its checkout is open (a day at
+most) and, with no time limit, while its order is `processing` (a method that takes days to
+settle, such as a bank debit).
+
+`GET /api/book/{slug}` returns `credits` for a signed-in booker: their active credits of the
+type with sessions left and not run out, soonest to run out first. `POST /api/book/{slug}`
+with `creditId` (signed in, 403 otherwise) skips checkout. Inside the same transaction and
+settings lock as any booking, it spends the session with one conditional update:
+`used = used + 1` where the credit is the booker's, of this type, `active`, with one left and
+not run out. No row back is a 409 ("That package has no sessions left to book"). The booking is
+saved `confirmed` with price 0 and `credit_id`. The lock already queues two bookings; the
+condition is checked again under the credit's row lock, so even without it two bookings
+can't spend the last session. The integration test races them.
+
+A cancellation (the booker's, before the cut-off, or the host's) gives the session back with
+`used = used - 1` where the credit is still `active` and hasn't run out, and records
+`credit_back`. A package that has run out gets nothing back, since it couldn't be booked from.
+The emails and the booking's page say the session went back only when `credit_back` is set,
+and the page's cancel note promises it only while the package can take it (`credit.returns`).
+A move keeps it spent. A refund that takes back the package's line (`revokeGrants`) sets its credit
+`refunded` and `voided` to what was left; sessions already booked stay booked, and the host
+cancels them if they should go.
+
+`POST /api/admin/bookings/credits/{creditId}/adjust` takes `{ change: 1 | -1 }` under the
+credit's row lock: refused (409) for a refunded credit, one that has run out, when nothing is
+left to take off, or past 100 left. A credit that has run out reads as `expired` even with
+every session used, so Admin's + and − are off for it.
+
 ### Moving and cancelling
 
 The token is `<id>.<HMAC>` (`links.ts`, the same scheme as a ticket's), so nothing is stored
@@ -286,6 +359,13 @@ ask, or never answered for 23 hours) gets the host its own "Refund needed" email
 taken while it was paid for isn't the host's news, so the host hears of it only when its
 refund is owed.
 
+A package bought gets its own `booking` email once the webhook turns it on (`mailCredits`,
+claimed from `mail_pending = 'bought'`, keys `booking-credit-<id>-bought` and `…-host`): the
+sessions left, until when, a button to the type's page and a link to Account → Orders. The
+host's notify address hears who bought it. A session booked from a package says what's left
+of it in its confirmation, and a cancellation that gave it back says so; the host's note says
+"Booked from their <package>" or that the session went back.
+
 ### Admin
 
 `/api/admin/bookings` (list, `?when=upcoming|past`), `/{bookingId}/cancel`, `/types`
@@ -296,17 +376,24 @@ write has an audit rule (`booking.type_created`, `booking.type_saved`, `booking.
 `booking.availability_saved`, `booking.time_off_added`, `booking.time_off_removed`,
 `booking.cancelled`). Part B adds `/calendar` (get, put, delete) and `/calendar/sync` (post),
 audited as `booking.calendar_saved`, `booking.calendar_synced` and `booking.calendar_removed`
-with the route's details only.
+with the route's details only. Part B2 adds `/packages` (list, create), `/packages/{packageId}`
+(its buyers, newest first, 500 at most; save; delete) and `/credits/{creditId}/adjust`,
+audited as `booking.package_created`, `booking.package_saved`, `booking.package_deleted` and
+`booking.credits_adjusted` (with `change`, `before` and `left`, never the buyer). The buyer's
+own list is `GET /api/account/booking-packages`.
 
 ### Agent tools
 
 `apps/server/src/modules/agent-tools/booking-tools.ts`, admins only, on the registry with its
 settings, call log and audit: `list_bookings`, `get_booking`, `list_booking_types` and
-`get_booking_availability` read (on by default); `cancel_booking` has `needsApproval`, so it's
+`get_booking_availability` read (on by default), and part B2's `list_booking_packages` (the
+packages, or with `packageId` one's buyers); `cancel_booking` has `needsApproval`, so it's
 off until enabled and every call then waits for an admin's approval, and runs as that admin
 through `admin.cancel` (the booker emailed, a paid booking refunded) with `booking.cancelled`
-recorded. A viewer reads bookers through `bookingShown`, and the calendar's address as "Hidden
-in the demo".
+recorded. `list_bookings` and `get_booking` carry `creditId`, `packageTitle` and
+`creditBack`: a booking paid with a package's session has price 0 and a `creditId`. A viewer
+reads bookers through `bookingShown`, buyers through `creditShown`, and the calendar's address
+as "Hidden in the demo".
 
 ### The demo
 
@@ -314,7 +401,9 @@ in the demo".
 sample's, a viewer reads the booker's name as initials, their email masked and their note
 hidden. The public booking page answers whoever holds the link and has no viewer case. The
 calendar card shows a viewer that a calendar is connected, its busy times and when it was read,
-with "Hidden in the demo" for its host and no buttons.
+with "Hidden in the demo" for its host and no buttons. A package's buyers go through
+`creditShown` the same way (names as initials, emails masked, the numbers whole), and the
+Packages tab's buttons are off with the read-only message as their title.
 
 ### Pages and crawlers
 
@@ -331,14 +420,15 @@ with "Hidden in the demo" for its host and no buttons.
 - `apps/server/tsdown.config.ts`: the worker is its own entry, `dist/calendar-worker.mjs`.
 - `apps/server/src/modules/agent-tools/booking-tools.ts`.
 - `packages/contracts/src/bookings.ts`: limits, schemas, slots, words, paths.
-- `packages/db/src/schema/bookings.ts`, `packages/db/drizzle/0171_bookings.sql` and
-  `0175_bookings-calendar-reminders.sql`.
+- `packages/db/src/schema/bookings.ts`, `packages/db/drizzle/0171_bookings.sql`,
+  `0175_bookings-calendar-reminders.sql` and `0176_booking-packages.sql`.
 - `apps/server/src/modules/store/orders.ts` (the `bookings` dep in `pay()`), `store/bundles.ts`
   (`revokeGrants`), `store/cart.ts` and `store/service.ts` (the kind refused).
 - `packages/emails/src/templates/booking.tsx` and `booking-reminder.tsx`.
 - `apps/web/src/features/bookings/`: `book-list.tsx`, `book-page.tsx`, `booking-page.tsx`,
-  `slot-picker.tsx`, `admin/` (the list, types with their reminders, hours, and
-  `calendar.tsx`), `queries.ts`, `routes.ts`.
+  `slot-picker.tsx`, `admin/` (the list, types with their reminders, `packages.tsx`, hours,
+  and `calendar.tsx`), `queries.ts`, `routes.ts`; `apps/web/src/features/account/orders.tsx`
+  (the buyer's packages).
 - `apps/server/src/middleware/request-log.ts` (`loggedPath`) and
   `apps/web/src/lib/analytics-core.ts` (`analyticsPath`): a booking's link is logged and
   tracked as `/bookings/:token` and `/api/bookings/:token/…`.
@@ -351,7 +441,11 @@ with "Hidden in the demo" for its host and no buttons.
   `tests/fixtures/calendars/`: rules that never match, the worker ended, series from 1970, bad
   events, shared and missing UIDs), `apps/server/tests/integration/bookings-calendar.test.ts`
   (the calendar end to end against a local stub, events left out, a read ended, the page's
-  rate limit, reminders, the agent tools), the demo sweep
+  rate limit, reminders, the agent tools),
+  `apps/server/tests/integration/bookings-packages.test.ts` (a package bought through the
+  webhook, booked from, the race for the last session, given back and kept, adjusted and
+  audited, refunded, lapsed, run out, a settling payment, a free type, a type whose address is
+  `packages`, the agent tools, the viewer, the guards), the demo sweep
   in `demo-privacy.test.ts`, and `apps/web/tests/e2e/bookings.spec.ts`.
 
 ## Change it
@@ -376,6 +470,12 @@ state). The ticker runs every minute, so anything from a minute up works.
 `bookingReminderChoices` in contracts are the boxes the type dialog shows; the API takes any
 minutes between `bookingLimits.reminderMin` and `reminderMax`, three at most. A type saved with
 another time through the API shows it as a box too.
+
+### Sell a package of more than one type
+
+A credit is of one type (`booking_credits.type_id`), and the spend's condition matches it.
+Mixed packages need a list of types on the package and the credit, and the condition and
+`creditsFor` reading it.
 
 ### Add a field to the booking form
 
@@ -404,13 +504,18 @@ personal.
 - A calendar file is parsed only in the worker, which is ended after `parseMs`; nothing in it
   can hold the server's thread.
 - A reminder goes once per booking and time; none for a cancelled booking.
+- Only Stripe's webhook turns a package's credits on; no route marks one paid.
+- A session is spent only by the conditional update, never by reading and writing back, so
+  the last one can't be spent twice.
+- A refund cancels a package's unused sessions and never cancels a booked one by itself.
+- An admin's change to a buyer's sessions is audited without the buyer's name or email.
 
 ## Check it
 
 ```bash
 cd apps/server
 pnpm -s tsx --test tests/unit/bookings.test.ts tests/unit/booking-paths.test.ts tests/unit/booking-calendar.test.ts
-TEST_DATABASE_URL=… pnpm -s tsx --test --test-concurrency=1 tests/integration/bookings.test.ts tests/integration/bookings-calendar.test.ts tests/integration/demo-privacy.test.ts
+TEST_DATABASE_URL=… pnpm -s tsx --test --test-concurrency=1 tests/integration/bookings.test.ts tests/integration/bookings-calendar.test.ts tests/integration/bookings-packages.test.ts tests/integration/demo-privacy.test.ts
 cd ../web
 pnpm exec playwright test tests/e2e/bookings.spec.ts
 ```

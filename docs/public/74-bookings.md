@@ -1,15 +1,15 @@
 ---
 title: Bookings
-summary: Sell one-to-one sessions from your own hours. People pick a time in their own time zone and book it, free or paid through your store's checkout. Nobody can book a time someone else has, and they can move or cancel by the link in their email.
+summary: Sell one-to-one sessions from your own hours, one at a time or as packages. People pick a time in their own time zone and book it, free or paid through your store's checkout, or from a package they've bought. Nobody can book a time someone else has, and they can move or cancel by the link in their email.
 section: Billing
 covers-screens: /admin/bookings
 covers-api: Bookings
-sources: apps/server/src/modules/bookings/**, packages/contracts/src/bookings.ts, packages/db/src/schema/bookings.ts, apps/web/src/features/bookings/**, packages/emails/src/templates/booking.tsx, packages/emails/src/templates/booking-reminder.tsx, apps/server/src/modules/agent-tools/booking-tools.ts
+sources: apps/server/src/modules/bookings/**, packages/contracts/src/bookings.ts, packages/db/src/schema/bookings.ts, apps/web/src/features/bookings/**, apps/web/src/features/account/orders.tsx, packages/emails/src/templates/booking.tsx, packages/emails/src/templates/booking-reminder.tsx, apps/server/src/modules/agent-tools/booking-tools.ts
 ---
 
 Bookings let people book a session with you: an intro call, a paid hour of advice, a review of their work. You say when you're free and what each session is. They pick a time on your site, in their own time zone, and pay if it isn't free. Both of you get an email, with a calendar file and the meeting link.
 
-Everything is in **Admin → Bookings**, which has three tabs: **Bookings**, **Types** and **Hours**.
+Everything is in **Admin → Bookings**, which has four tabs: **Bookings**, **Types**, **Packages** and **Hours**.
 
 ## Set your hours
 
@@ -82,6 +82,33 @@ If someone else books a time first, even a second before, they're told plainly a
 
 A paid session is booked once Stripe confirms the payment. If they leave without paying, the time opens to others again after 15 minutes.
 
+## Sell packages of sessions
+
+A package is several sessions of one type sold together at one price, such as five coaching calls for the price of four. The buyer pays once, then books each session when it suits them, with nothing more to pay.
+
+Open **Admin → Bookings → Packages** and press **New package**.
+
+| Field | What it does |
+| --- | --- |
+| Name | What people buy, such as "Five coaching calls". |
+| Session | The type each session is, one with a price: a free session needs no package. Once someone has bought the package, this can't change: add a new package for another type. |
+| Sessions | How many, up to 100. |
+| Price | For all of them, paid once through your store's checkout. Needs Stripe connected. |
+| Lasts, in days from purchase | Leave it empty and the sessions don't run out. A session booked before the end still happens. |
+| On sale | Turn it off to stop selling it. People who bought it keep their sessions. |
+
+Packages on sale are listed at `/book`, under your sessions. Buying one needs an account, so the sessions are kept somewhere: someone signed out is asked to sign in first. They pay with Stripe's form without leaving the page, and once Stripe confirms the payment they get an email saying how many sessions they have and until when.
+
+To use one, they open the session's page while signed in. It says how many sessions they have left, and when they pick a time, booking from their package is already chosen, so there's no checkout. They can choose to pay instead. Their name and email are filled in from their account. **Account → Orders** shows each package they've bought, with the sessions left, until when, and **Book a session**. One paid by a method that takes a few days, such as a bank debit, shows as being paid for until it clears.
+
+- **Cancelling** a session booked from a package, by its link or from the **Bookings** tab, gives the session back to the package, as long as the package hasn't run out.
+- **Moving** it keeps the same session.
+- **Refunding** the package's order in full cancels the sessions not yet booked. Sessions already booked stay booked: cancel them from the **Bookings** tab if they should go too.
+
+Press a package to see who bought it, with how many sessions each has booked and has left, until when, and the order. **+** adds a session to someone's package and **−** takes one off, such as a goodwill session or one taken back after a no-show. Each change is in **Admin → Audit**. A package that has run out can't be changed.
+
+A package someone has bought, or started to buy, can't be deleted: turn **On sale** off instead. A session type can't be deleted, or made free, while a package sells it.
+
 ## Moving and cancelling
 
 The link in every booking email opens the booking's page. Until the time set in **Changes until**, the booker can:
@@ -113,8 +140,8 @@ If Stripe isn't connected, a paid session shows **Needs Stripe** in the Types ta
 
 ## The demo
 
-The read-only demo account sees **Admin → Bookings** with real bookers' names as initials and their emails masked, and can't change anything. It sees whether a calendar is connected and its busy times, but not its address or even its site.
+The read-only demo account sees **Admin → Bookings** with real bookers' names as initials and their emails masked, and can't change anything. It sees your packages and who bought them the same way: buyers as initials, emails masked, and every button off. It sees whether a calendar is connected and its busy times, but not its address or even its site.
 
 ## Agents
 
-An agent connected to your site can list your bookings and read one, list your session types, and read your hours, days off, calendar and open times. It can also cancel a booking, but that's off until you turn it on in **Admin → Agents**, and even then every cancellation waits for an admin to approve it. Approved, it's cancelled as if you'd pressed **Cancel**: the booker is emailed and a paid booking refunded in full.
+An agent connected to your site can list your bookings and read one (including whether a package paid for it), list your session types and packages with who bought them, and read your hours, days off, calendar and open times. It can also cancel a booking, but that's off until you turn it on in **Admin → Agents**, and even then every cancellation waits for an admin to approve it. Approved, it's cancelled as if you'd pressed **Cancel**: the booker is emailed and a paid booking refunded in full.

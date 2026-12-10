@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "4aa4ec791a",
-    "date": "2026-12-10T09:31:48.000Z"
+    "commit": "a9ce443c7d",
+    "date": "2026-12-10T10:18:22.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -296,8 +296,8 @@
       "commit": "f3305366c3"
     },
     "docs/public/74-bookings.md": {
-      "hash": "b32a678dc315f6b79a2c3a5682f96460df0205b3",
-      "date": "2026-12-10T09:36:34.000Z",
+      "hash": "c5ea76d0a812ae3076e7c2cdd3a01b27e94ab338",
+      "date": "2026-12-10T10:36:36.000Z",
       "commit": null
     },
     "docs/public/75-jobs-for-your-agent.md": {
@@ -309,9 +309,23 @@
   "changes": [
     {
       "file": "docs/public/74-bookings.md",
-      "date": "2026-12-10T09:36:34.000Z",
+      "date": "2026-12-10T10:36:36.000Z",
       "commit": null,
+      "line": "Bookings packages in the handbook and the public guide",
+      "added": false
+    },
+    {
+      "file": "docs/public/74-bookings.md",
+      "date": "2026-12-10T09:36:34.000Z",
+      "commit": "5cc066bc6c",
       "line": "Bookings calendar parsed in a worker, unreadable events counted",
+      "added": false
+    },
+    {
+      "file": "docs/public/74-bookings.md",
+      "date": "2026-12-10T09:36:34.000Z",
+      "commit": "f7c594eaaf",
+      "line": "Bookings part B, the host's calendar, reminders and agent tools",
       "added": false
     },
     {
@@ -3436,6 +3450,17 @@
     ],
     "docs/public/12-email.md": [
       {
+        "commit": "d975429ba4",
+        "date": "2026-12-10T09:36:34.000Z",
+        "line": "Bookings part B: busy times from the host's calendar, reminders and agent tools",
+        "files": [
+          "packages/contracts/src/emails.ts",
+          "packages/emails/src/index.ts",
+          "packages/emails/src/templates/booking-reminder.tsx"
+        ],
+        "more": 0
+      },
+      {
         "commit": "de09201ad9",
         "date": "2026-12-10T06:19:22.000Z",
         "line": "Email canvas: the ticket email's sample gives its button the words a ticket is sent with",
@@ -3983,6 +4008,13 @@
     ],
     "docs/public/47-the-media-library.md": [
       {
+        "commit": "d975429ba4",
+        "date": "2026-12-10T09:36:34.000Z",
+        "line": "Bookings part B: busy times from the host's calendar, reminders and agent tools",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
         "commit": "3bc3e2d812",
         "date": "2026-12-10T08:18:48.000Z",
         "line": "Invoices for store orders, a business buyer's company and VAT number, and where ticket buyers came from",
@@ -4253,6 +4285,13 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "d975429ba4",
+        "date": "2026-12-10T09:36:34.000Z",
+        "line": "Bookings part B: busy times from the host's calendar, reminders and agent tools",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
         "commit": "82df00c41b",
         "date": "2026-12-10T08:18:48.000Z",
         "line": "Event reports: a Report tab on each event and Admin > Analytics > Events",
@@ -4454,6 +4493,16 @@
       }
     ],
     "docs/public/51-agents-and-the-api.md": [
+      {
+        "commit": "d975429ba4",
+        "date": "2026-12-10T09:36:34.000Z",
+        "line": "Bookings part B: busy times from the host's calendar, reminders and agent tools",
+        "files": [
+          "apps/server/src/modules/agent-tools/booking-tools.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "a185f5a1cd",
         "date": "2026-12-10T09:23:03.000Z",

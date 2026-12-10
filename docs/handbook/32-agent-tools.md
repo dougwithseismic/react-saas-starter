@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms`, `request_capability` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`, `list_licenses`, `get_license`, `disable_license`, `enable_license`, `events_status`, `ad_returns`, `revenue_report`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage`, `list_support_conversations`, `read_support_conversation`, `search_help`, `draft_support_reply`, `send_support_reply`, `resolve_support_conversation`, `draft_answer_from_conversation`, `list_support_saved_replies`, `list_agent_jobs`, `claim_agent_job`, `finish_agent_job`, `list_bookings`, `get_booking`, `list_booking_types`, `get_booking_availability`, `cancel_booking` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`, `list_licenses`, `get_license`, `disable_license`, `enable_license`, `events_status`, `ad_returns`, `revenue_report`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage`, `list_support_conversations`, `read_support_conversation`, `search_help`, `draft_support_reply`, `send_support_reply`, `resolve_support_conversation`, `draft_answer_from_conversation`, `list_support_saved_replies`, `list_agent_jobs`, `claim_agent_job`, `finish_agent_job`, `list_bookings`, `get_booking`, `list_booking_types`, `get_booking_availability`, `list_booking_packages`, `cancel_booking` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -581,18 +581,22 @@ approved run (`NOT_FOUND`, `CONFLICT`). See [Status page](status).
 
 The bookings tools (PRD 153 part B, `booking-tools.ts`, admins only) read what Admin → Bookings
 shows. `list_bookings` (`{ when? }`: `upcoming`, the default, or `past`) lists up to 200 with the
-booker, their note, the price and the store order; `get_booking` (`{ bookingId }`) reads one
+booker, their note, the price and the store order, and for one booked from a package of
+sessions (part B2) its `creditId`, `packageTitle` and whether a cancellation gave the session
+back (`creditBack`); its price is then 0. `get_booking` (`{ bookingId }`) reads one
 (`NOT_FOUND` for an id that doesn't exist); `list_booking_types` lists the types with their
-reminders; `get_booking_availability` (`{ type? }`, a type's id or slug) reads the host's zone,
-weekly hours, time off and calendar (connected, last read, last error, busy times to come), and
+reminders; `list_booking_packages` (`{ packageId? }`) lists the packages with how many bought
+and the sessions left, or with `packageId` one package's buyers, each with sessions used and
+left, until when and the order; `get_booking_availability` (`{ type? }`, a type's id or slug)
+reads the host's zone, weekly hours, time off and calendar (connected, last read, last error, busy times to come), and
 with a type its open times as its booking page offers them (60 at most, and how many more). A
-viewer reads bookers masked through `bookingShown`, and never the calendar's address (no one
-does: only its host is returned, and a viewer gets "Hidden in the demo" for that too).
+viewer reads bookers masked through `bookingShown` and buyers through `creditShown`, and never
+the calendar's address (no one does: only its host is returned, and a viewer gets "Hidden in the demo" for that too).
 `cancel_booking` (`{ bookingId }`) has `needsApproval`, so it's off by default and every call
 waits as a proposal. Approved, it cancels the booking as that admin, as Admin → Bookings'
 Cancel does: the booker is emailed, a paid booking is refunded in full through Stripe, and
 `booking.cancelled` is recorded with the tool's call. Nothing here makes or moves a booking, or
-changes hours, types or the calendar. See [Bookings](bookings).
+changes hours, types, packages or the calendar. See [Bookings](bookings).
 
 The newsletter tools (PRD 100, `newsletter-tools.ts`, admins only) let an agent write issues but
 never send one. `draft_post` writes a new draft (title, Markdown body, an optional `paidBody`
@@ -1803,4 +1807,7 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/bookings-calendar.test.ts`:
   the bookings tools' reads, a viewer's masked, and `cancel_booking` off until enabled, refused
   when set straight to on, and run as the approving admin (PRD 153 part B).
+- `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/bookings-packages.test.ts`:
+  `list_booking_packages` with and without a package, a viewer's buyers masked, and
+  `list_bookings` and `get_booking` saying a package's session paid (PRD 153 part B2).
 - `pnpm verify` from the repo root.
