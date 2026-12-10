@@ -1163,7 +1163,7 @@ async function tickAgentJobs() {
   agentJobsTicking = true;
   try {
     const done = await agentJobs.tick();
-    if (done.left || done.failed || done.expired)
+    if (done.left || done.failed || done.released || done.expired)
       logger.info(done, "Jobs for your agent moved on");
   } catch (error) {
     logger.warn(

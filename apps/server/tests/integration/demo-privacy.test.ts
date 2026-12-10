@@ -264,6 +264,7 @@ test("the read-only demo login never shows a real person", {
     flowRun: `flowrun_${tag}`,
     agentJob: `agentjob_${tag}`,
     agentJobDone: `agentjob_done_${tag}`,
+    agentJobSchedule: `agentsched_${tag}`,
     appEvent: `appevt_${tag}`,
     hookRun: `hookrun_${tag}`,
     guardRun: `guard_${tag}`,
@@ -1264,6 +1265,16 @@ test("the read-only demo login never shows a real person", {
         summary: `Drafted it for ${person.name}: ${person.words}`,
       },
     ]);
+    // A schedule whose instructions name them: masked as its jobs are.
+    await db.insert(schema.agentJobSchedules).values({
+      id: ids.agentJobSchedule,
+      name: "Sweep check-in",
+      instructions: `Check in with ${person.email} each Monday`,
+      cadence: "weekly",
+      weekday: 1,
+      hour: 9,
+      enabled: false,
+    });
     const eventName = appEventNames[0];
     assert.ok(eventName);
     await db.insert(schema.appEvents).values({
@@ -3428,6 +3439,10 @@ test("the read-only demo login never shows a real person", {
     await db
       .delete(schema.automationFlows)
       .where(eq(schema.automationFlows.id, ids.flow))
+      .catch(() => {});
+    await db
+      .delete(schema.agentJobSchedules)
+      .where(eq(schema.agentJobSchedules.id, ids.agentJobSchedule))
       .catch(() => {});
     await db
       .delete(schema.appEvents)

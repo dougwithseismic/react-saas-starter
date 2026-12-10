@@ -33,6 +33,12 @@ const listInput = z
       .optional()
       .describe("Only jobs with this status; waiting by default"),
     limit: z.number().int().min(1).max(agentJobLimits.page).default(20),
+    after: z
+      .string()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe("The next a previous call returned, for the page after it"),
   })
   .strict();
 const claimInput = z
@@ -141,7 +147,7 @@ export function agentJobTools({
       name: "list_agent_jobs",
       title: "List jobs for your agent",
       description:
-        "Jobs your site's automations and schedules left for you, oldest waiting first by default: each one's id, status (waiting, claimed, done, failed, cancelled, expired), where it came from (an automation's step, about one person, or a schedule), its instructions, and when it came due. Claim one with claim_agent_job before working on it. Admin → Agents → Jobs shows the same log.",
+        "Jobs your site's automations and schedules left for you, the waiting ones by default: each one's id, status (waiting, claimed, done, failed, cancelled, expired), where it came from (an automation's step, about one person, or a schedule), its instructions, and when it came due. Waiting and claimed jobs come oldest first, the order claim_agent_job takes them in; finished ones newest first. Up to limit at a time: pass the next it returns as after for the page after, until next is null. Claim one with claim_agent_job before working on it. Admin → Agents → Jobs shows the same log.",
       audience: "admin",
       input: listInput,
       annotations: readOnly,
@@ -149,21 +155,16 @@ export function agentJobTools({
       demo: "content",
       async handler(input, { session }) {
         const status = input.status ?? "waiting";
-        const list = await service().list({
-          status,
-          limit: agentJobLimits.page,
-        });
-        const privacy = privacyFor(session.user);
         // Oldest first for open jobs, the order they're claimed in.
-        const rows =
-          status === "waiting" || status === "claimed"
-            ? [...list.jobs].reverse()
-            : list.jobs;
+        const list = await service().list(
+          { status, after: input.after, limit: input.limit },
+          { oldestFirst: status === "waiting" || status === "claimed" },
+        );
+        const privacy = privacyFor(session.user);
         return {
-          jobs: rows
-            .slice(0, input.limit)
-            .map((job) => listed(agentJobShown(job, privacy))),
+          jobs: list.jobs.map((job) => listed(agentJobShown(job, privacy))),
           counts: list.counts,
+          next: list.next,
         };
       },
     }),

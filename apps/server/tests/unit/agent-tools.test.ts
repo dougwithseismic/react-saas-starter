@@ -331,6 +331,20 @@ test("the starting tools are valid, and only the writers are off by default", ()
     );
 });
 
+test("only claiming and finishing a job never wait for approval, and no tool both always and never does", () => {
+  const registry = createRegistry(startingTools({} as AgentToolServices));
+  // They change only the queue (PRD 152): off or on.
+  assert.deepEqual(
+    registry.all
+      .filter((entry) => entry.noApproval)
+      .map((entry) => entry.name)
+      .sort(),
+    ["claim_agent_job", "finish_agent_job"],
+  );
+  for (const entry of registry.all)
+    assert.ok(!(entry.noApproval && entry.needsApproval), entry.name);
+});
+
 /** A site audit with `pages` pages of `issues` broken links each. */
 function bigAudit(pages: number, issues: number, pagesLeftOut = 0): SiteAudit {
   const page = (n: number): SiteAuditPage => ({
