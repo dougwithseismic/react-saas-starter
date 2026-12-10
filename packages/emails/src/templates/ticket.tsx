@@ -47,6 +47,7 @@ Ticket.PreviewProps = {
   data: {
     url: "https://starter.example.com/tickets/abc.def",
     name: "Sam",
+    title: "Open your ticket",
     subject: "Your ticket for Founders' breakfast",
     body: "Here's your ticket for Founders' breakfast. Show its QR code at the door, on your phone or printed.",
     blocks: [
