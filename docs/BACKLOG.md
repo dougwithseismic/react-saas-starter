@@ -639,7 +639,8 @@ They run beside PRD 147 part C (events).
 
 ## UX
 - [x] (LIVE 2026-12-10 557fd94e9; seen verifying PRD 147 C2) The account-email canvas drew a button's `{{title}}` raw (the ticket and after-event emails): a button's words now show their sample ("Watch the replay"), checked in production.
-- [ ] (seen verifying PRD 147 C2, 2026-12-10) An account email on the canvas draws its Message block as the sample's words only: the server-built parts (the after-event email's "How was it?" scores and upcoming events, the ticket email's QR codes) never show, so the email looks emptier on the canvas than it arrives. Draw the sample's blocks read-only in the Message block.
+- [x] (LIVE 2026-12-10 c9ebdca31, #338; seen verifying PRD 147 C2) An account email on the canvas now draws the blocks the server builds: the after-event "How was it?" scores, the ticket's time, place and QR code (inline for the canvas only), and Images off hides them. Checked in production.
+- [ ] (seen verifying #338, 2026-12-10) The ticket email's button reads "title" on the canvas: its label is `{{title}}` and the sample's title is empty, while the real email falls back to "Open your ticket". Show that fallback on the canvas (or give the design the fallback as its label). S.
 - [x] (LIVE 2026-12-10 36cc6649d; seen verifying PRD 150) A license key's page in Admin → Store → Licenses cuts a device's name short ("Office MacBoo…") in the activations table with half the card empty: let the Name column take the room. S.
 
 
