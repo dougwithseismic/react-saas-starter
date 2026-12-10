@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "b0760652d1",
-    "date": "2026-12-10T08:26:32.000Z"
+    "commit": "5a6d2cd7a6",
+    "date": "2026-12-10T09:05:43.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -48,7 +48,7 @@
     "docs/public/20-plans-and-billing.md": {
       "hash": "d5ee54f76bf67e5db6e383a03b0abd2b279ef753",
       "date": "2026-12-10T08:38:53.000Z",
-      "commit": null
+      "commit": "400018b8ff"
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "d154164c18606733092995100d623b4f302b1930",
@@ -193,7 +193,7 @@
     "docs/public/53-webhooks-and-alerts.md": {
       "hash": "38122164ccc4cd5d517d9e4ec9beef462432c8f4",
       "date": "2026-12-10T08:39:03.000Z",
-      "commit": null
+      "commit": "8475d23b9d"
     },
     "docs/public/54-the-glossary.md": {
       "hash": "ef7d2abeabe46182b4d594518cccfcf0b7e1da87",
@@ -213,7 +213,7 @@
     "docs/public/57-hooks.md": {
       "hash": "b0592c7d1f3d66defb556a30f3ea0dd8b3ed7391",
       "date": "2026-12-10T08:39:03.000Z",
-      "commit": null
+      "commit": "8475d23b9d"
     },
     "docs/public/58-product-feeds-and-meta.md": {
       "hash": "019a77500b24db89597e0a27738cec6f25e7f5a3",
@@ -288,7 +288,7 @@
     "docs/public/72-license-keys.md": {
       "hash": "b152098a4894e2b640b09d902bf647e4b19664f8",
       "date": "2026-12-10T08:39:03.000Z",
-      "commit": null
+      "commit": "8475d23b9d"
     },
     "docs/public/73-abandoned-checkouts.md": {
       "hash": "1d660e6207985880d93ce87c5ced15b9943475f9",
@@ -301,37 +301,65 @@
       "commit": "2a48fd0b51"
     },
     "docs/public/75-jobs-for-your-agent.md": {
-      "hash": "7743c11ddc7af8726e11d5dde975e6ccd02f212c",
-      "date": "2026-12-10T06:13:41.000Z",
-      "commit": "298a4af261"
+      "hash": "1a52723eb0eb49e2c7da56743382398aa4d9797f",
+      "date": "2026-12-10T09:23:03.000Z",
+      "commit": null
     }
   },
   "changes": [
     {
+      "file": "docs/public/75-jobs-for-your-agent.md",
+      "date": "2026-12-10T09:23:03.000Z",
+      "commit": null,
+      "line": "Ready-made jobs for your agent, and a Claude Code routine that checks in hourly",
+      "added": false
+    },
+    {
       "file": "docs/public/53-webhooks-and-alerts.md",
       "date": "2026-12-10T08:39:03.000Z",
-      "commit": null,
+      "commit": "8475d23b9d",
       "line": "Docs for license.reinstated, the plan locks, and trials getting a plan's key",
       "added": false
     },
     {
       "file": "docs/public/57-hooks.md",
       "date": "2026-12-10T08:39:03.000Z",
-      "commit": null,
+      "commit": "8475d23b9d",
       "line": "Docs for license.reinstated, the plan locks, and trials getting a plan's key",
       "added": false
     },
     {
       "file": "docs/public/72-license-keys.md",
       "date": "2026-12-10T08:39:03.000Z",
-      "commit": null,
+      "commit": "8475d23b9d",
       "line": "Docs for license.reinstated, the plan locks, and trials getting a plan's key",
       "added": false
     },
     {
       "file": "docs/public/20-plans-and-billing.md",
       "date": "2026-12-10T08:38:53.000Z",
-      "commit": null,
+      "commit": "400018b8ff",
+      "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
+      "added": false
+    },
+    {
+      "file": "docs/public/53-webhooks-and-alerts.md",
+      "date": "2026-12-10T08:38:53.000Z",
+      "commit": "400018b8ff",
+      "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-10T08:38:53.000Z",
+      "commit": "400018b8ff",
+      "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
+      "added": false
+    },
+    {
+      "file": "docs/public/72-license-keys.md",
+      "date": "2026-12-10T08:38:53.000Z",
+      "commit": "400018b8ff",
       "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
       "added": false
     },
@@ -3823,6 +3851,15 @@
         "more": 0
       }
     ],
+    "docs/public/34-connect-forms.md": [
+      {
+        "commit": "abc874d2e1",
+        "date": "2026-12-10T08:39:03.000Z",
+        "line": "License.reinstated when a key works again, plan locks in the webhook listener, and a set-based untick",
+        "files": ["apps/server/src/modules/webhooks/service.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/35-redirects-and-custom-code.md": [
       {
         "commit": "04b9b8e24c",
@@ -4404,6 +4441,23 @@
     ],
     "docs/public/51-agents-and-the-api.md": [
       {
+        "commit": "abc874d2e1",
+        "date": "2026-12-10T08:39:03.000Z",
+        "line": "License.reinstated when a key works again, plan locks in the webhook listener, and a set-based untick",
+        "files": ["apps/server/src/modules/agent-tools/license-tools.ts"],
+        "more": 0
+      },
+      {
+        "commit": "ab62aff112",
+        "date": "2026-12-10T08:38:36.000Z",
+        "line": "License keys for plans: a key per workspace on a ticked plan, read from the subscription, on Account → Billing with deactivate; license webhooks and agent tools",
+        "files": [
+          "apps/server/src/modules/agent-tools/license-tools.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "9a9f1155bc",
         "date": "2026-12-10T08:18:48.000Z",
         "line": "Event tools for agents: create_event, publish_event, get_event_report, list_event_attendees",
@@ -4546,6 +4600,15 @@
         "more": 0
       }
     ],
+    "docs/public/59-the-store.md": [
+      {
+        "commit": "ab62aff112",
+        "date": "2026-12-10T08:38:36.000Z",
+        "line": "License keys for plans: a key per workspace on a ticked plan, read from the subscription, on Account → Billing with deactivate; license webhooks and agent tools",
+        "files": ["apps/server/src/modules/store/orders.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/60-reusable-components.md": [
       {
         "commit": "39f3c2beac",
@@ -4611,6 +4674,13 @@
       }
     ],
     "docs/public/65-the-design-workspace.md": [
+      {
+        "commit": "096a4f096e",
+        "date": "2026-12-10T08:39:03.000Z",
+        "line": "A workshop for license keys' status badge and key text, now that Account → Billing imports them too",
+        "files": ["apps/web/src/features/design/feature-workshops.ts"],
+        "more": 0
+      },
       {
         "commit": "5d5a380a4a",
         "date": "2026-12-09T17:35:23.000Z",
