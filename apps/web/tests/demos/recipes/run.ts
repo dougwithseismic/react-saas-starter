@@ -81,9 +81,18 @@ export const runRecipes: Recipe[] = [
       );
       await d.hold(1500);
       d.caption("Change anyone's role from the list.");
-      await d.click(
-        page.getByRole("combobox", { name: "Role for Marcus Reed" }),
+      const marcus = page.getByRole("combobox", {
+        name: "Role for Marcus Reed",
+      });
+      // The last row, under the invitation's toasts: they close first.
+      await d.recorder.offCamera(() =>
+        page.waitForFunction(
+          () => !document.querySelector("[data-sonner-toast]"),
+          undefined,
+          { timeout: 20_000 },
+        ),
       );
+      await d.click(marcus);
       await d.hold(400);
       await d.click(page.getByRole("option", { name: /^Admin/ }));
       await d.waitFor(page.getByText("Marcus Reed is now an admin"));

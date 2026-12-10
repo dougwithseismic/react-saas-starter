@@ -345,9 +345,7 @@ export const growRecipes: Recipe[] = [
       );
       await d.scrollTo(page.getByText(/section blocks to build pages from/i));
       await d.hold(1700);
-      await d.scrollTo(
-        page.getByText(/We change the site the way our buyers will/i),
-      );
+      await d.scrollTo(page.getByText(/We change the site the way you will/i));
       await d.hold(1800);
     },
   },

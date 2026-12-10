@@ -15,15 +15,22 @@ async function doubleClick(d: Director, target: Locator) {
 }
 
 /**
- * Retitles a page's hero. The template's plain heroes are instances of the
- * Page hero component, where a double-click opens the component: a click
- * selects the instance and its Title prop takes the words.
+ * Retitles a page's hero. A click selects the hero (an instance of the Page
+ * hero component, or a photo hero section), and its Title or Headline prop
+ * takes the words; in a translation it selects the title itself, whose
+ * field is Text.
  */
-async function retitleHero(d: Director, title: Locator, text: string) {
+async function retitleHero(
+  d: Director,
+  title: Locator,
+  text: string,
+  // A page hero's prop is its Title; a photo hero's, its Headline.
+  name: string | RegExp = /^(Title|Headline)$/,
+) {
   await d.click(title);
   const field = d.page
     .getByRole("complementary", { name: "Style" })
-    .getByRole("textbox", { name: "Title" });
+    .getByRole("textbox", { name });
   await d.type(field, text, { clear: true });
   await d.press("Tab");
 }
@@ -75,7 +82,7 @@ export const buildRecipes: Recipe[] = [
   {
     feature: "page-editor",
     title: "Page editor",
-    alt: "The features page open in the editor: its heading retyped on the canvas, made bigger for phones only, then published and seen on the live page.",
+    alt: "The features page open in the editor: its heading retyped on the canvas, given more room above it on phones only, then published and seen on the live page.",
     docs: "edit-pages-in-place",
     as: "admin",
     async run(d) {
@@ -96,14 +103,17 @@ export const buildRecipes: Recipe[] = [
       await d.waitFor(page.getByRole("status").getByText("Saved"));
       await d.hold(700);
       d.caption(
-        "Each width keeps its own styles: here, a bigger heading on phones only.",
+        "Each width keeps its own styles: here, more room above the hero on phones only.",
       );
       await d.click(page.getByRole("button", { name: "Phone width" }));
       await d.hold(500);
-      // Escape left the heading's row selected: the words themselves again.
+      // The hero is a photo hero section: a click selects it, and its
+      // layout has a value for each width.
       await d.click(title);
       const panel = page.getByRole("complementary", { name: "Style" });
-      await d.type(panel.getByRole("textbox", { name: "Size" }), "60");
+      await d.type(panel.getByRole("textbox", { name: "Padding top" }), "96", {
+        clear: true,
+      });
       await d.press("Tab");
       await d.hold(1100);
       await d.click(page.getByRole("button", { name: "Desktop width" }));
@@ -495,7 +505,10 @@ export const buildRecipes: Recipe[] = [
       const chart = canvas.getByText("Sample data, for illustration only");
       await openEditor(d, "about", chart);
       await d.recorder.offCamera(async () => {
-        await layers.getByRole("button", { name: "Card", exact: true }).click();
+        await layers
+          // "Card", then its badges ("Has a motion"); not "Cards".
+          .getByRole("button", { name: /^Card(?!s)/ })
+          .click();
         await chart.evaluate((node) =>
           node.scrollIntoView({ block: "center" }),
         );
@@ -772,7 +785,12 @@ export const buildRecipes: Recipe[] = [
       });
       await d.waitFor(title);
       d.caption("Translate the page's words in place, then publish.");
-      await retitleHero(d, title, "Des offres qui grandissent avec vous");
+      await retitleHero(
+        d,
+        title,
+        "Des offres qui grandissent avec vous",
+        "Text",
+      );
       await d.waitFor(page.getByText("Saved", { exact: true }));
       await d.click(page.getByRole("button", { name: "Publish" }));
       await d.waitFor(page.getByRole("link", { name: "View live" }));

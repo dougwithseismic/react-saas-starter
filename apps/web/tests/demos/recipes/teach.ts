@@ -219,9 +219,10 @@ export const teachRecipes: Recipe[] = [
         .getByRole("link", { name: /Live lesson: pick the customer/ })
         .last();
       await d.waitFor(lesson);
+      // Centred: a click near the top leaves the pointer where the next
+      // page's header is, and hovering its menus opens them over the clip.
       await d.scrollTo(
         page.getByRole("heading", { level: 2, name: "Past events" }),
-        "start",
       );
       await d.click(lesson);
       const covered = page.getByRole("heading", {

@@ -85,6 +85,10 @@ async function main() {
       `--ignore-certificate-errors-spki-list=${stack.certificateKey}`,
     ],
   });
+  // --keep-going: a clip that fails is reported at the end, and the rest
+  // still record.
+  const keepGoing = args.includes("--keep-going");
+  const failed: string[] = [];
   try {
     for (const recipe of chosen) {
       console.log(`Recording ${recipe.feature}…`);
@@ -128,6 +132,12 @@ async function main() {
       await recorder.begin();
       try {
         await recipe.run(director);
+      } catch (error) {
+        if (!keepGoing) throw error;
+        const message = error instanceof Error ? error.message : String(error);
+        failed.push(`${recipe.feature}: ${message.split("\n")[0]}`);
+        console.log(`  failed: ${message.split("\n").slice(0, 3).join(" / ")}`);
+        continue;
       } finally {
         await recorder.stop();
         await context.close();
@@ -141,6 +151,10 @@ async function main() {
       );
       console.log(`  ${dir} (${duration.toFixed(1)}s)`);
     }
+    if (failed.length)
+      throw new Error(
+        `${failed.length} of ${chosen.length} clips failed:\n${failed.join("\n")}`,
+      );
   } finally {
     await browser.close();
     await stack.stop();

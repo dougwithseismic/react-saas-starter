@@ -102,16 +102,21 @@ export const montageRecipes: Recipe[] = [
       const panel = page.getByRole("complementary", { name: "Style" });
       await d.click(panel.getByText("Pictures 1", { exact: true }));
       await d.click(
-        panel.getByRole("combobox").filter({ hasText: "home/hero-canyon-1" }),
+        panel.getByRole("button", { name: /^Picture: hero-canyon-1\b/ }),
       );
-      // Down the list to it first: a click below the list's fold closes it.
-      const photo = page.getByRole("option", {
-        name: "home/path-sell",
+      // The picker: down the template art to the photo, then use it.
+      const picker = page
+        .getByRole("dialog")
+        .filter({ hasText: "Choose an image" });
+      const photo = picker.getByRole("button", {
+        name: "path-sell, template art",
         exact: true,
       });
       await photo.scrollIntoViewIfNeeded();
       await d.hold(200);
       await d.click(photo);
+      await d.hold(300);
+      await d.click(picker.getByRole("button", { name: "Use image" }));
       await d.hold(700);
       d.poster();
       await d.hold(500);

@@ -317,6 +317,9 @@ Needs ffmpeg and ffprobe (`brew install ffmpeg`), Playwright's Chromium
 
    Name features to record only those (`pnpm demos:record affiliates ab-tests`). Ports are
    `DEMOS_WEB_PORT` (7500) and `DEMOS_API_PORT` (5996). Watch each MP4 in `demos/out/<feature>/`.
+   A recipe that fails stops the run; `--keep-going` records the rest, lists the failed clips
+   with their first error at the end and exits non-zero, so a whole re-record after a redesign
+   takes one run and the fixes a second (`pnpm demos:record page-editor languages --no-build`).
 2. Try the publish locally first, into your development database and its `MEDIA_DIR` (from
    `apps/server/.env`); the record goes to `demos/out/published.<site>.json`:
 
