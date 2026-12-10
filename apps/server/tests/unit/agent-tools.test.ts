@@ -239,6 +239,10 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "list_agent_jobs",
     "claim_agent_job",
     "finish_agent_job",
+    "list_licenses",
+    "get_license",
+    "disable_license",
+    "enable_license",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -258,6 +262,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "create_link",
     "create_overlay",
     "decide_affiliate_application",
+    "disable_license",
     "draft_answer",
     "draft_answer_from_conversation",
     "draft_article",
@@ -269,6 +274,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "draft_post",
     "draft_product",
     "draft_support_reply",
+    "enable_license",
     "finish_agent_job",
     "import_page",
     "insert_email_block",

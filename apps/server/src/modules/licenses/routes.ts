@@ -10,10 +10,16 @@ import {
   licenseAnswerSchema,
   licenseDeactivateInputSchema,
   licenseErrorCodes,
+  licensePlanInputSchema,
+  licensePlanListSchema,
+  licensePlanSavedSchema,
   licenseSettingInputSchema,
   licenseSettingSchema,
   licenseValidateInputSchema,
   normaliseLicenseKey,
+  paidPlanIdSchema,
+  workspaceLicenseAnswerSchema,
+  workspaceLicenseChangeSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -31,7 +37,11 @@ import { requireAdmin } from "../../middleware/admin.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import { fixedWindow } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
-import { licenseRowShown, licenseShown } from "./privacy.js";
+import {
+  licenseRowShown,
+  licenseShown,
+  workspaceLicenseShown,
+} from "./privacy.js";
 import type { Licenses } from "./service.js";
 
 const tags = ["Licenses"];
@@ -51,6 +61,14 @@ export type LicenseRateLimits = typeof licenseRateLimits;
 const licenseParams = z.object({ licenseId: z.string().min(1).max(100) });
 const orderParams = z.object({ orderId: z.string().min(1).max(100) });
 const productParams = z.object({ productId: z.string().min(1).max(100) });
+const planParams = z.object({ planId: paidPlanIdSchema });
+const workspaceParams = z.object({
+  organizationId: z.string().min(1).max(100),
+});
+const workspaceErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("You are not a member of this organisation"),
+};
 const adminErrors = {
   401: errorResponse("Sign in to continue"),
   403: errorResponse(
@@ -80,7 +98,10 @@ function tooMany(c: Context<AppEnv>, retryAfter: number): never {
  * License keys (PRD 150, part A): the three public calls a seller's app
  * makes, open to any origin with no sign-in (the CORS that allows it is in
  * app.ts); Admin → Store → Licenses and a product's setting; and the
- * buyer's own keys. Keys are only ever made by the store's order writer.
+ * buyer's own keys. Part B: plans' settings, and a workspace's plan key in
+ * Account → Billing. Keys are made by the store's order writer and
+ * billing's listeners, and for the workspaces already on a plan when an
+ * admin ticks it.
  */
 export function licenseRoutes(
   auth: Auth,
@@ -110,7 +131,17 @@ export function licenseRoutes(
   app.use("/admin/store/licenses/*", requireAdmin(auth));
   app.use("/admin/store/orders/:orderId/licenses", requireAdmin(auth));
   app.use("/admin/store/products/:productId/license", requireAdmin(auth));
+  app.use("/admin/store/license-plans", requireAdmin(auth));
+  app.use("/admin/store/license-plans/*", requireAdmin(auth));
   app.use("/account/orders/:orderId/licenses", authenticated(auth));
+  app.use(
+    "/organizations/:organizationId/billing/license",
+    authenticated(auth),
+  );
+  app.use(
+    "/organizations/:organizationId/billing/license/*",
+    authenticated(auth),
+  );
   const change = (description: string) => ({
     200: { description, content: json(adminLicenseChangeSchema) },
     ...adminErrors,
@@ -398,6 +429,136 @@ export function licenseRoutes(
             ),
             200,
           ),
+      )
+      // --- Plans' keys (part B) ----------------------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/store/license-plans",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "Each paid plan: whether a workspace subscribed to it gets a license key, the activations that key allows (null: unlimited), how many workspaces' keys it gives now and how many workspaces are on it",
+              content: json(licensePlanListSchema),
+            },
+            401: adminErrors[401],
+            403: adminErrors[403],
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", noStore);
+          return c.json({ plans: await licenses.planSettings() }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/store/license-plans/{planId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: planParams,
+            body: { required: true, content: json(licensePlanInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "The plan's setting saved. Ticking it gives a key to every workspace on the plan without one; unticking it stops their keys, each sending `license.revoked`. The activation limit applies to the plan's keys at once",
+              content: json(licensePlanSavedSchema),
+            },
+            400: errorResponse(
+              "Not a paid plan, or the activation limit is out of range",
+            ),
+            401: adminErrors[401],
+            403: adminErrors[403],
+          },
+        }),
+        async (c) => {
+          const { planId } = c.req.valid("param");
+          const input = c.req.valid("json");
+          const { made, stopped, ...saved } = await licenses.savePlan(
+            planId,
+            input,
+          );
+          c.set("auditDetails", {
+            plan: planId,
+            enabled: input.enabled,
+            activationLimit: input.activationLimit,
+            made,
+            stopped,
+          });
+          return c.json(saved, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/organizations/{organizationId}/billing/license",
+          tags,
+          security: signedIn,
+          request: { params: workspaceParams },
+          responses: {
+            200: {
+              description:
+                "The workspace's license key for its plan, for any member: its status, the plan giving it, when it ends, its activations and the instances active on it. Null until the workspace subscribes to a plan that gives one; `plans` names the plans that do, and `canManage` whether this member can deactivate an instance",
+              content: json(workspaceLicenseAnswerSchema),
+            },
+            ...workspaceErrors,
+          },
+        }),
+        async (c) => {
+          const { organizationId } = c.req.valid("param");
+          const answer = await licenses.forWorkspace(
+            organizationId,
+            c.get("session").user.id,
+          );
+          c.header("Cache-Control", noStore);
+          c.header("Referrer-Policy", "no-referrer");
+          return c.json(
+            workspaceLicenseShown(answer, privacyOf(c), organizationId),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/organizations/{organizationId}/billing/license/activations/{activationId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: workspaceParams.extend({
+              activationId: z.string().min(1).max(100),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "One instance deactivated by an owner or admin, freeing its activation: the app's next validate of it says it isn't active. Sends `license.deactivated`",
+              content: json(workspaceLicenseChangeSchema),
+            },
+            401: workspaceErrors[401],
+            403: errorResponse(
+              "Not a member, or only owners and admins can deactivate",
+            ),
+            404: errorResponse(
+              "The workspace has no key, or that instance isn't active on it",
+            ),
+          },
+        }),
+        async (c) => {
+          const { organizationId, activationId } = c.req.valid("param");
+          return c.json(
+            await licenses.removeWorkspaceActivation(
+              organizationId,
+              activationId,
+              c.get("session").user.id,
+            ),
+            200,
+          );
+        },
       )
       // --- The buyer ---------------------------------------------------
       .openapi(

@@ -3,7 +3,8 @@
  * has issued, newest first, searched by key, product or buyer and filtered
  * by status, all in the URL. A key opens its page, with its activations.
  * The read-only demo account reads other people's keys cut to their last
- * group; the server does that.
+ * group; the server does that. Part B: the plans that give a workspace a
+ * key, above the list, and plans' keys in it with their workspace.
  */
 import {
   type LicenseStatus,
@@ -26,6 +27,7 @@ import { KeyRound } from "lucide-react";
 import { Loading, QueryError } from "../../components/query-state";
 import { ClickableRow, EmptyRow, ListToolbar, Pager } from "../admin/list";
 import { StoreTabs } from "../store/admin/shared";
+import { LicensePlansCard } from "./plan-setting";
 import { adminLicensesOptions } from "./queries";
 import {
   activationsText,
@@ -46,8 +48,8 @@ function EmptyState() {
       </h2>
       <p className="text-muted-foreground leading-[1.6]">
         Turn on Issue a license key on a download or bundle in Products, and
-        each sale makes one key per copy. Your app checks them with the license
-        API.
+        each sale makes one key per copy. Tick a plan above, and each workspace
+        on it gets one. Your app checks them with the license API.
       </p>
     </div>
   );
@@ -87,6 +89,9 @@ export default function AdminLicensesPage() {
         <StoreTabs current="/admin/store/licenses" />
       </ListToolbar>
       <div className="min-h-0 flex-1 overflow-auto">
+        <div className="px-5 pt-4">
+          <LicensePlansCard />
+        </div>
         {query.isError ? (
           <div className="p-5">
             <QueryError error={query.error} retry={() => query.refetch()} />
@@ -175,7 +180,9 @@ export default function AdminLicensesPage() {
                             <KeyText value={row.key} />
                           </Link>
                           <span className="truncate text-(--fr-text-muted) text-[11px]">
-                            {row.product.title} · #{row.order.number}
+                            {row.order
+                              ? `${row.product.title} · #${row.order.number}`
+                              : `${row.product.title} plan`}
                           </span>
                         </span>
                       </TableCell>
@@ -183,21 +190,32 @@ export default function AdminLicensesPage() {
                         <span className="grid justify-items-start gap-0.5">
                           <LicenseStatusBadge status={row.status} />
                           <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px]">
-                            {expiryText(row.expiresAt)}
+                            {expiryText(row.expiresAt, row.source === "plan")}
                           </span>
                         </span>
                       </TableCell>
                       <TableCell className="max-w-0 max-md:hidden">
-                        <span className="grid min-w-0">
-                          <span className="truncate text-foreground">
-                            {row.buyer.name ?? row.buyer.email ?? "A guest"}
-                          </span>
-                          {row.buyer.name && row.buyer.email && (
-                            <span className="truncate text-(--fr-text-muted) text-[11px]">
-                              {row.buyer.email}
+                        {row.organization ? (
+                          <span className="grid min-w-0">
+                            <span className="truncate text-foreground">
+                              {row.organization.name}
                             </span>
-                          )}
-                        </span>
+                            <span className="truncate text-(--fr-text-muted) text-[11px]">
+                              Workspace
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="grid min-w-0">
+                            <span className="truncate text-foreground">
+                              {row.buyer.name ?? row.buyer.email ?? "A guest"}
+                            </span>
+                            {row.buyer.name && row.buyer.email && (
+                              <span className="truncate text-(--fr-text-muted) text-[11px]">
+                                {row.buyer.email}
+                              </span>
+                            )}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-right tabular-nums max-lg:hidden">
                         {activationsText(row.activations)}

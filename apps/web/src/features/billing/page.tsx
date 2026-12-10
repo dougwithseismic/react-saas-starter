@@ -38,13 +38,14 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Loading, QueryError } from "../../components/query-state";
 import { analytics } from "../../lib/analytics";
 import { post } from "../../lib/api";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
+import { WorkspaceLicensePanel } from "../licenses/workspace-key";
 import { useOrganisation } from "../organisations/context";
 import {
   entitlementLines,
@@ -307,6 +308,12 @@ export default function BillingPage() {
             onYearly={() => switchToYearly.mutate()}
             onDismissOffer={(offerId) => dismissOffer.mutate(offerId)}
             samples={samples}
+            license={
+              <WorkspaceLicensePanel
+                organizationId={organisationId}
+                readOnly={readOnly}
+              />
+            }
           />
         )
       )}
@@ -326,6 +333,7 @@ export function BillingDetails({
   onYearly = () => {},
   onDismissOffer = () => {},
   samples = false,
+  license = null,
 }: {
   summary: BillingSummary;
   invoices: { data?: Invoice[]; error?: Error | null; retry: () => void };
@@ -341,6 +349,8 @@ export function BillingDetails({
   onDismissOffer?: (offerId: string) => void;
   /** The plans are the starter demo's samples (starter-demo.ts). */
   samples?: boolean;
+  /** The workspace's plan key (PRD 150, part B), after the plan's panels. */
+  license?: ReactNode;
 }) {
   const { plan, subscription, canManage, enabled } = summary;
   const open = subscription !== null && isOpen(subscription.status);
@@ -438,6 +448,7 @@ export function BillingDetails({
       {summary.usage && summary.usage.length > 0 && (
         <UsagePanel summary={summary} />
       )}
+      {license}
       {canManage && (
         <Panel title="Invoices">
           {!enabled ? (

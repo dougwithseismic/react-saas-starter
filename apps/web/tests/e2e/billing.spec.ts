@@ -289,6 +289,122 @@ test("a member sees the plan but cannot change it", async ({ page }) => {
   ).toHaveCount(0);
 });
 
+// A plan's license key (PRD 150, part B).
+const planKey = "TEAMK-EY234-56789-ABCDE-FGHJK";
+const workspaceKey = {
+  id: "lic_team",
+  key: planKey,
+  status: "active",
+  plan: "pro",
+  product: "Pro",
+  expiresAt: null,
+  activations: { used: 2, limit: 5 },
+  instances: [
+    {
+      id: "act_laptop",
+      name: "Studio laptop",
+      active: true,
+      activatedAt: "2026-12-01T00:00:00.000Z",
+    },
+    {
+      id: "act_desktop",
+      name: "Office desktop",
+      active: true,
+      activatedAt: "2026-12-02T00:00:00.000Z",
+    },
+  ],
+  createdAt: "2026-12-01T00:00:00.000Z",
+};
+
+test("an owner copies the plan's license key and deactivates a device", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  const clipboard = browserName === "chromium";
+  if (clipboard)
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route(billingUrl, (route) => route.fulfill({ json: pro }));
+  let key = workspaceKey;
+  const removed: string[] = [];
+  await page.route(`${billingUrl}/license`, (route) =>
+    route.fulfill({
+      json: { license: key, plans: ["pro", "team"], canManage: true },
+    }),
+  );
+  await page.route(`${billingUrl}/license/activations/*`, (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
+    removed.push(`${route.request().method()} ${id}`);
+    key = {
+      ...key,
+      activations: { used: 1, limit: 5 },
+      instances: key.instances.filter((instance) => instance.id !== id),
+    };
+    return route.fulfill({
+      json: { license: key, message: "Deactivated Office desktop." },
+    });
+  });
+  await page.goto("/organisation/billing");
+  await expect(
+    page.getByRole("heading", { name: "License key" }),
+  ).toBeVisible();
+  await expect(page.getByText(planKey)).toBeVisible();
+  await expect(page.getByText("2 of 5 activations")).toBeVisible();
+  if (clipboard) {
+    await page.getByRole("button", { name: "Copy the license key" }).click();
+    await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      planKey,
+    );
+  }
+  await page.getByRole("button", { name: "Deactivate Office desktop" }).click();
+  await expect(page.getByText("Deactivated Office desktop.")).toBeVisible();
+  await expect(page.getByText("1 of 5 activations")).toBeVisible();
+  await expect(page.getByText("Office desktop", { exact: true })).toHaveCount(
+    0,
+  );
+  expect(removed).toEqual(["DELETE act_desktop"]);
+});
+
+test("a member reads the plan's license key but can't deactivate it", async ({
+  page,
+}) => {
+  await page.route(billingUrl, (route) =>
+    route.fulfill({ json: { ...pro, canManage: false } }),
+  );
+  await page.route(`${billingUrl}/license`, (route) =>
+    route.fulfill({
+      json: { license: workspaceKey, plans: ["pro"], canManage: false },
+    }),
+  );
+  await page.goto("/organisation/billing");
+  await expect(page.getByText(planKey)).toBeVisible();
+  await expect(page.getByText("Studio laptop")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Deactivate/ })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByText(
+      "Only owners and admins can deactivate the key on a device.",
+    ),
+  ).toBeVisible();
+});
+
+test("a free workspace reads which plans come with a license key", async ({
+  page,
+}) => {
+  await page.route(billingUrl, (route) => route.fulfill({ json: free }));
+  await page.route(`${billingUrl}/license`, (route) =>
+    route.fulfill({
+      json: { license: null, plans: ["pro", "team"], canManage: true },
+    }),
+  );
+  await page.goto("/organisation/billing");
+  await expect(
+    page.getByText("Pro and Team come with a license key for the app."),
+  ).toBeVisible();
+});
+
 test("without Stripe keys the billing page says billing is off", async ({
   page,
 }) => {

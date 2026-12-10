@@ -1050,6 +1050,9 @@ export function apiRoutes(
     community: communityStanding(db, community),
     communityPath: () => community.settings().then((saved) => saved.path),
   });
+  // License keys (PRD 150): its routes and agents' tools, raising its
+  // events (part B) through the app's events.
+  const licenses = createLicenses(db, { events: appEvents });
   // Term of the day and the embed card (PRD 96, part B) read the site's
   // name, time zone and language.
   const glossaryEmbedSite = async () => {
@@ -1137,6 +1140,7 @@ export function apiRoutes(
       meta,
       links,
       qrCodes,
+      licenses,
       ads,
       revenue: metrics.revenue,
       store,
@@ -1371,7 +1375,7 @@ export function apiRoutes(
     )
     .route("/api", storeRoutes(auth, store, pages, { stockAlerts }))
     .route("/api", orderRoutes(auth, storeOrders))
-    .route("/api", licenseRoutes(auth, createLicenses(db)))
+    .route("/api", licenseRoutes(auth, licenses))
     .route(
       "/api",
       bookingRoutes(

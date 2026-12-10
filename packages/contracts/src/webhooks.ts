@@ -19,6 +19,10 @@ export const webhookEventIds = [
   "enquiry.received",
   "affiliate.approved",
   "form.submitted",
+  // License keys (PRD 150, part B).
+  "license.activated",
+  "license.deactivated",
+  "license.revoked",
 ] as const satisfies readonly (keyof typeof appEvents)[];
 export type WebhookEvent = (typeof webhookEventIds)[number];
 export const isWebhookEvent = (name: string): name is WebhookEvent =>

@@ -4,12 +4,14 @@
  * checked it, and each activation, with what an admin can do: disable it
  * (every check then answers `disabled`) and turn it back on, and remove an
  * activation to free its place. A refunded key stays refunded. Viewers
- * read it and change nothing; the server checks again either way.
+ * read it and change nothing; the server checks again either way. Part B:
+ * a plan's key names its workspace and the plan giving it instead.
  */
 import {
   type AdminLicense,
   type AdminLicenseChange,
   adminLicenseChangeSchema,
+  plans,
 } from "@repo/contracts";
 import {
   Badge,
@@ -225,7 +227,9 @@ export default function AdminLicensePage() {
                     <Row label="Activations">
                       {activationsText(license.activations)}
                     </Row>
-                    <Row label="Expiry">{expiryText(license.expiresAt)}</Row>
+                    <Row label="Expiry">
+                      {expiryText(license.expiresAt, license.source === "plan")}
+                    </Row>
                     <Row label="Last checked">
                       {license.checkedAt
                         ? orderTime(license.checkedAt)
@@ -244,48 +248,75 @@ export default function AdminLicensePage() {
                 <Activations license={license} readOnly={readOnly} />
               </div>
               <div className="grid min-w-0 gap-5">
-                <SettingsCard title="Sale">
-                  <div className="grid gap-1.5">
-                    <Row label="Product">
-                      {license.product.id ? (
+                {license.organization ? (
+                  <SettingsCard title="Plan">
+                    <div className="grid gap-1.5">
+                      <Row label="Plan">
+                        {license.plan
+                          ? plans[license.plan].name
+                          : `${license.product.title}, ended`}
+                      </Row>
+                      <Row label="Workspace">
                         <Link
-                          to="/admin/store/products/$productId"
-                          params={{ productId: license.product.id }}
+                          to="/admin/organisations"
+                          search={{ selected: license.organization.id }}
                           className="hover:underline"
                         >
-                          {license.product.title}
+                          {license.organization.name}
                         </Link>
-                      ) : (
-                        license.product.title
-                      )}
-                    </Row>
-                    <Row label="Order">
-                      <Link
-                        to="/admin/store/orders/$orderId"
-                        params={{ orderId: license.order.id }}
-                        className="hover:underline"
-                      >
-                        #{license.order.number}
-                      </Link>
-                    </Row>
-                    <Row label="Issued">{licenseDay(license.createdAt)}</Row>
-                  </div>
-                  <div className="grid gap-0.5 border-(--fr-card-border) border-t pt-3">
-                    <span className="font-[550] text-foreground">
-                      {license.buyer.name ?? "No name"}
-                    </span>
-                    {license.buyer.email && (
-                      <span className="truncate text-muted-foreground">
-                        {license.buyer.email}
+                      </Row>
+                      <Row label="Issued">{licenseDay(license.createdAt)}</Row>
+                    </div>
+                    <p className="border-(--fr-card-border) border-t pt-3 text-muted-foreground">
+                      It works while the workspace's subscription gives a plan
+                      with license keys, past due included, and stops when it
+                      ends.
+                    </p>
+                  </SettingsCard>
+                ) : license.order ? (
+                  <SettingsCard title="Sale">
+                    <div className="grid gap-1.5">
+                      <Row label="Product">
+                        {license.product.id ? (
+                          <Link
+                            to="/admin/store/products/$productId"
+                            params={{ productId: license.product.id }}
+                            className="hover:underline"
+                          >
+                            {license.product.title}
+                          </Link>
+                        ) : (
+                          license.product.title
+                        )}
+                      </Row>
+                      <Row label="Order">
+                        <Link
+                          to="/admin/store/orders/$orderId"
+                          params={{ orderId: license.order.id }}
+                          className="hover:underline"
+                        >
+                          #{license.order.number}
+                        </Link>
+                      </Row>
+                      <Row label="Issued">{licenseDay(license.createdAt)}</Row>
+                    </div>
+                    <div className="grid gap-0.5 border-(--fr-card-border) border-t pt-3">
+                      <span className="font-[550] text-foreground">
+                        {license.buyer.name ?? "No name"}
                       </span>
-                    )}
-                    <span className="text-(--fr-text-muted)">
-                      {license.buyer.userId
-                        ? "Has an account"
-                        : "Checked out as a guest"}
-                    </span>
-                  </div>
-                </SettingsCard>
+                      {license.buyer.email && (
+                        <span className="truncate text-muted-foreground">
+                          {license.buyer.email}
+                        </span>
+                      )}
+                      <span className="text-(--fr-text-muted)">
+                        {license.buyer.userId
+                          ? "Has an account"
+                          : "Checked out as a guest"}
+                      </span>
+                    </div>
+                  </SettingsCard>
+                ) : null}
               </div>
             </div>
           )}

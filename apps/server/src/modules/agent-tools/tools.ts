@@ -113,6 +113,7 @@ import type { Forms } from "../forms/service.js";
 import type { Glossary } from "../glossary/service.js";
 import type { Handbook } from "../handbook/service.js";
 import type { AppEvents } from "../hooks/service.js";
+import type { Licenses } from "../licenses/service.js";
 import type { QrCodes } from "../links/codes.js";
 import type { Links } from "../links/service.js";
 import type { McpAnalytics } from "../mcp-analytics/index.js";
@@ -149,6 +150,7 @@ import { emailDesignTools } from "./email-design-tools.js";
 import { feedTools } from "./feed-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
 import { hookTools } from "./hook-tools.js";
+import { licenseTools } from "./license-tools.js";
 import { linkTools } from "./link-tools.js";
 import { refusedLinks } from "./links.js";
 import { messageTools } from "./message-tools.js";
@@ -249,6 +251,9 @@ export type AgentToolServices = {
   // Short links and their QR codes (PRD 148, part B2).
   links?: Links;
   qrCodes?: QrCodes;
+  // License keys (PRD 150, part B): list and read them, disable and
+  // re-enable one.
+  licenses?: Licenses;
   meta?: MetaEventsService;
   // Ad spend and return on ad spend (PRD 103, part B): read it.
   ads?: Ads;
@@ -1902,6 +1907,8 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     // Product feeds and Meta's events (PRD 103).
     ...feedTools({ feeds: services.feeds, meta: services.meta }),
     ...linkTools({ links: services.links, qrCodes: services.qrCodes }),
+    // License keys (PRD 150, part B).
+    ...licenseTools({ licenses: services.licenses }),
     // Return on ad spend (PRD 103, part B).
     ...adTools({ ads: services.ads }),
     // Revenue (PRD 127).

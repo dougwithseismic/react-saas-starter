@@ -3,6 +3,11 @@ import { agentToolAudienceSchema } from "./agent-tools.js";
 import { appBlockKeyPattern } from "./app-block-define.js";
 import { planIdSchema } from "./billing.js";
 import { enrolmentSources } from "./courses.js";
+import {
+  licenseDeactivatedBy,
+  licenseRevokedReasons,
+  licenseStatuses,
+} from "./licenses.js";
 import { siteModeSchema } from "./site-status.js";
 import { orderStatuses, publicOrderSchema } from "./store-checkout.js";
 
@@ -37,6 +42,33 @@ const course = z.object({
   id: z.string(),
   slug: z.string(),
   title: z.string(),
+});
+/** A license key (PRD 150, part B) as it is after the change. */
+const license = z.object({
+  id: z.string(),
+  /** The whole key, as its buyer has it, so your system can match it. */
+  key: z.string(),
+  status: z.enum(licenseStatuses),
+  /** A plan's key is named for its plan, with no product id. */
+  product: z.object({ id: z.string().nullable(), name: z.string() }),
+  /** The plan a plan's key is for now; null for an order's key. */
+  plan: planIdSchema.nullable(),
+  /** The order that bought it; null for a plan's key. */
+  order: z.object({ id: z.string(), number: z.number().int() }).nullable(),
+  /** The workspace a plan's key is for; null for an order's key. */
+  organization: organization.nullable(),
+  expiresAt: at.nullable(),
+  activations: z.object({
+    used: z.number().int(),
+    /** Null: unlimited. */
+    limit: z.number().int().nullable(),
+  }),
+});
+const licenseInstance = z.object({
+  id: z.string(),
+  /** What the app called it: a device, an install. */
+  name: z.string(),
+  activatedAt: at,
 });
 
 /** One event's entry: its schema, and a sample that must parse with it. */
@@ -99,6 +131,22 @@ const sampleCourse = {
   id: "crs_launch",
   slug: "launch-week",
   title: "Launch week",
+};
+const sampleLicense = {
+  id: "8b0c3f52-1d7e-4a69-9c2b-5e4f7a1d0b36",
+  key: "K7QF2-9XHMA-3RDTV-W8NPE-4FQ2K",
+  status: "active" as const,
+  product: { id: "prd_field_kit", name: "Field kit for Mac" },
+  plan: null,
+  order: { id: sampleOrder.id, number: sampleOrder.number },
+  organization: null,
+  expiresAt: null,
+  activations: { used: 1, limit: 3 },
+};
+const sampleInstance = {
+  id: "5d1a9e07-6c3b-4f28-8e14-2b7c9f0a3d65",
+  name: "Ada's MacBook",
+  activatedAt: "2026-12-02T08:12:00.000Z",
 };
 
 export const appEvents = {
@@ -646,6 +694,62 @@ export const appEvents = {
       "Someone finishes the last lesson of a course for the first time.",
     schema: z.object({ course, user: person }),
     sample: { course: sampleCourse, user: samplePerson },
+  }),
+  "license.activated": appEvent({
+    label: "A license key was activated",
+    description:
+      "An app activated a license key on a device or install, with the key as it is now and the new instance.",
+    sentWhen:
+      "Your app activates a key with the public activate call, once per instance.",
+    schema: z.object({ license, instance: licenseInstance }),
+    sample: { license: sampleLicense, instance: sampleInstance },
+  }),
+  "license.deactivated": appEvent({
+    label: "A license key was deactivated",
+    description:
+      "An instance came off a license key, freeing an activation: by the app, an admin, or the workspace that holds a plan's key.",
+    sentWhen:
+      "Your app deactivates an instance, an admin removes one in Admin → Store → Licenses, or a workspace's owner removes one in Account → Billing. Once per instance.",
+    schema: z.object({
+      license,
+      instance: licenseInstance.extend({ deactivatedAt: at }),
+      /** app: the public deactivate call; admin; workspace: Account → Billing. */
+      by: z.enum(licenseDeactivatedBy),
+    }),
+    sample: {
+      license: { ...sampleLicense, activations: { used: 0, limit: 3 } },
+      instance: {
+        ...sampleInstance,
+        deactivatedAt: "2026-12-05T17:40:00.000Z",
+      },
+      by: "app",
+    },
+  }),
+  "license.revoked": appEvent({
+    label: "A license key stopped working",
+    description:
+      "A license key was taken back: its order was refunded in full, an admin disabled it, or its workspace's plan stopped giving one.",
+    sentWhen:
+      "A full refund revokes an order's keys, an admin disables a key, or a workspace's subscription ends or moves to a plan without keys. Turning one back on sends nothing.",
+    schema: z.object({
+      license,
+      /** refunded, disabled, or plan_ended (a plan's key). */
+      reason: z.enum(licenseRevokedReasons),
+      revokedAt: at,
+    }),
+    sample: {
+      license: {
+        ...sampleLicense,
+        status: "expired",
+        product: { id: null, name: "Pro" },
+        order: null,
+        organization: sampleOrganization,
+        // A plan's key that ended reads the day its subscription did.
+        expiresAt: "2026-12-31T00:00:00.000Z",
+      },
+      reason: "plan_ended",
+      revokedAt: "2026-12-31T00:00:00.000Z",
+    },
   }),
 };
 

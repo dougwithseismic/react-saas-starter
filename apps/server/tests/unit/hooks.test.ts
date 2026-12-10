@@ -40,6 +40,10 @@ test("webhooks offer the same events, labels and order as before", () => {
       "enquiry.received",
       "affiliate.approved",
       "form.submitted",
+      // License keys (PRD 150, part B).
+      "license.activated",
+      "license.deactivated",
+      "license.revoked",
     ],
   );
   assert.deepEqual(webhookEvents, {
@@ -67,6 +71,21 @@ test("webhooks offer the same events, labels and order as before", () => {
       label: "A form was sent",
       description:
         "Someone sent one of your forms, with every answer by its key. Spam never goes out.",
+    },
+    "license.activated": {
+      label: "A license key was activated",
+      description:
+        "An app activated a license key on a device or install, with the key as it is now and the new instance.",
+    },
+    "license.deactivated": {
+      label: "A license key was deactivated",
+      description:
+        "An instance came off a license key, freeing an activation: by the app, an admin, or the workspace that holds a plan's key.",
+    },
+    "license.revoked": {
+      label: "A license key stopped working",
+      description:
+        "A license key was taken back: its order was refunded in full, an admin disabled it, or its workspace's plan stopped giving one.",
     },
   });
 });
