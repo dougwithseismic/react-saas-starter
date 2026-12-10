@@ -571,6 +571,7 @@ export const siteBlockContent: Readonly<Record<string, readonly string[]>> = {
   ],
   ProcessSteps: ["title", "text", "stepLabel", "steps.*.title", "steps.*.text"],
   ProductGrid: ["tags"],
+  ProductReviews: ["heading"],
   QuestionStack: [
     "title",
     "titleEnd",

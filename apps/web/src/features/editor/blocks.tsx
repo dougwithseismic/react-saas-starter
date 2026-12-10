@@ -12,7 +12,8 @@ import {
   eventPieceBlockNames,
   expand,
   growthBlockNames,
-  isEventPieceBlock,
+  isPieceBlock,
+  productPieceBlockNames,
   type SiteBlockName,
   siteBlockNames,
   sitePartBlockNames,
@@ -277,17 +278,19 @@ export const insertGroups: [string, string[]][] = [
         !(membersBlockNames as readonly string[]).includes(name) &&
         !(communityBlockNames as readonly string[]).includes(name) &&
         !(growthBlockNames as readonly string[]).includes(name) &&
-        !isEventPieceBlock(name),
+        !isPieceBlock(name),
     ),
   ],
   // An event's page in pieces (PRD 155, part B): they go into the
   // selected column, as a Text does.
   ["Event", [...eventPieceBlockNames]],
+  // A product's page in pieces (PRD 156, part A1), as an event's.
+  ["Product", [...productPieceBlockNames]],
   // Social proof, What's new and the plan quiz (PRD 95, part B): small
   // enough for an overlay's corner.
   ["Marketing", [...growthBlockNames]],
   // The store's catalogue (PRD 93)
-  ["Store", [...storeBlockNames]],
+  ["Store", storeBlockNames.filter((name) => !isPieceBlock(name))],
   // The newsletter's post, archive and signup (PRD 100)
   ["Newsletter", [...newsletterBlockNames]],
   // Members' home: the member's own courses, orders and plan (PRD 101)

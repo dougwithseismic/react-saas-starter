@@ -24,12 +24,14 @@ import {
   productListQuerySchema,
   productListSchema,
   productResponseSchema,
+  productReviewTarget,
   publicCourseSaleResponseSchema,
   type SiteStore,
   stockAlertCountSchema,
   storeAddress,
   storeOverviewSchema,
   storePagePath,
+  storePagePreviewSchema,
   storePageSlugs,
   storeSamplesRemovedSchema,
   storeSettingsSchema,
@@ -39,6 +41,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -49,6 +52,8 @@ import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import type { Pages } from "../pages/service.js";
+import { reviewsView } from "../reviews/privacy.js";
+import type { Reviews } from "../reviews/service.js";
 import type { StockAlerts } from "./promos.js";
 import type { Store } from "./service.js";
 
@@ -116,12 +121,15 @@ export function storeRoutes(
   pages: Pick<Pages, "installTemplate">,
   {
     stockAlerts,
+    reviews,
   }: {
     /**
      * Back in stock (PRD 95, part C): a product's waiting count, and its
      * emails once a save brings it back.
      */
     stockAlerts?: Pick<StockAlerts, "sendFor" | "waiting">;
+    /** A previewed product's reviews (PRD 156), for its rating fields. */
+    reviews?: Pick<Reviews, "pageReviews">;
   } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -340,6 +348,86 @@ export function storeRoutes(
           });
           c.set("auditDetails", { added });
           return c.json(await store.overview(), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/store/page-preview",
+          tags,
+          security: signedIn,
+          request: {
+            query: z.object({
+              kind: z.enum(["product", "category"]),
+              slug: z.string().max(200).optional().openapi({
+                description:
+                  "The product's or category's address (its slug); left out, the newest product on sale, or /shop.",
+              }),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "What the page editor previews the Product or Category page with (PRD 156): the products with a page (drafts included) or the categories, and the one shown as its page shows it, with its reviews.",
+              content: json(storePagePreviewSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { kind, slug } = c.req.valid("query");
+          const pageAt = (at: Parameters<typeof store.page>[0]) =>
+            store.page(at, { admin: true }).catch(() => null);
+          const listed = store.pageItems(kind);
+          // The page asked for (no slug: /shop, or the newest product on
+          // sale), read alongside the list when it doesn't need it.
+          const asked =
+            kind === "category"
+              ? { kind, slug: slug ?? null }
+              : slug
+                ? { kind, slug }
+                : null;
+          const [items, page] = await Promise.all([
+            listed,
+            asked
+              ? pageAt(asked)
+              : listed.then((items) => {
+                  const first =
+                    items.find((item) => item.status === "active") ?? items[0];
+                  return first ? pageAt({ kind, slug: first.slug }) : null;
+                }),
+          ]);
+          const privacy = privacyOf(c);
+          const product = page?.store.product;
+          const target = product && productReviewTarget(product);
+          const found =
+            target && reviews
+              ? await reviews
+                  .pageReviews(target.kind, target.id)
+                  .catch(() => undefined)
+              : undefined;
+          const shown = page
+            ? {
+                ...page.store,
+                ...(found ? { reviews: reviewsView(privacy).page(found) } : {}),
+              }
+            : null;
+          if (!privacy.masks) return c.json({ items, shown }, 200);
+          // A read-only account designs with the sample product: a real
+          // one's words and pictures stay hidden, as Admin → Store hides
+          // them.
+          const hidden = shown?.product ?? shown?.category;
+          return c.json(
+            {
+              items: items.map((item) => ({
+                ...item,
+                title: privacy.text(item.title, item.id),
+                image: privacy.shows(item.id) ? item.image : null,
+              })),
+              shown: hidden && !privacy.shows(hidden.id) ? null : shown,
+            },
+            200,
+          );
         },
       )
       .openapi(

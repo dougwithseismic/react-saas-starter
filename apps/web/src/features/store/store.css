@@ -865,4 +865,43 @@
     text-decoration: underline;
     text-underline-offset: 4px;
   }
+
+  /* --- A product's page in pieces (PRD 156, part A1) --------------------- */
+  /* Each block sits in its column with no margins of its own: the layout
+     it's in spaces it. The Buy box keeps to a sensible width on a band of
+     its own. */
+  .st-piece-box {
+    min-width: 0;
+  }
+  .st-piece {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+  .st-piece[data-top][data-narrow] {
+    max-width: 480px;
+  }
+  .st-piece > [data-field-hidden] {
+    display: grid;
+    gap: 16px;
+  }
+  .st-buybox {
+    display: grid;
+    gap: 20px;
+    min-width: 0;
+    scroll-margin-top: calc(var(--nav-space, 96px) + 16px);
+  }
+  .st-piece-price .st-plan,
+  .st-piece-price .st-meta {
+    margin: 0;
+  }
+  .st-piece-heading {
+    margin: 0;
+    color: var(--ink);
+  }
+  #buy,
+  #reviews,
+  #included {
+    scroll-margin-top: calc(var(--nav-space, 96px) + 16px);
+  }
 }

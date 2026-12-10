@@ -272,8 +272,10 @@ test("a visitor shops the samples: Fit for Business's editions and contents, and
     "alt",
     /^Fit for Business standing against a wall/,
   );
-  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(crumbs.getByRole("link")).toHaveText(["Home", "Shop", "Guides"]);
+  await expect(page.getByRole("link", { name: "Guides" })).toHaveAttribute(
+    "href",
+    "/shop/guides",
+  );
   const edition = page.getByRole("group", { name: /^Edition/ });
   await expect(edition.getByRole("radio")).toHaveCount(3);
   await expect(
@@ -296,7 +298,7 @@ test("a visitor shops the samples: Fit for Business's editions and contents, and
     .getByRole("radio", { name: "Guide + workbook, £49.00, was £58.00" })
     .check();
   await expect(page).toHaveURL(/variant=sample_variant_fit_for_business_2/);
-  const price = page.locator(".st-info .st-price").first();
+  const price = page.locator(".st-piece-price .st-price").first();
   await expect(price).toContainText("£49.00");
   await expect(price).toContainText("£58.00");
   await expect(page.getByRole("heading", { name: "Contents" })).toBeVisible();
@@ -493,7 +495,7 @@ test("two samples show a payment plan on the product's page and an order bump at
   await expect(
     page.getByRole("heading", { level: 1, name: templates.input.title }),
   ).toBeVisible();
-  await expect(page.locator(".st-info .st-price").first()).toContainText(
+  await expect(page.locator(".st-piece-price .st-price").first()).toContainText(
     "£9.00",
   );
   await expect(page.locator(".st-plan")).toHaveText(

@@ -17,6 +17,8 @@
 import { useNode } from "@craftjs/core";
 import {
   answerOutline,
+  emptyFieldsIn,
+  hiddenNote,
   readingMinutes,
   resolveFieldTokens,
   shownWords,
@@ -138,6 +140,11 @@ function ArticleView({
   const stayInEditor = (event: MouseEvent) => {
     if ((event.target as HTMLElement).closest("a")) event.preventDefault();
   };
+  // Only fields its page's item leaves empty ("{product.description}" on a
+  // product with none, PRD 156): no empty band on the site, and the reason
+  // in the editor, as a layer bound to an empty field.
+  const lacks = body.trim() ? [] : emptyFieldsIn(source, data);
+  if (lacks.length && !hero && !editing) return null;
 
   return (
     <Section className="bg-white">
@@ -226,6 +233,12 @@ function ArticleView({
                     />
                   )}
                 </div>
+              ) : lacks.length ? (
+                editing && (
+                  <p className="t-body" data-field-hidden>
+                    {hiddenNote(lacks)}
+                  </p>
+                )
               ) : (
                 editing && (
                   <button

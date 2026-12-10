@@ -4,7 +4,8 @@
  * combination that's sold out and one that isn't offered, so every state
  * of the design can be seen and styled. Visitors never see it.
  */
-import type { PublicProduct } from "@repo/contracts";
+import type { PublicProduct, SiteStore, StorePageKind } from "@repo/contracts";
+import { sampleReviews, sampleSummary } from "../../reviews/sample";
 
 const variant = (
   id: string,
@@ -62,4 +63,31 @@ export const sampleProduct: PublicProduct = {
   sellWhenOut: false,
   categories: [],
   updatedAt: "2026-12-01T00:00:00.000Z",
+};
+
+/**
+ * The made-up product as its page would show it, with made-up reviews: the
+ * Product page's design is drawn with it (PRD 156) when there's no product
+ * to show, or it's chosen.
+ */
+export const sampleProductStore: SiteStore = {
+  kind: "product",
+  currency: "GBP",
+  pricesIncludeTax: true,
+  product: sampleProduct,
+  reviews: { summary: sampleSummary, reviews: sampleReviews },
+};
+
+/** /shop: the Category page with no category. */
+export const shopStore: SiteStore = {
+  kind: "category",
+  currency: "GBP",
+  pricesIncludeTax: true,
+  category: null,
+};
+
+/** What each store page's design is drawn with when there's nothing else. */
+export const sampleStorePages: Record<StorePageKind, SiteStore> = {
+  product: sampleProductStore,
+  category: shopStore,
 };

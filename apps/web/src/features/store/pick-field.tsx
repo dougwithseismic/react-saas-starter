@@ -139,10 +139,12 @@ const triggerClass =
 function ProductPick({
   label,
   value,
+  empty = "Choose a product",
   onChange,
 }: {
   label: string;
   value: string | undefined;
+  empty?: string;
   onChange: (value: string | undefined) => void;
 }) {
   const product = useQuery({
@@ -151,7 +153,7 @@ function ProductPick({
     retry: false,
   });
   const name = !value
-    ? "Choose a product"
+    ? empty
     : product.data
       ? product.data.title
       : product.isPending
@@ -333,11 +335,14 @@ export type StorePick = "product" | "products" | "category";
 export function StorePickField({
   pick,
   label,
+  empty,
   value,
   onChange,
 }: {
   pick: StorePick;
   label: string;
+  /** What an empty product pick means, when not "Choose a product". */
+  empty?: string;
   value: unknown;
   onChange: (value: unknown) => void;
 }) {
@@ -351,7 +356,7 @@ export function StorePickField({
     );
   const text = typeof value === "string" && value ? value : undefined;
   return pick === "product" ? (
-    <ProductPick label={label} value={text} onChange={onChange} />
+    <ProductPick label={label} value={text} empty={empty} onChange={onChange} />
   ) : (
     <CategoryPick label={label} value={text} onChange={onChange} />
   );

@@ -852,6 +852,61 @@ test("the store's catalogue: admin, audit, variants and what visitors see", {
       404,
     );
 
+    // The page editor previews the Product page with any product that has
+    // a page, drafts too, and the Category page with any category (PRD
+    // 156, part A1). Only the admin side can ask.
+    const previewPath = "/api/admin/store/page-preview";
+    for (const cookie of [undefined, member.cookie])
+      assert.ok(
+        [401, 403].includes(
+          (await call("GET", `${previewPath}?kind=product`, cookie)).status,
+        ),
+      );
+    const drafted = await ok(
+      await call(
+        "GET",
+        `${previewPath}?kind=product&slug=${draftSlug}`,
+        admin.cookie,
+      ),
+    );
+    assert.equal(drafted.shown?.product?.slug, draftSlug);
+    assert.equal(drafted.shown?.preview, true);
+    const statusOf = (each: string) =>
+      drafted.items.find((item: { slug: string }) => item.slug === each)
+        ?.status;
+    assert.equal(statusOf(draftSlug), "draft");
+    assert.equal(statusOf(slug), "active");
+    // Without a choice: the newest on sale.
+    const newest = await ok(
+      await call("GET", `${previewPath}?kind=product`, admin.cookie),
+    );
+    assert.equal(newest.shown?.product?.status, "active");
+    // The demo viewer designs with the sample: no real draft, nor its name.
+    const masked = await ok(
+      await call(
+        "GET",
+        `${previewPath}?kind=product&slug=${draftSlug}`,
+        viewer.cookie,
+      ),
+    );
+    assert.equal(masked.shown, null);
+    assert.ok(!JSON.stringify(masked).includes("Draft mug"));
+    const tops = await ok(
+      await call(
+        "GET",
+        `${previewPath}?kind=category&slug=${categorySlug}`,
+        admin.cookie,
+      ),
+    );
+    assert.equal(tops.shown?.category?.title, "Tops");
+    assert.ok(
+      tops.items.some((item: { slug: string }) => item.slug === categorySlug),
+    );
+    const everyProduct = await ok(
+      await call("GET", `${previewPath}?kind=category`, admin.cookie),
+    );
+    assert.equal(everyProduct.shown?.category, null);
+
     const shop = await shown(`/shop/${categorySlug}`);
     assert.equal(shop.status, 200);
     assert.equal(shop.body.page.slug, storePageSlugs.category);

@@ -503,6 +503,27 @@ test("a Reviews block names what it shows, and an email link whose it is", () =>
     false,
   );
   assert.equal(reviewsBlockShows([], product), false);
+  // A product's Reviews (PRD 156) that picked a product gives its id, so a
+  // course sold in the store is read as its course; one that picked the
+  // page's own product shows the page's, even when that's a course.
+  const pieceOf = (props: Record<string, unknown>) => ({
+    a: { type: { resolvedName: "ProductReviews" }, props },
+  });
+  assert.deepEqual(reviewsBlocksIn(pieceOf({ product: "p9", limit: 3 })), [
+    { of: "product:p9", product: "p9", limit: 3 },
+  ]);
+  assert.deepEqual(reviewsBlocksIn(pieceOf({})), [{ of: "current" }]);
+  assert.deepEqual(
+    reviewsBlocksIn(block({ of: "current", product: "p9" })),
+    [{ of: "current" }],
+    "a Reviews block never names a product by `product`",
+  );
+  const course = { kind: "course", id: "c1" } as const;
+  assert.equal(reviewsBlockShows([pieceOf({ product: "p1" })], course), false);
+  assert.equal(
+    reviewsBlockShows([pieceOf({ product: "p1" })], course, "p1"),
+    true,
+  );
 
   const secret = "test-secret-with-at-least-thirty-two-characters";
   const token = reviewRequestsToken(secret, "user_1");

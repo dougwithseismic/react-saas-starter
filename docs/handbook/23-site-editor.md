@@ -2736,8 +2736,9 @@ they said "the starter". The montage's pictures still need the clip recorded and
 
 In production it runs in the server's container: see [Deployment](deployment).
 
-**Fields from the page's item (PRD 155, part A).** A page that shows one item, so far the
-Event page (`events/event`), can fill any layer from that item's fields. The fields are typed in
+**Fields from the page's item (PRD 155, part A).** A page that shows one item, the Event page
+(`events/event`) and since PRD 156 the store's Product and Category pages (`store/product`,
+`store/category`), can fill any layer from that item's fields. The fields are typed in
 code, in `packages/contracts/src/data-fields.ts` (`dataSources`, `eventFields`: title, when,
 where, price, places, hosts, the cover, the registration and calendar links, On now or Ended,
 and so on, in groups), never in a CMS collection. A field is written into the prop as a token,
@@ -2835,6 +2836,79 @@ column it's a box (`Placed` in `piece.tsx`).
   site kit's builders in `packages/contracts/src/site-template/pages/event-designs.ts`. The
   designs (`eventStartingDesigns`) are content, not pages: nothing installs them, and
   Admin → Events → Designs → New design offers them (`eventDesignStarters`).
+
+**Product and category fields, and the product blocks (PRD 156, part A1).** The store's pages
+work as the Event page does, with the same tokens, pickers, chips and hidden-when-empty rules.
+
+- **Fields.** `productFields` and `categoryFields` in `data-fields.ts`, sources `product` and
+  `category` in `dataSourceIds`, which the `{`-token pattern, `closestField`, the pickers and
+  the email side's `{{…}}` pattern all read. A product has its name, summary (its search
+  description, else its description's first paragraph), description (rich), price ("From £20"
+  over a variant range), was price, saving, On sale ("Sale"), tax, instalments, stock ("In
+  stock", "3 left", "Sold out"), Sold out, rating ("4.6 from 12 reviews"), average and count,
+  category, tags, first and second pictures with their alt text, and links to its page, its
+  category, the Buy box (`#buy`), Add to cart (`#add-to-cart`) and Buy now (`#buy-now`); a
+  category has its name, description, product count, parent, picture and links. They're
+  formatted as the product page formats them (`productFieldValue`: the store's currency, the
+  tax wording, `productSummary` for ranges and sales), and a buy link is empty while the
+  product can't be bought (no checkout and no preview, or nothing in stock), so a button
+  bound to one is left out.
+  `storePageData` turns the page's `SiteStore` into `PageData`, which `PageDataProvider` takes
+  as `store` beside `events` on the public page, the server render, the live editor, the
+  editor and a design's preview; a provider inside another keeps the items it doesn't set.
+  The rating fields need the page's reviews, which the pages API adds when a layer uses one
+  (`usesProductReviewFields`), as it does for a Reviews block.
+- **Previewing.** `StorePreviewBar` (`features/editor/store-preview.tsx`) over the Product or
+  Category page's canvas, drawn by the shared `PreviewingBar` (`previewing-bar.tsx`, which the
+  event bar's shape set): the product shown (picture, name, price, On sale, Draft or
+  Archived) with every product that has a page, on sale first then drafts and archived, and a
+  made-up **Sample product** to design with; or the category, with **Shop** (/shop) and every
+  category. The choice is `?product=<slug>` or `?category=<slug>` (`_sample`, `_shop`) and
+  saves nothing. It reads `GET /api/admin/store/page-preview?kind=&slug=` (admins, the demo
+  viewer and content editors), which answers the items and the one shown as its page shows
+  it, reviews included; with no products, or for the demo viewer (whose answer lists real
+  products but shows none), the sample product is used. A design's live preview uses the
+  sample product, or /shop.
+- **Drafts.** The pages API fills a draft or archived product's page only for an admin
+  (`preview: true`); everyone else gets 404, so a draft's words never reach a visitor.
+- **Blocks.** Insert → **Product** has Gallery, Buy box, Price, Stock, Reviews and Bundle
+  contents (`ProductGallery`, `ProductBuyBox`, `ProductPrice`, `ProductStock`,
+  `ProductReviews`, `ProductBundle` in `features/store/blocks/pieces.tsx`, listed in
+  `productPieceBlockNames`; `isPieceBlock` covers both families for Insert's placing). They're
+  Product details in pieces, built from the parts it now shares (`parts.tsx`: the gallery,
+  price lines, option pickers, quantity, stock note, the product-viewed event). Each shows the
+  page's product, or one picked in its panel (**Product**: "This page's product", or a
+  product by id, read with `GET /api/store/products/<id>`); in the editor with neither, the
+  sample with a note. `ProductPiece` (`piece.tsx`) sets `PageDataProvider` to a picked
+  product, so the block's own words ("What people say about {product.title}") fill in from
+  it, and leaves a block out on the site when its product lacks the thing (no pictures, no
+  price, a download's stock, no reviews, not a bundle); in the editor that block is faded with
+  "Hidden on the site: this product isn't a bundle." and the reason in grey in its place
+  (Reviews keeps its faded sample). A Reviews block set to another product is read with that
+  product's reviews in the first HTML: `reviewsBlocksIn` gives the picked id, and
+  `prefetchReviews` reads the product first, as a course sold in the store is reviewed as its
+  course (`productReviewTarget`). A block placed
+  on the page draws its own white band, in a column a box (`PiecePlaced` in
+  `kit/piece-placed.tsx`, which the event blocks' `Placed` now wraps).
+- **One product, one choice.** The blocks showing the same product share what's picked
+  (`choice.ts`, keyed by product id), Product details too: a colour picked in the Buy box
+  changes the Gallery's picture, the Price and the Stock, and Bundle contents' picks are the
+  Buy box's. A choice lasts while something on the page shows its product; once the last
+  block showing it is gone it's forgotten, so coming back starts at `?variant=` again. The
+  Buy box on the product's own page keeps the combination in `?variant=` (`usePickOption`),
+  buys through `BuyActions` and `ProductPurchase` with its `useCartPut` (the code Product
+  details uses), and answers the page's `{product.addToCart}` and `{product.buyNow}` links
+  (`useBuyLinks`): what's picked goes in, or with something still to pick the box scrolls
+  into view. Only the page's own product's box answers them, only for a link to this page
+  (one to another page ending in `#buy-now` is just a link), and not for a click with Cmd,
+  Ctrl, Shift or Alt. Only a block showing the page's own product takes the page's `#buy`,
+  `#reviews` or `#included` anchor.
+- **Template.** The template's Product page (`site-template/pages/store.ts`) is these blocks
+  and bound layers: the Gallery beside a sticky column with the On sale chip, the category
+  link, the name, the rating (linking to `#reviews`), Price, the summary, Stock, Bundle
+  contents and the Buy box; then the description in an Article, Reviews, and more from the
+  category. Product details stays in Insert and keeps working. The site patch replaces an
+  unedited Product page (template point 88, see [Deployment](deployment)).
 
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,
 so a figure written into a page's props would stay as it was the day it was installed. Pages
@@ -3302,8 +3376,9 @@ the public site in `live`, `coming-soon` or `maintenance` (`siteModes`). No row 
 
 **The store's pages (PRD 93, part A)** ([Store](store) has the whole flow). Two system pages,
 `store/product` and `store/category` (`storePageSlugs` in `packages/contracts/src/store.ts`), come
-from the template (`site-template/pages/store.ts`): the Product page holds Product details and a
-"You might also like" grid, the Category page one grid with its intro, filters and Load more.
+from the template (`site-template/pages/store.ts`): the Product page holds the product's blocks
+and fields since PRD 156 (Product details before it) and a "You might also like" grid, the
+Category page one grid with its intro, filters and Load more.
 `store`, `products` and `shop` are in `reservedPaths`, so no page is made at or moved to those
 addresses. A page made there before the store reserved them keeps its address: `address()`
 resolves any existing page row (`anyPageSlugSchema`), and the page shows there in front of the
@@ -3313,8 +3388,9 @@ never show in the sitemap, search or llms files themselves, can't be deleted (40
 "Store" badge and "Every product, at /products/…" or "Every category, at /shop/…" in Admin →
 Pages. The pages API serves the Product page at every active product's address and the Category
 page at `/shop` and every active category's, with `store` (the product or category) and `path`
-beside the page; `SiteContext` carries `store` to the blocks. In the editor, Product details shows
-the newest active product (or a sample) and the grids show every product, each with a note
+beside the page; `SiteContext` carries `store` to the blocks. In the editor, the Previewing bar
+picks the product or category the page is drawn with (PRD 156, above), and the grids show every
+product, each with a note
 saying what a real address shows, so the design can be checked. The
 four blocks, ProductDetails, ProductGrid, ProductCard and CategoryList, are in the editor's
 "Store" group (`features/editor/blocks.tsx`) and work on any page, where their panels pick a

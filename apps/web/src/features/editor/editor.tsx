@@ -17,6 +17,7 @@ import {
   isOverlaySlug,
   isPartSlug,
   isReadOnly,
+  isStorePageSlug,
   lessonAddress,
   localisedPath,
   overlayHref,
@@ -240,6 +241,7 @@ import { resolver } from "./panels";
 import { PublishControls } from "./publish-menu";
 import { shortcutFor, shortcutText, zoomShortcuts } from "./shortcuts";
 import { ShortcutsSheet } from "./shortcuts-sheet";
+import { StorePreviewBar, useStorePreview } from "./store-preview";
 import { StyleStateProvider } from "./style-state";
 import { TranslateWithAgent } from "./translate";
 import {
@@ -2419,7 +2421,11 @@ function EditorChrome({
                 variant ? (
                   variant.canvas?.banner
                 ) : !translation ? (
-                  <EventPreviewBar page={page} />
+                  isStorePageSlug(page.slug) ? (
+                    <StorePreviewBar page={page} />
+                  ) : (
+                    <EventPreviewBar page={page} />
+                  )
                 ) : undefined
               }
               height={stage ? stageHeights[viewportId] : undefined}
@@ -2933,8 +2939,10 @@ export function EditorShell({
   const [holdsInstances] = useState(
     () => componentIdsIn(page.content).size > 0,
   );
-  // The Event page's design is drawn with an event (PRD 155).
+  // The Event page's design is drawn with an event (PRD 155), the store's
+  // pages with a product or a category (PRD 156).
   const events = useEventPreview(page);
+  const store = useStorePreview(page);
   if (components.isPending && holdsInstances) return <Loading page />;
   return (
     <TooltipProvider delayDuration={400}>
@@ -2946,9 +2954,10 @@ export function EditorShell({
             overlay: isOverlaySlug(page.slug),
             main: variant?.main,
             events,
+            store,
           }}
         >
-          <PageDataProvider events={events}>
+          <PageDataProvider events={events} store={store}>
             <PageFieldSuggest />
             <EditorMedia>
               <CanvasEditorsProvider>

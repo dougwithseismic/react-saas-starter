@@ -12,6 +12,7 @@ import {
   membersReviewsBlockName,
   myReviewSchema,
   myReviewsSchema,
+  productReviewTarget,
   type ReviewInput,
   type ReviewKind,
   type ReviewSettings,
@@ -35,7 +36,7 @@ import { api, post, remove } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
 import { adminKey } from "../admin/key";
-import { queryString } from "../store/queries";
+import { productOptions, queryString } from "../store/queries";
 
 export const reviewsKey = ["reviews"] as const;
 const ok = z.object({ ok: z.literal(true) });
@@ -122,11 +123,8 @@ export function reviewsTargetOn(
 ): { kind: ReviewKind; id: string } | null {
   const named = reviewsBlockTarget(of);
   if (named) return named;
-  // A course sold in the store is reviewed as its course.
   if (page?.store?.kind === "product" && page.store.product)
-    return page.store.product.course
-      ? { kind: "course", id: page.store.product.course.id }
-      : { kind: "product", id: page.store.product.id };
+    return productReviewTarget(page.store.product);
   if (page?.course?.kind === "course" && page.course.course)
     return { kind: "course", id: page.course.course.id };
   if (page?.community?.at.view === "home")
@@ -145,14 +143,33 @@ export function prefetchReviews(
   preload: boolean,
 ) {
   const wanted = new Map<string, ReturnType<typeof reviewListOptions>>();
+  const picked: Promise<unknown>[] = [];
   let mine = false;
   for (const part of parts) {
-    for (const props of reviewsBlocksIn(part)) {
-      const target = reviewsTargetOn(props.of ?? reviewsBlockDefaults.of, page);
-      if (!target) continue;
+    for (const props of reviewsBlocksIn(part, page?.store?.product?.id)) {
       const limit = reviewsBlockLimit(
         props.limit ?? reviewsBlockDefaults.limit,
       );
+      // A product's Reviews set to another product reads what its block
+      // does: the product first, as a course sold in the store is
+      // reviewed as its course.
+      if (props.product) {
+        picked.push(
+          queryClient
+            .ensureQueryData(productOptions(props.product))
+            .then(({ product }) => {
+              if (product.status !== "active") return;
+              const target = productReviewTarget(product);
+              return queryClient.ensureQueryData(
+                reviewListOptions(target.kind, target.id, limit),
+              );
+            })
+            .catch(() => undefined),
+        );
+        continue;
+      }
+      const target = reviewsTargetOn(props.of ?? reviewsBlockDefaults.of, page);
+      if (!target) continue;
       wanted.set(
         `${target.kind}:${target.id}:${limit}`,
         reviewListOptions(target.kind, target.id, limit),
@@ -169,6 +186,7 @@ export function prefetchReviews(
     ...[...wanted.values()].map((options) =>
       queryClient.ensureQueryData(options).catch(() => undefined),
     ),
+    ...picked,
     ...(mine && !preload
       ? [
           queryClient

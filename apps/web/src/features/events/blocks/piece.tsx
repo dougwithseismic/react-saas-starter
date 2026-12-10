@@ -11,14 +11,12 @@
  * Dropped on the page itself, a block brings its own white band; in a
  * column it's a box of its own size.
  */
-import { useNode } from "@craftjs/core";
 import { hiddenNote, type PublicEvent } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { cx, PAD_Y, Section, WRAP } from "../../site/blocks/pages/shared";
 import { EText, useEditing, useSite } from "../../site/kit/editable";
 import { PageDataProvider, usePageData } from "../../site/kit/page-data";
-import { Block } from "../../site/kit/ui";
+import { PiecePlaced } from "../../site/kit/piece-placed";
 import { eventCardSlug } from "../prefetch";
 import { eventPreviewOptions, publicEventOptions } from "../queries";
 import { sampleEvent } from "./sample";
@@ -160,54 +158,10 @@ export function usePieceHeading(
   return <EText path="heading" placeholder={placeholder} />;
 }
 
-/**
- * An event block on the page: its own band at the top level, else a box
- * in its column. `note` goes first, for whoever designs the page; `hidden`
- * fades the rest with the reason (the editor only: the site draws
- * nothing). `narrow` keeps a box (registration, the calendar) to a
- * sensible width when it has a band to itself.
- */
-function Placed({
-  note,
-  hidden,
-  narrow,
-  children,
-}: {
-  note?: ReactNode;
-  hidden?: string;
-  narrow?: boolean;
-  children?: ReactNode;
-}) {
-  // A field, not a bare boolean: useNode spreads what this returns.
-  const { top } = useNode((node) => ({ top: node.data.parent === "ROOT" }));
-  const inner = (
-    <div
-      className="ev-piece"
-      data-top={top ? "" : undefined}
-      data-narrow={narrow ? "" : undefined}
-    >
-      {note}
-      {hidden ? (
-        <div data-field-hidden title={hidden}>
-          {children}
-        </div>
-      ) : (
-        children
-      )}
-    </div>
-  );
-  if (!top)
-    return (
-      <Block as="div" className="ev-piece-box">
-        {inner}
-      </Block>
-    );
-  return (
-    <Section className="bg-white">
-      <div className={cx(WRAP, PAD_Y)}>{inner}</div>
-    </Section>
-  );
-}
+/** An event block on the page (the kit's `PiecePlaced`). */
+const Placed = (
+  props: Omit<Parameters<typeof PiecePlaced>[0], "className">,
+) => <PiecePlaced {...props} className="ev-piece" />;
 
 /**
  * An event block: its event's piece, drawn by `children`, or nothing on

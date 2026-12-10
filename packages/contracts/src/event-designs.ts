@@ -16,10 +16,14 @@ import type { DataSourceId } from "./data-fields.js";
 import { eventPageSlugs } from "./events.js";
 import { type PageContent, pageLimits } from "./pages.js";
 import { eventStartingDesigns } from "./site-template/pages/event-designs.js";
+import { storePageSlugs } from "./store.js";
 
 /** Each source's first design: the others are at `<base>/<name>`. */
 export const designBases: Record<DataSourceId, string> = {
   event: eventPageSlugs.event,
+  // A product's and a category's page (PRD 156): one design each, so far.
+  product: storePageSlugs.product,
+  category: storePageSlugs.category,
 };
 
 /** A new design's slug: its source's base and its name, one not taken. */

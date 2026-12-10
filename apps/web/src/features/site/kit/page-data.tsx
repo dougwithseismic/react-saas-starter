@@ -5,26 +5,45 @@ import {
   hiddenNote,
   isSafeUrl,
   type PageData,
+  type PageProduct,
   type SiteEvents,
+  type SiteStore,
+  storePageData,
 } from "@repo/contracts";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 
 const PageDataContext = createContext<PageData | undefined>(undefined);
 
 /**
- * The item this page shows, for the fields in its layers (PRD 155): the
- * event on an event's page, or the one the editor previews. Its own context,
- * set once per event, so layers don't redraw with the rest of the site's.
+ * The items this page shows, for the fields in its layers (PRD 155): the
+ * event on an event's page, the product or category on a store page (PRD
+ * 156), or the one the editor previews. Its own context, set once per item,
+ * so layers don't redraw with the rest of the site's. Inside another (a
+ * block showing an item picked in its panel: `product`), the items it
+ * doesn't set stay the page's.
  */
 export function PageDataProvider({
   events,
+  store,
+  product,
   children,
 }: {
-  events: SiteEvents | undefined;
+  events?: SiteEvents | undefined;
+  store?: SiteStore | undefined;
+  product?: PageProduct | undefined;
   children: ReactNode;
 }) {
+  const outer = useContext(PageDataContext);
   const event = events?.kind === "event" ? events.event : undefined;
-  const data = useMemo(() => (event ? { event } : undefined), [event]);
+  const data = useMemo(() => {
+    const own: PageData = {
+      ...(event ? { event } : {}),
+      ...storePageData(store),
+      ...(product ? { product } : {}),
+    };
+    if (!outer) return Object.keys(own).length ? own : undefined;
+    return Object.keys(own).length ? { ...outer, ...own } : outer;
+  }, [outer, event, store, product]);
   return (
     <PageDataContext.Provider value={data}>{children}</PageDataContext.Provider>
   );
@@ -56,6 +75,6 @@ export function useBoundValue(raw: string | undefined): {
 /**
  * A link's or picture's address with its field filled in: where every site
  * link (`SiteLink`) and picture (`useMediaImage`) ends up, so any block's
- * link or image can come from the event.
+ * link or image can come from the page's item.
  */
 export const useFieldUrl = (raw: string) => useBoundValue(raw).value;

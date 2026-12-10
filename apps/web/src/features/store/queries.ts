@@ -15,6 +15,7 @@ import {
   type CourseSaleInput,
   categoryListSchema,
   discountListSchema,
+  isProductPieceBlock,
   lockOffersSchema,
   type ProductListQuery,
   productListSchema,
@@ -24,6 +25,7 @@ import {
   type StoreSort,
   stockAlertCountSchema,
   storeOverviewSchema,
+  storePagePreviewSchema,
   storeSorts,
 } from "@repo/contracts";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
@@ -277,10 +279,18 @@ export function prefetchStore(
             categoryCardsOptions(categoryParent("current", store)),
           ),
         );
-    } else if (name === "ProductCard" || name === "ProductDetails") {
+    } else if (
+      name === "ProductCard" ||
+      name === "ProductDetails" ||
+      isProductPieceBlock(name)
+    ) {
+      // A product block picks its product (PRD 156); on the product's own
+      // page it shows the page's unless it picked another.
       const ref = typeof props.product === "string" ? props.product : "";
-      if (ref && !(name === "ProductDetails" && store?.product))
-        soft(queryClient.ensureQueryData(productOptions(ref)));
+      const own =
+        store?.product &&
+        (name === "ProductDetails" || ref === store.product.id);
+      if (ref && !own) soft(queryClient.ensureQueryData(productOptions(ref)));
     } else if (name === "CategoryList") {
       soft(
         queryClient.ensureQueryData(
@@ -448,3 +458,23 @@ export function refreshStore() {
   ])
     void queryClient.invalidateQueries({ queryKey: [key] });
 }
+
+/**
+ * The product or category the page editor previews a store page with (PRD
+ * 156): the list to pick from and the one shown, as its page shows it.
+ */
+export const storePagePreviewOptions = (
+  kind: "product" | "category",
+  slug?: string,
+) =>
+  queryOptions({
+    queryKey: ["admin-store", "page-preview", kind, slug ?? ""],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/store/page-preview${queryString({ kind, slug })}`,
+        storePagePreviewSchema,
+        signal,
+      ),
+    staleTime: 30_000,
+    placeholderData: (previous) => previous,
+  });
