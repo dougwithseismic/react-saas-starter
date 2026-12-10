@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "fb5b9913de",
-    "date": "2026-12-10T01:32:58.000Z"
+    "commit": "1a5f7f3d7c",
+    "date": "2026-12-10T01:59:46.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -243,7 +243,7 @@
     "docs/public/63-events.md": {
       "hash": "4ab0eaf666d4592a6fa9d01432778bafefabda19",
       "date": "2026-12-10T01:50:54.000Z",
-      "commit": null
+      "commit": "f46fc6ddd4"
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -290,7 +290,7 @@
     {
       "file": "docs/public/63-events.md",
       "date": "2026-12-10T01:50:54.000Z",
-      "commit": null,
+      "commit": "f46fc6ddd4",
       "line": "The door page, door sales and the attendee list's filters and CSV for events",
       "added": false
     },
@@ -3178,6 +3178,16 @@
     ],
     "docs/public/12-email.md": [
       {
+        "commit": "9e61c1427b",
+        "date": "2026-12-10T01:49:46.000Z",
+        "line": "Ticket emails' footers say why each came, and Admin counts requests apart from checkouts",
+        "files": [
+          "packages/contracts/src/emails.ts",
+          "packages/emails/src/templates/ticket.tsx"
+        ],
+        "more": 0
+      },
+      {
         "commit": "d914430812",
         "date": "2026-12-09T19:27:53.000Z",
         "line": "Admin → Emails, refined: the list, an account email's editor and Styles (craft)",
@@ -3289,6 +3299,19 @@
     ],
     "docs/public/25-the-community.md": [
       {
+        "commit": "f46fc6ddd4",
+        "date": "2026-12-10T01:50:54.000Z",
+        "line": "The door page, door sales and the attendee list's filters and CSV for events",
+        "files": [
+          "apps/server/src/modules/community/attendees-csv.ts",
+          "apps/server/src/modules/community/event-routes.ts",
+          "apps/server/src/modules/community/events.ts",
+          "apps/server/src/modules/community/privacy.ts",
+          "packages/contracts/src/community-events.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "771eff741e",
         "date": "2026-12-10T00:09:40.000Z",
         "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
@@ -3370,6 +3393,13 @@
       }
     ],
     "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "f46fc6ddd4",
+        "date": "2026-12-10T01:50:54.000Z",
+        "line": "The door page, door sales and the attendee list's filters and CSV for events",
+        "files": ["packages/contracts/src/seo.ts"],
+        "more": 0
+      },
       {
         "commit": "a74b1b0655",
         "date": "2026-12-09T19:27:52.000Z",
@@ -3612,6 +3642,13 @@
     ],
     "docs/public/47-the-media-library.md": [
       {
+        "commit": "d2cfc80289",
+        "date": "2026-12-10T01:50:54.000Z",
+        "line": "Events: audit the door staff link, and list the door's new columns as not searched for library files",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
         "commit": "771eff741e",
         "date": "2026-12-10T00:09:40.000Z",
         "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
@@ -3818,6 +3855,13 @@
       }
     ],
     "docs/public/50-the-admin-panel.md": [
+      {
+        "commit": "f46fc6ddd4",
+        "date": "2026-12-10T01:50:54.000Z",
+        "line": "The door page, door sales and the attendee list's filters and CSV for events",
+        "files": ["packages/contracts/src/admin.ts"],
+        "more": 0
+      },
       {
         "commit": "4026aebc09",
         "date": "2026-12-09T21:39:31.000Z",
@@ -4093,6 +4137,19 @@
         "more": 0
       }
     ],
+    "docs/public/59-the-store.md": [
+      {
+        "commit": "f46fc6ddd4",
+        "date": "2026-12-10T01:50:54.000Z",
+        "line": "The door page, door sales and the attendee list's filters and CSV for events",
+        "files": [
+          "apps/server/src/modules/store/order-admin.ts",
+          "apps/web/src/features/store/admin/order.tsx",
+          "packages/contracts/src/store-orders.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/60-reusable-components.md": [
       {
         "commit": "39f3c2beac",
@@ -4119,6 +4176,23 @@
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/admin/site-members.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/63-events.md": [
+      {
+        "commit": "3afac1c899",
+        "date": "2026-12-10T01:50:54.000Z",
+        "line": "Events: keep door staff links out of analytics and logs, and take back only the check-in an undo names",
+        "files": [
+          "apps/server/src/modules/events/door-routes.ts",
+          "apps/server/src/modules/events/door.ts",
+          "apps/web/src/features/events/door/page.tsx",
+          "apps/web/src/features/events/door/scanner.tsx",
+          "apps/web/src/features/events/door/store.ts",
+          "apps/web/src/features/events/door/use-door.ts",
+          "packages/contracts/src/door.ts"
+        ],
         "more": 0
       }
     ],
