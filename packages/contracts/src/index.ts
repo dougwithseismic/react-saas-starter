@@ -122,6 +122,7 @@ export * from "./handbook.js";
 export * from "./inline-markdown.js";
 export * from "./languages.js";
 export * from "./layout.js";
+export * from "./licenses.js";
 export * from "./link-csv.js";
 export * from "./link-domains.js";
 export * from "./link-switch.js";
