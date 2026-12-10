@@ -94,6 +94,8 @@ export const eventTicketSettings = pgTable("event_ticket_settings", {
 // A ticket that needs the host's yes (part B2b) is `pending` while it
 // waits (its card authorised, or free), until `approval_until`; it counts
 // against the places too, and its checkout's tickets share `request_id`.
+// A paid one the host says yes to keeps waiting, with `approved_at`, until
+// Stripe's webhook pays its order.
 // Stripe's webhook makes it `valid` once the order is paid, or `void` when
 // the event filled first (the order is refunded). A free order's tickets
 // are valid at once and have no order. A refund that takes the line back
@@ -152,6 +154,10 @@ export const eventTickets = pgTable(
     // checkout), and when the host's yes is due by.
     requestId: text("request_id"),
     approvalUntil: at("approval_until"),
+    // Part B2b: when the host said yes to a paid request and Stripe was
+    // asked to take it. Its tickets stay `pending`, shown to the host as
+    // being charged, until Stripe's webhook pays the order.
+    approvedAt: at("approved_at"),
     // Part B2b: its holder was told the event is cancelled.
     cancelToldAt: at("cancel_told_at"),
     createdAt: at("created_at").defaultNow().notNull(),

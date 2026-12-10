@@ -633,10 +633,20 @@ function Requests({
                 {request.total > 0
                   ? ` · ${formatPrice(request.total, data.currency)} authorised`
                   : " · free"}
-                {` · answer by ${day(request.until)}`}
+                {request.charging
+                  ? ` · Charging: waiting for Stripe since ${day(request.charging.since)}`
+                  : ` · answer by ${day(request.until)}`}
               </span>
+              {request.charging?.late && (
+                <span className="text-(--fr-warning)">
+                  Stripe hasn't confirmed this payment after 30 minutes, so the
+                  tickets haven't gone out. Check the payment in Stripe, and
+                  that your Stripe webhook endpoint sends
+                  payment_intent.succeeded and payment_intent.canceled.
+                </span>
+              )}
             </div>
-            {!readOnly && (
+            {!readOnly && !request.charging && (
               <span className="flex gap-2">
                 <Button
                   type="button"

@@ -201,6 +201,12 @@ const approvalFor = ticketLimits.approvalDays * 24 * hour;
 const offerFor = ticketLimits.offerHours * hour;
 /** A cancelled event's holders not yet told are told by the tick after this. */
 const cancelGrace = 15 * 60_000;
+/**
+ * An approved request Stripe hasn't confirmed the payment of after this is
+ * shown to the host plainly, and the tick logs it: its webhook endpoint is
+ * probably missing payment_intent.succeeded and payment_intent.canceled.
+ */
+const chargeLate = 30 * 60_000;
 const at0 = new Date(0);
 /** A ticket's code: no 0/O or 1/I/L to misread at the door. */
 const codeLetters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -378,6 +384,38 @@ async function eventLeftOf(
         .then(([row]) => Number(row?.n ?? 0))
     : 0;
   return Math.max(0, event.capacity - (going - own) - held);
+}
+
+/**
+ * Whether an order's tickets still fit the event's and their tiers'
+ * places, leaving the order's own out of the count.
+ */
+async function placesFit(
+  runner: Runner,
+  event: EventRow,
+  list: TicketRow[],
+  orderId: string,
+) {
+  const counts = await countsOf(runner, event.id, { except: orderId });
+  const eventLeft = await eventLeftOf(runner, event, counts.held, {
+    except: orderId,
+  });
+  const wanted = new Map<string, number>();
+  for (const row of list)
+    if (row.tierId) wanted.set(row.tierId, (wanted.get(row.tierId) ?? 0) + 1);
+  const tierRows = wanted.size
+    ? await runner
+        .select()
+        .from(tiers)
+        .where(inArray(tiers.id, [...wanted.keys()]))
+    : [];
+  return (
+    (eventLeft === null || list.length <= eventLeft) &&
+    tierRows.every((tier) => {
+      const left = remainingOf(tier, counts.byTier.get(tier.id), null);
+      return left === null || (wanted.get(tier.id) ?? 0) <= left;
+    })
+  );
 }
 
 /** An event's ticket options; the defaults while it has none saved. */
@@ -929,7 +967,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           and(
             eq(tickets.eventId, eventId),
             eq(tickets.status, "pending"),
-            isNotNull(tickets.approvalUntil),
+            // Waiting for the host, or approved and being charged.
+            or(isNotNull(tickets.approvalUntil), isNotNull(tickets.approvedAt)),
           ),
         )
         .orderBy(asc(tickets.createdAt), asc(tickets.code)),
@@ -1013,13 +1052,19 @@ export function createTickets(db: Database, deps: TicketsDeps) {
     };
   }
 
-  /** Pending tickets as the requests they came in, oldest first. */
+  /**
+   * Pending tickets as the requests they came in, oldest first. One the
+   * host approved is being charged until Stripe's webhook pays its order;
+   * late once that's taken more than half an hour.
+   */
   function requestsOf(
     list: { ticket: TicketRow; order: OrderRow | null }[],
   ): AdminEventTickets["requests"] {
+    const at = now().getTime();
     const byRequest = new Map<string, AdminEventTickets["requests"][number]>();
     for (const { ticket, order } of list) {
       const id = ticket.requestId ?? ticket.id;
+      const approved = ticket.approvalUntil ? null : ticket.approvedAt;
       const request = byRequest.get(id) ?? {
         id,
         name: order?.name || ticket.name,
@@ -1028,6 +1073,12 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         total: order?.total ?? 0,
         until: (ticket.approvalUntil ?? at0).toISOString(),
         at: ticket.createdAt.toISOString(),
+        charging: approved
+          ? {
+              since: approved.toISOString(),
+              late: at - approved.getTime() > chargeLate,
+            }
+          : null,
       };
       request.tickets.push({ name: ticket.name, tier: ticket.tierName });
       byRequest.set(id, request);
@@ -1769,26 +1820,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         );
         return;
       }
-      const counts = await countsOf(tx, eventId, { except: order.id });
-      const eventLeft = await eventLeftOf(tx, event, counts.held, {
-        except: order.id,
-      });
-      const wanted = new Map<string, number>();
-      for (const row of waiting)
-        if (row.tierId)
-          wanted.set(row.tierId, (wanted.get(row.tierId) ?? 0) + 1);
-      const tierRows = wanted.size
-        ? await tx
-            .select()
-            .from(tiers)
-            .where(inArray(tiers.id, [...wanted.keys()]))
-        : [];
-      const fits =
-        (eventLeft === null || waiting.length <= eventLeft) &&
-        tierRows.every((tier) => {
-          const left = remainingOf(tier, counts.byTier.get(tier.id), null);
-          return left === null || (wanted.get(tier.id) ?? 0) <= left;
-        });
+      const fits = await placesFit(tx, event, waiting, order.id);
       const ids = waiting.map((row) => row.id);
       if (fits) {
         await tx
@@ -1846,10 +1878,14 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       if (!own.length) return;
       const at = new Date();
       const eventId = own[0]?.ticket.eventId ?? "";
+      // Held, so a cancel can't land between this read and the request
+      // being made: either it's seen here, or it waits and finds the
+      // request to end.
       const [event] = await tx
         .select()
         .from(events)
-        .where(eq(events.id, eventId));
+        .where(eq(events.id, eventId))
+        .for("update");
       // Its event was cancelled while they paid: released, not asked.
       if (event?.cancelledAt) {
         await voidRequest(
@@ -1929,6 +1965,18 @@ export function createTickets(db: Database, deps: TicketsDeps) {
     const done = await db.transaction(async (tx) => {
       const { order, list } = await lockRequest(tx, requestId, waiting);
       if (!list.length) throw fail(404, gone);
+      // The event's row after the request's, as Stripe's webhook holds them.
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId))
+        .for("update");
+      if (!event) throw fail(404, "That event isn't here any more");
+      if (event.cancelledAt)
+        throw fail(
+          409,
+          "This event has been cancelled, so its requests can't be approved",
+        );
       const ids = list.map((row) => row.id);
       if (!order) {
         await tx
@@ -1947,10 +1995,17 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           409,
           "Stripe hasn't confirmed this card yet. Try again in a minute.",
         );
-      // Being charged: off the list until Stripe's webhook pays the order.
+      // Not charged only to be refunded as sold out: fewer places now than
+      // when it came in refuse it here.
+      if (!(await placesFit(tx, event, list, order.id)))
+        throw fail(
+          409,
+          "There aren't enough places left for this request now. Add places, or decline it.",
+        );
+      // Being charged: shown as such until Stripe's webhook pays the order.
       await tx
         .update(tickets)
-        .set({ approvalUntil: null, updatedAt: at })
+        .set({ approvalUntil: null, approvedAt: at, updatedAt: at })
         .where(inArray(tickets.id, ids));
       await recordOrderEvent(tx, {
         orderId: order.id,
@@ -1970,9 +2025,11 @@ export function createTickets(db: Database, deps: TicketsDeps) {
     const paymentIntentId = done.order.stripePaymentIntentId ?? "";
     try {
       if (!stripe?.capturePayment) throw new Error("Stripe isn't set up");
+      // A key per yes: Stripe replays a failed call's answer for its key
+      // for a day, so a second try needs its own.
       await stripe.capturePayment({
         paymentIntentId,
-        idempotencyKey: `ticket-approve-${done.order.id}`,
+        idempotencyKey: `ticket-approve-${done.order.id}-${at.getTime()}`,
       });
     } catch (error) {
       // Back on the list, to try again or decline.
@@ -1982,6 +2039,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
           approvalUntil: new Date(
             done.list[0]?.approvalUntil?.getTime() ?? at.getTime() + hour,
           ),
+          approvedAt: null,
         })
         .where(
           and(
@@ -2152,8 +2210,19 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         eventId: tickets.eventId,
       })
       .from(tickets)
+      .innerJoin(events, eq(events.id, tickets.eventId))
       .where(
-        and(eq(tickets.status, "pending"), lte(tickets.approvalUntil, now())),
+        and(
+          eq(tickets.status, "pending"),
+          or(
+            lte(tickets.approvalUntil, now()),
+            // One its event's cancel missed ends now, as a cancel ends it.
+            and(
+              isNotNull(tickets.approvalUntil),
+              isNotNull(events.cancelledAt),
+            ),
+          ),
+        ),
       )
       .limit(50);
     for (const { requestId, eventId } of due) {
@@ -2162,9 +2231,44 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         .select()
         .from(events)
         .where(eq(events.id, eventId));
-      await endRequest(event, requestId, "unanswered", [
-        lte(tickets.approvalUntil, now()),
-      ]);
+      if (event?.cancelledAt)
+        await endRequest(event, requestId, "event_cancelled", [
+          isNotNull(tickets.approvalUntil),
+        ]);
+      else
+        await endRequest(event, requestId, "unanswered", [
+          lte(tickets.approvalUntil, now()),
+        ]);
+    }
+  }
+
+  /**
+   * Approved requests Stripe hasn't confirmed the payment of in half an
+   * hour, logged once each while the server runs: the host sees them in
+   * Admin → Events too. Stripe's webhook is the only writer of an order's
+   * payment, so they're left for it.
+   */
+  const warnedCharges = new Set<string>();
+  async function warnUnconfirmedCharges() {
+    const late = await db
+      .selectDistinct({ orderId: tickets.orderId, eventId: tickets.eventId })
+      .from(tickets)
+      .where(
+        and(
+          eq(tickets.status, "pending"),
+          isNull(tickets.approvalUntil),
+          lte(tickets.approvedAt, new Date(now().getTime() - chargeLate)),
+          isNotNull(tickets.orderId),
+        ),
+      )
+      .limit(50);
+    for (const { orderId, eventId } of late) {
+      if (!orderId || warnedCharges.has(orderId)) continue;
+      warnedCharges.add(orderId);
+      logger?.warn(
+        { orderId, eventId },
+        "Stripe hasn't confirmed an approved ticket payment after 30 minutes: check the payment in Stripe, and that the webhook endpoint sends payment_intent.succeeded and payment_intent.canceled",
+      );
     }
   }
 
@@ -3620,6 +3724,10 @@ export function createTickets(db: Database, deps: TicketsDeps) {
         );
       await step(expireHolds, "Ending lapsed ticket checkouts failed");
       await step(lapseRequests, "Lapsing unanswered ticket requests failed");
+      await step(
+        warnUnconfirmedCharges,
+        "Checking approved ticket payments failed",
+      );
       await step(tendWaitlists, "Offering waitlist places failed");
       await step(() => mailOffers(), "Sending waitlist offers failed");
       await step(tellLateCancels, "Telling a cancelled event's holders failed");

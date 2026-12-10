@@ -1344,6 +1344,7 @@ test("part B2b: an admin makes a members' tier that needs their yes, answers a r
         total: 2500,
         until: "2026-12-16T18:00:00.000Z",
         at: "2026-12-09T18:00:00.000Z",
+        charging: null,
       },
     ],
     waitlist: [
@@ -1396,7 +1397,14 @@ test("part B2b: an admin makes a members' tier that needs their yes, answers a r
     `**/api/admin/events/${event.id}/tickets/requests/*/*`,
     (route) => {
       answered.push(new URL(route.request().url()).pathname);
-      data = { ...data, requests: [] };
+      // Paid: being charged until Stripe's webhook pays the order.
+      data = {
+        ...data,
+        requests: data.requests.map((request) => ({
+          ...request,
+          charging: { since: "2026-12-10T09:00:00.000Z", late: false },
+        })),
+      };
       return route.fulfill({ json: { result: "approved", capturing: true } });
     },
   );
@@ -1446,10 +1454,29 @@ test("part B2b: an admin makes a members' tier that needs their yes, answers a r
   expect(answered).toEqual([
     `/api/admin/events/${event.id}/tickets/requests/req_1/approve`,
   ]);
-  await expect(page.getByText("Waiting for your yes")).toHaveCount(0);
+  // Being charged: no answers left to give, until Stripe confirms it.
+  await expect(
+    requests.getByText(/Charging: waiting for Stripe since/),
+  ).toBeVisible();
+  await expect(requests.getByRole("button", { name: "Approve" })).toHaveCount(
+    0,
+  );
+  // Half an hour on, said plainly, with the webhook's two events.
+  data = {
+    ...data,
+    requests: data.requests.map((request) => ({
+      ...request,
+      charging: { since: "2026-12-10T09:00:00.000Z", late: true },
+    })),
+  };
+  await page.reload();
+  await expect(
+    requests.getByText(/Stripe hasn't confirmed this payment after 30 minutes/),
+  ).toContainText("payment_intent.succeeded and payment_intent.canceled");
+  expect(await overflowsSideways(page)).toBe(false);
 
   // Cancelled with paid orders left: Refund everyone, asked twice.
-  data = { ...data, refundable: 2, waitlist: [] };
+  data = { ...data, refundable: 2, waitlist: [], requests: [] };
   await page.reload();
   await page.getByRole("button", { name: "Refund everyone" }).click();
   expect(refunds).toEqual([]);

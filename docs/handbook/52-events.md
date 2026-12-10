@@ -272,9 +272,19 @@ Each tier on the Tickets tab gains two settings, saved with it (`event_ticket_ti
 The Tickets tab's **Waiting for your yes** card lists the requests, oldest first, with what's
 authorised and the date to answer by. **Approve** (`POST
 /api/admin/events/<id>/tickets/requests/<request id>/approve`) makes a free request's tickets
-valid and emails them. On a paid one it asks Stripe to take the payment (key
-`ticket-approve-<order id>`), and Stripe's `payment_intent.succeeded` pays the order through
-the store's usual path, which issues the tickets. **Decline** voids them (`declined`), asks
+valid and emails them. On a paid one it first checks the order still fits the event's and its
+tiers' places (`placesFit`, leaving the order's own out; a 409 if not, so nothing's charged
+only to be refunded as sold out), marks its tickets `approved_at` and asks Stripe to take the
+payment (key `ticket-approve-<order id>-<approved at, ms>`, one per yes, as Stripe replays a
+failed call's answer for its key for a day). Stripe's `payment_intent.succeeded` pays the order
+through the store's usual path, which issues the tickets. Until then the request stays on the
+card as **Charging: waiting for Stripe**, with no buttons. After 30 minutes it says plainly that
+Stripe hasn't confirmed it and the webhook endpoint needs `payment_intent.succeeded` and
+`payment_intent.canceled`, and the tick logs a warning once per order (`warnUnconfirmedCharges`).
+Nothing but the webhook pays the order. Approve locks the event's row after the request's (the
+webhook's order) and refuses on a cancelled event; `authorised` locks it too, so a cancel landing
+while a card is authorised either is seen there or finds the request to end, and the tick ends
+any request still pending on a cancelled event (`event_cancelled`). **Decline** voids them (`declined`), asks
 Stripe to release the card's hold (`payment_intent.canceled` then fails the order) and emails
 the buyer. A request nobody answers in seven days lapses the same way (`unanswered`) on the
 tick: Stripe releases an uncaptured card by itself after seven days, so a request can't
@@ -366,7 +376,7 @@ registrations' statuses and the People tab.
   `event_tickets.fee`, `answers`, `discount_code`, `version`, `store_discounts.event_id`,
   `tier_ids`), `apps/web/src/features/events/admin/ticket-options.tsx`.
 - Members, approval and the waitlist: `packages/db/drizzle/0166_ticket-approvals.sql`
-  (`event_ticket_tiers.members`, `approval`, `event_tickets.request_id`, `approval_until`,
+  (`event_ticket_tiers.members`, `approval`, `event_tickets.request_id`, `approval_until`, `approved_at`,
   `cancel_told_at`, the `pending` status, `event_ticket_waitlist`); the capture and release
   are `capturePayment` and `cancelPayment` in `apps/server/src/modules/billing/stripe.ts`.
 - Tests: `apps/server/tests/integration/events.test.ts`, `event-tickets.test.ts`,

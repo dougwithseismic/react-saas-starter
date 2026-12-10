@@ -1,5 +1,5 @@
 {
-  "id": "e8937821-fb1c-4c10-bab4-615ab950be11",
+  "id": "38ac7421-a884-42aa-93a5-fa1645651685",
   "prevId": "e1787612-6f07-4eaa-830e-bd4ef2895209",
   "version": "7",
   "dialect": "postgresql",
@@ -34664,6 +34664,12 @@
         },
         "approval_until": {
           "name": "approval_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_at": {
+          "name": "approved_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

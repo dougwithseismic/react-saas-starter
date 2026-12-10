@@ -76,7 +76,7 @@ import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
 import { isCommunityUpload } from "./modules/community/routes.js";
-import { createCommunity, readsSpaceNow } from "./modules/community/service.js";
+import { createCommunity } from "./modules/community/service.js";
 import { withLiveComponents } from "./modules/components/live.js";
 import { componentPresencePaths } from "./modules/components/routes.js";
 import { createComponents } from "./modules/components/service.js";
@@ -109,8 +109,9 @@ import { emailListRoutes } from "./modules/email/list-routes.js";
 import { emailTemplateRoutes } from "./modules/email/routes.js";
 import { createEmailTemplates } from "./modules/email/templates.js";
 import { createEmailVersions, emailHistory } from "./modules/email/versions.js";
+import { createPublicEvents } from "./modules/events/public.js";
 import { eventOpens } from "./modules/events/routes.js";
-import { createEvents, type Events } from "./modules/events/service.js";
+import type { Events } from "./modules/events/service.js";
 import { eventSources } from "./modules/events/sources.js";
 import { createTickets } from "./modules/events/tickets.js";
 import {
@@ -834,22 +835,16 @@ export function createApp(
   // Events for anyone (PRD 147): /events, registration and its emails.
   const publicEvents =
     givenPublicEvents ??
-    createEvents(db, {
-      origin: env.APP_ORIGIN,
-      siteName: env.APP_NAME,
-      secret: env.BETTER_AUTH_SECRET,
-      sendEmail: createEmailSender(env),
-      emailReady: emailConfigured(env),
+    createPublicEvents(db, env, {
       subscribe: (input) => audience.subscribe(input),
       logger,
       // Paid tickets (part B) on the store's Stripe checkout.
       gateway: (): StoreCheckoutGateway | null | undefined =>
         billing.storeGateway,
-      publishableKey: env.STRIPE_PUBLISHABLE_KEY,
       siteTitle: () =>
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
       // A members' tier for a space's members (part B2b).
-      opensSpace: readsSpaceNow(community),
+      community,
     });
   const openEvent = eventOpens(publicEvents, auth);
   // Every public address, which an admin's redirect never shadows.

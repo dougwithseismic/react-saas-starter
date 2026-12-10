@@ -1148,7 +1148,11 @@ Part B2b: an order of tickets that need the host's yes is checked out with `capt
 `processing` (as a bank debit's is, holding its places) and `orderSide.authorised` turns its
 tickets `pending`. The host's yes calls `capturePayment` and Stripe's `payment_intent.succeeded`
 pays the order the usual way; a no, or seven days without an answer, calls `cancelPayment` and
-`payment_intent.canceled` fails it. **Refund everyone**, on a cancelled event, refunds each
+`payment_intent.canceled` fails it. So the webhook endpoint needs both `payment_intent` events
+(they're in the deploy guide's list and `docs/public/20-plans-and-billing.md`): without them an
+approved order stays `processing` with its card charged. Its tickets keep `approved_at` and show
+on the host's list as being charged, plainly late after 30 minutes, and the tick logs a warning
+naming the two events; nothing but the webhook pays the order. **Refund everyone**, on a cancelled event, refunds each
 paid order's remaining amount (less any refund still on its way, read from the order's
 timeline by `refundPending`, now in `timeline.ts` beside `confirmedRefunds`) through
 `stripe.refund` with the key `event-cancelled-<order id>-<amount refunded or on its way>`. An event's code counts a `processing`

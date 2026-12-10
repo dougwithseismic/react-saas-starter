@@ -213,8 +213,14 @@ test("event tickets B2b: members' tiers, approval, the waitlist, a cancelled eve
   });
   const auth = createAuth(db, env);
   const app = createApp(db, auth, env, undefined, billing);
-  // The same tickets with a sender to read.
-  const tickets = createTickets(db, ticketDeps);
+  // The same tickets with a sender and a log to read.
+  const warned: Record<string, unknown>[] = [];
+  const tickets = createTickets(db, {
+    ...ticketDeps,
+    logger: {
+      warn: (details, message) => warned.push({ ...details, message }),
+    },
+  });
 
   const users: string[] = [];
   const eventIds: string[] = [];
@@ -625,19 +631,57 @@ test("event tickets B2b: members' tiers, approval, the waitlist, a cancelled eve
       (each: Json) => each.email === buyer("Dee").email,
     );
     assert.equal(deeRequest.total, 3000);
+    assert.equal(deeRequest.charging, null);
+    // Fewer places now than when it came in: refused before Stripe is
+    // asked, so it's never charged only to be refunded as sold out.
+    const setCapacity = (capacity: number) =>
+      db
+        .update(schema.communityEvents)
+        .set({ capacity })
+        .where(eq(schema.communityEvents.id, event.id));
+    await setCapacity(1);
+    const full = await answer(deeRequest.id, "approve");
+    assert.equal(full.status, 409);
+    assert.match((await full.json()).error.message, /enough places/);
+    assert.equal(captured.length, 0);
+    await setCapacity(40);
     // Yes: Stripe takes the payment, and its webhook makes the ticket.
     assert.deepEqual(await ok(await answer(deeRequest.id, "approve")), {
       result: "approved",
       capturing: true,
     });
-    assert.deepEqual(captured, [
-      { paymentIntentId: piDee, idempotencyKey: `ticket-approve-${deeOrder}` },
-    ]);
-    // Off the list while Stripe charges it.
-    view = await ok(await call("GET", ticketsPath, admin.cookie));
+    // Its key is this yes's: a retry after a failure gets its own.
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0]?.paymentIntentId, piDee);
+    assert.match(
+      captured[0]?.idempotencyKey ?? "",
+      new RegExp(`^ticket-approve-${deeOrder}-\\d+$`),
+    );
+    // Shown as being charged until Stripe's webhook pays the order.
+    const chargingOf = async () =>
+      (await ok(await call("GET", ticketsPath, admin.cookie))).requests.find(
+        (each: Json) => each.email === buyer("Dee").email,
+      )?.charging;
+    assert.equal((await chargingOf()).late, false);
+    // Half an hour without the webhook (its endpoint missing the payment
+    // intent's events): said plainly, and logged once.
+    await db
+      .update(schema.eventTickets)
+      .set({ approvedAt: new Date(Date.now() - 31 * 60_000) })
+      .where(eq(schema.eventTickets.orderId, deeOrder));
+    assert.equal((await chargingOf()).late, true);
+    await tickets.tick();
+    await tickets.tick();
+    const lateWarnings = warned.filter((each) => each.orderId === deeOrder);
+    assert.equal(lateWarnings.length, 1);
+    assert.match(
+      String(lateWarnings[0]?.message),
+      /payment_intent\.succeeded and payment_intent\.canceled/,
+    );
+    // Not lapsed meanwhile: the payment was asked for.
     assert.equal(
-      view.requests.some((each: Json) => each.email === buyer("Dee").email),
-      false,
+      (await ticketsOf({ orderId: deeOrder }))[0]?.status,
+      "pending",
     );
     await deliver(
       stripeEvent("payment_intent.succeeded.store", `evt_captured_${piDee}`, {
@@ -647,6 +691,7 @@ test("event tickets B2b: members' tiers, approval, the waitlist, a cancelled eve
     );
     assert.equal((await orderOf(deeOrder)).status, "paid");
     assert.equal((await ticketsOf({ orderId: deeOrder }))[0]?.status, "valid");
+    assert.equal(await chargingOf(), undefined);
 
     // No: the card's hold is released, and its webhook closes the order.
     const piEd = `pi_b2b_ed_${suffix}`;
@@ -866,6 +911,28 @@ test("event tickets B2b: members' tiers, approval, the waitlist, a cancelled eve
       (row) => row.email === buyer("Ivy").email,
     );
     assert.equal(ivyTicket?.voidReason, "event_cancelled");
+    assert.ok(ivyTicket);
+    // A request its cancel missed (made while the cancel was landing):
+    // it can't be approved, and the tick ends it as the cancel would.
+    await db
+      .update(schema.eventTickets)
+      .set({
+        status: "pending",
+        voidReason: null,
+        voidedAt: null,
+        approvalUntil: new Date(Date.now() + day),
+      })
+      .where(eq(schema.eventTickets.id, ivyTicket.id));
+    const missed = await answer(ivyTicket.requestId ?? ivyTicket.id, "approve");
+    assert.equal(missed.status, 409);
+    assert.match((await missed.json()).error.message, /cancelled/);
+    await tickets.tick();
+    const [ivyEnded] = await db
+      .select()
+      .from(schema.eventTickets)
+      .where(eq(schema.eventTickets.id, ivyTicket.id));
+    assert.equal(ivyEnded?.status, "void");
+    assert.equal(ivyEnded?.voidReason, "event_cancelled");
     assert.equal(
       (await ticketsOf({ orderId: joOrder }))[0]?.voidReason,
       "event_cancelled",

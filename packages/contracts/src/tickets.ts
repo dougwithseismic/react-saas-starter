@@ -605,6 +605,12 @@ export const adminEventTicketsSchema = z.object({
       /** Released, and the buyer told, if there's no answer by then. */
       until: z.string(),
       at: z.string(),
+      /**
+       * Approved and being charged: since when, and whether Stripe's
+       * confirmation is late (half an hour), when its webhook endpoint
+       * is probably missing payment_intent.succeeded and .canceled.
+       */
+      charging: z.object({ since: z.string(), late: z.boolean() }).nullable(),
     }),
   ),
   /** Who's waiting for a place, and who's been offered one. */

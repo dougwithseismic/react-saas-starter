@@ -57,7 +57,7 @@ import { dataExportsFromEnv } from "./modules/data-export/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { createDesignTasks } from "./modules/design-tasks/service.js";
 import { createPublicDocs } from "./modules/docs/service.js";
-import { createEvents } from "./modules/events/service.js";
+import { createPublicEvents } from "./modules/events/public.js";
 import { createTickets } from "./modules/events/tickets.js";
 import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
@@ -442,23 +442,24 @@ const supportFileSweep = setInterval(
   60 * 60 * 1000,
 );
 supportFileSweep.unref();
+// The community as the server's ticks read it: its mail below, and who
+// reads a space for a members' event ticket. Made with no options, it
+// starts no timers.
+const mailCommunity = createCommunity(db);
 // Events for anyone (PRD 147): registrations' emails (reminders, a
 // waitlist place, a cancellation, a new time) every minute. The community
-// mail tick below claims the reminders; this sends them.
-const publicEvents = createEvents(db, {
-  origin: env.APP_ORIGIN,
-  siteName: env.APP_NAME,
-  secret: env.BETTER_AUTH_SECRET,
-  sendEmail: createEmailSender(env),
-  emailReady: emailConfigured(env),
+// mail tick below claims the reminders; this sends them. The app serves
+// this one, so it's made as the app's would be.
+const publicEvents = createPublicEvents(db, env, {
   subscribe: (input) => audience.subscribe(input),
   logger,
   // Paid tickets (part B) on the store's Stripe checkout; the tick ends
   // lapsed checkouts and sends the tickets' emails.
   gateway: (): StoreCheckoutGateway | null | undefined => billing.storeGateway,
-  publishableKey: env.STRIPE_PUBLISHABLE_KEY,
   siteTitle: () =>
     feedSettings.current().then((saved) => saved.name || env.APP_NAME),
+  // A members' tier for a space's members (part B2b).
+  community: mailCommunity,
 });
 let eventMailTicking = false;
 async function tickEventMail() {
@@ -1087,7 +1088,6 @@ reviewMailTicks.unref();
 // daily and weekly digests, and reports that waited too long, by the
 // newsletter's sending. Each is claimed on a
 // unique row first; while sending is blocked (no provider) none is.
-const mailCommunity = createCommunity(db);
 const communityMail = createCommunityMail(db, {
   community: mailCommunity,
   // Events' reminders (PRD 102, part B), made each tick for the bell and
