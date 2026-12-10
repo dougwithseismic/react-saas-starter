@@ -31,6 +31,7 @@ import {
   type EventMessageAudience,
   type EventMessageReach,
   type EventMessageUpdate,
+  emailEnvelopeProblems,
   emailTreeFromMarkdown,
   emailTreeProblems,
   emailTreeSchema,
@@ -61,7 +62,7 @@ import {
   schema,
   sql,
 } from "@repo/db";
-import { renderNewsletterEmail } from "@repo/emails";
+import { oneLine, renderNewsletterEmail } from "@repo/emails";
 import { HTTPException } from "hono/http-exception";
 import { hiddenInDemo } from "../../lib/demo-privacy.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
@@ -380,10 +381,11 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
   }): Promise<OutgoingEmail> {
     const name = input.to.name || null;
     // The first name, then the event's fields: a field's value is the
-    // event's words, never filled again.
-    const subject = fillEventFields(
-      fillFirstName(input.message.subject, name),
-      input.fields,
+    // event's words, never filled again. As an account email's, the
+    // subject and preview text are one line and capped, however long the
+    // field (a description) or however many lines (directions).
+    const subject = oneLine(
+      fillEventFields(fillFirstName(input.message.subject, name), input.fields),
     );
     const frame: EmailFrame = {
       siteName: deps.siteName,
@@ -407,9 +409,11 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
         body: "",
         paidBody: "",
         access: null,
-        preheader: fillEventFields(
-          fillFirstName(input.message.preheader, name),
-          input.fields,
+        preheader: oneLine(
+          fillEventFields(
+            fillFirstName(input.message.preheader, name),
+            input.fields,
+          ),
         ),
         authors: [],
         design: fillEventFieldsInTree(
@@ -458,12 +462,20 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
     };
   };
 
-  /** Why it can't go: no subject, or what the design's check calls an error. */
-  function sendProblem(message: { subject: string; design: EmailTree }) {
+  /**
+   * Why it can't go: no subject, or what the checks call an error, in its
+   * subject and preview text (a misspelt field) or its design.
+   */
+  function sendProblem(message: {
+    subject: string;
+    preheader: string;
+    design: EmailTree;
+  }) {
     if (!message.subject.trim()) return "Give it a subject line first.";
-    const error = emailTreeProblems(message.design, eventMessageSlots).find(
-      (problem) => problem.level === "error",
-    );
+    const error = [
+      ...emailEnvelopeProblems(message, eventMessageSlots),
+      ...emailTreeProblems(message.design, eventMessageSlots),
+    ].find((problem) => problem.level === "error");
     return error?.message ?? null;
   }
 
@@ -942,6 +954,7 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
           );
         const problem = sendProblem({
           subject: row.subject,
+          preheader: row.preheader,
           design: designOf(row),
         });
         if (problem) throw fail(400, problem);

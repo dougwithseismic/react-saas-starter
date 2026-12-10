@@ -411,6 +411,8 @@ entry names the event as a source (`sources: ["event"]`: `event`, `ticket`, `eve
 messages to an event's attendees can hold `{{event.title}}`, `{{event.when}}` and the rest of
 the fields an event's page designs use, from the one registry in
 `packages/contracts/src/data-fields.ts` (part A): dotted names, read by `emailVariablePattern`.
+A name after `event.` is any letters, digits, `_` or `-` (`{{event.start_time}}`), so one that
+isn't a field is still read: flagged by the checks and blank when sent.
 `packages/contracts/src/event-email-fields.ts` turns them into an email's: every field but the
 pictures (an email's picture is chosen for it), with `eventEmailValues(event, origin)` giving
 each its value as the page formats it (dates in the event's time zone), a description's
@@ -425,16 +427,28 @@ arrives blank, never as braces. One design per kind is filled per event.
   public view, cached for ten seconds by id and `updatedAt` so a batch reads it once) to every
   confirmation, reminder, change, ticket, waitlist and after-event send, and to messages to
   attendees, which fill it after `{{first_name}}` (a field's value is never filled again) and
-  retry a delivery whose fields couldn't be read.
+  retry a delivery whose fields couldn't be read. A message's subject and preview text, once
+  filled, are one line and capped at 300 characters, as an account email's are (`oneLine` in
+  `packages/emails/src/index.ts`): a description or directions can't spill over lines.
 - **Checks.** `withEventFields(slots)` adds the fields to a kind's `accountEmailSlots` and to
   `eventMessageSlots`: a link field can be a button's whole link (`{{event.register}}`), and a
   name that isn't a field is an error that names the nearest ("Did you mean {{event.title}}?",
-  `closestField`).
+  `nearEventEmailField`: the name whole, as camelCase, then word by word, so `start_time` finds
+  `starts`). Both slots set `envelope`, so `emailEnvelopeProblems` checks the subject and preview
+  text the same way: the editor's Checks focus the field, and publishing an account email,
+  testing it or sending a message refuses ("Reminder: {{event.titel}}" would go as
+  "Reminder: "). A value the email isn't given says how it would arrive: account mail blanks
+  any name it reads (`blank: emailReadsVariable`), so a reset email's `{{event.title}}` arrives
+  blank while its `{{first_name}}` arrives as braces; a message to attendees leaves anything but
+  its first name and the event's fields as braces.
 - **The canvas** previews an event's email with the next upcoming event, else part A's sample
   event, named in the **Previewing** bar over it (`PreviewingBar` in
   `apps/web/src/features/editor/event-preview.tsx`, the page editor's, kept in the address as
   `?event=<slug>`). Its chips draw that event's values (an empty one shows its name, faded),
-  and the preview and test send carry them as `fields` (`eventEmailValuesSchema`). Without
+  and the preview and test send carry the ones the draft names as `fields`
+  (`eventEmailValuesUsed`, checked by `eventEmailValuesSchema`). A value is capped at 100,000
+  characters (`eventEmailValueMax`): a description holds 20,000, and a Cyrillic or Japanese
+  event's Google Calendar link percent-encodes past 10,000. Without
   them (a share link, History, an agent's look) the server draws the emails package's sample
   event, the breakfast the kinds' sample messages are about (`packages/emails/src/sample-event.ts`).
   A message to attendees is drawn with its own event's values (`useMessageEventFields`).
@@ -1035,10 +1049,14 @@ Easy DKIM, and add the three DKIM records SES shows for it.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/email-templates.spec.ts`: the editor
   against a stubbed API.
 - `tests/unit/event-email-fields.test.ts`: an event's fields in its emails (PRD 155, part E):
-  the values, filling and blanks, the checks and their links, and a send that reads the fields
-  only for a design holding one. `tests/integration/event-messages.test.ts` and
-  `email-account-design.test.ts` fill them in a message's preview and send, an after-event
-  email's saved edit and an account design's preview, hidden from the demo login;
+  the values, filling and blanks, values as long as an event's (a 20,000-character description,
+  a Cyrillic event's calendar link) and only the used ones sent, names with `_`, digits or `-`,
+  the checks and their links, the subject's and preview text's checks, blank-or-braces wording,
+  and a send that reads the fields only for a design holding one.
+  `tests/integration/event-messages.test.ts` and `email-account-design.test.ts` fill them in a
+  message's preview and send (its subject one line of 300, a misspelt field holding the send),
+  an after-event email's saved edit and an account design's preview and test (long values
+  taken, a misspelt subject holding publish), hidden from the demo login;
   `tests/e2e/event-email-fields.spec.ts` covers Personalise, `{{event.` suggestions and the
   Previewing bar.
 - `tests/unit/email-fonts.test.ts`: the email fonts route serves each face as woff2 to any

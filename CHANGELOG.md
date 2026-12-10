@@ -13,7 +13,9 @@
   events. A detail an event doesn't have, like a doors time, is left out of that email.
 - The canvas shows the email with your next event. The **Previewing** bar over it shows which
   event that is, and can switch to any other or a sample one. A test send uses the same event.
-- Checks catches a mistyped detail before it goes, and suggests the one you probably meant.
+- Checks catches a mistyped detail before it goes, in the subject line and preview text too,
+  and suggests the one you probably meant.
+- A long detail, like a full description, stays on one line in a subject or preview text.
 - Try it: in **Admin → Emails**, open **Event**, select **Insert** and pick **When** under
   Personalise.
 

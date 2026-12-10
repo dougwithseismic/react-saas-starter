@@ -184,6 +184,11 @@ test("an event's confirmation is filled in with the next event, and previews wit
         ],
     )
     .toBe("Founders' evening");
+  // Only the fields it uses go with it: an event's description or its
+  // calendar link can be long.
+  expect(
+    Object.keys((previews.at(-1)?.fields as object | undefined) ?? {}).sort(),
+  ).toEqual(["event.doors", "event.title"]);
 
   // Another event: chosen in the bar, kept in the address. One with no
   // doors time shows that field's name, faded.
@@ -253,4 +258,8 @@ test("typing {{event. in an event's email suggests its fields with their values"
   expect(
     (tests[0]?.fields as Record<string, string> | undefined)?.["event.title"],
   ).toBe("Founders' evening");
+  // The fields of the draft it sends, its saved subject's too, and no more.
+  expect(
+    Object.keys((tests[0]?.fields as object | undefined) ?? {}).sort(),
+  ).toEqual(["event.doors", "event.title", "event.when"]);
 });

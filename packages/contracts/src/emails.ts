@@ -320,13 +320,25 @@ export const emailKindLabels: Record<
   },
 };
 
+/** A value's name: `siteName`, or a dotted field's, `event.start_time`. */
+const variableName = String.raw`[a-zA-Z]+(?:\.[\w-]+)?`;
+
 /**
  * A `{{name}}` in a template, with the name captured. The save check, the
  * renderer and the editor's chips all read variables with this one pattern.
  * Use it with `matchAll` or `replace`, which don't keep its `lastIndex`.
  */
-export const emailVariablePattern =
-  /\{\{\s*([a-zA-Z]+(?:\.[a-zA-Z]+)?)\s*\}\}/g;
+export const emailVariablePattern = new RegExp(
+  String.raw`\{\{\s*(${variableName})\s*\}\}`,
+  "g",
+);
+
+/**
+ * Whether account mail reads a name as a value, so one it isn't given
+ * arrives blank; any other `{{…}}` (`{{first_name}}`) arrives as braces.
+ */
+export const emailReadsVariable = (name: string) =>
+  new RegExp(`^${variableName}$`).test(name);
 
 /**
  * Every name a kind's `{{…}}` can hold: its variables, then the fields of

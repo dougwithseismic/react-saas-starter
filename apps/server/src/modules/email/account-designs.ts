@@ -19,6 +19,7 @@ import {
   type EmailRendered,
   type EmailTree,
   type EmailVersionSnapshot,
+  emailEnvelopeProblems,
   emailKey,
   emailKindLabels,
   emailTemplateVariables,
@@ -239,12 +240,17 @@ export function createAccountDesigns(
     return { updatedAt: at.toISOString() };
   }
 
-  /** What would stop the draft going out: its first error, or null. */
+  /**
+   * What would stop the draft going out: its first error, in its subject
+   * and preview text (a misspelt value) or its design; or null.
+   */
   function refusal(draft: Draft, kind: EmailKind) {
     if (!draft.subject.trim()) return "Add a subject first.";
-    const error = emailTreeProblems(draft.design, accountEmailSlots(kind)).find(
-      (problem) => problem.level === "error",
-    );
+    const slots = accountEmailSlots(kind);
+    const error = [
+      ...emailEnvelopeProblems(draft, slots),
+      ...emailTreeProblems(draft.design, slots),
+    ].find((problem) => problem.level === "error");
     return error ? error.message : null;
   }
 

@@ -501,6 +501,73 @@ test("event messages, reminders, the after-event email and its triggers", {
     assert.equal(testMail?.subject, "[Test] Doors at six, c-admin");
     assert.deepEqual(testMail?.headers, {});
 
+    // A field's value can be long (a description) or run over lines
+    // (directions): the subject and preview text stay one line, capped as
+    // an account email's are. A misspelt field in either holds the send.
+    const inAMonth = new Date(clock + 30 * 24 * hour);
+    const talks = await ok(
+      await call("POST", "/api/admin/community/events", admin.cookie, {
+        audience: "anyone",
+        slug: `c2-long-${suffix}`,
+        title: `Talks ${suffix}`,
+        description: "Talk ".repeat(200).trim(),
+        startsAt: inAMonth.toISOString(),
+        endsAt: new Date(inAMonth.getTime() + hour).toISOString(),
+        timeZone: "Europe/London",
+        place: "in_person",
+        venueName: "The Annex",
+        address: "2 High Street, London",
+        directions: "Turn left at the gate.\nThe room is upstairs.",
+        capacity: 20,
+      }),
+      201,
+    );
+    eventIds.push(talks.id);
+    const talksUrl = `/api/admin/events/${talks.id}/messages`;
+    const talksDraft = await ok(await call("POST", talksUrl, admin.cookie));
+    const talksMessage = `${talksUrl}/${talksDraft.id}`;
+    const misspelt = await ok(
+      await call("PUT", talksMessage, admin.cookie, {
+        baseUpdatedAt: talksDraft.updatedAt,
+        subject: "Reminder: {{event.titel}}",
+        preheader: "{{event.start_time}}",
+      }),
+    );
+    const heldSend = await call("POST", `${talksMessage}/send`, admin.cookie, {
+      baseUpdatedAt: misspelt.updatedAt,
+    });
+    assert.equal(heldSend.status, 400);
+    assert.match(
+      (await heldSend.json()).error.message,
+      /^The subject: \{\{event\.titel\}\} isn't one of an event's fields, so it would arrive blank\. Did you mean \{\{event\.title\}\}\?/,
+    );
+    const long = await ok(
+      await call("PUT", talksMessage, admin.cookie, {
+        baseUpdatedAt: misspelt.updatedAt,
+        subject: "{{event.directions}} {{event.description}}",
+        preheader: "{{event.directions}}{{event.start_time}}",
+      }),
+    );
+    const misspeltPreheader = await call(
+      "POST",
+      `${talksMessage}/send`,
+      admin.cookie,
+      { baseUpdatedAt: long.updatedAt },
+    );
+    assert.equal(misspeltPreheader.status, 400);
+    assert.match(
+      (await misspeltPreheader.json()).error.message,
+      /^The preview text: \{\{event\.start_time\}\} isn't one of an event's fields/,
+    );
+    await ok(await call("POST", `${talksMessage}/test`, admin.cookie));
+    const longMail = transport.sent().at(-1);
+    const words = `Turn left at the gate. The room is upstairs. ${"Talk ".repeat(200).trim()}`;
+    assert.equal(longMail?.subject, `[Test] ${words.slice(0, 300)}`);
+    assert.ok(
+      longMail?.html.includes("Turn left at the gate. The room is upstairs."),
+    );
+    assert.ok(!longMail?.html.includes("{{"));
+
     // Bo's address is suppressed and Cy stopped this event's messages.
     await db.insert(schema.newsletterSuppressions).values({
       email: bo,

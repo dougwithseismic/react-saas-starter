@@ -607,6 +607,8 @@ export type EmailTreeProblem = {
   message: string;
   /** The block to select. */
   nodeId?: string;
+  /** Or the line it's in: the subject or the preview text. */
+  field?: "subject" | "preheader";
 };
 
 /**
@@ -623,11 +625,24 @@ export type EmailTreeSlots = {
   links?: readonly string[];
   /** The value someone most likely meant by one it isn't given. */
   near?: (name: string) => string | undefined;
+  /**
+   * Whether a `{{name}}` it isn't given arrives blank: account mail reads
+   * every name it can and blanks what it hasn't got. Without it, braces.
+   */
+  blank?: (name: string) => boolean;
+  /**
+   * Its subject and preview text are filled as its blocks are, so they're
+   * checked as they are (account mail, an event's messages).
+   */
+  envelope?: boolean;
 };
 
-/** The `{{name}}` slots in some text: `first_name`, `event.when`. */
+/**
+ * The `{{name}}` slots in some text: `first_name`, `event.when`, an
+ * event's field however it's spelled (`event.start_time`).
+ */
 const slotsIn = (text: string) =>
-  [...text.matchAll(/\{\{\s*([a-zA-Z_]+(?:\.[a-zA-Z]+)?)\s*\}\}/g)].map(
+  [...text.matchAll(/\{\{\s*([a-zA-Z_]+(?:\.[\w-]+)?)\s*\}\}/g)].map(
     (match) => match[1] ?? "",
   );
 
@@ -638,7 +653,7 @@ const slotsIn = (text: string) =>
 const linkOk = (href: string, slots?: EmailTreeSlots) => {
   if (emailButtonHref(href)) return true;
   if (slots?.variables.includes("url") && isEmailUrlSlot(href)) return true;
-  const whole = /^\{\{\s*([a-zA-Z]+\.[a-zA-Z]+)\s*\}\}$/.exec(href.trim());
+  const whole = /^\{\{\s*([a-zA-Z]+\.[\w-]+)\s*\}\}$/.exec(href.trim());
   return !!whole?.[1] && !!slots?.links?.includes(whole[1]);
 };
 
@@ -794,15 +809,13 @@ function blockWords(block: EmailLeafView): string[] {
     .filter((value): value is string => typeof value === "string");
 }
 
-/** What an account email's slots need (PRD 146, part C). */
-function slotProblems(
-  tree: EmailTree | null | undefined,
-  blocks: readonly EmailLeafView[],
-  slots: EmailTreeSlots,
-): EmailTreeProblem[] {
-  const problems: EmailTreeProblem[] = [];
+/**
+ * The `{{name}}`s some words hold that the email isn't given, each once,
+ * with what would happen to it: blank or braces, as it's sent.
+ */
+function unknownSlots(slots: EmailTreeSlots) {
   const given = new Set(slots.variables);
-  const unknown = new Set<string>();
+  const seen = new Set<string>();
   // An event's fields are many: they're named by one, not listed.
   const own = slots.variables.filter((each) => !each.includes("."));
   const fields = slots.variables.some((each) => each.startsWith("event."));
@@ -810,22 +823,58 @@ function slotProblems(
     ...own.map((each) => `{{${each}}}`),
     ...(fields ? ["its event's fields, like {{event.title}}"] : []),
   ];
+  return (words: string): string[] =>
+    slotsIn(words)
+      .filter((name) => !given.has(name) && !seen.has(name))
+      .map((name) => {
+        seen.add(name);
+        if (fields && name.startsWith("event.")) {
+          const near = slots.near?.(name);
+          return `{{${name}}} isn't one of an event's fields, so it would arrive blank.${near ? ` Did you mean {{${near}}}?` : ""}`;
+        }
+        const arrives = slots.blank?.(name) ? "blank" : "as braces";
+        return `{{${name}}} isn't one of this email's values, so it would arrive ${arrives}. It can use ${canUse.join(", ")}.`;
+      });
+}
+
+/**
+ * The values its subject and preview text name that the email isn't
+ * given, for one that fills them (`EmailTreeSlots.envelope`): a subject of
+ * "Reminder: {{event.titel}}" would go as "Reminder: ".
+ */
+export function emailEnvelopeProblems(
+  envelope: { subject: string; preheader: string },
+  slots: EmailTreeSlots | undefined,
+): EmailTreeProblem[] {
+  if (!slots?.envelope) return [];
+  const unknown = unknownSlots(slots);
+  return (["subject", "preheader"] as const).flatMap((field) =>
+    unknown(envelope[field]).map((message) => ({
+      kind: "content" as const,
+      level: "error" as const,
+      message: `${field === "subject" ? "The subject" : "The preview text"}: ${message}`,
+      field,
+    })),
+  );
+}
+
+/** What an account email's slots need (PRD 146, part C). */
+function slotProblems(
+  tree: EmailTree | null | undefined,
+  blocks: readonly EmailLeafView[],
+  slots: EmailTreeSlots,
+): EmailTreeProblem[] {
+  const problems: EmailTreeProblem[] = [];
+  const unknown = unknownSlots(slots);
   for (const block of blocks)
     for (const words of blockWords(block))
-      for (const name of slotsIn(words))
-        if (!given.has(name) && !unknown.has(name)) {
-          unknown.add(name);
-          const near = slots.near?.(name);
-          problems.push({
-            kind: "content",
-            level: "error",
-            message:
-              fields && name.startsWith("event.")
-                ? `{{${name}}} isn't one of an event's fields, so it would arrive blank.${near ? ` Did you mean {{${near}}}?` : ""}`
-                : `{{${name}}} isn't one of this email's values, so it would arrive as braces. It can use ${canUse.join(", ")}.`,
-            nodeId: block.id,
-          });
-        }
+      for (const message of unknown(words))
+        problems.push({
+          kind: "content",
+          level: "error",
+          message,
+          nodeId: block.id,
+        });
   if (slots.required.includes("url")) {
     const holds = blocks.some(
       (block) =>
@@ -1067,7 +1116,7 @@ export function starterEmailTree(): EmailTree {
  */
 export function escapeWords(text: string) {
   return text
-    .split(/(\{\{\s*[a-z_][a-z0-9_]*(?:\.[a-z][a-z0-9]*)?\s*\}\})/gi)
+    .split(/(\{\{\s*[a-z_][a-z0-9_]*(?:\.[\w-]+)?\s*\}\})/gi)
     .map((part, index) => (index % 2 ? part : escapeInlineMarkdown(part)))
     .join("");
 }

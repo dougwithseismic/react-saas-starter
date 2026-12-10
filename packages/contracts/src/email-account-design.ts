@@ -24,6 +24,7 @@ import {
   type EmailKind,
   type EmailTemplateDoc,
   emailBlockSchema,
+  emailReadsVariable,
   emailTemplateVariables,
 } from "./emails.js";
 import {
@@ -34,7 +35,14 @@ import {
 /** What an account email is given as it's sent, for its checks. */
 export function accountEmailSlots(kind: EmailKind): EmailTreeSlots {
   const { allowed, required, sources } = emailTemplateVariables[kind];
-  const slots = { variables: allowed, required };
+  // Its subject and preview text are filled as its words are, and a name
+  // it reads but isn't given arrives blank.
+  const slots: EmailTreeSlots = {
+    variables: allowed,
+    required,
+    blank: emailReadsVariable,
+    envelope: true,
+  };
   // An event's emails hold its fields too (PRD 155, part E).
   return sources?.includes("event") ? withEventFields(slots) : slots;
 }

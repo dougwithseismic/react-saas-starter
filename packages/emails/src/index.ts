@@ -200,8 +200,12 @@ export function sampleData(kind: EmailKind, origin: string): EmailData {
     : data;
 }
 
-/** A subject is one line: a stray newline would end the header. */
-function oneLine(value: string) {
+/**
+ * A subject is one line: a stray newline would end the header. A preview
+ * line is one too, and both are capped, however long what filled them
+ * (an event's description) was.
+ */
+export function oneLine(value: string) {
   return value.replace(/\s+/g, " ").trim().slice(0, 300);
 }
 

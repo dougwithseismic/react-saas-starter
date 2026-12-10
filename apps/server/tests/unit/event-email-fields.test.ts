@@ -8,7 +8,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   accountEmailSlots,
+  calendarLinks,
+  checkoutEmailSlots,
+  communityEventLimits,
   type EmailTree,
+  emailEnvelopeProblems,
   emailKindNames,
   emailTemplateProblem,
   emailTreeBuilder,
@@ -16,13 +20,16 @@ import {
   emailTreeRoot,
   emailVariablePattern,
   eventEmailFields,
+  eventEmailValueMax,
   eventEmailValues,
   eventEmailValuesSchema,
+  eventEmailValuesUsed,
   eventFields,
   eventMessageSlots,
   fillEventFields,
   fillEventFieldsInTree,
   hiddenEventEmailValues,
+  nearEventEmailField,
   type PublicEvent,
   usesEventFields,
 } from "@repo/contracts";
@@ -217,6 +224,190 @@ test("checks: an event's email can hold its fields and link to one; a typo is na
     }),
     null,
   );
+});
+
+test("values as long as an event's go with a preview or test: a 20,000-character description, a Cyrillic event's calendar link", () => {
+  // The longest description an event can have, as its words.
+  const long: PublicEvent = {
+    ...event,
+    description: "Three short talks. ".repeat(1100).slice(0, 20_000),
+  };
+  assert.equal(long.description.length, communityEventLimits.description);
+  const longValues = eventEmailValues(long, origin);
+  assert.ok((longValues["event.description"]?.length ?? 0) > 19_000);
+  assert.equal(eventEmailValuesSchema.safeParse(longValues).success, true);
+
+  // A Cyrillic one: its Google Calendar link percent-encodes the title,
+  // a 1,500-character excerpt and the address, six characters a letter.
+  const words = "Три коротких доклада, потом вопросы. ";
+  const title = "Вечер основателей ".repeat(8).slice(0, 140);
+  const address = "Москва, Тверская улица, 12. ".repeat(11).slice(0, 300);
+  const cyrillic: PublicEvent = {
+    ...event,
+    title,
+    description: words.repeat(600).slice(0, 20_000),
+    venue: event.venue && { ...event.venue, address },
+  };
+  cyrillic.calendar = {
+    ics: event.calendar.ics,
+    ...calendarLinks({
+      id: cyrillic.id,
+      title,
+      description: cyrillic.description,
+      startsAt: cyrillic.startsAt,
+      endsAt: cyrillic.endsAt,
+      location: address,
+      url: `${origin}events/founders-evening`,
+    }),
+  };
+  const values = eventEmailValues(cyrillic, origin);
+  const google = values["event.googleCalendar"] ?? "";
+  // Twice the 5,000 a value was capped at.
+  assert.ok(google.length > 9_000, `${google.length}`);
+  assert.ok(google.length < eventEmailValueMax);
+  assert.equal(eventEmailValuesSchema.safeParse(values).success, true);
+
+  // What a canvas sends: only the fields its words use.
+  const { tree, add } = emailTreeBuilder();
+  const band = add("EmailSection", emailTreeRoot);
+  add("EmailText", band, { text: "Doors {{ event.doors }}." });
+  add("EmailButton", band, {
+    label: "Add to Google Calendar",
+    href: "{{event.googleCalendar}}",
+  });
+  assert.deepEqual(
+    Object.keys(
+      eventEmailValuesUsed(values, {
+        subject: "{{event.title}}",
+        preheader: "{{event.start_time}}",
+        design: tree as EmailTree,
+      }),
+    ).sort(),
+    ["event.doors", "event.googleCalendar", "event.title"],
+  );
+  assert.deepEqual(
+    eventEmailValuesUsed(values, { subject: "Hello", preheader: "" }),
+    {},
+  );
+});
+
+test("a field's name can hold _, digits and -: checked and blanked like any other", () => {
+  const values = eventEmailValues(event, origin);
+  assert.equal(
+    fillEventFields(
+      "{{event.start_time}}|{{ event.day2 }}|{{event.start-time}}|{{event.title}}",
+      values,
+    ),
+    "|||Founders' *evening*",
+  );
+  assert.deepEqual(
+    [
+      ..."{{event.start_time}} {{event.day2}} {{event.start-time}}".matchAll(
+        emailVariablePattern,
+      ),
+    ].map((match) => match[1]),
+    ["event.start_time", "event.day2", "event.start-time"],
+  );
+  assert.equal(
+    eventEmailValuesSchema.safeParse({ "event.start_time": "" }).success,
+    true,
+  );
+
+  const { tree, add } = emailTreeBuilder();
+  const band = add("EmailSection", emailTreeRoot);
+  add("EmailText", band, { text: "Starts {{event.start_time}}." });
+  add("EmailButton", band, { label: "Map", href: "{{event.map_link}}" });
+  const messages = emailTreeProblems(tree as EmailTree, eventMessageSlots).map(
+    (problem) => problem.message,
+  );
+  assert.ok(
+    messages.includes(
+      "{{event.start_time}} isn't one of an event's fields, so it would arrive blank. Did you mean {{event.starts}}?",
+    ),
+    messages.join("\n"),
+  );
+  assert.ok(
+    messages.includes(
+      "{{event.map_link}} isn't one of an event's fields, so it would arrive blank. Did you mean {{event.map}}?",
+    ),
+    messages.join("\n"),
+  );
+  // Only a link field can be a button's whole link.
+  assert.ok(messages.some((message) => message.includes('"Map" links to')));
+  assert.equal(nearEventEmailField("event.places_left"), "event.placesLeft");
+  assert.equal(nearEventEmailField("event.day2"), "event.day");
+  assert.equal(nearEventEmailField("event.cover_photo"), undefined);
+});
+
+test("a value an email isn't given: blank or braces, as that email sends it", () => {
+  const problem = (
+    text: string,
+    slots = accountEmailSlots("resetPassword"),
+  ) => {
+    const { tree, add } = emailTreeBuilder();
+    add("EmailText", add("EmailSection", emailTreeRoot), { text });
+    return emailTreeProblems(tree as EmailTree, slots).find((each) =>
+      each.message.startsWith("{{"),
+    )?.message;
+  };
+  // Account mail reads `{{event.title}}` and blanks it; it can't read
+  // `{{first_name}}`, which stays as typed.
+  assert.equal(
+    problem("{{event.title}}"),
+    "{{event.title}} isn't one of this email's values, so it would arrive blank. It can use {{name}}, {{url}}, {{siteName}}.",
+  );
+  assert.equal(
+    problem("{{first_name}}"),
+    "{{first_name}} isn't one of this email's values, so it would arrive as braces. It can use {{name}}, {{url}}, {{siteName}}.",
+  );
+  // A message to attendees fills its first name and the event's fields;
+  // anything else stays as braces.
+  assert.match(
+    problem("{{url}}", eventMessageSlots) ?? "",
+    /^\{\{url\}\} isn't one of this email's values, so it would arrive as braces\. It can use \{\{first_name\}\}, its event's fields/,
+  );
+});
+
+test("the subject and preview text are checked for values too", () => {
+  const envelope = {
+    subject: "Reminder: {{event.titel}}",
+    preheader: "Hi {{first_name}}, {{event.when}} {{nope}}",
+  };
+  assert.deepEqual(
+    emailEnvelopeProblems(envelope, eventMessageSlots).map((each) => [
+      each.field,
+      each.message,
+    ]),
+    [
+      [
+        "subject",
+        "The subject: {{event.titel}} isn't one of an event's fields, so it would arrive blank. Did you mean {{event.title}}?",
+      ],
+      [
+        "preheader",
+        "The preview text: {{nope}} isn't one of this email's values, so it would arrive as braces. It can use {{first_name}}, its event's fields, like {{event.title}}.",
+      ],
+    ],
+  );
+  assert.deepEqual(
+    emailEnvelopeProblems(
+      { subject: "Reset {{event.title}}", preheader: "" },
+      accountEmailSlots("resetPassword"),
+    ).map((each) => each.message),
+    [
+      "The subject: {{event.title}} isn't one of this email's values, so it would arrive blank. It can use {{name}}, {{url}}, {{siteName}}.",
+    ],
+  );
+  assert.deepEqual(
+    emailEnvelopeProblems(
+      { subject: "{{event.title}} at {{event.venue}}", preheader: "" },
+      accountEmailSlots("ticket"),
+    ),
+    [],
+  );
+  // An email whose subject isn't filled so isn't checked: an abandoned
+  // checkout's, as before.
+  assert.deepEqual(emailEnvelopeProblems(envelope, checkoutEmailSlots), []);
 });
 
 const env = readEnvironment({

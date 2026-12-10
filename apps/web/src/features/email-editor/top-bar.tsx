@@ -174,7 +174,7 @@ export function InboxPreview() {
   const sender = senderOf(draft.from);
   const sampled = (text: string) =>
     text.replace(
-      /\{\{\s*([a-zA-Z_]+(?:\.[a-zA-Z]+)?)\s*\}\}/g,
+      /\{\{\s*([a-zA-Z_]+(?:\.[\w-]+)?)\s*\}\}/g,
       (token, name: string) => {
         const variable = variables.find((each) => each.name === name);
         return variable ? variable.sample : token;

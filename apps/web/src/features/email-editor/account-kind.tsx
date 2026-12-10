@@ -17,6 +17,7 @@ import {
   emailRenderedSchema,
   emailTemplateTestResultSchema,
   emailTemplateVariables,
+  eventEmailValuesUsed,
 } from "@repo/contracts";
 import {
   AlertDialog,
@@ -54,6 +55,7 @@ import { clash, useSerial } from "./autosave";
 import { SampleMessage } from "./blocks";
 import type { EmailVariable } from "./canvas";
 import {
+  type EmailDraft,
   EmailEditor,
   type EmailEditorSpec,
   type EmailGo,
@@ -156,8 +158,12 @@ function AccountEmailEditor({
   // from what sends.
   const [state, setState] = useState(initial);
   const base = useRef(initial.draft.updatedAt);
+  // The draft as the server keeps it, which a test sends: the event's
+  // fields go with it only as it uses them.
+  const kept = useRef<EmailDraft>(initial.draft);
   const adopt = useCallback((next: AccountEmailDesign) => {
     base.current = next.draft.updatedAt;
+    kept.current = next.draft;
     setState(next);
   }, []);
   // Off, and why, as the list says it: account mail is off only while
@@ -220,6 +226,7 @@ function AccountEmailEditor({
               "PUT",
             );
             base.current = saved.updatedAt;
+            kept.current = { ...kept.current, ...patch };
             // Only the first save changes what the panels show (it's a
             // draft now); later ones keep the editor's frame as it is.
             setState((current) =>
@@ -232,17 +239,21 @@ function AccountEmailEditor({
       reload: async () => (await refetch()).draft,
       conflict:
         "This email's draft changed elsewhere (an agent or another tab may have saved it).",
+      // Only the fields it uses: a description or a calendar link can be
+      // long, and most emails hold a few.
       preview: (draft) =>
         post(
           `${designApi(kind)}/preview`,
           emailRenderedSchema,
-          fields ? { ...draft, fields } : draft,
+          fields
+            ? { ...draft, fields: eventEmailValuesUsed(fields, draft) }
+            : draft,
         ).then((drawn) => drawn.html),
       test: () =>
         post(
           `${designApi(kind)}/test`,
           emailTemplateTestResultSchema,
-          fields ? { fields } : {},
+          fields ? { fields: eventEmailValuesUsed(fields, kept.current) } : {},
         ).then((sent) => sent.to),
       testBlocked: off ? sentence(off) : null,
       limits: { subject: 300, preheader: 300 },

@@ -214,8 +214,8 @@ function SlotChip({ variable }: { variable: EmailVariable }) {
 }
 
 // Names are camelCase (`siteName`), not lower case only, and an event's
-// fields are dotted (`event.when`).
-const slotPattern = /(\{\{\s*[a-zA-Z_]+(?:\.[a-zA-Z]+)?\s*\}\})/;
+// fields are dotted (`event.when`, `event.start_time`).
+const slotPattern = /(\{\{\s*[a-zA-Z_]+(?:\.[\w-]+)?\s*\}\})/;
 
 /** Words with each `{{name}}` the email is given drawn as its chip. */
 function withSlots(
@@ -226,9 +226,7 @@ function withSlots(
   if (typeof node === "string") {
     if (!slotPattern.test(node)) return node;
     return node.split(slotPattern).map((piece, index) => {
-      const name = /^\{\{\s*([a-zA-Z_]+(?:\.[a-zA-Z]+)?)\s*\}\}$/.exec(
-        piece,
-      )?.[1];
+      const name = /^\{\{\s*([a-zA-Z_]+(?:\.[\w-]+)?)\s*\}\}$/.exec(piece)?.[1];
       const variable = name
         ? variables.find((each) => each.name === name)
         : undefined;
@@ -256,7 +254,7 @@ function withSlots(
 /** Markdown kept as typed, each `{{name}}` unescaped. */
 const asMarkdown = (next: { text: string; markdown: boolean }) =>
   (next.markdown ? next.text : escapeInlineMarkdown(next.text)).replace(
-    /\{\{([a-zA-Z\\_.]+)\}\}/g,
+    /\{\{([\w\\.-]+)\}\}/g,
     (_, name: string) => `{{${name.replaceAll("\\", "")}}}`,
   );
 

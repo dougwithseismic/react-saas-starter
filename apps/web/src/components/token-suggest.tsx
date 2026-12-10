@@ -48,7 +48,7 @@ export const PanelTokenContext = createContext<TokenTrigger | null>(null);
 // `{{event.wh`.
 const patterns: Record<Trigger, RegExp> = {
   "{": /(?<!\{)\{([A-Za-z]*(?:\.[A-Za-z]*)?)$/,
-  "{{": /\{\{\s*([A-Za-z_]*(?:\.[A-Za-z]*)?)$/,
+  "{{": /\{\{\s*([A-Za-z_]*(?:\.[\w-]*)?)$/,
 };
 
 /** What a token is called inside its braces: `event.title`. */

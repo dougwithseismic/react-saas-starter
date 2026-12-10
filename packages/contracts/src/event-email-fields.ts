@@ -46,16 +46,28 @@ export const eventEmailLinks = eventEmailFields
   .map((item) => eventEmailName(item.key));
 
 /**
+ * The longest a value can be. A description holds 20,000 characters, and
+ * the Google Calendar link carries the title, a 1,500-character excerpt
+ * and the address percent-encoded: each character outside Latin letters
+ * becomes 6 to 12, so a Cyrillic event's link runs past 10,000 and a
+ * Japanese one's to nearly 18,000.
+ */
+export const eventEmailValueMax = 100_000;
+
+/** A field's name in braces: `event.` and its key (`start_time` too). */
+const fieldName = String.raw`event\.[\w-]+`;
+
+/**
  * The previewed event's values, sent with a canvas's preview or test so it
- * arrives as the canvas draws it.
+ * arrives as the canvas draws it: only those its words use.
  */
 export const eventEmailValuesSchema = z
   .record(
     z
       .string()
       .max(60)
-      .regex(/^event\.[A-Za-z]+$/),
-    z.string().max(5000),
+      .regex(new RegExp(`^${fieldName}$`)),
+    z.string().max(eventEmailValueMax),
   )
   .refine((values) => Object.keys(values).length <= 100, {
     message: "Too many fields",
@@ -114,7 +126,7 @@ export function hiddenEventEmailValues(note: string): Record<string, string> {
   );
 }
 
-const fieldPattern = /\{\{\s*(event\.[a-zA-Z]+)\s*\}\}/g;
+const fieldPattern = new RegExp(String.raw`\{\{\s*(${fieldName})\s*\}\}`, "g");
 
 /**
  * Words with the event's fields filled in, escaped for inline Markdown
@@ -133,6 +145,28 @@ export function fillEventFields(
   });
 }
 
+/**
+ * Of an event's values, those an email's subject, preview text or design
+ * names: what its canvas sends with a preview or a test, so a long
+ * description or calendar link travels only when the email holds it.
+ */
+export function eventEmailValuesUsed(
+  values: Record<string, string>,
+  email: { subject?: string; preheader?: string; design?: EmailTree | null },
+): Record<string, string> {
+  const named = new Set<string>();
+  const read = (text: string) => {
+    for (const match of text.matchAll(fieldPattern)) named.add(match[1] ?? "");
+    return text;
+  };
+  read(email.subject ?? "");
+  read(email.preheader ?? "");
+  if (email.design) fillEmailTree(email.design, read);
+  return Object.fromEntries(
+    Object.entries(values).filter(([name]) => named.has(name)),
+  );
+}
+
 /** A design with the event's fields filled in, its links' too. */
 export function fillEventFieldsInTree(
   tree: EmailTree,
@@ -143,11 +177,25 @@ export function fillEventFieldsInTree(
   );
 }
 
-/** The field `{{event.titel}}` most likely meant: `event.title`. */
+/**
+ * The field `{{event.titel}}` most likely meant: `event.title`. A name of
+ * words (`start_time`, `places-left`, `day2`) is tried whole, as one
+ * camelCase key, then word by word: `event.starts`, `event.placesLeft`.
+ */
 export function nearEventEmailField(name: string): string | undefined {
   if (!name.startsWith("event.")) return undefined;
-  const near = closestField("event", name.slice("event.".length));
-  return near && near.kind !== "image" ? eventEmailName(near.key) : undefined;
+  const key = name.slice("event.".length);
+  const words = key.split(/[^a-zA-Z]+/).filter(Boolean);
+  const camel = words
+    .map((word, index) =>
+      index ? `${word.charAt(0).toUpperCase()}${word.slice(1)}` : word,
+    )
+    .join("");
+  for (const each of [key, camel, ...words]) {
+    const near = closestField("event", each);
+    if (near && near.kind !== "image") return eventEmailName(near.key);
+  }
+  return undefined;
 }
 
 /**
@@ -163,8 +211,13 @@ export function withEventFields(slots: EmailTreeSlots): EmailTreeSlots {
   };
 }
 
-/** A message to an event's attendees: their first name and the event's fields. */
+/**
+ * A message to an event's attendees: their first name and the event's
+ * fields, in its subject and preview text too. Another `{{name}}` is left
+ * as braces.
+ */
 export const eventMessageSlots: EmailTreeSlots = withEventFields({
   variables: ["first_name"],
   required: [],
+  envelope: true,
 });
