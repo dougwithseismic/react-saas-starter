@@ -110,9 +110,10 @@ Done means:
   dialog). New design starts from the default or a starting design (part B).
 
 ### Rich text (part D)
-- Description, getting there, accessibility, refund policy and each host's line use
-  `MarkdownEditor` (PRD 97), as a product's description does. Stored as Markdown, unchanged, so
-  emails, the API, agent tools and the feed read the same text.
+- Description, Notes and the chat's summary use `MarkdownEditor` (PRD 97), as a product's
+  description does. Stored as Markdown, unchanged, so emails, the API, agent tools and the feed
+  read the same text. Getting there, accessibility, refund policy, answers and each host's line
+  stay plain: the page draws them as plain text, so formatting there would show as symbols.
 
 ### Emails (part E)
 - **The same fields in event emails.** The event email kinds (confirmation, reminder, ticket,
@@ -174,3 +175,10 @@ Done means:
   changes nothing) and saving SHALL stay refused.
 
 ## Implementation notes
+
+### Part D (LIVE 2026-12-10, c9f54f8ff, #344, no migration)
+- Admin → Events → an event: Description, Notes and The chat's summary are the rich text editor
+  (kinds `event-description`, `event-notes`, `event-chat-summary`), with the same length limits,
+  read-only for the demo viewer, and a link to the event's own page resolving relative links.
+- Production, as the demo viewer: an event's editor shows the three rich editors, not editable.
+- Open: none for D. The plain fields stay plain until the page draws Markdown for them.
