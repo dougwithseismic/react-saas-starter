@@ -200,7 +200,21 @@ async function jobsApi(page: BrowserPage, role: "admin" | "viewer" = "admin") {
     schedules = [changed];
     return route.fulfill({ json: changed });
   });
-  // A ready-made job: the server makes the schedule from its own words.
+  // A ready-made job: the server makes the schedule from its own words,
+  // and refuses a name a schedule has.
+  const madeFrom = (template: (typeof agentJobTemplates)[number]) => ({
+    id: `sched_${template.id}`,
+    name: template.name,
+    instructions: template.instructions,
+    cadence: template.cadence,
+    weekday: template.weekday,
+    hour: template.hour,
+    enabled: true,
+    nextDueAt: "2026-12-14T07:00:00.000Z",
+    lastJob: null,
+    createdAt: now,
+    updatedAt: now,
+  });
   await page.route(
     "**/api/admin/agent-jobs/schedules/from-template",
     (route) => {
@@ -210,19 +224,17 @@ async function jobsApi(page: BrowserPage, role: "admin" | "viewer" = "admin") {
         (each) => each.id === body.template,
       );
       if (!template) return route.fulfill({ status: 400, json: {} });
-      const made = {
-        id: `sched_${template.id}`,
-        name: template.name,
-        instructions: template.instructions,
-        cadence: template.cadence,
-        weekday: template.weekday,
-        hour: template.hour,
-        enabled: true,
-        nextDueAt: "2026-12-14T07:00:00.000Z",
-        lastJob: null,
-        createdAt: now,
-        updatedAt: now,
-      };
+      if (schedules.some((each) => each.name === template.name))
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: {
+              code: "CONFLICT",
+              message: `There's a schedule called “${template.name}” already: change that one instead`,
+            },
+          },
+        });
+      const made = madeFrom(template);
       schedules = [...schedules, made];
       return route.fulfill({ status: 201, json: made });
     },
@@ -248,7 +260,12 @@ async function jobsApi(page: BrowserPage, role: "admin" | "viewer" = "admin") {
     found.summary = "Cancelled by an admin.";
     return route.fulfill({ json: found });
   });
-  return { writes, statuses };
+  /** Another admin adds a ready-made job, unseen until the list refetches. */
+  const addedElsewhere = (id: string) => {
+    const template = agentJobTemplates.find((each) => each.id === id);
+    if (template) schedules = [...schedules, madeFrom(template)];
+  };
+  return { writes, statuses, addedElsewhere };
 }
 
 test("an admin adds a schedule, runs it now, reads a job and cancels one", async ({
@@ -399,7 +416,7 @@ test("an admin adds a ready-made job as a schedule and copies the routine", asyn
   const clipboard = browserName === "chromium";
   if (clipboard)
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const { writes } = await jobsApi(page);
+  const { writes, addedElsewhere } = await jobsApi(page);
   await page.goto("/admin/agents/jobs");
   const schedulesRegion = page.getByRole("region", { name: "Schedules" });
   await expect(schedulesRegion.getByText(/No schedules yet/)).toBeVisible();
@@ -438,6 +455,19 @@ test("an admin adds a ready-made job as a schedule and copies the routine", asyn
     .getByRole("listitem", { name: "Summarise last week's numbers" });
   await expect(added.getByText(/Mondays at 07:00 UTC · next/)).toBeVisible();
   await expect(numbers.getByRole("button", { name: /^Add / })).toHaveCount(0);
+
+  // Another admin added one meanwhile: the click is refused, says why, and
+  // the card catches up.
+  addedElsewhere("broken-links");
+  const links = ready.getByRole("listitem", { name: "Check for broken links" });
+  await links
+    .getByRole("button", { name: "Add Check for broken links" })
+    .click();
+  await expect(
+    ready.getByText(/There's a schedule called “Check for broken links”/),
+  ).toBeVisible();
+  await expect(links.getByText("Added")).toBeVisible();
+  await expect(ready.getByText("· 2 to add")).toBeVisible();
 
   // The routine: folded once an agent has claimed a job, opened on a press.
   const routine = page.getByRole("region", { name: "Check in every hour" });
