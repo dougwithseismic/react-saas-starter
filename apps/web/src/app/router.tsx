@@ -60,6 +60,7 @@ const AdminAgentsPage = lazy(() => import("../features/admin/agents"));
 const AdminAgentAnalyticsPage = lazy(
   () => import("../features/admin/agents-analytics"),
 );
+const AdminAgentJobsPage = lazy(() => import("../features/admin/agent-jobs"));
 const AdminAnalyticsPage = lazy(() => import("../features/admin/analytics"));
 // Who's on the site now (PRD 141).
 const AdminLivePage = lazy(() => import("../features/admin/live"));
@@ -414,6 +415,7 @@ import {
   adminListSearch,
   affiliateAdminSearch,
   agentAnalyticsSearch,
+  agentJobsSearch,
   auditSearch,
   automationsSearch,
   compareSearch,
@@ -1581,6 +1583,13 @@ const adminAgentAnalytics = createRoute({
   component: AdminAgentAnalyticsPage,
   validateSearch: (search) => agentAnalyticsSearch.parse(search),
 });
+// Agents → Jobs (PRD 152)
+const adminAgentJobs = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "agents/jobs",
+  component: AdminAgentJobsPage,
+  validateSearch: (search) => agentJobsSearch.parse(search),
+});
 const adminSetup = createRoute({
   getParentRoute: () => adminRoute,
   path: "setup",
@@ -2689,6 +2698,7 @@ const routeTree = root.addChildren([
     adminDocsPage,
     adminAgents,
     adminAgentAnalytics,
+    adminAgentJobs,
     adminAudit,
     adminSetup,
     adminAlerts,

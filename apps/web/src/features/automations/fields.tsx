@@ -5,6 +5,7 @@
  * lists inside it. The editor holds the draft; these only change it.
  */
 import {
+  agentJobLimits,
   type FlowBranchCondition,
   type FlowBranchConditionType,
   type FlowBranchPath,
@@ -504,6 +505,8 @@ export function newStep<T extends FlowStepType>(
         return { id, type: "access", action: "give", plan: "pro", months: 1 };
       case "notify":
         return { id, type: "notify", subject: "", body: "" };
+      case "agent":
+        return { id, type: "agent", instructions: "" };
       case "branch":
         return {
           id,
@@ -1098,6 +1101,40 @@ function LeafFields({
               }
             />
           </Field>
+        </div>
+      );
+    case "agent":
+      return (
+        <div className="grid gap-3">
+          <Field
+            label="Instructions for your agent"
+            htmlFor={ids.a}
+            error={at("instructions")}
+            hint={`${step.instructions.length}/${agentJobLimits.instructionsMax}`}
+          >
+            <Textarea
+              id={ids.a}
+              rows={4}
+              value={step.instructions}
+              maxLength={agentJobLimits.instructionsMax}
+              placeholder="Draft a welcome post for this member in the community, under Approval."
+              onChange={(event) =>
+                onChange({ ...step, instructions: event.target.value })
+              }
+            />
+          </Field>
+          <p className="text-(--fr-text-muted) leading-[1.5]">
+            Leaves a job about this person in{" "}
+            <Link
+              to="/admin/agents/jobs"
+              className="text-foreground underline underline-offset-2"
+            >
+              Agents → Jobs
+            </Link>
+            , and they move on at once. Your agent picks it up the next time it
+            checks in. What it does goes through each tool's mode, so a write
+            under Approval waits for you.
+          </p>
         </div>
       );
   }

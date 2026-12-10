@@ -1,6 +1,10 @@
 import {
+  type AgentJobStatus,
   type AgentToolCallResult,
   adminAgentToolListSchema,
+  agentJobListSchema,
+  agentJobScheduleListSchema,
+  agentJobSchema,
   agentProposalListSchema,
   agentToolCallLogSchema,
   agentToolCallResultSchema,
@@ -16,7 +20,11 @@ import {
   mcpToolDetailSchema,
   mcpUsageSchema,
 } from "@repo/contracts";
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+} from "@tanstack/react-query";
 import { api } from "../../lib/api";
 
 export const agentToolsKey = ["agent-tools"] as const;
@@ -55,6 +63,40 @@ export const agentProposalsOptions = queryOptions({
       signal,
     ),
 });
+// Agents → Jobs (PRD 152): the run log, a status at a time, and the
+// schedules. An open job changes as agents claim it, so the log looks again
+// each half minute while the page is open.
+export const agentJobsKey = [...agentToolsKey, "jobs"] as const;
+export const agentJobsOptions = (status: AgentJobStatus | undefined) =>
+  infiniteQueryOptions({
+    queryKey: [...agentJobsKey, "list", status ?? "all"],
+    queryFn: ({ signal, pageParam }) =>
+      api(
+        `/api/admin/agent-jobs?${queryString({ status, after: pageParam })}`,
+        agentJobListSchema,
+        signal,
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next ?? undefined,
+    placeholderData: keepPreviousData,
+    refetchInterval: 30_000,
+  });
+export const agentJobOptions = (jobId: string) =>
+  queryOptions({
+    queryKey: [...agentJobsKey, "job", jobId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/agent-jobs/${encodeURIComponent(jobId)}`,
+        agentJobSchema,
+        signal,
+      ),
+  });
+export const agentJobSchedulesOptions = queryOptions({
+  queryKey: [...agentJobsKey, "schedules"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/agent-jobs/schedules", agentJobScheduleListSchema, signal),
+});
+
 export const agentToolStatsOptions = queryOptions({
   queryKey: [...agentToolsKey, "stats"],
   queryFn: ({ signal }) =>

@@ -1430,3 +1430,35 @@ test("with billing on, Turn on goes straight on and nothing is said to wait", as
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.getByText("On since")).toBeVisible();
 });
+
+test("an Ask your agent step links to the jobs and saves its instructions", async ({
+  page,
+}) => {
+  const api = await stub(page);
+  await page.goto("/admin/automations/people");
+  await page
+    .getByRole("list", { name: "Starters" })
+    .getByRole("listitem", { name: "Welcome to Pro" })
+    .getByRole("button", { name: "Use this" })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/automations\/people\/flow_new_1$/);
+  await page
+    .getByRole("group", { name: "Add a step" })
+    .getByRole("button", { name: "Ask your agent" })
+    .click();
+  const agent = step(page, "Step 4: Ask your agent");
+  await expect(
+    agent.getByRole("link", { name: "Agents → Jobs" }),
+  ).toHaveAttribute("href", "/admin/agents/jobs");
+  await agent
+    .getByLabel("Instructions for your agent")
+    .fill("Draft a welcome post for this member.");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => api.puts.length).toBe(1);
+  const saved = api.puts[0] as { steps: unknown[] };
+  expect(saved.steps.at(-1)).toEqual({
+    id: expect.stringMatching(/^agent-[a-z0-9]{4}$/),
+    type: "agent",
+    instructions: "Draft a welcome post for this member.",
+  });
+});

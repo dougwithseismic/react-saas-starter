@@ -1,5 +1,5 @@
 /*
- * What Admin → Agents' two tabs share (PRD 113): the tabs themselves, the
+ * What Admin → Agents' tabs share (PRD 113; Jobs is PRD 152's): the tabs, the
  * card that says how to connect an agent, which the Analytics tab shows
  * too while no agent has called, and how a call's time reads.
  */
@@ -12,6 +12,7 @@ import { useWebMcp } from "../agent-tools/provider";
 const tabs = [
   { to: "/admin/agents", label: "Tools" },
   { to: "/admin/agents/analytics", label: "Analytics" },
+  { to: "/admin/agents/jobs", label: "Jobs" },
 ] as const;
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", {

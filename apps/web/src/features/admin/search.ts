@@ -1,4 +1,5 @@
 import {
+  agentJobStatusSchema,
   analyticsWindowSchema,
   appEventNameSchema,
   auditActionSchema,
@@ -129,6 +130,14 @@ export const agentAnalyticsSearch = z.object({
   sort: z.enum(mcpToolSorts).optional().catch(undefined),
 });
 export type AgentAnalyticsSearch = z.infer<typeof agentAnalyticsSearch>;
+
+// Agents → Jobs (PRD 152): the run log's status filter (every job unless
+// set) and the job open in the inspector.
+export const agentJobsSearch = z.object({
+  status: agentJobStatusSchema.optional().catch(undefined),
+  job: z.string().max(200).optional().catch(undefined),
+});
+export type AgentJobsSearch = z.infer<typeof agentJobsSearch>;
 
 // A page's history (PRD 81, part A), in Admin → Pages and the editor: open,
 // the version shown, what it's compared with (the draft, unless "live") and
