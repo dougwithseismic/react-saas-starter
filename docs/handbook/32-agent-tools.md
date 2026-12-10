@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms`, `request_capability` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`, `events_status`, `ad_returns`, `revenue_report`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage`, `list_support_conversations`, `read_support_conversation`, `search_help`, `draft_support_reply`, `send_support_reply`, `resolve_support_conversation`, `draft_answer_from_conversation`, `list_support_saved_replies`, `list_agent_jobs`, `claim_agent_job`, `finish_agent_job` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`, `list_licenses`, `get_license`, `disable_license`, `enable_license`, `events_status`, `ad_returns`, `revenue_report`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage`, `list_support_conversations`, `read_support_conversation`, `search_help`, `draft_support_reply`, `send_support_reply`, `resolve_support_conversation`, `draft_answer_from_conversation`, `list_support_saved_replies`, `list_agent_jobs`, `claim_agent_job`, `finish_agent_job` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -38,7 +38,8 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `set_free_reads`, `save_course_translation`, `save_post_translation`, `save_component_variants`, `update_design_task`,
 `reply_to_annotation`, `mark_annotation_fixed`, `draft_community_post`, `community_moderate`,
 `create_community_event`, `community_set_levels`, `community_correct_points`, `create_event`,
-`publish_event`, `draft_incident_update`, `write_review_brief`) are off until an admin
+`publish_event`, `draft_incident_update`, `write_review_brief`, `disable_license`,
+`enable_license`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -313,6 +314,17 @@ experiment? }`: now, through the link's history, or a scheduled swap at `at`) ar
 variant (`pinFor`; `experiment` names the test when the page has more than one), refused with
 the test's variants listed when it doesn't fit; links read back their `variant` and a
 `variantProblem` once its test ended. See [Short links and QR codes](short-links).
+
+The license tools (PRD 150, part B, `modules/agent-tools/license-tools.ts`) call the license
+service, as Admin → Store → Licenses does, and name a key by its id or the key itself (any
+case, dashes or not). `list_licenses` (`{ q?, status?, source?, product?, page? }`, `source`
+being `order` or `plan`) returns 25 keys a page with their status, product or plan, order and
+buyer or workspace, activations and end date, and the counts per status; `get_license` (`{
+license }`) adds its instances. A viewer gets them masked as the admin panel shows them. The
+writes `disable_license` and `enable_license` (`{ license }`) are off until an admin turns them
+on, and audited as `license.disabled` and `license.enabled`; disabling sends `license.revoked`
+to hooks and webhooks, turning back on sends nothing, and a refunded key can't be turned back
+on. No tool makes a key. See [License keys](licenses).
 
 `ad_returns` (PRD 103, part B, `modules/agent-tools/ad-tools.ts`, read-only, `{ days? }` of 7,
 30 or 90) returns Admin → Analytics → Ads: Meta ad spend beside the Stripe revenue credited to

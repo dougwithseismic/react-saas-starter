@@ -94,6 +94,8 @@ A price variable can hold several ids separated by commas. Checkout offers the f
 
 Billing is a tab of organisation settings, at `/organisation/billing`. It shows the active organisation's current plan and whether it's paid yearly, the plan cards (with Monthly and Yearly where both are sold), **Switch to yearly** for a monthly subscription, **Manage billing** (the Customer Portal), recent invoices and alerts. Owners and admins see the tab and change the plan; everyone sees the plan at the top of organisation settings. Links to the old address, `/organisations/<id>/billing`, still work and switch to that organisation first.
 
+If you give a license key with a plan (see [License keys](/docs/license-keys)), the page shows the workspace's key too, with **Copy** and the devices it's on.
+
 After Checkout succeeds, the page checks every 2 seconds for up to a minute until the webhook has recorded the plan. If a payment fails, owners and admins of the organisation see a banner on other pages too. A subscription that is `past_due` keeps its plan while Stripe retries the card.
 
 ## The webhook is the source of truth

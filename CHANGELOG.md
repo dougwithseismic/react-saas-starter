@@ -27,6 +27,25 @@
 - Try it: open an event in **Admin → Events** and choose **Report**, or open a paid order in
   **Admin → Store → Orders** and choose **Open invoice**.
 
+### License keys with your plans, webhooks when keys are used, and agent tools (PRD 150, part B) · New
+- A paid plan can come with a license key: in **Admin → Store → Licenses**, turn it on for Pro
+  or Team and set how many devices one key can be on. Every workspace on the plan gets one key,
+  those already subscribed included. Turning it off asks first, and turning it back on brings
+  the same keys back.
+- A plan's key works while the subscription does. It keeps working while a failed payment is
+  retried, and one set to cancel works until the period ends. When the subscription ends the
+  key reads expired, and if the workspace subscribes again the same key comes back.
+- The workspace's **Billing** page shows its key with **Copy**, the devices it's on and when it
+  ends. Owners and admins take a device off to free its place; other members can read the key.
+- Three new events for webhooks and hooks: a key was activated, a device came off a key, and a
+  key stopped working (refunded, disabled, or its plan ended). Each carries the key, its
+  product or plan, and its activations.
+- Agents can list and read keys, and disable or turn one back on once you allow it in
+  **Admin → Agents**, with each change in the audit log. The demo account and its agents see
+  other people's keys cut to their last group.
+- Try it: turn on Pro's key in **Admin → Store → Licenses**, subscribe a workspace to Pro with
+  a Stripe test card, and copy the key from its **Billing** page.
+
 ### Hand work to your agent (PRD 152, part A) · New
 - A new automation step, **Ask your agent**: write instructions, and each person who reaches
   it leaves a job about them for your own AI agent, then moves straight on. The site runs no

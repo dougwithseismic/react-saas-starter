@@ -20,8 +20,11 @@ business connects the product to the tools it already runs on: a Zapier "Catch H
 | `enquiry.received` | the contact form sends an enquiry | `audience.onEnquiry` |
 | `affiliate.approved` | an admin approves an affiliate application | `affiliates.onApproved` |
 | `form.submitted` | a visitor sends one of the admin-built forms (not spam; once more if a caught answer is restored) | `forms.onSubmitted`, keyed `form.submitted:<submissionId>` |
+| `license.activated` | an app activates a license key on a device, once per instance | the license service's `activate`, keyed `license.activated:<activationId>` |
+| `license.deactivated` | an instance comes off a key: the app's deactivate call, an admin, or a workspace's owner on Account → Billing | the license service, keyed `license.deactivated:<activationId>` |
+| `license.revoked` | a key stops working: a full refund, an admin or agent disabling it, or a workspace's plan no longer giving one | the license service and its billing listener (see [License keys](licenses)) |
 
-These are six of the app's events (see [Hooks](hooks)). Since PRD 105 part B2, webhooks have no
+These are nine of the app's events (see [Hooks](hooks)). Since PRD 105 part B2, webhooks have no
 listeners of their own: they read the same outbox (`app_events`) as the buyer's hooks, so an
 event's hooks, deliveries and automation runs are one entry in Admin → Developers' delivery log.
 
@@ -72,6 +75,19 @@ so receivers can drop duplicates. `data` per event:
   value as people read it; `context` is the source data the inbox shows. `test` is `false`, and
   `true` on a form's Send a sample. The event key is `form.submitted:<submissionId>`, so a
   submission goes out once per endpoint.
+- `license.activated`: `{ license, instance: { id, name, activatedAt } }`
+- `license.deactivated`: `{ license, instance: { id, name, activatedAt, deactivatedAt }, by }`,
+  `by` being `app` (the public deactivate call), `admin` (Admin → Store → Licenses) or
+  `workspace` (Account → Billing).
+- `license.revoked`: `{ license, reason, revokedAt }`, `reason` being `refunded` (a full
+  refund), `disabled` (an admin or agent) or `plan_ended` (a plan's key whose subscription
+  ended, moved to a plan without keys, or whose plan an admin stopped). Turning a key back on
+  sends nothing.
+
+  `license` in all three is the key as it is after the change: `{ id, key, status, product: { id,
+  name }, plan, order: { id, number } | null, organization: { id, name } | null, expiresAt,
+  activations: { used, limit } }`. A plan's key has `organization` and no `order`, a `product`
+  named for the plan with a null `id`, and `plan`, the plan giving it now (null once it ended).
 - `webhook.test`: `{ message, endpoint: { id, description } }`
 
 **Headers.**
