@@ -147,3 +147,30 @@ Fixed after review (PR #334), 2026-12-10:
 
   Stripe's embedded form (`ui_mode: form`) supports neither consent nor `after_expiration`, and
   isn't used.
+
+### In production (2026-12-10, 8e0ccbc17, #334)
+
+- Gates on the rebased head: lint, types, web unit 1668, build; e2e 100 passed across
+  store-recovery, store-orders, store-checkout, store-bundles, automation-flows and email-editor;
+  server integration 45/45 (36 files) on a fresh database; server unit 1427/1427.
+- A review before merging found one blocker and four should-fix bugs, all fixed before merge:
+  resume tokens recorded whole in analytics and the request log; a late webhook's row stamped
+  behind the automations' cursor; the bump restored as whatever it is now; bundles losing their
+  picks; a link still working after the buyer bought on their own. Today's prices now show in
+  the store's current currency.
+- Store sessions now ask Stripe for `after_expiration.recovery` with `consent_collection.promotions`,
+  as Stripe's abandoned cart guide does. If Stripe refuses either, the session opens without both.
+- Checked live as the demo viewer:
+  - the starter shows in Admin → Automations → For people, and says nobody can check out until
+    Stripe keys are added;
+  - the abandoned checkouts strip shows on Orders, at 0 abandoned and 0 recovered;
+  - `/checkout/resume/<token>` with a well-formed unknown token renders "We couldn't find that
+    link", and the API answers `{"status":"missing"}`.
+- Fixed after deploy (cc3605d71): with nothing recovered, the strip showed "$0.00" on a GBP
+  store, because the empty case was hard-coded to USD. The summary now carries the store's
+  currency.
+- Open:
+  - Production has no Stripe keys, so no real checkout has expired through it.
+  - Stripe test mode hasn't confirmed that an expired embedded session carries
+    `consent.promotions` and the email with recovery turned on. Check this once keys are in.
+
