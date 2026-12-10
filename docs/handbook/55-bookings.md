@@ -1,6 +1,6 @@
 ---
 title: Bookings
-summary: Paid one-to-one sessions (PRD 153, part A). One host's weekly hours and time off in their own time zone; booking types with a length, a price (or free), a meeting link, a buffer, notice, how far ahead and a cut-off for changes; /book and /book/<slug> in the site's design, with the open times in the booker's time zone. Booking takes the settings row's lock, backed by a partial unique index on a live booking's start, so two people never get one slot. Free bookings are confirmed at once; paid ones are an order of the type's own store product (kind `booking`) through the store's embedded Stripe checkout, the slot held 15 minutes like a ticket's seat and confirmed only by Stripe's webhook. A signed link moves or cancels a booking until its cut-off; a paid one cancelled is refunded in full. Emails carry an .ics file and the meeting link. Admin → Bookings has Bookings, Types and Hours tabs; the read-only demo sees real bookers as initials and masked emails.
+summary: Paid one-to-one sessions (PRD 153, part A). One host's weekly hours and time off in their own time zone; booking types with a length, a price (or free), a meeting link, a buffer, notice, how far ahead and a cut-off for changes; /book and /book/<slug> in the site's design, with the open times in the booker's time zone. Booking takes the settings row's lock, backed by a partial unique index on a live booking's start, so two people never get one slot. Free bookings are confirmed at once; paid ones are an order of the type's own store product (kind `booking`) through the store's embedded Stripe checkout, the slot held 15 minutes like a ticket's seat and confirmed only by Stripe's webhook. A signed link moves or cancels a booking until its cut-off; a paid one cancelled is refunded what was paid, tax included, and a refund Stripe refuses is asked for again with the same key. Emails carry an .ics file and the meeting link. Admin → Bookings has Bookings, Types and Hours tabs; the read-only demo sees real bookers as initials and masked emails.
 area: Product
 order: 55
 ---
@@ -25,7 +25,8 @@ picks a time and gives a name, an email and an optional note.
 The booking's page (`/bookings/<signed token>`, the link in every email) shows when it is in
 the booker's zone and the host's, the meeting link, the calendar file, Google Calendar's link,
 and **Move it** and **Cancel it** until the cut-off. Moving and booking run the same checks;
-a paid booking cancelled by the booker or the host is refunded in full.
+a paid booking cancelled by the booker or the host is refunded what was paid, tax Stripe
+added included.
 
 Admin → Bookings lists upcoming bookings (or past and cancelled ones) in the host's zone, with
 the booker, their note, the status and the store order, and cancels one. The tab and the list
@@ -37,7 +38,7 @@ The public guide is `docs/public/74-bookings.md`.
 
 ### Data
 
-`packages/db/src/schema/bookings.ts`, migration `0172_bookings.sql`:
+`packages/db/src/schema/bookings.ts`, migration `0171_bookings.sql`:
 
 - `booking_settings`: one row (`id = 'default'`): `time_zone` (Europe/London to begin with),
   `weekly` (JSON, weekday `"1"`–`"7"` to ranges of `HH:MM`; Monday to Friday 09:00–17:00 to
@@ -49,7 +50,10 @@ The public guide is `docs/public/74-bookings.md`.
 - `bookings`: the type, `starts_at`/`ends_at`, `status` (`held`, `confirmed`, `cancelled`,
   `expired`), the booker's name, email, time zone and note, the price at booking, the store
   order and line, `version` (bumped by a move, for the .ics `SEQUENCE`), `cancel_reason`
-  (`booker`, `host`, `refunded`, `taken`) and `mail_pending`.
+  (`booker`, `host`, `refunded`, `taken`), `mail_pending`, and for a paid one cancelled
+  `refund_key` (the Stripe idempotency key of a refund still owed), `refund_tried_at` and
+  `refunded` (what Stripe took, for the booker's email). A booker's reason for cancelling is
+  added to the note.
   `bookings_live_start_idx` is a unique index on `starts_at` where the status is `held` or
   `confirmed`.
 
@@ -89,12 +93,14 @@ Bookings. See [Store](store#bookings).
 Stripe's webhook is the only thing that confirms a paid booking: `storeOrderHooks`' `pay()`
 calls `OrderWriterDeps.bookings.issue` in its transaction. A held booking is confirmed; one
 whose hold lapsed and whose slot someone else took meanwhile is cancelled (`taken`), its line
-taken back and the order refunded in full. A refund that takes back a booking's line cancels
-it (`refunded`) in `revokeGrants`.
+taken back and the order refunded. A refund that takes back a booking's line cancels it
+(`refunded`) in `revokeGrants`.
 
 The server's minute ticker (`tick`, from `apps/server/src/index.ts`) ends Stripe sessions past
-their 15 minutes, expires held bookings whose order lapsed so their slots open again, and sends
-emails still pending.
+their 15 minutes, expires held bookings whose order lapsed so their slots open again, asks
+again for refunds Stripe refused, and sends emails still pending. When Stripe answers that a
+session it was asked to end is already complete, the order's `reserved_until` moves a day on,
+so the slot stays held until the webhook confirms it.
 
 ### Moving and cancelling
 
@@ -103,8 +109,14 @@ for it and old emails keep working after a move. `GET /api/bookings/{token}/slot
 type's open times less the booking's own. `POST …/move` and `POST …/cancel` take the same lock
 and refuse after `changeUntil` (start less the type's `cutoff_hours`). A move updates the
 booking in place and bumps `version`. A paid cancellation takes the order line back and asks
-Stripe for a full refund (key per booking); if Stripe refuses, the order's timeline says to
-refund it by hand. Admin's cancel does the same with `host`.
+Stripe to refund what's left of the order, `total - amount_refunded` less refunds already asked
+for, so tax Stripe added comes back too. The key (`booking-cancel-<id>`, or `booking-taken-<id>`)
+is saved in `refund_key` in the same transaction as the cancellation and cleared once Stripe
+takes it. If Stripe refuses, or isn't set up, the order's timeline says so once, and the ticker
+asks again with the same key every 10 minutes for 23 hours, inside the life of Stripe's
+idempotency key. The order's timeline says "the booking was cancelled from its page" or "by
+the host", never the booker's name or reason, because a read-only account reads it and only
+`note` events are hidden there. Admin's cancel does the same with `host`.
 
 ### Emails
 
@@ -113,7 +125,14 @@ cancelled, in the booker's zone, with the meeting link, a button to the booking'
 .ics attached (`calendarFile`; also served at `GET /api/bookings/{token}/ics`). With
 `notify_email` set, the host gets a note of each booking, move and cancellation with the
 booker's email and note. Emails are claimed from `mail_pending` and retried on the next tick
-if they fail. A paid booking also gets the store's order confirmation.
+if they fail; once a session is over its pending email is dropped, bar a paid booking's
+cancellation. A paid booking also gets the store's order confirmation.
+
+A cancellation says "We've refunded £X" only when Stripe took the refund, with the amount it
+took. While the refund is still owed it says the refund is on its way, and the host's note
+says the refund didn't go through, that it's being asked for again, and links the order. A
+time taken while it was paid for isn't the host's news, so the host hears of it only when its
+refund is owed.
 
 ### Admin
 
@@ -142,13 +161,17 @@ hidden. The public booking page answers whoever holds the link and has no viewer
 - `apps/server/src/modules/bookings/`: `service.ts` (slots, booking, holds, moves, cancels,
   refunds, emails, the ticker, admin), `routes.ts`, `privacy.ts`, `links.ts`, `site.ts`.
 - `packages/contracts/src/bookings.ts`: limits, schemas, slots, words, paths.
-- `packages/db/src/schema/bookings.ts` and `packages/db/drizzle/0172_bookings.sql`.
+- `packages/db/src/schema/bookings.ts` and `packages/db/drizzle/0171_bookings.sql`.
 - `apps/server/src/modules/store/orders.ts` (the `bookings` dep in `pay()`), `store/bundles.ts`
   (`revokeGrants`), `store/cart.ts` and `store/service.ts` (the kind refused).
 - `packages/emails/src/templates/booking.tsx`.
 - `apps/web/src/features/bookings/`: `book-list.tsx`, `book-page.tsx`, `booking-page.tsx`,
   `slot-picker.tsx`, `admin/` (the list, types and hours), `queries.ts`, `routes.ts`.
+- `apps/server/src/middleware/request-log.ts` (`loggedPath`) and
+  `apps/web/src/lib/analytics-core.ts` (`analyticsPath`): a booking's link is logged and
+  tracked as `/bookings/:token` and `/api/bookings/:token/…`.
 - Tests: `apps/server/tests/unit/bookings.test.ts` (slots, zones, DST),
+  `apps/server/tests/unit/booking-paths.test.ts` (the link kept out of the log),
   `apps/server/tests/integration/bookings.test.ts` (the race, holds, webhook, moves, refunds,
   admin), the demo sweep in `demo-privacy.test.ts`, and `apps/web/tests/e2e/bookings.spec.ts`.
 
@@ -177,13 +200,16 @@ personal.
 - Times are stored and sent as instants; zones only change how they read.
 - A booking type's product is changed from Admin → Bookings only.
 - Every admin write has an audit rule.
-- The demo account never reads a real booker's name, email or note.
+- The demo account never reads a real booker's name, email or note, on Admin → Bookings or
+  on the order's timeline.
+- A booking's link never reaches the request log or analytics.
+- An email says refunded only for an amount Stripe took.
 
 ## Check it
 
 ```bash
 cd apps/server
-pnpm -s tsx --test tests/unit/bookings.test.ts
+pnpm -s tsx --test tests/unit/bookings.test.ts tests/unit/booking-paths.test.ts
 TEST_DATABASE_URL=… pnpm -s tsx --test --test-concurrency=1 tests/integration/bookings.test.ts tests/integration/demo-privacy.test.ts
 cd ../web
 pnpm exec playwright test tests/e2e/bookings.spec.ts

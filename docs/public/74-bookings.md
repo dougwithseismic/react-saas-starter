@@ -70,6 +70,8 @@ After that time, the page says to reply to the confirmation email instead.
 
 You can cancel any booking still to come from the **Bookings** tab: press **Cancel** on its row. The booker gets an email, and a paid booking is refunded in full.
 
+The refund includes any tax added at checkout. If Stripe doesn't take it at once, the booker's email says their refund is on its way, and you get an email with a link to the order. The refund is tried again every 10 minutes for a day; you can also refund the order yourself from **Admin → Store → Orders**.
+
 ## Paid sessions and your store
 
 A paid session is sold through your store's checkout, so its orders show in **Admin → Store → Orders** and in your Stripe dashboard like any other. The buyer also gets the store's order email.
