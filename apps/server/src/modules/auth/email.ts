@@ -158,8 +158,15 @@ export function createEmailSender(
     };
     const saved = options.edit === undefined;
     const edit = saved ? await templateEdit(kind) : options.edit;
+    // An event's fields are read only for a design that holds one; a
+    // lookup that fails is worth trying again, as an outage is.
     if (options.fields && edit && usesEventFields(edit))
-      data.fields = { ...(await options.fields()), ...data.fields };
+      data.fields = {
+        ...(await options.fields().catch(() => {
+          throw failed(true);
+        })),
+        ...data.fields,
+      };
     let rendered: Awaited<ReturnType<typeof renderEmail>>;
     try {
       rendered = await renderEmail(kind, data, brand, edit);

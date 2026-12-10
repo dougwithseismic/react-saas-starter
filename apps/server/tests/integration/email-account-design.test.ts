@@ -217,6 +217,34 @@ test("account mail on the canvas: drafts, publish, the next send, test, discard 
     );
     assert.ok(drawnTicket.html.includes("/api/tickets/abc.def/qr.gif"));
     assert.ok(!drawnTicket.html.includes("data:image/gif"));
+    // An event's fields (PRD 155, part E): the made-up event's, or those of
+    // the event the canvas previews with; a name that isn't one is blank.
+    const fielded = {
+      design: withText(
+        ticket.draft.design,
+        "On {{event.date}} at {{event.venue}}{{event.nope}}.",
+      ),
+      subject: "{{event.title}}",
+      preheader: "",
+    };
+    const sampled = await ok<{ subject: string; html: string }>(
+      await call(admin.cookie, "POST", "/ticket/design/preview", fielded),
+    );
+    assert.equal(sampled.subject, "Founders' breakfast");
+    assert.match(sampled.html, /On Thu, 14 Jan 2027 at The Old Library\./);
+    const chosen = await ok<{ subject: string; html: string }>(
+      await call(admin.cookie, "POST", "/ticket/design/preview", {
+        ...fielded,
+        fields: {
+          "event.title": "Demo night",
+          "event.date": "Fri 1 Jan 2027",
+          "event.venue": "The Hall",
+        },
+      }),
+    );
+    assert.equal(chosen.subject, "Demo night");
+    assert.match(chosen.html, /On Fri 1 Jan 2027 at The Hall\./);
+    assert.doesNotMatch(chosen.html, /\{\{/);
 
     /* Saves go to the draft; an older draft's save is a clash ---------- */
 

@@ -30,4 +30,18 @@ describe("rankSuggestions", () => {
     expect(tokens("zzz")).toEqual([]);
     expect(tokens("plan.ti")).toEqual([]);
   });
+
+  it("finds an email's own values and its event's fields by the same words", () => {
+    const email = [
+      { token: "{{first_name}}", label: "First name" },
+      { token: "{{event.title}}", label: "Title", keywords: ["name"] },
+      { token: "{{event.when}}", label: "When" },
+    ];
+    const found = (typed: string) =>
+      rankSuggestions(email, typed).map((item) => item.token);
+    expect(found("event.wh")).toEqual(["{{event.when}}"]);
+    expect(found("event.")).toEqual(["{{event.title}}", "{{event.when}}"]);
+    expect(found("first")).toEqual(["{{first_name}}"]);
+    expect(found("name")).toEqual(["{{first_name}}", "{{event.title}}"]);
+  });
 });

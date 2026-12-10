@@ -858,7 +858,8 @@ export function createEventMessages(db: Database, deps: EventMessagesDeps) {
       const cards = (await emailCardsFor([""], input.design)) ?? {};
       const email = await render({
         message: input,
-        event,
+        // Its footer names the event: hidden too.
+        event: hidden ? { ...event, title: hiddenInDemo } : event,
         fields: await fieldsFor(event, input, hidden),
         to: { email: "", name: "" },
         from: fromAddress(settings, deps.siteName),

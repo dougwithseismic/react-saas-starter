@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type FlowInput, newsletterSettingsSchema } from "@repo/contracts";
+import {
+  emailTreeFromMarkdown,
+  type FlowInput,
+  newsletterSettingsSchema,
+} from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -10,6 +14,8 @@ import { flowJobs } from "../../src/modules/automations/flow-engine.js";
 import { createAutomationFlows } from "../../src/modules/automations/flows.js";
 import { createCommunityEvents } from "../../src/modules/community/events.js";
 import { createCommunity } from "../../src/modules/community/service.js";
+import { setTemplateEdits } from "../../src/modules/email/edits.js";
+import { createEmailTemplates } from "../../src/modules/email/templates.js";
 import { fakeTransport } from "../../src/modules/email/transport.js";
 import {
   feedbackToken,
@@ -423,7 +429,7 @@ test("event messages, reminders, the after-event email and its triggers", {
       await call("PUT", messageUrl, admin.cookie, {
         baseUpdatedAt: draft.updatedAt,
         subject: "Doors at six, {{first_name}}",
-        preheader: "Bring your ticket",
+        preheader: "Bring your ticket to {{event.venue}}",
       }),
     );
     assert.equal(edited.subject, "Doors at six, {{first_name}}");
@@ -463,6 +469,29 @@ test("event messages, reminders, the after-event email and its triggers", {
       preview.html,
       /You&#x27;re getting this because you have a place at|You're getting this because you have a place at/,
     );
+    // The event's fields (PRD 155, part E): filled from the event, blank
+    // for what it hasn't got or a name that isn't one; hidden from the
+    // read-only demo, as the events admin hides the event's title.
+    const withFields = {
+      subject: "{{event.title}} starts at {{event.starts}}",
+      preheader: "At {{event.venue}}",
+      design: emailTreeFromMarkdown(
+        "Doors{{event.doors}}{{event.nope}} at {{event.address}}.",
+      ),
+    };
+    const filled = await ok(
+      await call("POST", `${messagesUrl}/preview`, admin.cookie, withFields),
+    );
+    assert.ok(filled.html.includes(`Night ${suffix}`));
+    assert.match(filled.html, /Doors at 1 High Street, London\./);
+    assert.doesNotMatch(filled.html, /\{\{|Hidden in the demo/);
+    const hidden = await ok(
+      await call("POST", `${messagesUrl}/preview`, viewer.cookie, withFields),
+    );
+    assert.ok(!hidden.html.includes(suffix));
+    assert.doesNotMatch(hidden.html, /The Hall|High Street|\{\{/);
+    assert.match(hidden.html, /Hidden in the demo/);
+
     const tested = await ok(
       await call("POST", `${messageUrl}/test`, admin.cookie),
     );
@@ -552,6 +581,7 @@ test("event messages, reminders, the after-event email and its triggers", {
       /\/api\/event-messages\/stop\/one-click\?token=/,
     );
     assert.match(went[0]?.html ?? "", /\/email\/events\?token=/);
+    assert.match(went[0]?.html ?? "", /Bring your ticket to The Hall/);
     // Nothing more to send: it's sent, with who it went to.
     assert.deepEqual(await events.messages.deliver(), { sent: 0, failed: 0 });
     const done = await ok(await call("GET", messageUrl, admin.cookie));
@@ -669,8 +699,38 @@ test("event messages, reminders, the after-event email and its triggers", {
 
     /* After it: thanks, sorry we missed you, and "How was it?" ----------- */
 
+    // Its design holds the event's fields (PRD 155, part E): each email
+    // is filled from the event it's about.
+    const edits = createEmailTemplates(db, mailEnv).current;
+    setTemplateEdits(async (kind) =>
+      kind === "eventFollowUp"
+        ? {
+            subject: "{{subject}}",
+            preview: "",
+            content: {
+              type: "doc",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "{{body}}" }],
+                },
+                {
+                  type: "paragraph",
+                  content: [
+                    {
+                      type: "text",
+                      text: "Until next time at {{event.venue}}{{event.nope}}.",
+                    },
+                  ],
+                },
+              ],
+            },
+          }
+        : edits(kind),
+    );
     later(3 * hour + 2 * hour + 5 * minute);
     await events.tick();
+    setTemplateEdits(edits);
     await flows.tick();
     // The event scanned people in, so its end starts nobody more.
     assert.deepEqual(await runsOf(attended.id), [bo]);
@@ -706,6 +766,8 @@ test("event messages, reminders, the after-event email and its triggers", {
       );
     assert.ok(drawn);
     assert.match(drawn.html, /\/feedback\/[^"?]+\?score=5/);
+    assert.match(drawn.html, /Until next time at The Hall\./);
+    assert.doesNotMatch(drawn.html, /\{\{/);
     await events.tick();
     assert.equal(
       accountMailTo(bo).filter((message) => message.kind === "eventFollowUp")

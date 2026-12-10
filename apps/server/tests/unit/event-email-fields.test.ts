@@ -1,0 +1,280 @@
+/*
+ * An event's fields in its emails (PRD 155, part E): `{{event.when}}` and
+ * the rest of part A's fields, filled per event with the page's formatting,
+ * links absolute, and blank (never braces) for what the event hasn't got or
+ * a name that isn't a field.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  accountEmailSlots,
+  type EmailTree,
+  emailKindNames,
+  emailTemplateProblem,
+  emailTreeBuilder,
+  emailTreeProblems,
+  emailTreeRoot,
+  emailVariablePattern,
+  eventEmailFields,
+  eventEmailValues,
+  eventEmailValuesSchema,
+  eventFields,
+  eventMessageSlots,
+  fillEventFields,
+  fillEventFieldsInTree,
+  hiddenEventEmailValues,
+  type PublicEvent,
+  usesEventFields,
+} from "@repo/contracts";
+import { readEnvironment } from "../../src/config/env.js";
+import { createEmailSender } from "../../src/modules/auth/email.js";
+import { setTemplateEdits } from "../../src/modules/email/edits.js";
+import { fakeTransport } from "../../src/modules/email/transport.js";
+
+const event: PublicEvent = {
+  id: "e1",
+  slug: "founders-evening",
+  title: "Founders' *evening*",
+  summary: "Talks, then drinks.",
+  cover: { src: "/site/talk.webp", alt: "A talk" },
+  startsAt: "2026-12-17T18:00:00.000Z",
+  endsAt: "2026-12-17T21:00:00.000Z",
+  timeZone: "Europe/London",
+  status: "upcoming",
+  place: "in_person",
+  where: "The Old Library",
+  category: "Meetup",
+  tags: ["founders"],
+  full: false,
+  href: "/events/founders-evening",
+  audience: "anyone",
+  description: "Three **short** talks.\n\nBring a question.",
+  doorsOpenAt: null,
+  venue: {
+    name: "The Old Library",
+    address: "12 High Street, London",
+    mapUrl: "",
+    directions: "",
+    accessibility: "Step-free entrance.",
+  },
+  online: null,
+  hosts: [{ name: "Sam Rivera", line: "Host", photo: null }],
+  agenda: [],
+  faqs: [],
+  refundPolicy: "",
+  capacity: 60,
+  going: 24,
+  placesLeft: 36,
+  registration: { open: true, reason: null },
+  tickets: null,
+  replay: null,
+  repeats: null,
+  calendar: {
+    ics: "/api/events/founders-evening.ics",
+    google: "https://calendar.google.com/x",
+    outlook: "#",
+  },
+  updatedAt: "2026-12-10T00:00:00.000Z",
+};
+const origin = "https://acme.test/";
+
+test("every field but the pictures is an email's, from part A's one list", () => {
+  assert.deepEqual(
+    eventEmailFields.map((field) => field.key),
+    eventFields
+      .filter((field) => field.kind !== "image")
+      .map((field) => field.key),
+  );
+  const names = emailKindNames("event");
+  assert.ok(names.includes("event.title"));
+  assert.ok(names.includes("event.when"));
+  assert.ok(!names.includes("event.cover"));
+  assert.ok(!emailKindNames("resetPassword").includes("event.title"));
+  // A dotted name is one value's name.
+  assert.deepEqual(
+    [
+      ..."{{event.when}} {{ first_name }} {{siteName}}".matchAll(
+        emailVariablePattern,
+      ),
+    ].map((match) => match[1]),
+    ["event.when", "siteName"],
+  );
+});
+
+test("an event's values: words as words, links absolute, and blank for what it hasn't got", () => {
+  const values = eventEmailValues(event, origin);
+  assert.equal(values["event.title"], "Founders' *evening*");
+  assert.equal(
+    values["event.description"],
+    // An email's words are one paragraph: the description's Markdown as
+    // its plain words.
+    "Three short talks. Bring a question.",
+  );
+  assert.equal(
+    values["event.url"],
+    "https://acme.test/events/founders-evening",
+  );
+  assert.equal(
+    values["event.register"],
+    "https://acme.test/events/founders-evening#register",
+  );
+  assert.equal(
+    values["event.calendarFile"],
+    "https://acme.test/api/events/founders-evening.ics",
+  );
+  assert.equal(values["event.googleCalendar"], "https://calendar.google.com/x");
+  // A map the venue hasn't got: blank, not a link to nowhere.
+  assert.equal(values["event.map"], "");
+  assert.equal(values["event.doors"], "");
+  assert.match(values["event.when"] ?? "", /17/);
+  assert.equal(values["event.cover"], undefined);
+  assert.equal(eventEmailValuesSchema.safeParse(values).success, true);
+  assert.equal(
+    eventEmailValuesSchema.safeParse({ first_name: "Sam" }).success,
+    false,
+  );
+
+  const hidden = hiddenEventEmailValues("Hidden in the demo");
+  assert.equal(hidden["event.title"], "Hidden in the demo");
+  assert.equal(hidden["event.url"], "");
+});
+
+test("filling: a field the event hasn't got, or a name that isn't one, arrives blank", () => {
+  const values = eventEmailValues(event, origin);
+  assert.equal(
+    fillEventFields(
+      "{{event.title}} at {{ event.where }}{{event.nope}}, {{first_name}}",
+      values,
+    ),
+    "Founders' *evening* at The Old Library, {{first_name}}",
+  );
+  // In a text's Markdown, the value's own marks are escaped.
+  assert.equal(
+    fillEventFields("**{{event.title}}**", values, true),
+    "**Founders' \\*evening\\***",
+  );
+  assert.equal(usesEventFields({ text: "{{ event.when }}" }), true);
+  assert.equal(usesEventFields("{{first_name}}"), false);
+
+  const { tree, add } = emailTreeBuilder();
+  const band = add("EmailSection", emailTreeRoot);
+  add("EmailHeading", band, { text: "{{event.title}}", level: "h1" });
+  add("EmailText", band, { text: "Doors {{event.doors}}." });
+  add("EmailButton", band, { label: "Register", href: "{{event.register}}" });
+  const filled = JSON.stringify(
+    fillEventFieldsInTree(tree as EmailTree, values),
+  );
+  assert.match(filled, /"text":"Founders' \*evening\*"/);
+  assert.match(filled, /"text":"Doors \."/);
+  assert.match(filled, /founders-evening#register/);
+  assert.doesNotMatch(filled, /\{\{/);
+});
+
+test("checks: an event's email can hold its fields and link to one; a typo is named", () => {
+  const { tree, add } = emailTreeBuilder();
+  const band = add("EmailSection", emailTreeRoot);
+  add("EmailText", band, { text: "Hi {{first_name}}, {{event.when}}." });
+  add("EmailButton", band, { label: "Register", href: "{{event.register}}" });
+  assert.deepEqual(emailTreeProblems(tree as EmailTree, eventMessageSlots), []);
+
+  add("EmailText", band, { text: "At {{event.titel}}." });
+  add("EmailButton", band, { label: "Book", href: "{{event.title}}" });
+  const messages = emailTreeProblems(tree as EmailTree, eventMessageSlots).map(
+    (problem) => problem.message,
+  );
+  assert.ok(
+    messages.includes(
+      "{{event.titel}} isn't one of an event's fields, so it would arrive blank. Did you mean {{event.title}}?",
+    ),
+    messages.join("\n"),
+  );
+  // Only a link field can be a button's whole link.
+  assert.ok(messages.some((message) => message.includes('"Book" links to')));
+
+  // An account email that isn't about an event doesn't hold them.
+  const { tree: reset, add: addReset } = emailTreeBuilder();
+  addReset("EmailText", addReset("EmailSection", emailTreeRoot), {
+    text: "{{event.title}}",
+  });
+  assert.ok(
+    emailTreeProblems(
+      reset as EmailTree,
+      accountEmailSlots("resetPassword"),
+    ).some((problem) =>
+      problem.message.includes("isn't one of this email's values"),
+    ),
+  );
+  assert.equal(
+    emailTemplateProblem("event", {
+      subject: "{{event.title}}",
+      preview: "",
+      content: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "{{body}}" }] },
+        ],
+      },
+    }),
+    null,
+  );
+});
+
+const env = readEnvironment({
+  DATABASE_URL: "postgres://localhost/test",
+  BETTER_AUTH_SECRET: "a".repeat(32),
+  BETTER_AUTH_URL: "http://localhost:4300",
+  APP_ORIGIN: "http://localhost:4300",
+  APP_NAME: "Acme",
+  RESEND_API_KEY: "re_test_key",
+  RESEND_WEBHOOK_SECRET: "whsec_dGVzdA==",
+  EMAIL_FROM: "Acme <hello@mail.acme.test>",
+});
+
+test("a send reads the event's fields only when its design holds one", async (t) => {
+  t.after(() => setTemplateEdits(null));
+  const transport = fakeTransport();
+  const send = createEmailSender(env, transport);
+  let reads = 0;
+  const fields = async () => {
+    reads++;
+    return eventEmailValues(event, origin);
+  };
+  const message = {
+    kind: "event" as const,
+    email: "sam@example.com",
+    name: "Sam",
+    subject: "You're in",
+    body: "See you there.",
+    url: "http://localhost:4300/r",
+  };
+  const edit = (text: string) => ({
+    subject: "{{event.title}}: you're in",
+    preview: "",
+    content: {
+      type: "doc" as const,
+      content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+    },
+  });
+
+  setTemplateEdits(async () =>
+    edit("{{body}} Doors {{event.doors}}{{event.nope}}, {{event.when}}."),
+  );
+  await send(message, { fields });
+  // The template in code holds none: nothing is read.
+  await send(message, { fields, edit: null });
+
+  const [filled, inCode] = transport.sent();
+  assert.equal(reads, 1);
+  assert.equal(filled?.subject, "Founders' *evening*: you're in");
+  assert.match(filled?.text ?? "", /Doors , /);
+  assert.doesNotMatch(`${filled?.text}${filled?.html}`, /\{\{/);
+  assert.notEqual(inCode?.subject, filled?.subject);
+
+  // A lookup that fails is worth trying again.
+  await assert.rejects(
+    send(message, {
+      fields: () => Promise.reject(new Error("down")),
+    }),
+    (error: { retryable?: boolean }) => error.retryable === true,
+  );
+});
