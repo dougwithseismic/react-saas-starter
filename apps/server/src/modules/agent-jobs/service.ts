@@ -9,7 +9,8 @@
  * agents never get the same job. A claim is a 30-minute lease on the
  * server's clock with a fresh token, kept as its SHA-256: once the lease
  * lapses another agent may claim the job, and that claim's token replaces
- * the old one. A job claimed three times and never finished fails; one
+ * the old one; the next minute's tick puts it back to waiting, so the
+ * queue shows it. A job claimed three times and never finished fails; one
  * nobody finishes within 14 days expires.
  *
  * Schedules come due on the hour in UTC, daily or weekly. Each minute's
@@ -36,6 +37,7 @@ import {
 } from "@repo/contracts";
 import {
   and,
+  asc,
   count,
   type Database,
   desc,
@@ -63,6 +65,7 @@ export const agentJobCopy = {
   leftForStep: "Left a job for your agent.",
   tooMany: `Skipped: ${agentJobLimits.waiting} jobs are already waiting for your agent.`,
   claimedTooOften: `Claimed ${agentJobLimits.claims} times and never finished.`,
+  released: "Its claim ended without a finish, so it's waiting again.",
   expired: `Nobody finished it within ${agentJobLimits.waitDays} days.`,
   cancelled: "Cancelled by an admin.",
   stillOpen:
@@ -168,8 +171,12 @@ export type AgentJobs = ReturnType<typeof createAgentJobs>;
 export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
   const now = deps.now ?? (() => new Date());
 
-  /** Rows with who claimed them, as the run log shows them. */
-  async function read(where: SQL | undefined, limit?: number) {
+  /** Rows with who claimed them, newest first as the run log shows them. */
+  async function read(
+    where: SQL | undefined,
+    limit?: number,
+    oldestFirst = false,
+  ) {
     const query = db
       .select({
         job: jobs,
@@ -178,7 +185,11 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
       .from(jobs)
       .leftJoin(users, eq(users.id, jobs.claimedBy))
       .where(where)
-      .orderBy(desc(jobs.createdAt), desc(jobs.id));
+      .orderBy(
+        ...(oldestFirst
+          ? [asc(jobs.createdAt), asc(jobs.id)]
+          : [desc(jobs.createdAt), desc(jobs.id)]),
+      );
     const rows = limit ? await query.limit(limit) : await query;
     return rows.map(({ job, claimer }) =>
       shape(job, claimer?.id ? claimer : null),
@@ -269,8 +280,9 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
   }
 
   /**
-   * Jobs whose claims lapsed three times fail, and open jobs nobody
-   * finished in 14 days expire.
+   * Jobs whose claims lapsed three times fail, a lapsed claim with claims
+   * to spare goes back to waiting, and open jobs nobody finished in 14
+   * days expire.
    */
   async function settleLapsed() {
     const at = now();
@@ -288,6 +300,26 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
           eq(jobs.status, "claimed"),
           lte(jobs.leaseUntil, at),
           sql`${jobs.claims} >= ${agentJobLimits.claims}`,
+        ),
+      )
+      .returning({ id: jobs.id });
+    // Abandoned: waiting again, so the list, its count and Run now see it
+    // as open, and the next claim starts afresh. The note is the run log's.
+    const released = await db
+      .update(jobs)
+      .set({
+        status: "waiting",
+        summary: agentJobCopy.released,
+        claimTokenHash: null,
+        claimedBy: null,
+        claimedAt: null,
+        leaseUntil: null,
+      })
+      .where(
+        and(
+          eq(jobs.status, "claimed"),
+          lte(jobs.leaseUntil, at),
+          sql`${jobs.claims} < ${agentJobLimits.claims}`,
         ),
       )
       .returning({ id: jobs.id });
@@ -310,22 +342,43 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
         ),
       )
       .returning({ id: jobs.id });
-    return { failed: failed.length, expired: expired.length };
+    return {
+      failed: failed.length,
+      released: released.length,
+      expired: expired.length,
+    };
   }
 
   return {
     leaveForStep: (input: StepJobInput) => leaveStepJob(db, input, now()),
 
-    /** The run log, newest first, a page at a time, with counts. */
-    async list(query: AgentJobListQuery): Promise<AgentJobList> {
+    /**
+     * The run log, newest first, a page at a time, with counts. The agent
+     * reads open jobs oldest first (`oldestFirst`), the order they're
+     * claimed in; `after` pages on in either order.
+     */
+    async list(
+      query: AgentJobListQuery,
+      options: { oldestFirst?: boolean } = {},
+    ): Promise<AgentJobList> {
+      const oldestFirst = options.oldestFirst === true;
+      const cursor = query.after
+        ? sql`(select created_at, id from agent_jobs where id = ${query.after})`
+        : null;
       const filters = [
         query.status ? eq(jobs.status, query.status) : undefined,
-        query.after
-          ? sql`(${jobs.createdAt}, ${jobs.id}) < (select created_at, id from agent_jobs where id = ${query.after})`
+        cursor
+          ? oldestFirst
+            ? sql`(${jobs.createdAt}, ${jobs.id}) > ${cursor}`
+            : sql`(${jobs.createdAt}, ${jobs.id}) < ${cursor}`
           : undefined,
       ].filter((each) => each !== undefined);
       const [page, totals] = await Promise.all([
-        read(filters.length ? and(...filters) : undefined, query.limit + 1),
+        read(
+          filters.length ? and(...filters) : undefined,
+          query.limit + 1,
+          oldestFirst,
+        ),
         db
           .select({ status: jobs.status, n: count() })
           .from(jobs)
@@ -382,9 +435,10 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
         if (!jobId) return null;
         const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
         if (!row) throw notFound();
+        // Still waiting here means another agent's claim holds the row.
         throw new HTTPException(409, {
           message:
-            row.status === "claimed"
+            row.status === "claimed" || row.status === "waiting"
               ? "Another agent has that job: try again once its lease ends"
               : `That job is ${row.status} already`,
         });
@@ -439,7 +493,9 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
         message:
           row.status === "claimed"
             ? "That claim token isn't this job's: another agent claimed it after your lease ended"
-            : `That job is ${row.status} already`,
+            : row.status === "waiting"
+              ? "Your claim ended and the job is waiting again: claim it again, then finish it"
+              : `That job is ${row.status} already`,
       });
     },
 
@@ -558,7 +614,7 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
 
     /**
      * Each minute: due schedules leave their jobs, then lapsed claims fail
-     * and old open jobs expire.
+     * or go back to waiting, and old open jobs expire.
      */
     async tick() {
       const at = now();

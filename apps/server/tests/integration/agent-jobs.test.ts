@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { agentJobLimits, type FlowInput } from "@repo/contracts";
-import { and, createDatabase, eq, inArray, schema } from "@repo/db";
+import { and, createDatabase, eq, inArray, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import type { Session } from "../../src/lib/context.js";
-import { createAgentJobs } from "../../src/modules/agent-jobs/service.js";
+import {
+  agentJobCopy,
+  createAgentJobs,
+} from "../../src/modules/agent-jobs/service.js";
 import type { AgentCaller } from "../../src/modules/agent-tools/registry.js";
 import { createAgentTools } from "../../src/modules/agent-tools/service.js";
 import type { AgentToolServices } from "../../src/modules/agent-tools/tools.js";
@@ -19,8 +22,10 @@ import { recordingEmail, testEmailEnv } from "../fixtures/email.js";
 /*
  * Jobs for your agent (PRD 152), against a database. Two agents racing for
  * the queue never get the same job; a lapsed lease lets another agent claim
- * it, and the first one's token stops working; three lapsed claims fail a
- * job and 14 days unclaimed expire it. Schedules leave one job per due time
+ * it, and the first one's token stops working; an abandoned claim goes back
+ * to waiting on the next tick; three lapsed claims fail a job and 14 days
+ * unclaimed expire it. The agent lists open jobs oldest first, a page at a
+ * time. Schedules leave one job per due time
  * however many servers tick, and none while their last is open. Claiming
  * and finishing are off or on, never Approval. Admins change schedules and
  * cancel jobs, audited; viewers read people masked and summaries hidden.
@@ -779,6 +784,127 @@ test("jobs for your agent: claims, leases, schedules, modes, privacy and the aut
       Date.parse(pageTwo.jobs[0].createdAt) <=
         Date.parse(pageOne.jobs[0].createdAt),
     );
+
+    /* An abandoned claim goes back to waiting on the next tick --------- */
+
+    const quiet = await jobs.createSchedule(
+      {
+        name: "Abandoned check",
+        instructions: "Check the abandoned carts.",
+        cadence: "daily",
+        weekday: 1,
+        hour: 8,
+        enabled: false,
+      },
+      admin.id,
+    );
+    scheduleIds.push(quiet.id);
+    const runQuiet = `/api/admin/agent-jobs/schedules/${quiet.id}/run`;
+    const abandoned = await ok(await call("POST", runQuiet, admin.cookie), 201);
+    jobIds.push(abandoned.id);
+    const dropped = await used("claim_agent_job", { jobId: abandoned.id });
+    later(agentJobLimits.leaseMinutes * minute + 1000);
+    // Lapsed; until the next tick its claimer could still finish it.
+    const released = await jobs.tick();
+    assert.equal(released.released, 1, JSON.stringify(released));
+    const releasedRow = await jobRow(abandoned.id);
+    assert.equal(releasedRow.status, "waiting");
+    assert.equal(releasedRow.claims, 1, "the claim still counts");
+    assert.equal(releasedRow.claimTokenHash, null);
+    assert.equal(releasedRow.claimedBy, null);
+    assert.equal(releasedRow.claimedAt, null);
+    assert.equal(releasedRow.leaseUntil, null);
+    assert.equal(releasedRow.summary, agentJobCopy.released, "in the run log");
+    // The agent's list and the counts see it waiting again.
+    const openAgain = await used("list_agent_jobs", {});
+    assert.ok(openAgain.jobs.some((job: Json) => job.id === abandoned.id));
+    assert.equal(openAgain.counts.waiting, 1);
+    assert.equal(openAgain.counts.claimed, 0);
+    const logged = await ok(
+      await call("GET", "/api/admin/agent-jobs?status=waiting", admin.cookie),
+    );
+    const inLog = logged.jobs.find((job: Json) => job.id === abandoned.id);
+    assert.equal(inLog.claimedBy, null);
+    assert.equal(inLog.summary, agentJobCopy.released);
+    // The old token says to claim it again; Run now still waits for it.
+    await assert.rejects(
+      jobs.finish({
+        jobId: abandoned.id,
+        claimToken: dropped.claimToken,
+        outcome: "done",
+        summary: "Too late",
+      }),
+      /waiting again: claim it again/,
+    );
+    assert.equal((await call("POST", runQuiet, admin.cookie)).status, 409);
+    const retaken = await used("claim_agent_job", {});
+    assert.equal(retaken.job.id, abandoned.id, "claimable again");
+    assert.equal(retaken.job.claims, 2);
+    await used("finish_agent_job", {
+      jobId: abandoned.id,
+      claimToken: retaken.claimToken,
+      outcome: "done",
+      summary: "Checked them.",
+    });
+    assert.equal((await jobRow(abandoned.id)).summary, "Checked them.");
+
+    /* A named claim that loses the race says another agent has it ------- */
+
+    const contested = await waiting("contested");
+    await db.transaction(async (tx) => {
+      // Another agent's claim, mid-update, holds the row.
+      await tx.execute(
+        sql`select id from agent_jobs where id = ${contested} for update`,
+      );
+      await assert.rejects(
+        jobs.claim(admin.id, contested),
+        /Another agent has that job/,
+      );
+    });
+    await jobs.cancel(contested, admin.id);
+
+    /* The agent's list: oldest waiting first, a page at a time ---------- */
+
+    const queued = Array.from({ length: 120 }, () => randomUUID());
+    await db.insert(schema.agentJobs).values(
+      queued.map((id, n) => ({
+        id,
+        source: "schedule",
+        title: `queued ${n}`,
+        instructions: `Do queued ${n}`,
+        dueAt: new Date(clock + n * 1000),
+        createdAt: new Date(clock + n * 1000),
+      })),
+    );
+    jobIds.push(...queued);
+    const firstPage = await used("list_agent_jobs", {});
+    assert.deepEqual(
+      firstPage.jobs.map((job: Json) => job.id),
+      queued.slice(0, 20),
+      "the oldest twenty",
+    );
+    assert.equal(firstPage.counts.waiting, 120);
+    assert.equal(firstPage.next, queued[19]);
+    const seen: string[] = [];
+    let after: string | null = null;
+    let pages = 0;
+    do {
+      const page: Json = await used("list_agent_jobs", {
+        limit: agentJobLimits.page,
+        ...(after ? { after } : {}),
+      });
+      seen.push(...page.jobs.map((job: Json) => job.id));
+      after = page.next;
+      pages++;
+    } while (after && pages < 10);
+    assert.deepEqual(seen, queued, "every waiting job, oldest first, once");
+    assert.equal(pages, 3);
+    // Claimed ones read oldest first too; finished ones newest first.
+    const firstClaim = await used("claim_agent_job", {});
+    assert.equal(firstClaim.job.id, queued[0], "the order claims take");
+    await db
+      .delete(schema.agentJobs)
+      .where(inArray(schema.agentJobs.id, queued));
 
     /* Forgetting her removes her job; pruning removes old finished ones */
 

@@ -19,7 +19,7 @@ import {
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
-import { agentJobShown } from "./privacy.js";
+import { agentJobScheduleShown, agentJobShown } from "./privacy.js";
 import type { AgentJobs } from "./service.js";
 
 const tags = ["Agent jobs"];
@@ -87,7 +87,19 @@ export function agentJobRoutes(auth: Auth, agentJobs: AgentJobs) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await agentJobs.schedules(), 200),
+      async (c) => {
+        const privacy = privacyOf(c);
+        const list = await agentJobs.schedules();
+        return c.json(
+          {
+            ...list,
+            schedules: list.schedules.map((schedule) =>
+              agentJobScheduleShown(schedule, privacy),
+            ),
+          },
+          200,
+        );
+      },
     )
     .openapi(
       createRoute({

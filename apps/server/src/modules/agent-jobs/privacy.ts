@@ -1,4 +1,4 @@
-import type { AgentJob } from "@repo/contracts";
+import type { AgentJob, AgentJobSchedule } from "@repo/contracts";
 import type { Privacy } from "../../lib/demo-privacy.js";
 
 /**
@@ -15,5 +15,20 @@ export function agentJobShown<T extends AgentJob>(job: T, privacy: Privacy): T {
     person: privacy.person(job.person, job.id),
     claimedBy: privacy.person(job.claimedBy, job.id),
     summary: privacy.text(job.summary, ...ids),
+  };
+}
+
+/**
+ * A schedule as a read-only account sees it: any address in its
+ * instructions masked, as in the jobs it leaves.
+ */
+export function agentJobScheduleShown<T extends AgentJobSchedule>(
+  schedule: T,
+  privacy: Privacy,
+): T {
+  if (!privacy.masks) return schedule;
+  return {
+    ...schedule,
+    instructions: privacy.emailsIn(schedule.instructions, schedule.id),
   };
 }
