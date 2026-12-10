@@ -5,7 +5,8 @@
  * history and scheduled swaps follow the same rules. The writes are off
  * until an admin turns them on in Admin → Agent tools, and each is audited
  * as the admin's change would be. Nothing here reads who clicked: the
- * numbers are counts.
+ * numbers are counts. Affiliates' links are among them (part C2), to read:
+ * a read-only account sees only the demo's sample affiliate's.
  */
 import {
   createShortLinkSchema,
@@ -13,10 +14,12 @@ import {
   linkPinProblemText,
   linkStatRanges,
   type ShortLink,
+  shortLinkKinds,
   variantKeySchema,
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import { privacyFor } from "../../lib/demo-privacy.js";
 import type { QrCodes } from "../links/codes.js";
 import { qrPng, sized } from "../links/qr.js";
 import type { Links } from "../links/service.js";
@@ -40,7 +43,9 @@ const linkRef = z
   .trim()
   .min(1)
   .max(200)
-  .describe("The link's key (what follows /go/) or its id");
+  .describe(
+    "The link's key (what follows /go/, or /r/ for an affiliate's) or its id",
+  );
 
 const listInputSchema = z
   .object({
@@ -48,12 +53,18 @@ const listInputSchema = z
       .string()
       .max(200)
       .optional()
-      .describe("Words in the key, name or destination"),
+      .describe("Words in the key, name, destination or affiliate's name"),
     tag: z.string().max(64).optional().describe("Only links with this tag"),
     archived: z
       .boolean()
       .optional()
       .describe("Archived links instead of live ones"),
+    kind: z
+      .enum(shortLinkKinds)
+      .optional()
+      .describe(
+        "links for the site's own short links, affiliates for affiliates' links; both if left out",
+      ),
   })
   .strict();
 
@@ -157,8 +168,28 @@ const summary = (link: ShortLink) => ({
   swapsWaiting: link.swaps,
   last30Days: link.recent,
   clicksAndScansEver: link.total,
+  ...(link.affiliate
+    ? {
+        affiliate: {
+          id: link.affiliate.id,
+          name: link.affiliate.name,
+          link: link.affiliate.main ? "their main link" : "a named link",
+          readOnly: "Changes in Admin → Affiliates",
+        },
+      }
+    : {}),
   admin: admin(link.id),
 });
+
+/**
+ * Which affiliates' links a tool's caller sees (part C2): all, but a
+ * read-only account sees the demo's sample affiliate's alone, as their
+ * keys carry names. Undefined for all.
+ */
+const showsFor = (user: { id: string; role?: string | null }) => {
+  const privacy = privacyFor(user);
+  return privacy.masks ? (id: string) => privacy.shows(id) : undefined;
+};
 
 export function linkTools({
   links,
@@ -176,17 +207,35 @@ export function linkTools({
       );
     return links;
   };
+  /** A link the caller may read, by key or id, or a 404 (part C2). */
+  const seen = async (
+    ref: string,
+    user: { id: string; role?: string | null },
+  ) => {
+    const id = await service().idOf(ref);
+    const shows = showsFor(user);
+    if (shows) {
+      const owner = await service().affiliateOf(id);
+      if (owner && !shows(owner.id))
+        throw new HTTPException(404, { message: "Link not found" });
+    }
+    return id;
+  };
   return [
     defineTool({
       name: "list_links",
       title: "List short links",
       description:
-        "Lists the site's short links (/go/<key>), newest first: each one's key, short link, name, destination and the address visitors land on (with its UTM tags), tags, whether it's archived, expired or goes somewhere broken, swaps waiting, and its clicks, scans and revenue over the last 30 days. Filter by words, a tag, or archived. Also every tag in use and how many links are live and archived.",
+        "Lists the site's short links (/go/<key>) and affiliates' links (/r/<key>: each approved affiliate's main link and named links, with `affiliate` saying whose; read-only here, they change in Admin → Affiliates), newest first: each one's key, short link, name, destination and the address visitors land on (with its UTM tags), tags, whether it's archived, expired or goes somewhere broken, swaps waiting, and its clicks, scans and revenue over the last 30 days. Filter by words, a tag, archived, or kind (links or affiliates). Also every tag in use and how many links are live and archived.",
       audience: "admin",
       input: listInputSchema,
       annotations: readOnly,
-      async handler(input) {
-        const list = await service().list(input);
+      async handler(input, { session }) {
+        const list = await service().list(
+          input,
+          new Date(),
+          showsFor(session.user),
+        );
         return {
           links: list.links.slice(0, listed).map(summary),
           more: Math.max(0, list.links.length - listed),
@@ -199,13 +248,13 @@ export function linkTools({
       name: "get_link_stats",
       title: "Read a short link's stats",
       description:
-        "A short link's numbers over 7 days, 30 days (the default), 12 months or all time: clicks and scans by day (by month for the longer ranges), totals and first-time visitors, top referrers, countries, devices, systems and browsers, and the sign-ups, orders and revenue it led to (within 30 days of a click). Name the link by its key or id. Bots and link previews are never counted.",
+        "A short link's numbers over 7 days, 30 days (the default), 12 months or all time: clicks and scans by day (by month for the longer ranges), totals and first-time visitors, top referrers, countries, devices, systems and browsers, and the sign-ups, orders and revenue it led to (within 30 days of a click). Name the link by its key or id; an affiliate's link (/r/<key>) too. Bots and link previews are never counted.",
       audience: "admin",
       input: statsInputSchema,
       annotations: readOnly,
-      async handler(input) {
+      async handler(input, { session }) {
         return asTool(async () => {
-          const id = await service().idOf(input.link);
+          const id = await seen(input.link, session.user);
           const [{ link }, stats] = await Promise.all([
             service().detail(id),
             service().stats(id, input.range),
@@ -311,11 +360,11 @@ export function linkTools({
       name: "get_link_qr_code",
       title: "Get a short link's QR code",
       description:
-        "A short link's QR code in its saved design: the image itself (a PNG, 512 pixels wide unless you ask for 1024 or 2048), what it encodes (the short link with ?qr, so scans count apart from clicks), the SVG as text when it's small, and the addresses of the SVG, PNG and print-ready PDF for an admin to download. Name the link by its key or id. Says why if the design won't scan.",
+        "A short link's QR code in its saved design: the image itself (a PNG, 512 pixels wide unless you ask for 1024 or 2048), what it encodes (the short link with ?qr, so scans count apart from clicks), the SVG as text when it's small, and the addresses of the SVG, PNG and print-ready PDF for an admin to download. Name the link by its key or id; an affiliate's link (/r/<key>) too. Says why if the design won't scan.",
       audience: "admin",
       input: qrInputSchema,
       annotations: readOnly,
-      async handler(input) {
+      async handler(input, { session }) {
         return asTool(async () => {
           if (!qrCodes)
             throw new AgentToolFailure(
@@ -323,9 +372,16 @@ export function linkTools({
               "QR codes aren't available here",
               503,
             );
-          const id = await service().idOf(input.link);
-          const { link } = await service().detail(id);
-          const { drawn, problems } = await qrCodes.draw(link.key, link.qr);
+          const id = await seen(input.link, session.user);
+          const [{ link }, { prefix }] = await Promise.all([
+            service().detail(id),
+            service().design(id),
+          ]);
+          const { drawn, problems } = await qrCodes.draw(
+            link.key,
+            link.qr,
+            prefix,
+          );
           const size = input.size ?? 512;
           const svg = sized(drawn, 1024);
           const png = await qrPng(drawn, size);

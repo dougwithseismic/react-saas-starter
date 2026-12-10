@@ -5,9 +5,11 @@
  * where it went (each one restorable) and its QR code. Part B adds its
  * share card, a destination per device and a rotation between several.
  * The fields save at once (⌘S); swaps, restores, archiving and picking a
- * rotation's winner apply straight away.
+ * rotation's winner apply straight away. An affiliate's link (part C2) is
+ * read-only here: its address, numbers, whose it is and its QR code.
  */
 import {
+  type LinkAffiliate,
   type LinkChange,
   type LinkDetail,
   type LinkPin,
@@ -69,10 +71,11 @@ import { TagInput } from "../store/admin/shared";
 import { DestinationPicker } from "./destination";
 import { type DeviceDraft, DeviceTargets, deviceDraftOf } from "./devices";
 import { PreviewCard } from "./preview-card";
-import { QrDesigner } from "./qr-designer";
-import { linkOptions, refreshLinks } from "./queries";
+import { QrDesigner, QrDownloads } from "./qr-designer";
+import { linkOptions, qrFile, refreshLinks } from "./queries";
 import { RotationCard } from "./rotation";
 import {
+  AffiliateBadge,
   CopyIcon,
   keyPrefix,
   LinkState,
@@ -1004,6 +1007,118 @@ function LinkForm({ saved }: { saved: LinkDetail }) {
   );
 }
 
+/**
+ * An affiliate's link (part C2), to read: its address and numbers, where it
+ * goes, whose it is and its QR code. It changes in Admin → Affiliates.
+ */
+function AffiliateLinkView({
+  link,
+  affiliate,
+}: {
+  link: LinkDetail["link"];
+  affiliate: LinkAffiliate;
+}) {
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex h-12.75 shrink-0 items-center gap-2 border-border border-b px-2.5">
+        <Button asChild variant="ghost" size="icon" aria-label="All links">
+          <Link to="/admin/links">
+            <ArrowLeft />
+          </Link>
+        </Button>
+        <h1 className="truncate font-[550] text-[12px] text-foreground">
+          {linkName(link)}
+        </h1>
+        <AffiliateBadge link={link} />
+        <LinkState link={link} />
+        <span className="flex-1" />
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/admin/links/$linkId/stats" params={{ linkId: link.id }}>
+            <ChartLine />
+            <span className="max-sm:hidden">Stats</span>
+          </Link>
+        </Button>
+        <Button asChild variant="ghost" size="sm">
+          <a href={link.url} target="_blank" rel="noreferrer">
+            <ExternalLink />
+            <span className="max-sm:hidden">Open</span>
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          data-affiliate-link=""
+          className="mx-auto grid w-full max-w-215 gap-7.5 px-5 pt-8 pb-10 max-sm:px-3"
+        >
+          {link.archived && (
+            <Alert tone="warning" title="It doesn't work now">
+              It sends people to the home page, as {affiliate.name} isn't an
+              approved affiliate now or the link was deleted. Its numbers stay
+              here.
+            </Alert>
+          )}
+          <SettingsCard
+            title="Link"
+            description={`${affiliate.main ? "The main link" : "A named link"} of an affiliate. Visits count for them, as always; it changes in Admin → Affiliates.`}
+          >
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-(--fr-input) px-3 py-2.5">
+              <span className="min-w-0 truncate font-[550] font-mono text-[13px] text-foreground">
+                {shortText(link.url)}
+              </span>
+              <CopyIcon text={link.url} label="Copy the link" />
+              <span className="ml-auto text-(--fr-text-muted) tabular-nums">
+                {link.total === 1
+                  ? "1 click or scan ever"
+                  : `${count(link.total)} clicks and scans ever`}
+              </span>
+            </div>
+            <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 max-sm:grid-cols-1">
+              <dt className="text-muted-foreground">Goes to</dt>
+              <dd className="min-w-0 truncate font-mono text-[11px] text-foreground">
+                {link.destination}
+              </dd>
+              <dt className="text-muted-foreground">Affiliate</dt>
+              <dd className="min-w-0">
+                {affiliate.id ? (
+                  <Link
+                    to="/admin/affiliates"
+                    search={{ tab: "affiliates", selected: affiliate.id }}
+                    className="text-foreground underline underline-offset-2"
+                  >
+                    {affiliate.name}
+                  </Link>
+                ) : (
+                  affiliate.name
+                )}
+              </dd>
+            </dl>
+          </SettingsCard>
+          <SettingsCard
+            title="QR code"
+            description="It holds the affiliate's link, so scans count for them too. Scans are counted apart from clicks."
+          >
+            <div className="grid grid-cols-[minmax(0,15rem)_minmax(0,1fr)] items-start gap-6 max-md:grid-cols-1">
+              <figure
+                aria-label="QR code"
+                className="grid aspect-square place-items-center overflow-hidden rounded-(--fr-radius-card) border border-(--fr-card-border) bg-white p-3 max-md:mx-auto max-md:w-60"
+              >
+                <img
+                  data-qr-code=""
+                  src={qrFile(link.id, "qr.svg", { v: link.updatedAt })}
+                  alt={`QR code for ${shortText(link.url)}`}
+                  className="size-full object-contain"
+                />
+              </figure>
+              <QrDownloads linkId={link.id} />
+            </div>
+          </SettingsCard>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminLinkPage() {
   const { linkId } = useParams({ from: "/admin/links/$linkId" });
   const detail = useQuery({
@@ -1023,5 +1138,8 @@ export default function AdminLinkPage() {
         <Loading />
       </div>
     );
-  return <LinkForm key={detail.data.link.id} saved={detail.data} />;
+  const { link } = detail.data;
+  if (link.affiliate)
+    return <AffiliateLinkView link={link} affiliate={link.affiliate} />;
+  return <LinkForm key={link.id} saved={detail.data} />;
 }

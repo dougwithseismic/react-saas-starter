@@ -14,6 +14,7 @@ import {
   type QrDesign,
   qrPreviewSchema,
   rotationResultsSchema,
+  type ShortLinkKind,
   shortDomainStatusSchema,
   shortLinkListSchema,
   variantLinksSchema,
@@ -25,7 +26,13 @@ import { queryString } from "../store/queries";
 
 export const linksKey = ["admin", "links"] as const;
 
-export type LinkListQuery = { q?: string; tag?: string; archived?: boolean };
+export type LinkListQuery = {
+  q?: string;
+  tag?: string;
+  archived?: boolean;
+  /** The site's own links or affiliates' (part C2); both unless set. */
+  kind?: ShortLinkKind;
+};
 
 export const linkListOptions = (query: LinkListQuery) =>
   queryOptions({

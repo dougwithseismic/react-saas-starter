@@ -10,16 +10,29 @@
  *
  * Keys are unique across these links and the affiliates' /r/ links and
  * codes, checked both ways (affiliates' keyTaken reads short_links too).
+ *
+ * Part C2: each live affiliate link (an approved affiliate's main link and
+ * their named links) is kept here too, as a link of subject kind
+ * `affiliate` or `affiliate_link` under the same key, so /r/'s clicks and
+ * scans are recorded and counted as any link's are. The affiliates' tables
+ * stay the truth: `syncAffiliates` makes, archives and points these at
+ * what they say (on the list's read, the minute tick and a first click),
+ * nothing here edits them, and /go/ doesn't answer to their keys.
  */
 import { randomUUID } from "node:crypto";
 import {
+  affiliateLinkKinds,
+  affiliateLinkPrefix,
   type CreateShortLink,
   createShortLinkSchema,
   defaultLinkRotation,
   emptyLinkPreview,
+  goPrefix,
+  isAffiliateLinkKind,
   isModePageSlug,
   isOverlaySlug,
   isPartSlug,
+  type LinkAffiliate,
   type LinkDestinationKind,
   type LinkDetail,
   type LinkFollows,
@@ -47,8 +60,10 @@ import {
   rotationArms,
   type ShareLink,
   type ShortLink,
+  type ShortLinkKind,
   type ShortLinkList,
   samePage,
+  sampleDataPrefix,
   shareKey,
   shareUtm,
   shortLinkUrl,
@@ -68,6 +83,7 @@ import {
   isNull,
   lt,
   lte,
+  notInArray,
   or,
   type SQL,
   schema,
@@ -265,6 +281,43 @@ function subjectsSql(ids: Record<LinkSubjectKind, string[]>): SQL {
 const subjectPathOf = (row: Pick<SubjectRow, "path_kind" | "slug">) =>
   linkSubjectPath(row.path_kind, row.slug);
 
+/* Affiliates' links (part C2) ------------------------------------------ */
+
+/** A row of short_links (as `l`) that is one of an affiliate's links. */
+export const affiliateRow = sql.raw(
+  `coalesce(l.subject_kind, '') in (${affiliateLinkKinds.map((kind) => `'${kind}'`).join(", ")})`,
+);
+
+/**
+ * Whether the affiliate link a row (as `l`) stands for works now, as /r/
+ * resolves it: an approved affiliate's code (their main link), or a link
+ * of theirs not deleted. Without `sample`, the demo seed's affiliate isn't
+ * one: its link counts nothing (PRD 85).
+ */
+function liveAffiliateLink({ sample }: { sample: boolean }) {
+  const real = sample
+    ? sql``
+    : sql`and not starts_with(a.id, ${sampleDataPrefix})`;
+  return sql`(
+    (l.subject_kind = 'affiliate' and exists (
+      select 1 from affiliates a
+      where a.id = l.subject_id and a.status = 'approved' and a.code = l.key
+        ${real}))
+    or (l.subject_kind = 'affiliate_link' and exists (
+      select 1 from affiliate_links al join affiliates a on a.id = al.affiliate_id
+      where al.id = l.subject_id and al.key = l.key and al.deleted_at is null
+        and a.status = 'approved' and a.code is not null ${real})))`;
+}
+
+/** A link's address on the site: /r/ for an affiliate's, else /go/. */
+const prefixOf = (row: Pick<Row, "subjectKind">) =>
+  isAffiliateLinkKind(row.subjectKind) ? affiliateLinkPrefix : goPrefix;
+
+const readOnlyAffiliateLink = () =>
+  conflict(
+    "An affiliate's link changes in Admin → Affiliates. Here it's read-only.",
+  );
+
 export function createLinks(db: Database, options: LinksOptions) {
   const { origin, logger } = options;
   let shortHost = options.shortHost;
@@ -300,16 +353,18 @@ export function createLinks(db: Database, options: LinksOptions) {
       recent: ShortLink["recent"];
       follows?: LinkFollows | null;
       pinProblem?: ShortLink["pinProblem"];
+      affiliate?: LinkAffiliate | null;
     },
     now: Date,
     short: string | null,
   ): ShortLink {
     const resolved = resolvedOf(row);
+    const prefix = prefixOf(row);
     return {
       id: row.id,
       key: row.key,
-      url: shortLinkUrl(origin, row.key, short),
-      qrUrl: qrContent(origin, row.key, short),
+      url: shortLinkUrl(origin, row.key, short, prefix),
+      qrUrl: qrContent(origin, row.key, short, prefix),
       title: row.title,
       destination: row.destination,
       utm: resolved.utm,
@@ -329,6 +384,9 @@ export function createLinks(db: Database, options: LinksOptions) {
       pinProblem: extra.pinProblem ?? null,
       follows: extra.follows ?? null,
       importedFrom: row.importedFrom,
+      affiliate: isAffiliateLinkKind(row.subjectKind)
+        ? (extra.affiliate ?? null)
+        : null,
       health: healthOf(row),
       total: row.total,
       swaps: extra.swaps,
@@ -364,6 +422,102 @@ export function createLinks(db: Database, options: LinksOptions) {
     const [row] = await db.select().from(links).where(eq(links.id, id));
     if (!row) throw notFound();
     return row;
+  }
+
+  /** A link an admin can change here: not an affiliate's (part C2). */
+  async function editable(id: string) {
+    const row = await find(id);
+    if (isAffiliateLinkKind(row.subjectKind)) throw readOnlyAffiliateLink();
+    return row;
+  }
+
+  /** Whose affiliates' links these are, by link id (part C2). */
+  async function affiliatesOf(rows: Pick<Row, "id" | "subjectKind">[]) {
+    const ids = rows
+      .filter((row) => isAffiliateLinkKind(row.subjectKind))
+      .map((row) => row.id);
+    if (ids.length === 0) return new Map<string, LinkAffiliate>();
+    const result = await db.execute<{
+      link_id: string;
+      id: string | null;
+      name: string | null;
+      main: boolean;
+    }>(sql`
+      select l.id as link_id, a.id, u.name, l.subject_kind = 'affiliate' as main
+      from short_links l
+      left join affiliate_links al
+        on l.subject_kind = 'affiliate_link' and al.id = l.subject_id
+      left join affiliates a on a.id = case
+        when l.subject_kind = 'affiliate' then l.subject_id
+        else al.affiliate_id end
+      left join "user" u on u.id = a.user_id
+      where l.id = any(${textArray(ids)})`);
+    return new Map(
+      result.rows.map((row) => [
+        row.link_id,
+        {
+          // An affiliate since removed is nobody's: no viewer sees it.
+          id: row.id ?? "",
+          name: row.name ?? (row.id ? "Deleted account" : "Removed affiliate"),
+          main: Boolean(row.main),
+        },
+      ]),
+    );
+  }
+
+  /**
+   * Affiliates' links kept in step with the affiliates' tables (part C2):
+   * one here for each that works (with its key, where /r/ sends it, and the
+   * day it was made or its affiliate approved), archived once it stops
+   * working (the affiliate isn't approved any more, or deleted it) and
+   * back when it works again. Safe to run any time, and from two servers
+   * at once.
+   */
+  async function syncAffiliates(now = new Date()) {
+    const at = now.toISOString();
+    await db.execute(sql`
+      update short_links l set archived_at = ${at}::timestamptz
+      where l.archived_at is null and ${affiliateRow}
+        and not ${liveAffiliateLink({ sample: true })}`);
+    await db.execute(sql`
+      update short_links l set archived_at = null
+      where l.archived_at is not null and ${affiliateRow}
+        and ${liveAffiliateLink({ sample: true })}
+        and not exists (
+          select 1 from short_links o
+          where o.subject_kind = l.subject_kind and o.subject_id = l.subject_id
+            and o.archived_at is null)`);
+    await db.execute(sql`
+      insert into short_links
+        (id, key, destination, subject_kind, subject_id, created_at, updated_at)
+      select gen_random_uuid()::text, a.code, g.landing_path, 'affiliate', a.id,
+          coalesce(a.decided_at, a.applied_at), ${at}::timestamptz
+        from affiliates a join affiliate_groups g on g.id = a.group_id
+        where a.status = 'approved' and a.code is not null
+          and not exists (
+            select 1 from short_links o
+            where o.subject_kind = 'affiliate' and o.subject_id = a.id
+              and o.key = a.code)
+      union all
+      select gen_random_uuid()::text, al.key, al.destination, 'affiliate_link',
+          al.id, al.created_at, ${at}::timestamptz
+        from affiliate_links al join affiliates a on a.id = al.affiliate_id
+        where al.deleted_at is null and a.status = 'approved'
+          and a.code is not null
+          and not exists (
+            select 1 from short_links o
+            where o.subject_kind = 'affiliate_link' and o.subject_id = al.id)
+      on conflict do nothing`);
+    await db.execute(sql`
+      update short_links l set destination = t.destination
+      from (
+        select 'affiliate' as kind, a.id, g.landing_path as destination
+          from affiliates a join affiliate_groups g on g.id = a.group_id
+        union all
+        select 'affiliate_link', al.id, al.destination from affiliate_links al
+      ) t
+      where l.subject_kind = t.kind and l.subject_id = t.id
+        and l.destination <> t.destination`);
   }
 
   async function waitingSwaps(ids: string[]) {
@@ -475,23 +629,31 @@ export function createLinks(db: Database, options: LinksOptions) {
       rotation: rotationOf(row.rotation),
     });
 
-  async function recentOf(rows: Row[], now: Date) {
+  async function recentOf(
+    rows: Row[],
+    now: Date,
+    /** Affiliates' links' owners, when the caller has them already. */
+    known?: Map<string, LinkAffiliate>,
+  ) {
     const since = new Date(now.getTime() - 29 * dayMs);
     const ids = rows.map((row) => row.id);
     const pins = new Map(rows.map((row) => [row.id, livePinsOf(row)]));
-    const [counts, converted, waiting, subjects, tests] = await Promise.all([
-      countsByLink(db, since, ids),
-      conversionsByLink(db, since, ids),
-      waitingSwaps(ids),
-      subjectsOf(
-        rows.map((row) => ({ kind: row.subjectKind, id: row.subjectId })),
-      ),
-      testsById(
-        db,
-        [...pins.values()].flat().map((pin) => pin.experimentId),
-      ),
-    ]);
+    const [counts, converted, waiting, subjects, tests, owners] =
+      await Promise.all([
+        countsByLink(db, since, ids),
+        conversionsByLink(db, since, ids),
+        waitingSwaps(ids),
+        subjectsOf(
+          rows.map((row) => ({ kind: row.subjectKind, id: row.subjectId })),
+        ),
+        testsById(
+          db,
+          [...pins.values()].flat().map((pin) => pin.experimentId),
+        ),
+        known ?? affiliatesOf(rows),
+      ]);
     return (row: Row) => ({
+      affiliate: owners.get(row.id) ?? null,
       follows: followsOf(row, subjects),
       pinProblem:
         linkPinProblem(pins.get(row.id) ?? [], tests)?.problem ?? null,
@@ -841,7 +1003,7 @@ export function createLinks(db: Database, options: LinksOptions) {
     arm: string,
     by: string | null,
   ): Promise<LinkDetail> {
-    const row = await find(id);
+    const row = await editable(id);
     const rotation = rotationOf(row.rotation);
     const chosen = rotationArms(rotation, row.destination, pinOf(row)).find(
       (each) => each.key === arm,
@@ -941,6 +1103,8 @@ export function createLinks(db: Database, options: LinksOptions) {
           limit 1
         ) s on true
         where l.key = ${key.toLowerCase()}
+          -- An affiliate's link answers at /r/ alone (part C2).
+          and not ${affiliateRow}
         limit 1`);
       const row = result.rows[0];
       if (!row) return null;
@@ -1004,11 +1168,22 @@ export function createLinks(db: Database, options: LinksOptions) {
     /** What a link's QR code is drawn from, without its history or numbers. */
     async design(id: string) {
       const [row] = await db
-        .select({ key: links.key, title: links.title, qr: links.qr })
+        .select({
+          key: links.key,
+          title: links.title,
+          qr: links.qr,
+          subjectKind: links.subjectKind,
+        })
         .from(links)
         .where(eq(links.id, id));
       if (!row) throw notFound();
-      return { key: row.key, title: row.title, qr: designOf(row.qr) };
+      return {
+        key: row.key,
+        title: row.title,
+        qr: designOf(row.qr),
+        /** /go/, or /r/ for an affiliate's link (part C2). */
+        prefix: prefixOf(row),
+      };
     },
 
     /**
@@ -1049,31 +1224,69 @@ export function createLinks(db: Database, options: LinksOptions) {
         update short_links set total = total + 1 where id = ${linkId}`);
     },
 
+    /**
+     * The links, newest first, filtered by words (an affiliate's name
+     * too), a tag, archived and kind. Affiliates' links are brought in step
+     * first (part C2); `shows` leaves out those of affiliates the caller
+     * may not see (a read-only account sees the demo seed's alone).
+     */
     async list(
-      filter: { q?: string; tag?: string; archived?: boolean } = {},
+      filter: {
+        q?: string;
+        tag?: string;
+        archived?: boolean;
+        kind?: ShortLinkKind;
+      } = {},
       now = new Date(),
+      shows?: (affiliateId: string) => boolean,
     ): Promise<ShortLinkList> {
-      const rows = await db.select().from(links).orderBy(desc(links.createdAt));
+      await syncAffiliates(now).catch((error) =>
+        logger?.warn(
+          { errorName: error instanceof Error ? error.name : "Error" },
+          "Affiliates' links weren't brought in step",
+        ),
+      );
+      const all = await db.select().from(links).orderBy(desc(links.createdAt));
+      const owners = await affiliatesOf(all);
+      const rows = shows
+        ? all.filter((row) => {
+            const owner = owners.get(row.id);
+            return !owner || shows(owner.id);
+          })
+        : all;
+      const ofKind = filter.kind
+        ? rows.filter(
+            (row) =>
+              isAffiliateLinkKind(row.subjectKind) ===
+              (filter.kind === "affiliates"),
+          )
+        : rows;
+      const archivedAsAsked = (row: Row) =>
+        Boolean(row.archivedAt) === Boolean(filter.archived);
       const counts = {
-        live: rows.filter((row) => !row.archivedAt).length,
-        archived: rows.filter((row) => row.archivedAt).length,
+        live: ofKind.filter((row) => !row.archivedAt).length,
+        archived: ofKind.filter((row) => row.archivedAt).length,
+        affiliates: rows.filter(
+          (row) => owners.has(row.id) && archivedAsAsked(row),
+        ).length,
       };
       const tags = [...new Set(rows.flatMap((row) => row.tags))].sort((a, b) =>
         a.localeCompare(b),
       );
       const q = filter.q?.trim().toLowerCase() ?? "";
       const tag = filter.tag?.toLowerCase() ?? "";
-      const shown = rows.filter(
+      const shown = ofKind.filter(
         (row) =>
-          Boolean(row.archivedAt) === Boolean(filter.archived) &&
+          archivedAsAsked(row) &&
           (!tag || row.tags.some((each) => each.toLowerCase() === tag)) &&
           (!q ||
             row.key.includes(q) ||
             row.title.toLowerCase().includes(q) ||
-            row.destination.toLowerCase().includes(q)),
+            row.destination.toLowerCase().includes(q) ||
+            Boolean(owners.get(row.id)?.name.toLowerCase().includes(q))),
       );
       const [extra, short] = await Promise.all([
-        recentOf(shown, now),
+        recentOf(shown, now, owners),
         shortHostNow(),
       ]);
       return {
@@ -1082,6 +1295,45 @@ export function createLinks(db: Database, options: LinksOptions) {
         counts,
         shortDomain: short,
       };
+    },
+
+    syncAffiliates,
+
+    /** Whose affiliate's link this is (part C2); null for the site's own. */
+    async affiliateOf(id: string) {
+      const [row] = await db
+        .select({ id: links.id, subjectKind: links.subjectKind })
+        .from(links)
+        .where(eq(links.id, id));
+      return row ? ((await affiliatesOf([row])).get(row.id) ?? null) : null;
+    },
+
+    /**
+     * /r/<key>'s link here (part C2), when the key is an affiliate's link
+     * that works (not the demo seed's affiliate, whose link counts
+     * nothing): its id, or null with `live` when the sync hasn't made it.
+     */
+    async affiliateTarget(key: string) {
+      const result = await db.execute<{ id: string | null; live: boolean }>(
+        sql`
+        select
+          (select l.id from short_links l
+            where l.key = ${key} and l.archived_at is null and ${affiliateRow}
+              and ${liveAffiliateLink({ sample: false })}
+            limit 1) as id,
+          (exists (
+            select 1 from affiliate_links al
+              join affiliates a on a.id = al.affiliate_id
+            where al.key = ${key} and al.deleted_at is null
+              and a.status = 'approved' and a.code is not null
+              and not starts_with(a.id, ${sampleDataPrefix}))
+          or exists (
+            select 1 from affiliates a
+            where a.code = ${key} and a.status = 'approved'
+              and not starts_with(a.id, ${sampleDataPrefix}))) as live`,
+      );
+      const row = result.rows[0];
+      return { linkId: row?.id ?? null, live: Boolean(row?.live) };
     },
 
     detail,
@@ -1101,7 +1353,7 @@ export function createLinks(db: Database, options: LinksOptions) {
      */
     async update(id: string, input: UpdateShortLink, by: string | null) {
       const patch = updateShortLinkSchema.parse(input);
-      const row = await find(id);
+      const row = await editable(id);
       const set: Partial<typeof links.$inferInsert> = {};
       if (patch.key !== undefined && patch.key !== row.key) {
         if (row.total > 0)
@@ -1186,7 +1438,7 @@ export function createLinks(db: Database, options: LinksOptions) {
 
     /** Goes back to where a change sent it, kept as a change of its own. */
     async restore(id: string, changeId: string, by: string | null) {
-      const row = await find(id);
+      const row = await editable(id);
       const [change] = await db
         .select()
         .from(changes)
@@ -1203,7 +1455,7 @@ export function createLinks(db: Database, options: LinksOptions) {
       by: string | null,
       now = new Date(),
     ) {
-      await find(id);
+      await editable(id);
       const [pin = null] = await settlePins(db, [
         { destination: input.destination, pin: input.pin ?? null },
       ]);
@@ -1409,8 +1661,38 @@ export function createLinks(db: Database, options: LinksOptions) {
       return find(id).then(() => linkStats(db, id, range, now));
     },
 
-    report(days: number, now = new Date()) {
-      return linksReport(db, days, now);
+    /**
+     * Analytics → Links, with affiliates' links named (part C2); `shows`
+     * leaves out those of affiliates the caller may not see.
+     */
+    async report(
+      days: number,
+      now = new Date(),
+      shows?: (affiliateId: string) => boolean,
+    ) {
+      const report = await linksReport(db, days, now);
+      const ids = [
+        ...new Set([...report.byClicks, ...report.byRevenue].map((r) => r.id)),
+      ];
+      const rows = ids.length
+        ? await db
+            .select({ id: links.id, subjectKind: links.subjectKind })
+            .from(links)
+            .where(inArray(links.id, ids))
+        : [];
+      const owners = await affiliatesOf(rows);
+      const seen = <T extends { id: string }>(entries: T[]) =>
+        entries.flatMap((entry) => {
+          const affiliate = owners.get(entry.id) ?? null;
+          return affiliate && shows && !shows(affiliate.id)
+            ? []
+            : [{ ...entry, affiliate }];
+        });
+      return {
+        ...report,
+        byClicks: seen(report.byClicks),
+        byRevenue: seen(report.byRevenue),
+      };
     },
 
     /** Pages, posts, products and courses a link can go to. */
@@ -1452,7 +1734,10 @@ export function createLinks(db: Database, options: LinksOptions) {
       };
     },
 
-    /** Every live link's destination, for the health check. */
+    /**
+     * Every live link's destination, for the health check. Affiliates'
+     * links (part C2) aren't checked: they're fixed in Admin → Affiliates.
+     */
     async destinationsToCheck() {
       return db
         .select({
@@ -1463,7 +1748,15 @@ export function createLinks(db: Database, options: LinksOptions) {
           healthState: links.healthState,
         })
         .from(links)
-        .where(isNull(links.archivedAt));
+        .where(
+          and(
+            isNull(links.archivedAt),
+            or(
+              isNull(links.subjectKind),
+              notInArray(links.subjectKind, [...affiliateLinkKinds]),
+            ),
+          ),
+        );
     },
 
     /** The site's public paths, for checking site destinations. */

@@ -170,12 +170,13 @@ export function createLinkBulk(db: Database, service: Links) {
     /**
      * Every link, live then archived, newest first: the import's columns,
      * then its short link and numbers. Values a spreadsheet would run as
-     * formulas start with '.
+     * formulas start with '. Affiliates' links (part C2) aren't the site's
+     * to import, so they stay out.
      */
     async csv(now = new Date()) {
       const [live, archived] = await Promise.all([
-        service.list({}, now),
-        service.list({ archived: true }, now),
+        service.list({ kind: "links" }, now),
+        service.list({ archived: true, kind: "links" }, now),
       ]);
       const rows = [...live.links, ...archived.links].map((link) => [
         link.key,

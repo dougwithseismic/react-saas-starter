@@ -232,6 +232,7 @@ test("the read-only demo login never shows a real person", {
     submission: `submission_${tag}`,
     file: hex(),
     affiliate: `aff_${tag}`,
+    affiliateLink: `al_${tag}`,
     commission: `commission_${tag}`,
     payout: `payout_${tag}`,
     invite: `invite_${tag}`,
@@ -266,6 +267,10 @@ test("the read-only demo login never shows a real person", {
   };
   // The address they gave a showcase's launch checklist (PRD 106).
   const checklistEmail = `margot.quillfeather.${tag}+checklist@fernmail.example`;
+  // Her affiliate code and a link of hers, approved for a moment: both
+  // carry her name (PRD 148 part C2).
+  const herAffiliateCode = `quillfeather-${tag}`;
+  const herAffiliateLink = `margot-${tag}`;
 
   try {
     const admin = await signup("sweep-admin");
@@ -2439,6 +2444,98 @@ test("the read-only demo login never shows a real person", {
         .map(([path, status]) => `${path} ${status}`)
         .join(", ")}`,
     );
+
+    /* Affiliates' links in Admin → Links (PRD 148 part C2) --------------- */
+
+    // Margot approved for a moment: her code and a link of hers carry her
+    // name, so among the short links a viewer sees neither (only the demo's
+    // sample affiliate's), nor their numbers, codes or stats.
+    try {
+      await db
+        .update(schema.affiliates)
+        .set({ status: "approved", code: herAffiliateCode })
+        .where(eq(schema.affiliates.id, ids.affiliate));
+      await db.insert(schema.affiliateLinks).values({
+        id: ids.affiliateLink,
+        affiliateId: ids.affiliate,
+        key: herAffiliateLink,
+        destination: "/pricing",
+      });
+      const listed = await ok<{
+        links: { id: string; key: string; affiliate?: { id: string } | null }[];
+      }>(await call("GET", "/api/admin/links?kind=affiliates", admin.cookie));
+      const hers = listed.links.filter(
+        (link) => link.affiliate?.id === ids.affiliate,
+      );
+      assert.deepEqual(
+        hers.map((link) => link.key).sort(),
+        [herAffiliateCode, herAffiliateLink].sort(),
+        "an admin sees her links",
+      );
+      // A day of clicks on each, for Analytics → Links.
+      await db.insert(schema.shortLinkDays).values(
+        hers.map((link) => ({
+          linkId: link.id,
+          day: now.toISOString().slice(0, 10),
+          clicks: 90_000,
+          uniqueClicks: 1,
+        })),
+      );
+      const herPaths = hers.flatMap((link) => [
+        `/api/admin/links/${link.id}`,
+        `/api/admin/links/${link.id}/stats`,
+        `/api/admin/links/${link.id}/qr.svg`,
+        `/api/admin/links/${link.id}/qr.png`,
+        `/api/admin/links/${link.id}/qr.pdf`,
+      ]);
+      for (const path of [
+        "/api/admin/links",
+        "/api/admin/links?kind=affiliates",
+        "/api/admin/links?q=quillfeather",
+        "/api/admin/links?q=margot",
+        "/api/admin/links?archived=true",
+        "/api/admin/links/export.csv",
+        "/api/admin/analytics/links?days=30",
+        ...herPaths,
+      ]) {
+        const response = await call("GET", path, viewer.cookie);
+        if (herPaths.includes(path))
+          assert.equal(response.status, 404, `${path} is hidden`);
+        sweep(`GET ${path} (${response.status})`, await response.text());
+      }
+      // The tools, by her links' ids (their keys carry her name).
+      for (const [name, input] of [
+        ["list_links", {}],
+        ["list_links", { kind: "affiliates" }],
+        ["list_links", { q: "quillfeather" }],
+        ...hers.flatMap((link) => [
+          ["get_link_stats", { link: link.id }],
+          ["get_link_qr_code", { link: link.id }],
+        ]),
+      ] as const) {
+        const response = await call(
+          "POST",
+          `/api/agent/tools/${name}`,
+          viewer.cookie,
+          { input },
+        );
+        sweep(`tool ${name} (${response.status})`, await response.text());
+      }
+    } finally {
+      await db
+        .update(schema.affiliates)
+        .set({ status: "applied", code: null })
+        .where(eq(schema.affiliates.id, ids.affiliate));
+      await db
+        .delete(schema.affiliateLinks)
+        .where(eq(schema.affiliateLinks.id, ids.affiliateLink));
+      await db
+        .delete(schema.shortLinks)
+        .where(
+          inArray(schema.shortLinks.key, [herAffiliateCode, herAffiliateLink]),
+        );
+    }
+
     assert.deepEqual(leaks, []);
     // The reads that hold the person all answered, so none was skipped.
     for (const path of [
@@ -3108,6 +3205,12 @@ test("the read-only demo login never shows a real person", {
     await db
       .delete(schema.shortLinks)
       .where(eq(schema.shortLinks.id, ids.link))
+      .catch(() => {});
+    await db
+      .delete(schema.shortLinks)
+      .where(
+        inArray(schema.shortLinks.key, [herAffiliateCode, herAffiliateLink]),
+      )
       .catch(() => {});
     await db
       .delete(schema.webhookEvents)

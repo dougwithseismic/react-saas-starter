@@ -74,20 +74,24 @@ export function createQrCodes(
   }
 
   return {
-    /** A key's code drawn in a design, with why it won't scan if it won't. */
+    /**
+     * A key's code drawn in a design, with why it won't scan if it won't.
+     * `prefix` is /r/ for an affiliate's link (part C2).
+     */
     async draw(
       key: string,
       design: QrDesign,
+      prefix?: string,
     ): Promise<{ drawn: DrawnQr; problems: string[]; color: string }> {
-      const content = qrContent(origin, key, await shortNow());
+      const content = qrContent(origin, key, await shortNow(), prefix);
       const art = await artOf(design);
       const drawn = await drawQr(content, design, art);
       const problems = await scanProblems(drawn, content, design, art.ink);
       return { drawn, problems, color: art.color };
     },
     /** A key's short link as its code and print sheet show it. */
-    async url(key: string) {
-      return shortLinkUrl(origin, key, await shortNow());
+    async url(key: string, prefix?: string) {
+      return shortLinkUrl(origin, key, await shortNow(), prefix);
     },
   };
 }
