@@ -49,11 +49,9 @@ test("event designs: made, chosen per event, default, deleted", {
   const eventIds: string[] = [];
   const pageIds: string[] = [];
   const installed: string[] = [];
-  // The site's default before this test, put back after it.
-  const [settingsBefore] = await db
-    .select({ defaults: schema.siteSettings.designDefaults })
-    .from(schema.siteSettings)
-    .where(eq(schema.siteSettings.id, "site"));
+  // The site's settings before this test, put back as they were after it:
+  // no row if there was none, as later tests may count on.
+  const settingsBefore = await db.select().from(schema.siteSettings);
 
   async function call(
     method: string,
@@ -910,10 +908,9 @@ test("event designs: made, chosen per event, default, deleted", {
     const created = [...pageIds, ...installed];
     if (created.length)
       await db.delete(schema.pages).where(inArray(schema.pages.id, created));
-    await db
-      .update(schema.siteSettings)
-      .set({ designDefaults: settingsBefore?.defaults ?? {} })
-      .where(eq(schema.siteSettings.id, "site"));
+    await db.delete(schema.siteSettings);
+    if (settingsBefore.length)
+      await db.insert(schema.siteSettings).values(settingsBefore);
     if (users.length)
       await db.delete(schema.user).where(inArray(schema.user.id, users));
     await pool.end();
