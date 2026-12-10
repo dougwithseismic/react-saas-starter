@@ -23,6 +23,7 @@ import {
 import {
   type EmailKind,
   type EmailTemplateDoc,
+  emailBlockSchema,
   emailTemplateVariables,
 } from "./emails.js";
 
@@ -364,10 +365,15 @@ export const accountEmailDesignSchema = z.object({
   /** The sample values the canvas fills its slots with. */
   sample: z.object({
     values: z.record(z.string(), z.string()),
-    /** The sample message, as the message block draws it. */
+    /**
+     * The sample message, as the message block draws it: its blocks when
+     * it has some (a ticket's QR codes, "How was it?"), drawn as the email
+     * draws them, else its HTML, else its text.
+     */
     message: z.object({
       body: z.string().optional(),
       html: z.string().optional(),
+      blocks: z.array(emailBlockSchema).optional(),
     }),
   }),
   /** When it last went live, and who published it. */

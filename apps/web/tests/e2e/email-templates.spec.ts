@@ -1,5 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
-import { emailTreeFromTemplateHtml } from "@repo/contracts";
+import {
+  type AccountEmailDesign,
+  emailTreeFromTemplateHtml,
+} from "@repo/contracts";
 import {
   accountStart,
   accountNow as now,
@@ -121,6 +124,88 @@ test("a button's words the email is given show as their sample", async ({
     canvas(page).getByRole("link", { name: "Watch the replay" }),
   ).toBeVisible();
   await expect(canvas(page)).not.toContainText("{{title}}");
+});
+
+test("the message block draws the blocks the email is sent with, links not followed", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  await stubAccountEmail(page);
+  // The after-an-event email's message: "How was it?" from 1 to 5 and a
+  // ticket's QR code, written by the server as blocks.
+  const qr = "https://acme.example/api/tickets/abc.def/qr.gif";
+  await page.route(qr, (route) =>
+    route.fulfill({
+      contentType: "image/gif",
+      body: Buffer.from(
+        "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
+        "base64",
+      ),
+    }),
+  );
+  await page.route(
+    "**/api/admin/email/templates/resetPassword/design",
+    (route) =>
+      route.fulfill({
+        json: {
+          ...accountStart,
+          variables: [
+            ...accountStart.variables,
+            { name: "body", label: "Message", required: true },
+          ],
+          draft: {
+            ...accountStart.draft,
+            design: emailTreeFromTemplateHtml(
+              '<h1>Thanks for coming</h1><p>{{body}}</p><a href="{{url}}">See the event</a>',
+            ),
+          },
+          sample: {
+            ...accountStart.sample,
+            message: {
+              body: "Thanks for coming to Founders' breakfast.",
+              blocks: [
+                {
+                  type: "paragraph",
+                  text: "Thanks for coming to Founders' breakfast.",
+                },
+                { type: "heading", text: "How was it?" },
+                {
+                  type: "choices",
+                  options: [1, 2, 3, 4, 5].map((score) => ({
+                    label: String(score),
+                    href: `https://acme.example/feedback/abc.def?score=${score}`,
+                  })),
+                },
+                { type: "image", src: qr, alt: "Ticket K7Q4-M2XD", width: 180 },
+              ],
+            },
+          },
+        } satisfies AccountEmailDesign,
+      }),
+  );
+  await page.goto("/admin/email/templates/resetPassword");
+  const message = canvas(page).locator("[data-email-message]");
+  await expect(message).toContainText("Thanks for coming to Founders'");
+  await expect(
+    message.getByRole("heading", { name: "How was it?" }),
+  ).toBeVisible();
+  // The five scores side by side, each a link to its answer.
+  const scores = message.getByRole("link");
+  await expect(scores).toHaveCount(5);
+  await expect(
+    message.getByRole("link", { name: "3", exact: true }),
+  ).toHaveAttribute("href", "https://acme.example/feedback/abc.def?score=3");
+  const [first, last] = await Promise.all([
+    message.getByRole("link", { name: "1", exact: true }).boundingBox(),
+    message.getByRole("link", { name: "5", exact: true }).boundingBox(),
+  ]);
+  expect(first && last && Math.abs(first.y - last.y) < 2).toBe(true);
+  await expect(
+    message.getByRole("img", { name: "Ticket K7Q4-M2XD" }),
+  ).toBeVisible();
+  // Drawn, not followed.
+  await message.getByRole("link", { name: "3", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/email\/templates\/resetPassword$/);
 });
 
 test("an account email's history shows a version, and Share makes a link", async ({

@@ -183,16 +183,15 @@ function AccountEmailEditor({
       })),
     [initial],
   );
-  const message = useMemo(
-    () =>
-      initial.sample.message.body || initial.sample.message.html ? (
-        <Words
-          body={initial.sample.message.body}
-          html={initial.sample.message.html}
-        />
-      ) : undefined,
-    [initial],
-  );
+  // The sample message as the email draws it: the server's blocks (a
+  // ticket's QR codes, "How was it?") when it has some, in the canvas's
+  // look; its links are drawn, not followed, as every link on the canvas.
+  const message = useMemo(() => {
+    const { body, html, blocks } = initial.sample.message;
+    return body || html || blocks?.length ? (
+      <Words body={body} html={html} blocks={blocks} />
+    ) : undefined;
+  }, [initial]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once per email
   const spec = useMemo<EmailEditorSpec>(
     () => ({

@@ -118,7 +118,10 @@ event's attendees, **Personalise**: a
   `{{siteName}}`…, drawn with sample values), and From your site isn't offered. The action button
   and the message are locked layers (`custom.slot`): neither can be deleted or cut, nor a section
   or row holding one, and the button's link isn't in its settings, only its words and look. The
-  message block draws a sample message as it sends ("Message, as it sends"). Checks says when
+  message block draws a sample message as it sends ("Message, as it sends"): the blocks the
+  server writes for it when it has some (the after-event email's "How was it?" row of scores,
+  a ticket's QR codes), drawn by the email's own `Words` in the canvas's look, read-only, its
+  links drawn, not followed; else its HTML, else its text. Checks says when
   one is missing, when a `{{value}}` isn't one this kind has ("it would arrive as braces"), and
   when the subject is empty. The top bar has **Publish** (shut until the draft differs from what
   sends), **Discard changes** (back to what sends; the draft stays in History) or **Start over**
@@ -376,7 +379,7 @@ a row with neither words nor design, so the template in code sends at once.
 
 | Route | Does |
 | --- | --- |
-| `GET`, `PUT /api/admin/email/templates/{kind}/design` | the kind's draft, what sends now, its values and footer, and samples for the canvas; saves the draft |
+| `GET`, `PUT /api/admin/email/templates/{kind}/design` | the kind's draft, what sends now, its values and footer, and samples for the canvas (its values, and its message with any blocks); saves the draft |
 | `POST …/design/publish`, `…/discard`, `…/reset` | each answers the kind as it is after |
 | `POST …/design/preview` | the draft drawn with sample values (`{ subject, html, bytes }`); saves nothing, so viewers may |
 | `POST …/design/test` | sends the draft with sample values to the signed-in admin |
