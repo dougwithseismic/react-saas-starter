@@ -23,8 +23,9 @@ business connects the product to the tools it already runs on: a Zapier "Catch H
 | `license.activated` | an app activates a license key on a device, once per instance | the license service's `activate`, keyed `license.activated:<activationId>` |
 | `license.deactivated` | an instance comes off a key: the app's deactivate call, an admin, or a workspace's owner on Account → Billing | the license service, keyed `license.deactivated:<activationId>` |
 | `license.revoked` | a key stops working: a full refund, an admin or agent disabling it, or a workspace's plan no longer giving one | the license service and its billing listener (see [License keys](licenses)) |
+| `license.reinstated` | a key that had stopped works again: its workspace subscribed again, an admin ticked its plan again, or an admin or agent turned it back on | the license service and its billing listener, keyed `license.reinstated:<keyId>:<stripeEventId>` for a resubscription |
 
-These are nine of the app's events (see [Hooks](hooks)). Since PRD 105 part B2, webhooks have no
+These are ten of the app's events (see [Hooks](hooks)). Since PRD 105 part B2, webhooks have no
 listeners of their own: they read the same outbox (`app_events`) as the buyer's hooks, so an
 event's hooks, deliveries and automation runs are one entry in Admin → Developers' delivery log.
 
@@ -81,10 +82,13 @@ so receivers can drop duplicates. `data` per event:
   `workspace` (Account → Billing).
 - `license.revoked`: `{ license, reason, revokedAt }`, `reason` being `refunded` (a full
   refund), `disabled` (an admin or agent) or `plan_ended` (a plan's key whose subscription
-  ended, moved to a plan without keys, or whose plan an admin stopped). Turning a key back on
-  sends nothing.
+  ended, moved to a plan without keys, or whose plan an admin stopped).
+- `license.reinstated`: `{ license, reason, reinstatedAt }`, `reason` being `resubscribed` (the
+  workspace subscribed again), `plan_enabled` (an admin ticked the plan again) or `enabled` (an
+  admin or agent turned the key back on). Sent only when the key goes from not working to
+  working, so turning on a key whose plan has ended sends nothing.
 
-  `license` in all three is the key as it is after the change: `{ id, key, status, product: { id,
+  `license` in all four is the key as it is after the change: `{ id, key, status, product: { id,
   name }, plan, order: { id, number } | null, organization: { id, name } | null, expiresAt,
   activations: { used, limit } }`. A plan's key has `organization` and no `order`, a `product`
   named for the plan with a null `id`, and `plan`, the plan giving it now (null once it ended).
@@ -132,7 +136,9 @@ because deliveries are signed with it, and it never goes into the audit log.
 **Delivery (the outbox).** `createWebhooks` (`modules/webhooks/service.ts`) never sends on the
 request path. `createApp` adds `webhooks.outbox` to the app's event outbox
 (`appEvents.addConsumer`), so raising an event (see [Hooks](hooks)) calls `outbox.enqueue` in the
-event's own transaction: one `webhook_deliveries` row per enabled, subscribed endpoint (a form's
+event's own transaction (`outbox.enqueueMany` for a batch of events, such as a plan's keys
+stopping at once: one endpoint lookup, deliveries inserted in chunks of 1,000): one
+`webhook_deliveries` row per enabled, subscribed endpoint (a form's
 answer only to endpoints for every form or that form), with `app_event_id` set and due at the
 event's time. The worker is nudged after the commit. A rollback raises nothing, so nothing is sent
 for a change that didn't happen, and a failed insert can't fail the change: the outbox raises in a

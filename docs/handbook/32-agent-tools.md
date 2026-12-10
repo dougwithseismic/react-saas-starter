@@ -322,8 +322,8 @@ buyer or workspace, activations and end date, and the counts per status; `get_li
 license }`) adds its instances. A viewer gets them masked as the admin panel shows them. The
 writes `disable_license` and `enable_license` (`{ license }`) are off until an admin turns them
 on, and audited as `license.disabled` and `license.enabled`; disabling sends `license.revoked`
-to hooks and webhooks, turning back on sends nothing, and a refunded key can't be turned back
-on. No tool makes a key. See [License keys](licenses).
+to hooks and webhooks, turning back on sends `license.reinstated` when the key works then
+(not when its plan has ended), and a refunded key can't be turned back on. No tool makes a key. See [License keys](licenses).
 
 `ad_returns` (PRD 103, part B, `modules/agent-tools/ad-tools.ts`, read-only, `{ days? }` of 7,
 30 or 90) returns Admin → Analytics → Ads: Meta ad spend beside the Stripe revenue credited to
