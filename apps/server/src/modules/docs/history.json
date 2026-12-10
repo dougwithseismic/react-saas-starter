@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "df1ccab9e0",
-    "date": "2026-12-10T08:17:17.000Z"
+    "commit": "b0760652d1",
+    "date": "2026-12-10T08:26:32.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -46,9 +46,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "b8c3c066163f25c2db70bace2de89a70f4e0428d",
-      "date": "2026-12-10T00:09:40.000Z",
-      "commit": "771eff741e"
+      "hash": "d5ee54f76bf67e5db6e383a03b0abd2b279ef753",
+      "date": "2026-12-10T08:38:53.000Z",
+      "commit": null
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "d154164c18606733092995100d623b4f302b1930",
@@ -133,7 +133,7 @@
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "3875e0f65fd0c3b3d721143fd8beb272843095c5",
       "date": "2026-12-10T08:18:48.000Z",
-      "commit": null
+      "commit": "8bb6dafaab"
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -191,9 +191,9 @@
       "commit": "184548affc"
     },
     "docs/public/53-webhooks-and-alerts.md": {
-      "hash": "d35a3c6d5c42a336f970a9909cf0b2f550b268c0",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "38122164ccc4cd5d517d9e4ec9beef462432c8f4",
+      "date": "2026-12-10T08:39:03.000Z",
+      "commit": null
     },
     "docs/public/54-the-glossary.md": {
       "hash": "ef7d2abeabe46182b4d594518cccfcf0b7e1da87",
@@ -211,9 +211,9 @@
       "commit": "316b2ec136"
     },
     "docs/public/57-hooks.md": {
-      "hash": "1f8e4404960cd7f61ebea10d1c92c4a386bea0c5",
-      "date": "2026-12-06T17:23:49.000Z",
-      "commit": "ce1d8c1f80"
+      "hash": "b0592c7d1f3d66defb556a30f3ea0dd8b3ed7391",
+      "date": "2026-12-10T08:39:03.000Z",
+      "commit": null
     },
     "docs/public/58-product-feeds-and-meta.md": {
       "hash": "019a77500b24db89597e0a27738cec6f25e7f5a3",
@@ -223,7 +223,7 @@
     "docs/public/59-the-store.md": {
       "hash": "3bee3acc29fdcd43c85bacad1fe667696f090dd4",
       "date": "2026-12-10T08:18:49.000Z",
-      "commit": null
+      "commit": "eff6786c5b"
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
@@ -243,7 +243,7 @@
     "docs/public/63-events.md": {
       "hash": "bb25a3eb94986ad97ad5e04a6921a54a7f2d1a5b",
       "date": "2026-12-10T08:18:48.000Z",
-      "commit": null
+      "commit": "8bb6dafaab"
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -286,9 +286,9 @@
       "commit": "c739c184dd"
     },
     "docs/public/72-license-keys.md": {
-      "hash": "d27aa9fc026c2464481caaa3aa2aff353d8686ed",
-      "date": "2026-12-10T02:46:36.000Z",
-      "commit": "e1e8043d81"
+      "hash": "b152098a4894e2b640b09d902bf647e4b19664f8",
+      "date": "2026-12-10T08:39:03.000Z",
+      "commit": null
     },
     "docs/public/73-abandoned-checkouts.md": {
       "hash": "1d660e6207985880d93ce87c5ced15b9943475f9",
@@ -308,23 +308,58 @@
   },
   "changes": [
     {
+      "file": "docs/public/53-webhooks-and-alerts.md",
+      "date": "2026-12-10T08:39:03.000Z",
+      "commit": null,
+      "line": "Docs for license.reinstated, the plan locks, and trials getting a plan's key",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-10T08:39:03.000Z",
+      "commit": null,
+      "line": "Docs for license.reinstated, the plan locks, and trials getting a plan's key",
+      "added": false
+    },
+    {
+      "file": "docs/public/72-license-keys.md",
+      "date": "2026-12-10T08:39:03.000Z",
+      "commit": null,
+      "line": "Docs for license.reinstated, the plan locks, and trials getting a plan's key",
+      "added": false
+    },
+    {
+      "file": "docs/public/20-plans-and-billing.md",
+      "date": "2026-12-10T08:38:53.000Z",
+      "commit": null,
+      "line": "Docs for license keys with plans: the handbook, the public guide, webhooks and hooks, and the changelog",
+      "added": false
+    },
+    {
       "file": "docs/public/59-the-store.md",
       "date": "2026-12-10T08:18:49.000Z",
-      "commit": null,
+      "commit": "eff6786c5b",
       "line": "Invoices take added or included tax from the order, sample orders have none, and ticket checkouts keep the page without its query",
       "added": false
     },
     {
       "file": "docs/public/41-analytics-and-the-audience.md",
       "date": "2026-12-10T08:18:48.000Z",
-      "commit": null,
+      "commit": "8bb6dafaab",
+      "line": "Docs for invoices, event reports and event tools: the public guides, the handbook pages, the PRD's notes and the changelog",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-10T08:18:48.000Z",
+      "commit": "8bb6dafaab",
       "line": "Docs for invoices, event reports and event tools: the public guides, the handbook pages, the PRD's notes and the changelog",
       "added": false
     },
     {
       "file": "docs/public/63-events.md",
       "date": "2026-12-10T08:18:48.000Z",
-      "commit": null,
+      "commit": "8bb6dafaab",
       "line": "Docs for invoices, event reports and event tools: the public guides, the handbook pages, the PRD's notes and the changelog",
       "added": false
     },
@@ -3299,6 +3334,13 @@
     ],
     "docs/public/10-sign-in-and-accounts.md": [
       {
+        "commit": "3bc3e2d812",
+        "date": "2026-12-10T08:18:48.000Z",
+        "line": "Invoices for store orders, a business buyer's company and VAT number, and where ticket buyers came from",
+        "files": ["apps/web/src/features/account/orders.tsx"],
+        "more": 0
+      },
+      {
         "commit": "6653ecf953",
         "date": "2026-12-10T02:33:27.000Z",
         "line": "License keys in Admin → Store → Licenses, a product's settings, an order's page, Account → Orders and the page after checkout",
@@ -3465,29 +3507,6 @@
         "more": 0
       }
     ],
-    "docs/public/20-plans-and-billing.md": [
-      {
-        "commit": "6cc671f2f9",
-        "date": "2026-12-10T03:55:05.000Z",
-        "line": "Abandoned checkouts: keep rows when written, restore bumps and bundle picks as sold, close links after a purchase, price in today's currency, ask for Stripe recovery with consent",
-        "files": [
-          "apps/server/src/modules/billing/service.ts",
-          "apps/server/src/modules/billing/stripe.ts",
-          "apps/server/src/modules/billing/webhook.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "0d3b647bf5",
-        "date": "2026-12-10T03:29:00.000Z",
-        "line": "Abandoned checkouts on the server: consent at checkout, recording expired sessions, the trigger, resume links, single-use codes and the Orders numbers",
-        "files": [
-          "apps/server/src/modules/billing/stripe.ts",
-          "apps/server/src/modules/billing/webhook.ts"
-        ],
-        "more": 0
-      }
-    ],
     "docs/public/21-the-affiliate-program.md": [
       {
         "commit": "c46d40b914",
@@ -3562,6 +3581,13 @@
       }
     ],
     "docs/public/25-the-community.md": [
+      {
+        "commit": "9a9f1155bc",
+        "date": "2026-12-10T08:18:48.000Z",
+        "line": "Event tools for agents: create_event, publish_event, get_event_report, list_event_attendees",
+        "files": ["packages/contracts/src/community-events.ts"],
+        "more": 0
+      },
       {
         "commit": "6b626d4540",
         "date": "2026-12-10T04:23:49.000Z",
@@ -3668,6 +3694,13 @@
       }
     ],
     "docs/public/32-search-engines-and-assistants.md": [
+      {
+        "commit": "3bc3e2d812",
+        "date": "2026-12-10T08:18:48.000Z",
+        "line": "Invoices for store orders, a business buyer's company and VAT number, and where ticket buyers came from",
+        "files": ["packages/contracts/src/seo.ts"],
+        "more": 0
+      },
       {
         "commit": "0dbf0f323a",
         "date": "2026-12-10T05:20:09.000Z",
@@ -3898,6 +3931,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "3bc3e2d812",
+        "date": "2026-12-10T08:18:48.000Z",
+        "line": "Invoices for store orders, a business buyer's company and VAT number, and where ticket buyers came from",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "c98a29b558",
         "date": "2026-12-10T06:13:33.000Z",
@@ -4162,6 +4202,23 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "82df00c41b",
+        "date": "2026-12-10T08:18:48.000Z",
+        "line": "Event reports: a Report tab on each event and Admin > Analytics > Events",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "packages/contracts/src/admin.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "3bc3e2d812",
+        "date": "2026-12-10T08:18:48.000Z",
+        "line": "Invoices for store orders, a business buyer's company and VAT number, and where ticket buyers came from",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
         "commit": "e71c56189c",
         "date": "2026-12-10T06:13:33.000Z",
         "line": "Admin → Agents → Jobs: schedules, the run log and the Ask your agent step's fields",
@@ -4347,6 +4404,16 @@
     ],
     "docs/public/51-agents-and-the-api.md": [
       {
+        "commit": "9a9f1155bc",
+        "date": "2026-12-10T08:18:48.000Z",
+        "line": "Event tools for agents: create_event, publish_event, get_event_report, list_event_attendees",
+        "files": [
+          "apps/server/src/modules/agent-tools/event-tools.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "bd7e0b93da",
         "date": "2026-12-10T06:13:41.000Z",
         "line": "Jobs for your agent: list open jobs oldest first with a cursor, put abandoned claims back to waiting, and mask schedules' emails for viewers",
@@ -4396,29 +4463,6 @@
         "date": "2026-12-10T00:25:47.000Z",
         "line": "Affiliates' links in Admin → Links, with their clicks, scans, revenue and QR codes",
         "files": ["apps/server/src/modules/agent-tools/link-tools.ts"],
-        "more": 0
-      }
-    ],
-    "docs/public/53-webhooks-and-alerts.md": [
-      {
-        "commit": "c25f733854",
-        "date": "2026-12-09T20:22:20.000Z",
-        "line": "Links and QR codes that open one variant of a page's A/B test, with results by link",
-        "files": ["packages/contracts/src/alerts.ts"],
-        "more": 0
-      },
-      {
-        "commit": "f7365d4860",
-        "date": "2026-12-09T15:33:36.000Z",
-        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
-        "files": ["packages/contracts/src/alerts.ts"],
-        "more": 0
-      },
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": ["apps/web/src/features/admin/alerts.tsx"],
         "more": 0
       }
     ],
@@ -4524,10 +4568,29 @@
     ],
     "docs/public/62-members-home.md": [
       {
+        "commit": "3bc3e2d812",
+        "date": "2026-12-10T08:18:48.000Z",
+        "line": "Invoices for store orders, a business buyer's company and VAT number, and where ticket buyers came from",
+        "files": ["apps/web/src/features/members/orders.tsx"],
+        "more": 0
+      },
+      {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/admin/site-members.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/63-events.md": [
+      {
+        "commit": "eff6786c5b",
+        "date": "2026-12-10T08:18:49.000Z",
+        "line": "Invoices take added or included tax from the order, sample orders have none, and ticket checkouts keep the page without its query",
+        "files": [
+          "apps/server/src/modules/events/routes.ts",
+          "apps/web/src/features/events/queries.ts"
+        ],
         "more": 0
       }
     ],
@@ -4605,15 +4668,6 @@
           "apps/server/src/modules/data-export/service.ts",
           "apps/server/src/modules/data-export/zip.ts"
         ],
-        "more": 0
-      }
-    ],
-    "docs/public/72-license-keys.md": [
-      {
-        "commit": "36cc6649d1",
-        "date": "2026-12-10T03:00:59.000Z",
-        "line": "A license key's activations table gives a device's name the room",
-        "files": ["apps/web/src/features/licenses/admin-license.tsx"],
         "more": 0
       }
     ],
