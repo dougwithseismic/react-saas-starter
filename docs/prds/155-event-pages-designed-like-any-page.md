@@ -203,6 +203,39 @@ Done means:
 - Open: none for A. The editor canvas draws no site header or footer (the user doesn't want
   them there).
 
+### Part C (LIVE 2026-12-10, 628eb4aae, #347, migration 0177_event-designs, no site patch)
+
+- Built: event designs are pages under `events/event/…`; each event and series has a nullable
+  `design_id` (ON DELETE SET NULL) and `site_settings.design_defaults` names the default.
+  `/events/<slug>` draws the event's own published design, else the published default, else
+  the Event page. Admin → Events → Designs lists every design drawn live with the next event,
+  with use counts and Default/Draft badges; New design copies the default's draft and page
+  settings (head code, share image, noindex, site search, password, access), Duplicate the
+  same; delete refuses the default and the Event page and moves that design's events and
+  series to the default. The event editor's Page design card saves on choose, asks about
+  later dates in a series (past dates never change), and links to Edit design (previewing
+  this event), Preview and All designs. Agent tools `list_event_designs` and
+  `choose_event_design`. Admins only; the demo viewer reads with event titles masked.
+- Review (fresh agent): no must-fix; fixed a lock-order deadlock between a series' "and
+  following" edits, choosing a design and deleting one (now series, then dates, then the
+  design's page, with a 409 if a series chose the design mid-delete), copies dropping page
+  settings, "and following" changing past dates, an unlocked moved list, and an orphan draft
+  when publishing a new design fails.
+- Gates: full e2e 2206 passed (three load flakes pass alone on this branch and on main; the
+  card's preview test now scrolls to the card, which a phone draws below the fold), server
+  unit 1478/1478, integration 331/331 after the designs test put site settings back as it
+  found them (a leftover row broke the translations test through the 10-second settings
+  cache).
+- Production (demo viewer): Designs lists the Event page as the live default with its preview
+  drawn; an event's Page design card shows Default (Event) and Event, disabled read-only, the
+  preview ready and Edit design at `/admin/pages/<id>/edit?event=operators-meetup`;
+  `/events/launch-workshop` and `/events/operators-meetup` are 200 with header and footer.
+- Open: `eventDesignStarters` is empty until part B lands its starting designs. The viewer's
+  previews show the sample event, since titles are masked for them. Left as the review found
+  them: the migration's foreign keys validate in its transaction (fine at today's sizes), and
+  events with their own live design are left out of the sitemap when neither the default nor
+  the Event page is live.
+
 ### Part D (LIVE 2026-12-10, c9f54f8ff, #344, no migration)
 - Admin → Events → an event: Description, Notes and The chat's summary are the rich text editor
   (kinds `event-description`, `event-notes`, `event-chat-summary`), with the same length limits,
