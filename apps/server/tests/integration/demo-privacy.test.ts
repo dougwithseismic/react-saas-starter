@@ -2104,6 +2104,8 @@ test("the read-only demo login never shows a real person", {
       }
       if (name === "key" && path.startsWith("/api/admin/emails/"))
         return sweptEmail;
+      // An event's report (PRD 147, part C3) is the ticketed one's.
+      if (name === "eventId" && path.includes("/report")) return ticketed.id;
       if (name === "eventId" && path.includes("/community/events/"))
         return communityEvent.id;
       if (name === "eventId" && path.startsWith("/api/admin/events/"))
@@ -2549,6 +2551,8 @@ test("the read-only demo login never shows a real person", {
         runId: ids.hookRun,
         proposalId: ids.proposal,
         componentId: component.id,
+        // The ticketed event, for its report and attendees (PRD 147, C3).
+        event: ticketed.id,
         q: "quillfeather",
         query: "quillfeather",
         slug,
@@ -2563,6 +2567,19 @@ test("the read-only demo login never shows a real person", {
       if (schema.type === "array") return [];
       return "missing";
     };
+    // The event tools' readers answer it, masked (PRD 147, part C3),
+    // before the sweep below runs into the calls' rate limit.
+    for (const name of ["get_event_report", "list_event_attendees"]) {
+      const response = await call(
+        "POST",
+        `/api/agent/tools/${name}`,
+        viewer.cookie,
+        { input: { event: ticketed.id } },
+      );
+      const text = await response.text();
+      assert.equal(response.status, 200, `${name}: ${text}`);
+      sweep(`tool ${name} (event)`, text);
+    }
     const toolOutcomes = new Map<string, number>();
     const unanswered: string[] = [];
     for (const tool of tools) {
@@ -2787,6 +2804,8 @@ test("the read-only demo login never shows a real person", {
       "/api/admin/store/orders",
       "/api/admin/store/orders/:orderId",
       "/api/admin/store/orders/:orderId/invoice",
+      "/api/admin/community/events/:eventId/report",
+      "/api/admin/analytics/events",
       "/api/admin/store/meta",
       "/api/admin/courses/:courseId/students",
       "/api/admin/agent-tools/proposals",
