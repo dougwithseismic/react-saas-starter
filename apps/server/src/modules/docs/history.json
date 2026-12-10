@@ -297,16 +297,16 @@
     },
     "docs/public/74-bookings.md": {
       "hash": "a9848cfc15122cbdb6d0bf8ccaf0d67c676951e7",
-      "date": "2026-12-10T05:37:36.047Z",
+      "date": "2026-12-10T05:40:00.000Z",
       "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/74-bookings.md",
-      "date": "2026-12-10T05:37:36.047Z",
+      "date": "2026-12-10T05:40:00.000Z",
       "commit": null,
-      "line": "New page",
+      "line": "Docs for the bookings refund states, the cancellation emails held for the first ask, and the page confirming a payment",
       "added": true
     },
     {
