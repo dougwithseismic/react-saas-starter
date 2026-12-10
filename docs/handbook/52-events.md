@@ -124,8 +124,9 @@ for events for anyone. Two more starting designs are template data, not pages:
 (`{ id, name, description, content }`): **Workshop** (a big date card beside the title, the
 countdown by the button, the plan and the host, registration, venue and calendar beside them)
 and **Conference** (the cover behind the title, speakers as cards first, the programme beside
-the venue and calendar, then about, questions and tickets), for part C to offer when an admin
-adds a design. Event details stays for pages that use it, and is still in Insert.
+the venue and calendar, then about, questions and tickets), which **New design** offers
+(`eventDesignStarters` in `packages/contracts/src/event-designs.ts` is this list). Event
+details stays for pages that use it, and is still in Insert.
 
 **Designing the Event page with the event's fields (PRD 155, part A).** Beside the event
 blocks, any layer on the Event page can show one of the event's fields: a heading of
@@ -196,7 +197,7 @@ can't make or move a page there: only Designs makes them.
   `site_settings`.
 - **A copy** (New design, Duplicate) keeps its source's page settings (head code, share image,
   noindex, site search, password, who gets in), as Admin → Pages' duplicate does, and leaves
-  out split tests. Admin → Pages won't delete or duplicate a design, and says to use Designs (a
+  out split tests. A starting design takes the default design's. Admin → Pages won't delete or duplicate a design, and says to use Designs (a
   copy made there is a design too).
 
 Routes (`events/routes.ts`, `designs.ts`), for admins; the demo viewer reads them, with the
@@ -218,9 +219,11 @@ Each is audited (`events.design_created`, `…_duplicated`, `…_renamed`, `…_
 card.
 
 **Part B's starting designs.** New design offers whatever `eventDesignStarters` holds
-(`{ id, name, description, content }`). It's empty until part B's `eventStartingDesigns`
-(`packages/contracts/src/site-template/pages/event-designs.ts`) is on main; then it becomes
-`export const eventDesignStarters: readonly DesignStarter[] = eventStartingDesigns;`.
+(`{ id, name, description, content }`): part B's `eventStartingDesigns`
+(`packages/contracts/src/site-template/pages/event-designs.ts`), Workshop and Conference. A
+design made from one starts with its layers and description, and the default design's page
+settings (a password, who gets in, noindex, head code), so the events moved onto it stay as
+private and tracked as they were.
 
 **The site patch** changes nothing for this: a site's Event page is its first design and its
 default (`design_defaults` starts `{}`), and every event starts on Default, so each event's page

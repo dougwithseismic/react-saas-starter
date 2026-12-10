@@ -15,6 +15,7 @@ import { slugFrom } from "./answers.js";
 import type { DataSourceId } from "./data-fields.js";
 import { eventPageSlugs } from "./events.js";
 import { type PageContent, pageLimits } from "./pages.js";
+import { eventStartingDesigns } from "./site-template/pages/event-designs.js";
 
 /** Each source's first design: the others are at `<base>/<name>`. */
 export const designBases: Record<DataSourceId, string> = {
@@ -36,9 +37,9 @@ export function designSlugFor(
 
 /**
  * A starting design: what a new design can start as instead of a copy of
- * the default. Part B adds the event's (a workshop with a big date, a
- * conference with speakers first) to `eventDesignStarters`; Admin → Events →
- * Designs offers each one in New design.
+ * the default. `eventDesignStarters` are part B's (a workshop with a big
+ * date, a conference with speakers first); Admin → Events → Designs offers
+ * each one in New design.
  */
 export type DesignStarter = {
   /** Kept in the address of nothing: only the API's `starter`. */
@@ -47,7 +48,8 @@ export type DesignStarter = {
   description: string;
   content: PageContent;
 };
-export const eventDesignStarters: readonly DesignStarter[] = [];
+export const eventDesignStarters: readonly DesignStarter[] =
+  eventStartingDesigns;
 
 /* Admin ------------------------------------------------------------------ */
 

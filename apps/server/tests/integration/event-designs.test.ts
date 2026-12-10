@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { eventPageSlugs, type PageContent } from "@repo/contracts";
+import {
+  eventDesignStarters,
+  eventPageSlugs,
+  type PageContent,
+} from "@repo/contracts";
 import { and, asc, createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -819,6 +823,29 @@ test("event designs: made, chosen per event, default, deleted", {
         await settingsOf(gatedCopy.id),
         gated,
         "a copy keeps its design's",
+      );
+      // A starting design brings its own layers, and the default's settings:
+      // events moved onto it stay behind the password, out of search.
+      const fromStarter = await ok(
+        await call("POST", designsPath, admin.cookie, {
+          title: `Workshop ${suffix}`,
+          starter: "workshop",
+        }),
+      );
+      pageIds.push(fromStarter.id);
+      assert.deepEqual(
+        await settingsOf(fromStarter.id),
+        gated,
+        "a starting design takes the default's",
+      );
+      const [starterPage] = await db
+        .select({ description: schema.pages.description })
+        .from(schema.pages)
+        .where(eq(schema.pages.id, fromStarter.id));
+      assert.equal(
+        starterPage?.description,
+        eventDesignStarters.find((each) => each.id === "workshop")?.description,
+        "with the workshop's own layers and description",
       );
     } finally {
       await db

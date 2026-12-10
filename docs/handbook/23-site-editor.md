@@ -2833,7 +2833,8 @@ column it's a box (`Placed` in `piece.tsx`).
   styles every block has.
 - **Template.** The template's Event page and the two starting designs are written with the
   site kit's builders in `packages/contracts/src/site-template/pages/event-designs.ts`. The
-  designs (`eventStartingDesigns`) are content, not pages: nothing installs them.
+  designs (`eventStartingDesigns`) are content, not pages: nothing installs them, and
+  Admin → Events → Designs → New design offers them (`eventDesignStarters`).
 
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,
 so a figure written into a page's props would stay as it was the day it was installed. Pages

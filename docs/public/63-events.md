@@ -44,7 +44,7 @@ The events page and every event's page are designed once, in the site editor, li
 
 An event's page can have a design of its own: a workshop led by its date, a conference with its speakers first. **Admin → Events → Designs** shows each design drawn with your next event, and how many events use it. The Event page is your first design.
 
-- **New design** asks for a name and starts as a copy of your default design (or a starting design, where there are some), then opens it in the page editor, where the **Previewing** bar draws it with any of your events.
+- **New design** asks for a name and starts as a copy of your default design, or as the **Workshop** (a big date and a countdown) or **Conference** (the speakers first) design, then opens it in the page editor, where the **Previewing** bar draws it with any of your events.
 - One design is the **default**: every event you haven't chosen a design for uses it. Each design's menu has **Set as default** (a design you haven't published can't be the default), **Duplicate**, **Rename** and **Delete**.
 - **Delete** asks first and lists the events that use the design. They go back to the default. The default itself can't be deleted: make another design the default first. Nor can the Event page, which your events show when no other design is published.
 

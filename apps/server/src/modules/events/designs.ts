@@ -336,18 +336,22 @@ export function createEventDesigns(
       return Boolean(live);
     },
 
-    /** A new design: a copy of the default's draft, or a starting design. */
+    /**
+     * A new design: a copy of the default's draft, or a starting design
+     * with the default's page settings.
+     */
     async create(
       pageService: DesignPages,
       actorId: string,
       input: EventDesignCreate,
     ) {
       const { title, starter } = eventDesignCreateSchema.parse(input);
+      const defaultDraft = await designRows().then(({ defaultId }) =>
+        defaultId ? designDraft(defaultId) : undefined,
+      );
       const from = starter
         ? starters.find((each) => each.id === starter)
-        : await designRows().then(({ defaultId }) =>
-            defaultId ? designDraft(defaultId) : undefined,
-          );
+        : defaultDraft;
       if (!from)
         throw starter
           ? new HTTPException(400, {
@@ -361,7 +365,10 @@ export function createEventDesigns(
         title,
         description: from.description,
         content: from.content,
-        settings: "settings" in from ? from.settings : undefined,
+        // A starting design brings its layers, and the default's page
+        // settings come too (a password, who gets in, noindex, head code),
+        // so the events moved onto it stay as private and tracked as they were.
+        settings: defaultDraft?.settings,
       });
     },
 

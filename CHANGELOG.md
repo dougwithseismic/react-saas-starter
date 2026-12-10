@@ -18,8 +18,9 @@
   home page, or a countdown to your launch night. Its words can name that event, and someone
   who registers there stays on the page and sees their place in the box. Drafts show in the
   editor, marked.
-- Two more designs come with the template for the next step, several designs: a workshop that
-  leads with a big date and a countdown, and a conference that puts the speakers first.
+- **New design** in **Admin → Events → Designs** can start from two more designs: a workshop
+  that leads with a big date and a countdown, and a conference that puts the speakers first.
+  Either keeps your default design's page password, access and search settings.
 - Try it: Admin → Pages → Event, open the editor, and look under **Insert → Event**.
 
 
