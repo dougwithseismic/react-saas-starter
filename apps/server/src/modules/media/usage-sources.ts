@@ -1305,6 +1305,10 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "refund_key",
         ],
       ],
+      // Part B2: packages of sessions' names and each buyer's sessions
+      // from one; no images.
+      [schema.bookingPackages, ["title", "status"]],
+      [schema.bookingCredits, ["title", "status", "mail_pending"]],
       [
         schema.storeOrderInstalments,
         ["payment_intent_id", "status", "hosted_invoice_url"],

@@ -298,6 +298,55 @@
     background: #fff4e5;
     color: #93370d;
   }
+  /* A package's sessions (part B2): how to pay, and what's left. */
+  .bk-note {
+    margin: 0;
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    background: color-mix(in srgb, var(--primary) 8%, var(--field));
+    color: var(--ink);
+  }
+  .bk-credits {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+  .bk-credits legend {
+    margin-bottom: 6px;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .bk-credit {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    background: var(--field);
+    color: var(--ink);
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .bk-credit:has(input:checked) {
+    border-color: var(--primary);
+  }
+  .bk-credit input {
+    margin-top: 3px;
+    accent-color: var(--primary);
+  }
+  .bk-credit > span {
+    display: grid;
+    gap: 2px;
+  }
+  .bk-packages {
+    display: grid;
+    gap: 12px;
+    margin-top: 48px;
+  }
   .bk-waiting {
     display: flex;
     align-items: center;

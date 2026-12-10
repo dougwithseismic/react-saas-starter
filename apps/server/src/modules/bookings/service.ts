@@ -20,14 +20,29 @@
  * 15 minutes, its busy times kept and taken off the open times; and
  * reminders before each session at the times its type sets, sent once
  * per time (a move gets its own).
+ *
+ * Part B2: packages of sessions of one type, each its own unlisted store
+ * product (kind `booking`) bought once through the same checkout. Stripe's
+ * webhook turns the order's pending credits on; each booking made with
+ * one spends it in a conditional update under the settings row's lock, so
+ * two bookings never spend the last one, and skips the checkout. A
+ * cancellation gives it back; a move keeps it; a refund of the package's
+ * order cancels what's left (sessions already booked stay).
  */
 import {
+  type AccountBookingCredit,
   type AdminBooking,
+  type AdminBookingCredit,
+  type AdminBookingPackage,
   type AdminBookingType,
   type BookingAvailability,
   type BookingBusy,
   type BookingCalendar,
   type BookingCreated,
+  type BookingCreditState,
+  type BookingPackageCheckout,
+  type BookingPackageStatus,
+  type BookingPageCredit,
   type BookingStatus,
   type BookingTypeStatus,
   bookingAvailabilityInputSchema,
@@ -36,8 +51,13 @@ import {
   bookingCancelInputSchema,
   bookingClashes,
   bookingCreateInputSchema,
+  bookingCreditAdjustInputSchema,
+  bookingCreditsLeftWords,
+  bookingDayWords,
   bookingLimits,
   bookingMoveInputSchema,
+  bookingPackageInputSchema,
+  bookingPackageWords,
   bookingSlots,
   bookingSlug,
   bookingTimeOffInputSchema,
@@ -50,6 +70,7 @@ import {
   type EmailBlock,
   formatPrice,
   type PublicBooking,
+  type PublicBookingPackage,
   readBookingWeekly,
   storeCheckoutBranding,
 } from "@repo/contracts";
@@ -100,7 +121,10 @@ const {
   bookingCalendar: calendarTable,
   bookingTimeOff: timeOff,
   bookingTypes: types,
+  bookingPackages: packagesTable,
+  bookingCredits: credits,
   bookings,
+  user: users,
   storeProducts: products,
   storeVariants: variants,
   storeOrders: orders,
@@ -108,6 +132,8 @@ const {
 } = schema;
 
 type TypeRow = typeof types.$inferSelect;
+type PackageRow = typeof packagesTable.$inferSelect;
+type CreditRow = typeof credits.$inferSelect;
 type BookingRow = typeof bookings.$inferSelect;
 type OrderRow = typeof orders.$inferSelect;
 type Runner = Pick<Database, "select">;
@@ -772,6 +798,18 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         .where(eq(types.id, id))
         .for("update");
       if (!existing) throw fail(404, "That booking type doesn't exist");
+      if (input.price === 0 && existing.price > 0) {
+        const [sold] = await tx
+          .select({ id: packagesTable.id })
+          .from(packagesTable)
+          .where(eq(packagesTable.typeId, id))
+          .limit(1);
+        if (sold)
+          throw fail(
+            409,
+            "A package sells this session, so it keeps a price: remove the package first",
+          );
+      }
       const [row] = await tx
         .update(types)
         .set({
@@ -808,6 +846,15 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           409,
           "It has bookings still to come: hide it instead, so nobody new can book it",
         );
+      const [{ sold } = { sold: 0 }] = await tx
+        .select({ sold: count() })
+        .from(packagesTable)
+        .where(eq(packagesTable.typeId, id));
+      if (Number(sold) > 0)
+        throw fail(
+          409,
+          "A package is of its sessions: remove the package first, or hide it instead",
+        );
       // Its product stays for the orders that bought it, archived.
       if (row.productId)
         await tx
@@ -817,6 +864,695 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       await tx.delete(types).where(eq(types.id, id));
     });
     return { ok: true as const };
+  }
+
+  /* Packages of sessions (part B2) ------------------------------------------ */
+
+  /** Sessions a credit has left to book: bought and added, less used and
+   * cancelled by a refund. */
+  const leftOf = (
+    row: Pick<CreditRow, "sessions" | "added" | "used" | "voided">,
+  ) => Math.max(0, row.sessions + row.added - row.used - row.voided);
+  const leftSql = sql<number>`(${credits.sessions} + ${credits.added} - ${credits.used} - ${credits.voided})`;
+  const atSqlOf = (at: Date) => sql`${at.toISOString()}::timestamptz`;
+  /** A credit a session can be booked from now: paid, some left, not run
+   * out. */
+  const spendable = (at: Date) =>
+    and(
+      eq(credits.status, "active"),
+      sql`${leftSql} > 0`,
+      or(isNull(credits.expiresAt), gt(credits.expiresAt, at)),
+    );
+
+  function creditState(row: CreditRow, at = now()): BookingCreditState {
+    if (row.status === "refunded") return "refunded";
+    if (row.status !== "active") return "paying";
+    if (row.expiresAt && row.expiresAt <= at) return "expired";
+    if (leftOf(row) === 0) return "used";
+    return "active";
+  }
+
+  /** Each package's buyers (paid credits) and the sessions they've left. */
+  async function packageStats(runner: Runner = db, packageId?: string) {
+    const at = atSqlOf(now());
+    const rows = await runner
+      .select({
+        packageId: credits.packageId,
+        buyers: count(),
+        left: sql<number>`coalesce(sum(case when ${credits.status} = 'active' and (${credits.expiresAt} is null or ${credits.expiresAt} > ${at}) then greatest(${leftSql}, 0) else 0 end), 0)`,
+      })
+      .from(credits)
+      .where(
+        and(
+          inArray(credits.status, ["active", "refunded"]),
+          packageId ? eq(credits.packageId, packageId) : undefined,
+        ),
+      )
+      .groupBy(credits.packageId);
+    return new Map(
+      rows.map((row) => [
+        row.packageId,
+        { buyers: Number(row.buyers), left: Number(row.left) },
+      ]),
+    );
+  }
+
+  const adminPackage = (
+    row: PackageRow,
+    type: Pick<TypeRow, "title" | "minutes"> | null,
+    stats?: { buyers: number; left: number },
+  ): AdminBookingPackage => ({
+    id: row.id,
+    title: row.title,
+    typeId: row.typeId,
+    typeTitle: type?.title ?? "",
+    minutes: type?.minutes ?? 0,
+    sessions: row.sessions,
+    price: row.price,
+    expiryDays: row.expiryDays,
+    status: row.status as BookingPackageStatus,
+    position: row.position,
+    buyers: stats?.buyers ?? 0,
+    creditsLeft: stats?.left ?? 0,
+    productId: row.productId,
+  });
+
+  async function listPackages() {
+    const [rows, stats, store] = await Promise.all([
+      db
+        .select({
+          row: packagesTable,
+          title: types.title,
+          minutes: types.minutes,
+        })
+        .from(packagesTable)
+        .innerJoin(types, eq(types.id, packagesTable.typeId))
+        .orderBy(asc(packagesTable.position), asc(packagesTable.createdAt)),
+      packageStats(),
+      readStoreSettings(db),
+    ]);
+    return {
+      packages: rows.map(({ row, ...type }) =>
+        adminPackage(row, type, stats.get(row.id)),
+      ),
+      currency: store.currency,
+      checkout: checkoutOn(),
+    };
+  }
+
+  async function onePackage(id: string, runner: Runner = db) {
+    const [found] = await runner
+      .select({
+        row: packagesTable,
+        title: types.title,
+        minutes: types.minutes,
+      })
+      .from(packagesTable)
+      .innerJoin(types, eq(types.id, packagesTable.typeId))
+      .where(eq(packagesTable.id, id));
+    if (!found) throw fail(404, "That package doesn't exist");
+    const stats = await packageStats(runner, id);
+    return adminPackage(found.row, found, stats.get(id));
+  }
+
+  /**
+   * A package's store product (kind `booking`, unlisted), one variant whose
+   * id is the package's at its price: on sale while the package and its
+   * type are, archived otherwise, and kept for the orders that bought it.
+   */
+  async function syncPackageProduct(
+    tx: Executor,
+    row: PackageRow,
+    type: TypeRow,
+    actorId: string | null,
+  ) {
+    const at = now();
+    const selling = row.status === "active" && type.status === "active";
+    const description = `${bookingPackageWords(row.sessions, type.minutes)}: ${type.title}`;
+    const [product] = row.productId
+      ? await tx.select().from(products).where(eq(products.id, row.productId))
+      : [];
+    const productId = product?.id ?? crypto.randomUUID();
+    if (!product) {
+      await tx.insert(products).values({
+        id: productId,
+        slug: `booking-package-${row.id}`,
+        title: row.title,
+        description,
+        kind: "booking",
+        status: selling ? "active" : "archived",
+        options: [],
+        createdBy: actorId,
+        updatedBy: actorId,
+        createdAt: at,
+        updatedAt: at,
+        publishedAt: at,
+      });
+      await tx
+        .update(packagesTable)
+        .set({ productId })
+        .where(eq(packagesTable.id, row.id));
+    } else
+      await tx
+        .update(products)
+        .set({
+          title: row.title,
+          description,
+          status: selling ? "active" : "archived",
+          updatedBy: actorId,
+          updatedAt: at,
+        })
+        .where(eq(products.id, product.id));
+    await tx
+      .insert(variants)
+      .values({
+        id: row.id,
+        productId,
+        position: 0,
+        options: [],
+        price: row.price,
+        createdAt: at,
+        updatedAt: at,
+      })
+      .onConflictDoUpdate({
+        target: variants.id,
+        set: { productId, price: row.price, available: true, updatedAt: at },
+      });
+    return productId;
+  }
+
+  /**
+   * A package's type: one of the host's, and paid. A free session needs no
+   * package, and its sessions couldn't be told from a free booking.
+   * `keepFree` lets a package whose type was free already be saved off
+   * sale, so it can still be switched off.
+   */
+  async function packageType(tx: Executor, typeId: string, keepFree = false) {
+    const [type] = await tx.select().from(types).where(eq(types.id, typeId));
+    if (!type) throw fail(400, "Choose one of your booking types");
+    if (type.price === 0 && !keepFree)
+      throw fail(
+        400,
+        "That session is free, so it needs no package: choose a paid one",
+      );
+    return type;
+  }
+
+  async function createPackage(raw: unknown, actorId: string) {
+    const input = bookingPackageInputSchema.parse(raw);
+    const id = await db.transaction(async (tx) => {
+      const [{ total } = { total: 0 }] = await tx
+        .select({ total: count() })
+        .from(packagesTable);
+      if (Number(total) >= bookingLimits.packages)
+        throw fail(
+          409,
+          `You can have ${bookingLimits.packages} packages at most`,
+        );
+      const type = await packageType(tx, input.typeId);
+      const at = now();
+      const [row] = await tx
+        .insert(packagesTable)
+        .values({
+          id: crypto.randomUUID(),
+          ...input,
+          position: Number(total),
+          createdAt: at,
+          updatedAt: at,
+        })
+        .returning();
+      if (!row) throw fail(409, "That package wasn't saved");
+      await syncPackageProduct(tx, row, type, actorId);
+      return row.id;
+    });
+    return onePackage(id);
+  }
+
+  /**
+   * A package saved. What it changes is what's sold from now on: buyers
+   * keep the sessions, and the time to use them, they bought.
+   */
+  async function savePackage(id: string, raw: unknown, actorId: string) {
+    const input = bookingPackageInputSchema.parse(raw);
+    await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(packagesTable)
+        .where(eq(packagesTable.id, id))
+        .for("update");
+      if (!existing) throw fail(404, "That package doesn't exist");
+      if (input.typeId !== existing.typeId) {
+        const [{ sold } = { sold: 0 }] = await tx
+          .select({ sold: count() })
+          .from(credits)
+          .where(and(eq(credits.packageId, id), ne(credits.status, "lapsed")));
+        if (Number(sold) > 0)
+          throw fail(
+            409,
+            "It's been bought, so its sessions stay of the same type: add a new package for another",
+          );
+      }
+      const type = await packageType(
+        tx,
+        input.typeId,
+        input.typeId === existing.typeId && input.status === "hidden",
+      );
+      const [row] = await tx
+        .update(packagesTable)
+        .set({ ...input, updatedAt: now() })
+        .where(eq(packagesTable.id, id))
+        .returning();
+      if (row) await syncPackageProduct(tx, row, type, actorId);
+    });
+    return onePackage(id);
+  }
+
+  async function deletePackage(id: string, actorId: string) {
+    await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(packagesTable)
+        .where(eq(packagesTable.id, id))
+        .for("update");
+      if (!row) throw fail(404, "That package doesn't exist");
+      // Every purchase counts, lapsed ones too: a late payment still turns
+      // a lapsed one on.
+      const [{ sold } = { sold: 0 }] = await tx
+        .select({ sold: count() })
+        .from(credits)
+        .where(eq(credits.packageId, id));
+      if (Number(sold) > 0)
+        throw fail(
+          409,
+          "Someone has bought it, or started to: switch it off instead, so nobody new can buy it",
+        );
+      // Its product stays for any order that opened a checkout, archived.
+      if (row.productId)
+        await tx
+          .update(products)
+          .set({ status: "archived", updatedBy: actorId, updatedAt: now() })
+          .where(eq(products.id, row.productId));
+      await tx.delete(packagesTable).where(eq(packagesTable.id, id));
+    });
+    return { ok: true as const };
+  }
+
+  const adminCredit = (
+    row: CreditRow,
+    number: number | null,
+  ): AdminBookingCredit & { userId: string } => ({
+    id: row.id,
+    name: "",
+    email: "",
+    state: creditState(row),
+    sessions: row.sessions,
+    used: row.used,
+    added: row.added,
+    voided: row.voided,
+    left: leftOf(row),
+    expiresAt: row.expiresAt?.toISOString() ?? null,
+    boughtAt: (row.paidAt ?? row.createdAt).toISOString(),
+    orderId: row.orderId,
+    orderNumber: number,
+    userId: row.userId,
+  });
+
+  /** A package and who bought it (paid), newest first, 500 at most. */
+  async function packageBuyers(id: string) {
+    const [pkg, rows, store] = await Promise.all([
+      onePackage(id),
+      db
+        .select({
+          credit: credits,
+          number: orders.number,
+          name: users.name,
+          email: users.email,
+        })
+        .from(credits)
+        .innerJoin(users, eq(users.id, credits.userId))
+        .leftJoin(orders, eq(orders.id, credits.orderId))
+        .where(
+          and(
+            eq(credits.packageId, id),
+            inArray(credits.status, ["active", "refunded"]),
+          ),
+        )
+        .orderBy(desc(credits.paidAt), desc(credits.createdAt))
+        .limit(bookingLimits.packageBuyers),
+      readStoreSettings(db),
+    ]);
+    return {
+      package: pkg,
+      buyers: rows.map(({ credit, number, name, email }) => ({
+        ...adminCredit(credit, number),
+        name,
+        email,
+      })),
+      currency: store.currency,
+    };
+  }
+
+  /**
+   * An admin adds a session to a buyer's package, or takes one off (one
+   * left at least). Under the credit's row lock, so it never crosses a
+   * booking spending the last one.
+   */
+  async function adjustCredit(id: string, raw: unknown) {
+    const { change } = bookingCreditAdjustInputSchema.parse(raw);
+    return db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(credits)
+        .where(eq(credits.id, id))
+        .for("update");
+      if (!row || (row.status !== "active" && row.status !== "refunded"))
+        throw fail(404, "That buyer's package doesn't exist");
+      if (row.status !== "active")
+        throw fail(
+          409,
+          "Its order was refunded, so its sessions were cancelled",
+        );
+      if (row.expiresAt && row.expiresAt <= now())
+        throw fail(
+          409,
+          "It has run out, so its sessions can't be booked: nothing to add or take off",
+        );
+      if (change < 0 && leftOf(row) < 1)
+        throw fail(409, "It has no sessions left to take off");
+      if (change > 0 && leftOf(row) >= bookingLimits.packageSessions)
+        throw fail(
+          409,
+          `A package has ${bookingLimits.packageSessions} sessions left at most`,
+        );
+      const [saved] = await tx
+        .update(credits)
+        .set({ added: row.added + change, updatedAt: now() })
+        .where(eq(credits.id, id))
+        .returning();
+      const after = saved ?? row;
+      return {
+        credit: after,
+        before: leftOf(row),
+        left: leftOf(after),
+        change,
+      };
+    });
+  }
+
+  /** The packages on sale on /book: on, of an open type, while Stripe is
+   * set up. */
+  async function onSale(runner: Runner = db): Promise<PublicBookingPackage[]> {
+    if (!checkoutOn()) return [];
+    const rows = await runner
+      .select({ row: packagesTable, type: types })
+      .from(packagesTable)
+      .innerJoin(types, eq(types.id, packagesTable.typeId))
+      .where(
+        and(eq(packagesTable.status, "active"), eq(types.status, "active")),
+      )
+      .orderBy(asc(packagesTable.position), asc(packagesTable.createdAt));
+    return rows.map(({ row, type }) => ({
+      id: row.id,
+      title: row.title,
+      sessions: row.sessions,
+      price: row.price,
+      expiryDays: row.expiryDays,
+      type: { slug: type.slug, title: type.title, minutes: type.minutes },
+    }));
+  }
+
+  /** The signed-in booker's packages of a type a session can be booked
+   * from, the soonest to run out first. */
+  async function creditsFor(
+    runner: Runner,
+    userId: string,
+    typeId: string,
+  ): Promise<BookingPageCredit[]> {
+    const rows = await runner
+      .select()
+      .from(credits)
+      .where(
+        and(
+          eq(credits.userId, userId),
+          eq(credits.typeId, typeId),
+          spendable(now()),
+        ),
+      )
+      .orderBy(sql`${credits.expiresAt} asc nulls last`, asc(credits.paidAt))
+      .limit(20);
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      left: leftOf(row),
+      expiresAt: row.expiresAt?.toISOString() ?? null,
+    }));
+  }
+
+  const accountHref = `/account?tab=orders`;
+
+  /**
+   * Buys a package: a store order of its product, paid through Stripe's
+   * embedded checkout, and the buyer's credit for it, waiting on the
+   * webhook. Only signed in: the sessions are kept on the account.
+   */
+  async function buyPackage(
+    id: string,
+    buyer: { id: string; email: string; name: string },
+  ): Promise<BookingPackageCheckout> {
+    const store = await readStoreSettings(db);
+    if (!checkoutOn())
+      throw fail(503, "Packages can't be bought here yet. Try again later.");
+    const placed = await db.transaction(async (tx) => {
+      const [found] = await tx
+        .select({ row: packagesTable, type: types })
+        .from(packagesTable)
+        .innerJoin(types, eq(types.id, packagesTable.typeId))
+        .where(
+          and(
+            eq(packagesTable.id, id),
+            eq(packagesTable.status, "active"),
+            eq(types.status, "active"),
+          ),
+        );
+      if (!found) throw fail(404, "That package isn't on sale");
+      const { row, type } = found;
+      const productId =
+        row.productId ?? (await syncPackageProduct(tx, row, type, null));
+      const at = now();
+      const orderId = crypto.randomUUID();
+      const orderItemId = crypto.randomUUID();
+      const [order] = await tx
+        .insert(orders)
+        .values({
+          id: orderId,
+          cartId: null,
+          userId: buyer.id,
+          currency: store.currency,
+          subtotal: row.price,
+          discount: 0,
+          total: row.price,
+          promotionCodes: [],
+          email: buyer.email,
+          name: buyer.name || null,
+          reservedUntil: new Date(at.getTime() + sessionFor),
+        })
+        .returning({ number: orders.number });
+      const words = bookingPackageWords(row.sessions, type.minutes);
+      await tx.insert(orderItems).values({
+        id: orderItemId,
+        orderId,
+        position: 0,
+        productId,
+        variantId: row.id,
+        title: row.title,
+        variantTitle: `${words}: ${type.title}`,
+        image: null,
+        kind: "booking",
+        unitPrice: row.price,
+        quantity: 1,
+      });
+      await tx.insert(credits).values({
+        id: crypto.randomUUID(),
+        packageId: row.id,
+        typeId: type.id,
+        title: row.title,
+        userId: buyer.id,
+        orderId,
+        orderItemId,
+        sessions: row.sessions,
+        expiryDays: row.expiryDays,
+        createdAt: at,
+        updatedAt: at,
+      });
+      return { orderId, number: order?.number ?? 0, row, words, type };
+    });
+    const stripe = gateway();
+    if (!stripe || !deps.publishableKey) {
+      await db.delete(orders).where(eq(orders.id, placed.orderId));
+      throw fail(503, "Packages can't be bought here yet. Try again later.");
+    }
+    let session: { id: string; clientSecret: string };
+    try {
+      session = await stripe.createSession({
+        orderId: placed.orderId,
+        orderNumber: placed.number,
+        currency: store.currency,
+        lines: [
+          {
+            name: placed.row.title,
+            description: `${placed.words}: ${placed.type.title}`,
+            image: null,
+            unitAmount: placed.row.price,
+            quantity: 1,
+          },
+        ],
+        email: buyer.email,
+        returnUrl: `${origin}${accountHref}`,
+        expiresAt: new Date(Date.now() + sessionFor),
+        shipping: null,
+        automaticTax: store.taxMode === "stripe",
+        pricesIncludeTax: store.pricesIncludeTax,
+        coupon: null,
+        phone: false,
+        branding: {
+          ...storeCheckoutBranding,
+          displayName: await siteName(),
+        },
+      });
+    } catch (error) {
+      // Nothing to pay: the order and its credit go.
+      await db.delete(orders).where(eq(orders.id, placed.orderId));
+      logger?.warn(
+        { errorName: error instanceof Error ? error.name : "Error" },
+        "Opening a package's checkout failed",
+      );
+      throw fail(503, "Stripe didn't answer. Try again in a moment.");
+    }
+    await db
+      .update(orders)
+      .set({ stripeSessionId: session.id, updatedAt: new Date() })
+      .where(eq(orders.id, placed.orderId));
+    return {
+      clientSecret: session.clientSecret,
+      publishableKey: deps.publishableKey,
+      total: placed.row.price,
+      currency: store.currency,
+      href: accountHref,
+    };
+  }
+
+  /** The signed-in buyer's packages, newest first: paid ones, and one
+   * being paid for: its checkout still open, or paid and waiting on
+   * Stripe's webhook (a day at most), or paid by a method that takes days
+   * to settle, such as a bank debit (`processing`, until it settles or
+   * fails). */
+  async function accountCredits(userId: string) {
+    const dayAgo = new Date(now().getTime() - 24 * hour);
+    const rows = await db
+      .select({ credit: credits, type: types })
+      .from(credits)
+      .innerJoin(orders, eq(orders.id, credits.orderId))
+      .leftJoin(types, eq(types.id, credits.typeId))
+      .where(
+        and(
+          eq(credits.userId, userId),
+          or(
+            inArray(credits.status, ["active", "refunded"]),
+            and(
+              eq(credits.status, "pending"),
+              isNotNull(orders.stripeSessionId),
+              or(
+                and(
+                  eq(orders.status, "pending"),
+                  gt(credits.createdAt, dayAgo),
+                ),
+                eq(orders.status, "processing"),
+              ),
+            ),
+          ),
+        ),
+      )
+      .orderBy(desc(credits.createdAt))
+      .limit(100);
+    return {
+      credits: rows.map(({ credit, type }): AccountBookingCredit => {
+        const state = creditState(credit);
+        return {
+          id: credit.id,
+          title: credit.title,
+          typeTitle: type?.title ?? credit.title,
+          minutes: type?.minutes ?? 0,
+          state,
+          sessions: credit.sessions + credit.added,
+          used: credit.used,
+          left: state === "active" ? leftOf(credit) : 0,
+          expiresAt: credit.expiresAt?.toISOString() ?? null,
+          boughtAt: (credit.paidAt ?? credit.createdAt).toISOString(),
+          bookHref:
+            state === "active" && type?.status === "active"
+              ? bookTypePath(type.slug)
+              : null,
+          orderId: credit.orderId,
+        };
+      }),
+    };
+  }
+
+  /**
+   * Stripe's webhook paid a package's order: its credits are on, their
+   * time to run out counted from the payment, and the buyer is emailed.
+   * Refunded in full before this came, they're cancelled instead.
+   */
+  async function issueCredits(
+    tx: BillingTransaction,
+    order: OrderRow,
+    context: BillingHookContext,
+  ) {
+    const waiting = await tx
+      .select()
+      .from(credits)
+      .where(
+        and(
+          eq(credits.orderId, order.id),
+          inArray(credits.status, ["pending", "lapsed"]),
+        ),
+      )
+      .for("update");
+    if (!waiting.length) return;
+    const at = now();
+    const paidAt = order.paidAt ?? at;
+    const issued: string[] = [];
+    for (const row of waiting) {
+      if (order.status === "refunded") {
+        await tx
+          .update(credits)
+          .set({
+            status: "refunded",
+            paidAt,
+            voided: leftOf(row),
+            updatedAt: at,
+          })
+          .where(eq(credits.id, row.id));
+        continue;
+      }
+      await tx
+        .update(credits)
+        .set({
+          status: "active",
+          paidAt,
+          expiresAt: row.expiryDays
+            ? new Date(paidAt.getTime() + row.expiryDays * 24 * hour)
+            : null,
+          mailPending: "bought",
+          updatedAt: at,
+        })
+        .where(eq(credits.id, row.id));
+      issued.push(row.id);
+    }
+    if (issued.length)
+      context.afterCommit(
+        () => void mailCredits(issued).catch(() => undefined),
+      );
   }
 
   /* Availability ------------------------------------------------------------ */
@@ -899,31 +1635,36 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       types: rows
         .filter((row) => row.price === 0 || checkoutOn())
         .map(publicType),
+      packages: await onSale(),
       currency: store.currency,
     };
   }
 
-  async function page(slug: string) {
+  async function page(slug: string, viewer: { id: string } | null = null) {
     const row = await activeType(db, slug);
     if (!row) throw fail(404, goneMessage);
-    const [settings, store] = await Promise.all([
+    const [settings, store, mine] = await Promise.all([
       readSettings(),
       readStoreSettings(db),
+      viewer && row.price > 0 ? creditsFor(db, viewer.id, row.id) : [],
     ]);
-    const payable = row.price === 0 || checkoutOn();
+    // A booker with a package's sessions left books with no checkout.
+    const payable = row.price === 0 || checkoutOn() || mine.length > 0;
     return {
       type: publicType(row),
       currency: store.currency,
       hostTimeZone: settings.timeZone,
       slots: payable ? await slotsFor(db, row, settings) : [],
       payable,
+      credits: mine,
     };
   }
 
   /**
    * Books a slot of a type. Free: confirmed and emailed now. Paid: held
    * for 15 minutes in a store order paid through Stripe's embedded
-   * checkout; Stripe's webhook confirms it.
+   * checkout; Stripe's webhook confirms it. From a package (part B2): one
+   * of its sessions is spent and it's confirmed now, with no checkout.
    */
   async function book(
     slug: string,
@@ -933,6 +1674,8 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     const input = bookingCreateInputSchema.parse(raw);
     if (looksAutomated(input))
       throw fail(400, "That didn't go through. Try again.");
+    if (input.creditId && !viewer)
+      throw fail(403, "Sign in to book from your package");
     const store = await readStoreSettings(db);
     const startsAt = new Date(input.startsAt);
     const placed = await db
@@ -940,7 +1683,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         const settings = await lockSettings(tx);
         const row = await activeType(tx, slug);
         if (!row) throw fail(404, goneMessage);
-        if (row.price > 0 && !checkoutOn())
+        if (!input.creditId && row.price > 0 && !checkoutOn())
           throw fail(
             503,
             "Paid sessions can't be booked here yet. Try again later.",
@@ -954,9 +1697,29 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         const endsAt = new Date(startsAt.getTime() + row.minutes * 60_000);
         let orderId: string | null = null;
         let orderItemId: string | null = null;
+        let creditId: string | null = null;
         let number = 0;
         const reservedUntil = new Date(at.getTime() + holdFor);
-        if (row.price > 0) {
+        if (input.creditId && viewer && row.price > 0) {
+          // One of the booker's sessions of this type, spent only while one
+          // is left: the update's condition is checked again under its row
+          // lock, so two bookings never spend the last one.
+          const [spent] = await tx
+            .update(credits)
+            .set({ used: sql`${credits.used} + 1`, updatedAt: at })
+            .where(
+              and(
+                eq(credits.id, input.creditId),
+                eq(credits.userId, viewer.id),
+                eq(credits.typeId, row.id),
+                spendable(at),
+              ),
+            )
+            .returning({ id: credits.id });
+          if (!spent)
+            throw fail(409, "That package has no sessions left to book");
+          creditId = spent.id;
+        } else if (row.price > 0) {
           if (!row.productId) await syncProduct(tx, row, null);
           const [fresh] = await tx
             .select({ productId: types.productId })
@@ -1012,9 +1775,11 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           email: input.email.toLowerCase(),
           timeZone: input.timeZone,
           note: input.note,
-          price: row.price,
+          // A package's session was paid for with the package.
+          price: creditId ? 0 : row.price,
           orderId,
           orderItemId,
+          creditId,
           userId: viewer?.id ?? null,
           mailPending: orderId ? null : "confirmed",
           createdAt: at,
@@ -1124,10 +1889,11 @@ export function createBookings(db: Database, deps: BookingsDeps) {
 
   async function view(token: string): Promise<PublicBooking> {
     const row = await byToken(db, token);
-    const [type, settings, store, order] = await Promise.all([
+    const [type, settings, store, credit, order] = await Promise.all([
       typeOf(db, row),
       readSettings(),
       readStoreSettings(db),
+      row.creditId ? creditOf(db, row.creditId) : null,
       row.orderId
         ? db
             .select({
@@ -1174,7 +1940,23 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           : null,
       confirming,
       typeHref: type?.status === "active" ? bookTypePath(type.slug) : null,
+      credit: credit
+        ? {
+            title: credit.title,
+            back: row.creditBack,
+            returns:
+              row.status === "confirmed" &&
+              credit.status === "active" &&
+              credit.used > 0 &&
+              !(credit.expiresAt && credit.expiresAt <= now()),
+          }
+        : null,
     };
+  }
+
+  async function creditOf(runner: Runner, id: string) {
+    const [row] = await runner.select().from(credits).where(eq(credits.id, id));
+    return row ?? null;
   }
 
   /** The times a booking can move to: its type's open slots, less its own. */
@@ -1272,7 +2054,9 @@ export function createBookings(db: Database, deps: BookingsDeps) {
   /**
    * Cancels a confirmed booking: the booker's before its cut-off, or the
    * host's any time. Paid, its order's line is taken back and its price
-   * refunded through Stripe once the change is saved.
+   * refunded through Stripe once the change is saved. Booked from a
+   * package, its session goes back to the package, unless the package's
+   * order was refunded since.
    */
   async function cancelRow(
     id: string,
@@ -1296,12 +2080,29 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         );
       const at = now();
       const refundKey = row.orderId ? `booking-cancel-${row.id}` : null;
+      const [back] = row.creditId
+        ? await tx
+            .update(credits)
+            .set({ used: sql`${credits.used} - 1`, updatedAt: at })
+            .where(
+              and(
+                eq(credits.id, row.creditId),
+                eq(credits.status, "active"),
+                gt(credits.used, 0),
+                // A package that has run out gets nothing back: it
+                // couldn't be booked from.
+                or(isNull(credits.expiresAt), gt(credits.expiresAt, at)),
+              ),
+            )
+            .returning({ id: credits.id })
+        : [];
       await tx
         .update(bookings)
         .set({
           status: "cancelled",
           cancelledAt: at,
           cancelReason: reason,
+          creditBack: !!back,
           // The booker's reason is kept as their note's postscript only on
           // the booking, never on the order's timeline.
           note: note
@@ -1585,6 +2386,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
 
   const orderSide: BookingOrders = {
     async issue(tx, order, context) {
+      await issueCredits(tx, order, context);
       const own = await tx
         .select()
         .from(bookings)
@@ -1718,6 +2520,17 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     const when = bookingWhenWords(row, zone);
     const key = `booking-${row.id}-${kind}-${row.version}`;
     const money = kind === "cancelled" ? await refundOf(row) : null;
+    const credit = row.creditId ? await creditOf(db, row.creditId) : null;
+    // Booked from a package (part B2): what's left of it.
+    const fromPackage = !credit
+      ? ""
+      : kind === "cancelled"
+        ? row.creditBack
+          ? `The session is back in your ${credit.title}: ${bookingCreditsLeftWords(leftOf(credit))}.`
+          : ""
+        : kind === "confirmed"
+          ? `It's from your ${credit.title}: ${bookingCreditsLeftWords(leftOf(credit))}.`
+          : "";
     if (kind === "cancelled") {
       const reason = (row.cancelReason ?? "host") as CancelReason;
       const [type] = row.typeId
@@ -1737,6 +2550,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           : money?.owed
             ? `Your ${money.owed} refund is on its way.`
             : "",
+        fromPackage,
         type?.status === "active"
           ? "You can book another time whenever suits you."
           : "",
@@ -1773,7 +2587,12 @@ export function createBookings(db: Database, deps: BookingsDeps) {
             : `You're booked: ${row.title}`,
           body: moved
             ? `Your ${row.title} has moved to ${when}. The calendar file below replaces the old one.`
-            : `Your ${row.title} is booked for ${when}.${row.meetingUrl ? " Join with the link below at the time." : ""} If your plans change, move or cancel it from your booking's page.`,
+            : [
+                `Your ${row.title} is booked for ${when}.${row.meetingUrl ? " Join with the link below at the time." : ""} If your plans change, move or cancel it from your booking's page.`,
+                fromPackage,
+              ]
+                .filter(Boolean)
+                .join("\n\n"),
           blocks: blocksOf(row, zone, token),
           title: "See your booking",
           url: page,
@@ -1781,7 +2600,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         { idempotencyKey: key },
       );
     }
-    await notifyHost(row, kind, key, money);
+    await notifyHost(row, kind, key, money, credit);
   }
 
   /**
@@ -1858,6 +2677,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     kind: MailKind,
     key: string,
     money: Awaited<ReturnType<typeof refundOf>>,
+    credit: CreditRow | null = null,
   ) {
     const taken = kind === "cancelled" && row.cancelReason === "taken";
     if (taken && !money?.owed) return;
@@ -1894,6 +2714,13 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         body: [
           lead,
           owed,
+          credit
+            ? kind === "cancelled"
+              ? row.creditBack
+                ? `The session went back to their ${credit.title}.`
+                : ""
+              : `Booked from their ${credit.title}.`
+            : "",
           `Their email: ${row.email}`,
           row.note ? `Their note: ${row.note}` : "",
         ]
@@ -1976,6 +2803,128 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           .where(
             and(eq(bookings.id, row.id), sql`${bookings.mailPending} is null`),
           );
+      }
+    }
+    return { sent, failed };
+  }
+
+  /**
+   * A bought package's email: its sessions, until when, and where to book
+   * one. The host hears of it too.
+   */
+  async function mailCredit(row: CreditRow) {
+    if (!deps.sendEmail) return;
+    const [[type], [order], settings] = await Promise.all([
+      row.typeId
+        ? db.select().from(types).where(eq(types.id, row.typeId))
+        : Promise.resolve([] as TypeRow[]),
+      db
+        .select({ email: orders.email, name: orders.name })
+        .from(orders)
+        .where(eq(orders.id, row.orderId)),
+      readSettings(),
+    ]);
+    if (!order?.email) return;
+    const left = leftOf(row);
+    const until = row.expiresAt
+      ? bookingDayWords(row.expiresAt, settings.timeZone, true)
+      : null;
+    const sessions = `${left} ${type ? `${type.title} ` : ""}session${left === 1 ? "" : "s"}`;
+    await deps.sendEmail(
+      {
+        kind: "booking",
+        email: order.email,
+        name: firstName(order.name ?? ""),
+        subject: `Your ${row.title}: ${bookingCreditsLeftWords(left)}`,
+        body: [
+          `Thanks for buying ${row.title}. You have ${sessions} to book${until ? ` by ${until}` : ""}.`,
+          "Choose a time on the booking page while you're signed in, and it's taken from your package: there's nothing more to pay. Your account shows how many you have left.",
+        ].join("\n\n"),
+        blocks: [
+          {
+            type: "table",
+            rows: [
+              ["Sessions", `${left} of ${row.sessions + row.added} left`],
+              ["Book by", until ?? "They don't run out"],
+            ],
+            strong: 0,
+          },
+          {
+            type: "link",
+            href: `${origin}${accountHref}`,
+            label: "See your packages",
+          },
+        ],
+        title: "Book a session",
+        url:
+          type?.status === "active"
+            ? `${origin}${bookTypePath(type.slug)}`
+            : `${origin}${accountHref}`,
+      },
+      { idempotencyKey: `booking-credit-${row.id}-bought` },
+    );
+    if (!settings.notifyEmail) return;
+    await deps.sendEmail(
+      {
+        kind: "booking",
+        email: settings.notifyEmail,
+        name: "there",
+        subject: `Package bought: ${row.title} by ${order.name || order.email}`,
+        body: [
+          `${order.name || order.email} bought ${row.title}: ${sessions} to book${until ? ` by ${until}` : ""}.`,
+          `Their email: ${order.email}`,
+        ].join("\n\n"),
+        title: "Open bookings",
+        url: `${origin}/admin/bookings?tab=packages`,
+      },
+      { idempotencyKey: `booking-credit-${row.id}-bought-host` },
+    );
+  }
+
+  /** Bought packages' emails still to send (or only these), claimed first
+   * as bookings' are. */
+  async function mailCredits(ids?: string[]) {
+    if (!deps.sendEmail || !deps.emailReady) return { sent: 0, failed: 0 };
+    const due = await db
+      .select({ id: credits.id })
+      .from(credits)
+      .where(
+        and(
+          eq(credits.mailPending, "bought"),
+          ids ? inArray(credits.id, ids) : undefined,
+        ),
+      )
+      .orderBy(asc(credits.updatedAt))
+      .limit(50);
+    let sent = 0;
+    let failed = 0;
+    for (const item of due) {
+      const [row] = await db
+        .update(credits)
+        .set({ mailPending: null })
+        .where(and(eq(credits.id, item.id), eq(credits.mailPending, "bought")))
+        .returning();
+      if (!row) continue;
+      try {
+        await mailCredit(row);
+        await db
+          .update(credits)
+          .set({ mailedAt: now() })
+          .where(eq(credits.id, row.id));
+        sent += 1;
+      } catch (error) {
+        failed += 1;
+        logger?.warn(
+          {
+            creditId: row.id,
+            errorName: error instanceof Error ? error.name : "Error",
+          },
+          "A package's email failed; it's tried again on the next tick",
+        );
+        await db
+          .update(credits)
+          .set({ mailPending: "bought" })
+          .where(and(eq(credits.id, row.id), isNull(credits.mailPending)));
       }
     }
     return { sent, failed };
@@ -2148,8 +3097,9 @@ export function createBookings(db: Database, deps: BookingsDeps) {
   /**
    * Every minute on the server: open checkouts past their 15 minutes are
    * ended at Stripe (the webhook closes their orders), held bookings
-   * whose checkout lapsed or closed give their slots back, refunds Stripe
-   * refused are asked for again, and emails that failed are tried again.
+   * whose checkout lapsed or closed give their slots back (and packages
+   * whose checkout closed unpaid lapse), refunds Stripe refused are asked
+   * for again, and emails that failed are tried again.
    * Then the reminders that are due go, and the host's calendar is read
    * again once 15 minutes have passed since it last was.
    */
@@ -2200,7 +3150,22 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     }
     const refunds = await retryRefunds();
     const expired = await expireLapsed(db);
-    const mail = await mailDue();
+    // A package whose checkout closed unpaid (part B2): its credit lapses.
+    await db
+      .update(credits)
+      .set({ status: "lapsed", updatedAt: now() })
+      .where(
+        and(
+          eq(credits.status, "pending"),
+          sql`exists (select 1 from ${orders} where ${orders.id} = ${credits.orderId} and ${orders.status} in ('expired', 'failed', 'cancelled'))`,
+        ),
+      );
+    const bookingMail = await mailDue();
+    const creditMail = await mailCredits();
+    const mail = {
+      sent: bookingMail.sent + creditMail.sent,
+      failed: bookingMail.failed + creditMail.failed,
+    };
     const reminded = await remindDue();
     const calendarRead = await syncCalendar({ due: true }).catch(
       (error: unknown) => {
@@ -2233,9 +3198,14 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           );
     const [rows, settings, store] = await Promise.all([
       db
-        .select({ booking: bookings, number: orders.number })
+        .select({
+          booking: bookings,
+          number: orders.number,
+          packageTitle: credits.title,
+        })
         .from(bookings)
         .leftJoin(orders, eq(orders.id, bookings.orderId))
+        .leftJoin(credits, eq(credits.id, bookings.creditId))
         .where(where)
         .orderBy(
           when === "upcoming"
@@ -2247,7 +3217,9 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       readStoreSettings(db),
     ]);
     return {
-      bookings: rows.map(({ booking: row, number }) => adminRow(row, number)),
+      bookings: rows.map(({ booking: row, number, packageTitle }) =>
+        adminRow(row, number, packageTitle),
+      ),
       currency: store.currency,
       hostTimeZone: settings.timeZone,
     };
@@ -2256,6 +3228,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
   const adminRow = (
     row: BookingRow,
     number: number | null,
+    packageTitle: string | null = null,
   ): AdminBooking & { userId: string | null } => ({
     id: row.id,
     title: row.title,
@@ -2270,6 +3243,9 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     price: row.price,
     orderId: row.orderId,
     orderNumber: number ?? null,
+    creditId: row.creditId,
+    packageTitle: row.creditId ? packageTitle : null,
+    creditBack: row.creditBack,
     createdAt: row.createdAt.toISOString(),
     userId: row.userId,
   });
@@ -2277,9 +3253,14 @@ export function createBookings(db: Database, deps: BookingsDeps) {
   /** One booking as Admin → Bookings lists it (an agent's read). */
   async function adminGet(id: string) {
     const [found] = await db
-      .select({ booking: bookings, number: orders.number })
+      .select({
+        booking: bookings,
+        number: orders.number,
+        packageTitle: credits.title,
+      })
       .from(bookings)
       .leftJoin(orders, eq(orders.id, bookings.orderId))
+      .leftJoin(credits, eq(credits.id, bookings.creditId))
       .where(and(eq(bookings.id, id), ne(bookings.status, "expired")));
     if (!found) throw fail(404, "That booking doesn't exist");
     const [settings, store] = await Promise.all([
@@ -2287,7 +3268,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       readStoreSettings(db),
     ]);
     return {
-      booking: adminRow(found.booking, found.number),
+      booking: adminRow(found.booking, found.number, found.packageTitle),
       currency: store.currency,
       hostTimeZone: settings.timeZone,
     };
@@ -2309,8 +3290,18 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     ics,
     tick,
     mailDue,
+    mailCredits,
     orderSide,
+    buyPackage,
+    accountCredits,
     admin: {
+      packages: listPackages,
+      onePackage: (id: string) => onePackage(id),
+      createPackage,
+      savePackage,
+      deletePackage,
+      packageBuyers,
+      adjustCredit,
       types: listTypes,
       createType,
       saveType,

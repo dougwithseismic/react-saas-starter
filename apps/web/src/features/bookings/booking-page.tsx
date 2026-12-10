@@ -9,7 +9,8 @@
  * Until the type's cut-off before the start, the booker can move it to
  * another open time or cancel it (a paid one is refunded in full). Moving
  * runs the same checks as booking: a time someone else just took is
- * refused, and the times reload.
+ * refused, and the times reload. Part B2: one booked from a package says
+ * so, and cancelling it gives the session back to the package.
  */
 import {
   bookingClock,
@@ -155,7 +156,11 @@ function CancelForm({
       <p className="bk-muted">
         {booking.price > 0
           ? `Cancel your booking and get ${formatPrice(booking.price, booking.currency)} back to the card you paid with. Refunds take 5 to 10 days to arrive.`
-          : "Cancel your booking so the time opens to someone else."}{" "}
+          : booking.credit?.returns
+            ? `Cancel your booking and the session goes back to your ${booking.credit.title}, to book another time.`
+            : booking.credit
+              ? `Cancel your booking so the time opens to someone else. The session doesn't go back to your ${booking.credit.title}, which can't be booked from any more.`
+              : "Cancel your booking so the time opens to someone else."}{" "}
         This can't be undone.
       </p>
       {error && (
@@ -280,6 +285,8 @@ function Details({
       ) : booking.status === "cancelled" || booking.status === "expired" ? (
         <p className="bk-banner" role="status">
           {booking.cancelReason ?? "This booking is cancelled."}
+          {booking.credit?.back &&
+            ` The session went back to your ${booking.credit.title}.`}
         </p>
       ) : (
         <p className="bk-state" role="status">
@@ -318,7 +325,9 @@ function Details({
           <dd>
             {booking.price > 0
               ? formatPrice(booking.price, booking.currency)
-              : "Free"}
+              : booking.credit
+                ? `A session from your ${booking.credit.title}`
+                : "Free"}
           </dd>
         </div>
       </dl>

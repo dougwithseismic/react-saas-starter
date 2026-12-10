@@ -1,7 +1,11 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  accountBookingCreditListSchema,
   adminBookingListQuerySchema,
   adminBookingListSchema,
+  adminBookingPackageBuyersSchema,
+  adminBookingPackageListSchema,
+  adminBookingPackageSchema,
   adminBookingTypeListSchema,
   adminBookingTypeSchema,
   type BookingCalendar,
@@ -12,8 +16,11 @@ import {
   bookingCancelInputSchema,
   bookingCreatedSchema,
   bookingCreateInputSchema,
+  bookingCreditAdjustInputSchema,
   bookingMoveInputSchema,
   bookingMoveSlotsSchema,
+  bookingPackageCheckoutSchema,
+  bookingPackageInputSchema,
   bookingPageSchema,
   bookingTimeOffInputSchema,
   bookingTypeInputSchema,
@@ -32,9 +39,10 @@ import {
 } from "../../lib/openapi.js";
 import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
+import { authenticated } from "../../middleware/authenticated.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
-import { bookingShown } from "./privacy.js";
+import { bookingShown, creditShown } from "./privacy.js";
 import type { Bookings } from "./service.js";
 
 const tags = ["Bookings"];
@@ -44,6 +52,8 @@ const tokenParams = z.object({ token: z.string().min(1).max(300) });
 const typeParams = z.object({ typeId: z.string().min(1).max(100) });
 const bookingParams = z.object({ bookingId: z.string().min(1).max(100) });
 const timeOffParams = z.object({ timeOffId: z.string().min(1).max(100) });
+const packageParams = z.object({ packageId: z.string().min(1).max(100) });
+const creditParams = z.object({ creditId: z.string().min(1).max(100) });
 const okSchema = z.object({ ok: z.literal(true) });
 const notFound = errorResponse("That booking type or booking doesn't exist");
 const adminErrors = {
@@ -64,7 +74,9 @@ async function viewerOf(c: Context<AppEnv>, auth: Auth) {
  * account needed), a booking's own signed link to see, move or cancel it,
  * and Admin → Bookings: booking types, the host's hours and time off, and
  * the bookings themselves. A paid booking's payment state is only ever
- * written by Stripe's webhook, through the store's order writer.
+ * written by Stripe's webhook, through the store's order writer. Part B2:
+ * packages of sessions, bought signed in through the same checkout, kept
+ * on the buyer's account and booked from with no checkout.
  */
 export function bookingRoutes(auth: Auth, bookings: Bookings) {
   const app = new OpenAPIHono<AppEnv>({
@@ -80,6 +92,11 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
     c.req.method === "POST" ? booking(c, next) : bookingPage(c, next),
   );
   app.use("/bookings/*", rateLimit({ limit: 120, windowMs: 10 * 60 * 1000 }));
+  // Buying a package (part B2): signed in, a few checkouts at a time. Only
+  // its own path: `/book/packages/*` would match `/book/packages` too, a
+  // session type whose address is `packages`.
+  app.use("/book/packages/:packageId", authenticated(auth), booking);
+  app.use("/account/booking-packages", authenticated(auth));
   app.use("/admin/bookings", requireAdmin(auth));
   app.use("/admin/bookings/*", requireAdmin(auth));
 
@@ -94,7 +111,7 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
           responses: {
             200: {
               description:
-                "Every booking type open to book, in the admin's order. A paid type is left out while Stripe isn't set up.",
+                "Every booking type open to book, in the admin's order, and the packages of their sessions on sale. A paid type, and every package, is left out while Stripe isn't set up.",
               content: json(bookingTypeListSchema),
             },
           },
@@ -113,7 +130,7 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
           responses: {
             200: {
               description:
-                "A booking type and its open slots as instants (ISO), earliest first: the host's weekly hours in their own time zone, less time off, the notice, live bookings and their buffers. Show them in the booker's time zone.",
+                "A booking type and its open slots as instants (ISO), earliest first: the host's weekly hours in their own time zone, less time off, the notice, live bookings and their buffers. Show them in the booker's time zone. A signed-in booker also gets their packages of this type with sessions left (`credits`), to book with no checkout.",
               content: json(bookingPageSchema),
             },
             404: notFound,
@@ -121,8 +138,14 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
           },
         }),
         async (c) => {
-          c.header("Cache-Control", "no-store");
-          return c.json(await bookings.page(c.req.valid("param").slug), 200);
+          c.header("Cache-Control", noStore);
+          return c.json(
+            await bookings.page(
+              c.req.valid("param").slug,
+              await viewerOf(c, auth),
+            ),
+            200,
+          );
         },
       )
       .openapi(
@@ -137,13 +160,14 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
           responses: {
             200: {
               description:
-                "Books a slot. Free: confirmed and emailed now (`booked`, with the booking's page). Paid: the slot is held for 15 minutes in a store order paid through Stripe's embedded checkout (`pay`); Stripe's webhook confirms it and sends the email. Two people never get one slot: the second is told it's gone. No account needed; a signed-in booker finds a paid one's order in Account → Orders.",
+                "Books a slot. Free: confirmed and emailed now (`booked`, with the booking's page). Paid: the slot is held for 15 minutes in a store order paid through Stripe's embedded checkout (`pay`); Stripe's webhook confirms it and sends the email. With `creditId`, one of the signed-in booker's packages of this type: a session is taken from it and it's confirmed now (`booked`), with no checkout; two bookings never spend its last one. Two people never get one slot: the second is told it's gone. No account needed otherwise; a signed-in booker finds a paid one's order in Account → Orders.",
               content: json(bookingCreatedSchema),
             },
             400: errorResponse("A field is missing or not valid"),
+            403: errorResponse("Sign in to book from a package"),
             404: notFound,
             409: errorResponse(
-              "That time has gone, or isn't one of the open slots",
+              "That time has gone, isn't one of the open slots, or the package has no sessions left",
             ),
             429: errorResponse("Too many bookings from here"),
             503: errorResponse("Paid sessions can't be booked yet"),
@@ -157,6 +181,58 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
           );
           c.header("Cache-Control", noStore);
           return c.json(result, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/book/packages/{packageId}",
+          tags,
+          security: signedIn,
+          request: { params: packageParams },
+          responses: {
+            200: {
+              description:
+                "Buys a package of sessions: a store order paid through Stripe's embedded checkout. Stripe's webhook adds its sessions to the buyer's account (Account → Orders) and emails them; each is then booked from its type's page with no checkout, until none is left or the package runs out.",
+              content: json(bookingPackageCheckoutSchema),
+            },
+            401: errorResponse("Sign in to buy a package"),
+            404: errorResponse("That package isn't on sale"),
+            429: errorResponse("Too many checkouts from here"),
+            503: errorResponse("Packages can't be bought yet"),
+          },
+        }),
+        async (c) => {
+          const { user } = c.get("session");
+          const result = await bookings.buyPackage(
+            c.req.valid("param").packageId,
+            { id: user.id, email: user.email, name: user.name },
+          );
+          c.header("Cache-Control", noStore);
+          return c.json(result, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/account/booking-packages",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "The signed-in buyer's packages of sessions, newest first: sessions used and left, until when, and where to book one. One still being paid for shows as `paying`.",
+              content: json(accountBookingCreditListSchema),
+            },
+            401: errorResponse("Sign in to continue"),
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", noStore);
+          return c.json(
+            await bookings.accountCredits(c.get("session").user.id),
+            200,
+          );
         },
       )
       // --- A booking by its link --------------------------------------
@@ -244,7 +320,7 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
           responses: {
             200: {
               description:
-                "The booking cancelled before its cut-off. A paid one is refunded in full through Stripe.",
+                "The booking cancelled before its cut-off. A paid one is refunded in full through Stripe; one booked from a package gives its session back.",
               content: json(publicBookingSchema),
             },
             404: notFound,
@@ -324,7 +400,7 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
           responses: {
             200: {
               description:
-                "The host cancels a confirmed booking, whenever it is. A paid one is refunded in full through Stripe; the booker is emailed.",
+                "The host cancels a confirmed booking, whenever it is. A paid one is refunded in full through Stripe; one booked from a package gives its session back, unless the package's order was refunded; the booker is emailed.",
               content: json(okSchema),
             },
             ...adminErrors,
@@ -429,7 +505,7 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
             },
             ...adminErrors,
             409: errorResponse(
-              "It has bookings still to come: hide it instead",
+              "It has bookings still to come, or a package is of it: hide it instead",
             ),
           },
         }),
@@ -537,6 +613,194 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
             await bookings.admin.removeTimeOff(c.req.valid("param").timeOffId),
             200,
           ),
+      )
+      // --- Packages of sessions (part B2) -------------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/bookings/packages",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "Every package of sessions, with its booking type, how many bought it and the sessions they've left, the store's currency, and whether packages can be bought (Stripe is set up)",
+              content: json(adminBookingPackageListSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", noStore);
+          return c.json(await bookings.admin.packages(), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/bookings/packages",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(bookingPackageInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "A package added: N sessions of one booking type at one price, its sessions lasting a number of days from the purchase or for good. It gets its own unlisted store product (kind `booking`), sold from /book alone.",
+              content: json(adminBookingPackageSchema),
+            },
+            ...adminErrors,
+            400: errorResponse("A field is missing, or the type isn't yours"),
+            409: errorResponse("There are 30 packages"),
+          },
+        }),
+        async (c) =>
+          c.json(
+            await bookings.admin.createPackage(
+              c.req.valid("json"),
+              c.get("session").user.id,
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/bookings/packages/{packageId}",
+          tags,
+          security: signedIn,
+          request: { params: packageParams },
+          responses: {
+            200: {
+              description:
+                "A package and who bought it, newest first (500 at most): sessions used, added, cancelled by a refund and left, and until when. A read-only account sees buyers' names as initials and their emails masked.",
+              content: json(adminBookingPackageBuyersSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const privacy = privacyOf(c);
+          const found = await bookings.admin.packageBuyers(
+            c.req.valid("param").packageId,
+          );
+          c.header("Cache-Control", noStore);
+          return c.json(
+            {
+              ...found,
+              buyers: found.buyers.map((row) => creditShown(row, privacy)),
+            },
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "patch",
+          path: "/admin/bookings/packages/{packageId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: packageParams,
+            body: { required: true, content: json(bookingPackageInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "A package saved. It changes what's sold from now on: buyers keep the sessions, and the time to use them, they bought. Once bought, its booking type stays.",
+              content: json(adminBookingPackageSchema),
+            },
+            ...adminErrors,
+            409: errorResponse("It's been bought, so its type stays"),
+          },
+        }),
+        async (c) =>
+          c.json(
+            await bookings.admin.savePackage(
+              c.req.valid("param").packageId,
+              c.req.valid("json"),
+              c.get("session").user.id,
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/bookings/packages/{packageId}",
+          tags,
+          security: signedIn,
+          request: { params: packageParams },
+          responses: {
+            200: {
+              description:
+                "A package nobody bought, or started to buy, removed (a checkout that closed unpaid counts: a late payment still turns it on)",
+              content: json(okSchema),
+            },
+            ...adminErrors,
+            409: errorResponse(
+              "Someone has bought it, or started to: switch it off instead",
+            ),
+          },
+        }),
+        async (c) =>
+          c.json(
+            await bookings.admin.deletePackage(
+              c.req.valid("param").packageId,
+              c.get("session").user.id,
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/bookings/credits/{creditId}/adjust",
+          tags,
+          security: signedIn,
+          request: {
+            params: creditParams,
+            body: {
+              required: true,
+              content: json(bookingCreditAdjustInputSchema),
+            },
+          },
+          responses: {
+            200: {
+              description:
+                "A session added to one buyer's package (`change: 1`), or taken off (`-1`), and audited with what was left. Sessions already booked stay.",
+              content: json(adminBookingPackageBuyersSchema),
+            },
+            ...adminErrors,
+            409: errorResponse(
+              "Its order was refunded, or it has no sessions left to take off",
+            ),
+          },
+        }),
+        async (c) => {
+          const done = await bookings.admin.adjustCredit(
+            c.req.valid("param").creditId,
+            c.req.valid("json"),
+          );
+          c.set("auditDetails", {
+            change: done.change,
+            before: done.before,
+            left: done.left,
+          });
+          const privacy = privacyOf(c);
+          const found = await bookings.admin.packageBuyers(
+            done.credit.packageId ?? "",
+          );
+          c.header("Cache-Control", noStore);
+          return c.json(
+            {
+              ...found,
+              buyers: found.buyers.map((row) => creditShown(row, privacy)),
+            },
+            200,
+          );
+        },
       )
       // --- The host's calendar (part B) ---------------------------------
       // Its address is a secret: no response carries it (only its host,

@@ -111,6 +111,90 @@ export const bookingTypes = pgTable(
   ],
 );
 
+// Part B2: a package of sessions of one booking type ("5 × 60-minute
+// coaching"), sold once through the store's checkout as its own unlisted
+// product (kind `booking`, `product_id`, one variant whose id is this
+// package's). `expiry_days`: how long the sessions last from the purchase;
+// null, they don't run out. A package somebody bought can't be deleted,
+// only switched off (`hidden`): what they bought stays theirs.
+export const bookingPackages = pgTable(
+  "booking_packages",
+  {
+    id: text("id").primaryKey(),
+    typeId: text("type_id")
+      .notNull()
+      .references(() => bookingTypes.id, { onDelete: "restrict" }),
+    title: text("title").notNull(),
+    sessions: integer("sessions").notNull(),
+    price: integer("price").notNull(),
+    expiryDays: integer("expiry_days"),
+    status: text("status").notNull().default("active"),
+    position: integer("position").notNull().default(0),
+    productId: text("product_id").references(() => storeProducts.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("booking_packages_type_idx").on(t.typeId),
+    index("booking_packages_position_idx").on(t.position, t.createdAt),
+  ],
+);
+
+// A package somebody bought: its sessions as credits on their account.
+// Made `pending` with its order at checkout, `active` once Stripe's
+// webhook says it's paid (`expires_at` counted from then), `refunded` when
+// its order line is taken back (what was left is `voided`), `lapsed` when
+// the checkout never was paid. What's left is `sessions + added - used -
+// voided`; spending one is a conditional update that never takes it below
+// zero, so two bookings can't spend the last one. `added`: credits an
+// admin added (or, below zero, removed). `mail_pending`: the buyer's email
+// still to send ('bought').
+export const bookingCredits = pgTable(
+  "booking_credits",
+  {
+    id: text("id").primaryKey(),
+    packageId: text("package_id").references(() => bookingPackages.id, {
+      onDelete: "set null",
+    }),
+    typeId: text("type_id").references(() => bookingTypes.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => storeOrders.id, { onDelete: "cascade" }),
+    orderItemId: text("order_item_id").references(() => storeOrderItems.id, {
+      onDelete: "set null",
+    }),
+    status: text("status").notNull().default("pending"),
+    sessions: integer("sessions").notNull(),
+    used: integer("used").notNull().default(0),
+    added: integer("added").notNull().default(0),
+    voided: integer("voided").notNull().default(0),
+    expiryDays: integer("expiry_days"),
+    paidAt: at("paid_at"),
+    expiresAt: at("expires_at"),
+    mailPending: text("mail_pending"),
+    mailedAt: at("mailed_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("booking_credits_item_idx").on(t.orderItemId),
+    index("booking_credits_user_idx").on(t.userId, t.createdAt),
+    index("booking_credits_package_idx").on(t.packageId, t.createdAt),
+    index("booking_credits_order_idx").on(t.orderId),
+    index("booking_credits_mail_idx")
+      .on(t.updatedAt)
+      .where(sql`${t.mailPending} is not null`),
+  ],
+);
+
 // One booked session. Its type's title, length, buffer and meeting link
 // are kept as they were booked, so editing the type later moves nothing
 // already booked. `held`: a paid booking waiting on Stripe, its slot kept
@@ -159,6 +243,12 @@ export const bookings = pgTable(
     // its current time, so each goes once; a move clears it, and the new
     // time gets its own.
     reminded: integer("reminded"),
+    // Part B2: the package credit it was booked with (no checkout), and
+    // whether cancelling it gave the credit back.
+    creditId: text("credit_id").references(() => bookingCredits.id, {
+      onDelete: "set null",
+    }),
+    creditBack: boolean("credit_back").notNull().default(false),
     // A paid booking cancelled: its refund's state (`asking` until the
     // first ask has an outcome, and its emails wait for it; `retrying`
     // while Stripe never answered; `refunded`; `manual` once Stripe said
@@ -178,6 +268,7 @@ export const bookings = pgTable(
     index("bookings_starts_idx").on(t.startsAt),
     index("bookings_order_idx").on(t.orderId),
     index("bookings_type_idx").on(t.typeId),
+    index("bookings_credit_idx").on(t.creditId),
     index("bookings_mail_idx")
       .on(t.updatedAt)
       .where(sql`${t.mailPending} is not null`),

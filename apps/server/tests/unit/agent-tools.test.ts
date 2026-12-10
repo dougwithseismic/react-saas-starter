@@ -250,6 +250,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "list_bookings",
     "get_booking",
     "list_booking_types",
+    "list_booking_packages",
     "get_booking_availability",
     "cancel_booking",
   ])

@@ -68,6 +68,7 @@ const {
   storeOrderItems: orderItems,
   eventTickets: tickets,
   bookings,
+  bookingCredits: credits,
   courses,
 } = schema;
 type Executor = Database | BillingTransaction;
@@ -1248,6 +1249,23 @@ export async function revokeGrants(
         and(
           inArray(bookings.orderItemId, bookingLines),
           inArray(bookings.status, ["held", "confirmed"]),
+        ),
+      );
+  // A package of sessions (PRD 153, part B2): a line taken back cancels
+  // the sessions it had left. Ones already booked stay booked.
+  if (bookingLines.length)
+    await tx
+      .update(credits)
+      .set({
+        status: "refunded",
+        voided: sql`greatest(${credits.sessions} + ${credits.added} - ${credits.used}, 0)`,
+        mailPending: null,
+        updatedAt: at,
+      })
+      .where(
+        and(
+          inArray(credits.orderItemId, bookingLines),
+          ne(credits.status, "refunded"),
         ),
       );
   const plans = revoked.filter((line) => line.kind === "plan");

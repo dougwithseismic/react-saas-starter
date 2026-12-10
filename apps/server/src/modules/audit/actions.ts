@@ -1062,6 +1062,34 @@ export const auditRules: AuditRule[] = [
     action: "booking.calendar_removed",
     routeDetails: true,
   },
+  // Packages of sessions (PRD 153, part B2), and a session added to or
+  // taken off one buyer's package: the route records the change and what
+  // was left, never the buyer.
+  {
+    method: "POST",
+    path: "/api/admin/bookings/packages",
+    action: "booking.package_created",
+    target: { type: "booking_package", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/bookings/packages/{packageId}",
+    action: "booking.package_saved",
+    target: { type: "booking_package", param: "packageId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/bookings/packages/{packageId}",
+    action: "booking.package_deleted",
+    target: { type: "booking_package", param: "packageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/bookings/credits/{creditId}/adjust",
+    action: "booking.credits_adjusted",
+    target: { type: "booking_credit", param: "creditId" },
+    routeDetails: true,
+  },
   // Account emails edited in the admin (PRD 116, part B), by kind.
   {
     method: "PUT",

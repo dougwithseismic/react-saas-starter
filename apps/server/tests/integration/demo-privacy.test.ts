@@ -256,6 +256,9 @@ test("the read-only demo login never shows a real person", {
     // A session they booked (PRD 153), and its type.
     bookingType: `booking_type_${tag}`,
     booking: `booking_${tag}`,
+    // A package of sessions they bought (part B2), and what they have left.
+    bookingPackage: `booking_package_${tag}`,
+    bookingCredit: `booking_credit_${tag}`,
     activation: `activation_${tag}`,
     course: `course_${tag}`,
     enrolment: `enrol_${tag}`,
@@ -1096,6 +1099,27 @@ test("the read-only demo login never shows a real person", {
       timeZone: "Europe/London",
       note: person.words,
       userId: real.id,
+    });
+    // A package of that session they bought (part B2): its buyers list
+    // names them.
+    await db.insert(schema.bookingPackages).values({
+      id: ids.bookingPackage,
+      typeId: ids.bookingType,
+      title: `Sweep package ${tag}`,
+      sessions: 5,
+      price: 50000,
+    });
+    await db.insert(schema.bookingCredits).values({
+      id: ids.bookingCredit,
+      packageId: ids.bookingPackage,
+      typeId: ids.bookingType,
+      title: `Sweep package ${tag}`,
+      userId: real.id,
+      orderId: ids.order,
+      status: "active",
+      sessions: 5,
+      used: 1,
+      paidAt: new Date(),
     });
     // The host's calendar, its address a secret.
     await db.delete(schema.bookingCalendar);
@@ -2162,6 +2186,8 @@ test("the read-only demo login never shows a real person", {
         orderId: ids.order,
         // Their license key: cut to its last group, the device's name hidden.
         licenseId: ids.license,
+        // The package they bought: its buyers by initials, emails masked.
+        packageId: ids.bookingPackage,
         endpointId: ids.endpoint,
         // A link they changed: its history names them.
         linkId: ids.link,
@@ -2312,6 +2338,26 @@ test("the read-only demo login never shows a real person", {
       );
       assert.ok(!calendarText.includes(`calsecret${tag}`));
       assert.equal(answered.get("/api/admin/bookings/calendar"), 200);
+      // The package they bought: its buyers whole for an admin.
+      const bought = await ok<{
+        buyers: { id: string; name: string; email: string; left: number }[];
+      }>(
+        await call(
+          "GET",
+          `/api/admin/bookings/packages/${ids.bookingPackage}`,
+          admin.cookie,
+        ),
+      );
+      const buyer = bought.buyers.find((row) => row.id === ids.bookingCredit);
+      assert.equal(buyer?.email, person.email, "the admin reads it whole");
+      assert.equal(buyer?.name, person.name);
+      assert.equal(buyer?.left, 4);
+      assert.equal(
+        answered.get("/api/admin/bookings/packages/:packageId"),
+        200,
+        "the viewer read it too",
+      );
+      assert.equal(answered.get("/api/admin/bookings/packages"), 200);
     }
     // And the same reads with a search for the person, which matches only
     // sample rows for a viewer.
@@ -3372,6 +3418,14 @@ test("the read-only demo login never shows a real person", {
   } finally {
     const by = <T>(rows: T[]) => rows;
     await db.delete(schema.bookingCalendar).catch(() => {});
+    await db
+      .delete(schema.bookingCredits)
+      .where(eq(schema.bookingCredits.id, ids.bookingCredit))
+      .catch(() => {});
+    await db
+      .delete(schema.bookingPackages)
+      .where(eq(schema.bookingPackages.id, ids.bookingPackage))
+      .catch(() => {});
     await db
       .delete(schema.bookings)
       .where(eq(schema.bookings.id, ids.booking))

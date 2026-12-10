@@ -1,7 +1,9 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import {
   type AdminBooking,
+  type AdminBookingCredit,
   type AdminBookingList,
+  type AdminBookingPackage,
   type AdminBookingType,
   type BookingAvailability,
   type BookingCalendar,
@@ -13,6 +15,8 @@ import {
   defaultBookingWeekly,
   formatPrice,
   type PublicBooking,
+  type PublicBookingPackage,
+  readOnlyMessage,
   siteTemplate,
   templateContent,
 } from "@repo/contracts";
@@ -29,8 +33,11 @@ import { stubShell } from "./shell";
 // webhook. A booking moves to another time (a time just taken is refused)
 // and is cancelled with its refund said. Admin → Bookings lists them with
 // the tab in the address and cancels one; the read-only demo changes
-// nothing. The slot race, holds, payments, emails and the demo's masking
-// are tested against a database in apps/server.
+// nothing. Packages of sessions (part B2): sold on /book (signed in to
+// buy), booked from with no checkout, and run from Admin → Bookings →
+// Packages with each buyer's sessions. The slot race, holds, payments,
+// credits, emails and the demo's masking are tested against a database in
+// apps/server.
 test.use({ timezoneId: "America/New_York" });
 
 const zone = "America/New_York";
@@ -64,7 +71,19 @@ const strategy = {
   minutes: 60,
   price: 12000,
 };
-const types: BookingTypeList = { types: [intro, strategy], currency: "gbp" };
+const types: BookingTypeList = {
+  types: [intro, strategy],
+  packages: [],
+  currency: "gbp",
+};
+const fivePack: PublicBookingPackage = {
+  id: "pk_five",
+  title: "Five strategy sessions",
+  sessions: 5,
+  price: 50000,
+  expiryDays: 90,
+  type: { slug: strategy.slug, title: strategy.title, minutes: 60 },
+};
 const pageOf = (
   type: typeof intro,
   changes: Partial<BookingPage> = {},
@@ -74,6 +93,7 @@ const pageOf = (
   hostTimeZone: host,
   slots,
   payable: true,
+  credits: [],
   ...changes,
 });
 const booking = (changes: Partial<PublicBooking> = {}): PublicBooking => {
@@ -98,6 +118,7 @@ const booking = (changes: Partial<PublicBooking> = {}): PublicBooking => {
     reservedUntil: null,
     confirming: false,
     typeHref: "/book/intro-call",
+    credit: null,
     ...changes,
   };
 };
@@ -651,6 +672,9 @@ const adminRow = (changes: Partial<AdminBooking> = {}): AdminBooking => ({
   orderId: "ord_1042",
   orderNumber: 1042,
   createdAt: now,
+  creditId: null,
+  packageTitle: null,
+  creditBack: false,
   ...changes,
 });
 const adminType = (changes: Partial<AdminBookingType>): AdminBookingType => ({
@@ -701,13 +725,54 @@ const connectedCalendar = (
   ...changes,
 });
 
+const adminPackage = (
+  changes: Partial<AdminBookingPackage> = {},
+): AdminBookingPackage => ({
+  id: "pk_five",
+  title: "Five strategy sessions",
+  typeId: "bt_strategy",
+  typeTitle: strategy.title,
+  minutes: 60,
+  sessions: 5,
+  price: 50000,
+  expiryDays: 90,
+  status: "active",
+  position: 0,
+  buyers: 1,
+  creditsLeft: 3,
+  productId: "prod_pk_five",
+  ...changes,
+});
+const adminCredit = (
+  changes: Partial<AdminBookingCredit> = {},
+): AdminBookingCredit => ({
+  id: "bc_ada",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  state: "active",
+  sessions: 5,
+  used: 2,
+  added: 0,
+  voided: 0,
+  left: 3,
+  expiresAt: iso(Date.now() + 80 * day),
+  boughtAt: now,
+  orderId: "ord_1050",
+  orderNumber: 1050,
+  ...changes,
+});
+
 async function stubAdmin(
   page: BrowserPage,
-  { calendar: saved = noCalendar }: { calendar?: BookingCalendar } = {},
+  {
+    calendar: saved = noCalendar,
+    buyer = adminCredit(),
+  }: { calendar?: BookingCalendar; buyer?: AdminBookingCredit } = {},
 ) {
   const sent: { method: string; path: string; body: unknown }[] = [];
   let cancelled = false;
   let calendar = saved;
+  let credit = buyer;
   await page.route(
     (url) => url.pathname.startsWith("/api/admin/bookings"),
     (route) => {
@@ -776,6 +841,34 @@ async function stubAdmin(
             ],
             currency: "gbp",
             checkout: true,
+          },
+        });
+      }
+      // Packages of sessions (part B2), and one's buyers.
+      if (url.pathname === "/api/admin/bookings/packages") {
+        if (request.method() === "POST")
+          return route.fulfill({
+            json: adminPackage({ id: "pk_new", title: "Three intro calls" }),
+          });
+        return route.fulfill({
+          json: { packages: [adminPackage()], currency: "gbp", checkout: true },
+        });
+      }
+      if (url.pathname === "/api/admin/bookings/packages/pk_five")
+        return route.fulfill({
+          json: {
+            package: adminPackage(),
+            buyers: [credit],
+            currency: "gbp",
+          },
+        });
+      if (url.pathname === "/api/admin/bookings/credits/bc_ada/adjust") {
+        credit = { ...credit, added: credit.added + 1, left: credit.left + 1 };
+        return route.fulfill({
+          json: {
+            package: adminPackage({ creditsLeft: credit.left }),
+            buyers: [credit],
+            currency: "gbp",
           },
         });
       }
@@ -959,6 +1052,7 @@ test("the read-only demo reads Admin → Bookings and changes nothing", async ({
   await signedIn(page, "viewer");
   const sent = await stubAdmin(page, {
     calendar: connectedCalendar({ address: "Hidden in the demo" }),
+    buyer: adminCredit({ name: "A. L.", email: "a•••@e•••.com" }),
   });
   await page.goto("/admin/bookings");
   await expect(page.getByText("Ada Lovelace")).toBeVisible();
@@ -989,5 +1083,237 @@ test("the read-only demo reads Admin → Bookings and changes nothing", async ({
   await expect(
     page.getByRole("dialog").getByLabel("1 day before"),
   ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  // Packages: read in full, every control off and saying why.
+  await page.goto("/admin/bookings?tab=packages");
+  await expect(
+    page.getByText("The read-only demo can't change these."),
+  ).toBeVisible();
+  const add = page.getByRole("button", { name: "New package" });
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAttribute("title", readOnlyMessage);
+  await page
+    .getByRole("button", { name: "Change Five strategy sessions" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Five strategy sessions" });
+  await expect(dialog.getByLabel("Name")).toBeDisabled();
+  await expect(dialog.getByLabel("Name")).toHaveAttribute(
+    "title",
+    readOnlyMessage,
+  );
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+  // The footer's Close, not the corner's, which has the same name.
+  await dialog.getByRole("button", { name: "Close" }).first().click();
+  await expect(dialog).toBeHidden();
+  // Its buyers come masked from the server, as initials and a hidden email.
+  await page.getByRole("button", { name: /^Five strategy sessions/ }).click();
+  await expect(page).toHaveURL(/package=pk_five/);
+  await expect(page.getByText("A. L.")).toBeVisible();
+  await expect(page.getByText(/a•••@e•••\.com/)).toBeVisible();
+  const more = page.getByRole("button", {
+    name: "Add a session to A. L.'s package",
+  });
+  await expect(more).toBeDisabled();
+  await expect(more).toHaveAttribute("title", readOnlyMessage);
   expect(sent).toEqual([]);
+});
+
+test("Admin → Bookings → Packages adds a package, opens its buyers and adds a session", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const sent = await stubAdmin(page);
+  await page.goto("/admin/bookings");
+  await page.getByRole("radio", { name: "Packages" }).click();
+  await expect(page).toHaveURL(/tab=packages/);
+  await expect(page.getByText("Five strategy sessions")).toBeVisible();
+  await expect(page.getByText("5 × 1 hour of Strategy session")).toBeVisible();
+  await expect(page.getByText("1 bought · 3 left")).toBeVisible();
+  await expect(page.getByText("On sale")).toBeVisible();
+
+  await page.getByRole("button", { name: "New package" }).click();
+  const dialog = page.getByRole("dialog", { name: "New package" });
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.getByText("Give it a name")).toBeVisible();
+  await dialog.getByLabel("Name").fill("Three strategy sessions");
+  await dialog.getByRole("combobox").click();
+  // A free session needs no package: listed, but not chosen.
+  await expect(
+    page.getByRole("option", { name: "Intro call (free, so no package)" }),
+  ).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("option", { name: "Strategy session" }).click();
+  await dialog.getByLabel("Sessions").fill("3");
+  await expect(dialog.getByText("3 × 1 hour")).toBeVisible();
+  await dialog.getByLabel("Price").fill("300");
+  await dialog.getByLabel(/Lasts, in days from purchase/).fill("60");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toEqual({
+    method: "POST",
+    path: "/api/admin/bookings/packages",
+    body: {
+      title: "Three strategy sessions",
+      typeId: "bt_strategy",
+      sessions: 3,
+      price: 30000,
+      expiryDays: 60,
+      status: "active",
+    },
+  });
+
+  // A package opens to its buyers, in the address.
+  await page.getByRole("button", { name: /^Five strategy sessions/ }).click();
+  await expect(page).toHaveURL(/package=pk_five/);
+  const row = page.getByRole("row").filter({ hasText: "Ada Lovelace" });
+  await expect(row).toContainText("3 of 5 left");
+  await expect(row).toContainText("2 booked");
+  await expect(row).toContainText("Order #1050");
+  await row
+    .getByRole("button", { name: "Add a session to Ada Lovelace's package" })
+    .click();
+  await expect(
+    page.getByText("Added a session for Ada Lovelace."),
+  ).toBeVisible();
+  await expect(row).toContainText("4 of 6 left");
+  await expect(row).toContainText("1 added");
+  expect(sent.at(-1)).toEqual({
+    method: "POST",
+    path: "/api/admin/bookings/credits/bc_ada/adjust",
+    body: { change: 1 },
+  });
+  await page.getByRole("link", { name: "All packages" }).click();
+  await expect(page).not.toHaveURL(/package=/);
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("/book sells packages to a signed-in buyer, and a booker with sessions left books from their package with no checkout", async ({
+  page,
+}) => {
+  await visitor(page);
+  await page.route("**/api/book", (route) =>
+    route.fulfill({ json: { ...types, packages: [fivePack] } }),
+  );
+  await page.goto("/book");
+  const pack = page.getByRole("listitem").filter({ hasText: fivePack.title });
+  await expect(pack).toContainText("5 × 1 hour");
+  await expect(pack).toContainText(formatPrice(fivePack.price, "gbp"));
+  await expect(pack).toContainText("Lasts 90 days from purchase");
+  // Signed out, buying goes to sign-in and back.
+  await expect(
+    pack.getByRole("link", { name: `Sign in to buy ${fivePack.title}` }),
+  ).toHaveAttribute("href", /\/sign-in\?redirect=%2Fbook/);
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // Signed in: Stripe's form opens for the package.
+  await stubStripe(page);
+  await page.unroute("**/api/auth/get-session*");
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: "session_e2e",
+          userId: "user_e2e",
+          activeOrganizationId: null,
+          expiresAt: "2027-01-01T00:00:00.000Z",
+          createdAt: now,
+          updatedAt: now,
+        },
+        user: {
+          id: "user_e2e",
+          name: "Ada Lovelace",
+          email: "ada@example.com",
+          emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
+          role: "user",
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+  const bought: string[] = [];
+  await page.route("**/api/book/packages/pk_five", (route) => {
+    bought.push(route.request().method());
+    return route.fulfill({
+      json: {
+        clientSecret: "cs_pack_secret",
+        publishableKey: "pk_test_e2e",
+        total: fivePack.price,
+        currency: "gbp",
+        href: "/account?tab=orders",
+      },
+    });
+  });
+  await page.reload();
+  await pack
+    .getByRole("button", {
+      name: `Buy ${fivePack.title} for ${formatPrice(fivePack.price, "gbp")}`,
+    })
+    .click();
+  const pay = page.getByRole("dialog", { name: fivePack.title });
+  await expect(pay.getByTestId("stripe-form")).toHaveText(
+    "Stripe's form for cs_pack_secret",
+  );
+  expect(bought).toEqual(["POST"]);
+  await pay.getByRole("button", { name: "Close the payment form" }).click();
+
+  // With sessions left, the session's page books from the package.
+  const sent: unknown[] = [];
+  await page.route("**/api/book/strategy-session", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: pageOf(strategy, {
+          credits: [
+            {
+              id: "bc_ada",
+              title: fivePack.title,
+              left: 3,
+              expiresAt: null,
+            },
+          ],
+        }),
+      });
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { kind: "booked", href: "/bookings/bk2.sig" },
+    });
+  });
+  await page.route("**/api/bookings/bk2.sig", (route) =>
+    route.fulfill({
+      json: booking({
+        title: strategy.title,
+        minutes: 60,
+        typeHref: "/book/strategy-session",
+        credit: { title: fivePack.title, back: false, returns: true },
+      }),
+    }),
+  );
+  await page.goto("/book/strategy-session");
+  await expect(
+    page.getByText(/You have 3 sessions left from your package/),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: bookingClock(second, zone), exact: true })
+    .click();
+  await expect(
+    page.getByRole("radio", { name: /From your Five strategy sessions/ }),
+  ).toBeChecked();
+  // Name and email come from the account.
+  await expect(page.getByLabel("Your name")).toHaveValue("Ada Lovelace");
+  await expect(page.getByLabel("Your email")).toHaveValue("ada@example.com");
+  await page.getByRole("button", { name: "Book it from your package" }).click();
+  await expect(page).toHaveURL(/\/bookings\/bk2\.sig$/);
+  expect(sent).toEqual([
+    expect.objectContaining({ startsAt: second, creditId: "bc_ada" }),
+  ]);
+  await expect(
+    page.getByText(`A session from your ${fivePack.title}`),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel it" }).click();
+  await expect(
+    page.getByText(
+      `Cancel your booking and the session goes back to your ${fivePack.title}, to book another time.`,
+      { exact: false },
+    ),
+  ).toBeVisible();
 });

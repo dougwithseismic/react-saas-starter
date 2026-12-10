@@ -166,6 +166,8 @@ async function setUp() {
   });
   async function wipe() {
     await db.delete(schema.bookings);
+    await db.delete(schema.bookingCredits);
+    await db.delete(schema.bookingPackages);
     await db.delete(schema.bookingTypes);
     await db.delete(schema.bookingTimeOff);
     await db.delete(schema.bookingSettings);
@@ -509,6 +511,7 @@ test("bookings: reminders at a type's times, none stale or cancelled, a moved bo
     "get_booking",
     "list_booking_types",
     "get_booking_availability",
+    "list_booking_packages",
     "cancel_booking",
   ];
 

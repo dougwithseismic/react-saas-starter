@@ -7,7 +7,9 @@
  * unlisted product (kind `booking`), the slot held while it's paid for,
  * as a ticket's seat is. Two people never get one slot. Part B: busy
  * times from the host's private calendar address, and reminders before
- * each session, set per type.
+ * each session, set per type. Part B2: packages of sessions of one type,
+ * bought once through the same checkout and booked from the credits they
+ * leave on the buyer's account, with no checkout.
  */
 import { z } from "zod";
 import { isTimeZone, timeZoneSchema } from "./overlay-rules.js";
@@ -47,6 +49,14 @@ export const bookingLimits = {
   reminderMax: 7 * 24 * 60,
   /** The host's private calendar address (part B). */
   calendarUrl: 2000,
+  /** Packages of sessions, all told (part B2). */
+  packages: 30,
+  /** Sessions in one package. */
+  packageSessions: 100,
+  /** How long a package's sessions can last, in days from the purchase. */
+  packageExpiry: 3 * 365,
+  /** Buyers a package's page lists. */
+  packageBuyers: 500,
 } as const;
 
 /**
@@ -370,6 +380,210 @@ export const adminBookingTypeListSchema = z.object({
 });
 export type AdminBookingTypeList = z.infer<typeof adminBookingTypeListSchema>;
 
+/* Packages of sessions (part B2) ------------------------------------------ */
+
+export const bookingPackageStatuses = ["active", "hidden"] as const;
+export type BookingPackageStatus = (typeof bookingPackageStatuses)[number];
+
+/**
+ * A package of sessions of one booking type, such as "5 × 60-minute
+ * coaching", sold once through the store's checkout. Its buyer books each
+ * session from what's left, with no checkout, until none is left or it
+ * runs out.
+ */
+export const bookingPackageInputSchema = z.strictObject({
+  title: z.string().trim().min(1, "Give it a name").max(bookingLimits.title),
+  /** The booking type its sessions are of. */
+  typeId: z.string().min(1, "Choose the session it's for").max(100),
+  sessions: z
+    .number()
+    .int("Use a whole number of sessions")
+    .min(1, "A package has 1 session at least")
+    .max(
+      bookingLimits.packageSessions,
+      `A package has ${bookingLimits.packageSessions} sessions at most`,
+    ),
+  /** In the store's currency's smallest unit: a package is never free. */
+  price: moneySchema.min(1, "Give it a price: a free session needs no package"),
+  /** Days its sessions last from the purchase; null: they don't run out. */
+  expiryDays: z
+    .number()
+    .int("Use a whole number of days")
+    .min(1, "Its sessions last a day at least")
+    .max(
+      bookingLimits.packageExpiry,
+      `Its sessions last ${bookingLimits.packageExpiry} days at most`,
+    )
+    .nullable()
+    .default(null),
+  status: z.enum(bookingPackageStatuses).default("active"),
+});
+export type BookingPackageInput = z.input<typeof bookingPackageInputSchema>;
+
+export const adminBookingPackageSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  typeId: z.string(),
+  /** Its booking type's title and length, as they are now. */
+  typeTitle: z.string(),
+  minutes: z.number().int(),
+  sessions: z.number().int(),
+  price: z.number().int(),
+  expiryDays: z.number().int().nullable(),
+  status: z.enum(bookingPackageStatuses),
+  position: z.number().int(),
+  /** How many times it's been bought (and paid). */
+  buyers: z.number().int(),
+  /** Sessions its buyers still have to book, not run out or refunded. */
+  creditsLeft: z.number().int(),
+  /** Its store product (the store's order lines). */
+  productId: z.string().nullable(),
+});
+export type AdminBookingPackage = z.infer<typeof adminBookingPackageSchema>;
+
+export const adminBookingPackageListSchema = z.object({
+  packages: z.array(adminBookingPackageSchema),
+  currency: z.string(),
+  /** Whether packages can be bought: Stripe's keys are set. */
+  checkout: z.boolean(),
+});
+export type AdminBookingPackageList = z.infer<
+  typeof adminBookingPackageListSchema
+>;
+
+/**
+ * A bought package's sessions, as its buyer and the host read them:
+ * `active` with some left, `used` with none left, `expired` once it ran
+ * out, `refunded` once its order was (what was left is cancelled), and
+ * `paying` while Stripe's webhook hasn't said it's paid.
+ */
+export const bookingCreditStates = [
+  "paying",
+  "active",
+  "used",
+  "expired",
+  "refunded",
+] as const;
+export type BookingCreditState = (typeof bookingCreditStates)[number];
+
+/** One buyer of a package, as Admin → Bookings → Packages lists them. */
+export const adminBookingCreditSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  state: z.enum(bookingCreditStates),
+  /** Sessions it was bought with. */
+  sessions: z.number().int(),
+  /** Booked with it (a cancellation in time gives one back). */
+  used: z.number().int(),
+  /** Added by an admin; below zero, taken off. */
+  added: z.number().int(),
+  /** Cancelled when its order was refunded. */
+  voided: z.number().int(),
+  left: z.number().int(),
+  expiresAt: z.string().nullable(),
+  boughtAt: z.string(),
+  orderId: z.string(),
+  orderNumber: z.number().int().nullable(),
+});
+export type AdminBookingCredit = z.infer<typeof adminBookingCreditSchema>;
+
+export const adminBookingPackageBuyersSchema = z.object({
+  package: adminBookingPackageSchema,
+  buyers: z.array(adminBookingCreditSchema),
+  currency: z.string(),
+});
+export type AdminBookingPackageBuyers = z.infer<
+  typeof adminBookingPackageBuyersSchema
+>;
+
+/** An admin adds a session to a buyer's package, or takes one off. */
+export const bookingCreditAdjustInputSchema = z.strictObject({
+  change: z.union([z.literal(1), z.literal(-1)]),
+});
+export type BookingCreditAdjustInput = z.input<
+  typeof bookingCreditAdjustInputSchema
+>;
+
+/** A package on /book, to buy. */
+export const publicBookingPackageSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  sessions: z.number().int(),
+  price: z.number().int(),
+  expiryDays: z.number().int().nullable(),
+  type: z.object({
+    slug: z.string(),
+    title: z.string(),
+    minutes: z.number().int(),
+  }),
+});
+export type PublicBookingPackage = z.infer<typeof publicBookingPackageSchema>;
+
+/**
+ * Buying a package: Stripe's embedded checkout to mount. Its webhook adds
+ * the sessions to the buyer's account; `href` is where they're read.
+ */
+export const bookingPackageCheckoutSchema = z.object({
+  clientSecret: z.string(),
+  publishableKey: z.string(),
+  total: z.number().int(),
+  currency: z.string(),
+  href: z.string(),
+});
+export type BookingPackageCheckout = z.infer<
+  typeof bookingPackageCheckoutSchema
+>;
+
+/** A signed-in booker's package with sessions left for a type's page. */
+export const bookingPageCreditSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  left: z.number().int(),
+  expiresAt: z.string().nullable(),
+});
+export type BookingPageCredit = z.infer<typeof bookingPageCreditSchema>;
+
+/** A package the signed-in buyer bought, on Account → Orders. */
+export const accountBookingCreditSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  /** Its session's title and length, as booked. */
+  typeTitle: z.string(),
+  minutes: z.number().int(),
+  state: z.enum(bookingCreditStates),
+  sessions: z.number().int(),
+  used: z.number().int(),
+  left: z.number().int(),
+  expiresAt: z.string().nullable(),
+  boughtAt: z.string(),
+  /** Where to book one, while some are left and its session is open. */
+  bookHref: z.string().nullable(),
+  orderId: z.string(),
+});
+export type AccountBookingCredit = z.infer<typeof accountBookingCreditSchema>;
+
+export const accountBookingCreditListSchema = z.object({
+  credits: z.array(accountBookingCreditSchema),
+});
+export type AccountBookingCreditList = z.infer<
+  typeof accountBookingCreditListSchema
+>;
+
+/** "5 × 1 hour": a package's sessions in words. */
+export const bookingPackageWords = (sessions: number, minutes: number) =>
+  `${sessions} × ${bookingLengthWords(minutes)}`;
+
+/** "1 session left", "3 sessions left". */
+export const bookingCreditsLeftWords = (left: number) =>
+  `${left} session${left === 1 ? "" : "s"} left`;
+
+/** "Lasts 90 days from purchase", or that it doesn't run out. */
+export const bookingPackageExpiryWords = (days: number | null) =>
+  days === null
+    ? "Doesn't run out"
+    : `Lasts ${days} day${days === 1 ? "" : "s"} from purchase`;
+
 export const publicBookingTypeSchema = z.object({
   slug: z.string(),
   title: z.string(),
@@ -379,9 +593,10 @@ export const publicBookingTypeSchema = z.object({
 });
 export type PublicBookingType = z.infer<typeof publicBookingTypeSchema>;
 
-/** /book: every active type. */
+/** /book: every active type, and the packages of them on sale (part B2). */
 export const bookingTypeListSchema = z.object({
   types: z.array(publicBookingTypeSchema),
+  packages: z.array(publicBookingPackageSchema),
   currency: z.string(),
 });
 export type BookingTypeList = z.infer<typeof bookingTypeListSchema>;
@@ -396,6 +611,11 @@ export const bookingPageSchema = z.object({
   slots: z.array(z.string()),
   /** A paid type can be paid for now (Stripe is set up). */
   payable: z.boolean(),
+  /**
+   * The signed-in booker's packages of this type with sessions left (part
+   * B2): booking with one skips the checkout.
+   */
+  credits: z.array(bookingPageCreditSchema),
 });
 export type BookingPage = z.infer<typeof bookingPageSchema>;
 
@@ -415,6 +635,11 @@ export const bookingCreateInputSchema = z.strictObject({
     .max(64)
     .refine(isTimeZone, "Choose a time zone from the list"),
   note: z.string().trim().max(bookingLimits.note).default(""),
+  /**
+   * One of the signed-in booker's packages of this type (part B2): the
+   * session is taken from it, with no checkout.
+   */
+  creditId: z.string().min(1).max(100).optional(),
   /** A field people never see: a bot fills it in. */
   nickname: z.string().max(200).optional(),
   elapsedMs: z.number().int().min(0).max(86_400_000).optional(),
@@ -468,6 +693,14 @@ export const publicBookingSchema = z.object({
   confirming: z.boolean(),
   /** Its type's page, to book another. */
   typeHref: z.string().nullable(),
+  /**
+   * The package it was booked from (part B2): whether cancelling it gave
+   * the session back (`back`), and whether cancelling it now would
+   * (`returns`: the package is paid and hasn't run out).
+   */
+  credit: z
+    .object({ title: z.string(), back: z.boolean(), returns: z.boolean() })
+    .nullable(),
 });
 export type PublicBooking = z.infer<typeof publicBookingSchema>;
 
@@ -507,6 +740,13 @@ export const adminBookingSchema = z.object({
   /** Its store order, when it was paid. */
   orderId: z.string().nullable(),
   orderNumber: z.number().int().nullable(),
+  /**
+   * The package credit that paid for it (part B2), its package's name, and
+   * whether cancelling it gave the session back.
+   */
+  creditId: z.string().nullable(),
+  packageTitle: z.string().nullable(),
+  creditBack: z.boolean(),
   createdAt: z.string(),
 });
 export type AdminBooking = z.infer<typeof adminBookingSchema>;

@@ -5,7 +5,13 @@ import {
   bookingBusySpans,
   bookingClashes,
   bookingCreateInputSchema,
+  bookingCreditAdjustInputSchema,
+  bookingCreditsLeftWords,
   bookingLengthWords,
+  bookingLimits,
+  bookingPackageExpiryWords,
+  bookingPackageInputSchema,
+  bookingPackageWords,
   bookingSlotDays,
   bookingSlots,
   bookingSlug,
@@ -25,14 +31,18 @@ import {
   bookingIdOf,
   bookingToken,
 } from "../../src/modules/bookings/links.js";
-import { bookingShown } from "../../src/modules/bookings/privacy.js";
+import {
+  bookingShown,
+  creditShown,
+} from "../../src/modules/bookings/privacy.js";
 
 /*
  * Bookings (PRD 153, part A) without a database: the open slots of a
  * type from the host's weekly hours in their own time zone (across the
  * clocks changing), time off, notice, horizon and buffers; how a slot
  * reads in a booker's zone; the inputs' rules; the signed links; and a
- * read-only account's view of a booker.
+ * read-only account's view of a booker. Part B2: a package's rules and
+ * words, and a read-only account's view of its buyer.
  */
 
 const type = {
@@ -478,6 +488,9 @@ test("a read-only account sees a booker's initials, a masked email and no note",
     price: 0,
     orderId: null,
     orderNumber: null,
+    creditId: null,
+    packageTitle: null,
+    creditBack: false,
     createdAt: "2026-12-10T10:00:00.000Z",
     userId: "user-1",
   };
@@ -500,4 +513,81 @@ test("a read-only account sees a booker's initials, a masked email and no note",
   );
   assert.equal(sample.name, "Grace Hopper");
   assert.equal(sample.note, "About the compiler");
+});
+
+test("a read-only account sees a package's buyer by their initials and a masked email", () => {
+  const row = {
+    id: "credit-1",
+    name: "Grace Hopper",
+    email: "grace@example.com",
+    state: "active" as const,
+    sessions: 5,
+    used: 2,
+    added: 0,
+    voided: 0,
+    left: 3,
+    expiresAt: null,
+    boughtAt: "2026-12-10T10:00:00.000Z",
+    orderId: "order-1",
+    orderNumber: 1042,
+    userId: "user-1",
+  };
+  const viewer = privacyFor({ id: "viewer-1", role: "viewer" });
+  const shown = creditShown(row, viewer);
+  assert.equal(shown.name, "G. H.");
+  assert.equal(shown.email, "g•••@e•••.com");
+  assert.equal(shown.left, 3);
+  assert.equal(shown.orderNumber, 1042);
+  assert.equal("userId" in shown, false);
+  assert.equal(
+    creditShown(row, privacyFor({ id: "admin-1", role: "admin" })).email,
+    "grace@example.com",
+  );
+  assert.equal(
+    creditShown({ ...row, id: `${sampleDataPrefix}credit-1` }, viewer).name,
+    "Grace Hopper",
+  );
+});
+
+test("a package's sessions read in words", () => {
+  assert.equal(bookingPackageWords(5, 60), "5 × 1 hour");
+  assert.equal(bookingPackageWords(3, 90), "3 × 1 hour 30 minutes");
+  assert.equal(bookingCreditsLeftWords(1), "1 session left");
+  assert.equal(bookingCreditsLeftWords(0), "0 sessions left");
+  assert.equal(bookingPackageExpiryWords(null), "Doesn't run out");
+  assert.equal(bookingPackageExpiryWords(90), "Lasts 90 days from purchase");
+});
+
+test("a package needs a price, a whole number of sessions and a sane expiry", () => {
+  const ok = bookingPackageInputSchema.parse({
+    title: "Five coaching calls",
+    typeId: "type-1",
+    sessions: 5,
+    price: 40000,
+  });
+  assert.equal(ok.expiryDays, null);
+  assert.equal(ok.status, "active");
+  for (const bad of [
+    { sessions: 0 },
+    { sessions: 2.5 },
+    { sessions: bookingLimits.packageSessions + 1 },
+    { price: 0 },
+    { expiryDays: 0 },
+    { expiryDays: bookingLimits.packageExpiry + 1 },
+  ])
+    assert.equal(
+      bookingPackageInputSchema.safeParse({
+        title: "Five coaching calls",
+        typeId: "type-1",
+        sessions: 5,
+        price: 40000,
+        ...bad,
+      }).success,
+      false,
+      JSON.stringify(bad),
+    );
+  assert.equal(
+    bookingCreditAdjustInputSchema.safeParse({ change: 2 }).success,
+    false,
+  );
 });

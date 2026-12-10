@@ -8,12 +8,17 @@
  * in the admin. Nothing here makes or moves a booking, or changes hours,
  * types or the calendar. A read-only account reads bookers masked (their
  * initials, email masked, note hidden), and never the calendar's address.
+ *
+ * Part B2: a booking says whether a package's session paid for it, and
+ * list_booking_packages reads the packages and, for one, its buyers with
+ * their sessions used and left (masked for a read-only account). Nothing
+ * here sells a package or changes a buyer's sessions.
  */
-import { bookingTypeStatuses } from "@repo/contracts";
+import { bookingPackageStatuses, bookingTypeStatuses } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { privacyFor } from "../../lib/demo-privacy.js";
-import { bookingShown } from "../bookings/privacy.js";
+import { bookingShown, creditShown } from "../bookings/privacy.js";
 import type { Bookings } from "../bookings/service.js";
 import {
   type AgentTool,
@@ -60,6 +65,19 @@ const availabilityInputSchema = z
 
 const cancelInputSchema = z.object({ bookingId: bookingIdSchema }).strict();
 
+const packagesInputSchema = z
+  .object({
+    packageId: z
+      .string()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe(
+        "A package's id, from this tool without one: its buyers are included, with their sessions used and left",
+      ),
+  })
+  .strict();
+
 /** Turns the service's refusals into the tool's. */
 async function asTool<T>(run: () => Promise<T>) {
   try {
@@ -94,7 +112,7 @@ export function bookingTools({
       name: "list_bookings",
       title: "List bookings",
       description:
-        "Lists booked sessions as Admin → Bookings does: upcoming (confirmed, or held while being paid for) or past (over or cancelled), up to 200, with each booker's name, email, time zone and note, the price and its store order. Times are instants (ISO); hostTimeZone is the host's.",
+        "Lists booked sessions as Admin → Bookings does: upcoming (confirmed, or held while being paid for) or past (over or cancelled), up to 200, with each booker's name, email, time zone and note, the price and its store order. One booked from a package of sessions has creditId and packageTitle set (its price is 0: the package paid), and creditBack says whether cancelling it gave the session back. Times are instants (ISO); hostTimeZone is the host's.",
       audience: "admin",
       input: listInputSchema,
       annotations: readOnly,
@@ -112,7 +130,7 @@ export function bookingTools({
       name: "get_booking",
       title: "Read a booking",
       description:
-        "Reads one booking by its id: its session, time, status (and why it was cancelled), the booker, their note, its price and store order.",
+        "Reads one booking by its id: its session, time, status (and why it was cancelled), the booker, their note, its price and store order, or the package of sessions that paid for it (creditId, packageTitle, and creditBack once cancelled).",
       audience: "admin",
       input: getInputSchema,
       annotations: readOnly,
@@ -134,6 +152,31 @@ export function bookingTools({
       async handler() {
         const list = await service().admin.types();
         return { ...list, admin: "/admin/bookings?tab=types" };
+      },
+    }),
+    defineTool({
+      name: "list_booking_packages",
+      title: "List booking packages",
+      description: `Lists the packages of sessions as Admin → Bookings → Packages does: name, booking type and length, sessions, price in the smallest unit, how many days its sessions last from the purchase (null: for good), its status (${bookingPackageStatuses.join(" or ")}), how many bought it and the sessions they've left. Give a package's id to also get its buyers, newest first: sessions bought, used, added by an admin, cancelled by a refund and left, until when, and the store order.`,
+      audience: "admin",
+      input: packagesInputSchema,
+      annotations: readOnly,
+      async handler(input, { session }) {
+        const bookings = service();
+        if (!input.packageId) {
+          const list = await bookings.admin.packages();
+          return { ...list, admin: "/admin/bookings?tab=packages" };
+        }
+        const privacy = privacyFor(session.user);
+        const packageId = input.packageId;
+        const found = await asTool(() =>
+          bookings.admin.packageBuyers(packageId),
+        );
+        return {
+          ...found,
+          buyers: found.buyers.map((row) => creditShown(row, privacy)),
+          admin: `/admin/bookings?tab=packages&package=${encodeURIComponent(packageId)}`,
+        };
       },
     }),
     defineTool({

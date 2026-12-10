@@ -5,7 +5,8 @@
  * or past are in the URL. The host can cancel a booking here (a paid one
  * is refunded in full). The read-only demo sees it all, with real bookers'
  * names as initials and their emails masked (the server does that), and
- * changes nothing.
+ * changes nothing. Part B2: packages of sessions and their buyers, and a
+ * booking paid with one says so.
  */
 import {
   type AdminBooking,
@@ -36,12 +37,14 @@ import { Loading, QueryError } from "../../../components/query-state";
 import { EmptyRow, ListToolbar } from "../../admin/list";
 import { sessionOptions } from "../../auth/queries";
 import {
+  adminBookingPackagesKey,
   adminBookingsListKey,
   adminBookingsOptions,
   adminBookingTypesKey,
   hostCancelBooking,
 } from "../queries";
 import { BookingHours } from "./hours";
+import { BookingPackages } from "./packages";
 import { BookingTypes } from "./types";
 
 const statusLabels: Record<BookingStatus, string> = {
@@ -72,10 +75,13 @@ function CancelButton({ booking }: { booking: AdminBooking }) {
       toast.success(
         booking.price > 0
           ? "Cancelled and refunded. The booker has been emailed."
-          : "Cancelled. The booker has been emailed.",
+          : booking.creditId
+            ? "Cancelled, and the session went back to their package. The booker has been emailed."
+            : "Cancelled. The booker has been emailed.",
       );
       void client.invalidateQueries({ queryKey: adminBookingsListKey });
       void client.invalidateQueries({ queryKey: adminBookingTypesKey });
+      void client.invalidateQueries({ queryKey: adminBookingPackagesKey });
     },
     onError: (failure) => toast.error(`Not cancelled: ${failure.message}`),
   });
@@ -86,7 +92,9 @@ function CancelButton({ booking }: { booking: AdminBooking }) {
       description={
         booking.price > 0
           ? "The booker gets their money back in full and an email saying you cancelled. The time opens to others."
-          : "The booker gets an email saying you cancelled. The time opens to others."
+          : booking.creditId
+            ? "The session goes back to their package (unless its order was refunded), and they get an email saying you cancelled. The time opens to others."
+            : "The booker gets an email saying you cancelled. The time opens to others."
       }
       confirmLabel="Cancel the booking"
       disabled={cancel.isPending}
@@ -184,6 +192,7 @@ function BookingsList({
                           {row.title}
                           {row.orderNumber !== null &&
                             ` · Order #${row.orderNumber}`}
+                          {row.packageTitle && ` · ${row.packageTitle}`}
                         </span>
                       </span>
                     </TableCell>
@@ -213,6 +222,7 @@ function BookingsList({
                         {row.status === "cancelled" && row.cancelReason && (
                           <span className="text-(--fr-text-muted) text-[11px]">
                             {cancelLabels[row.cancelReason] ?? row.cancelReason}
+                            {row.creditBack && ", session given back"}
                           </span>
                         )}
                       </span>
@@ -220,7 +230,9 @@ function BookingsList({
                     <TableCell className="whitespace-nowrap text-right tabular-nums max-sm:hidden">
                       {row.price > 0
                         ? formatPrice(row.price, data.currency)
-                        : "Free"}
+                        : row.creditId
+                          ? "Package"
+                          : "Free"}
                     </TableCell>
                     <TableCell className="text-right">
                       {live && !readOnly && row.status === "confirmed" && (
@@ -256,7 +268,10 @@ export default function AdminBookingsPage() {
             value &&
             void navigate({
               search: {
-                tab: value === "types" || value === "hours" ? value : undefined,
+                tab:
+                  value === "types" || value === "packages" || value === "hours"
+                    ? value
+                    : undefined,
               },
             })
           }
@@ -267,6 +282,9 @@ export default function AdminBookingsPage() {
           </SegmentedItem>
           <SegmentedItem value="types" className="px-2.5">
             Types
+          </SegmentedItem>
+          <SegmentedItem value="packages" className="px-2.5">
+            Packages
           </SegmentedItem>
           <SegmentedItem value="hours" className="px-2.5">
             Hours
@@ -281,6 +299,8 @@ export default function AdminBookingsPage() {
         )}
         {tab === "types" ? (
           <BookingTypes readOnly={readOnly} />
+        ) : tab === "packages" ? (
+          <BookingPackages readOnly={readOnly} packageId={search.package} />
         ) : tab === "hours" ? (
           <BookingHours readOnly={readOnly} />
         ) : (

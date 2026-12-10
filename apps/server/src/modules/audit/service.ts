@@ -640,6 +640,52 @@ export function createAudit(
             }
           : null;
       }
+      // A package of sessions (PRD 153, part B2), by its name.
+      case "booking_package": {
+        const [row] = await db
+          .select({
+            title: schema.bookingPackages.title,
+            status: schema.bookingPackages.status,
+            sessions: schema.bookingPackages.sessions,
+            price: schema.bookingPackages.price,
+          })
+          .from(schema.bookingPackages)
+          .where(eq(schema.bookingPackages.id, id));
+        return row
+          ? {
+              label: row.title,
+              state: {
+                status: row.status,
+                sessions: row.sessions,
+                price: row.price,
+              },
+            }
+          : null;
+      }
+      // One buyer's sessions from a package, by the package's name, never
+      // the buyer.
+      case "booking_credit": {
+        const [row] = await db
+          .select({
+            title: schema.bookingCredits.title,
+            status: schema.bookingCredits.status,
+            sessions: schema.bookingCredits.sessions,
+            used: schema.bookingCredits.used,
+            added: schema.bookingCredits.added,
+            voided: schema.bookingCredits.voided,
+          })
+          .from(schema.bookingCredits)
+          .where(eq(schema.bookingCredits.id, id));
+        return row
+          ? {
+              label: row.title,
+              state: {
+                status: row.status,
+                left: row.sessions + row.added - row.used - row.voided,
+              },
+            }
+          : null;
+      }
       // A booking (PRD 153), by its type's title and start, never the
       // booker.
       case "booking": {

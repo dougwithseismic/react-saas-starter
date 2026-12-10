@@ -332,6 +332,8 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
   });
   async function wipe() {
     await db.delete(schema.bookings);
+    await db.delete(schema.bookingCredits);
+    await db.delete(schema.bookingPackages);
     await db.delete(schema.bookingTypes);
     await db.delete(schema.bookingTimeOff);
     await db.delete(schema.bookingSettings);

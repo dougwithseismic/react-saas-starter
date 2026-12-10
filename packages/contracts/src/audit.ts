@@ -418,6 +418,11 @@ export const auditActions = {
   "booking.calendar_saved": "Connected a calendar to bookings",
   "booking.calendar_synced": "Read the bookings calendar again",
   "booking.calendar_removed": "Removed the bookings calendar",
+  // Packages of sessions (PRD 153, part B2).
+  "booking.package_created": "Added a package of sessions",
+  "booking.package_saved": "Changed a package of sessions",
+  "booking.package_deleted": "Removed a package of sessions",
+  "booking.credits_adjusted": "Changed a buyer's sessions left",
   "store.product_suggested": "Suggested a product description",
   "store.product_suggestion_dismissed":
     "Dismissed a suggested product description",
@@ -757,6 +762,9 @@ export const auditTargetTypes = [
   // A booking type and a booking (PRD 153).
   "booking_type",
   "booking",
+  // A package of sessions and one buyer's sessions from it (part B2).
+  "booking_package",
+  "booking_credit",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

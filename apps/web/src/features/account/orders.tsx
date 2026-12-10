@@ -5,10 +5,15 @@
  * with the signed-in person's orders only; an order placed signed out
  * isn't here (its emails have its links). An order paid in instalments
  * (PRD 126) shows its payments, and a missed one's link to pay it.
+ * Packages of sessions (PRD 153, part B2) sit above the orders, each
+ * with the sessions left and a link to book one.
  */
 import {
+  type AccountBookingCredit,
   type AccountOrder,
   type AccountOrderRow,
+  bookingCreditsLeftWords,
+  bookingPackageWords,
   firstPeriodTitle,
   formatPrice,
   type OrderPlan,
@@ -31,13 +36,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  CalendarPlus,
   Download,
   ExternalLink,
   FileText,
   ImageOff,
+  Package,
   Receipt,
 } from "lucide-react";
 import { QueryError } from "../../components/query-state";
+import { accountBookingCreditsOptions } from "../bookings/queries";
 import { AccountOrderLicenses } from "../licenses/buyer-keys";
 import {
   accountOrderOptions,
@@ -492,6 +500,74 @@ function OrderPage({ id }: { id: string }) {
   );
 }
 
+/** Where a package is, in the buyer's words. */
+function creditStatus(credit: AccountBookingCredit) {
+  if (credit.state === "paying") return "Waiting for the payment";
+  if (credit.state === "refunded") return "Refunded";
+  if (credit.state === "expired")
+    return credit.expiresAt ? `Ran out ${day(credit.expiresAt)}` : "Ran out";
+  if (credit.state === "used") return "All sessions booked";
+  return `${bookingCreditsLeftWords(credit.left)}${credit.expiresAt ? `, until ${day(credit.expiresAt)}` : ""}`;
+}
+
+/** The buyer's packages of sessions, with what's left and where to book. */
+function BookingPackages() {
+  const query = useQuery(accountBookingCreditsOptions);
+  const credits = query.data?.credits ?? [];
+  if (!credits.length) return null;
+  return (
+    <Card>
+      <CardHeader
+        icon={<Package />}
+        title="Packages"
+        description="Sessions you've paid for. Book each one when it suits you."
+      />
+      <CardContent className="pt-3">
+        <div className="rounded-lg border border-(--fr-card-border)">
+          {credits.map((credit) => (
+            <ListRow
+              key={credit.id}
+              className="[&:not(:last-child)]:border-b"
+              title={credit.title}
+              description={`${bookingPackageWords(credit.sessions, credit.minutes)} · ${credit.typeTitle} · Bought ${day(credit.boughtAt)}`}
+              trailing={
+                <>
+                  <Badge
+                    variant={
+                      credit.state === "active"
+                        ? "success"
+                        : credit.state === "paying"
+                          ? "warning"
+                          : "neutral"
+                    }
+                  >
+                    {creditStatus(credit)}
+                  </Badge>
+                  {credit.bookHref && (
+                    <Button asChild size="sm" variant="outline">
+                      <a href={credit.bookHref}>
+                        <CalendarPlus />
+                        Book a session
+                      </a>
+                    </Button>
+                  )}
+                </>
+              }
+            />
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function OrdersTab({ order }: { order?: string }) {
-  return order ? <OrderPage id={order} /> : <OrderList />;
+  return order ? (
+    <OrderPage id={order} />
+  ) : (
+    <div className="grid gap-4">
+      <BookingPackages />
+      <OrderList />
+    </div>
+  );
 }

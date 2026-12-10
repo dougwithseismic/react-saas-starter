@@ -6,13 +6,17 @@
  * embedded checkout takes the payment in a dialog; Stripe then sends the
  * booker to the booking's page, which waits for the payment to land.
  * Someone else taking the time first is said plainly, and the times
- * reload.
+ * reload. Part B2: a signed-in booker with a package of this session's
+ * sessions left books from it (chosen for them, with paying instead as
+ * the other choice): no checkout, confirmed at once.
  */
 import {
   type BookingCreated,
   type BookingPage as BookingPageData,
   bookingClock,
   bookingCreateInputSchema,
+  bookingCreditsLeftWords,
+  bookingDayWords,
   bookingLengthWords,
   bookingLimits,
   bookingWhenWords,
@@ -24,6 +28,7 @@ import { Clock, CreditCard, X } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
+import { sessionOptions } from "../auth/queries";
 import { StoreFrame } from "../store/cart/frame";
 import { EmbeddedStripe } from "../store/cart/stripe-form";
 import { bookingPageOptions, createBooking } from "./queries";
@@ -116,15 +121,23 @@ function DetailsForm({
   };
   const navigate = useNavigate();
   const opened = useRef(Date.now());
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const session = useQuery(sessionOptions);
+  const user = session.data?.user;
+  // Booking from a package needs the account: its name and email to start.
+  const [name, setName] = useState(() =>
+    page.credits.length ? (user?.name ?? "") : "",
+  );
+  const [email, setEmail] = useState(() =>
+    page.credits.length ? (user?.email ?? "") : "",
+  );
+  const [creditId, setCreditId] = useState(page.credits[0]?.id ?? "");
   const [note, setNote] = useState("");
   const [nickname, setNickname] = useState("");
   const [problem, setProblem] = useState<{
     field: "name" | "email" | "note" | null;
     message: string;
   } | null>(null);
-  const paid = page.type.price > 0;
+  const paid = page.type.price > 0 && !creditId;
   const book = useMutation({
     mutationFn: () =>
       createBooking(slug, {
@@ -133,6 +146,7 @@ function DetailsForm({
         email,
         note,
         timeZone: zone,
+        creditId: creditId || undefined,
         nickname: nickname || undefined,
         elapsedMs: Math.min(Date.now() - opened.current, 86_400_000),
       }),
@@ -191,6 +205,42 @@ function DetailsForm({
       <p className="bk-chosen" role="status">
         {bookingWhenWords({ startsAt: slot, endsAt: end }, zone)}
       </p>
+      {page.credits.length > 0 && (
+        <fieldset className="bk-credits">
+          <legend>How to pay</legend>
+          {page.credits.map((credit) => (
+            <label key={credit.id} className="bk-credit">
+              <input
+                type="radio"
+                name={`${ids.name}-credit`}
+                checked={creditId === credit.id}
+                onChange={() => setCreditId(credit.id)}
+              />
+              <span>
+                From your {credit.title}
+                <span className="bk-fine">
+                  {bookingCreditsLeftWords(credit.left)}
+                  {credit.expiresAt &&
+                    `, until ${bookingDayWords(credit.expiresAt, zone)}`}
+                </span>
+              </span>
+            </label>
+          ))}
+          {page.type.price > 0 && (
+            <label className="bk-credit">
+              <input
+                type="radio"
+                name={`${ids.name}-credit`}
+                checked={!creditId}
+                onChange={() => setCreditId("")}
+              />
+              <span>
+                Pay {formatPrice(page.type.price, page.currency)} instead
+              </span>
+            </label>
+          )}
+        </fieldset>
+      )}
       <div className="bk-field">
         <label htmlFor={ids.name}>Your name</label>
         <input
@@ -258,12 +308,16 @@ function DetailsForm({
             : "Booking…"
           : paid
             ? `Pay ${formatPrice(page.type.price, page.currency)} and book`
-            : "Book it"}
+            : creditId
+              ? "Book it from your package"
+              : "Book it"}
       </button>
       <p className="bk-fine">
         {paid
           ? `We hold the time for ${bookingLimits.holdMinutes} minutes while you pay. The confirmation and the meeting link come by email.`
-          : "The confirmation and the meeting link come by email."}
+          : creditId
+            ? "One session comes off your package; cancel in time and it goes back. The confirmation and the meeting link come by email."
+            : "The confirmation and the meeting link come by email."}
       </p>
     </form>
   );
@@ -311,6 +365,15 @@ function Booking({ slug, page }: { slug: string; page: BookingPageData }) {
         {paid && !page.payable && (
           <p className="bk-banner" role="status">
             This session can't be paid for just now. Try again later.
+          </p>
+        )}
+        {page.credits.length > 0 && (
+          <p className="bk-note" role="status">
+            You have{" "}
+            {bookingCreditsLeftWords(
+              page.credits.reduce((sum, credit) => sum + credit.left, 0),
+            )}{" "}
+            from your package: choose a time and book with nothing to pay.
           </p>
         )}
         {taken && (
