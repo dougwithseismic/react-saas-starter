@@ -247,7 +247,7 @@ send cookies.
 - `packages/contracts/src/licenses.ts`: the alphabet and format, statuses, limits, schemas,
   error codes, `isLicenseApiPath`.
 - `packages/db/src/schema/licenses.ts` and `packages/db/drizzle/0168_license-keys.sql`:
-  `license_products`, `license_keys`, `license_activations`; `0173_license-plans.sql`:
+  `license_products`, `license_keys`, `license_activations`; `0174_license-plans.sql`:
   `license_plans` and a key's `organization_id`.
 - `apps/server/src/modules/agent-tools/license-tools.ts`: the four tools.
 - `packages/contracts/src/app-events.ts`: the four events and their samples.
