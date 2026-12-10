@@ -2384,6 +2384,13 @@ export const auditRules: AuditRule[] = [
     action: "agent_job.schedule_created",
     target: { type: "agent_job_schedule", response: "id" },
   },
+  // A ready-made job (part B): its details name the template.
+  {
+    method: "POST",
+    path: "/api/admin/agent-jobs/schedules/from-template",
+    action: "agent_job.schedule_created",
+    target: { type: "agent_job_schedule", response: "id" },
+  },
   {
     method: "PATCH",
     path: "/api/admin/agent-jobs/schedules/{scheduleId}",

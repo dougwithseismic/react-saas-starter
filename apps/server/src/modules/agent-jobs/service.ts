@@ -31,8 +31,11 @@ import {
   type AgentJobScheduleList,
   type AgentJobScheduleUpdate,
   type AgentJobStatus,
+  type AgentJobTemplateId,
   agentJobLimits,
   agentJobStatuses,
+  agentJobTemplateSchedule,
+  agentJobTemplates,
   nextAgentJobDue,
 } from "@repo/contracts";
 import {
@@ -349,6 +352,29 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
     };
   }
 
+  async function createSchedule(input: AgentJobScheduleInput, adminId: string) {
+    const [taken] = await db.select({ n: count() }).from(schedules);
+    if ((taken?.n ?? 0) >= agentJobLimits.schedules)
+      throw new HTTPException(409, {
+        message: `There can be ${agentJobLimits.schedules} schedules at most: delete one first`,
+      });
+    const at = now();
+    const [row] = await db
+      .insert(schedules)
+      .values({
+        id: randomUUID(),
+        ...input,
+        nextDueAt: input.enabled ? nextAgentJobDue(input, at) : null,
+        createdBy: adminId,
+        updatedBy: adminId,
+        createdAt: at,
+        updatedAt: at,
+      })
+      .returning();
+    if (!row) throw scheduleNotFound();
+    return scheduleShown(row);
+  }
+
   return {
     leaveForStep: (input: StepJobInput) => leaveStepJob(db, input, now()),
 
@@ -535,27 +561,29 @@ export function createAgentJobs(db: Database, deps: { now?: () => Date } = {}) {
       };
     },
 
-    async createSchedule(input: AgentJobScheduleInput, adminId: string) {
-      const [taken] = await db.select({ n: count() }).from(schedules);
-      if ((taken?.n ?? 0) >= agentJobLimits.schedules)
-        throw new HTTPException(409, {
-          message: `There can be ${agentJobLimits.schedules} schedules at most: delete one first`,
+    createSchedule,
+
+    /**
+     * A ready-made job (PRD 152, part B) added as a schedule, on, at its
+     * default time; the words come from the code. Refused while a schedule
+     * has its name, so a second click doesn't make a second.
+     */
+    async addTemplate(id: AgentJobTemplateId, adminId: string) {
+      const template = agentJobTemplates.find((each) => each.id === id);
+      if (!template)
+        throw new HTTPException(400, {
+          message: "That ready-made job doesn't exist",
         });
-      const at = now();
-      const [row] = await db
-        .insert(schedules)
-        .values({
-          id: randomUUID(),
-          ...input,
-          nextDueAt: input.enabled ? nextAgentJobDue(input, at) : null,
-          createdBy: adminId,
-          updatedBy: adminId,
-          createdAt: at,
-          updatedAt: at,
-        })
-        .returning();
-      if (!row) throw scheduleNotFound();
-      return scheduleShown(row);
+      const [same] = await db
+        .select({ id: schedules.id })
+        .from(schedules)
+        .where(eq(schedules.name, template.name))
+        .limit(1);
+      if (same)
+        throw new HTTPException(409, {
+          message: `There's a schedule called “${template.name}” already: change that one instead`,
+        });
+      return createSchedule(agentJobTemplateSchedule(template), adminId);
     },
 
     async updateSchedule(

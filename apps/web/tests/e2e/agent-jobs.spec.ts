@@ -1,8 +1,15 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
+import {
+  agentJobCronLine,
+  agentJobRoutine,
+  agentJobTemplates,
+  readOnlyMessage,
+} from "@repo/contracts";
 
 // The API is stubbed: these runs prove Admin → Agents → Jobs (PRD 152), its
 // schedules, the run log filtered in the URL and the job's inspector, plus
-// the claim tools' Off / On control and the automation step's fields.
+// the claim tools' Off / On control and the automation step's fields. Part
+// B: a ready-made job added as a schedule, and the routine to copy.
 // Claiming, leases, schedules and permissions are tested against a
 // database in apps/server.
 const now = "2026-12-07T10:00:00.000Z";
@@ -52,6 +59,25 @@ async function signedIn(page: BrowserPage, role: "admin" | "viewer") {
     route.fulfill({ json: { pages: [] } }),
   );
 }
+
+const claimTool = {
+  name: "claim_agent_job",
+  title: "Claim a job for your agent",
+  description: "Claims the oldest waiting job.",
+  audience: "admin",
+  inputSchema: { type: "object", properties: {} },
+  annotations: { readOnlyHint: false, destructiveHint: false },
+  enabled: true,
+  mode: "on",
+  noApproval: true,
+  writes: true,
+  defaultDescription: "Claims the oldest waiting job.",
+  descriptionOverride: null,
+  calls: 0,
+  errors: 0,
+  lastCalledAt: null,
+  updatedAt: null,
+};
 
 type Job = Record<string, unknown> & { id: string; status: string };
 
@@ -174,6 +200,44 @@ async function jobsApi(page: BrowserPage, role: "admin" | "viewer" = "admin") {
     schedules = [changed];
     return route.fulfill({ json: changed });
   });
+  // A ready-made job: the server makes the schedule from its own words.
+  await page.route(
+    "**/api/admin/agent-jobs/schedules/from-template",
+    (route) => {
+      const body = route.request().postDataJSON() as { template: string };
+      writes.push({ method: "POST", path: "schedules/from-template", body });
+      const template = agentJobTemplates.find(
+        (each) => each.id === body.template,
+      );
+      if (!template) return route.fulfill({ status: 400, json: {} });
+      const made = {
+        id: `sched_${template.id}`,
+        name: template.name,
+        instructions: template.instructions,
+        cadence: template.cadence,
+        weekday: template.weekday,
+        hour: template.hour,
+        enabled: true,
+        nextDueAt: "2026-12-14T07:00:00.000Z",
+        lastJob: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      schedules = [...schedules, made];
+      return route.fulfill({ status: 201, json: made });
+    },
+  );
+  // The MCP endpoint and the claim tool's mode, for the routine.
+  await page.route("**/api/admin/agent-tools", (route) =>
+    route.fulfill({
+      json: {
+        tools: [claimTool],
+        days: 30,
+        mcpPath: "/api/mcp",
+        mcpUrl: "https://mcp.starter.example.com",
+      },
+    }),
+  );
   await page.route("**/api/admin/agent-jobs/*/cancel", (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-2);
     writes.push({ method: "POST", path: `${id}/cancel`, body: null });
@@ -309,29 +373,104 @@ test("a viewer reads the log but changes nothing", async ({ page }) => {
       .getByRole("region", { name: "Schedules" })
       .getByRole("button", { name: "New schedule" }),
   ).toBeDisabled();
+  // Ready-made jobs read, with Add disabled and saying why.
+  const ready = page.getByRole("region", { name: "Ready-made jobs" });
+  for (const template of agentJobTemplates) {
+    const add = ready.getByRole("button", { name: `Add ${template.name}` });
+    await expect(add).toBeDisabled();
+    await expect(add).toHaveAttribute("title", readOnlyMessage);
+  }
+  await ready
+    .getByRole("listitem", { name: "Draft replies to support" })
+    .getByText("What your agent is told")
+    .click();
+  await expect(
+    ready.getByText(/Call list_support_conversations with status open/),
+  ).toBeVisible();
   expect(writes).toEqual([]);
+});
+
+test("an admin adds a ready-made job as a schedule and copies the routine", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  // Clipboard permissions are Chromium's; elsewhere the copy isn't read back.
+  const clipboard = browserName === "chromium";
+  if (clipboard)
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { writes } = await jobsApi(page);
+  await page.goto("/admin/agents/jobs");
+  const schedulesRegion = page.getByRole("region", { name: "Schedules" });
+  await expect(schedulesRegion.getByText(/No schedules yet/)).toBeVisible();
+  const ready = page.getByRole("region", { name: "Ready-made jobs" });
+  // Open while the site has no schedules.
+  await expect(ready.getByText("· 4 to add")).toBeVisible();
+  const numbers = ready.getByRole("listitem", {
+    name: "Summarise last week's numbers",
+  });
+  await expect(numbers.getByText("Mondays at 07:00 UTC")).toBeVisible();
+  await expect(
+    numbers.getByText("It only reads, so there's nothing to turn on."),
+  ).toBeVisible();
+  await expect(
+    ready
+      .getByRole("listitem", { name: "Draft the weekly newsletter" })
+      .getByText("Turn draft_post on, or to Approval, in Admin → Agents."),
+  ).toBeVisible();
+
+  // One click: the schedule is made from the template, and the card says so.
+  await numbers
+    .getByRole("button", { name: "Add Summarise last week's numbers" })
+    .click();
+  await expect(numbers.getByText("Added")).toBeVisible();
+  await expect(ready.getByText("· 3 to add")).toBeVisible();
+  expect(writes).toEqual([
+    {
+      method: "POST",
+      path: "schedules/from-template",
+      body: { template: "weekly-numbers" },
+    },
+  ]);
+  const added = schedulesRegion
+    .getByRole("list")
+    .first()
+    .getByRole("listitem", { name: "Summarise last week's numbers" });
+  await expect(added.getByText(/Mondays at 07:00 UTC · next/)).toBeVisible();
+  await expect(numbers.getByRole("button", { name: /^Add / })).toHaveCount(0);
+
+  // The routine: folded once an agent has claimed a job, opened on a press.
+  const routine = page.getByRole("region", { name: "Check in every hour" });
+  const copyRoutine = routine.getByRole("button", { name: "Copy the routine" });
+  await expect(copyRoutine).toBeHidden();
+  await routine.getByText("Check in every hour", { exact: true }).click();
+  await expect(copyRoutine).toBeVisible();
+  await expect(
+    routine.getByText(
+      'claude mcp add --scope user --transport http starter https://mcp.starter.example.com --header "Authorization: Bearer <your token>"',
+    ),
+  ).toBeVisible();
+  await expect(routine.getByText(agentJobCronLine("starter"))).toBeVisible();
+  await expect(
+    routine.getByText(/the starter MCP server's tools/),
+  ).toBeVisible();
+  await expect(
+    routine.getByRole("link", {
+      name: "claim_agent_job: On. Change it in Agents",
+    }),
+  ).toBeVisible();
+  await copyRoutine.click();
+  await expect(copyRoutine).toContainText("Copied");
+  if (clipboard)
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      agentJobRoutine("starter"),
+    );
+  await expect(copyRoutine).not.toContainText("Copied");
 });
 
 test("the claim tools are off or on, never Approval", async ({ page }) => {
   await signedIn(page, "admin");
-  const claim = {
-    name: "claim_agent_job",
-    title: "Claim a job for your agent",
-    description: "Claims the oldest waiting job.",
-    audience: "admin",
-    inputSchema: { type: "object", properties: {} },
-    annotations: { readOnlyHint: false, destructiveHint: false },
-    enabled: true,
-    mode: "on",
-    noApproval: true,
-    writes: true,
-    defaultDescription: "Claims the oldest waiting job.",
-    descriptionOverride: null,
-    calls: 0,
-    errors: 0,
-    lastCalledAt: null,
-    updatedAt: null,
-  };
+  const claim = claimTool;
   await page.route("**/api/agent/tools", (route) =>
     route.fulfill({ json: { tools: [] } }),
   );

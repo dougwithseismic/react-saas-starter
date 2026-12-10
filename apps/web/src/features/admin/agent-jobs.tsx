@@ -1,7 +1,8 @@
 /*
  * Admin → Agents → Jobs (PRD 152): work automations and schedules leave
  * for the site's own agent, which claims it over MCP the next time it
- * checks in. The schedules come first, then the run log, newest first,
+ * checks in. The schedules come first, with the ready-made jobs (part B),
+ * then the routine that checks in every hour, then the run log, newest first,
  * filtered by status in the URL, with the chosen job in an inspector. Only
  * admins change anything; viewers read people masked. The server enforces
  * all of it.
@@ -61,6 +62,7 @@ import {
   agentJobsKey,
   agentJobsOptions,
 } from "../agent-tools/queries";
+import { CheckInRoutine, ReadyMadeJobs } from "./agent-job-templates";
 import { AgentsTabs, when } from "./agents-shared";
 import { useReadOnly } from "./export-link";
 import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
@@ -313,8 +315,8 @@ function Schedules({ readOnly }: { readOnly: boolean }) {
         <Loading />
       ) : schedules.length === 0 && editing !== "new" ? (
         <p className="text-(--fr-text-muted)">
-          No schedules yet. An automation's <strong>Ask your agent</strong> step
-          leaves jobs too.
+          No schedules yet. Add a ready-made job below or write your own, and an
+          automation's <strong>Ask your agent</strong> step leaves jobs too.
         </p>
       ) : (
         <ul className="grid gap-2">
@@ -390,6 +392,7 @@ function Schedules({ readOnly }: { readOnly: boolean }) {
         </ul>
       )}
       <Feedback error={change.error?.message} />
+      {list.data && <ReadyMadeJobs schedules={schedules} readOnly={readOnly} />}
       <AlertDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
@@ -545,6 +548,13 @@ export default function AdminAgentJobsPage() {
         </ListToolbar>
         <div className="min-h-0 flex-1 overflow-auto">
           <Schedules readOnly={readOnly} />
+          <CheckInRoutine
+            claimedBefore={
+              counts
+                ? counts.claimed + counts.done + counts.failed > 0
+                : undefined
+            }
+          />
           <section aria-label="Jobs" className="border-border border-t">
             <div className="flex flex-wrap items-center gap-2.5 px-5 py-2.5">
               <h2 className="font-[550] text-foreground">Jobs</h2>

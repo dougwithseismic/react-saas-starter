@@ -2,6 +2,20 @@
 
 ## 2026-12-10
 
+### Add a ready-made job for your agent in one click, and have Claude Code check in every hour (PRD 152, part B) · New
+- **Admin → Agents → Jobs** has four ready-made jobs: draft the weekly newsletter, draft
+  replies to support, summarise last week's numbers, and check for broken links. **Add** makes
+  one a schedule at its usual time, and you can change its day, hour or words afterwards.
+- Each card says when it runs, what it does and what to turn on first, and shows the exact
+  instructions your agent gets. Posts and replies wait as drafts and page fixes as proposals
+  for you to review, and every change follows that tool's own Off, Approval or On mode.
+- **Check in every hour** gives you a routine to paste into Claude Code, with your site's
+  address in the connect command, and two ways to run it every hour: in an open session, or
+  from cron on a computer that stays on. Your agent then claims the waiting jobs, does them and
+  says what it did.
+- Try it: in **Admin → Agents → Jobs**, add **Summarise last week's numbers**, press **Run
+  now**, then paste the routine into Claude Code.
+
 ### Invoices for your orders, and reports and agent tools for your events (PRD 147, part C3) · New
 - Every order paid in one go now has an invoice: products, tickets and door sales. Payment
   plans keep Stripe's invoice for each payment. The confirmation email, **Account → Orders**
@@ -26,6 +40,7 @@
 - The read-only demo sees the reports in full and attendees masked, and gets no invoices.
 - Try it: open an event in **Admin → Events** and choose **Report**, or open a paid order in
   **Admin → Store → Orders** and choose **Open invoice**.
+||||||| parent of 594905949 (Ready-made jobs for your agent, and a Claude Code routine that checks in hourly)
 
 ### Hand work to your agent (PRD 152, part A) · New
 - A new automation step, **Ask your agent**: write instructions, and each person who reaches
