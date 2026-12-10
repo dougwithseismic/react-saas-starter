@@ -340,51 +340,11 @@ export function QrDesigner({
             onChange={(event) => set("frame", event.target.value)}
           />
         </Field>
-        <div className="grid gap-2 border-(--fr-card-border) border-t pt-4">
-          <span className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="font-[550] text-foreground">Download</span>
-            {unsaved && (
-              <span className="text-(--fr-warning)">
-                Save to download this design.
-              </span>
-            )}
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <DownloadLink
-              href={qrFile(linkId, "qr.svg", { download: true })}
-              disabled={unsaved}
-            >
-              <Download />
-              SVG
-            </DownloadLink>
-            {qrPngSizes.map((size) => (
-              <DownloadLink
-                key={size}
-                href={qrFile(linkId, "qr.png", { size })}
-                disabled={unsaved}
-              >
-                {size === qrPngSizes[0] && <Download />}
-                PNG {size}
-              </DownloadLink>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {qrSheetSizeIds.map((paper) => (
-              <DownloadLink
-                key={paper}
-                href={qrFile(linkId, "qr.pdf", { paper })}
-                disabled={unsaved}
-              >
-                {paper === qrSheetSizeIds[0] && <Printer />}
-                Print sheet {qrSheetSizes[paper].label}
-              </DownloadLink>
-            ))}
-          </div>
-          <p className="text-(--fr-text-muted)">
-            The print sheet is a PDF with the code and the short link under it,
-            at 300 dpi.
-          </p>
-        </div>
+        <QrDownloads
+          linkId={linkId}
+          unsaved={unsaved}
+          className="border-(--fr-card-border) border-t pt-4"
+        />
       </div>
       <MediaPicker
         open={picking}
@@ -394,6 +354,69 @@ export function QrDesigner({
           setPicking(false);
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * A link's QR code in its saved design, to download: the SVG, PNGs and
+ * print sheets. An affiliate's link (part C2) has these alone.
+ */
+export function QrDownloads({
+  linkId,
+  unsaved = false,
+  className,
+}: {
+  linkId: string;
+  /** The design differs from the saved one, which downloads draw. */
+  unsaved?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("grid gap-2", className)}>
+      <span className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="font-[550] text-foreground">Download</span>
+        {unsaved && (
+          <span className="text-(--fr-warning)">
+            Save to download this design.
+          </span>
+        )}
+      </span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <DownloadLink
+          href={qrFile(linkId, "qr.svg", { download: true })}
+          disabled={unsaved}
+        >
+          <Download />
+          SVG
+        </DownloadLink>
+        {qrPngSizes.map((size) => (
+          <DownloadLink
+            key={size}
+            href={qrFile(linkId, "qr.png", { size })}
+            disabled={unsaved}
+          >
+            {size === qrPngSizes[0] && <Download />}
+            PNG {size}
+          </DownloadLink>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {qrSheetSizeIds.map((paper) => (
+          <DownloadLink
+            key={paper}
+            href={qrFile(linkId, "qr.pdf", { paper })}
+            disabled={unsaved}
+          >
+            {paper === qrSheetSizeIds[0] && <Printer />}
+            Print sheet {qrSheetSizes[paper].label}
+          </DownloadLink>
+        ))}
+      </div>
+      <p className="text-(--fr-text-muted)">
+        The print sheet is a PDF with the code and the short link under it, at
+        300 dpi.
+      </p>
     </div>
   );
 }

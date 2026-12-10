@@ -122,6 +122,13 @@ letters, digits and `-` (`linkKeySchema`), unique across links and affiliate cod
 link stops it working and keeps its key used, so an address already shared never starts
 counting for someone else. Known crawlers and link previewers (`isBot`) are redirected without
 a visit or a cookie; an unknown key or a paused affiliate's link goes to the home page.
+Admins also see every approved affiliate's main link and named links in **Admin → Links**
+(PRD 148 part C2, see [Short links](53-short-links.md)): read-only, marked **Affiliate**, with
+clicks, scans, revenue, stats and a QR code. The links module counts a `/r/` visit there after
+this route has answered, by the short links' rules (admins and impersonations left out, unique
+visitors), so its numbers can differ a little from the affiliate's own visit count. It sets the
+analytics visitor cookie too, under the consent rules, after `affiliate_ref`; nothing about the
+redirect, the referral cookie, attribution or commissions changes.
 **Coupon codes** (PRD 45, `coupons.ts`, table `affiliate_coupons`). A code is a Stripe
 promotion code on a Stripe coupon for the group's `couponDiscount`. The coupon is made with the
 group's first code and its id kept in `affiliate_groups.stripe_coupon_id`; changing the discount

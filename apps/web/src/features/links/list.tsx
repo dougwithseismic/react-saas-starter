@@ -5,14 +5,17 @@
  * where each card is the link's QR code. New link asks where it goes and
  * opens the link; Import makes many from a CSV or another link tool, and
  * Export downloads every link with its numbers (part B2). Short domain sets
- * the site's own domain for links (part C).
+ * the site's own domain for links (part C). Affiliates' links are among
+ * them, marked, with a filter to them or to the site's own (part C2).
  */
 import {
   type LinkDetail,
   linkDestinationSchema,
   linkDetailSchema,
   type ShortLink,
+  type ShortLinkKind,
   shortLinkKeySchema,
+  shortLinkKinds,
 } from "@repo/contracts";
 import {
   Badge,
@@ -61,14 +64,19 @@ import { ShortDomainButton } from "./domain";
 import { ImportLinksDialog } from "./import";
 import { linkListOptions, linkOptions, qrFile, refreshLinks } from "./queries";
 import {
+  AffiliateBadge,
   CopyIcon,
   keyPrefix,
   LinkState,
   linkName,
+  linkPath,
   moneyText,
   shortText,
   useReadOnly,
 } from "./shared";
+
+const kindOf = (value: string): ShortLinkKind | undefined =>
+  shortLinkKinds.find((kind) => kind === value);
 
 function NewLinkDialog({
   open,
@@ -238,11 +246,26 @@ export default function AdminLinksPage() {
   const [gridOpen, setGridOpen] = useState(true);
   const archived = search.archived === true;
   const list = useQuery(
-    linkListOptions({ q: search.q, tag: search.tag, archived }),
+    linkListOptions({
+      q: search.q,
+      tag: search.tag,
+      archived,
+      kind: search.kind,
+    }),
   );
   const links = list.data?.links ?? [];
   const grid = search.layout === "grid";
   const filtered = Boolean(search.q || search.tag);
+  // Affiliates' links (part C2): the filter shows once there are some.
+  const affiliates = list.data?.counts.affiliates ?? 0;
+  const empty =
+    search.kind === "affiliates"
+      ? archived
+        ? "No archived affiliates' links."
+        : "No affiliates' links yet. Each approved affiliate's links show here."
+      : archived
+        ? "No archived links."
+        : null;
   const open = (link: ShortLink) =>
     void go({ to: "/admin/links/$linkId", params: { linkId: link.id } });
   const broken = links.filter((link) => link.health.state === "broken").length;
@@ -306,7 +329,7 @@ export default function AdminLinksPage() {
         )}
         <ExportLink
           href="/api/admin/links/export.csv"
-          hint="Every link and its numbers, as CSV"
+          hint="Every short link and its numbers, as CSV (not affiliates')"
         >
           <Download />
           <span className="max-lg:hidden">Export</span>
@@ -348,6 +371,34 @@ export default function AdminLinksPage() {
             )}
           </SegmentedItem>
         </Segmented>
+        {(affiliates > 0 || search.kind) && (
+          <Segmented
+            type="single"
+            aria-label="Whose links"
+            value={search.kind ?? "all"}
+            className="w-auto"
+            onValueChange={(value) =>
+              value &&
+              void navigate({
+                search: (prev) => ({ ...prev, kind: kindOf(value) }),
+              })
+            }
+          >
+            <SegmentedItem value="all" className="flex-none px-2.5">
+              All
+            </SegmentedItem>
+            <SegmentedItem value="links" className="flex-none px-2.5">
+              Short links
+            </SegmentedItem>
+            <SegmentedItem
+              value="affiliates"
+              className="flex-none gap-1.5 px-2.5"
+            >
+              Affiliates
+              {list.data && <Badge variant="count">{count(affiliates)}</Badge>}
+            </SegmentedItem>
+          </Segmented>
+        )}
         {(list.data?.tags.length ?? 0) > 0 && (
           <fieldset className="flex min-w-0 flex-wrap items-center gap-1">
             <legend className="sr-only">Tag</legend>
@@ -414,11 +465,7 @@ export default function AdminLinksPage() {
           <div className="grid gap-8 p-5 max-sm:p-3">
             {list.data && links.length === 0 ? (
               <p className="text-muted-foreground">
-                {filtered
-                  ? "No links match."
-                  : archived
-                    ? "No archived links."
-                    : "No links yet."}
+                {filtered ? "No links match." : (empty ?? "No links yet.")}
               </p>
             ) : (
               <GridSection
@@ -435,9 +482,14 @@ export default function AdminLinksPage() {
                     detail={
                       list.data?.shortDomain
                         ? `${list.data.shortDomain}/${link.key}`
-                        : `/go/${link.key}`
+                        : linkPath(link)
                     }
-                    status={<LinkState link={link} />}
+                    status={
+                      <span className="flex items-center gap-1">
+                        <AffiliateBadge link={link} />
+                        <LinkState link={link} />
+                      </span>
+                    }
                     label={`Open ${linkName(link)}`}
                     onOpen={() => open(link)}
                     preview={
@@ -475,8 +527,8 @@ export default function AdminLinksPage() {
                 <EmptyRow columns={5}>
                   {filtered ? (
                     "No links match."
-                  ) : archived ? (
-                    "No archived links."
+                  ) : empty ? (
+                    empty
                   ) : (
                     <span className="grid justify-items-center gap-3">
                       Short links you can print, share and change later. Each
@@ -504,6 +556,7 @@ export default function AdminLinksPage() {
                         <span className="truncate text-foreground">
                           {linkName(link)}
                         </span>
+                        <AffiliateBadge link={link} />
                         <LinkState link={link} />
                         {link.tags.slice(0, 2).map((tag) => (
                           <Badge

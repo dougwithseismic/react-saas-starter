@@ -18,7 +18,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Loading, QueryError } from "../../components/query-state";
 import { count } from "../experiments/queries";
 import { linksReportOptions } from "../links/queries";
-import { moneyText, linkName as name } from "../links/shared";
+import { linkPath, moneyText, linkName as name } from "../links/shared";
 import { ClickableRow, EmptyRow, Tile } from "./list";
 
 function Tables({ data }: { data: LinksReport }) {
@@ -50,9 +50,9 @@ function Tables({ data }: { data: LinksReport }) {
                       <span className="truncate text-foreground">
                         {name(row)}
                       </span>
-                      {row.title && (
+                      {name(row) !== linkPath(row) && (
                         <span className="truncate font-mono text-(--fr-text-muted) text-[11px]">
-                          /go/{row.key}
+                          {linkPath(row)}
                         </span>
                       )}
                     </span>

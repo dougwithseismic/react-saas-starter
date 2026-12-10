@@ -31,6 +31,7 @@ import type { MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv } from "../../lib/context.js";
 import { type AddressPolicy, resolveTarget } from "../webhooks/address.js";
+import { affiliateRow } from "./service.js";
 
 const table = schema.shortLinkDomains;
 type Row = typeof table.$inferSelect;
@@ -526,8 +527,11 @@ export function createShortDomain(
     },
     /** Whether a key is a short link's, an affiliate's or nobody's. */
     async keyKind(key: string): Promise<"link" | "affiliate" | null> {
+      // An affiliate's link kept with the short links (part C2) is the
+      // affiliate's: it answers at /r/.
       const result = await db.execute<{ kind: "link" | "affiliate" }>(sql`
-        select 'link' as kind from short_links where key = ${key}
+        select 'link' as kind from short_links l
+          where l.key = ${key} and not ${affiliateRow}
         union all
         select 'affiliate' from affiliate_links
           where key = ${key} and deleted_at is null

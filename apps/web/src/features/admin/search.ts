@@ -25,6 +25,7 @@ import {
   overlayKinds,
   overlaySorts,
   overlayStatuses,
+  shortLinkKinds,
   siteAuditGroupIds,
   variantKeySchema,
 } from "@repo/contracts";
@@ -97,6 +98,8 @@ export const linksSearch = z.object({
     .optional()
     .catch(undefined),
   layout: z.enum(["grid"]).optional().catch(undefined),
+  // The site's own links or affiliates' (PRD 148 part C2); both unless set.
+  kind: z.enum(shortLinkKinds).optional().catch(undefined),
 });
 // A link's stats: the range, 30 days unless set.
 export const linkStatsSearch = z.object({

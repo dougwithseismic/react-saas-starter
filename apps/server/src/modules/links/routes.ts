@@ -12,6 +12,7 @@ import {
   linkDeviceOf,
   linkImportResultSchema,
   linkImportSchema,
+  linkKeySchema,
   linkLimits,
   linkStatRanges,
   linkStatsSchema,
@@ -32,6 +33,7 @@ import {
   shareLinkSchema,
   shortDomainStatusSchema,
   shortLinkKeySchema,
+  shortLinkKinds,
   shortLinkListSchema,
   shortLinkUrl,
   systemOf,
@@ -64,6 +66,7 @@ import type { QrCodes } from "./codes.js";
 import type { ShortDomainService } from "./domain.js";
 import { qrPng, qrSheet, sized } from "./qr.js";
 import {
+  type ClickKind,
   isPreviewBot,
   isScan,
   locationOf,
@@ -146,6 +149,130 @@ async function cardFor(
   });
 }
 
+/** A visit through a link as its redirect saw it, for `visitKeeper`. */
+type SeenVisit = {
+  kind: ClickKind;
+  at: Date;
+  visitorId: string | null;
+  visitorKey: string;
+  /** The rotating arm it went to, if it was rotating. */
+  arm?: string | null;
+};
+
+/**
+ * Keeps clicks and scans in the background, so the redirect never waits:
+ * at most the record limit from one address a window, and not a signed-in
+ * admin's or an impersonation's (Analytics doesn't count them); members'
+ * are, for attribution. /go/ and affiliates' /r/ (part C2) share it.
+ */
+function visitKeeper(auth: Auth, links: Links, options: GoOptions) {
+  const records = fixedWindow(
+    options.recordLimit ?? {
+      limit: linkLimits.recordsPerMinute,
+      windowMs: 60_000,
+    },
+  );
+  const ownHost = new URL(options.origin).hostname.replace(/^www\./, "");
+  return (
+    c: Context<AppEnv>,
+    /** The link, found (or made) once the answer has gone. */
+    linkId: () => Promise<string | null>,
+    visit: SeenVisit,
+  ) => {
+    const headers = c.req.raw.headers;
+    const userAgent = headers.get("user-agent") ?? undefined;
+    const untracked = Boolean(c.get("untracked"));
+    if (!records.take(headers.get(CLIENT_IP_HEADER) ?? "unknown").ok) return;
+    void (async () => {
+      // Signed-in admins and impersonations aren't counted, as Analytics
+      // doesn't count them; members are, for attribution.
+      const session =
+        !untracked && getSessionCookie(headers) !== null
+          ? await auth.api.getSession({ headers }).catch(() => null)
+          : null;
+      if (session?.user.role === "admin" || session?.session.impersonatedBy)
+        return;
+      const id = await linkId();
+      if (!id) return;
+      await links.record(id, {
+        kind: visit.kind,
+        at: visit.at,
+        referrer: referrerHost(headers.get("referer") ?? undefined, ownHost),
+        country: await visitorCountry(headers, options.countryHeader),
+        device: deviceClass(userAgent),
+        system: systemOf(userAgent),
+        browser: browserOf(userAgent),
+        visitorId: visit.visitorId,
+        visitorKey: visit.visitorKey,
+        userId: session?.user.id ?? null,
+        arm: visit.arm,
+      });
+    })().catch((error) =>
+      links.logger?.warn(
+        { errorName: error instanceof Error ? error.name : "Error" },
+        "A short link's click wasn't kept",
+      ),
+    );
+  };
+}
+
+/**
+ * Affiliates' links (part C2). /r/<key> stays the affiliates' route: it
+ * counts the visit for the affiliate, sets the referral cookie and sends
+ * people on, as before. Once it has answered, a visit through an
+ * affiliate's link that works (not the demo seed's) is kept as that link's
+ * click or scan by /go/'s rules: bots and link previews aren't counted,
+ * nor signed-in admins or impersonations, and the visitor id follows the
+ * consent rules. Its only mark on the answer is that visitor cookie, set
+ * after the referral cookie.
+ */
+export function affiliateLinkVisits(
+  auth: Auth,
+  links: Links,
+  options: GoOptions,
+): MiddlewareHandler<AppEnv> {
+  const keep = visitKeeper(auth, links, options);
+  return async (c, next) => {
+    await next();
+    if (c.req.method !== "GET" || c.res.status !== 302) return;
+    const parsed = linkKeySchema.safeParse(
+      /^\/r\/([^/]{1,200})\/?$/.exec(c.req.path)?.[1] ?? "",
+    );
+    if (!parsed.success) return;
+    const key = parsed.data;
+    const headers = c.req.raw.headers;
+    const userAgent = headers.get("user-agent") ?? undefined;
+    if (isBot(userAgent)) return;
+    const target = await links.affiliateTarget(key).catch(() => null);
+    if (!target?.live) return;
+    // The consent rules as /go/ has them, then the visitor's id.
+    if (options.tracking) await options.tracking(c, async () => {});
+    const visitor = ensureVisitor(c, options.secure);
+    const now = new Date();
+    keep(
+      c,
+      async () => {
+        if (target.linkId) return target.linkId;
+        // Made or approved since the last sync: its link is made now.
+        await links.syncAffiliates(now);
+        return (await links.affiliateTarget(key)).linkId;
+      },
+      {
+        kind: isScan(c.req.query()) ? "scan" : "click",
+        at: now,
+        visitorId: visitor.id,
+        visitorKey: visitorKey({
+          visitorId: visitor.id,
+          ip: headers.get(CLIENT_IP_HEADER),
+          userAgent,
+          secret: options.secret,
+          now,
+        }),
+      },
+    );
+  };
+}
+
 /**
  * /go/<key>: a 302 (never a 301, which browsers keep) with no-store, so a
  * new destination takes effect at once. Bots and link previews are sent on
@@ -155,13 +282,7 @@ async function cardFor(
 export function goRoutes(auth: Auth, links: Links, options: GoOptions) {
   const app = new OpenAPIHono<AppEnv>();
   if (options.tracking) app.use("/go/*", options.tracking);
-  const records = fixedWindow(
-    options.recordLimit ?? {
-      limit: linkLimits.recordsPerMinute,
-      windowMs: 60_000,
-    },
-  );
-  const ownHost = new URL(options.origin).hostname.replace(/^www\./, "");
+  const keep = visitKeeper(auth, links, options);
   return app.openapi(
     createRoute({
       method: "get",
@@ -243,44 +364,14 @@ export function goRoutes(auth: Auth, links: Links, options: GoOptions) {
           await cardFor(link, links, options, route.destination, location),
           200,
         );
-      if (!bot && visitor) {
-        const untracked = Boolean(c.get("untracked"));
-        if (records.take(ip ?? "unknown").ok)
-          void (async () => {
-            // Signed-in admins and impersonations aren't counted, as
-            // Analytics doesn't count them; members are, for attribution.
-            const session =
-              !untracked && getSessionCookie(headers) !== null
-                ? await auth.api.getSession({ headers }).catch(() => null)
-                : null;
-            if (
-              session?.user.role === "admin" ||
-              session?.session.impersonatedBy
-            )
-              return;
-            await links.record(link.id, {
-              kind,
-              at: now,
-              referrer: referrerHost(
-                headers.get("referer") ?? undefined,
-                ownHost,
-              ),
-              country: await visitorCountry(headers, options.countryHeader),
-              device: deviceClass(userAgent),
-              system: systemOf(userAgent),
-              browser: browserOf(userAgent),
-              visitorId: visitor.id,
-              visitorKey: key,
-              userId: session?.user.id ?? null,
-              arm: route.arm,
-            });
-          })().catch((error) =>
-            links.logger?.warn(
-              { errorName: error instanceof Error ? error.name : "Error" },
-              "A short link's click wasn't kept",
-            ),
-          );
-      }
+      if (!bot && visitor)
+        keep(c, async () => link.id, {
+          kind,
+          at: now,
+          visitorId: visitor.id,
+          visitorKey: key,
+          arm: route.arm,
+        });
       c.header("Referrer-Policy", "no-referrer-when-downgrade");
       return c.redirect(location, 302);
     },
@@ -305,6 +396,27 @@ export function linkAdminRoutes(
   app.use("/admin/links/*", requireAdmin(auth));
   app.use("/admin/analytics/links", requireAdmin(auth));
 
+  /**
+   * Which affiliates' links (part C2) the caller sees: all of them, but a
+   * read-only account sees the demo seed's alone, as an affiliate's key
+   * carries their name (PRD 114). Undefined for all.
+   */
+  const showsOf = (c: Context<AppEnv>) => {
+    const privacy = privacyOf(c);
+    return privacy.masks ? (id: string) => privacy.shows(id) : undefined;
+  };
+  // A link another way (its page, stats or QR code) is no different.
+  app.use("/admin/links/*", async (c, next) => {
+    const shows = showsOf(c);
+    const linkId = /\/admin\/links\/([^/]+)/.exec(c.req.path)?.[1];
+    if (shows && linkId) {
+      const owner = await links.affiliateOf(linkId).catch(() => null);
+      if (owner && !shows(owner.id))
+        throw new HTTPException(404, { message: "Link not found" });
+    }
+    await next();
+  });
+
   const adminRoute = <P extends string>(
     method: "get" | "post" | "put" | "patch" | "delete",
     path: P,
@@ -322,7 +434,13 @@ export function linkAdminRoutes(
 
   async function designed(linkId: string) {
     const link = await links.design(linkId);
-    return { link, ...(await codes.draw(link.key, link.qr)) };
+    // Files read go-<key>, or r-<key> for an affiliate's link (part C2).
+    const stem = `${link.prefix.replaceAll("/", "")}-${link.key}`;
+    return {
+      link,
+      stem,
+      ...(await codes.draw(link.key, link.qr, link.prefix)),
+    };
   }
 
   const masked = <T extends { by: { name: string; email: string } | null }>(
@@ -342,18 +460,26 @@ export function linkAdminRoutes(
               .enum(["true", "false"])
               .optional()
               .transform((value) => value === "true"),
+            kind: z.enum(shortLinkKinds).optional().openapi({
+              description:
+                "The site's own links (`links`) or affiliates' (`affiliates`); both without it.",
+            }),
           }),
         },
         responses: {
           200: {
             description:
-              "Short links, newest first, each with its clicks, scans and revenue over the last 30 days; every tag in use; and how many are live and archived.",
+              "Short links, newest first, each with its clicks, scans and revenue over the last 30 days; every tag in use; and how many are live and archived. Affiliates' links are among them (part C2: each one's main link `/r/<code>` and named links `/r/<key>`, with `affiliate` saying whose), read-only here; a read-only account sees only the demo's sample affiliate's.",
             content: json(shortLinkListSchema),
           },
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await links.list(c.req.valid("query")), 200),
+      async (c) =>
+        c.json(
+          await links.list(c.req.valid("query"), new Date(), showsOf(c)),
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -717,7 +843,9 @@ export function linkAdminRoutes(
               "The link, changed. A new destination is kept in its history; the key changes only while nothing has used the link; `archived` hides it from the list without stopping it. A new `pin` (or device or arm pin) is checked against its destination's page; one kept from before is dropped once its destination opens another page, and stays (flagged by `pinProblem`) once its test ends.",
             content: json(linkDetailSchema),
           },
-          409: errorResponse("The key is taken, or fixed by use"),
+          409: errorResponse(
+            "The key is taken or fixed by use, or it's an affiliate's link (part C2), which changes in Admin → Affiliates",
+          ),
           422: errorResponse(
             "The QR design won't scan, or a new pin doesn't fit its destination",
           ),
@@ -917,16 +1045,12 @@ export function linkAdminRoutes(
         },
       }),
       async (c) => {
-        const { link, drawn } = await designed(c.req.valid("param").linkId);
+        const { stem, drawn } = await designed(c.req.valid("param").linkId);
         const download = c.req.valid("query").download !== undefined;
         return c.body(
           sized(drawn, 1024),
           200,
-          fileHeaders(
-            "image/svg+xml; charset=utf-8",
-            `go-${link.key}.svg`,
-            download,
-          ),
+          fileHeaders("image/svg+xml; charset=utf-8", `${stem}.svg`, download),
         ) as never;
       },
     )
@@ -955,12 +1079,12 @@ export function linkAdminRoutes(
         },
       }),
       async (c) => {
-        const { link, drawn } = await designed(c.req.valid("param").linkId);
+        const { stem, drawn } = await designed(c.req.valid("param").linkId);
         const size = c.req.valid("query").size;
         return c.body(
           new Uint8Array(await qrPng(drawn, size)),
           200,
-          fileHeaders("image/png", `go-${link.key}-${size}.png`),
+          fileHeaders("image/png", `${stem}-${size}.png`),
         ) as never;
       },
     )
@@ -982,20 +1106,20 @@ export function linkAdminRoutes(
         },
       }),
       async (c) => {
-        const { link, drawn, color } = await designed(
+        const { link, stem, drawn, color } = await designed(
           c.req.valid("param").linkId,
         );
         const paper = c.req.valid("query").paper;
         const pdf = await qrSheet(drawn, {
           size: paper,
-          url: await codes.url(link.key),
+          url: await codes.url(link.key, link.prefix),
           color,
-          title: link.title || `/go/${link.key}`,
+          title: link.title || `${link.prefix}${link.key}`,
         });
         return c.body(
           new Uint8Array(pdf),
           200,
-          fileHeaders("application/pdf", `go-${link.key}-${paper}.pdf`),
+          fileHeaders("application/pdf", `${stem}-${paper}.pdf`),
         ) as never;
       },
     )
@@ -1020,6 +1144,8 @@ export function linkAdminRoutes(
         c.json(
           await links.report(
             analyticsWindowSchema.parse(c.req.valid("query").days),
+            new Date(),
+            showsOf(c),
           ),
           200,
         ),

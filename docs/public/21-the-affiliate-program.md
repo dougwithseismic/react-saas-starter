@@ -70,6 +70,8 @@ Any signed-in user applies at `/affiliates` with a pitch, an optional website an
 
 The first affiliate to bring a visitor wins: a live cookie isn't replaced. Nobody earns from their own organisation. Known crawlers and link previews are redirected without counting.
 
+Admins see every approved affiliate's short links in **Admin → Links** too, marked **Affiliate**, with their clicks, scans, revenue and a QR code. See [Short links and QR codes](/docs/short-links-and-qr-codes).
+
 An affiliate can change where they're paid later, under **Payouts** on `/affiliates`: the method (bank, PayPal or Wise) and the details, up to 500 characters, then **Save payout details**. Only they and the programme's admins see them.
 
 Approved affiliates see a dashboard at `/affiliates` with 30-day trends, conversion from visit to sign-up and sign-up to paid, pending, approved and paid balances, the next payout date, a link builder, their short links and numbers per tag. They get emails when their application is decided, when they earn and when they're paid, and can switch each off. The emails go once email is set up; see [Email](/docs/email).

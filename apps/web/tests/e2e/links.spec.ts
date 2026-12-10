@@ -189,10 +189,15 @@ async function stub(
       writes.push({ method, path, body: request.postDataJSON() });
     if (path === "" && method === "GET") {
       const q = url.searchParams.get("q")?.toLowerCase() ?? "";
-      const list = [...links.values()].filter(
+      // Affiliates' links (part C2): the site's own, theirs, or both.
+      const kind = url.searchParams.get("kind");
+      const live = [...links.values()].filter((each) => !each.archived);
+      const list = live.filter(
         (each) =>
-          !each.archived &&
-          (each.title.toLowerCase().includes(q) || each.key.includes(q)),
+          (!kind || Boolean(each.affiliate) === (kind === "affiliates")) &&
+          (each.title.toLowerCase().includes(q) ||
+            each.key.includes(q) ||
+            Boolean(each.affiliate?.name.toLowerCase().includes(q))),
       );
       const host = liveHost();
       return route.fulfill({
@@ -205,7 +210,11 @@ async function stub(
               }))
             : list,
           tags: ["Print"],
-          counts: { live: list.length, archived: 0 },
+          counts: {
+            live: list.length,
+            archived: 0,
+            affiliates: live.filter((each) => each.affiliate).length,
+          },
           shortDomain: host,
         },
       });
@@ -741,6 +750,71 @@ test("a link's stats and Analytics → Links", async ({ page }) => {
   });
   await followed.getByText("Table cards, spring").click();
   await expect(page).toHaveURL(/\/admin\/links\/link_menu\/stats$/);
+});
+
+// Part C2: an approved affiliate's main link, kept with the short links.
+const affiliateLink = link({
+  id: "link_affiliate",
+  key: "margot-quill-1a2b3c",
+  url: `${origin}/r/margot-quill-1a2b3c`,
+  qrUrl: `${origin}/r/margot-quill-1a2b3c?qr`,
+  destination: "/pricing",
+  total: 9,
+  recent: { clicks: 7, scans: 2, revenue: [] },
+  affiliate: { id: "aff_margot", name: "Margot Quill", main: true },
+});
+
+test("affiliates' links sit among the links, marked, filtered and read-only", async ({
+  page,
+}) => {
+  const { writes } = await stub(page, "admin", [affiliateLink]);
+  await page.goto("/admin/links");
+  const row = page.locator('[data-link-row="margot-quill-1a2b3c"]');
+  await expect(row).toContainText("Margot Quill", { timeout: 30_000 });
+  await expect(row).toContainText("Affiliate");
+  await expect(row).toContainText("/r/margot-quill-1a2b3c");
+  await expect(row).toContainText("7");
+
+  await page.getByRole("radio", { name: /^Affiliates/ }).click();
+  await expect(page).toHaveURL(/kind=affiliates/);
+  await expect(page.locator('[data-link-row="spring-menu"]')).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await page.getByRole("radio", { name: "Short links" }).click();
+  await expect(page).toHaveURL(/kind=links/);
+  await expect(row).toHaveCount(0);
+  await expect(page.locator('[data-link-row="spring-menu"]')).toBeVisible();
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await expect(row).toBeVisible();
+
+  await row.click();
+  await expect(page).toHaveURL(/\/admin\/links\/link_affiliate$/);
+  const view = page.locator("[data-affiliate-link]");
+  await expect(view).toContainText("The main link of an affiliate");
+  await expect(view).toContainText("9 clicks and scans ever");
+  await expect(
+    view.getByRole("link", { name: "Margot Quill" }),
+  ).toHaveAttribute(
+    "href",
+    "/admin/affiliates?tab=affiliates&selected=aff_margot",
+  );
+  await expect(view.locator("[data-qr-code]")).toHaveAttribute(
+    "src",
+    /\/api\/admin\/links\/link_affiliate\/qr\.svg/,
+  );
+  await expect(view.getByRole("link", { name: "PNG 1024" })).toHaveAttribute(
+    "href",
+    /\/link_affiliate\/qr\.png\?size=1024/,
+  );
+  await expect(page.getByRole("link", { name: "Stats" })).toBeVisible();
+  // Nothing to change here: it changes in Admin → Affiliates.
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Archive link" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByLabel("Destination", { exact: true })).toHaveCount(0);
+  expect(writes).toEqual([]);
 });
 
 test("an admin imports links from a CSV and exports them with their numbers", async ({

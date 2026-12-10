@@ -171,6 +171,14 @@ A sign-up, subscription or order counts for the link someone followed last, with
 
 Bots and link previews (a link pasted into Slack or iMessage, say) are sent on but not counted. Neither are you and your admins when signed in, or anyone you're impersonating. A visitor who hasn't accepted your cookie banner is counted once a day, without a cookie.
 
+## Affiliates' links
+
+Each approved affiliate's referral links are in Admin → Links too, marked **Affiliate**: their main link (`/r/<code>`) and every named link they've made. **Whose links**, above the list, shows all links, only your own short links, or only affiliates'. Search finds an affiliate's links by their name.
+
+An affiliate's link has the same numbers as any link (clicks, scans, sign-ups, orders and revenue), its stats page, and a QR code to download, which opens their link with their attribution. It's read-only here: where it goes is set as before, by the affiliate for a named link and by their group's landing page for the main link. The link's page links to the affiliate in **Admin → Affiliates**. When an affiliate is paused or a named link deleted, the link moves to **Archived** with its numbers, and comes back if they're approved again.
+
+`/r/` works exactly as it did: the referral cookie, attribution and commissions don't change. The export holds your own links only.
+
 ## Broken links
 
 Once a day, every live link's destination is checked. A page of your site must be published; an address elsewhere must answer. A link that goes somewhere broken is flagged in the list and on its page, raises the **A short link is broken** alert (route it to Slack in **Admin → Alerts**) and is listed in the weekly report email. A link whose variant's test has ended raises the same alert, once.
@@ -181,7 +189,7 @@ Connected agents can work with your links too. `list_links` lists them with thei
 
 ## Who can do what
 
-Admins make and change links, make them with Share and import them, and set the short domain. Viewers, like the public demo's account, can open every link, its QR code, its stats and its rotation's results, see a thing's link in its Share dialog, see the short domain and export the list, but can't make or change anything.
+Admins make and change links, make them with Share and import them, and set the short domain. Viewers, like the public demo's account, can open every link, its QR code, its stats and its rotation's results, see a thing's link in its Share dialog, see the short domain and export the list, but can't make or change anything. Of affiliates' links, the demo's account sees only the sample affiliate's.
 
 A link's key can't be one an affiliate's referral link already uses, and the other way round.
 

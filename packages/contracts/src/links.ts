@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { shortLinkPrefix } from "./affiliates.js";
 import { type EventGoal, eventGoalSchema } from "./analytics.js";
 import { contrastRatio } from "./email-design.js";
 import { experimentStatusSchema, variantKeySchema } from "./experiments.js";
@@ -58,24 +59,30 @@ export const shortLinkKeySchema = z
     "Use 3 to 32 lowercase letters, digits or -, starting and ending with a letter or digit",
   );
 
+/** Where an affiliate's link lives on the site (affiliates' `/r/`), part C2. */
+export const affiliateLinkPrefix = shortLinkPrefix;
+
 /**
  * The short link for a key: `https://<short domain>/<key>` once the site's
- * own short domain is live (part C), else `/go/<key>` on the site.
+ * own short domain is live (part C), else `/go/<key>` on the site (or
+ * `/r/<key>` for an affiliate's link, which the short domain sends there).
  */
 export const shortLinkUrl = (
   origin: string,
   key: string,
   shortHost?: string | null,
+  prefix: string = goPrefix,
 ) =>
   shortHost
     ? `https://${shortHost}/${encodeURIComponent(key)}`
-    : `${origin}${goPrefix}${encodeURIComponent(key)}`;
+    : `${origin}${prefix}${encodeURIComponent(key)}`;
 /** What a link's QR code holds: the short link with the scan marker. */
 export const qrContent = (
   origin: string,
   key: string,
   shortHost?: string | null,
-) => `${shortLinkUrl(origin, key, shortHost)}?${qrMarker}`;
+  prefix: string = goPrefix,
+) => `${shortLinkUrl(origin, key, shortHost, prefix)}?${qrMarker}`;
 
 /* Destinations -------------------------------------------------------- */
 
@@ -687,6 +694,34 @@ export const updateShortLinkSchema = z
   .partial();
 export type UpdateShortLink = z.input<typeof updateShortLinkSchema>;
 
+/**
+ * Affiliates' links in Admin → Links (part C2): each affiliate's main link
+ * (`/r/<code>`, kind `affiliate`) and the named links they or an admin
+ * made (`/r/<key>`, kind `affiliate_link`) are kept as short links of these
+ * subject kinds, so their clicks, scans and revenue count like any other
+ * link's. They change only in Admin → Affiliates: here they're read-only.
+ */
+export const affiliateLinkKinds = ["affiliate", "affiliate_link"] as const;
+export type AffiliateLinkKind = (typeof affiliateLinkKinds)[number];
+export const isAffiliateLinkKind = (
+  value: string | null | undefined,
+): value is AffiliateLinkKind =>
+  (affiliateLinkKinds as readonly string[]).includes(value ?? "");
+
+/** Whose an affiliate's link is, and whether it's their main link. */
+export const linkAffiliateSchema = z.object({
+  /** The affiliate's id, for Admin → Affiliates. */
+  id: z.string(),
+  name: z.string(),
+  /** Their main link (`/r/<code>`, to their group's landing page). */
+  main: z.boolean(),
+});
+export type LinkAffiliate = z.infer<typeof linkAffiliateSchema>;
+
+/** Admin → Links' kind filter: the site's own links, or affiliates'. */
+export const shortLinkKinds = ["links", "affiliates"] as const;
+export type ShortLinkKind = (typeof shortLinkKinds)[number];
+
 /** A link's numbers over the last 30 days, for the list. */
 export const linkRecentSchema = z.object({
   clicks: z.number().int(),
@@ -727,6 +762,8 @@ export const shortLinkSchema = z.object({
   follows: linkFollowsSchema.nullable(),
   /** Its address in the tool it was imported from ("bit.ly/AbC12"), part C. */
   importedFrom: z.string().nullable().optional(),
+  /** An affiliate's link (part C2), read-only here; null for the site's own. */
+  affiliate: linkAffiliateSchema.nullable().optional(),
   health: linkHealthSchema,
   /** Clicks and scans ever; the key is fixed once there's one. */
   total: z.number().int(),
@@ -742,8 +779,13 @@ export const shortLinkListSchema = z.object({
   links: z.array(shortLinkSchema),
   /** Every tag in use, for the filter. */
   tags: z.array(z.string()),
-  /** Live and archived links, for the filter's counts. */
-  counts: z.object({ live: z.number().int(), archived: z.number().int() }),
+  /** Live and archived links of the kind asked for, for the filter's counts. */
+  counts: z.object({
+    live: z.number().int(),
+    archived: z.number().int(),
+    /** Affiliates' links, live or archived as asked (part C2), for the kind filter. */
+    affiliates: z.number().int().optional(),
+  }),
   /** The live short domain new links go on (part C); null for /go/ on the site. */
   shortDomain: z.string().nullable().optional(),
 });
@@ -885,6 +927,8 @@ export const linksReportSchema = z.object({
       id: z.string(),
       key: z.string(),
       title: z.string(),
+      /** An affiliate's link (part C2). */
+      affiliate: linkAffiliateSchema.nullable().optional(),
       clicks: z.number().int(),
       scans: z.number().int(),
       unique: z.number().int(),
@@ -895,6 +939,7 @@ export const linksReportSchema = z.object({
       id: z.string(),
       key: z.string(),
       title: z.string(),
+      affiliate: linkAffiliateSchema.nullable().optional(),
       ...linkConversionsSchema.shape,
     }),
   ),

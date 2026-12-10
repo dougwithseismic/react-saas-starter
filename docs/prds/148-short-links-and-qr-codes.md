@@ -250,3 +250,27 @@ working, no meters, and revenue attribution with no pixel.
 - Needs you: adding the short domain's DNS record at the buyer's DNS provider, and setting
   `SHORT_HOST` on `web` (and `RAILWAY_API_TOKEN`, `RAILWAY_WEB_SERVICE_ID` on `server` for the
   automatic add).
+
+### Part C2 (built 2026-12-10)
+
+- Affiliates' links on the same system: each approved affiliate's main link (`/r/<code>`) and
+  named links (`/r/<key>`) are mirror rows in `short_links` (`subject_kind` `affiliate` or
+  `affiliate_link`), so their clicks, scans, revenue, stats, Analytics → Links and QR codes use
+  the short links' tables and code. `syncAffiliates` keeps them in step with the affiliates'
+  tables (on each list read, the ten-minute tick and a first visit): archived when the link
+  stops working, back when it works again, destinations copied. No migration.
+- Admin → Links marks them **Affiliate**, filters with **Whose links** (`?kind=`), finds them by
+  the affiliate's name, and opens each read-only (address, destination, a link to the
+  affiliate, stats, QR downloads). Edits, swaps, restores and winners answer 409. They're left
+  out of the export, the health check and `/go/`.
+- `/r/` is unchanged: the affiliates' route answers (location, `affiliate_ref`, headers), then
+  `affiliateLinkVisits` counts the visit in the background by `/go/`'s rules, and sets the
+  analytics visitor cookie under consent after `affiliate_ref` so revenue can be credited. The
+  sample affiliate's link counts nothing.
+- The demo viewer sees only the sample affiliate's links: others are filtered from the list,
+  the report and the tools, and their pages, stats and QR files answer 404. The demo-privacy
+  test covers it with Margot approved for a moment.
+- Open: Admin → Affiliates itself already shows affiliates' codes to the demo viewer unmasked
+  (before this part; not changed here). An affiliate's link numbers in Admin → Links follow the
+  short links' rules, so they can differ from the affiliate's own visit count (admins, unique
+  visitors).

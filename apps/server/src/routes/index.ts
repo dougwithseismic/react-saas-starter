@@ -210,7 +210,11 @@ import {
   type ShortDomainService,
   shortDomainAdaptersFromEnv,
 } from "../modules/links/domain.js";
-import { goRoutes, linkAdminRoutes } from "../modules/links/routes.js";
+import {
+  affiliateLinkVisits,
+  goRoutes,
+  linkAdminRoutes,
+} from "../modules/links/routes.js";
 import { createLinks, type Links } from "../modules/links/service.js";
 import { createLinkSwitch, type LinkSwitch } from "../modules/links/switch.js";
 import {
@@ -1135,6 +1139,15 @@ export function apiRoutes(
       onProposal: (proposal) => alertProposal(alerts, proposal),
     },
   );
+  // An affiliate's link's visit, kept with the short links once /r/ has
+  // answered (PRD 148 part C2).
+  const affiliateVisits = affiliateLinkVisits(auth, links, {
+    origin: env.APP_ORIGIN,
+    secret: env.BETTER_AUTH_SECRET,
+    secure: env.NODE_ENV === "production",
+    tracking,
+    countryHeader,
+  });
   return new OpenAPIHono<AppEnv>()
     .use("/api/*", tracking)
     .route("/api", consentRoutes(consent, env.NODE_ENV === "production"))
@@ -1158,6 +1171,7 @@ export function apiRoutes(
       ),
     )
     .route("/api", affiliateRoutes(auth, affiliates, env))
+    .use("/r/*", affiliateVisits)
     .route("/", shortLinkRoutes(affiliates, env))
     .route(
       "/",

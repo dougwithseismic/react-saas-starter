@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "f3db5b0d67",
-    "date": "2026-12-09T23:27:32.000Z"
+    "commit": "14e8651451",
+    "date": "2026-12-10T00:16:38.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -47,13 +47,13 @@
     },
     "docs/public/20-plans-and-billing.md": {
       "hash": "b8c3c066163f25c2db70bace2de89a70f4e0428d",
-      "date": "2026-12-09T23:25:03.000Z",
-      "commit": null
+      "date": "2026-12-10T00:09:40.000Z",
+      "commit": "771eff741e"
     },
     "docs/public/21-the-affiliate-program.md": {
-      "hash": "cde7d1b5b7d1191ddbe46890fe04ff5a0348dfa7",
-      "date": "2026-12-07T19:04:23.000Z",
-      "commit": "3fdd0d3df3"
+      "hash": "d154164c18606733092995100d623b4f302b1930",
+      "date": "2026-12-10T00:24:11.000Z",
+      "commit": null
     },
     "docs/public/22-members-only-content.md": {
       "hash": "83ca846c97e4169aef4360e5f2af796fd9f4fa54",
@@ -222,8 +222,8 @@
     },
     "docs/public/59-the-store.md": {
       "hash": "00fbebdbe3aa6ad167631f4095e939f99df50b81",
-      "date": "2026-12-10T00:07:57.000Z",
-      "commit": null
+      "date": "2026-12-10T00:09:40.000Z",
+      "commit": "771eff741e"
     },
     "docs/public/60-reusable-components.md": {
       "hash": "1efbdf6c0e84e0ce3e438334cddd1d2be9229707",
@@ -242,8 +242,8 @@
     },
     "docs/public/63-events.md": {
       "hash": "caff34fabf1859d16d04139c28e1abafb498fd94",
-      "date": "2026-12-10T00:07:57.000Z",
-      "commit": null
+      "date": "2026-12-10T00:09:40.000Z",
+      "commit": "771eff741e"
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -281,31 +281,45 @@
       "commit": "9d05153858"
     },
     "docs/public/71-short-links-and-qr-codes.md": {
-      "hash": "2803f22065d564208d366c0878086c0b17d32003",
-      "date": "2026-12-09T23:01:10.000Z",
-      "commit": "3c9f749cc3"
+      "hash": "bf864a4b78f8d651bed781a2d8b3975dac7a412e",
+      "date": "2026-12-10T00:24:11.000Z",
+      "commit": null
     }
   },
   "changes": [
     {
-      "file": "docs/public/59-the-store.md",
-      "date": "2026-12-10T00:07:57.000Z",
+      "file": "docs/public/21-the-affiliate-program.md",
+      "date": "2026-12-10T00:24:11.000Z",
       "commit": null,
-      "line": "Event tickets: members' tiers work on the real server, and approved payments Stripe hasn't confirmed stay in view",
+      "line": "Affiliates' links in Admin → Links",
       "added": false
     },
     {
-      "file": "docs/public/63-events.md",
-      "date": "2026-12-10T00:07:57.000Z",
+      "file": "docs/public/71-short-links-and-qr-codes.md",
+      "date": "2026-12-10T00:24:11.000Z",
       "commit": null,
-      "line": "Event tickets: members' tiers work on the real server, and approved payments Stripe hasn't confirmed stay in view",
+      "line": "Affiliates' links in Admin → Links",
       "added": false
     },
     {
       "file": "docs/public/20-plans-and-billing.md",
-      "date": "2026-12-09T23:25:03.000Z",
-      "commit": null,
-      "line": "Event tickets: members' tiers, tickets that need the host's yes, a waitlist, and refunding everyone when an event is cancelled",
+      "date": "2026-12-10T00:09:40.000Z",
+      "commit": "771eff741e",
+      "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
+      "added": false
+    },
+    {
+      "file": "docs/public/59-the-store.md",
+      "date": "2026-12-10T00:09:40.000Z",
+      "commit": "771eff741e",
+      "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-10T00:09:40.000Z",
+      "commit": "771eff741e",
+      "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
       "added": false
     },
     {
@@ -3007,6 +3021,13 @@
   "stale": {
     "docs/public/01-whats-in-the-starter.md": [
       {
+        "commit": "771eff741e",
+        "date": "2026-12-10T00:09:40.000Z",
+        "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
+        "files": ["deploy/RAILWAY.md"],
+        "more": 0
+      },
+      {
         "commit": "3c9f749cc3",
         "date": "2026-12-09T23:01:10.000Z",
         "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
@@ -3076,6 +3097,15 @@
         "date": "2026-12-06T14:59:51.000Z",
         "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
         "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/03-deploy-to-railway.md": [
+      {
+        "commit": "771eff741e",
+        "date": "2026-12-10T00:09:40.000Z",
+        "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
+        "files": ["deploy/RAILWAY.md"],
         "more": 0
       }
     ],
@@ -3177,40 +3207,6 @@
         "more": 0
       }
     ],
-    "docs/public/21-the-affiliate-program.md": [
-      {
-        "commit": "f7365d4860",
-        "date": "2026-12-09T15:33:36.000Z",
-        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
-        "files": ["apps/server/src/modules/affiliates/links.ts"],
-        "more": 0
-      },
-      {
-        "commit": "81c9c96588",
-        "date": "2026-12-09T01:37:00.000Z",
-        "line": "Support reports, the emailed transcript, and the reply link opening its own chat",
-        "files": [
-          "apps/server/src/modules/affiliates/commission-table.ts",
-          "apps/server/src/modules/affiliates/csv.ts",
-          "apps/server/src/modules/affiliates/service.ts"
-        ],
-        "more": 0
-      },
-      {
-        "commit": "140f3846ac",
-        "date": "2026-12-07T20:53:25.000Z",
-        "line": "Simplify the code from today's five PRs, and open a content editor's grid card once",
-        "files": ["apps/server/src/modules/affiliates/caps.ts"],
-        "more": 0
-      },
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": ["apps/web/src/features/admin/affiliates.tsx"],
-        "more": 0
-      }
-    ],
     "docs/public/22-members-only-content.md": [
       {
         "commit": "316b2ec136",
@@ -3273,6 +3269,18 @@
       }
     ],
     "docs/public/25-the-community.md": [
+      {
+        "commit": "771eff741e",
+        "date": "2026-12-10T00:09:40.000Z",
+        "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
+        "files": [
+          "apps/server/src/modules/community/event-routes.ts",
+          "apps/server/src/modules/community/events.ts",
+          "apps/server/src/modules/community/service.ts",
+          "packages/contracts/src/community-events.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "4026aebc09",
         "date": "2026-12-09T21:39:31.000Z",
@@ -3584,6 +3592,13 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "771eff741e",
+        "date": "2026-12-10T00:09:40.000Z",
+        "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "3c9f749cc3",
         "date": "2026-12-09T23:01:10.000Z",
@@ -4153,15 +4168,6 @@
           "apps/server/src/modules/data-export/service.ts",
           "apps/server/src/modules/data-export/zip.ts"
         ],
-        "more": 0
-      }
-    ],
-    "docs/public/71-short-links-and-qr-codes.md": [
-      {
-        "commit": "a9fda4a93b",
-        "date": "2026-12-09T23:10:44.000Z",
-        "line": "The short domain can't be one of the site's own addresses, takes nothing over until it's live, and removing it never deletes a domain it didn't add",
-        "files": ["apps/server/src/modules/links/domain.ts"],
         "more": 0
       }
     ]

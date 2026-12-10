@@ -217,14 +217,21 @@ export function createLinkJobs(
         failed(error, "Applying short link swaps");
       }
       // Every ten minutes: bandits' shares, and winners taking everyone
-      // where a link asks for that (part B).
-      if (now.getUTCMinutes() % 10 === 0)
+      // where a link asks for that (part B); affiliates' links brought in
+      // step with Admin → Affiliates (part C2).
+      if (now.getUTCMinutes() % 10 === 0) {
         try {
           const { picked } = await links.updateRotations();
           if (picked) deps.logger?.info({ picked }, "Rotation winners picked");
         } catch (error) {
           failed(error, "Updating rotating short links");
         }
+        try {
+          await links.syncAffiliates(now);
+        } catch (error) {
+          failed(error, "Bringing affiliates' links in step");
+        }
+      }
       let claimed = false;
       try {
         claimed = await claim(now);

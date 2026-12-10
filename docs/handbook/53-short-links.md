@@ -1,6 +1,6 @@
 ---
 title: Short links and QR codes
-summary: Admin → Links (PRD 148, parts A and B) makes /go/<key> links that send people to a page of the site or an https:// address that can change while the printed QR code stays the same; history with restore, scheduled swaps, expiry with a fallback; clicks and scans recorded in the background with daily counts, unique visitors, referrers, countries and devices; sign-ups, subscriptions and orders within 30 days credited to the last link followed, net of refunds; QR codes in SVG, PNG and print-sheet PDF, checked to scan; a daily health check with an alert and a line in the weekly report; Analytics → Links. Part B adds a Share button on pages, posts, products, courses and events that makes (or reuses) a link that follows the thing to a new address, share cards for social apps, a destination per device, and rotation between destinations by weight or by a bandit on a PRD 32 goal or revenue, with the winner picked by hand or automatically. Part C1 adds the site's own short domain (go.example.com/<key>, added at the host through an adapter and live once it answers as this site) and moving links from Bitly, Rebrandly, Short.io and Dub by their CSV export or a pasted API key.
+summary: Admin → Links (PRD 148, parts A and B) makes /go/<key> links that send people to a page of the site or an https:// address that can change while the printed QR code stays the same; history with restore, scheduled swaps, expiry with a fallback; clicks and scans recorded in the background with daily counts, unique visitors, referrers, countries and devices; sign-ups, subscriptions and orders within 30 days credited to the last link followed, net of refunds; QR codes in SVG, PNG and print-sheet PDF, checked to scan; a daily health check with an alert and a line in the weekly report; Analytics → Links. Part B adds a Share button on pages, posts, products, courses and events that makes (or reuses) a link that follows the thing to a new address, share cards for social apps, a destination per device, and rotation between destinations by weight or by a bandit on a PRD 32 goal or revenue, with the winner picked by hand or automatically. Part C1 adds the site's own short domain (go.example.com/<key>, added at the host through an adapter and live once it answers as this site) and moving links from Bitly, Rebrandly, Short.io and Dub by their CSV export or a pasted API key. Part C2 lists each approved affiliate's /r/ links among them, read-only and marked, with the same clicks, scans, revenue, stats and QR code, while /r/ itself (cookie, attribution, commissions) stays the affiliates' route.
 area: Product
 order: 52
 ---
@@ -116,6 +116,29 @@ Part C1:
   `https://`. The dialog says per domain whether the old addresses can keep working: never on
   a shared domain (bit.ly, rebrand.ly, short.gy, dub.sh and the rest in `sharedDomains`),
   and on the buyer's own branded domain once it's the short domain here.
+
+Part C2:
+
+- **Affiliates' links.** Every approved affiliate's main link (`/r/<code>`, to their group's
+  landing page) and each named link they made (`/r/<key>`) is in the list, marked
+  **Affiliate**, with its 30-day clicks, scans and revenue. **Whose links** (All, Short links,
+  Affiliates; `?kind=` in the URL) filters to them; search matches the affiliate's name too.
+- **Read-only.** A link's page shows its address, where it goes, its affiliate (a link to them
+  in Admin → Affiliates), its stats and its QR code (SVG, PNG and print sheet, which hold
+  `/r/<key>?qr`). Changing it, swaps, restores, rotation and archiving are refused (409):
+  affiliates' links change where they always have.
+- **Counted like a short link.** A visit to `/r/` is still answered by the affiliates' route
+  (cookie, attribution, commissions as before) and is then counted by `/go/`'s rules: bots and
+  link previews, signed-in admins and impersonations left out, `?qr` a scan, the visitor kept
+  for last-click revenue across all links. The demo's sample affiliate's link counts nothing.
+- **In step with Admin → Affiliates.** A paused, suspended or rejected affiliate's links, and a
+  deleted named link, move to Archived with their numbers; they come back if the affiliate is
+  approved again. A new destination or group landing page shows on the next read.
+- **Left out.** The CSV export (your own links only), the daily health check, and `/go/<key>`
+  (an affiliate's key is a 404 there; on the short domain it goes to `/r/<key>`, as in C1).
+- **The demo viewer** sees only the sample affiliate's links among affiliates': others are
+  left out of the list, Analytics → Links and the tools, and their pages, stats and QR codes
+  answer 404, since codes and keys often carry a name.
 
 PRD 149, part A (links that pick a page's variant):
 
@@ -238,6 +261,40 @@ links (`pageToken`), Dub's `/links` (`startingAfter`). A 401 or 403 is a 400 ("d
 that key"), a 429, another failure or an answer it can't read a 502, all in words. Reading
 stops one past the limit to say there were more.
 
+### Affiliates' links
+
+Part C2 keeps affiliates' links in `short_links` as mirror rows, with no migration: the
+`subject_kind` is `affiliate` (the main link: key `affiliates.code`, subject the affiliate,
+destination their group's `landing_path`) or `affiliate_link` (key `affiliate_links.key`,
+subject the link, its destination). Their clicks and daily counts then sit in
+`short_link_clicks` and `short_link_days` like any link's, so the list, stats, conversions,
+Analytics → Links and QR codes read them unchanged. The partial unique index on
+(`subject_kind`, `subject_id`) and the unique key keep one live mirror each. The `affiliates`
+and `affiliate_links` tables stay the source of truth; a mirror's key never changes, since
+codes and link keys don't.
+
+`service.syncAffiliates(now)` brings them in step in four statements: archive mirrors whose
+link stopped working (`liveAffiliateLink`: approved, a code, a named link not deleted, and
+not the demo's `sample_` affiliate), unarchive revived ones, insert missing ones (`on conflict
+do nothing`), and copy changed destinations. It runs before every list read, on the ten-minute
+tick (`health.ts`), and on a first visit whose mirror isn't there yet. `affiliateRow` (the SQL
+for a mirror) keeps them out of `resolve` (so `/go/` 404s), the short domain's `keyKind` link
+branch (so its key goes to `/r/`), `destinationsToCheck` and the export (`list({ kind: "links"
+})`). `editable(id)` refuses `update`, `addSwap`, `restore` and `pickWinner` with a 409.
+`shape()` builds the URL with `prefixOf` (`/r/` for mirrors) and adds `affiliate` (`id`,
+`name`, `main`) from `affiliatesOf`; an affiliate who is gone shows as "Removed affiliate" with
+no id.
+
+`affiliateLinkVisits` (`routes.ts`) is middleware on `/r/*`, mounted before the affiliates'
+`shortLinkRoutes` in `routes/index.ts`. It runs after `next()`, only for a GET the route
+answered with a 302, so the route's location, `affiliate_ref` cookie and headers are untouched.
+For a key that `affiliateTarget` finds live it runs the consent `tracking` middleware and
+`ensureVisitor` (so the analytics visitor cookie follows the referral cookie, under the same
+consent rules as anywhere), then records through the same background `visitKeeper` as `/go/`:
+the rate limit, the session check (admins and impersonations out), `isBot`, `?qr`.
+
+The guard on `/admin/links/*` and `privacyOf(c).shows` hide other affiliates' mirrors from a
+viewer (404); `list`, `report` and the link tools take the same `shows`.
 
 ### Stats and attribution
 
@@ -343,6 +400,9 @@ is an `ExportLink` to `/api/admin/links/export.csv`. `domain.tsx` is part C's Sh
 button (in the filter row) and dialog: the domain, its state and reason, the DNS records with
 copy buttons, Check again, Change and Remove; read-only for viewers. Key fields show the short
 domain (`keyPrefix`) once it's live; the editor's final address stays on the site's origin.
+Part C2: the list's **Whose links** control and the `AffiliateBadge` on rows and QR cards
+(`shared.tsx`, with `linkPath` and `linkName`); a mirror opens as `AffiliateLinkView`
+(`link.tsx`), read-only, with `QrDownloads` from `qr-designer.tsx`.
 
 ### Bulk and agents
 
@@ -352,7 +412,7 @@ taken in `short_links`, `affiliate_links` or `affiliates` in three queries, draw
 in batches, then inserts the links and their `created` changes in one transaction, 200 a
 statement. A moved link whose key is taken gets a random one instead of being refused. A key taken meanwhile fails the lot (409). The audit entry (`link.imported`)
 holds counts, never the file. A cell the export guarded with `'` is read back as typed. The
-export reads `links.list` twice (live, archived) and writes `toCsv` (formula-guarded), revenue
+export reads `links.list` twice (live, archived; `kind: "links"`, so no affiliate's) and writes `toCsv` (formula-guarded), revenue
 as `12.50 GBP; 3.00 USD` (`moneyCell`).
 
 `agent-tools/link-tools.ts` calls the same service: `idOf(keyOrId)` finds a link,
@@ -386,8 +446,8 @@ when it's under 64 KB).
 | `apps/server/src/modules/links/token.ts` | PRD 149: signing and reading the `lt` link token. |
 | `apps/server/src/modules/links/variant-links.ts` | PRD 149 part B: a test for its variant links, and each link's pinned visitors. |
 | `apps/server/src/modules/agent-tools/link-tools.ts` | Part B2: `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`. |
-| `apps/server/src/modules/links/routes.ts` | `/go/{key}` and `/api/admin/links/**`, `/api/admin/analytics/links`. |
-| `apps/server/src/modules/affiliates/links.ts` | `keyTaken` also reads `short_links`. |
+| `apps/server/src/modules/links/routes.ts` | `/go/{key}` and `/api/admin/links/**`, `/api/admin/analytics/links`; part C2's `affiliateLinkVisits` on `/r/*`. |
+| `apps/server/src/modules/affiliates/links.ts` | `keyTaken` also reads `short_links`; `/r/<key>`'s resolve, unchanged by part C2. |
 | `apps/server/src/modules/automations/report.ts` | Broken links in the weekly report. |
 | `packages/contracts/src/alerts.ts` | The `link.broken` alert. |
 | `apps/web/src/features/links/` | List, editor, destination picker, QR designer, stats, queries; the Share button, share card, devices and rotation; the Import dialog. |
@@ -399,6 +459,7 @@ when it's under 64 KB).
 | `apps/server/tests/unit/variant-links.test.ts`, `apps/server/tests/integration/variant-links.test.ts`, `apps/web/tests/link-token.test.ts` | PRD 149: the token, routes' pins, pin rules, every assign rule, exclusion from results, by-link results, stale pins and the agent tools; variant link keys. |
 | `apps/server/tests/integration/variant-links-each.test.ts` | PRD 149 part B: a link for each variant, and a bandit learning per link. |
 | `apps/server/tests/unit/short-links-domain.test.ts`, `apps/server/tests/integration/short-links-domain.test.ts`, `apps/server/tests/fixtures/link-tools/` | Part C1: host rules, the adapters with fakes, the router, QR codes on the short domain, each tool's CSV export and API from recorded fixtures; the routes, live links, redirects to `/go/` and `/r/`, moved links and the audit entries. |
+| `apps/server/tests/integration/short-links-affiliates.test.ts`, `apps/web/tests/short-links-affiliates.test.ts` | Part C2: mirrors listed and filtered, `/r/` visits counted (and not: bots, admins, the sample affiliate) with its answer unchanged, revenue, read-only, QR codes at `/r/`, the viewer, the export, keeping in step; `linkPath`, `linkName`, `?kind=`. |
 
 ## Change it
 
@@ -481,13 +542,20 @@ to `apps/server/tests/unit/agent-tools.test.ts`, the tool tables in
   the tool and a count.
 - Say plainly that links on a shared domain (bit.ly and the rest) can't keep working after a
   move; only the buyer's own branded domain can.
-- Part C2 (affiliates' links shown and tracked in Admin → Links) builds on these tables: keep
-  the redirect in `routes.ts` and the target in `redirect.ts` so it can extend them.
+- `/r/` belongs to the affiliates module: its answer, cookie and attribution never depend on
+  the links module. Count its visits after the response, as `affiliateLinkVisits` does, and
+  never let a failure there touch the redirect.
+- Affiliates' mirrors are read-only here and follow the `affiliates` and `affiliate_links`
+  tables through `syncAffiliates`. Never write a mirror's key or destination anywhere else, and
+  keep them out of `resolve`, the export and the health check.
+- Only billing's invoice listeners write commissions; nothing here does.
+- A viewer sees no affiliate's link but the demo's sample one. Pass `shows` to every new read
+  of links (list, report, a tool) and keep the `/admin/links/*` guard.
 
 ## Check it
 
 ```bash
-cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/unit/short-links-share.test.ts tests/integration/short-links.test.ts tests/integration/short-links-share.test.ts tests/integration/short-links-bulk.test.ts tests/unit/variant-links.test.ts tests/integration/variant-links.test.ts tests/integration/variant-links-each.test.ts tests/unit/short-links-domain.test.ts tests/integration/short-links-domain.test.ts
+cd apps/server && DATABASE_URL=$TEST_DATABASE_URL TEST_DATABASE_URL=$TEST_DATABASE_URL BETTER_AUTH_SECRET=$(openssl rand -hex 32) pnpm -s tsx --test tests/unit/short-links.test.ts tests/unit/short-links-share.test.ts tests/integration/short-links.test.ts tests/integration/short-links-share.test.ts tests/integration/short-links-bulk.test.ts tests/unit/variant-links.test.ts tests/integration/variant-links.test.ts tests/integration/variant-links-each.test.ts tests/unit/short-links-domain.test.ts tests/integration/short-links-domain.test.ts tests/integration/short-links-affiliates.test.ts tests/integration/demo-privacy.test.ts
 ```
 
 ```bash
