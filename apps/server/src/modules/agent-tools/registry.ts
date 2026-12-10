@@ -87,6 +87,12 @@ export type AgentTool<
    * status page's incident drafts, PRD 72).
    */
   needsApproval?: true;
+  /**
+   * A write that never waits for approval: it's off or on. For a tool that
+   * only changes bookkeeping agents need, like claiming a job (PRD 152),
+   * whose real work goes through other tools' modes.
+   */
+  noApproval?: true;
   handler: (
     input: z.output<S>,
     context: AgentToolContext<A>,

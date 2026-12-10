@@ -83,6 +83,7 @@ import type { Admin } from "../admin/service.js";
 import type { Ads } from "../ads/service.js";
 import { affiliateView } from "../affiliates/privacy.js";
 import type { Affiliates } from "../affiliates/service.js";
+import type { AgentJobs } from "../agent-jobs/service.js";
 import type { Annotations } from "../annotations/service.js";
 import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
@@ -135,6 +136,7 @@ import type { Store } from "../store/service.js";
 import type { SupportAgent } from "../support/agent.js";
 import type { Support } from "../support/service.js";
 import { adTools } from "./ad-tools.js";
+import { agentJobTools } from "./agent-job-tools.js";
 import { annotationTools } from "./annotation-tools.js";
 import { automationTools } from "./automation-tools.js";
 import { commentTools } from "./comment-tools.js";
@@ -286,6 +288,8 @@ export type AgentToolServices = {
   support?: Pick<Support, "inbox" | "conversation" | "savedReplies">;
   supportAgent?: SupportAgent;
   publicDocs?: Pick<PublicDocs, "search">;
+  // Jobs automations and schedules leave for the site's agent (PRD 152).
+  agentJobs?: AgentJobs;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1937,5 +1941,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       docs: services.publicDocs,
       origin: services.origin,
     }),
+    // Jobs for your agent (PRD 152).
+    ...agentJobTools({ jobs: services.agentJobs, origin: services.origin }),
   ];
 }

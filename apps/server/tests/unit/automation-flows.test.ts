@@ -97,7 +97,7 @@ test("a branch's paths are walked after it, and each path's last step goes on to
 test("what stops an automation with branches being turned on", () => {
   assert.equal(
     flowProblem(input([branch("empty", [], [])])),
-    "Add a step that does something: an email, a tag, access or a note to the admins.",
+    "Add a step that does something: an email, a tag, access, a note to the admins or a job for your agent.",
   );
   assert.equal(
     flowProblem(input([email("hello"), branch("empty", [], [])])),

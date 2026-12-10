@@ -265,6 +265,8 @@ test("the read-only demo login never shows a real person", {
     automationRun: `autorun_${tag}`,
     flow: `flow_${tag}`,
     flowRun: `flowrun_${tag}`,
+    agentJob: `agentjob_${tag}`,
+    agentJobDone: `agentjob_done_${tag}`,
     appEvent: `appevt_${tag}`,
     hookRun: `hookrun_${tag}`,
     guardRun: `guard_${tag}`,
@@ -1255,6 +1257,42 @@ test("the read-only demo login never shows a real person", {
       email: person.email.toLowerCase(),
       tries: 3,
     });
+    // Jobs for their agent (PRD 152) about them: one waiting, which the
+    // list tool shows, and one they finished, with what they wrote.
+    await db.insert(schema.agentJobs).values([
+      {
+        id: ids.agentJob,
+        source: "automation",
+        title: "Sweep welcome",
+        flowId: ids.flow,
+        stepRowId: `${ids.flowRun}_hello`,
+        stepId: "hello",
+        instructions: `Write to ${person.email} about the plan`,
+        personEmail: person.email.toLowerCase(),
+        personName: person.name,
+        userId: real.id,
+        context: { note: person.words },
+        dueAt: now,
+      },
+      {
+        id: ids.agentJobDone,
+        source: "automation",
+        title: "Sweep welcome",
+        flowId: ids.flow,
+        stepId: "hello",
+        instructions: "Draft a welcome post",
+        personEmail: person.email.toLowerCase(),
+        personName: person.name,
+        userId: real.id,
+        status: "done",
+        dueAt: now,
+        claims: 1,
+        claimedBy: real.id,
+        claimedAt: now,
+        finishedAt: now,
+        summary: `Drafted it for ${person.name}: ${person.words}`,
+      },
+    ]);
     const eventName = appEventNames[0];
     assert.ok(eventName);
     await db.insert(schema.appEvents).values({
@@ -2047,6 +2085,7 @@ test("the read-only demo login never shows a real person", {
         enquiryId: ids.enquiry,
         recipe: "weekly-report",
         flowId: ids.flow,
+        jobId: ids.agentJobDone,
         // A campaign's reach (PRD 145, part C): none here, so a 404.
         campaignId: "missing",
         // Their agent's: a tool it called (what came back is theirs), and

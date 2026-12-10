@@ -1653,4 +1653,25 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       ],
     ],
   },
+  {
+    why: "Jobs for your agent (PRD 152): plain-text instructions an admin typed, who a job is about and what the agent said it did. The agent reads them over MCP; no page renders them, and a file the agent uses for a job is used through the tools that write it.",
+    tables: [
+      [schema.agentJobSchedules, ["name", "instructions", "cadence"]],
+      [
+        schema.agentJobs,
+        [
+          "source",
+          "title",
+          "step_id",
+          "instructions",
+          "person_email",
+          "person_name",
+          "context",
+          "status",
+          "claim_token_hash",
+          "summary",
+        ],
+      ],
+    ],
+  },
 ];

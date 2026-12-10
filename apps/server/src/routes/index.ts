@@ -17,6 +17,8 @@ import {
   shortLinkRoutes,
 } from "../modules/affiliates/routes.js";
 import type { Affiliates } from "../modules/affiliates/service.js";
+import { agentJobRoutes } from "../modules/agent-jobs/routes.js";
+import { createAgentJobs } from "../modules/agent-jobs/service.js";
 import { agentToolRoutes } from "../modules/agent-tools/routes.js";
 import { createAgentTools } from "../modules/agent-tools/service.js";
 import { alertPageEdit, alertProposal } from "../modules/alerts/producers.js";
@@ -818,6 +820,9 @@ export function apiRoutes(
       storeGateway: () => billing.storeGateway,
       logger: createLogger(env),
     });
+  // Jobs automations and schedules leave for the site's agent (PRD 152):
+  // the database only, so the tick in src/index.ts has its own.
+  const agentJobs = createAgentJobs(db);
   // Support chat (PRD 140), live on the same channel, with its files
   // (part B2) in media storage and team replies pushed.
   const supportFiles =
@@ -1148,6 +1153,7 @@ export function apiRoutes(
       supportAgent,
       publicDocs,
       emailDesigns,
+      agentJobs,
     },
     {
       logger: createLogger(env),
@@ -1662,6 +1668,7 @@ export function apiRoutes(
     .route("/api", annotationRoutes(auth, annotations))
     .route("/api", videoRoutes(auth, videos, env))
     .route("/api", shipRoutes(auth, ship))
+    .route("/api", agentJobRoutes(auth, agentJobs))
     .route("/api", agentToolRoutes(auth, agentTools, env))
     .route("/", healthRoutes(db));
 }

@@ -2369,6 +2369,38 @@ export const auditRules: AuditRule[] = [
     action: "agent_proposal.declined",
     target: { type: "agent_proposal", param: "proposalId" },
   },
+  // Jobs for your agent (PRD 152). Agents' claims and finishes are tool
+  // calls, recorded as agent_tool.called.
+  {
+    method: "POST",
+    path: "/api/admin/agent-jobs/schedules",
+    action: "agent_job.schedule_created",
+    target: { type: "agent_job_schedule", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/agent-jobs/schedules/{scheduleId}",
+    action: "agent_job.schedule_updated",
+    target: { type: "agent_job_schedule", param: "scheduleId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/agent-jobs/schedules/{scheduleId}",
+    action: "agent_job.schedule_deleted",
+    target: { type: "agent_job_schedule", param: "scheduleId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/agent-jobs/schedules/{scheduleId}/run",
+    action: "agent_job.schedule_run",
+    target: { type: "agent_job_schedule", param: "scheduleId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/agent-jobs/{jobId}/cancel",
+    action: "agent_job.cancelled",
+    target: { type: "agent_job", param: "jobId" },
+  },
   // MCP analytics (PRD 113): full capture and sending to PostHog.
   {
     method: "PATCH",

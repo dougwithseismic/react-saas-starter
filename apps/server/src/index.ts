@@ -8,6 +8,7 @@ import { withClientIp } from "./lib/client-ip.js";
 import { createLogger } from "./lib/logger.js";
 import { adsFromEnv } from "./modules/ads/index.js";
 import { createAffiliates } from "./modules/affiliates/service.js";
+import { createAgentJobs } from "./modules/agent-jobs/service.js";
 import { pruneAgentToolsHourly } from "./modules/agent-tools/prune.js";
 import {
   alertReadyTests,
@@ -1184,6 +1185,30 @@ async function tickAutomationFlows() {
 }
 const automationFlowTicks = setInterval(tickAutomationFlows, 60 * 1000);
 automationFlowTicks.unref();
+// Jobs for your agent (PRD 152), every minute: due schedules leave their
+// jobs (each time moved by compare-and-set, so one server leaves it),
+// claims that lapsed three times fail and jobs nobody finished in 14 days
+// expire. Finished jobs are pruned with the agent tool log, hourly.
+const agentJobs = createAgentJobs(db);
+let agentJobsTicking = false;
+async function tickAgentJobs() {
+  if (agentJobsTicking) return;
+  agentJobsTicking = true;
+  try {
+    const done = await agentJobs.tick();
+    if (done.left || done.failed || done.expired)
+      logger.info(done, "Jobs for your agent moved on");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Jobs for your agent failed to move on; the next run retries",
+    );
+  } finally {
+    agentJobsTicking = false;
+  }
+}
+const agentJobTicks = setInterval(tickAgentJobs, 60 * 1000);
+agentJobTicks.unref();
 // Web push (PRD 102, part D), every minute: the bell's new notifications to
 // the browsers members turned notifications on in. Without VAPID keys it
 // does nothing, and the app says push isn't set up.

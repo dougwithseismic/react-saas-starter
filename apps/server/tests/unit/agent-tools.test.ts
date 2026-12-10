@@ -236,6 +236,9 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "remove_email_block",
     "check_email",
     "send_email_test",
+    "list_agent_jobs",
+    "claim_agent_job",
+    "finish_agent_job",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -243,6 +246,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     .map((entry) => entry.name);
   assert.deepEqual(writers.sort(), [
     "add_lesson",
+    "claim_agent_job",
     "community_correct_points",
     "community_moderate",
     "community_set_levels",
@@ -265,6 +269,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "draft_post",
     "draft_product",
     "draft_support_reply",
+    "finish_agent_job",
     "import_page",
     "insert_email_block",
     "mark_annotation_fixed",

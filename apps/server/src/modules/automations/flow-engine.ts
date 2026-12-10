@@ -86,6 +86,7 @@ import {
 } from "@repo/db";
 import { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
+import { leaveStepJob } from "../agent-jobs/service.js";
 import { emailFailureRetryable, type SendEmail } from "../auth/email.js";
 import { grantPlan, revokePlanGrants } from "../billing/plan-grants.js";
 import { emailCardsFor } from "../email/cards.js";
@@ -1746,6 +1747,38 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     return { kind: "done" };
   }
 
+  /**
+   * Leaves a job for the site's own agent about this person (PRD 152),
+   * once per step row, and moves them on at once: nothing waits for the
+   * agent.
+   */
+  async function askAgent(
+    flow: LiveFlow,
+    run: RunRow,
+    step: Extract<FlowStep, { type: "agent" }>,
+    row: typeof stepRows.$inferSelect,
+  ): Promise<StepResult> {
+    const left = await leaveStepJob(
+      db,
+      {
+        stepRowId: row.id,
+        flowId: flow.id,
+        flowName: flow.name,
+        stepId: step.id,
+        instructions: step.instructions,
+        person: { email: run.email, name: run.name, userId: run.userId },
+        context: run.context,
+      },
+      now(),
+    );
+    if ("skipped" in left) await settle(row.id, "skipped", left.skipped);
+    else
+      await settle(row.id, "done", "Left a job for your agent.", {
+        tries: row.tries + 1,
+      });
+    return { kind: "done" };
+  }
+
   async function perform(
     flow: LiveFlow,
     run: RunRow,
@@ -1775,6 +1808,8 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
           return await access(run, step, row);
         case "notify":
           return await notify(flow, run, step, row);
+        case "agent":
+          return await askAgent(flow, run, step, row);
       }
     } catch (error) {
       deps.logger?.warn(
