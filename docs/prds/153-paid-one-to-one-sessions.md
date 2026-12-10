@@ -60,3 +60,14 @@ Stays out of the events module (PRD 147).
 - `cancel_booking` is `needsApproval` and runs as the approving admin through the host cancel.
 - Open: packages of sessions (item 3), in a follow-up PR.
 
+### Part B in production (2026-12-10, 1be051dc0, #341)
+
+- Migration 0175_bookings-calendar-reminders. The host's calendar is a private iCal address held on
+  the server (only its site is shown once saved); busy times are parsed in a worker, unreadable
+  events are counted rather than failing the read, and only start and end times are kept.
+- Reminders go out before each booking; `cancel_booking` and the booking readers are agent tools,
+  with `cancel_booking` off by default.
+- Checked as the demo viewer: Admin → Bookings → Hours shows "Your calendar" with "No calendar is
+  connected" between the email setting and Time off, and the read-only notice.
+- Open: packages of sessions (part B item 3) ship as part B2.
+
