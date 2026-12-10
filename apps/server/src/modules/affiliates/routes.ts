@@ -1234,11 +1234,16 @@ export function affiliateRoutes(
           404: error("No such affiliate"),
         },
       }),
-      async (c) =>
-        c.json(
-          await affiliates.adminCoupons(c.req.valid("param").affiliateId),
+      async (c) => {
+        const { affiliateId } = c.req.valid("param");
+        return c.json(
+          view(c).coupons(
+            await affiliates.adminCoupons(affiliateId),
+            affiliateId,
+          ),
           200,
-        ),
+        );
+      },
     )
     .openapi(
       createRoute({
@@ -1327,11 +1332,13 @@ export function affiliateRoutes(
           404: error("No such affiliate"),
         },
       }),
-      async (c) =>
-        c.json(
-          await affiliates.adminLinks(c.req.valid("param").affiliateId),
+      async (c) => {
+        const { affiliateId } = c.req.valid("param");
+        return c.json(
+          view(c).links(await affiliates.adminLinks(affiliateId), affiliateId),
           200,
-        ),
+        );
+      },
     )
     .openapi(
       createRoute({

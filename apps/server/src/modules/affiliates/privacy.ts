@@ -2,7 +2,9 @@
  * The affiliate program as a read-only account reads it (PRD 114): real
  * affiliates' and customers' names, emails, sites, pitches and payout
  * references masked, the admins who acted by their initials, and invite
- * links without their tokens. The demo's sample affiliate reads in full.
+ * links without their tokens. Codes and link keys affiliates chose (their
+ * referral code, named links, coupon codes) often spell their name, so they
+ * read as their first character. The demo's sample affiliate reads in full.
  */
 import type {
   AdminAffiliate,
@@ -11,8 +13,10 @@ import type {
   AdminCommissionList,
   AffiliateFlag,
   AffiliateInvite,
+  AffiliateLink,
   AffiliateRate,
   Commission,
+  CouponList,
   GroupDetail,
   Payout,
   ProgramOverview,
@@ -39,11 +43,35 @@ const domainReason = (reason: string) =>
     return `${lead}${domain[0] ?? ""}•••.${top}`;
   });
 
+// "quillfeather" → "q•••".
+const masked = (code: string) => `${code.slice(0, 1)}•••`;
+
 export function affiliateView(privacy: Privacy) {
+  const code = <T extends string | null>(
+    value: T,
+    ...ids: (string | null)[]
+  ): T => (!value || privacy.shows(...ids) ? value : (masked(value) as T));
+  // A link carrying that code, like ".../?ref=quillfeather" or ".../r/margot".
+  const linkWith = <T extends string | null>(
+    link: T,
+    value: string | null,
+    ...ids: (string | null)[]
+  ): T =>
+    !link || !value || privacy.shows(...ids)
+      ? link
+      : (link.split(encodeURIComponent(value)).join(masked(value)) as T);
+  const links = (rows: AffiliateLink[], ...ids: (string | null)[]) =>
+    rows.map((row) => ({
+      ...row,
+      key: code(row.key, row.id, ...ids),
+      url: linkWith(row.url, row.key, row.id, ...ids),
+    }));
   const affiliate = (row: AdminAffiliate): AdminAffiliate => {
     const ids = [row.id, row.userId];
     return {
       ...row,
+      code: code(row.code, ...ids),
+      link: linkWith(row.link, row.code, ...ids),
       name: privacy.name(row.name, ...ids),
       email: privacy.email(row.email, ...ids),
       website: privacy.text(row.website, ...ids),
@@ -94,6 +122,7 @@ export function affiliateView(privacy: Privacy) {
     detail: (detail: AdminAffiliateDetail): AdminAffiliateDetail => ({
       ...detail,
       affiliate: affiliate(detail.affiliate),
+      links: links(detail.links, detail.affiliate.id, detail.affiliate.userId),
       rate: rate(detail.rate),
       rateHistory: detail.rateHistory.map(rate),
       flags: detail.flags.map(flag),
@@ -109,6 +138,18 @@ export function affiliateView(privacy: Privacy) {
         })),
       },
       capped: detail.capped?.map(commission),
+    }),
+    // An affiliate's links and coupon codes, on their page's tabs.
+    links: <L extends { links: AffiliateLink[] }>(
+      list: L,
+      affiliateId: string,
+    ): L => ({ ...list, links: links(list.links, affiliateId) }),
+    coupons: (list: CouponList, affiliateId: string): CouponList => ({
+      ...list,
+      coupons: list.coupons.map((row) => ({
+        ...row,
+        code: code(row.code, row.id, affiliateId),
+      })),
     }),
     group: (detail: GroupDetail): GroupDetail => ({
       ...detail,
@@ -135,6 +176,7 @@ export function affiliateView(privacy: Privacy) {
           ...row.affiliate,
           name: privacy.name(row.affiliate.name, row.affiliate.id),
           email: privacy.email(row.affiliate.email, row.affiliate.id),
+          code: code(row.affiliate.code, row.affiliate.id),
         },
         commissions: row.commissions.map(commission),
       })),
@@ -148,6 +190,7 @@ export function affiliateView(privacy: Privacy) {
             ...row.affiliate,
             name: privacy.name(row.affiliate.name, row.affiliate.id),
             email: privacy.email(row.affiliate.email, row.affiliate.id),
+            code: code(row.affiliate.code, row.affiliate.id),
           },
           organization: row.organization && {
             ...row.organization,

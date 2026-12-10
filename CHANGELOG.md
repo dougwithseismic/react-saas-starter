@@ -2,6 +2,11 @@
 
 ## 2026-12-10
 
+### The demo account no longer sees affiliates' referral codes · Fixed
+- In **Admin → Affiliates**, the read-only demo account sees real affiliates' referral codes,
+  named links and coupon codes as their first letter only (`q•••`), as it already did for their
+  names. Codes are often a person's name. The demo's sample affiliate still shows in full.
+
 ### Your affiliates' links beside your own in Admin → Links, with their clicks, scans, revenue and QR codes (PRD 148, part C2) · New
 - Each approved affiliate's referral links are listed in **Admin → Links**, marked
   **Affiliate**: their main link and every named link they've made.

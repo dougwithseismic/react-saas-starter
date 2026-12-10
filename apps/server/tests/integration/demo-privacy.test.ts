@@ -271,6 +271,7 @@ test("the read-only demo login never shows a real person", {
   // carry her name (PRD 148 part C2).
   const herAffiliateCode = `quillfeather-${tag}`;
   const herAffiliateLink = `margot-${tag}`;
+  const herCoupon = `QUILLFEATHER${tag}`.toUpperCase().slice(0, 40);
 
   try {
     const admin = await signup("sweep-admin");
@@ -2521,7 +2522,60 @@ test("the read-only demo login never shows a real person", {
         );
         sweep(`tool ${name} (${response.status})`, await response.text());
       }
+
+      // Admin → Affiliates while she's approved: her code, her named link
+      // and a coupon code of hers carry her name, so each reads masked,
+      // while an admin still sees them whole.
+      await db.insert(schema.affiliateCoupons).values({
+        id: `cpn_${tag}`,
+        affiliateId: ids.affiliate,
+        code: herCoupon,
+        stripePromotionCodeId: `promo_${tag}`,
+        stripeCouponId: `coupon_${tag}`,
+        discount: { percentOff: 10, months: null },
+      });
+      const whole = await ok<{
+        affiliate: { code: string | null; link: string | null };
+        links: { key: string }[];
+      }>(
+        await call(
+          "GET",
+          `/api/admin/affiliates/${ids.affiliate}`,
+          admin.cookie,
+        ),
+      );
+      assert.equal(whole.affiliate.code, herAffiliateCode);
+      assert.ok(whole.affiliate.link?.includes(herAffiliateCode));
+      assert.ok(whole.links.some((link) => link.key === herAffiliateLink));
+      const coupons = await ok<{ coupons: { code: string }[] }>(
+        await call(
+          "GET",
+          `/api/admin/affiliates/${ids.affiliate}/coupons`,
+          admin.cookie,
+        ),
+      );
+      assert.ok(coupons.coupons.some((coupon) => coupon.code === herCoupon));
+      for (const path of [
+        "/api/admin/affiliates",
+        "/api/admin/affiliates/overview",
+        "/api/admin/affiliates/flags",
+        "/api/admin/affiliates/commissions",
+        "/api/admin/affiliates/payouts",
+        `/api/admin/affiliates/statements/${month}`,
+        "/api/admin/affiliates/statements/2026-11",
+        "/api/admin/affiliates/groups/default",
+        `/api/admin/affiliates/${ids.affiliate}`,
+        `/api/admin/affiliates/${ids.affiliate}/links`,
+        `/api/admin/affiliates/${ids.affiliate}/coupons`,
+      ]) {
+        const response = await call("GET", path, viewer.cookie);
+        assert.equal(response.status, 200, `${path} answers a viewer`);
+        sweep(`GET ${path} (${response.status})`, await response.text());
+      }
     } finally {
+      await db
+        .delete(schema.affiliateCoupons)
+        .where(eq(schema.affiliateCoupons.id, `cpn_${tag}`));
       await db
         .update(schema.affiliates)
         .set({ status: "applied", code: null })
