@@ -112,10 +112,16 @@ function Receipt({ order }: { order: AccountOrder }) {
           )}
         </p>
       )}
-      <p className="t-sm">
+      <p className="mh-tracking t-sm">
         <SiteLink href={`/account?tab=orders&order=${order.id}`}>
           Full receipt in your account
         </SiteLink>
+        {/* Its invoice (PRD 147, part C3), to view and print. */}
+        {order.invoiceUrl && (
+          <a href={order.invoiceUrl} target="_blank" rel="noreferrer">
+            Invoice <ExternalLink size={14} aria-hidden="true" />
+          </a>
+        )}
       </p>
     </div>
   );

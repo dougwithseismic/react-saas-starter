@@ -1,0 +1,164 @@
+/*
+ * An order's invoice (PRD 147, part C3): a sheet of paper on screen, and
+ * the same sheet printed or saved as a PDF, without the Print button.
+ * Black on white whatever the theme: it's a document, not a screen.
+ */
+@layer components {
+  .inv-page {
+    display: grid;
+    justify-items: center;
+    gap: 16px;
+    min-height: 100dvh;
+    padding: 32px 16px 64px;
+    background: #f4f4f5;
+    color: #18181b;
+  }
+  .inv-tools {
+    display: flex;
+    justify-content: flex-end;
+    width: min(100%, 794px);
+  }
+  .inv-doc {
+    display: grid;
+    gap: 32px;
+    align-content: start;
+    width: min(100%, 794px);
+    padding: clamp(24px, 6vw, 56px);
+    background: #fff;
+    border-radius: 8px;
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.06),
+      0 8px 24px rgb(0 0 0 / 0.06);
+    font-size: 14px;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+  .inv-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .inv-title {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+  .inv-number {
+    margin: 4px 0 0;
+    color: #52525b;
+    font-size: 15px;
+  }
+  .inv-dates {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+  }
+  .inv-dates > div,
+  .inv-totals > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .inv-dates dt {
+    color: #52525b;
+  }
+  .inv-dates dd,
+  .inv-totals dd {
+    margin: 0;
+    text-align: right;
+  }
+  .inv-parties {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 24px;
+    overflow-wrap: anywhere;
+  }
+  .inv-label {
+    margin: 0 0 6px;
+    color: #52525b;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .inv-lines {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .inv-lines th {
+    padding: 0 0 8px;
+    border-bottom: 1px solid #18181b;
+    color: #52525b;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+  }
+  .inv-lines td {
+    padding: 10px 0;
+    border-bottom: 1px solid #e4e4e7;
+    vertical-align: top;
+  }
+  .inv-lines .inv-num {
+    padding-left: 16px;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .inv-totals {
+    display: grid;
+    gap: 6px;
+    justify-self: end;
+    width: min(100%, 320px);
+    margin: 0;
+  }
+  .inv-totals dt {
+    color: #52525b;
+  }
+  .inv-totals .inv-total {
+    padding-top: 8px;
+    border-top: 1px solid #18181b;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .inv-totals .inv-total dt {
+    color: inherit;
+  }
+  .inv-paid,
+  .inv-note,
+  .inv-fine {
+    margin: 0;
+  }
+  .inv-note {
+    white-space: pre-line;
+  }
+  .inv-fine {
+    color: #52525b;
+    font-size: 12px;
+  }
+
+  @media print {
+    @page {
+      margin: 16mm;
+    }
+    .inv-page {
+      display: block;
+      min-height: 0;
+      padding: 0;
+      background: #fff;
+    }
+    .inv-tools {
+      display: none;
+    }
+    .inv-doc {
+      width: auto;
+      padding: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .inv-lines tr {
+      break-inside: avoid;
+    }
+  }
+}

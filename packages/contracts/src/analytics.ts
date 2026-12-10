@@ -70,6 +70,17 @@ export const utmKeys = [
 ] as const;
 export type UtmKey = (typeof utmKeys)[number];
 
+/**
+ * The visit a checkout started in (PRD 147, part C3): the referrer it
+ * arrived with and its campaign tags, kept on the order for where its
+ * sales came from. The browser's own record of the visit.
+ */
+export const checkoutVisitSchema = z.object({
+  referrer: z.string().max(2000).nullable(),
+  utm: z.partialRecord(z.enum(utmKeys), z.string().max(200)),
+});
+export type CheckoutVisit = z.infer<typeof checkoutVisitSchema>;
+
 export const analyticsEvents = {
   // Browser: the site and the app.
   page_viewed: {

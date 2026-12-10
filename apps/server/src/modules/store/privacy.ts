@@ -31,6 +31,9 @@ export function orderRecoveryShown(
 }
 
 export function orderShown(order: AdminOrder, privacy: Privacy): AdminOrder {
+  if (!privacy.masks) return order;
+  // Its invoice is the buyer's own page, and opening it issues it.
+  order = { ...order, invoiceUrl: null };
   const ids = [order.id, order.customer.userId];
   if (privacy.shows(...ids)) return order;
   const address = order.shippingAddress;

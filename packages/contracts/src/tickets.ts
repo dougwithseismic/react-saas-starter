@@ -18,6 +18,7 @@
  * event is cancelled.
  */
 import { z } from "zod";
+import { checkoutVisitSchema } from "./analytics.js";
 import { paidPlanIdSchema, paidPlanIds } from "./billing.js";
 import { communityEventLimits } from "./community-events.js";
 import { moneySchema, storeLimits } from "./store.js";
@@ -788,6 +789,9 @@ export const ticketCheckoutInputSchema = z.strictObject({
   code: z.string().trim().max(ticketLimits.code).optional(),
   /** A waitlist offer's link (part B2b): the place it keeps. */
   offer: z.string().max(400).optional(),
+  /** The page and visit it started in, for where sales came from (part C3). */
+  pageUrl: z.string().max(2000).optional(),
+  visit: checkoutVisitSchema.optional(),
   ...botTrap,
 });
 export type TicketCheckoutInput = z.input<typeof ticketCheckoutInputSchema>;

@@ -2225,6 +2225,23 @@ const feedbackRoute = createRoute({
     () => import("../features/events/messages/feedback-page"),
   ),
 });
+// An order's invoice (PRD 147, part C3): a sheet to print, outside the
+// site's frame. Its link is the invoice; never indexed.
+const invoiceRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/invoices/$token",
+  head: ({ match }) =>
+    routeHead(
+      headFor({
+        origin: siteOrigin(),
+        path: match.pathname,
+        title: "Invoice",
+        description: "An order's invoice.",
+        noindex: true,
+      }),
+    ),
+  component: lazyRouteComponent(() => import("../features/store/invoice-page")),
+});
 // The "stop these" link in a message to an event's attendees (PRD 147,
 // part C2).
 const emailEvents = createRoute({
@@ -2648,6 +2665,7 @@ const routeTree = root.addChildren([
   bookingRoute,
   doorRoute,
   feedbackRoute,
+  invoiceRoute,
   checkoutCompleteRoute,
   checkoutResumeRoute,
   emailPreferences,

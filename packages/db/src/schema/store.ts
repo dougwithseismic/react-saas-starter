@@ -247,6 +247,15 @@ export const storeSettings = pgTable("store_settings", {
   // While Stripe isn't connected (PRD 104): the basket and a labelled
   // checkout preview nobody can pay through, instead of no buying at all.
   checkoutPreview: boolean("checkout_preview").notNull().default(true),
+  // Invoices (PRD 147, part C3): who sells, as printed on each invoice
+  // (the site's name when empty), their VAT or tax number and a note at
+  // the foot. And whether checkout asks a business buyer for its name and
+  // tax ID (Stripe's tax ID collection, one-off payments only).
+  invoiceName: text("invoice_name").notNull().default(""),
+  invoiceAddress: text("invoice_address").notNull().default(""),
+  taxNumber: text("tax_number").notNull().default(""),
+  invoiceNote: text("invoice_note").notNull().default(""),
+  collectTaxIds: boolean("collect_tax_ids").notNull().default(false),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
@@ -369,6 +378,21 @@ export const storeOrders = pgTable(
       country: string;
     } | null>(),
     shippingRate: text("shipping_rate"),
+    // A business buyer's name, tax ID and billing address, as Stripe's
+    // checkout collected them (PRD 147, part C3), for their invoice.
+    buyerCompany: text("buyer_company"),
+    buyerTaxId: jsonb("buyer_tax_id").$type<{
+      type: string;
+      value: string;
+    } | null>(),
+    billingAddress: jsonb("billing_address").$type<{
+      line1: string;
+      line2: string | null;
+      city: string;
+      state: string | null;
+      postalCode: string;
+      country: string;
+    } | null>(),
     // The discount codes the order used, as typed (Stripe's promotion code
     // id, or "coupon:" and its coupon id, when it isn't one of the store's).
     promotionCodes: jsonb("promotion_codes")
@@ -401,6 +425,9 @@ export const storeOrders = pgTable(
         source?: string;
         products: string[];
       };
+      // This visit's referrer and UTM tags, as the browser kept them (PRD
+      // 147, part C3): where the buyer came from, for reports.
+      visit?: { referrer: string | null; utm: Record<string, string> };
     }>(),
     // The affiliate link the browser that opened checkout came through (its
     // referral cookie), for a commission on the courses the order sells
@@ -466,6 +493,29 @@ export const storeOrders = pgTable(
       .where(sql`${t.recoveryLinkId} is not null`),
   ],
 );
+
+// An order's invoice (PRD 147, part C3), issued the first time it's opened:
+// its number (one sequence, never reused) and the seller and buyer as they
+// stood then, so a later settings change doesn't rewrite it. The lines and
+// money are the order's, which don't change once it's paid. An admin can
+// correct the buyer's company, tax ID and address (`amended_at`).
+export const storeInvoices = pgTable("store_invoices", {
+  orderId: text("order_id")
+    .primaryKey()
+    .references(() => storeOrders.id, { onDelete: "cascade" }),
+  number: integer("number").notNull().unique(),
+  sellerName: text("seller_name").notNull(),
+  sellerAddress: text("seller_address").notNull(),
+  sellerTaxNumber: text("seller_tax_number").notNull(),
+  note: text("note").notNull(),
+  buyerName: text("buyer_name").notNull(),
+  buyerEmail: text("buyer_email").notNull(),
+  buyerCompany: text("buyer_company").notNull(),
+  buyerTaxId: text("buyer_tax_id").notNull(),
+  buyerAddress: text("buyer_address").notNull(),
+  issuedAt: at("issued_at").defaultNow().notNull(),
+  amendedAt: at("amended_at"),
+});
 
 // An order's lines as they were sold: titles and prices are copied, so
 // later edits to the product never change an order.

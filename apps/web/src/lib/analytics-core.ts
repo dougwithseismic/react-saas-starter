@@ -36,6 +36,8 @@ export function analyticsPath(path: string) {
       .replace(/^\/feedback\/[^/]+/, "/feedback/:token")
       // A booking's link moves and cancels it (PRD 153): its token stays out too.
       .replace(/^\/bookings\/[^/]+/, "/bookings/:token")
+      // An order's invoice link (part C3) shows the buyer's details.
+      .replace(/^\/invoices\/[^/]+/, "/invoices/:token")
       .replace(/\/organisations\/[^/]+/, "/organisations/:id") ?? "/"
   );
 }

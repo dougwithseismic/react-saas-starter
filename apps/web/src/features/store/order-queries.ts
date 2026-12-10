@@ -8,12 +8,15 @@ import {
   type AnalyticsWindow,
   accountOrderListSchema,
   accountOrderSchema,
+  adminOrderInvoiceSchema,
   adminOrderListSchema,
   adminOrderSchema,
+  type InvoiceBuyer,
   storeFunnelSchema,
+  storeInvoiceSchema,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { api, post } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
 import { queryString } from "./queries";
 
@@ -76,3 +79,36 @@ export const storeFunnelOptions = (days: AnalyticsWindow) =>
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   });
+
+/** An order's invoice by its signed link (PRD 147, part C3). */
+export const invoiceOptions = (token: string) =>
+  queryOptions({
+    queryKey: ["store-invoice", token],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/store/invoices/${encodeURIComponent(token)}`,
+        storeInvoiceSchema,
+        signal,
+      ),
+    retry: false,
+  });
+
+/** Admin → Store → Orders: an order's invoice, issued as it opens. */
+export const adminInvoiceOptions = (orderId: string) =>
+  queryOptions({
+    queryKey: ["admin-store-invoice", orderId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/store/orders/${encodeURIComponent(orderId)}/invoice`,
+        adminOrderInvoiceSchema,
+        signal,
+      ),
+  });
+
+export const saveInvoiceBuyer = (orderId: string, buyer: InvoiceBuyer) =>
+  post(
+    `/api/admin/store/orders/${encodeURIComponent(orderId)}/invoice`,
+    adminOrderInvoiceSchema,
+    buyer,
+    "PUT",
+  );

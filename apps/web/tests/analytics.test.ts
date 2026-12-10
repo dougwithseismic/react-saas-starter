@@ -52,6 +52,8 @@ it("drops credential properties and sensitive invitation URL state", () => {
   );
   expect(analyticsPath("/book/intro-call")).toBe("/book/intro-call");
   expect(analyticsPath("/admin/bookings?tab=hours")).toBe("/admin/bookings");
+  // An order's invoice link (part C3) shows the buyer.
+  expect(analyticsPath("/invoices/ord_1.c2ln")).toBe("/invoices/:token");
 });
 it("resets prior identity before identifying another account", () => {
   const identify = vi.fn(),

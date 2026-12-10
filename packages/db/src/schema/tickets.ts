@@ -188,6 +188,15 @@ export const eventTickets = pgTable(
     // in" read past their cursors.
     issuedAt: at("issued_at"),
     checkInRecordedAt: at("check_in_recorded_at"),
+    // Part C3: where its buyer came from, for the event's report: the
+    // visit its checkout started in (the referrer's host and campaign
+    // tags), and the browser's visitor id for its first touch. Neither for
+    // a door sale.
+    visit: jsonb("visit").$type<{
+      referrer: string | null;
+      utm: Record<string, string>;
+    }>(),
+    visitorId: text("visitor_id"),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },

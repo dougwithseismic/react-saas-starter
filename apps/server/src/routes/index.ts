@@ -378,6 +378,8 @@ import { createStatus, type StatusService } from "../modules/status/service.js";
 import { createCart } from "../modules/store/cart.js";
 import { createCheckout } from "../modules/store/checkout.js";
 import { checkoutRoutes } from "../modules/store/checkout-routes.js";
+import { invoiceRoutes } from "../modules/store/invoice-routes.js";
+import { createInvoices } from "../modules/store/invoices.js";
 import { createOrderAdmin } from "../modules/store/order-admin.js";
 import { orderRoutes } from "../modules/store/order-routes.js";
 import { ownedProducts } from "../modules/store/owned.js";
@@ -1371,6 +1373,17 @@ export function apiRoutes(
     )
     .route("/api", storeRoutes(auth, store, pages, { stockAlerts }))
     .route("/api", orderRoutes(auth, storeOrders))
+    .route(
+      "/api",
+      invoiceRoutes(
+        auth,
+        createInvoices(db, {
+          siteName: () =>
+            siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+        }),
+        { origin: env.APP_ORIGIN, secret: env.BETTER_AUTH_SECRET },
+      ),
+    )
     .route("/api", licenseRoutes(auth, createLicenses(db)))
     .route(
       "/api",

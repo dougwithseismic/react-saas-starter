@@ -743,11 +743,17 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
 
     async saveSettings(input: StoreSettingsUpdate) {
       const at = new Date();
-      // Left out (a client from before the preview, PRD 104): kept as it is.
+      // Left out (a client from before the preview, PRD 104, or before
+      // invoices, PRD 147 part C3): kept as it is.
+      const saved = await settings();
       const next: StoreSettings = {
         ...input,
-        checkoutPreview:
-          input.checkoutPreview ?? (await settings()).checkoutPreview,
+        checkoutPreview: input.checkoutPreview ?? saved.checkoutPreview,
+        invoiceName: input.invoiceName ?? saved.invoiceName,
+        invoiceAddress: input.invoiceAddress ?? saved.invoiceAddress,
+        taxNumber: input.taxNumber ?? saved.taxNumber,
+        invoiceNote: input.invoiceNote ?? saved.invoiceNote,
+        collectTaxIds: input.collectTaxIds ?? saved.collectTaxIds,
       };
       await db
         .insert(settingsTable)

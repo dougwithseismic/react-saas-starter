@@ -57,6 +57,7 @@ import { requireAdmin } from "../../middleware/admin.js";
 import { fixedWindow, rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Pages } from "../pages/service.js";
+import { checkoutVisitorOf } from "../store/checkout-visitor.js";
 import type { Events } from "./service.js";
 
 const tags = ["Events"];
@@ -548,11 +549,14 @@ export function eventRoutes(
       }),
       async (c) => {
         const { slug } = c.req.valid("param");
+        const input = c.req.valid("json");
         const viewer = await viewerOf(c, auth);
+        const visitor = await checkoutVisitorOf(c, auth, input);
         const result = await events.tickets.checkout(
           slug,
-          c.req.valid("json"),
+          input,
           viewer ? { id: viewer.id } : null,
+          visitor,
         );
         c.header("Cache-Control", "private, no-store");
         return c.json(result, 200);

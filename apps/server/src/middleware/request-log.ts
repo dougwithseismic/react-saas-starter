@@ -18,7 +18,8 @@ import type { Logger } from "../lib/logger.js";
 // An abandoned checkout's resume link (PRD 151) refills a cart with its
 // code: /checkout/resume/<token> and /api/store/checkout/resume/<token>.
 // An after-event feedback link (part C2) is an attendee's: /feedback/<token>
-// and /api/event-feedback/<token> are logged as :token.
+// and /api/event-feedback/<token> are logged as :token. So is an order's
+// invoice link (part C3): /invoices/<token> and /api/store/invoices/<token>.
 // A booking's link (PRD 153) moves and cancels it and shows the booker's
 // name: /bookings/<token> and /api/bookings/<token>/… are logged as :token.
 const previewToken = /^(\/api)?\/preview\/(compare\/|email\/)?[^/]+/;
@@ -31,6 +32,7 @@ const doorLink = /^(\/api)?\/door\/([^/.]+)\.[^/]+/;
 const resumeToken = /^(\/api\/store)?\/checkout\/resume\/[^/]+/;
 const feedbackToken = /^(\/feedback|\/api\/event-feedback)\/[^/]+/;
 const bookingToken = /^(\/api)?\/bookings\/[^/]+/;
+const invoiceToken = /^(\/invoices|\/api\/store\/invoices)\/[^/]+/;
 
 /** The path as it's logged: a preview link's or a feed's token left out. */
 export const loggedPath = (path: string) =>
@@ -58,7 +60,8 @@ export const loggedPath = (path: string) =>
     )
     .replace(resumeToken, (_, api = "") => `${api}/checkout/resume/:token`)
     .replace(feedbackToken, (_, base: string) => `${base}/:token`)
-    .replace(bookingToken, (_, api = "") => `${api}/bookings/:token`);
+    .replace(bookingToken, (_, api = "") => `${api}/bookings/:token`)
+    .replace(invoiceToken, (_, base: string) => `${base}/:token`);
 
 export function requestLog(logger: Logger) {
   return createMiddleware<AppEnv>(async (c, next) => {

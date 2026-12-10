@@ -78,6 +78,7 @@ import {
 } from "./bundles.js";
 import { lineText } from "./cart.js";
 import { downloadUrl } from "./downloads.js";
+import { invoiceable, invoiceUrl } from "./invoices.js";
 import {
   type DownloadLink,
   downloadsPart,
@@ -381,6 +382,8 @@ export function confirmationEmail(
   guest = false,
   /** Its license keys (PRD 150), one per unit of a product that issues them. */
   licenses: LicenseKeyLine[] = [],
+  /** Its invoice's page (PRD 147, part C3), when it was paid in one payment. */
+  invoice: string | null = null,
 ) {
   const money = (amount: number) => formatPrice(amount, order.currency);
   const rows: [string, string][] = [
@@ -444,6 +447,7 @@ export function confirmationEmail(
     "",
     ...rows.map(([label, value]) => `${label}: ${value}`),
     ...(address.length ? ["", "Shipping to:", ...address] : []),
+    ...(invoice ? ["", `Your invoice, to view or print: ${invoice}`] : []),
     ...files.body,
     ...keys.body,
   ].join("\n");
@@ -457,6 +461,11 @@ export function confirmationEmail(
     "</table>",
     ...(address.length
       ? [`<p>Shipping to:<br>${address.map(escapeHtml).join("<br>")}</p>`]
+      : []),
+    ...(invoice
+      ? [
+          `<p><a href="${escapeHtml(invoice)}">View or print your invoice</a></p>`,
+        ]
       : []),
     files.html,
     keys.html,
@@ -621,6 +630,35 @@ function shippingOf(session: Stripe.Checkout.Session) {
     postalCode: address.postal_code ?? "",
     country: address.country ?? "",
   } satisfies NonNullable<OrderRow["shippingAddress"]>;
+}
+
+/**
+ * A business buyer's details on a session (PRD 147, part C3): the name and
+ * first tax ID Stripe's tax ID collection took, and the billing address
+ * when it has a street (a card's country and postcode alone aren't one).
+ */
+export function businessOf(session: Stripe.Checkout.Session) {
+  const details = session.customer_details;
+  const company =
+    details?.business_name?.trim() ||
+    session.collected_information?.business_name?.trim() ||
+    null;
+  const id = details?.tax_ids?.find((each) => each.value?.trim());
+  const address = details?.address;
+  return {
+    buyerCompany: company,
+    buyerTaxId: id?.value ? { type: id.type, value: id.value.trim() } : null,
+    billingAddress: address?.line1
+      ? ({
+          line1: address.line1,
+          line2: address.line2 ?? null,
+          city: address.city ?? "",
+          state: address.state ?? null,
+          postalCode: address.postal_code ?? "",
+          country: address.country ?? "",
+        } satisfies NonNullable<OrderRow["billingAddress"]>)
+      : null,
+  };
 }
 
 /**
@@ -943,6 +981,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         phone: session.customer_details?.phone ?? null,
         shippingAddress: address,
         shippingRate: rate,
+        ...businessOf(session),
         promotionCodes: typed,
         reservedUntil: null,
         stripeEventAt: event.at,
@@ -1380,7 +1419,16 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       return;
     }
     const name = row.name?.split(" ")[0] || "there";
-    const email = confirmationEmail(order, name, links, !row.userId, licenses);
+    const email = confirmationEmail(
+      order,
+      name,
+      links,
+      !row.userId,
+      licenses,
+      deps.downloadSecret && invoiceable(row)
+        ? invoiceUrl(deps.appOrigin, deps.downloadSecret, row.id)
+        : null,
+    );
     try {
       await deps.sendEmail({
         kind: "order",

@@ -116,6 +116,9 @@ export type CheckoutVisitor = {
     tracked?: boolean;
     // The paywall whose Buy sent them, for its results once it's paid.
     paywall?: PaywallSale;
+    // The visit it started in (PRD 147, part C3): the referrer's host and
+    // the campaign tags, for where sales came from.
+    visit?: { referrer: string | null; utm: Record<string, string> };
   };
   /**
    * The affiliate link it came through (its referral cookie), for a
@@ -978,6 +981,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             pricesIncludeTax: settings.pricesIncludeTax,
             coupon,
             phone: settings.collectPhone,
+            taxIds: settings.collectTaxIds,
             // Who may be asked back if they leave it (PRD 151): Stripe's
             // box, shown only where the law needs one.
             promotionsConsent: true,

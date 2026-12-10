@@ -723,6 +723,12 @@ export type StoreSessionInput = {
   coupon: string | null;
   phone: boolean;
   /**
+   * Ask a business buyer for its name and tax ID (PRD 147, part C3): a
+   * one-off payment only, which then always makes the buyer a customer, as
+   * Stripe keeps tax IDs on one.
+   */
+  taxIds?: boolean;
+  /**
    * A bundle that starts its plan's subscription (PRD 93, part D2): the
    * session runs in subscription mode for the workspace's customer, the
    * plan's price first and the lines on its first invoice. It posts
@@ -958,7 +964,12 @@ export function createStripeStoreCheckout(
                 },
                 line_items: lines,
                 ...(input.email ? { customer_email: input.email } : {}),
-                customer_creation: "if_required" as const,
+                ...(input.taxIds
+                  ? {
+                      customer_creation: "always" as const,
+                      tax_id_collection: { enabled: true },
+                    }
+                  : { customer_creation: "if_required" as const }),
               }),
         ...(input.shipping && !subscription && !plan
           ? {

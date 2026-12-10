@@ -7,6 +7,7 @@
  * that marks an order paid. Money is in the currency's smallest unit.
  */
 import { z } from "zod";
+import { checkoutVisitSchema } from "./analytics.js";
 import { countryName } from "./countries.js";
 import {
   moneySchema,
@@ -309,6 +310,8 @@ export const checkoutStartSchema = z.object({
   pageUrl: z.string().max(2000).optional(),
   /** The paywall whose Buy sent them here, if one did. */
   paywall: paywallSaleSchema.optional(),
+  /** The visit it started in: its referrer and campaign tags. */
+  visit: checkoutVisitSchema.optional(),
 });
 export type CheckoutStart = z.infer<typeof checkoutStartSchema>;
 

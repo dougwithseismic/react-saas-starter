@@ -35,3 +35,16 @@ test("feedback links are logged without their token", () => {
     "/api/event-messages/stop/one-click",
   );
 });
+
+// An order's invoice link (part C3) shows the buyer's details.
+test("invoice links are logged without their token", () => {
+  assert.equal(loggedPath("/invoices/ord_1.c2ln"), "/invoices/:token");
+  assert.equal(
+    loggedPath("/api/store/invoices/ord_1.c2ln"),
+    "/api/store/invoices/:token",
+  );
+  assert.equal(
+    loggedPath("/api/admin/store/orders/ord_1/invoice"),
+    "/api/admin/store/orders/ord_1/invoice",
+  );
+});

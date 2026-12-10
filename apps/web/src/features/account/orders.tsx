@@ -33,6 +33,7 @@ import {
   ArrowLeft,
   Download,
   ExternalLink,
+  FileText,
   ImageOff,
   Receipt,
 } from "lucide-react";
@@ -241,6 +242,15 @@ function OrderDetails({ order }: { order: AccountOrder }) {
           <span className="text-muted-foreground">
             Cancelled {day(order.cancelledAt)}
           </span>
+        )}
+        {/* Its invoice (PRD 147, part C3), to view and print. */}
+        {order.invoiceUrl && (
+          <Button asChild size="sm" variant="secondary" className="ml-auto">
+            <a href={order.invoiceUrl} target="_blank" rel="noreferrer">
+              <FileText />
+              Invoice
+            </a>
+          </Button>
         )}
       </div>
       {order.plan && (

@@ -1240,6 +1240,14 @@ export type ShippingZone = z.infer<typeof shippingZoneSchema>;
 export const storeTaxModes = ["off", "stripe"] as const;
 export type StoreTaxMode = (typeof storeTaxModes)[number];
 
+/** The invoice's text settings (PRD 147, part C3). */
+const invoiceText = {
+  invoiceName: z.string().trim().max(200),
+  invoiceAddress: z.string().trim().max(1000),
+  taxNumber: z.string().trim().max(60),
+  invoiceNote: z.string().trim().max(1000),
+};
+
 const storeSettingsFields = z.object({
   currency: z.enum(storeCurrencies),
   /** Whether prices already include tax (said at checkout). */
@@ -1257,6 +1265,20 @@ const storeSettingsFields = z.object({
    * nobody can pay through. Off hides buying until Stripe is connected.
    */
   checkoutPreview: z.boolean().default(true),
+  /**
+   * Invoices (PRD 147, part C3): the seller as printed on each one (the
+   * site's name when empty), their VAT or tax number, and a note at the
+   * foot (payment terms, reverse-charge wording).
+   */
+  invoiceName: invoiceText.invoiceName.default(""),
+  invoiceAddress: invoiceText.invoiceAddress.default(""),
+  taxNumber: invoiceText.taxNumber.default(""),
+  invoiceNote: invoiceText.invoiceNote.default(""),
+  /**
+   * Checkout asks a business buyer for its name and VAT number (Stripe's
+   * tax ID collection), for one-off payments.
+   */
+  collectTaxIds: z.boolean().default(false),
 });
 /** By position, not name: two zones may share a name. */
 function oneZonePerCountry(
@@ -1286,7 +1308,16 @@ export type StoreSettingsInput = z.input<typeof storeSettingsSchema>;
  * than switching the preview back on.
  */
 export const storeSettingsUpdateSchema = storeSettingsFields
-  .extend({ checkoutPreview: z.boolean().optional() })
+  .extend({
+    checkoutPreview: z.boolean().optional(),
+    // Invoices' settings (PRD 147, part C3), kept when a client from before
+    // them leaves them out.
+    invoiceName: invoiceText.invoiceName.optional(),
+    invoiceAddress: invoiceText.invoiceAddress.optional(),
+    taxNumber: invoiceText.taxNumber.optional(),
+    invoiceNote: invoiceText.invoiceNote.optional(),
+    collectTaxIds: z.boolean().optional(),
+  })
   .superRefine(oneZonePerCountry);
 export type StoreSettingsUpdate = z.output<typeof storeSettingsUpdateSchema>;
 export const storeSettingsDefaults: StoreSettings = {
@@ -1297,6 +1328,11 @@ export const storeSettingsDefaults: StoreSettings = {
   promotionCodes: false,
   collectPhone: false,
   checkoutPreview: true,
+  invoiceName: "",
+  invoiceAddress: "",
+  taxNumber: "",
+  invoiceNote: "",
+  collectTaxIds: false,
 };
 
 /** Admin → Store's overview: the settings, counts, and the system pages. */

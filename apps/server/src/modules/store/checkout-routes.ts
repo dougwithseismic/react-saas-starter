@@ -12,24 +12,16 @@ import {
   checkoutInfoSchema,
   checkoutSessionSchema,
   checkoutStartSchema,
-  consentCookie,
   discountActiveSchema,
   discountInputSchema,
   discountListSchema,
   discountSchema,
   eventProperties,
-  opensAdmin,
   publicOrderSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
-import {
-  deleteCookie,
-  getCookie,
-  getSignedCookie,
-  setSignedCookie,
-} from "hono/cookie";
+import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
 import { z } from "zod";
-import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
 import {
   errorResponse,
@@ -39,13 +31,13 @@ import {
 } from "../../lib/openapi.js";
 import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
-import { readReferral } from "../affiliates/referrals.js";
 import type { EventStore } from "../analytics/store.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
-import { isBot, visitorId } from "../experiments/visitor.js";
+import { visitorId } from "../experiments/visitor.js";
 import type { CartOwner, CartService } from "./cart.js";
 import type { Checkout } from "./checkout.js";
+import { checkoutVisitorOf } from "./checkout-visitor.js";
 
 const tags = ["Store"];
 /** The signed cookie naming a visitor's cart. */
@@ -435,39 +427,15 @@ export function checkoutRoutes(
           c.header("Cache-Control", noStore);
           const owner = await ownerOf(c);
           const input = c.req.valid("json");
-          const cookie = c.req.header("cookie");
-          // The platforms' cookies and Purchase need a yes the opt-in banner
-          // asked for (PRD 103); the banner off or on notice never gives one.
-          const tracked = c.get("marketing") === true;
-          const session = cookie ? await requestSession(c, auth) : null;
-          const staff =
-            opensAdmin(session?.user.role) ||
-            Boolean(session?.session.impersonatedBy);
+          const { session, ...visitor } = await checkoutVisitorOf(
+            c,
+            auth,
+            input,
+          );
           const started = await checkout.start(owner, input, {
-            visitorId: visitorId(cookie),
+            ...visitor,
             userId: owner.userId,
             email: owner.email,
-            attribution: {
-              fbp: (tracked && getCookie(c, "_fbp")) || null,
-              fbc: (tracked && getCookie(c, "_fbc")) || null,
-              epik: (tracked && getCookie(c, "_epik")?.slice(0, 500)) || null,
-              ttclid:
-                (tracked && getCookie(c, "_ttclid")?.slice(0, 500)) || null,
-              ip: c.req.header(CLIENT_IP_HEADER) ?? null,
-              userAgent: c.req.header("user-agent")?.slice(0, 500) ?? null,
-              pageUrl: input.pageUrl ?? null,
-              consent: getCookie(c, consentCookie) ?? null,
-              // Whether the platforms' Purchase may go (PRD 103): the
-              // banner's yes, and not a bot or the site's own staff.
-              tracked: tracked && !isBot(c.req.header("user-agent")) && !staff,
-              // The paywall whose Buy sent them (PRD 94, part C): first-
-              // party, like its subscriptions, whatever the banner said.
-              ...(input.paywall ? { paywall: input.paywall } : {}),
-            },
-            // The affiliate link it came through (PRD 99, part C1): a
-            // first-party cookie the affiliate program set, kept whatever
-            // the banner said, as sign-ups keep it.
-            referral: readReferral(cookie),
             // Where a bundle's plan goes first (part D2).
             activeOrganizationId:
               (

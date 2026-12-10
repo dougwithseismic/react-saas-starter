@@ -17,6 +17,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../../lib/auth-client";
+import { checkoutVisit } from "../../../lib/visit";
 import { trackMeta } from "../../feeds/pixel";
 import { StoreFrame } from "./frame";
 import {
@@ -96,6 +97,8 @@ export default function CheckoutPage() {
         ...(shipTo ? { country: shipTo } : {}),
         pageUrl: window.location.href,
         ...(fromPaywall ? { paywall: fromPaywall } : {}),
+        // Where the sale came from (PRD 147, part C3).
+        visit: checkoutVisit(),
       });
       settle(next.cart);
       setSession(next);
