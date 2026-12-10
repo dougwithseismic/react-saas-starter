@@ -100,7 +100,7 @@ Owns a new `modules/agent-jobs` and `agent-tools/agent-job-tools.ts`; adds one s
 Part A, 2026-12-10, migration `0172_agent-jobs` (journal idx 172). The handbook's
 [Agent tools](../handbook/32-agent-tools.md) page has how it works ("Jobs for your agent"),
 [Automations](../handbook/38-automations.md) the step; the public doc is
-`docs/public/74-jobs-for-your-agent.md`.
+`docs/public/75-jobs-for-your-agent.md`.
 
 Decided here, where the PRD left it open or a locked decision met the code:
 
