@@ -1033,16 +1033,24 @@ function AffiliateLinkView({
         <LinkState link={link} />
         <span className="flex-1" />
         <Button asChild variant="ghost" size="sm">
-          <Link to="/admin/links/$linkId/stats" params={{ linkId: link.id }}>
+          <Link
+            to="/admin/links/$linkId/stats"
+            params={{ linkId: link.id }}
+            aria-label="Stats"
+          >
             <ChartLine />
             <span className="max-sm:hidden">Stats</span>
           </Link>
         </Button>
         <Button asChild variant="ghost" size="sm">
-          <a href={link.url} target="_blank" rel="noreferrer">
+          <a
+            href={link.url}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open (opens in a new tab)"
+          >
             <ExternalLink />
             <span className="max-sm:hidden">Open</span>
-            <span className="sr-only">(opens in a new tab)</span>
           </a>
         </Button>
       </div>
