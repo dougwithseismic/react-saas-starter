@@ -297,7 +297,7 @@
     },
     "docs/public/74-bookings.md": {
       "hash": "c5ea76d0a812ae3076e7c2cdd3a01b27e94ab338",
-      "date": "2026-12-10T10:36:36.000Z",
+      "date": "2026-12-10T10:36:55.000Z",
       "commit": null
     },
     "docs/public/75-jobs-for-your-agent.md": {
@@ -309,7 +309,7 @@
   "changes": [
     {
       "file": "docs/public/74-bookings.md",
-      "date": "2026-12-10T10:36:36.000Z",
+      "date": "2026-12-10T10:36:55.000Z",
       "commit": null,
       "line": "Bookings packages in the handbook and the public guide",
       "added": false
