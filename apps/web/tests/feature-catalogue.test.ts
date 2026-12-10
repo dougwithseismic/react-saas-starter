@@ -89,6 +89,8 @@ const docsSellingNone: Record<string, string> = {
   "the-docs-and-the-handbook": "how these docs are kept, not a feature",
   "the-status-page":
     "the public status page that comes with running it, not a feature on the features page",
+  "jobs-for-your-agent":
+    "the agents and automations features' page on work left for the site's own agent",
 };
 /** Template pages of the kinds that sell features but sell none, and why. */
 const pagesSellingNone: Record<string, string> = {

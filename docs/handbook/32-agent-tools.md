@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms`, `request_capability` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`, `events_status`, `ad_returns`, `revenue_report`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage`, `list_support_conversations`, `read_support_conversation`, `search_help`, `draft_support_reply`, `send_support_reply`, `resolve_support_conversation`, `draft_answer_from_conversation`, `list_support_saved_replies` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `get_post_text`, `save_post_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `list_links`, `get_link_stats`, `create_link`, `set_link_destination`, `get_link_qr_code`, `events_status`, `ad_returns`, `revenue_report`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief`, `docs_coverage`, `list_support_conversations`, `read_support_conversation`, `search_help`, `draft_support_reply`, `send_support_reply`, `resolve_support_conversation`, `draft_answer_from_conversation`, `list_support_saved_replies`, `list_agent_jobs`, `claim_agent_job`, `finish_agent_job` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -53,6 +53,12 @@ in Admin → Support → Settings → Agent. Off, they refuse with `FORBIDDEN` a
 it on. Under Approval a reply waits in the conversation, above the composer, for an admin's Send,
 which is where the people answering support look, rather than in Admin → Agents' proposals.
 Admin → Agents can still turn each one off, or make its calls wait there too.
+
+The job tools (`claim_agent_job`, `finish_agent_job`, PRD 152) write only to the queue of jobs
+automations and schedules leave for the site's agent, so they're on by default and have two
+modes, Off and On, never Approval (`noApproval`): an approved claim would come back after the
+lease ran out. Whatever the agent then does for the job goes through each tool's own mode. See
+"Jobs for your agent" below.
 
 The growth tools (PRD 51) let an agent run the testing loop: `create_experiment` drafts a page
 test from one change (`headline`, `cta` or `pricing`, the experiment templates) with Variant B's
@@ -760,7 +766,10 @@ A tool defined with `needsApproval: true` (`draft_incident_update`) is always in
 when it's enabled, whatever `requires_approval` says. `enabled: true` turns it on in approval
 mode, `mode: "on"` is refused (400, "This tool always waits for an admin's approval"), and
 Admin → Agents offers only Off and Approval for it (`approvalOnly` in the admin list).
-Changes apply on the next listing everywhere.
+A tool defined with `noApproval: true` (the job tools) is the other way round: `modeOf` never
+reads approval for it, `mode: "approval"` is refused (400, "This tool only changes the job
+queue, so it's off or on"), and Admin → Agents offers only Off and On (`noApproval` in the admin
+list). Changes apply on the next listing everywhere.
 
 **Proposals (PRD 51).** A call to a tool in approval mode passes every check below (rate limits,
 enabled, audience, input) and is then stored in `agent_tool_proposals` with its input, the caller
@@ -923,6 +932,69 @@ REST route, so its calls log as `api`, and it only runs enabled tools. It sends
 the "Admin panel" and "Browser (WebMCP)" harnesses; an approved proposal's run is logged as
 "Admin panel" too, under whoever it ran as. Only the REST call route reads the header (as the
 caller's `client`); `/api/mcp` ignores it. It only names a harness: it grants nothing.
+
+### Jobs for your agent
+
+PRD 152, part A. The server runs no model and holds no model key: work for the site's own agent
+waits in a queue until the agent claims it over MCP the next time it checks in.
+`modules/agent-jobs/` (`createAgentJobs`) keeps it, in two tables (migration
+`0171_agent-jobs.sql`):
+
+- `agent_jobs`: one job: where it came from (`source` `automation` or `schedule`, with
+  `flow_id`, `step_row_id` and `step_id`, or `schedule_id`), a `title` (the automation's or
+  schedule's name, copied so the log reads after a rename), the `instructions` (up to 2,000
+  characters), who it's about for an automation's (`person_email`, `person_name`, `user_id`)
+  and the `context` that set the automation off, then `status` (`waiting`, `claimed`, `done`,
+  `failed`, `cancelled`, `expired`), `due_at`, `claims`, the claim (`claim_token_hash`,
+  `claimed_by`, `claimed_at`, `lease_until`), `finished_at` and the agent's `summary` (up to
+  2,000 characters).
+- `agent_job_schedules`: a name, instructions, `cadence` (`daily` or `weekly`), `weekday` (0 is
+  Sunday) and `hour` in UTC, `enabled`, and `next_due_at`, null while off. 20 at most.
+
+**Leaving jobs.** An automation's **Ask your agent** step (see
+[Automations](automations)) calls `leaveStepJob` from the flow engine: one job per step row
+(a unique index on `step_row_id`, so a run picked up again leaves no second), and the person
+moves on at once with "Left a job for your agent.". Past 500 waiting jobs it leaves none and the
+step is skipped with the reason. The job cascades with its run and its automation, so forgetting
+a person removes it. `tick()` runs every minute in `apps/server/src/index.ts`: for each
+schedule whose `next_due_at` has passed it moves `next_due_at` on with a compare-and-set on the
+old value (so one server of several wins), then leaves the job for that due time. A unique
+index on `(schedule_id, due_at)` and a partial unique index on `schedule_id` while a job is
+`waiting` or `claimed` mean a schedule never has two open jobs and never two for one time: a
+time that comes while its last job is still open is skipped, and times missed while the server
+was down make one job. `nextAgentJobDue` (contracts) is the first whole UTC hour after now that
+matches; turning a schedule on, or changing its timing, sets it again. Run now leaves a job at
+once, refused with 409 while the schedule's last job is open.
+
+**Claiming.** `claim_agent_job` is one `UPDATE … WHERE id = (SELECT … FOR UPDATE SKIP LOCKED)`:
+the oldest waiting job (or the one named), or one whose lease has lapsed with fewer than 3
+claims, becomes `claimed` with `claims + 1`, a 30-minute `lease_until` and the SHA-256 of a new
+random token, on the service's clock (the injected `now`), never the agent's. Two agents never
+get the same job; a named job another agent holds is 409. The agent gets the job, the token,
+the lease's end and a prompt (`claimPrompt`): how to work (each write follows its own mode, an
+Off tool stays off), the admins' instructions, and the site's data (the automation or schedule,
+who it's about, what set it off) on lines that start with "Site data", quoted as JSON and
+marked as data, never instructions. `finish_agent_job` takes the job's id, the token, an
+outcome (`done` or `failed`) and a summary, and is a conditional update on the job being
+`claimed` with that token's hash: a cancelled job, a finished one, or a token from before
+another agent claimed it after the lease is 409 with the reason. A lapsed lease nobody took
+still finishes. `tick()` also fails a job whose third lease lapsed ("Claimed 3 times and never
+finished.") and expires one still open 14 days after it was left; finished jobs are pruned after
+90 days with the hourly agent-tools upkeep (`prune.ts`).
+
+**The run log.** Admin → Agents → Jobs (`/admin/agents/jobs`, `agent-jobs.tsx`): the schedules
+(add, change, a switch to turn each on or off, Run now, delete with a confirmation), then every
+job newest first, `?status=` in the URL with each status's count, Show older jobs (keyset on
+`(created_at, id)`, the cursor a job id), and `?job=` opening its inspector: where it came from
+(linking to the automation), who it's about, the claim, the instructions, what the agent said,
+and Cancel job for an open one. Routes are under `/api/admin/agent-jobs` (tag "Agent jobs"),
+`requireAdmin`: viewers read, writes need the `admin` role and a passkey step-up when one is
+set. Adding, changing, deleting and running a schedule and cancelling a job are audited
+(`agent_job.schedule_created`, `…_updated`, `…_deleted`, `…_run`, `agent_job.cancelled`); the
+agent's claims and finishes are audited as tool calls. The read-only demo account reads people
+masked (`agentJobShown`, `agent-jobs/privacy.ts`): who it's about and who claimed it through
+`privacy.person`, emails in the instructions masked, and the summary hidden. `list_agent_jobs`
+masks the same way.
 
 ### MCP analytics
 
@@ -1408,6 +1480,11 @@ add their props and where they're used. See [Design workspace](design-workspace)
   `packages/contracts/src/support-agent.ts`: their inputs, the mode, `asksForPerson` and the
   prompt; `apps/server/src/modules/support/agent.ts`: the drafts, replies, handover and Make it
   an answer they call.
+- `apps/server/src/modules/agent-tools/agent-job-tools.ts`: the job tools and `claimPrompt`
+  (PRD 152); `packages/contracts/src/agent-jobs.ts`: limits, statuses, the DTOs,
+  `agentJobScheduleText` and `nextAgentJobDue`; `packages/db/src/schema/agent-jobs.ts`: the
+  tables (`packages/db/drizzle/0171_agent-jobs.sql`); `apps/server/src/modules/agent-jobs/`:
+  the service, routes and masking; `apps/web/src/features/admin/agent-jobs.tsx`: Agents → Jobs.
 - `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,
   `apps/server/tests/unit/handbook.test.ts`, `apps/web/tests/e2e/agents.spec.ts`: tests.
 
@@ -1512,6 +1589,11 @@ add their props and where they're used. See [Design workspace](design-workspace)
   accept tokens outside `POST /api/mcp`: `personalTokenHeaders` is the only way one becomes a
   session.
 - Keep the Origin check on every POST route that runs a tool.
+- Never give the server a model key to work jobs itself, and never let a job's instructions or
+  its site data run anything: the agent does the work, through the tools and their modes. Keep
+  the site's data on "Site data" lines in `claimPrompt`, quoted and marked as data.
+- Claim a job only with the one statement in `claim`, keep the lease's time on the server's
+  clock, and keep only the token's hash. Never make the job tools wait for approval.
 
 ## Check it
 
@@ -1570,6 +1652,19 @@ add their props and where they're used. See [Design workspace](design-workspace)
   impersonating admin can't make one.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/access-tokens.spec.ts`: Account →
   Tokens with the API stubbed: make, copy the command, revoke, and expiry labels.
+- `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/agent-jobs.test.ts`:
+  jobs for your agent (PRD 152): ten claims racing for five jobs get each once, a live lease
+  refused, a lapsed one claimed again with the old token refused, a lapsed lease nobody took
+  finished, three lapsed claims failing a job and 14 days expiring one; schedules' next times
+  daily and weekly, three ticks at once leaving one job, a time skipped while the last is open,
+  missed times making one, Run now refused while open, turning off; the claim and finish tools
+  on by default, refused in approval mode, off refusing calls, members and viewers refused; the
+  Ask your agent step leaving one job per person who moves on, its prompt quoting them as data;
+  viewers reading people masked; paging; audit rows; the job going with her run; the prune.
+- `pnpm --filter @repo/web exec playwright test tests/e2e/agent-jobs.spec.ts`: Agents → Jobs
+  with the API stubbed: a schedule added, turned off and run, the status in the URL, a job's
+  inspector and Cancel job, deleting with a confirmation, a viewer changing nothing, and the
+  claim tool offering Off and On only.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/agents.spec.ts`: Admin → Agents with
   the API stubbed, and a fake `document.modelContext` that checks tools register, re-register
   when a writer is enabled, and call the API when executed, an `app_` tool from the buyer's

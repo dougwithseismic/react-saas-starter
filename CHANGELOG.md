@@ -2,6 +2,27 @@
 
 ## 2026-12-10
 
+### Hand work to your agent (PRD 152, part A) · New
+- A new automation step, **Ask your agent**: write instructions, and each person who reaches
+  it leaves a job about them for your own AI agent, then moves straight on. The site runs no
+  model and needs no model key.
+- Schedules leave a job every day or every week at an hour you choose, in UTC, such as a
+  summary of yesterday's support chats or a weekly digest to draft. **Run now** leaves one at
+  once. A schedule never has two jobs open, and a time it misses while its last job is still
+  open is skipped.
+- Your agent claims jobs over MCP with three new tools: list the waiting jobs, claim one (for
+  30 minutes, so two agents never take the same job) and finish it with a summary. A job
+  claimed three times without being finished fails, and one nobody finishes within 14 days
+  expires.
+- Whatever your agent does for a job follows each tool's own Off, Approval or On mode, so a
+  post it drafts under Approval waits for you. Claiming and finishing are Off or On only, and
+  on by default.
+- **Admin → Agents → Jobs** has the schedules and the log of every job: where it came from,
+  who it's about, its status, who claimed it and what your agent said it did, filtered by
+  status. Cancel a job that's still open. Viewers see people's names and emails hidden.
+- Try it: in **Admin → Agents → Jobs**, press **New schedule**, add one for every day and press
+  **Run now**, then ask your connected agent to claim the job.
+
 ### Event emails show everything they carry on the canvas · Improved
 - The after-event email now shows its "How was it?" row of scores from 1 to 5 in the email
   editor, and the ticket email its time, place and a sample QR code, where they sit in the
