@@ -280,7 +280,24 @@ passes, the waitlist, transfers and VAT invoices are what make a ticketing tool 
   takes free registrations" with no sideways scroll (Ticket options shows once an event has
   tickets); a malformed ticket link answers 400. No tickets were made in production by the lead.
 
-### Part B2b (in review)
+### Part B2b (LIVE 2026-12-10, 18b160c3d, #329)
+
+- Verified in production as the demo viewer: every event's tickets answer with `requests`,
+  `waitlist`, `memberChoices` and `refundable`; the Tickets tab fits a 375px phone. Site patch dry
+  run: 0 to add, 0 to replace. Production has no Stripe keys, so paid and approval tickets are
+  exercised only by the tests and the local screenshots.
+- Fixed at the merge, from the review: members-of-a-space tiers now work on the real server
+  (`index.ts` built its own events service without `opensSpace`; one factory,
+  `createPublicEvents`, now builds it everywhere, with a test that goes through the production
+  path); an approved payment Stripe hasn't confirmed stays on the host's list as "Charging" and,
+  after 30 minutes, says which webhook events are missing (only the webhook pays the order);
+  approve and the webhook lock the event row and refuse a cancelled event; approve checks the
+  places still fit before capturing; each approve gets its own capture key; 0166 marks tickets on
+  already-cancelled events as told, so the first tick doesn't email them again.
+- Open: the cancel request does its Stripe releases and refunds inline (a very large event could
+  outlast the proxy's timeout; Refund everyone recovers); a paid request waiting on the host shows
+  its order as `processing`.
+
 
 - Migration `0166_ticket-approvals`: `event_ticket_tiers.members` (a space, plans or a course)
   and `approval`; `event_tickets.request_id`, `approval_until`, `cancel_told_at` and the
