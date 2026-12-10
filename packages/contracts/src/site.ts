@@ -140,6 +140,16 @@ export const siteBlockNames = [
   "EventDetails",
   "EventList",
   "EventCard",
+  // An event's page in pieces (PRD 155, part B): each reads the page's
+  // event, or the one picked in its panel on any other page.
+  "EventRegister",
+  "EventCalendar",
+  "EventHosts",
+  "EventAgenda",
+  "EventVenue",
+  "EventQuestions",
+  "EventText",
+  "EventCountdown",
   // The UI kit, live (PRD 108, part C2)
   "UiKit",
   // The site shows itself off (PRD 106): "Built with Overlays →"
@@ -175,6 +185,22 @@ export const growthBlockNames = [
   "LatestChange",
   "PlanQuiz",
   "Reviews",
+] as const satisfies readonly SiteBlockName[];
+
+/**
+ * The pieces of an event's page (PRD 155, part B). Insert puts them into
+ * the selected column, as it does a Text, rather than as a new section;
+ * one on the page itself draws its own band.
+ */
+export const eventPieceBlockNames = [
+  "EventRegister",
+  "EventCalendar",
+  "EventHosts",
+  "EventAgenda",
+  "EventVenue",
+  "EventQuestions",
+  "EventText",
+  "EventCountdown",
 ] as const satisfies readonly SiteBlockName[];
 
 /**

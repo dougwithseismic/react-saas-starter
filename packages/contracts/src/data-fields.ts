@@ -160,6 +160,14 @@ export const eventFields: readonly DataField[] = [
   ),
   field("refundPolicy", "Refund policy", "Places and price"),
   field(
+    "action",
+    "Register button's words",
+    "Places and price",
+    "text",
+    "Register, Join the waitlist, Get tickets or Sold out",
+    "takes no registrations now",
+  ),
+  field(
     "host",
     "First host's name",
     "Hosts",
@@ -245,6 +253,7 @@ const fieldAliases: Record<string, readonly string[]> = {
   host: ["speaker", "organiser", "organizer"],
   cover: ["image", "photo", "picture"],
   register: ["signup", "rsvp", "book"],
+  action: ["button", "cta"],
   url: ["link", "page"],
 };
 export const fieldKeywords = (item: DataField): readonly string[] =>
@@ -317,6 +326,22 @@ export function boundField(value: unknown): FieldUse | undefined {
   const whole = value.trim();
   const [use] = fieldTokensIn(whole);
   return use?.token === whole ? use : undefined;
+}
+
+/**
+ * What the button to the registration or tickets box says: Register, Join
+ * the waitlist, Get tickets or Sold out, and nothing once none is open (a
+ * cancelled or ended event, registration closed).
+ */
+export function eventActionWords(event: PublicEvent) {
+  if (event.tickets)
+    return event.status === "cancelled" || event.status === "ended"
+      ? ""
+      : event.tickets.soldOut
+        ? "Sold out"
+        : "Get tickets";
+  if (!event.registration.open) return "";
+  return event.placesLeft === 0 ? "Join the waitlist" : "Register";
 }
 
 function priceWords(event: PublicEvent) {
@@ -414,6 +439,8 @@ export function eventFieldValue(
       return event.cover?.src ?? "";
     case "coverAlt":
       return event.cover?.alt ?? "";
+    case "action":
+      return eventActionWords(event);
     case "register":
       return "#register";
     case "url":
