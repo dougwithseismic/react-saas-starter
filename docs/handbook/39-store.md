@@ -1449,16 +1449,32 @@ with a link that puts the cart back, and an optional single-use code. Public doc
 
 **Consent at checkout.** Every store session asks for Stripe's promotional-email consent
 (`promotionsConsent` on `StoreSessionInput`, sent as `consent_collection.promotions: "auto"`,
-so Stripe shows its unticked box only where the law needs one). Stripe refuses the parameter on
-accounts it isn't offered to (outside the US): `createStripeStoreCheckout` then opens the same
-session without it, under the idempotency key `store-order-<id>-no-consent`, and remembers the
-mode (payment or subscription) for the rest of the process, so later sessions don't ask.
+so Stripe shows its unticked box only where the law needs one), with
+`after_expiration.recovery.enabled: true` beside it. Stripe's "Recover abandoned carts" guide
+for a full embedded page sets the two together and says the feature needs recovery on, so the
+expired session carries `consent.promotions` and the address. Stripe's own recovery URL is never
+sent (the resume link is ours), and `allow_promotion_codes` stays off. Stripe refuses consent
+on accounts it isn't offered to: it's for a business and customers in the US.
+`createStripeStoreCheckout` then opens the same session without either parameter, under the
+idempotency key `store-order-<id>-no-consent`, and remembers the mode (payment or subscription)
+for the rest of the process, so later sessions don't ask.
+
+What Stripe gives on expiry, and its limits:
+
+- `customer_details.email` is in the expired session only when the buyer gave promotional
+  consent. Otherwise the row uses the order's own email (the signed-in buyer's, or the address
+  typed before checkout), and with neither there's nobody to match a subscriber to;
+- outside the US the box is never shown, so only confirmed subscribers can be asked back;
+- Stripe's embedded form (`ui_mode: form`) supports neither consent nor `after_expiration`. The
+  store uses `embedded_page`, which supports both.
 
 **Recording.** `checkout.session.expired` in `billing/webhook.ts` calls
 `recordAbandonedCheckout` (`store/recovery.ts`) in the same transaction, only when
 `storeSession` marked the order `expired` just now. It keeps a row in
-`store_abandoned_checkouts` (order id, lower-cased email, `consent`, `created_at` = the event's
-time) when all of these hold:
+`store_abandoned_checkouts` (order id, lower-cased email, `consent`, `created_at`) when all of
+these hold. `created_at` is when the row is written (`BillingOptions.now`, the server's clock),
+not the event's time: Stripe can deliver an event late or retry it for hours, and a row dated
+behind the trigger's cursor (more than its 10-minute overlap) would never start a run.
 
 - the session is expired and unpaid;
 - the order is `expired` and came from a cart. An event's ticket form has no cart, so tickets
@@ -1494,8 +1510,16 @@ percentOff })`. That's `FlowEngineDeps.recovery`, made in `automations/flows.ts`
 gateway that `index.ts` passes in. Without it the email is skipped. `prepare`:
 
 - reads the order's top-level lines as they'd come back now (`todayOf`, shared with the resume
-  page: today's price and stock through `priceLine` and `heldStock`, or gone, sold out, fewer
-  left);
+  page). It builds the cart rows the link would make and prices them with the cart's own
+  `priceRows`, so a line is priced and checked exactly as the cart will:
+  - a bundle comes with its picks, read from the order's item rows by `picksOf` in
+    `bundles.ts` (shared with a failed payment's put-back). It also gets the cart's bundle
+    checks, so one with an item gone or sold out is left out;
+  - an order bump is at its bump price while the same product is still the offering line's
+    bump, and left out ("No longer offered with this order") once it isn't;
+  - otherwise each line is gone, sold out, fewer left, or needs its picks again;
+- formats prices in the store's currency now (`readStoreSettings().currency`). "The price has
+  changed" is said only when the order was in that same currency;
 - skips the email when there are no lines, or nothing can be bought;
 - makes one `store_recovery_links` row per step row, with a random id and `expires_at` 30 days
   on (`recoveryLimits.linkDays`). `step_row_id` is unique, so a retry finds the same link and
@@ -1515,17 +1539,20 @@ them.
 **The resume link.** `recovery-routes.ts`, public, `Cache-Control: private, no-store`:
 
 - `GET /api/store/checkout/resume/{token}` reads only (mail scanners open links):
-  `{ status: "ready", lines, code, expiresAt }` with each line's price today or null and its
-  note, or `used`, `expired` or `missing`. A token whose HMAC doesn't match never touches the
-  database.
-- `POST` takes it with one `update … set used_at where used_at is null and expires_at > now
+  `{ status: "ready", currency, lines, code, expiresAt }` with each line's price today or null
+  and its note, or `used`, `expired`, `missing` or `bought`. `bought` means `paidSince` found a
+  placed order by the kept address (or the order's) or from the same cart since the abandoned
+  one. A token whose HMAC doesn't match never touches the database.
+- `POST` answers `bought` (410) first, and leaves the link and its code untouched. Otherwise it
+  takes the link with one `update … set used_at where used_at is null and expires_at > now
   returning`, so two clicks can't both fill a cart (410 used or expired, 404 not ours). Then
   `Checkout.restart(owner, lines, { id, code })` fills the visitor's cart:
-  - each line goes in as a shopper would add it (`cart.add`), up to the quantity it had, and
-    a line already in the cart isn't doubled;
+  - each line goes in as a shopper would add it (`cart.add`, a bundle with its picks), up to
+    the quantity it had, and a line already in the cart isn't doubled;
   - a 4xx leaves the line out with a notice;
-  - a bump line is ticked again (`cart.bump`), and the code is applied;
-  - `store_carts.recovery_link_id` is set.
+  - a bump line is ticked again (`cart.bump`) only when the cart's bump on offer is that same
+    variant. Otherwise it's left out with a notice;
+  - the code is applied, and `store_carts.recovery_link_id` is set.
 
   A failure gives the link back (`release`). The answer is `{ notices }`, and the cart cookie
   is set as for any cart (`cartOwnerOf` and `rememberCart`, now exported from
@@ -1534,8 +1561,9 @@ them.
 The page is `features/store/cart/resume-page.tsx` at `/checkout/resume/$token`. It shows the
 lines with "Subtotal today" and the code, then **Return to your cart**, which goes on to
 `/checkout`, or shows the notices first when something was left out. A used, expired or
-unknown link says which. A bundle comes back without the buyer's picks: one whose items need
-a pick waits for them in the cart before checkout, as when it's first added.
+unknown link says which, and so does one for someone who has ordered since. A bundle comes
+back with the buyer's picks. A pick that's no longer sold waits in the cart to be chosen again
+before checkout, as when the bundle is first added.
 
 **Recovered.** `Checkout.start` copies the cart's `recovery_link_id` to the order it makes,
 unless a placed order already carries that link: a link recovers one paid order, and the cart
@@ -2064,8 +2092,11 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-recovery.spec.ts
   prices, a left-out line, the total, the code sentence, Markdown escaped, no code without one);
   the resume token refused with another secret, a forged signature or extra parts.
 - `apps/server/tests/unit/store-stripe.test.ts`: a store session asks for promotional-email
-  consent, falls back without it (and stops asking) when Stripe refuses it, and rethrows any
-  other error.
+  consent with recovery on, falls back without either (and stops asking) when Stripe refuses
+  it, and rethrows any other error.
+- `apps/server/tests/unit/store-recovery-paths.test.ts`: the request log keeps a resume link
+  as `/checkout/resume/:token`, never its token (`apps/web/tests/analytics.test.ts` does the
+  same for analytics' paths).
 - `apps/server/tests/integration/store-recovery.test.ts` (Stripe faked, signed
   `checkout.session.expired` payloads from `tests/fixtures/stripe/`): kept for a ticked box and
   a confirmed subscriber who left it unticked; not for no consent, a paid session expiring late,
@@ -2078,10 +2109,17 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-recovery.spec.ts
   used, taken once into a cart at today's price with the code, then 410 and `used`; expired
   410; a forged token 404; the recovered order's link, Orders' numbers, a viewer's masked
   emails, page 2 without them, the order's Recovered note, and a later order from the same cart
-  not counted again.
+  not counted again; a link for someone who has bought since, `bought` and 410 with the link
+  left unused; an expiry delivered 20 minutes late, kept at the time it's written and starting
+  a run; an order bump in the email and on the page at its bump price, then left out with a
+  notice (and the new bump not ticked in) once the product's bump changes; a bundle back in the
+  cart with the buyer's pick; a bundle with a sold-out item left out of the next email and
+  marked sold out; a price change said in pounds, and nothing said once the store moves to
+  euros, with today's prices in euros.
 - `apps/web/tests/e2e/store-recovery.spec.ts`: Orders' abandoned and recovered numbers, the
   latest list with Recovered, the link to automations, the strip hidden by a search and the
   recovered order's note; a viewer's masked list; the resume page at today's prices with what's
   left out and the code, nothing taken on opening, Return to your cart once, then the notices;
-  a whole cart going straight to checkout; a link taken in another tab, and an expired one; on
+  a whole cart going straight to checkout; a link taken in another tab, an expired one, and one
+  for someone who has ordered since; on
   desktop and at 375px with no side scroll.

@@ -109,3 +109,41 @@ Decided here, where the PRD left it open or a locked decision met the code:
   30 days with no later placed order. May be emailed counts the rows recorded. The 5 newest
   are listed, masked for read-only accounts. They're shown on page 1, not while searching or
   filtering.
+
+Fixed after review (PR #334), 2026-12-10:
+
+- **Resume tokens kept out of logs and analytics.** The request log's `loggedPath` keeps
+  `/api/store/checkout/resume/:token` and `/checkout/resume/:token`, and analytics'
+  `analyticsPath` keeps `/checkout/resume/:token` (first-party pageviews and PostHog's
+  `$current_url`), so a working link is never stored. Tests: `store-recovery-paths.test.ts`
+  and `analytics.test.ts`.
+- **Late webhooks still start a run.** `store_abandoned_checkouts.created_at` is when the row is
+  written (`BillingOptions.now`), not Stripe's event time. An expiry delivered more than the
+  trigger's 10-minute overlap late was otherwise behind its cursor and never started. No
+  column keeps the event's time: nothing reads it.
+- **An order bump comes back only as itself.** `restart` ticks the bump only when the cart's
+  offer is the same variant the order had; otherwise it's left out with a notice. `todayOf`
+  prices lines with the cart's `priceRows`, so the bump is at its bump price while it's still
+  the bump, and noted as no longer offered when it isn't.
+- **Bundles keep their picks and their items' stock.** The picks are read back from the
+  order's item rows (`picksOf`, now shared with a failed payment's put-back) and passed to
+  `cart.add`. Through `priceRows`, `todayOf` makes the same bundle checks as the cart: one with
+  an item gone or sold out is left out of the email and marked on the page.
+- **A link closes once they've bought since.** `view` answers `bought`, and `claim` answers
+  `bought` (410) before taking the link. Both use `paidSince` with the kept address (or the
+  order's) or the same cart. The resume page says they've ordered since.
+- **Prices in the store's currency now.** The email and the page format today's prices in
+  `readStoreSettings().currency`. "The price has changed" is said only when the order was in
+  that currency, so a currency change shows neither the old symbol nor a false change.
+- **Stripe's docs, checked.** Stripe's "Recover abandoned carts" guide covers a full embedded
+  page (`ui_mode: embedded_page`, which the store uses) and says the feature needs
+  `after_expiration.recovery` enabled, setting it beside `consent_collection.promotions`.
+  Stripe's sample handler says an expired session carries the customer's email only when they
+  gave promotional consent. So store sessions now ask for both. Stripe's recovery URL isn't
+  used, and `allow_promotion_codes` stays off. A refusal of either opens the session without
+  both, as before. Two limits remain, now in the handbook:
+  - consent is collected only where the business and its customers are in the US;
+  - without consent, the address comes from the order (signed-in or typed before checkout).
+
+  Stripe's embedded form (`ui_mode: form`) supports neither consent nor `after_expiration`, and
+  isn't used.

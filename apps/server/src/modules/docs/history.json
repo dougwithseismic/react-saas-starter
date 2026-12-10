@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "20005ea065",
-    "date": "2026-12-10T03:04:42.000Z"
+    "commit": "8e27f288e8",
+    "date": "2026-12-10T03:19:27.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -187,7 +187,7 @@
     },
     "docs/public/52-automations.md": {
       "hash": "2bd1a7b2e07e37cd3080bf76b0532a1153c6d9c9",
-      "date": "2026-12-10T03:17:30.000Z",
+      "date": "2026-12-10T03:29:00.000Z",
       "commit": null
     },
     "docs/public/53-webhooks-and-alerts.md": {
@@ -222,7 +222,7 @@
     },
     "docs/public/59-the-store.md": {
       "hash": "c33cf0d76ae1cf348a926a4f59f98a34b6f300e3",
-      "date": "2026-12-10T03:17:30.000Z",
+      "date": "2026-12-10T03:29:00.000Z",
       "commit": null
     },
     "docs/public/60-reusable-components.md": {
@@ -291,29 +291,29 @@
       "commit": "e1e8043d81"
     },
     "docs/public/73-abandoned-checkouts.md": {
-      "hash": "168dbfc00750caa87450ac9b295acfc870525878",
-      "date": "2026-12-10T03:17:35.763Z",
+      "hash": "1d660e6207985880d93ce87c5ced15b9943475f9",
+      "date": "2026-12-10T03:46:09.389Z",
       "commit": null
     }
   },
   "changes": [
     {
       "file": "docs/public/73-abandoned-checkouts.md",
-      "date": "2026-12-10T03:17:35.763Z",
+      "date": "2026-12-10T03:46:09.389Z",
       "commit": null,
       "line": "New page",
       "added": true
     },
     {
       "file": "docs/public/52-automations.md",
-      "date": "2026-12-10T03:17:30.000Z",
+      "date": "2026-12-10T03:29:00.000Z",
       "commit": null,
       "line": "Docs for abandoned checkouts: the public guide, the store, automations and email handbook pages, the PRD's notes and the changelog",
       "added": false
     },
     {
       "file": "docs/public/59-the-store.md",
-      "date": "2026-12-10T03:17:30.000Z",
+      "date": "2026-12-10T03:29:00.000Z",
       "commit": null,
       "line": "Docs for abandoned checkouts: the public guide, the store, automations and email handbook pages, the PRD's notes and the changelog",
       "added": false

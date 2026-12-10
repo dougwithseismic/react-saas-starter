@@ -23,7 +23,7 @@ The ready-made automation waits 1 hour, sends **You left something in your cart*
 
 Only people who agreed to marketing email:
 
-- **They ticked the box at checkout.** Your store's checkout asks for consent to promotional emails, with Stripe's own box. Stripe shows it only where the law needs one, and it starts unticked.
+- **They ticked the box at checkout.** Your store's checkout asks for consent to promotional emails, with Stripe's own box. Stripe shows it only where the law needs one, and it starts unticked. Stripe offers the box only when your business and the customer are in the US: elsewhere, only newsletter subscribers are emailed.
 - **Or they already get your newsletter**, with a confirmed subscription.
 
 Nobody else is emailed, however far they got. And:
@@ -39,7 +39,7 @@ Checkouts started from an event's ticket form, and plan checkouts on the pricing
 
 The button in each email opens `/checkout/resume/…` on your site. It shows what they left, at today's prices and stock: a price that changed says what it was, and an item that's no longer sold or has sold out is shown as left out. The email says the same when it's sent, so a cart with nothing left to buy isn't emailed at all.
 
-**Return to your cart** puts those items back in their cart and goes on to checkout. Something already in their cart isn't added twice. Each link works once and lasts 30 days. Opening the page only shows it: mail apps that check links as an email arrives don't use it up. A link that's been used or has expired says so, with a way back to the shop.
+**Return to your cart** puts those items back in their cart and goes on to checkout. Something already in their cart isn't added twice. A bundle comes back with the options they picked. An order bump they ticked comes back only while the product is still offered as its bump. Each link works once and lasts 30 days. Opening the page only shows it: mail apps that check links as an email arrives don't use it up. A link that's been used or has expired says so, with a way back to the shop. So does a link for someone who has ordered since.
 
 Each email has its own link, so the second email works even if the first link was used.
 
