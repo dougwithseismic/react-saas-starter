@@ -11,7 +11,6 @@
 import { Element, type UserComponent } from "@craftjs/core";
 import {
   hasOverlay,
-  hiddenNote,
   isSafeUrl,
   isTextStyleId,
   type Motion,
@@ -38,7 +37,6 @@ import {
   SiteLink,
   useBlockProp,
   useBlockRoot,
-  useBoundValue,
   useEditing,
   useFieldWords,
   useInViewRef,
@@ -53,6 +51,7 @@ import {
 import { type GlyphName, glyphs } from "../kit/glyph-data";
 import { useMediaImage } from "../kit/media";
 import { prefersReducedMotion, useStill } from "../kit/motion";
+import { useBoundValue } from "../kit/page-data";
 import { mergeRefs } from "../kit/refs";
 import { HtmlEmbed, MapEmbed, VideoEmbed } from "./embeds";
 import { Accordion, Item, Slideshow, Tabs } from "./interactive";
@@ -659,9 +658,7 @@ function ButtonLayer({
   // Its link or words from a field (PRD 155): a Register button, a map.
   const link = useBoundValue(href);
   const words = useFieldWords(label ?? "");
-  const hidden =
-    link.hidden ??
-    (words.empty.length > 0 ? hiddenNote(words.empty) : undefined);
+  const hidden = link.hidden ?? words.hidden;
   if (!enabled && (!label || hidden)) return null;
   const pill = variant !== "link";
   return (

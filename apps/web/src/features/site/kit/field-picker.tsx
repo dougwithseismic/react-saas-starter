@@ -23,10 +23,10 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui";
 import { Braces } from "lucide-react";
-import { Fragment } from "react";
-import { usePageData } from "./editable";
+import { Fragment, useRef } from "react";
+import { usePageData } from "./page-data";
 
-export type PageFieldSource = {
+type PageFieldSource = {
   id: DataSourceId;
   /** "Event" */
   label: string;
@@ -46,7 +46,7 @@ function groupsOf(fields: readonly DataField[], kinds?: DataFieldKind[]) {
 }
 
 /** The sources this page shows an item of, with their fields that fit. */
-export function sourcesOf(
+function sourcesOf(
   data: PageData | undefined,
   kinds?: DataFieldKind[],
 ): PageFieldSource[] {
@@ -100,17 +100,40 @@ export function FieldMenuItems({
   );
 }
 
-/** Insert field: a field's token into some words, where the caret was. */
+/**
+ * Insert field: a field's token into the words in the control with `id`,
+ * where its caret was (or at the end, with a space before it when it would
+ * touch a word), then the caret after it.
+ */
 export function InsertFieldMenu({
+  id,
   label,
+  value,
   sources,
-  onPick,
+  onChange,
 }: {
+  id: string;
   label: string;
+  value: string;
   sources: PageFieldSource[];
-  onPick: (token: string) => void;
+  onChange: (next: string) => void;
 }) {
+  const caret = useRef<number | null>(null);
   if (!sources.length) return null;
+  const control = () =>
+    document.getElementById(id) as
+      | HTMLInputElement
+      | HTMLTextAreaElement
+      | null;
+  const insert = (token: string) => {
+    const text = control()?.value ?? value;
+    const at = control()?.selectionStart ?? text.length;
+    const end = control()?.selectionEnd ?? at;
+    const before = text.slice(0, at);
+    const added = `${before && !/\s$/.test(before) ? " " : ""}${token}`;
+    caret.current = at + added.length;
+    onChange(before + added + text.slice(end));
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -126,28 +149,22 @@ export function InsertFieldMenu({
       <DropdownMenuContent
         align="end"
         className="max-h-96 w-64 overflow-y-auto"
+        // Back to the words, the caret after the field, once one is picked.
+        onCloseAutoFocus={(event) => {
+          const at = caret.current;
+          if (at === null) return;
+          event.preventDefault();
+          caret.current = null;
+          requestAnimationFrame(() => {
+            control()?.focus();
+            control()?.setSelectionRange(at, at);
+          });
+        }}
       >
-        <FieldMenuItems sources={sources} onPick={(token) => onPick(token)} />
+        <FieldMenuItems sources={sources} onPick={insert} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-/**
- * Inserts `token` into the control with `id` where its caret is (or at the
- * end), with a space before it when it would touch a word.
- */
-export function withTokenAtCaret(id: string, value: string, token: string) {
-  const control = document.getElementById(id) as
-    | HTMLInputElement
-    | HTMLTextAreaElement
-    | null;
-  const text = control?.value ?? value;
-  const at = control?.selectionStart ?? text.length;
-  const end = control?.selectionEnd ?? at;
-  const before = text.slice(0, at);
-  const gap = before && !/\s$/.test(before) ? " " : "";
-  return `${before}${gap}${token}${text.slice(end)}`;
 }
 
 /**

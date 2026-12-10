@@ -9,6 +9,7 @@ import {
   answerOutline,
   boundField,
   countWords,
+  type DataField,
   fieldToken,
   fieldValue,
   formScreenActionLabels,
@@ -29,6 +30,7 @@ import {
   overlayCloseHref,
   overlayHref,
   overlayNameFromHref,
+  type PageData,
   pageLimits,
   pagePath,
   storeImages,
@@ -101,7 +103,6 @@ import {
   FieldTokenNote,
   InsertFieldMenu,
   usePageFields,
-  withTokenAtCaret,
 } from "./field-picker";
 import { featureIconOptions } from "./glyph";
 import { MediaContext } from "./media";
@@ -509,11 +510,11 @@ function TextField({
           <div className="flex min-w-0 items-start gap-1">
             {input}
             <InsertFieldMenu
+              id={id}
               label={label}
+              value={value ?? ""}
               sources={sources}
-              onPick={(token) =>
-                setValue(withTokenAtCaret(id, value ?? "", token), 0)
-              }
+              onChange={(next) => setValue(next, 0)}
             />
           </div>
         ) : (
@@ -720,7 +721,7 @@ function FieldLinkNote({
   hint,
 }: {
   text: string;
-  data: ReturnType<typeof usePageFields>["data"];
+  data: PageData | undefined;
   value: string | undefined;
   hint?: string;
 }) {
@@ -971,10 +972,6 @@ function HrefField({ path, label }: { path: string; label: string }) {
 }
 
 /** The alt text a picture from a field takes: the cover's, the host's name. */
-const fieldAlt: Record<string, string> = {
-  cover: "coverAlt",
-  hostPhoto: "host",
-};
 
 function ImageField({
   path,
@@ -1006,8 +1003,7 @@ function ImageField({
   const { data, sources } = usePageFields(["image"]);
   const use = boundField(src);
   const fromField = use ? fieldValue(use, data) : undefined;
-  const bind = (token: string, key: string) => {
-    const alt = fieldAlt[key];
+  const bind = (token: string, { alt }: DataField) => {
     const source = use?.source ?? sources[0]?.id;
     actions.setProp((props: Props) => {
       setPath(props, at("src"), token);
@@ -1112,10 +1108,7 @@ function ImageField({
                       From the {sources[0]?.label.toLowerCase()}
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
-                      <FieldMenuItems
-                        sources={sources}
-                        onPick={(token, item) => bind(token, item.key)}
-                      />
+                      <FieldMenuItems sources={sources} onPick={bind} />
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>
                 )}

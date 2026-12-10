@@ -77,6 +77,7 @@ import { GlossaryTerms } from "../glossary/links";
 import { EditorMedia } from "../media/editor-media";
 import { CanvasEditorsProvider } from "./kit/canvas-text";
 import { SiteContext } from "./kit/editable";
+import { PageDataProvider } from "./kit/page-data";
 import { primitives, upgradeContent } from "./primitives";
 import type { SiteResult } from "./queries";
 import { footerSpotting, SpottingContext } from "./spotting/state";
@@ -493,22 +494,26 @@ function EditableRegion({
         events,
       }}
     >
-      {/* Any edit may mention any term. */}
-      <GlossaryTerms terms="all">
-        <Editor
-          resolver={resolver}
-          onRender={RenderNode}
-          indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
-          onNodesChange={(query) => changes.current?.(() => query.serialize())}
-        >
-          <RegionInner
-            region={region}
-            page={page}
-            changes={changes}
-            {...rest}
-          />
-        </Editor>
-      </GlossaryTerms>
+      <PageDataProvider events={events}>
+        {/* Any edit may mention any term. */}
+        <GlossaryTerms terms="all">
+          <Editor
+            resolver={resolver}
+            onRender={RenderNode}
+            indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
+            onNodesChange={(query) =>
+              changes.current?.(() => query.serialize())
+            }
+          >
+            <RegionInner
+              region={region}
+              page={page}
+              changes={changes}
+              {...rest}
+            />
+          </Editor>
+        </GlossaryTerms>
+      </PageDataProvider>
     </SiteContext.Provider>
   );
 }

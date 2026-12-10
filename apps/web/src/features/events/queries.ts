@@ -138,6 +138,7 @@ export const eventPreviewOptions = (slug?: string) =>
         eventPreviewSchema,
         signal,
       ),
+    staleTime: 30_000,
     placeholderData: (previous) => previous,
   });
 

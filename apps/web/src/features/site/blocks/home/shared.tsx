@@ -4,13 +4,13 @@
  * timer that rotates tabs, the white/near-black tone and common Style panel
  * fields.
  */
-import { resolvePlanTokens } from "@repo/contracts";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { ExploreStamp, Wipe } from "../../kit/brand";
 import {
   EText,
   useBlockProp,
   useEditing,
+  useFieldWords,
   useInViewRef,
 } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
@@ -36,7 +36,8 @@ export function RollNumber({
   const editing = useEditing();
   const [value] = useBlockProp<string>(path);
   const ref = useInViewRef<HTMLSpanElement>(!editing);
-  const text = resolvePlanTokens(typeof value === "string" ? value : "");
+  // Plan figures and the page's fields (PRD 155) filled in.
+  const { text } = useFieldWords(typeof value === "string" ? value : "");
   if (editing)
     return (
       <EText path={path} className={className} style={style} placeholder="00" />

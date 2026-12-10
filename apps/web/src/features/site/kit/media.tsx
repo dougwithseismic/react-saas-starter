@@ -14,6 +14,7 @@ import {
   useContext,
   useEffect,
 } from "react";
+import { useFieldUrl } from "./page-data";
 
 export const MediaContext = createContext<{
   entries: MediaManifest;
@@ -26,7 +27,7 @@ export const MediaContext = createContext<{
  * it's one of its assets. Alt text set on the block wins over the library's.
  */
 export function useMediaImage(
-  src: string,
+  raw: string,
   alt: string,
   {
     eager,
@@ -41,6 +42,8 @@ export function useMediaImage(
     sizes?: string;
   } = {},
 ): ImgHTMLAttributes<HTMLImageElement> {
+  // A picture from the page's event (PRD 155), as any block may have.
+  const src = useFieldUrl(raw);
   const { entries, want } = useContext(MediaContext);
   const id = mediaIdOf(src);
   const entry = id ? entries[id] : undefined;

@@ -135,6 +135,7 @@ import { PageAccess } from "../paywalls/access";
 import { CanvasEditorsProvider } from "../site/kit/canvas-text";
 import { SiteContext, useSite } from "../site/kit/editable";
 import { FormScreenScope, forgetFormScreens } from "../site/kit/form-screen";
+import { PageDataProvider } from "../site/kit/page-data";
 import { primitives, upgradeContent } from "../site/primitives";
 import { DraftSiteStyles } from "../site-styles/draft";
 import { StylesTab } from "../site-styles/styles-tab";
@@ -2918,41 +2919,43 @@ export function EditorShell({
             events,
           }}
         >
-          <EditorMedia>
-            <CanvasEditorsProvider>
-              <DraftSiteStyles>
-                {/* Any edit may mention any term; a translation links none
+          <PageDataProvider events={events}>
+            <EditorMedia>
+              <CanvasEditorsProvider>
+                <DraftSiteStyles>
+                  {/* Any edit may mention any term; a translation links none
                 until PRD 96 part B. */}
-                <GlossaryTerms terms={translation ? null : "all"}>
-                  <Editor
-                    resolver={variant?.resolver ?? resolver}
-                    enabled={!variant?.readOnly}
-                    onRender={RenderNode}
-                    // ⇧-click adds to the selection (PRD 77, part A); a
-                    // content editor's layers never drag.
-                    handlers={writer ? contentEditorHandlers : editorHandlers}
-                    indicator={{
-                      success: "#0099ff",
-                      error: "#f24a58",
-                      thickness: 2,
-                    }}
-                    onNodesChange={(query) =>
-                      changes.current?.(() => query.serialize())
-                    }
-                  >
-                    <ContentOnlyContext.Provider value={writer}>
-                      <EditorChrome
-                        page={page}
-                        changes={changes}
-                        variant={variant}
-                        translation={translation}
-                      />
-                    </ContentOnlyContext.Provider>
-                  </Editor>
-                </GlossaryTerms>
-              </DraftSiteStyles>
-            </CanvasEditorsProvider>
-          </EditorMedia>
+                  <GlossaryTerms terms={translation ? null : "all"}>
+                    <Editor
+                      resolver={variant?.resolver ?? resolver}
+                      enabled={!variant?.readOnly}
+                      onRender={RenderNode}
+                      // ⇧-click adds to the selection (PRD 77, part A); a
+                      // content editor's layers never drag.
+                      handlers={writer ? contentEditorHandlers : editorHandlers}
+                      indicator={{
+                        success: "#0099ff",
+                        error: "#f24a58",
+                        thickness: 2,
+                      }}
+                      onNodesChange={(query) =>
+                        changes.current?.(() => query.serialize())
+                      }
+                    >
+                      <ContentOnlyContext.Provider value={writer}>
+                        <EditorChrome
+                          page={page}
+                          changes={changes}
+                          variant={variant}
+                          translation={translation}
+                        />
+                      </ContentOnlyContext.Provider>
+                    </Editor>
+                  </GlossaryTerms>
+                </DraftSiteStyles>
+              </CanvasEditorsProvider>
+            </EditorMedia>
+          </PageDataProvider>
         </SiteContext.Provider>
       </main>
     </TooltipProvider>

@@ -7,10 +7,7 @@
  */
 import { useNode } from "@craftjs/core";
 import {
-  boundField,
-  type DataField,
   emptyFieldsIn,
-  type FieldUse,
   type FormDefinition,
   type FormScreenKind,
   fieldTokensIn,
@@ -24,7 +21,6 @@ import {
   overlayNameFromHref,
   type PageAlternate,
   type PageData,
-  pageDataOf,
   resolveFieldTokens,
   type ShownSiteStatus,
   type SiteCommunity,
@@ -48,7 +44,6 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -66,6 +61,7 @@ import {
   useEditing,
   useInViewRef,
 } from "./motion";
+import { useBoundValue, useFieldUrl, usePageData } from "./page-data";
 import { markBlock, PreviewMarks } from "./preview-marks";
 import { mergeRefs } from "./refs";
 
@@ -165,43 +161,18 @@ export const SiteContext = createContext<{
 export const useSite = () => useContext(SiteContext);
 
 /**
- * The items this page shows, for the fields in its layers (PRD 155): the
- * event on an event's page, or the one the editor previews.
+ * Words with their plan figures and fields filled in, and why they're hidden
+ * on the site when the item leaves a field empty.
  */
-export function usePageData(): PageData | undefined {
-  const { events } = useSite();
-  return useMemo(() => pageDataOf(events), [events]);
-}
-
-/**
- * A prop that may be bound to a field (an Image's `{event.cover}`, a
- * Button's `{event.register}`): its value on this page, the field, and why
- * it's hidden on the site when the item has none.
- */
-export function useBoundValue(raw: string | undefined): {
-  value: string;
-  use?: FieldUse;
-  hidden?: string;
-} {
-  const data = usePageData();
-  const use = boundField(raw);
-  if (!use) return { value: raw ?? "" };
-  const value = fieldValue(use, data);
-  if (value === undefined) return { value: "", use };
-  return value === "" && use.field
-    ? { value, use, hidden: hiddenNote([use.field]) }
-    : { value, use };
-}
-
-/** Words with their plan figures and fields filled in, and what hides them. */
 export function useFieldWords(
   raw: string,
   mode: "plain" | "inline" = "plain",
-): { text: string; empty: DataField[]; data: PageData | undefined } {
+): { text: string; hidden?: string; data: PageData | undefined } {
   const data = usePageData();
+  const empty = emptyFieldsIn(raw, data);
   return {
     text: resolveFieldTokens(shownWords(raw), data, mode),
-    empty: emptyFieldsIn(raw, data),
+    hidden: empty.length > 0 ? hiddenNote(empty) : undefined,
     data,
   };
 }
@@ -397,13 +368,12 @@ export function EText({
     formattable && bound === undefined && isMarkdownFormat(format);
   // As the link checks read it (shownWords): plan tokens filled in, then the
   // page's fields (PRD 155), escaped in formatted words.
+  // A field this page's item leaves empty hides the layer on the site.
   const {
     text,
-    empty: emptyFields,
+    hidden: fieldHidden,
     data,
   } = useFieldWords(raw, markdown ? "inline" : "plain");
-  // A field this page's item leaves empty hides the layer on the site.
-  const fieldHidden = emptyFields.length > 0 ? hiddenNote(emptyFields) : null;
   const { id, selected, actions, words } = useNode((node) => ({
     selected: node.events.selected,
     words: contentText(node.data.name, node.data.props as Props, path),
@@ -641,11 +611,7 @@ export function EText({
         ? raw
         : (formatted ??
           linked ??
-          (data && fieldTokensIn(raw).length > 0 ? (
-            <FieldMarks raw={raw} data={data} />
-          ) : (
-            text
-          )))}
+          (enabled && data ? <FieldMarks raw={raw} data={data} /> : text))}
     </Tag>
   );
 }
@@ -668,7 +634,8 @@ type SiteLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
  * view transition); in the editor no link navigates.
  */
 export function SiteLink(props: SiteLinkProps) {
-  return <PageLink {...props} still={useEditing()} />;
+  const href = useFieldUrl(props.href);
+  return <PageLink {...props} href={href} still={useEditing()} />;
 }
 
 /**
@@ -779,9 +746,10 @@ export function ELink({
   const [value] = useBlockProp<LinkValue>(path);
   const link = useBoundValue(value?.href);
   const label = useFieldWords(value?.label ?? "");
-  if (!enabled && !value?.label && !children) return null;
-  // A link or words from a field the item leaves empty: not on the site.
-  if (!enabled && (link.hidden || label.empty.length > 0)) return null;
+  // No words, or a link or words from a field the item leaves empty: not on
+  // the site.
+  if (!enabled && ((!value?.label && !children) || link.hidden || label.hidden))
+    return null;
   const pill = variant !== undefined;
   return (
     <SiteLink

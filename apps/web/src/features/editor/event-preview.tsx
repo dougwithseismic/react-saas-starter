@@ -31,17 +31,13 @@ import { eventPreviewOptions } from "../events/queries";
 import { patchEditorSearch } from "./search";
 
 /** `?event=` for the made-up event: no event's address starts with `_`. */
-export const sampleChoice = "_sample";
+const sampleChoice = "_sample";
 
-function useChosenEvent() {
-  return useSearch({
+function usePreview(on: boolean) {
+  const chosen = useSearch({
     strict: false,
     select: (search: { event?: string }) => search.event,
   });
-}
-
-function usePreview(on: boolean) {
-  const chosen = useChosenEvent();
   const sample = chosen === sampleChoice;
   const preview = useQuery({
     ...eventPreviewOptions(sample ? undefined : chosen),
@@ -68,13 +64,11 @@ export function useEventPreview(page: Page): SiteEvents | undefined {
   }, [on, sample, shown]);
 }
 
-/** "Draft", "Cancelled", "Past": what a choice adds to its title. */
+/** "Draft", "Cancelled": what a choice adds to its title. */
 function eventMarks(event: EventPreview["events"][number]) {
-  return [
-    !event.published && "Draft",
-    event.cancelled && "Cancelled",
-    event.past && "Past",
-  ].filter(Boolean) as string[];
+  return [!event.published && "Draft", event.cancelled && "Cancelled"].filter(
+    Boolean,
+  ) as string[];
 }
 
 /** The canvas toolbar's Previewing menu, on the Event page only. */
@@ -90,7 +84,7 @@ export function EventPreviewSwitch({ page }: { page: Page }) {
   const upcoming = events.filter((event) => !event.past);
   const past = events.filter((event) => event.past);
   const item = (event: EventPreview["events"][number]) => {
-    const marks = eventMarks(event).filter((mark) => mark !== "Past");
+    const marks = eventMarks(event);
     return (
       <DropdownMenuRadioItem key={event.slug} value={event.slug}>
         <span className="min-w-0 flex-1 truncate">{event.title}</span>

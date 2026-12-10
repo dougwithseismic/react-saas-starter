@@ -46,6 +46,8 @@ export type DataField = {
   hint?: string;
   /** How an item without it reads: "has no doors time" (default "has no <label>"). */
   empty?: string;
+  /** A picture's: the field that describes it, set as its alt text. */
+  alt?: string;
 };
 
 export const dataSourceIds = ["event"] as const;
@@ -119,7 +121,7 @@ export const eventFields: readonly DataField[] = [
     "directions",
     "Getting there",
     "Where",
-    "rich",
+    "text",
     undefined,
     "has no directions",
   ),
@@ -127,7 +129,7 @@ export const eventFields: readonly DataField[] = [
     "accessibility",
     "Accessibility",
     "Where",
-    "rich",
+    "text",
     undefined,
     "has no accessibility notes",
   ),
@@ -156,7 +158,7 @@ export const eventFields: readonly DataField[] = [
     undefined,
     "has no limit on places",
   ),
-  field("refundPolicy", "Refund policy", "Places and price", "rich"),
+  field("refundPolicy", "Refund policy", "Places and price"),
   field(
     "host",
     "First host's name",
@@ -173,15 +175,18 @@ export const eventFields: readonly DataField[] = [
     undefined,
     "has no line for its first host",
   ),
-  field(
-    "hostPhoto",
-    "First host's photo",
-    "Hosts",
-    "image",
-    undefined,
-    "has no photo of its first host",
-  ),
-  field("cover", "Cover", "Pictures", "image"),
+  {
+    ...field(
+      "hostPhoto",
+      "First host's photo",
+      "Hosts",
+      "image",
+      undefined,
+      "has no photo of its first host",
+    ),
+    alt: "host",
+  },
+  { ...field("cover", "Cover", "Pictures", "image"), alt: "coverAlt" },
   field(
     "coverAlt",
     "Cover's description",
@@ -216,15 +221,15 @@ export const fieldToken = (source: DataSourceId, key: string) =>
   `{${source}.${key}}`;
 
 const tokenPattern = /\{(event)\.([A-Za-z]+)\}/g;
-const wholeToken = /^\{(event)\.([A-Za-z]+)\}$/;
 
-export function dataField(source: string, key: string): DataField | undefined {
-  return source in dataSources
-    ? dataSources[source as DataSourceId].fields.find(
-        (item) => item.key === key,
-      )
-    : undefined;
-}
+const fieldsByToken = new Map(
+  dataSourceIds.flatMap((source) =>
+    dataSources[source].fields.map((item) => [`${source}.${item.key}`, item]),
+  ),
+);
+
+export const dataField = (source: string, key: string) =>
+  fieldsByToken.get(`${source}.${key}`);
 
 export type FieldUse = {
   source: DataSourceId;
@@ -245,20 +250,12 @@ export function fieldTokensIn(text: string): FieldUse[] {
   }));
 }
 
-export const hasFieldTokens = (text: string) =>
-  new RegExp(tokenPattern.source).test(text);
-
 /** The field a prop is bound to: its whole value is one token. */
 export function boundField(value: unknown): FieldUse | undefined {
   if (typeof value !== "string") return undefined;
-  const match = wholeToken.exec(value.trim());
-  if (!match) return undefined;
-  return {
-    source: match[1] as DataSourceId,
-    key: match[2] ?? "",
-    token: match[0],
-    field: dataField(match[1] ?? "", match[2] ?? ""),
-  };
+  const whole = value.trim();
+  const [use] = fieldTokensIn(whole);
+  return use?.token === whole ? use : undefined;
 }
 
 function priceWords(event: PublicEvent) {
@@ -382,8 +379,19 @@ export function fieldValue(
   data: PageData | undefined,
 ): string | undefined {
   const event = use.source === "event" ? data?.event : undefined;
-  return event ? eventFieldValue(event, use.key) : undefined;
+  if (!event) return undefined;
+  // Every layer on the page reads the same event's fields, each render.
+  let values = valuesOf.get(event);
+  if (!values) {
+    values = new Map();
+    valuesOf.set(event, values);
+  }
+  if (!values.has(use.key))
+    values.set(use.key, eventFieldValue(event, use.key));
+  return values.get(use.key);
 }
+
+const valuesOf = new WeakMap<PublicEvent, Map<string, string | undefined>>();
 
 /**
  * How the words around a field are read: plain text, inline Markdown (a
@@ -415,9 +423,22 @@ export function resolveFieldTokens(
       const words = markdownText(value);
       return mode === "inline" ? escapeInlineMarkdown(words) : words;
     }
-    return mode === "plain" ? value : escapeInlineMarkdown(value);
+    if (mode === "plain") return value;
+    return mode === "inline"
+      ? escapeInlineMarkdown(value)
+      : escapeMarkdownWords(value);
   });
 }
+
+/**
+ * A value set into whole Markdown as the words they are: no HTML, no
+ * strike-through or table, no heading, quote or list where a line starts.
+ */
+const escapeMarkdownWords = (value: string) =>
+  escapeInlineMarkdown(value)
+    .replace(/[<>~|#]/g, "\\$&")
+    .replace(/^(\s*)([-+])(?=\s)/gm, "$1\\$2")
+    .replace(/^(\s*\d+)([.)])(?=\s)/gm, "$1\\$2");
 
 /**
  * The fields in some words that the page's item leaves empty: a layer that
@@ -449,15 +470,4 @@ export function hiddenNote(fields: readonly DataField[]) {
       ? `${unique.slice(0, -1).join(", ")} or ${unique.at(-1)}`
       : (unique[0] ?? "");
   return `Hidden on the site: this event ${list}.`;
-}
-
-/** The page's data from an events system page's (`SiteEvents`). */
-export function pageDataOf(events: unknown): PageData | undefined {
-  if (
-    events &&
-    typeof events === "object" &&
-    (events as { kind?: unknown }).kind === "event"
-  )
-    return { event: (events as { event: PublicEvent }).event };
-  return undefined;
 }

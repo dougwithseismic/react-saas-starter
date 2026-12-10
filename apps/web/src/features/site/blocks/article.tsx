@@ -45,8 +45,8 @@ import {
   markdownFieldId,
   useBlockProp,
   useEditing,
-  usePageData,
 } from "../kit/editable";
+import { usePageData } from "../kit/page-data";
 import { defineBlock } from "../kit/ui";
 import { Section } from "./pages/shared";
 import "./marketing.css";

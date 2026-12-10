@@ -64,6 +64,7 @@ import { ConsentBanner } from "./consent/banner";
 import { useDocumentLanguage } from "./document-language";
 import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
+import { PageDataProvider } from "./kit/page-data";
 import { type PreviewMarkMap, PreviewMarks } from "./kit/preview-marks";
 import { useOverlayRequests, useOverlaysWanted } from "./overlays/context";
 import { overlaysMayOpen } from "./overlays/facts";
@@ -424,24 +425,26 @@ export default function SiteView(): ReactNode {
                         events: data.events,
                       }}
                     >
-                      <main id="main-content">
-                        {data.locked ? (
-                          <PasswordGate path={pathname} page={data.page} />
-                        ) : (
-                          <InPlayer
-                            course={data.course}
-                            sealed={sealed.some((lock) => lock.page)}
-                          >
-                            <Content
-                              key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
-                              content={
-                                mainContent ??
-                                withoutSitePartBlocks(data.page.content)
-                              }
-                            />
-                          </InPlayer>
-                        )}
-                      </main>
+                      <PageDataProvider events={data.events}>
+                        <main id="main-content">
+                          {data.locked ? (
+                            <PasswordGate path={pathname} page={data.page} />
+                          ) : (
+                            <InPlayer
+                              course={data.course}
+                              sealed={sealed.some((lock) => lock.page)}
+                            >
+                              <Content
+                                key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
+                                content={
+                                  mainContent ??
+                                  withoutSitePartBlocks(data.page.content)
+                                }
+                              />
+                            </InPlayer>
+                          )}
+                        </main>
+                      </PageDataProvider>
                     </SiteContext.Provider>
                     {data.footer && (
                       <SiteContext.Provider

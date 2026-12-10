@@ -9,7 +9,6 @@ import {
   fieldTokensIn,
   hiddenNote,
   type PublicEvent,
-  pageDataOf,
   resolveFieldTokens,
 } from "@repo/contracts";
 
@@ -83,6 +82,16 @@ test("event fields fill in, escaped where the words are Markdown", () => {
     resolveFieldTokens("{event.title}", data, "inline"),
     "Founders' \\*evening\\*",
   );
+  // In an Article, other values are words: no HTML, strike-through or
+  // block at a line's start.
+  assert.equal(
+    resolveFieldTokens(
+      "{event.title}",
+      { event: { ...event, title: "<Code/> ~x~ | # one\n1. two\n- three" } },
+      "markdown",
+    ),
+    "\\<Code/\\> \\~x\\~ \\| \\# one\n1\\. two\n\\- three",
+  );
   // The description keeps its Markdown only in an Article.
   assert.equal(
     resolveFieldTokens("{event.description}", data, "markdown"),
@@ -125,10 +134,4 @@ test("a layer that uses an empty field says why it's hidden", () => {
       ["nope", false],
     ],
   );
-});
-
-test("an event page's data comes from its SiteEvents", () => {
-  assert.deepEqual(pageDataOf({ kind: "event", event, preview: false }), data);
-  assert.equal(pageDataOf({ kind: "list" }), undefined);
-  assert.equal(pageDataOf(undefined), undefined);
 });
