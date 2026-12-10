@@ -167,6 +167,8 @@ import {
 import { doorRoutes } from "../modules/events/door-routes.js";
 import { eventMessageRoutes } from "../modules/events/message-routes.js";
 import { createPublicEvents } from "../modules/events/public.js";
+import { eventReportRoutes } from "../modules/events/report-routes.js";
+import { createEventReports } from "../modules/events/reports.js";
 import { eventPages, eventRoutes } from "../modules/events/routes.js";
 import type { Events } from "../modules/events/service.js";
 import { eventSources } from "../modules/events/sources.js";
@@ -1017,6 +1019,9 @@ export function apiRoutes(
     origin: env.APP_ORIGIN,
     gateway: () => billing.storeGateway ?? null,
   });
+  // Event reports (PRD 147, part C3): the Report tab, Analytics → Events
+  // and the agents' event tools.
+  const eventReports = createEventReports(db);
   const storeOrders = createOrderAdmin(db, {
     gateway: billing.storeGateway,
     recovery,
@@ -1469,6 +1474,7 @@ export function apiRoutes(
     )
     .route("/api", eventRoutes(auth, publicEvents, pages))
     .route("/api", doorRoutes(auth, publicEvents))
+    .route("/api", eventReportRoutes(auth, eventReports))
     .route("/api", eventMessageRoutes(auth, publicEvents))
     .route("/api", eventRoomRoutes(auth, community, eventRoom))
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))

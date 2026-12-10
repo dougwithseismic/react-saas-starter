@@ -86,6 +86,8 @@ export const csvExports = {
     "/api/admin/support/reports.csv",
     // Short links and their numbers (PRD 148, part B2): no one's details.
     "/api/admin/links/export.csv",
+    // An event's report (PRD 147, part C3): counts and money, no buyer.
+    "/api/admin/community/events/{eventId}/report.csv",
   ],
 } as const;
 

@@ -23,6 +23,7 @@ export const analyticsSearch = z.object({
       "speed",
       "revenue",
       "store",
+      "events",
       "ads",
       "newsletter",
       "community",

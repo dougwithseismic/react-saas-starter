@@ -181,7 +181,7 @@ export const adminEventsSearch = adminListSearch.extend({
 export type AdminEventsSearch = z.infer<typeof adminEventsSearch>;
 /** An event's page in Admin → Events: editing it, or who registered. */
 export const adminEventSearch = z.object({
-  tab: z.enum(["people", "tickets"]).optional().catch(undefined),
+  tab: z.enum(["people", "tickets", "report"]).optional().catch(undefined),
   // The People tab's filters (PRD 147, part C1), as its CSV takes them.
   q: z.string().max(200).optional().catch(undefined),
   tier: z.string().max(100).optional().catch(undefined),

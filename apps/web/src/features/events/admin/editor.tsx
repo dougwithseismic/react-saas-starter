@@ -8,7 +8,8 @@
  * The People tab lists who registered or answered, with the door's page
  * and staff link and the list's filters and CSV (part C1, ./people); the
  * Tickets tab (part B) sells tickets instead of free registration
- * (./tickets).
+ * (./tickets). The Report tab (part C3, ./report) is its sales, sources
+ * and check-in.
  */
 import {
   type AdminCommunityEvent,
@@ -97,6 +98,7 @@ import {
   repeatPreview,
 } from "./draft";
 import { PeopleTab } from "./people";
+import { EventReportTab } from "./report";
 import {
   type Confirm,
   ConfirmDialog,
@@ -216,7 +218,7 @@ function EventEditor({
   spaces: Space[];
   /** The community's address, for a space's event. */
   base: string;
-  tab: "people" | "tickets" | undefined;
+  tab: "people" | "tickets" | "report" | undefined;
 }) {
   const navigate = useNavigate();
   const readOnly = useReadOnly();
@@ -408,7 +410,9 @@ function EventEditor({
                 params: { eventId: event.id },
                 search: {
                   tab:
-                    value === "people" || value === "tickets"
+                    value === "people" ||
+                    value === "tickets" ||
+                    value === "report"
                       ? value
                       : undefined,
                 },
@@ -428,6 +432,11 @@ function EventEditor({
               People
               <span className="text-(--fr-text-muted)">{event.going}</span>
             </SegmentedItem>
+            {isPublicAudience(event.audience) && (
+              <SegmentedItem value="report" className="px-2.5">
+                Report
+              </SegmentedItem>
+            )}
           </Segmented>
         )}
         {pageHref && (
@@ -479,6 +488,10 @@ function EventEditor({
         ) : event && tab === "people" ? (
           <div className="mx-auto grid w-full max-w-215 gap-7.5 px-5 pt-8 pb-10">
             <PeopleTab event={event} />
+          </div>
+        ) : event && tab === "report" ? (
+          <div className="mx-auto grid w-full max-w-215 gap-7.5 px-5 pt-8 pb-10">
+            <EventReportTab event={event} />
           </div>
         ) : (
           <form
