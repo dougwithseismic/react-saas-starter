@@ -77,6 +77,7 @@ import type {
   BillingTransaction,
   InvoicePaid,
 } from "../billing/hooks.js";
+import type { LicenseEventName } from "../licenses/service.js";
 import {
   type App,
   emptyApp,
@@ -1693,6 +1694,24 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
             )
           ).runs,
         context,
+      ),
+    /**
+     * License keys (PRD 150, part B), in the change's transaction: the
+     * licenses module builds the payload, as it's the one that reads the
+     * key. A key makes an event happen once (an activation, a refund).
+     */
+    license: <N extends LicenseEventName>(
+      tx: Runner,
+      name: N,
+      payload: AppEventPayload<N>,
+      options: { key?: string; context?: BillingHookContext } = {},
+    ) =>
+      within(
+        tx,
+        name,
+        async (savepoint) =>
+          (await insert(savepoint, name, payload, { key: options.key })).queued,
+        options.context,
       ),
     /** Courses' analytics moments, with the course and person read. */
     async courseMoment(

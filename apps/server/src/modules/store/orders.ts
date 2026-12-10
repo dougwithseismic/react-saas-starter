@@ -1286,7 +1286,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
   ) {
     if (order.status !== "refunded") return;
     // Its license keys stop working (PRD 150); a partial refund leaves them.
-    await deps.licenses?.revoke(tx, order, at);
+    await deps.licenses?.revoke(tx, order, at, context);
     const { cancel: bundled } = await revokeGrants(tx, {
       orderId: order.id,
       ids: null,

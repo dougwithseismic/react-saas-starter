@@ -1,7 +1,8 @@
 /*
  * License keys' remote data (PRD 150, part A): Admin → Store → Licenses and
  * one key, an order's keys on its admin page, a product's setting, and the
- * buyer's keys on Account → Orders and the page after checkout.
+ * buyer's keys on Account → Orders and the page after checkout. Part B: the
+ * plans that give a key, and a workspace's key on Account → Billing.
  */
 import {
   type AdminLicenseListQuery,
@@ -9,7 +10,9 @@ import {
   adminLicenseSchema,
   adminOrderLicensesSchema,
   buyerLicenseListSchema,
+  licensePlanListSchema,
   licenseSettingSchema,
+  workspaceLicenseAnswerSchema,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -86,8 +89,31 @@ export const sessionLicensesOptions = (sessionId: string) =>
     retry: false,
   });
 
+/** The paid plans and whether each gives a workspace a key (part B). */
+export const licensePlansOptions = queryOptions({
+  queryKey: ["admin-license-plans"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/store/license-plans", licensePlanListSchema, signal),
+});
+
+/** A workspace's plan key, for Account → Billing (part B). */
+export const workspaceLicenseOptions = (organizationId: string) =>
+  queryOptions({
+    queryKey: ["workspace-license", organizationId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/organizations/${at(organizationId)}/billing/license`,
+        workspaceLicenseAnswerSchema,
+        signal,
+      ),
+  });
+
 /** After an admin's change: the lists and an order's keys read again. */
 export function refreshLicenses() {
-  for (const key of ["admin-licenses", "admin-order-licenses"])
+  for (const key of [
+    "admin-licenses",
+    "admin-order-licenses",
+    "admin-license-plans",
+  ])
     void queryClient.invalidateQueries({ queryKey: [key] });
 }

@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
-import { webhookEventIds } from "@repo/contracts";
+import { appEvents as catalogue, webhookEventIds } from "@repo/contracts";
 import { and, createDatabase, eq, inArray, or, schema, sql } from "@repo/db";
 import type { BillingTransaction } from "../../src/modules/billing/hooks.js";
 import { withFileLinks } from "../../src/modules/forms/files.js";
@@ -25,9 +25,16 @@ const clock = new Date("2026-11-20T10:00:00.000Z");
 const endpointId = "we_wire_fixture";
 const organizationId = "org_wire_fixture";
 const submissionId = "sub_wire_fixture";
+// License keys' events (PRD 150, part B), sent as their samples are.
+const licenseEvents = [
+  ["license.activated", "license.activated:wire_fixture"],
+  ["license.deactivated", "license.deactivated:wire_fixture"],
+  ["license.revoked", "license.revoked:wire_fixture"],
+] as const;
 const keys = [
   `payment.first:${organizationId}`,
   `form.submitted:${submissionId}`,
+  ...licenseEvents.map(([, key]) => key),
 ];
 const linkSecret = "test-secret-with-at-least-thirty-two-characters";
 
@@ -200,6 +207,15 @@ test("a receiver gets the same bytes, headers and signature for every event as b
           afterCommit: () => {},
         });
     });
+    for (const [name, key] of licenseEvents)
+      await db.transaction((tx) =>
+        appEvents.license(
+          tx as unknown as BillingTransaction,
+          name,
+          catalogue[name].sample,
+          { key },
+        ),
+      );
     await webhooks.deliver();
     // And the two sent from Admin → Integrations, in the request.
     await webhooks.test(endpointId);

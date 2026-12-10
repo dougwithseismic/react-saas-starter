@@ -361,6 +361,8 @@ export function createApp(
       entitlements: (organizationId) => billing.entitlements(organizationId),
     });
   appEvents.addConsumer(webhooks.outbox);
+  // License keys (PRD 150): an order's and a plan's, with their events.
+  const licenses = createLicenses(db, { events: appEvents });
   experiments.onFinished(appEvents.experimentFinished);
   audience.onEnquiry(appEvents.enquiryReceived);
   affiliates.onApproved(appEvents.affiliateApproved);
@@ -406,7 +408,7 @@ export function createApp(
           }).orderSide,
           // License keys (PRD 150): made when it's paid, revoked by a full
           // refund.
-          licenses: createLicenses(db).orderSide,
+          licenses: licenses.orderSide,
           // Bookings (PRD 153): a paid session confirmed, or refunded when
           // its slot went first.
           bookings: createSiteBookings(db, env, {
@@ -426,6 +428,9 @@ export function createApp(
             billing.storeGateway?.voidInvoice?.(input) ??
             Promise.reject(new Error("Stripe isn't set up")),
         }),
+        // A plan's license key (PRD 150, part B): made when the workspace
+        // gets a plan that gives one, and said to stop when it ends.
+        licenses.hooks,
         appEvents.hooks,
         // Meta's Purchase (PRD 103), once the order writer has marked it paid.
         meta.hooks,

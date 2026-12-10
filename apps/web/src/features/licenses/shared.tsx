@@ -1,6 +1,7 @@
 /*
  * What the license key screens share (PRD 150, part A): a key's status as a
- * badge, its activations and expiry in words, and a Copy button.
+ * badge, its activations and expiry in words, and a Copy button. Part B: a
+ * plan's key ends with its subscription, so its expiry reads that way.
  */
 import { type LicenseStatus, licenseStatusLabels } from "@repo/contracts";
 import { Badge, Button, cn } from "@repo/ui";
@@ -43,10 +44,19 @@ export const licenseDay = (iso: string) =>
     year: "numeric",
   });
 
-/** "Lasts forever", "Until 9 Dec 2027" or "Expired 9 Dec 2027". */
-export function expiryText(expiresAt: string | null) {
-  if (!expiresAt) return "Lasts forever";
-  return new Date(expiresAt).getTime() > Date.now()
+/**
+ * "Lasts forever", "Until 9 Dec 2027" or "Expired 9 Dec 2027". A plan's
+ * key: "While the plan lasts", "Ends 9 Dec 2027" once its subscription is
+ * set to cancel, or "Ended 9 Dec 2027".
+ */
+export function expiryText(expiresAt: string | null, plan = false) {
+  if (!expiresAt) return plan ? "While the plan lasts" : "Lasts forever";
+  const ahead = new Date(expiresAt).getTime() > Date.now();
+  if (plan)
+    return ahead
+      ? `Ends ${licenseDay(expiresAt)}`
+      : `Ended ${licenseDay(expiresAt)}`;
+  return ahead
     ? `Until ${licenseDay(expiresAt)}`
     : `Expired ${licenseDay(expiresAt)}`;
 }

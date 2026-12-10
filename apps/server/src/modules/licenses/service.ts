@@ -11,6 +11,17 @@
  * never names who bought it. Admins see every key in Admin → Store →
  * Licenses, disable and re-enable one, and remove an activation; buyers
  * see theirs on the order page and in Account → Orders.
+ *
+ * Part B: a paid plan with the setting ticked gives each workspace on it
+ * one key. Billing's `planChanged` listener (`hooks`, inside Stripe's
+ * webhook transaction) makes it when the workspace's subscription gives it
+ * the plan, and ticking a plan gives one to each workspace already on it.
+ * Nothing here writes the subscription: whether a plan's key works, how
+ * many activations it allows and when it ends are read from it each time
+ * (the `ended`, `keyPlan`, `limitNow` and `endsAt` fragments), so it
+ * follows past due, a cancellation at the period's end and the end itself
+ * exactly as billing's entitlements do. Changes raise `license.activated`,
+ * `license.deactivated` and `license.revoked` in their own transaction.
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import {
@@ -18,15 +29,22 @@ import {
   type AdminLicense,
   type AdminLicenseList,
   type AdminLicenseRow,
+  type AppEventPayload,
   activationLimitMessage,
   type adminLicenseListQuerySchema,
   type BuyerLicense,
+  entitledStatuses,
+  isLicensePlan,
   isSampleData,
   issuesLicenseKeys,
   type LicenseActivateInput,
   type LicenseAnswer,
+  type LicenseDeactivatedBy,
   type LicenseDeactivateInput,
   type LicenseInstance,
+  type LicensePlan,
+  type LicensePlanInput,
+  type LicenseRevokedReason,
   type LicenseSetting,
   type LicenseSettingInput,
   type LicenseStatus,
@@ -39,8 +57,15 @@ import {
   licenseLimits,
   licenseStatusOf,
   normaliseLicenseKey,
+  type PaidPlanId,
+  type PlanId,
   type PublicLicense,
+  paidPlanIds,
+  plans,
   sampleDataPrefix,
+  type WorkspaceLicense,
+  type WorkspaceLicenseAnswer,
+  workspaceInstancesShown,
 } from "@repo/contracts";
 import {
   and,
@@ -57,21 +82,29 @@ import {
   lte,
   or,
   type SQL,
+  type SQLWrapper,
   schema,
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import { sampleRow } from "../../lib/demo-privacy.js";
-import type { BillingTransaction } from "../billing/hooks.js";
+import type {
+  BillingHookContext,
+  BillingHooks,
+  BillingTransaction,
+} from "../billing/hooks.js";
 
 const {
   licenseKeys: keys,
   licenseActivations: activations,
   licenseProducts: settings,
+  licensePlans: planSettings,
   storeProducts: products,
   storeOrders: orders,
   storeOrderItems: orderItems,
+  organization: organizations,
+  member: members,
   user: users,
 } = schema;
 
@@ -87,6 +120,8 @@ export const licensePageSize = 25;
 const endedShown = 50;
 /** Orders the buyer sees: placed and paid at some point. */
 const buyerStatuses = ["paid", "partially_refunded", "refunded"];
+/** Plan keys made in one insert when a plan is ticked. */
+const insertChunk = 500;
 
 /**
  * A new key: 25 characters from the 32 without look-alikes, in five groups
@@ -131,8 +166,30 @@ export type LicenseOrders = {
     tx: BillingTransaction,
     order: Pick<OrderRow, "id">,
     at: Date,
+    context?: BillingHookContext,
   ): Promise<number>;
 };
+
+/** The license events (part B), raised by the app's events (PRD 105). */
+export type LicenseEventName =
+  | "license.activated"
+  | "license.deactivated"
+  | "license.revoked";
+
+/**
+ * Where license events go: `appEvents.license`, which saves each in the
+ * caller's transaction (a savepoint, so it never fails the change).
+ */
+export type LicenseEvents = {
+  license<N extends LicenseEventName>(
+    tx: BillingTransaction,
+    name: N,
+    payload: AppEventPayload<N>,
+    options?: { key?: string; context?: BillingHookContext },
+  ): Promise<void>;
+};
+
+type EventLicense = AppEventPayload<"license.activated">["license"];
 
 const notFound = () =>
   new HTTPException(404, {
@@ -153,27 +210,58 @@ const day = (at: Date) =>
     timeZone: "UTC",
   });
 
-/** Why a key that isn't active can't be activated. */
-function ended(status: Exclude<LicenseStatus, "active">, row: KeyRow) {
-  const words = {
-    expired: row.expiresAt
-      ? `This license key expired on ${day(row.expiresAt)}`
-      : "This license key has expired",
-    disabled: "This license key has been disabled",
-    refunded: "This license key's order was refunded, so it no longer works",
-  } as const;
-  return new HTTPException(403, {
-    message: words[status],
-    cause: { code: licenseErrorCodes[status] },
-  });
-}
-
 /**
  * A key whose order or line is closed, as a download closes: the order
  * cancelled or its payment plan stopped, or the line taken back. Such a key
  * reads as disabled until the order opens again.
  */
 const closed = sql<boolean>`(exists (select 1 from store_orders o where o.id = ${keys.orderId} and (o.cancelled_at is not null or o.suspended_at is not null)) or exists (select 1 from store_order_items i where i.id = ${keys.orderItemId} and i.revoked_at is not null))`;
+
+// --- A plan's key, read from the subscription (part B) ---------------------
+
+const entitled = sql.join(
+  entitledStatuses.map((status) => sql`${status}`),
+  sql`, `,
+);
+
+/**
+ * The plan a workspace's subscription gives it now, as billing reads it
+ * (`organizationSubscriptions`): the newest subscription that's entitled
+ * (active, trialing or past due). Null when none is.
+ */
+const subscribedPlanOf = (organizationId: SQLWrapper) =>
+  sql<
+    string | null
+  >`(select s.plan from subscriptions s where s.organization_id = ${organizationId} and s.status in (${entitled}) order by s.created_at desc limit 1)`;
+const subscribedPlan = subscribedPlanOf(keys.organizationId);
+
+/** The plan giving a plan's key now (its setting on), or null. */
+const keyPlan = sql<
+  string | null
+>`(select p.plan_id from license_plans p where p.enabled and p.plan_id = ${subscribedPlan})`;
+
+/** A plan's key whose workspace's plan doesn't give one now. */
+const ended = sql<boolean>`(${keys.organizationId} is not null and ${keyPlan} is null)`;
+
+/**
+ * How many activations it allows now: what was sold for an order's key;
+ * for a plan's key, its plan's setting while it gives one, else what the
+ * last plan allowed.
+ */
+const limitNow = sql<
+  number | null
+>`(case when ${keys.organizationId} is not null and ${keyPlan} is not null then (select p.activation_limit from license_plans p where p.plan_id = ${keyPlan}) else ${keys.activationLimit} end)`;
+
+/**
+ * When it ends, as the calls answer: an order's key, its date. A plan's
+ * key while it works: the day its subscription ends once it's set to
+ * cancel (Stripe's `cancel_at`, or the period's end), else none; once it's
+ * stopped, the day the workspace's last subscription ended, if it did.
+ */
+const endsAt =
+  sql<Date | null>`(case when ${keys.organizationId} is null then ${keys.expiresAt} when ${keyPlan} is not null then (select coalesce(s.cancel_at, case when s.cancel_at_period_end then s.current_period_end end) from subscriptions s where s.organization_id = ${keys.organizationId} and s.status in (${entitled}) order by s.created_at desc limit 1) else (select coalesce(s.ended_at, s.canceled_at) from subscriptions s where s.organization_id = ${keys.organizationId} order by s.created_at desc limit 1) end)`.mapWith(
+    keys.expiresAt,
+  );
 
 /** The keys with a status, as SQL, at a moment. */
 function statusCondition(status: LicenseStatus, at: Date): SQL {
@@ -191,16 +279,20 @@ function statusCondition(status: LicenseStatus, at: Date): SQL {
         or(isNotNull(keys.disabledAt), closed),
       ) as SQL;
     case "expired":
-      return and(live, lte(keys.expiresAt, at)) as SQL;
+      return and(live, or(ended, lte(keys.expiresAt, at))) as SQL;
     case "active":
       return and(
         live,
+        sql`not ${ended}`,
         or(isNull(keys.expiresAt), gt(keys.expiresAt, at)),
       ) as SQL;
   }
 }
 
-/** A search over keys (any case, with or without dashes), products and buyers. */
+/**
+ * A search over keys (any case, with or without dashes), products, buyers
+ * and workspaces.
+ */
 function searchCondition(q: string | undefined): SQL | undefined {
   if (!q) return undefined;
   const term = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
@@ -215,6 +307,7 @@ function searchCondition(q: string | undefined): SQL | undefined {
     ilike(products.title, term),
     ilike(orders.email, term),
     ilike(orders.name, term),
+    ilike(organizations.name, term),
     eq(keys.id, q),
   );
 }
@@ -222,28 +315,50 @@ function searchCondition(q: string | undefined): SQL | undefined {
 const used = sql<number>`(select count(*)::int from license_activations a where a.license_id = ${keys.id} and a.deactivated_at is null)`;
 const productName = sql<string>`coalesce(${products.title}, ${keys.productTitle})`;
 
-const rowFields = {
-  key: keys,
+/** What every read of a key needs to say what it is now. */
+const keyFields = {
+  row: keys,
   productName,
-  used,
   closed,
+  ended,
+  plan: keyPlan,
+  limit: limitNow,
+  ends: endsAt,
+};
+type KeyRead = {
+  row: KeyRow;
+  productName: string;
+  closed: boolean;
+  ended: boolean;
+  plan: string | null;
+  limit: number | null;
+  ends: Date | null;
+};
+
+const rowFields = {
+  ...keyFields,
+  used,
   orderNumber: orders.number,
   userId: orders.userId,
   name: orders.name,
   email: orders.email,
+  organizationName: organizations.name,
 };
-type Listed = {
-  key: KeyRow;
-  productName: string;
+type Listed = KeyRead & {
   used: number;
-  closed: boolean;
-  orderNumber: number;
+  orderNumber: number | null;
   userId: string | null;
   name: string | null;
   email: string | null;
+  organizationName: string | null;
 };
 
 const iso = (at: Date | null) => (at ? at.toISOString() : null);
+const planOf = (plan: string | null) =>
+  plan && plan in plans ? (plan as PlanId) : null;
+
+const statusOf = (read: KeyRead, at: Date) =>
+  licenseStatusOf({ ...read.row, closed: read.closed, ended: read.ended }, at);
 
 function instanceOf(row: ActivationRow): LicenseInstance {
   return {
@@ -254,24 +369,39 @@ function instanceOf(row: ActivationRow): LicenseInstance {
   };
 }
 
+/** Whether a member's role manages the workspace (owners and admins). */
+const managesWorkspace = (role: string) =>
+  role.split(",").some((each) => each === "owner" || each === "admin");
+
 export type LicenseDeps = {
   now?: () => Date;
+  /** Where license events go (part B); none in tests that don't read them. */
+  events?: LicenseEvents;
 };
 
 export function createLicenses(db: Database, deps: LicenseDeps = {}) {
   const now = deps.now ?? (() => new Date());
+  const events = deps.events;
 
   function adminRow(listed: Listed, at: Date): AdminLicenseRow {
-    const row = listed.key;
+    const row = listed.row;
     return {
       id: row.id,
       key: row.key,
-      status: licenseStatusOf({ ...row, closed: listed.closed }, at),
+      status: statusOf(listed, at),
       product: { id: row.productId, title: listed.productName },
-      order: { id: row.orderId, number: listed.orderNumber },
+      source: row.organizationId ? "plan" : "order",
+      order:
+        row.orderId && listed.orderNumber !== null
+          ? { id: row.orderId, number: listed.orderNumber }
+          : null,
+      organization: row.organizationId
+        ? { id: row.organizationId, name: listed.organizationName ?? "" }
+        : null,
+      plan: planOf(listed.plan),
       buyer: { userId: listed.userId, name: listed.name, email: listed.email },
-      activations: { used: Number(listed.used), limit: row.activationLimit },
-      expiresAt: iso(row.expiresAt),
+      activations: { used: Number(listed.used), limit: listed.limit },
+      expiresAt: iso(listed.ends),
       disabledAt: iso(row.disabledAt),
       revokedAt: iso(row.revokedAt),
       checkedAt: iso(row.checkedAt),
@@ -283,14 +413,81 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
     runner
       .select(rowFields)
       .from(keys)
-      .innerJoin(orders, eq(orders.id, keys.orderId))
+      .leftJoin(orders, eq(orders.id, keys.orderId))
+      .leftJoin(organizations, eq(organizations.id, keys.organizationId))
       .leftJoin(products, eq(products.id, keys.productId));
 
-  async function rowById(id: string) {
-    const [found] = await listed(db).where(eq(keys.id, id));
+  async function rowById(id: string, runner: Executor = db) {
+    const [found] = await listed(runner).where(eq(keys.id, id));
     if (!found)
       throw new HTTPException(404, { message: "That license doesn't exist" });
     return found;
+  }
+
+  /** A key as its events carry it, read in the change's transaction. */
+  async function eventLicense(
+    runner: Executor,
+    id: string,
+  ): Promise<EventLicense | null> {
+    const [found] = await listed(runner).where(eq(keys.id, id));
+    if (!found) return null;
+    const row = adminRow(found, now());
+    return {
+      id: row.id,
+      key: row.key,
+      status: row.status,
+      product: { id: row.product.id, name: row.product.title },
+      plan: row.plan,
+      order: row.order,
+      organization: row.organization,
+      expiresAt: row.expiresAt,
+      activations: row.activations,
+    };
+  }
+
+  /** Raises `license.revoked` for a key that just stopped. */
+  async function revoked(
+    tx: BillingTransaction,
+    id: string,
+    reason: LicenseRevokedReason,
+    at: Date,
+    options: { key?: string; context?: BillingHookContext } = {},
+  ) {
+    if (!events) return;
+    const license = await eventLicense(tx, id);
+    if (!license) return;
+    await events.license(
+      tx,
+      "license.revoked",
+      { license, reason, revokedAt: at.toISOString() },
+      options,
+    );
+  }
+
+  /** Raises `license.deactivated` for an instance that just came off. */
+  async function deactivated(
+    tx: BillingTransaction,
+    row: ActivationRow,
+    by: LicenseDeactivatedBy,
+  ) {
+    if (!events || !row.deactivatedAt) return;
+    const license = await eventLicense(tx, row.licenseId);
+    if (!license) return;
+    await events.license(
+      tx,
+      "license.deactivated",
+      {
+        license,
+        instance: {
+          id: row.id,
+          name: row.name,
+          activatedAt: row.createdAt.toISOString(),
+          deactivatedAt: row.deactivatedAt.toISOString(),
+        },
+        by,
+      },
+      { key: `license.deactivated:${row.id}` },
+    );
   }
 
   async function activeCount(runner: Executor, licenseId: string) {
@@ -311,7 +508,7 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
     const key = normaliseLicenseKey(input);
     if (!key) throw notFound();
     const query = runner
-      .select({ row: keys, productName, closed })
+      .select(keyFields)
       .from(keys)
       .leftJoin(products, eq(products.id, keys.productId))
       .where(eq(keys.key, key));
@@ -322,16 +519,31 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
     return found;
   }
 
-  function publicLicense(
-    found: { row: KeyRow; productName: string; closed: boolean },
-    activeNow: number,
-  ): PublicLicense {
+  function publicLicense(found: KeyRead, activeNow: number): PublicLicense {
     return {
-      status: licenseStatusOf({ ...found.row, closed: found.closed }, now()),
+      status: statusOf(found, now()),
       product: { id: found.row.productId, name: found.productName },
-      expiresAt: iso(found.row.expiresAt),
-      activations: { used: activeNow, limit: found.row.activationLimit },
+      plan: planOf(found.plan),
+      expiresAt: iso(found.ends),
+      activations: { used: activeNow, limit: found.limit },
     };
+  }
+
+  /** Why a key that isn't active can't be activated. */
+  function stopped(status: Exclude<LicenseStatus, "active">, found: KeyRead) {
+    const words = {
+      expired: found.row.organizationId
+        ? "This license key's plan has ended, so it no longer works"
+        : found.ends
+          ? `This license key expired on ${day(found.ends)}`
+          : "This license key has expired",
+      disabled: "This license key has been disabled",
+      refunded: "This license key's order was refunded, so it no longer works",
+    } as const;
+    return new HTTPException(403, {
+      message: words[status],
+      cause: { code: licenseErrorCodes[status] },
+    });
   }
 
   const touch = (runner: Executor, id: string) =>
@@ -405,35 +617,220 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
       }));
     },
 
-    async revoke(tx, order, at) {
+    async revoke(tx, order, at, context) {
       const done = await tx
         .update(keys)
         .set({ revokedAt: at, updatedAt: new Date() })
         .where(and(eq(keys.orderId, order.id), isNull(keys.revokedAt)))
         .returning({ id: keys.id });
+      // Once per key: a refund is revoked once.
+      for (const { id } of done)
+        await revoked(tx, id, "refunded", at, {
+          key: `license.revoked:${id}:refunded`,
+          context,
+        });
       return done.length;
     },
   };
+
+  // --- Plans' keys (part B) ------------------------------------------------
+
+  /** A paid plan's setting, or null when it doesn't give a key. */
+  async function planSettingOn(runner: Executor, plan: string) {
+    if (!isLicensePlan(plan)) return null;
+    const [row] = await runner
+      .select()
+      .from(planSettings)
+      .where(
+        and(eq(planSettings.planId, plan), eq(planSettings.enabled, true)),
+      );
+    return row ?? null;
+  }
+
+  /**
+   * Gives each workspace its key for a plan with the setting on: made the
+   * first time, renamed for the plan after (a move from Pro to Team keeps
+   * the key and its activations). Returns how many were made.
+   */
+  async function givePlanKeys(
+    runner: Executor,
+    organizationIds: string[],
+    plan: PaidPlanId,
+    setting: { activationLimit: number | null },
+    at: Date,
+  ) {
+    let made = 0;
+    for (let start = 0; start < organizationIds.length; start += insertChunk) {
+      const chunk = organizationIds.slice(start, start + insertChunk);
+      const rows = await runner
+        .insert(keys)
+        .values(
+          chunk.map((organizationId) => ({
+            // The demo's workspace's key is sample data too.
+            id: `${isSampleData(organizationId) ? `${sampleDataPrefix}license_` : ""}${randomUUID()}`,
+            key: generateLicenseKey(),
+            productTitle: plans[plan].name,
+            organizationId,
+            activationLimit: setting.activationLimit,
+            createdAt: at,
+            updatedAt: at,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: keys.organizationId,
+          set: {
+            productTitle: plans[plan].name,
+            activationLimit: setting.activationLimit,
+            updatedAt: at,
+          },
+        })
+        .returning({ createdAt: keys.createdAt });
+      made += rows.filter(
+        (row) => row.createdAt.getTime() === at.getTime(),
+      ).length;
+    }
+    return made;
+  }
+
+  /**
+   * Billing's listener, inside Stripe's webhook transaction: a workspace
+   * moved onto a plan that gives a key gets it; one whose plan stopped
+   * giving it (the subscription ended, or moved to a plan without keys)
+   * raises `license.revoked`, unless an admin had disabled it already.
+   */
+  const hooks: BillingHooks = {
+    planChanged: [
+      async (changed, tx, context) => {
+        const at = now();
+        const to = await planSettingOn(tx, changed.to.plan);
+        if (to && isLicensePlan(changed.to.plan)) {
+          await givePlanKeys(
+            tx,
+            [changed.organizationId],
+            changed.to.plan,
+            to,
+            at,
+          );
+          return;
+        }
+        if (changed.from.plan === changed.to.plan) return;
+        if (!(await planSettingOn(tx, changed.from.plan))) return;
+        const [key] = await tx
+          .select({ id: keys.id })
+          .from(keys)
+          .where(
+            and(
+              eq(keys.organizationId, changed.organizationId),
+              isNull(keys.disabledAt),
+              isNull(keys.revokedAt),
+            ),
+          );
+        if (key)
+          await revoked(tx, key.id, "plan_ended", at, {
+            key: `license.revoked:${key.id}:${changed.eventId}`,
+            context,
+          });
+      },
+    ],
+  };
+
+  /** Workspaces whose subscription gives them a plan now. */
+  const workspacesOn = (runner: Executor, plan: PaidPlanId) =>
+    runner
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(sql`${subscribedPlanOf(organizations.id)} = ${plan}`);
+
+  async function planSetting(plan: PaidPlanId): Promise<LicensePlan> {
+    const [[row], [issued], [subscribed]] = await Promise.all([
+      db.select().from(planSettings).where(eq(planSettings.planId, plan)),
+      db.select({ n: count() }).from(keys).where(sql`${keyPlan} = ${plan}`),
+      db
+        .select({ n: count() })
+        .from(organizations)
+        .where(sql`${subscribedPlanOf(organizations.id)} = ${plan}`),
+    ]);
+    return {
+      planId: plan,
+      name: plans[plan].name,
+      enabled: row?.enabled ?? false,
+      activationLimit: row?.activationLimit ?? null,
+      issued: Number(issued?.n ?? 0),
+      subscribed: Number(subscribed?.n ?? 0),
+    };
+  }
+
+  /** The workspace's key, as Account → Billing shows it. */
+  async function workspaceKey(
+    organizationId: string,
+    runner: Executor = db,
+  ): Promise<WorkspaceLicense | null> {
+    const [found] = await runner
+      .select({ ...keyFields, used })
+      .from(keys)
+      .leftJoin(products, eq(products.id, keys.productId))
+      .where(eq(keys.organizationId, organizationId));
+    if (!found) return null;
+    const live = await runner
+      .select()
+      .from(activations)
+      .where(
+        and(
+          eq(activations.licenseId, found.row.id),
+          isNull(activations.deactivatedAt),
+        ),
+      )
+      .orderBy(desc(activations.createdAt), asc(activations.id))
+      .limit(workspaceInstancesShown);
+    return {
+      id: found.row.id,
+      key: found.row.key,
+      status: statusOf(found, now()),
+      plan: planOf(found.plan),
+      product: found.productName,
+      expiresAt: iso(found.ends),
+      activations: { used: Number(found.used), limit: found.limit },
+      instances: live.map(instanceOf),
+      createdAt: found.row.createdAt.toISOString(),
+    };
+  }
+
+  /** The caller's place in the workspace, or a 403 like billing's. */
+  async function membership(organizationId: string, userId: string) {
+    const [row] = await db
+      .select({ role: members.role })
+      .from(members)
+      .where(
+        and(
+          eq(members.organizationId, organizationId),
+          eq(members.userId, userId),
+        ),
+      )
+      .limit(1);
+    if (!row)
+      throw new HTTPException(403, {
+        message: "You are not a member of this organisation",
+      });
+    return { canManage: managesWorkspace(row.role) };
+  }
 
   /** A buyer's keys for one order, as they see them. */
   async function buyerKeys(orderId: string): Promise<BuyerLicense[]> {
     const at = now();
     const rows = await db
-      .select({ row: keys, productName, used, closed })
+      .select({ ...keyFields, used })
       .from(keys)
       .leftJoin(products, eq(products.id, keys.productId))
       .leftJoin(orderItems, eq(orderItems.id, keys.orderItemId))
       .where(eq(keys.orderId, orderId))
       .orderBy(asc(orderItems.position), asc(keys.createdAt), asc(keys.id));
-    return rows.map(
-      ({ row, productName: name, used: inUse, closed: shut }) => ({
-        key: row.key,
-        product: name,
-        status: licenseStatusOf({ ...row, closed: shut }, at),
-        expiresAt: iso(row.expiresAt),
-        activations: { used: Number(inUse), limit: row.activationLimit },
-      }),
-    );
+    return rows.map((found) => ({
+      key: found.row.key,
+      product: found.productName,
+      status: statusOf(found, at),
+      expiresAt: iso(found.ends),
+      activations: { used: Number(found.used), limit: found.limit },
+    }));
   }
 
   async function productOf(productId: string) {
@@ -494,8 +891,48 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
     return { ...adminRow(found, now()), instances };
   }
 
+  /** Takes an instance off a key, raising `license.deactivated`. */
+  async function takeOff(
+    tx: BillingTransaction,
+    licenseId: string,
+    activationId: string,
+    actorId: string,
+    by: LicenseDeactivatedBy,
+  ) {
+    const [done] = await tx
+      .update(activations)
+      .set({ deactivatedAt: now(), removedBy: actorId })
+      .where(
+        and(
+          eq(activations.id, activationId),
+          eq(activations.licenseId, licenseId),
+          isNull(activations.deactivatedAt),
+        ),
+      )
+      .returning();
+    if (!done)
+      throw new HTTPException(404, {
+        message: "That activation isn't active on this key",
+      });
+    await deactivated(tx, done, by);
+    return done;
+  }
+
+  /** A key's id from the key itself, for agents that have only the key. */
+  async function idOfKey(input: string) {
+    const key = normaliseLicenseKey(input);
+    if (!key) throw notFound();
+    const [row] = await db
+      .select({ id: keys.id })
+      .from(keys)
+      .where(eq(keys.key, key));
+    if (!row) throw notFound();
+    return row.id;
+  }
+
   return {
     orderSide,
+    hooks,
 
     // --- The public calls ------------------------------------------------
 
@@ -530,13 +967,10 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
     async activate(input: LicenseActivateInput): Promise<LicenseAnswer> {
       return db.transaction(async (tx) => {
         const found = await findKey(tx, input.key, true);
-        const status = licenseStatusOf(
-          { ...found.row, closed: found.closed },
-          now(),
-        );
-        if (status !== "active") throw ended(status, found.row);
+        const status = statusOf(found, now());
+        if (status !== "active") throw stopped(status, found);
         const activeNow = await activeCount(tx, found.row.id);
-        const limit = found.row.activationLimit;
+        const limit = found.limit;
         if (limit !== null && activeNow >= limit)
           throw new HTTPException(409, {
             message: activationLimitMessage(limit),
@@ -552,6 +986,23 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
           })
           .returning();
         await touch(tx, found.row.id);
+        if (row && events) {
+          const license = await eventLicense(tx, found.row.id);
+          if (license)
+            await events.license(
+              tx,
+              "license.activated",
+              {
+                license,
+                instance: {
+                  id: row.id,
+                  name: row.name,
+                  activatedAt: row.createdAt.toISOString(),
+                },
+              },
+              { key: `license.activated:${row.id}` },
+            );
+        }
         return {
           valid: true,
           license: publicLicense(found, activeNow + 1),
@@ -582,6 +1033,8 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
               .where(eq(activations.id, row.id))
               .returning();
         await touch(tx, found.row.id);
+        // Only the call that took it off says so.
+        if (done && !row.deactivatedAt) await deactivated(tx, done, "app");
         const license = publicLicense(
           found,
           await activeCount(tx, found.row.id),
@@ -606,6 +1059,11 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
       const matching = and(
         searchCondition(query.q),
         query.product ? eq(keys.productId, query.product) : undefined,
+        query.source === "plan"
+          ? isNotNull(keys.organizationId)
+          : query.source === "order"
+            ? isNotNull(keys.orderId)
+            : undefined,
         query.sampleOnly ? sampleRow(keys.id) : undefined,
       );
       const where = and(
@@ -627,7 +1085,8 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
             refunded: sql<number>`count(*) filter (where ${statusCondition("refunded", at)})`,
           })
           .from(keys)
-          .innerJoin(orders, eq(orders.id, keys.orderId))
+          .leftJoin(orders, eq(orders.id, keys.orderId))
+          .leftJoin(organizations, eq(organizations.id, keys.organizationId))
           .leftJoin(products, eq(products.id, keys.productId))
           .where(matching),
       ]);
@@ -647,27 +1106,33 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
     },
 
     get,
+    idOfKey,
 
     async disable(id: string, actorId: string) {
       const found = await rowById(id);
-      if (found.key.revokedAt)
+      if (found.row.revokedAt)
         throw new HTTPException(409, {
           message: "This key's order was refunded, so it's already off.",
         });
-      if (!found.key.disabledAt)
-        await db
-          .update(keys)
-          .set({ disabledAt: now(), disabledBy: actorId, updatedAt: now() })
-          .where(and(eq(keys.id, id), isNull(keys.disabledAt)));
+      if (!found.row.disabledAt)
+        await db.transaction(async (tx) => {
+          const at = now();
+          const [done] = await tx
+            .update(keys)
+            .set({ disabledAt: at, disabledBy: actorId, updatedAt: at })
+            .where(and(eq(keys.id, id), isNull(keys.disabledAt)))
+            .returning({ id: keys.id });
+          if (done) await revoked(tx, id, "disabled", at);
+        });
       return {
         license: await get(id),
-        message: `Disabled ${licenseKeyEnding(found.key.key)}. Your app's next check says it's disabled.`,
+        message: `Disabled ${licenseKeyEnding(found.row.key)}. Your app's next check says it's disabled.`,
       };
     },
 
     async enable(id: string) {
       const found = await rowById(id);
-      if (found.key.revokedAt)
+      if (found.row.revokedAt)
         throw new HTTPException(409, {
           message:
             "This key's order was refunded, so it can't be turned back on.",
@@ -678,30 +1143,18 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
         .where(eq(keys.id, id));
       return {
         license: await get(id),
-        message: `Turned ${licenseKeyEnding(found.key.key)} back on.`,
+        message: `Turned ${licenseKeyEnding(found.row.key)} back on.`,
       };
     },
 
     async removeActivation(id: string, activationId: string, actorId: string) {
       const found = await rowById(id);
-      const [done] = await db
-        .update(activations)
-        .set({ deactivatedAt: now(), removedBy: actorId })
-        .where(
-          and(
-            eq(activations.id, activationId),
-            eq(activations.licenseId, id),
-            isNull(activations.deactivatedAt),
-          ),
-        )
-        .returning({ name: activations.name });
-      if (!done)
-        throw new HTTPException(404, {
-          message: "That activation isn't active on this key",
-        });
+      const done = await db.transaction((tx) =>
+        takeOff(tx, id, activationId, actorId, "admin"),
+      );
       return {
         license: await get(id),
-        message: `Removed “${done.name}” from ${licenseKeyEnding(found.key.key)}. It frees one activation.`,
+        message: `Removed “${done.name}” from ${licenseKeyEnding(found.row.key)}. It frees one activation.`,
       };
     },
 
@@ -743,6 +1196,145 @@ export function createLicenses(db: Database, deps: LicenseDeps = {}) {
         .values({ productId, ...values })
         .onConflictDoUpdate({ target: settings.productId, set: values });
       return settingOf(productId);
+    },
+
+    // --- Plans' keys, in Admin → Store → Licenses (part B) ----------------
+
+    async planSettings(): Promise<LicensePlan[]> {
+      return Promise.all(paidPlanIds.map((plan) => planSetting(plan)));
+    },
+
+    planSetting,
+
+    /**
+     * Saves a plan's setting. Ticking it gives a key to each workspace on
+     * the plan that hasn't one; unticking it stops theirs, each raising
+     * `license.revoked`. The number of activations applies to every key
+     * the plan gives at once.
+     */
+    async savePlan(plan: PaidPlanId, input: LicensePlanInput) {
+      const result = await db.transaction(async (tx) => {
+        const at = now();
+        const [before] = await tx
+          .select()
+          .from(planSettings)
+          .where(eq(planSettings.planId, plan))
+          .for("update");
+        // The keys this plan gives now, which unticking stops.
+        const stopping =
+          before?.enabled && !input.enabled
+            ? await tx
+                .select({ id: keys.id })
+                .from(keys)
+                .where(
+                  and(
+                    sql`${keyPlan} = ${plan}`,
+                    isNull(keys.disabledAt),
+                    isNull(keys.revokedAt),
+                  ),
+                )
+            : [];
+        const values = {
+          enabled: input.enabled,
+          activationLimit: input.activationLimit,
+          updatedAt: at,
+        };
+        await tx
+          .insert(planSettings)
+          .values({ planId: plan, ...values })
+          .onConflictDoUpdate({ target: planSettings.planId, set: values });
+        let made = 0;
+        if (input.enabled) {
+          const on = await workspacesOn(tx, plan);
+          made = await givePlanKeys(
+            tx,
+            on.map((row) => row.id),
+            plan,
+            input,
+            at,
+          );
+        }
+        for (const { id } of stopping) await revoked(tx, id, "plan_ended", at);
+        return { made, stopped: stopping.length };
+      });
+      const saved = await planSetting(plan);
+      const name = plans[plan].name;
+      const made =
+        result.made === 1
+          ? "1 workspace on it got its key."
+          : `${result.made.toLocaleString("en-GB")} workspaces on it got theirs.`;
+      const stopped =
+        result.stopped === 1
+          ? "1 workspace's key stopped working."
+          : `${result.stopped.toLocaleString("en-GB")} workspaces' keys stopped working.`;
+      const message = input.enabled
+        ? result.made
+          ? `${name} gives a license key. ${made}`
+          : `${name} gives a license key.`
+        : result.stopped
+          ? `${name} no longer gives a license key. ${stopped}`
+          : `${name} no longer gives a license key.`;
+      return {
+        plan: saved,
+        message,
+        made: result.made,
+        stopped: result.stopped,
+      };
+    },
+
+    // --- A workspace's plan key, in Account → Billing (part B) -------------
+
+    async forWorkspace(
+      organizationId: string,
+      userId: string,
+    ): Promise<WorkspaceLicenseAnswer> {
+      const { canManage } = await membership(organizationId, userId);
+      const [license, offered] = await Promise.all([
+        workspaceKey(organizationId),
+        db
+          .select({ planId: planSettings.planId })
+          .from(planSettings)
+          .where(eq(planSettings.enabled, true)),
+      ]);
+      return {
+        license,
+        plans: paidPlanIds.filter((plan) =>
+          offered.some((row) => row.planId === plan),
+        ),
+        canManage,
+      };
+    },
+
+    async removeWorkspaceActivation(
+      organizationId: string,
+      activationId: string,
+      userId: string,
+    ) {
+      const { canManage } = await membership(organizationId, userId);
+      if (!canManage)
+        throw new HTTPException(403, {
+          message: "Only owners and admins can deactivate the license key",
+        });
+      const [key] = await db
+        .select({ id: keys.id, key: keys.key })
+        .from(keys)
+        .where(eq(keys.organizationId, organizationId));
+      if (!key)
+        throw new HTTPException(404, {
+          message: "This workspace has no license key",
+        });
+      const done = await db.transaction((tx) =>
+        takeOff(tx, key.id, activationId, userId, "workspace"),
+      );
+      const license = await workspaceKey(organizationId);
+      if (!license)
+        throw new HTTPException(404, {
+          message: "This workspace has no license key",
+        });
+      return {
+        license,
+        message: `Deactivated “${done.name}”. It frees one activation.`,
+      };
     },
 
     // --- The buyer ---------------------------------------------------------

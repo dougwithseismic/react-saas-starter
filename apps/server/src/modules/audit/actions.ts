@@ -984,6 +984,22 @@ export const auditRules: AuditRule[] = [
     action: "license.activation_removed",
     target: { type: "license", param: "licenseId" },
   },
+  // Part B: a plan's setting (the route names the plan and how many keys
+  // it made or stopped), and a workspace's owner freeing a device from its
+  // plan key in Account → Billing.
+  {
+    method: "PUT",
+    path: "/api/admin/store/license-plans/{planId}",
+    action: "store.license_plan_saved",
+    routeDetails: true,
+  },
+  {
+    method: "DELETE",
+    path: "/api/organizations/{organizationId}/billing/license/activations/{activationId}",
+    action: "organization.license_activation_removed",
+    target: { type: "organization", param: "organizationId" },
+    everyone: true,
+  },
   // Bookings (PRD 153, part A): booking types, the host's hours and time
   // off, and a booking the host cancelled.
   {

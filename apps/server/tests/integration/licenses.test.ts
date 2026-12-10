@@ -499,6 +499,8 @@ test("license keys: issuing, the public calls, the admin, the buyer, refunds and
       license: {
         status: "active",
         product: { id: appId, name: `app ${suffix}` },
+        // A product's key has no plan (PRD 150, part B).
+        plan: null,
         expiresAt: null,
         activations: { used: 0, limit: 2 },
       },
@@ -669,7 +671,7 @@ test("license keys: issuing, the public calls, the admin, the buyer, refunds and
     assert.equal(row.key, first.key);
     assert.deepEqual(row.activations, { used: 1, limit: 2 });
     assert.equal(row.buyer.email, ada.email);
-    assert.equal(row.order.id, order);
+    assert.equal(row.order?.id, order);
     // Search by the key (part of it, any case), the product or the buyer.
     const byKey = await ok<AdminLicenseList>(
       await call(

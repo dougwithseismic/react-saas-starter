@@ -295,6 +295,8 @@ const appEvents = createAppEvents(db, {
 // Meta's pixel and Conversions API events (PRD 103), sent from the queue
 // below; its Purchase listener is on billing's webhook.
 const meta = metaEventsFromEnv(db, env, logger);
+// License keys (PRD 150): an order's and a plan's, with their events.
+const licenses = createLicenses(db, { events: appEvents });
 const billing = createBilling(db, env, {
   analytics,
   logger,
@@ -334,7 +336,7 @@ const billing = createBilling(db, env, {
         logger,
       }).orderSide,
       // License keys (PRD 150): made when it's paid, revoked by a full refund.
-      licenses: createLicenses(db).orderSide,
+      licenses: licenses.orderSide,
       // Bookings (PRD 153): a paid session confirmed, or refunded when its
       // slot went first.
       bookings: createSiteBookings(db, env, {
@@ -353,6 +355,9 @@ const billing = createBilling(db, env, {
         billing.storeGateway?.voidInvoice?.(input) ??
         Promise.reject(new Error("Stripe isn't set up")),
     }),
+    // A plan's license key (PRD 150, part B): made when the workspace gets a
+    // plan that gives one, and said to stop when it ends.
+    licenses.hooks,
     // Meta's Purchase (PRD 103), once the order writer has marked it paid.
     meta.hooks,
     // The affiliate program's last (PRD 138): a commission under a cap takes

@@ -54,6 +54,10 @@ export const auditActions = {
   // Recorded from Stripe's webhook, with Stripe as the actor (PRD 68).
   "organization.plan_changed": "Changed the plan",
   "organization.seats_changed": "Changed the number of seats",
+  // The workspace's plan key (PRD 150, part B), freed of a device in
+  // Account → Billing by an owner or admin.
+  "organization.license_activation_removed":
+    "Deactivated the workspace's license key on a device",
   "page.template_installed": "Installed the site template",
   "page.created": "Created a page",
   "page.updated": "Edited a page",
@@ -401,6 +405,8 @@ export const auditActions = {
   "license.disabled": "Disabled a license key",
   "license.enabled": "Turned a license key back on",
   "license.activation_removed": "Removed a license key's activation",
+  // Part B: whether a plan gives a key, and its activations.
+  "store.license_plan_saved": "Changed a plan's license keys",
   // Bookings (PRD 153, part A).
   "booking.type_created": "Added a booking type",
   "booking.type_saved": "Changed a booking type",
@@ -818,6 +824,7 @@ export const workspaceAuditActions = [
   "organization.updated",
   "organization.deleted",
   "organization.data_exported",
+  "organization.license_activation_removed",
 ] as const satisfies readonly AuditAction[];
 export type WorkspaceAuditAction = (typeof workspaceAuditActions)[number];
 // How far back the log reads. Entries are never deleted (the table is

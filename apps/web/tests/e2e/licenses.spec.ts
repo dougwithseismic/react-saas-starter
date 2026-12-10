@@ -6,6 +6,7 @@ import type {
   AdminOrder,
   AdminProduct,
   BuyerLicense,
+  LicensePlan,
   LicenseSetting,
   StoreOverview,
 } from "@repo/contracts";
@@ -17,8 +18,10 @@ import { stubShell } from "./shell";
 // an activation, Copy), a viewer reading keys cut to their last group
 // without the actions, an order's keys on its admin page, a product's
 // setting saved on its own, and the buyer's keys with Copy in Account →
-// Orders. The API is stubbed; issuing, the public calls, refunds, limits
-// and the demo's masking are tested against a database in apps/server.
+// Orders. Part B: the plans that give a workspace a key, ticked and
+// stopped above the list, and a plan's key with its workspace. The API is
+// stubbed; issuing, the public calls, refunds, limits, plans' keys and the
+// demo's masking are tested against a database in apps/server.
 const now = new Date().toISOString();
 const errorsOf = new WeakMap<BrowserPage, string[]>();
 test.beforeEach(async ({ page }) => {
@@ -90,7 +93,10 @@ const row = (changes: Partial<AdminLicenseRow>): AdminLicenseRow => ({
   key: "22222-33333-44444-55555-66666",
   status: "active",
   product: { id: "prod_app", title: "Focus app" },
+  source: "order",
   order: { id: "ord_ada", number: 1042 },
+  organization: null,
+  plan: null,
   buyer: { userId: "user_ada", name: "Ada Lovelace", email: "ada@example.com" },
   activations: { used: 0, limit: 3 },
   expiresAt: null,
@@ -105,6 +111,18 @@ const adaRow = row({
   key: adaKey,
   activations: { used: 2, limit: 3 },
   checkedAt: now,
+});
+const teamKey = "TEAMK-EY234-56789-ABCDE-FGHJK";
+const teamRow = row({
+  id: "lic_team",
+  key: teamKey,
+  product: { id: null, title: "Team" },
+  source: "plan",
+  order: null,
+  organization: { id: "org_acme", name: "Acme" },
+  plan: "team",
+  buyer: { userId: null, name: null, email: null },
+  activations: { used: 1, limit: 10 },
 });
 const rows = [
   adaRow,
@@ -169,6 +187,9 @@ async function stubLicenses(page: BrowserPage, viewer = false) {
           buyer: { ...item.buyer, name: "A. L.", email: "a•••@e•••.com" },
         }
       : item;
+  await page.route("**/api/admin/store/license-plans", (route) =>
+    route.fulfill({ json: { plans: [] } }),
+  );
   await page.route(
     (url) => url.pathname === "/api/admin/store/licenses",
     (route) => {
@@ -359,6 +380,113 @@ test("a viewer reads keys cut to their last group, without the actions", async (
   await expect(page.getByRole("button", { name: "Copy the key" })).toHaveCount(
     0,
   );
+});
+
+test("an admin ticks a plan, sets its limit, and stops its keys after asking", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await signedIn(page);
+  await stubLicenses(page);
+  const saved: unknown[] = [];
+  let settings: LicensePlan[] = [
+    {
+      planId: "pro",
+      name: "Pro",
+      enabled: false,
+      activationLimit: null,
+      issued: 0,
+      subscribed: 3,
+    },
+    {
+      planId: "team",
+      name: "Team",
+      enabled: true,
+      activationLimit: 10,
+      issued: 2,
+      subscribed: 2,
+    },
+  ];
+  await page.route("**/api/admin/store/license-plans", (route) =>
+    route.fulfill({ json: { plans: settings } }),
+  );
+  await page.route("**/api/admin/store/license-plans/*", (route) => {
+    const request = route.request();
+    const planId = new URL(request.url()).pathname.split("/").at(-1);
+    const body = request.postDataJSON() as {
+      enabled: boolean;
+      activationLimit: number | null;
+    };
+    saved.push({ planId, ...body });
+    settings = settings.map((plan) =>
+      plan.planId === planId
+        ? {
+            ...plan,
+            ...body,
+            issued: body.enabled ? plan.subscribed : 0,
+          }
+        : plan,
+    );
+    const plan = settings.find((each) => each.planId === planId);
+    return route.fulfill({
+      json: {
+        plan,
+        message: body.enabled
+          ? `${plan?.name} gives a license key.`
+          : `${plan?.name} no longer gives a license key. 2 workspaces' keys stopped working.`,
+      },
+    });
+  });
+  await page.goto("/admin/store/licenses");
+  // A plan's key in the list, by its workspace.
+  await expect(page.getByText("Plans' license keys")).toBeVisible();
+  const pro = page.getByRole("switch", { name: "Pro gives a license key" });
+  await expect(pro).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText("3 workspaces on it now")).toBeVisible();
+  await pro.click();
+  await expect(pro).toHaveAttribute("aria-checked", "true");
+  await expect(
+    page.getByText("3 workspaces of 3 on it have a key"),
+  ).toBeVisible();
+  // The limit saves with its own button.
+  const limits = page.getByLabel("Activation limit");
+  await limits.first().fill("5");
+  await page.getByRole("button", { name: "Save limit" }).click();
+  await expect(page.getByRole("button", { name: "Save limit" })).toHaveCount(0);
+  // Turning off a plan with keys asks first.
+  const team = page.getByRole("switch", { name: "Team gives a license key" });
+  await team.click();
+  await expect(
+    page.getByRole("alertdialog", { name: "Stop Team's license keys?" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Stop the keys" }).click();
+  await expect(team).toHaveAttribute("aria-checked", "false");
+  expect(saved).toEqual([
+    { planId: "pro", enabled: true, activationLimit: null },
+    { planId: "pro", enabled: true, activationLimit: 5 },
+    { planId: "team", enabled: false, activationLimit: 10 },
+  ]);
+});
+
+test("a plan's key names its workspace and plan", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await signedIn(page);
+  await stubLicenses(page);
+  await page.route("**/api/admin/store/licenses/lic_team", (route) =>
+    route.fulfill({ json: { ...teamRow, instances: [] } }),
+  );
+  await page.goto("/admin/store/licenses/lic_team");
+  await expect(page.getByText(teamKey)).toBeVisible();
+  await expect(page.getByText("While the plan lasts")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Acme" })).toHaveAttribute(
+    "href",
+    "/admin/organisations?selected=org_acme",
+  );
+  await expect(page.getByRole("link", { name: /^#/ })).toHaveCount(0);
 });
 
 const adminOrder: AdminOrder = {
