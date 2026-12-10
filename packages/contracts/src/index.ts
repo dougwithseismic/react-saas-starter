@@ -44,6 +44,7 @@ export * from "./admin-search.js";
 export * from "./ads.js";
 export * from "./affiliates.js";
 export * from "./agent-drafts.js";
+export * from "./agent-jobs.js";
 export * from "./agent-tools.js";
 export * from "./alerts.js";
 export * from "./analytics.js";

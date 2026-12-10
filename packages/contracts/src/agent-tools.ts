@@ -104,6 +104,8 @@ export const adminAgentToolSchema = agentToolDescriptorSchema.extend({
   writes: z.boolean(),
   // A write that always waits for approval: never "on" (PRD 72).
   approvalOnly: z.boolean().optional(),
+  // A write that never waits for approval: only off or on (PRD 152).
+  noApproval: z.boolean().optional(),
   defaultDescription: z.string(),
   descriptionOverride: z.string().nullable(),
   calls: z.number().int(),

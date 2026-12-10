@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agentJobLimits } from "./agent-jobs.js";
 import {
   type AnalyticsEventName,
   analyticsEvents,
@@ -338,6 +339,15 @@ const flowLeafStepOptions = [
     subject: z.string().trim().max(flowLimits.subjectMax),
     body: z.string().trim().max(flowLimits.noticeMax),
   }),
+  /**
+   * A job for the site's own agent about this person (PRD 152): it waits
+   * until an agent claims it over MCP, and the person moves on at once.
+   */
+  z.object({
+    id: stepId,
+    type: z.literal("agent"),
+    instructions: z.string().trim().max(agentJobLimits.instructionsMax),
+  }),
 ] as const;
 
 /** A step that does one thing: anything but a branch. */
@@ -383,6 +393,7 @@ export const flowStepLabels: Record<FlowStepType, string> = {
   access: "Give or take access",
   notify: "Tell the admins",
   branch: "If, otherwise",
+  agent: "Ask your agent",
 };
 
 /** Where a step is in an automation, and what comes after it. */
@@ -544,7 +555,7 @@ export function flowProblem(
   if (
     !places.some(({ step }) => step.type !== "wait" && step.type !== "branch")
   )
-    return "Add a step that does something: an email, a tag, access or a note to the admins.";
+    return "Add a step that does something: an email, a tag, access, a note to the admins or a job for your agent.";
   for (const { step, name, order } of places) {
     if (step.type === "email" && step.design) {
       if (!step.subject) return `${name}'s email needs a subject.`;
@@ -558,6 +569,8 @@ export function flowProblem(
       return `${name}'s email makes a code, which only an abandoned checkout's emails can do.`;
     if (step.type === "notify" && !step.subject)
       return `${name}'s note to the admins needs a subject.`;
+    if (step.type === "agent" && !step.instructions)
+      return `${name}'s job for your agent needs instructions.`;
     if (step.type !== "branch") continue;
     if (!step.yes.length && !step.no.length)
       return `${name}'s branch needs a step on at least one of its paths.`;
