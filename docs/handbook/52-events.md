@@ -517,6 +517,7 @@ sales are orders with `door_payment`; feedback is `event_feedback` and message r
   (`event_ticket_tiers`, `event_tickets`, `store_products.event_id`),
   `packages/contracts/src/tickets.ts`, `apps/server/src/modules/events/tickets.ts` (tiers,
   checkout, the webhook's side, emails, the ticket page and the tick), `ticket-links.ts`,
+  `ticket-qr.ts` (a ticket's QR code as SVG and GIF, also drawn for the email editor's sample),
   `packages/emails/src/templates/ticket.tsx`, `apps/web/src/features/events/admin/tickets.tsx`,
   `apps/web/src/features/events/blocks/tickets.tsx`, `ticket-page.tsx`, `ticket-route.ts`,
   `apps/web/src/features/store/cart/stripe-form.tsx` (the embedded checkout, shared with the

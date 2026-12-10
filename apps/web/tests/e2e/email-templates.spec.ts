@@ -128,21 +128,15 @@ test("a button's words the email is given show as their sample", async ({
 
 test("the message block draws the blocks the email is sent with, links not followed", async ({
   page,
+  isMobile,
 }) => {
   await signedIn(page, "admin");
   await stubAccountEmail(page);
   // The after-an-event email's message: "How was it?" from 1 to 5 and a
-  // ticket's QR code, written by the server as blocks.
-  const qr = "https://acme.example/api/tickets/abc.def/qr.gif";
-  await page.route(qr, (route) =>
-    route.fulfill({
-      contentType: "image/gif",
-      body: Buffer.from(
-        "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
-        "base64",
-      ),
-    }),
-  );
+  // ticket's QR code, written by the server as blocks. The sample
+  // ticket's code comes inline, as the server makes it for the canvas.
+  const qr =
+    "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
   await page.route(
     "**/api/admin/email/templates/resetPassword/design",
     (route) =>
@@ -206,6 +200,17 @@ test("the message block draws the blocks the email is sent with, links not follo
   // Drawn, not followed.
   await message.getByRole("link", { name: "3", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/email\/templates\/resetPassword$/);
+
+  // With images off, the QR code is its alt text in its place, as an
+  // image block's is (the views are the same on a phone).
+  if (isMobile) return;
+  await page.getByRole("button", { name: "Images off", exact: true }).click();
+  await expect(canvas(page)).toHaveAttribute("data-email-view", "images");
+  await expect(message.getByRole("img")).toHaveCount(0);
+  await expect(message.locator("[data-email-alt]")).toHaveText(
+    "Ticket K7Q4-M2XD",
+  );
+  await expect(message.getByRole("link")).toHaveCount(5);
 });
 
 test("an account email's history shows a version, and Share makes a link", async ({

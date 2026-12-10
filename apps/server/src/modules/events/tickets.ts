@@ -118,7 +118,6 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
-import encodeQR from "qr";
 import type { SendEmail } from "../auth/email.js";
 import type {
   BillingHookContext,
@@ -150,6 +149,7 @@ import {
   waitlistIdOf,
   waitlistToken,
 } from "./ticket-links.js";
+import { ticketQrGif, ticketQrSvg } from "./ticket-qr.js";
 
 const {
   communityEvents: events,
@@ -555,13 +555,6 @@ const qrContent = (
   id: string,
   version: number,
 ) => `${origin}${ticketHref(secret, id, version)}`;
-
-export function ticketQrSvg(content: string) {
-  return encodeQR(content, "svg", { ecc: "medium", border: 2 });
-}
-export function ticketQrGif(content: string) {
-  return encodeQR(content, "gif", { ecc: "medium", border: 2, scale: 6 });
-}
 
 export type TicketsDeps = {
   /** The site's address, for links in emails and the QR codes. */

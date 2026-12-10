@@ -194,13 +194,29 @@ test("account mail on the canvas: drafts, publish, the next send, test, discard 
     const ticket = await ok<AccountEmailDesign>(
       await call(admin.cookie, "GET", "/ticket/design"),
     );
-    assert.ok(
-      ticket.sample.message.blocks?.some(
-        (block) =>
-          block.type === "image" &&
-          block.src.startsWith("http://localhost:4300/api/tickets/"),
-      ),
+    // The sample ticket isn't there, so its QR code comes inline, made as
+    // a ticket's is: a GIF that loads on the canvas.
+    const qr = ticket.sample.message.blocks?.find(
+      (block) => block.type === "image",
     );
+    assert.ok(qr?.type === "image", "the ticket's QR code is an image");
+    assert.ok(qr.src.startsWith("data:image/gif;base64,"), qr.src.slice(0, 60));
+    assert.match(
+      Buffer.from(qr.src.split(",")[1] ?? "", "base64")
+        .subarray(0, 6)
+        .toString("latin1"),
+      /^GIF8[79]a$/,
+    );
+    // A preview draws the email as it's sent, with the code's address.
+    const drawnTicket = await ok<{ html: string }>(
+      await call(admin.cookie, "POST", "/ticket/design/preview", {
+        design: ticket.draft.design,
+        subject: ticket.draft.subject,
+        preheader: ticket.draft.preheader,
+      }),
+    );
+    assert.ok(drawnTicket.html.includes("/api/tickets/abc.def/qr.gif"));
+    assert.ok(!drawnTicket.html.includes("data:image/gif"));
 
     /* Saves go to the draft; an older draft's save is a clash ---------- */
 

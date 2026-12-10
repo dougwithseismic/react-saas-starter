@@ -4,10 +4,11 @@
 
 ### Event emails show everything they carry on the canvas · Improved
 - The after-event email now shows its "How was it?" row of scores from 1 to 5 in the email
-  editor, and the ticket email its time, place and tickets, where they sit in the message and
-  as they arrive, in your email styles.
+  editor, and the ticket email its time, place and a sample QR code, where they sit in the
+  message and as they arrive, in your email styles.
 - Your site fills these in for each reader, so they can't be changed on the canvas, and
-  clicking a score or link there doesn't leave the editor.
+  clicking a score or link there doesn't leave the editor. **Images off** shows the QR code's
+  description in its place, as it does for your own pictures.
 - Try it: **Admin → Emails**, then open **After an event**.
 
 ### Email your event's attendees, remind ticket holders, and ask how it went (PRD 147, part C2) · New

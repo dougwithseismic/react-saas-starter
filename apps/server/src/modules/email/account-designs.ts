@@ -14,6 +14,7 @@ import {
   type AccountEmailSave,
   type AccountEmailSource,
   accountEmailSlots,
+  type EmailBlock,
   type EmailKind,
   type EmailRendered,
   type EmailTree,
@@ -31,6 +32,7 @@ import { renderEmail, sampleData, variableValues } from "@repo/emails";
 import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../config/env.js";
 import type { SendEmail } from "../auth/email.js";
+import { ticketQrGif } from "../events/ticket-qr.js";
 import { currentEmailDesign } from "./brand.js";
 import type { EmailTemplates } from "./templates.js";
 import type { EmailVersions } from "./versions.js";
@@ -41,6 +43,31 @@ const { emailAccountDrafts } = schema;
 export const noAccountDraft = new Date(0).toISOString();
 
 type Draft = { design: EmailTree; subject: string; preheader: string };
+
+/**
+ * The sample's blocks for the canvas. The sample ticket's QR code points at
+ * a ticket that isn't there, so its image would never load: here it's the
+ * code a ticket's email carries, made by the same function from the sample
+ * ticket's page, inline. Previews and test sends keep the address, so the
+ * email is measured and sent as a real one is.
+ */
+function canvasSampleBlocks(
+  blocks: readonly EmailBlock[] | undefined,
+  origin: string,
+): EmailBlock[] | undefined {
+  const site = origin.replace(/\/$/, "");
+  return blocks?.map((block) => {
+    if (block.type !== "image" || !block.src.startsWith(`${site}/`))
+      return block;
+    const token = /\/api\/tickets\/([^/]+)\/qr\.gif$/.exec(block.src)?.[1];
+    if (!token) return block;
+    const gif = ticketQrGif(`${site}/tickets/${token}`);
+    return {
+      ...block,
+      src: `data:image/gif;base64,${Buffer.from(gif).toString("base64")}`,
+    };
+  });
+}
 
 const clash = () =>
   new HTTPException(409, {
@@ -157,7 +184,7 @@ export function createAccountDesigns(
         message: {
           body: sample.body,
           html: sample.html,
-          blocks: sample.blocks,
+          blocks: canvasSampleBlocks(sample.blocks, site.origin),
         },
       },
       publishedAt: now.latest?.createdAt ?? null,
