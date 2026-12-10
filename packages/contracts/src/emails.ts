@@ -27,6 +27,7 @@ export const emailKinds = [
   "review",
   "event",
   "ticket",
+  "eventFollowUp",
 ] as const;
 
 export type EmailKind = (typeof emailKinds)[number];
@@ -84,7 +85,12 @@ export type EmailBlock =
     }
   | { type: "link"; href: string; label: string }
   /** A picture at an absolute address (a ticket's QR code), drawn centred. */
-  | { type: "image"; src: string; alt: string; width?: number };
+  | { type: "image"; src: string; alt: string; width?: number }
+  /**
+   * A row of links side by side, each a choice (an event's "How was it?",
+   * 1 to 5), drawn as small buttons.
+   */
+  | { type: "choices"; options: { label: string; href: string }[] };
 
 /* Templates edited in the admin (PRD 116, part B) ------------------------ */
 
@@ -151,6 +157,9 @@ export const emailTemplateVariables: Record<EmailKind, KindVariables> = {
   // Tickets (PRD 147, part B): an attendee's tickets, with their QR codes;
   // `title` is the button's words ("Open your ticket", "See the event").
   ticket: messageKind("name", "title"),
+  // After an event (PRD 147, part C2): the thank-you, or a sorry we missed
+  // you; `title` is the button's words ("Watch the replay").
+  eventFollowUp: messageKind("name", "title"),
 };
 
 /** Each kind as the admin lists it. */
@@ -237,6 +246,11 @@ export const emailKindLabels: Record<
     label: "Ticket",
     description:
       "An attendee's tickets for an event, each with its QR code and its page, and a refund when the event sold out first.",
+  },
+  eventFollowUp: {
+    label: "After an event",
+    description:
+      "The thank-you after an event, with the replay, how it went and what's next; a ticket holder who wasn't let in gets a sorry we missed you.",
   },
 };
 
@@ -490,7 +504,11 @@ export const emailKindSenders: Record<
   },
   ticket: {
     to: "Each attendee",
-    sentBy: "Buying tickets for an event",
+    sentBy: "Buying tickets for an event, and its reminders",
+  },
+  eventFollowUp: {
+    to: "Each attendee",
+    sentBy: "Two hours after an event ends",
   },
 };
 

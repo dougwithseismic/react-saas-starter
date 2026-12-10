@@ -84,7 +84,10 @@ import {
   venueOf,
 } from "../community/events.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
+import type { Transport } from "../email/transport.js";
 import { createDoor } from "./door.js";
+import { createFollowUp } from "./follow-up.js";
+import { createEventMessages } from "./messages.js";
 import { createTickets, looksAutomated, sellsTickets } from "./tickets.js";
 
 const {
@@ -158,6 +161,7 @@ export function createEvents(
     publishableKey,
     siteTitle,
     opensSpace,
+    newsletter,
   }: {
     /** The site's address, for links in emails and calendars. */
     origin: string;
@@ -182,9 +186,31 @@ export function createEvents(
     siteTitle?: () => Promise<string>;
     /** Whether someone can read a space, for a members' tier (part B2b). */
     opensSpace?: (userId: string, spaceId: string) => Promise<boolean>;
+    /**
+     * The newsletter's provider and its pause, which messages to an
+     * event's attendees go through (part C2); unset, none send.
+     */
+    newsletter?: {
+      transport: () => Transport | null;
+      block: () => Promise<string | null>;
+    };
   },
 ) {
   const origin = givenOrigin.replace(/\/+$/, "");
+  // After an event (part C2): its email and the feedback it asks for.
+  const followUp = createFollowUp(db, { origin, secret, now });
+  // Messages to an event's attendees (part C2), by the newsletter's sending.
+  const messages = createEventMessages(db, {
+    origin,
+    siteName,
+    secret,
+    transport: () => newsletter?.transport() ?? null,
+    block: () =>
+      newsletter?.block() ??
+      Promise.resolve("No sending provider is set up for the newsletter."),
+    logger,
+    now,
+  });
   // Tickets (part B): tiers, checkout, the tickets and their emails.
   const tickets = createTickets(db, {
     origin,
@@ -197,6 +223,7 @@ export function createEvents(
     publishableKey,
     siteName: siteTitle ?? (async () => siteName),
     opensSpace,
+    followUp,
   });
   // The door (part C1): check-in and sales at the event.
   const door = createDoor(db, {
@@ -548,8 +575,21 @@ export function createEvents(
           (!!event.cancelledAt ||
             (["day", "hour", "moved"].includes(notice.kind) && started)));
       if (stale) continue;
-      const { subject, body } = words(notice.kind, registration, event);
       try {
+        if (notice.kind === "thanks") {
+          // After the event (part C2): a registration isn't scanned in.
+          await sendEmail(
+            await followUp.email(
+              event,
+              { email: registration.email, name: registration.name },
+              null,
+            ),
+            { idempotencyKey: `event-notice-${notice.id}` },
+          );
+          sent += 1;
+          continue;
+        }
+        const { subject, body } = words(notice.kind, registration, event);
         await sendEmail(
           {
             kind: "event",
@@ -583,6 +623,8 @@ export function createEvents(
     tokenOf,
     tickets,
     door,
+    followUp,
+    messages,
 
     /**
      * An event's tickets for its page (part B): with an access code typed,
@@ -927,10 +969,29 @@ export function createEvents(
      * checkouts and sends the ticket emails due (the email tick).
      */
     async tick() {
-      const [notices, sent] = await Promise.all([mailDue(), tickets.tick()]);
+      // The after-event emails due (part C2), written before they're sent.
+      await followUp
+        .thank()
+        .catch((error: unknown) =>
+          logger?.warn(
+            { errorName: error instanceof Error ? error.name : "Error" },
+            "Writing the after-event emails failed; the next run retries",
+          ),
+        );
+      const [notices, sent, delivered] = await Promise.all([
+        mailDue(),
+        tickets.tick(),
+        messages.deliver().catch((error: unknown) => {
+          logger?.warn(
+            { errorName: error instanceof Error ? error.name : "Error" },
+            "Sending messages to attendees failed; the next run retries",
+          );
+          return { sent: 0, failed: 0 };
+        }),
+      ]);
       return {
-        sent: notices.sent + sent.sent,
-        failed: notices.failed + sent.failed,
+        sent: notices.sent + sent.sent + delivered.sent,
+        failed: notices.failed + sent.failed + delivered.failed,
       };
     },
   };

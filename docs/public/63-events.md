@@ -1,11 +1,11 @@
 ---
 title: Events
-summary: Run meetups, workshops and talks for anyone at /events, with free registration by name and email or tickets paid by card, scanned in at the door from a phone, or calls for your community's members, once or every week, every two weeks or every month. Pages you design in the editor, a waitlist, a confirmation with the calendar file, a link that cancels, reminders, a live room with the stream, a chat and a Q&A, and the recording made a course lesson.
+summary: Run meetups, workshops and talks for anyone at /events, with free registration by name and email or tickets paid by card, scanned in at the door from a phone, or calls for your community's members, once or every week, every two weeks or every month. Pages you design in the editor, a waitlist, a confirmation with the calendar file, a link that cancels, reminders, emails to attendees you design like a campaign, a thank-you that asks how it went, automations started by buying a ticket or checking in, a live room with the stream, a chat and a Q&A, and the recording made a course lesson.
 section: Growth
 covers-features: events
 covers-screens: /admin/events, /admin/events/$eventId
 covers-api: Events
-sources: apps/server/src/modules/events/*.ts, apps/server/src/modules/community/event*.ts, apps/server/src/modules/community/room*.ts, apps/server/src/modules/community/attendees-csv.ts, packages/contracts/src/events.ts, packages/contracts/src/door.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-room.ts, apps/web/src/features/events/**, apps/web/src/features/community/events.tsx, apps/web/src/features/community/room.tsx
+sources: apps/server/src/modules/events/*.ts, packages/contracts/src/event-messages.ts, apps/web/src/features/email-editor/event-message-kind.tsx, apps/server/src/modules/community/event*.ts, apps/server/src/modules/community/room*.ts, apps/server/src/modules/community/attendees-csv.ts, packages/contracts/src/events.ts, packages/contracts/src/door.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-room.ts, apps/web/src/features/events/**, apps/web/src/features/community/events.tsx, apps/web/src/features/community/room.tsx
 ---
 
 Events are the meetups, workshops, talks and calls you run on your own site. Each one is for one of three audiences:
@@ -112,7 +112,23 @@ A ticket that's been let in can't be changed, passed on or cancelled from its pa
 
 ### Who's coming, and who came
 
-**People** lists everyone with a ticket or a registration: their ticket, their answers, when they came in and who let them in, and whether they bought at the door. Find someone by name, email or door code, and filter by ticket or by who's in. **Export CSV** downloads what's shown, with a column for each question.
+**People** lists everyone with a ticket or a registration: their ticket, their answers, when they came in and who let them in, whether they bought at the door, and what they said about it afterwards. Find someone by name, email or door code, and filter by ticket or by who's in. **Export CSV** downloads what's shown, with a column for each question.
+
+### Emailing attendees
+
+On **People**, **Email attendees** opens a new email on the email editor's canvas, the same canvas as a campaign, starting with the event's name, when and where. Write it, add pictures and buttons, and greet each person by their first name. **Who gets it** is beside the email: everyone with a ticket or a place, or only some tickets, and everyone, only who came in or only who didn't. It counts them as you change it. **Send** shows how many it's going to and sends once; **Send a test** sends it to you first.
+
+It goes through your newsletter's sending, from its sender. An address that bounced, marked your emails as spam or that you suppressed in the newsletter is left out. Each email has a link to stop messages about this event; tickets, reminders and the email after it still come to them. A sent email shows how many it went to, and how many were left out or failed.
+
+### Reminders and the email after it
+
+Ticket holders get a reminder a day and an hour before, with their tickets' QR codes for a venue or the link to their ticket's page for an online event, and an email if you change its time. Each address gets one, however many tickets it holds.
+
+Two hours after it ends, everyone with a ticket or a place gets a thank-you with the replay (once you've made the recording a lesson) or the event's page, and your next few events. It asks **How was it?** from 1 to 5: a click on a score is the answer, and the page it opens takes a comment too. Someone with a ticket who wasn't let in at the door gets a sorry we missed you instead. **People** shows the average, how many gave each score and what they wrote. Both emails can be redesigned in **Admin → Emails**, like every email the site sends.
+
+### Tagging attendees and starting automations
+
+[Automations](/docs/automations) can start when someone **buys a ticket** or **checks in** at the door, for one event or any, and **attends an event** happens as they're let in. Add a tag step to tag them, and use the tag in a segment.
 
 ## Events for members of a space
 

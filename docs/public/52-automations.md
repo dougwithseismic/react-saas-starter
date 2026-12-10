@@ -45,7 +45,9 @@ Some triggers need something your site may not have yet. While billing is off (n
 | A payment fails | The owners of the organisation, each time Stripe can't take a payment, retries included. Someone already in the automation isn't started again. |
 | Leaves a checkout | Each person whose store checkout ended unpaid, for any product or carts with one you pick, if they ticked the box for offers at checkout or get your newsletter. Once a week at most, and anyone who buys from the store since leaves. Its emails always count as marketing, carry a link that puts the cart back, and can each make a single-use code. |
 | Enrols in a course, Finishes a course | Each student, for any course or one you pick |
-| Attends an event | Everyone who said they were going, when the event ends |
+| Attends an event | Everyone who said they were going, when the event ends. At an event that sells tickets, each person as they're let in at the door (or, if nobody was scanned in, everyone with a ticket when it ends). |
+| Buys a ticket | Each ticket holder, for any event or one you pick, when their ticket is paid for, free, approved or sold at the door. Someone with several tickets starts once. |
+| Checks in | Each ticket holder let in at the door, for any event or one you pick, including scans made offline once they're sent |
 | Gets a tag | Each person a tag step tags |
 | Goes quiet | Each member whose last visit or sign-in was the number of days you pick ago (looked for once an hour) |
 

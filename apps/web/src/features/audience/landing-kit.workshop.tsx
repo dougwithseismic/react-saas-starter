@@ -7,7 +7,15 @@
 import { workshop } from "@repo/ui/workshop";
 import { BarChart3, Check, MailX } from "lucide-react";
 import { onSiteInset } from "../design/feature-frames";
-import { Mark, Shell, Text, Title, Working } from "./landing-kit";
+import {
+  Address,
+  Broken,
+  Mark,
+  Shell,
+  Text,
+  Title,
+  Working,
+} from "./landing-kit";
 
 export default {
   Shell: workshop(Shell, {
@@ -61,5 +69,23 @@ export default {
   Working: workshop(Working, {
     frame: onSiteInset,
     states: { default: { children: "Confirming your address…" } },
+  }),
+  Address: workshop(Address, {
+    frame: onSiteInset,
+    states: {
+      default: { children: "ada@example.com" },
+      long: { children: "a.very.long.address.for.a.narrow.card@example.co.uk" },
+    },
+  }),
+  // A link that doesn't work: no error is a missing token, a 404 the same.
+  Broken: workshop(Broken, {
+    frame: onSiteInset,
+    states: {
+      default: { error: null, what: "stop these messages" },
+      failed: {
+        error: new Error("That didn't work. Check your connection."),
+        what: "answer",
+      },
+    },
   }),
 };

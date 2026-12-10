@@ -93,7 +93,9 @@ const {
   automationFlows: flows,
   automationTags: tags,
   automationUnsubscribes: unsubscribes,
+  communityEvents,
   courses,
+  eventTicketTiers,
   peopleSegments,
   storeProducts,
   user: users,
@@ -274,22 +276,38 @@ export function createAutomationFlows(
   }
 
   async function options(rows: FlowRow[]) {
-    const [courseRows, productRows, tagRows, segmentRows] = await Promise.all([
-      db
-        .select({ id: courses.id, title: courses.title })
-        .from(courses)
-        .orderBy(courses.title),
-      db
-        .select({ slug: storeProducts.slug, title: storeProducts.title })
-        .from(storeProducts)
-        .where(ne(storeProducts.status, "archived"))
-        .orderBy(storeProducts.title),
-      db.selectDistinct({ tag: tags.tag }).from(tags).limit(200),
-      db
-        .select({ id: peopleSegments.id, name: peopleSegments.name })
-        .from(peopleSegments)
-        .orderBy(peopleSegments.name),
-    ]);
+    const [courseRows, productRows, tagRows, segmentRows, eventRows] =
+      await Promise.all([
+        db
+          .select({ id: courses.id, title: courses.title })
+          .from(courses)
+          .orderBy(courses.title),
+        db
+          .select({ slug: storeProducts.slug, title: storeProducts.title })
+          .from(storeProducts)
+          .where(ne(storeProducts.status, "archived"))
+          .orderBy(storeProducts.title),
+        db.selectDistinct({ tag: tags.tag }).from(tags).limit(200),
+        db
+          .select({ id: peopleSegments.id, name: peopleSegments.name })
+          .from(peopleSegments)
+          .orderBy(peopleSegments.name),
+        // Events that sell tickets (PRD 147, part C2), for "Buys a ticket"
+        // and "Checks in": the newest first.
+        db
+          .selectDistinct({
+            id: communityEvents.id,
+            title: communityEvents.title,
+            startsAt: communityEvents.startsAt,
+          })
+          .from(communityEvents)
+          .innerJoin(
+            eventTicketTiers,
+            eq(eventTicketTiers.eventId, communityEvents.id),
+          )
+          .orderBy(desc(communityEvents.startsAt))
+          .limit(200),
+      ]);
     const used = new Set(tagRows.map((row) => row.tag));
     for (const row of rows) {
       const read = readFlow(row);
@@ -307,6 +325,7 @@ export function createAutomationFlows(
       products: productRows,
       tags: [...used].sort(),
       segments: segmentRows,
+      events: eventRows.map(({ id, title }) => ({ id, title })),
     };
   }
 

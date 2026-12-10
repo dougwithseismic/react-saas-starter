@@ -142,6 +142,7 @@ import {
   recordRefundRequest,
   refundPending,
 } from "../store/timeline.js";
+import type { FollowUp } from "./follow-up.js";
 import {
   ticketHref,
   ticketLinkOf,
@@ -156,6 +157,7 @@ const {
   eventTicketTiers: tiers,
   eventTicketSettings: ticketSettings,
   eventTickets: tickets,
+  eventTicketNotices: holderNotices,
   eventTicketWaitlist: waitlist,
   communitySpaces: spaces,
   courses,
@@ -579,6 +581,8 @@ export type TicketsDeps = {
    * a space's members). Unset: nobody's let in, so the tier isn't sold.
    */
   opensSpace?: (userId: string, spaceId: string) => Promise<boolean>;
+  /** The after-event email's words for one holder (part C2). */
+  followUp?: Pick<FollowUp, "email">;
 };
 
 /**
@@ -1564,6 +1568,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
               // Only the tickets the code took something off.
               discountCode: priced.off > 0 ? usedCode : null,
               status: valid ? (approval ? "pending" : "valid") : "held",
+              // When it became valid, for automations (part C2).
+              issuedAt: valid && !approval ? at : null,
               requestId,
               approvalUntil,
               code: newCode(),
@@ -1850,6 +1856,7 @@ export function createTickets(db: Database, deps: TicketsDeps) {
             voidReason: null,
             voidedAt: null,
             approvalUntil: null,
+            issuedAt: sql`coalesce(${tickets.issuedAt}, ${at.toISOString()}::timestamptz)`,
             updatedAt: at,
           })
           .where(inArray(tickets.id, ids));
@@ -2001,7 +2008,12 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       if (!order) {
         await tx
           .update(tickets)
-          .set({ status: "valid", approvalUntil: null, updatedAt: at })
+          .set({
+            status: "valid",
+            approvalUntil: null,
+            issuedAt: sql`coalesce(${tickets.issuedAt}, ${at.toISOString()}::timestamptz)`,
+            updatedAt: at,
+          })
           .where(inArray(tickets.id, ids));
         return { list, order };
       }
@@ -2438,6 +2450,64 @@ export function createTickets(db: Database, deps: TicketsDeps) {
     return venue || "Online";
   }
 
+  /** When and where, as the top of a ticket email. */
+  const eventTable = (event: EventRow): EmailBlock => ({
+    type: "table",
+    rows: [
+      ["When", eventWhenWords(event)],
+      ["Where", whereWords(event)],
+    ],
+    strong: 0,
+  });
+
+  /** Each ticket in an email: its tier and name, QR code and code. */
+  function ticketLines(list: TicketRow[]): EmailBlock[] {
+    return list.flatMap((ticket): EmailBlock[] => {
+      const token = ticketToken(secret, ticket.id, ticket.version);
+      return [
+        { type: "heading", text: `${ticket.tierName} · ${ticket.name}` },
+        {
+          type: "image",
+          src: `${origin}/api/tickets/${encodeURIComponent(token)}/qr.gif`,
+          alt: `Ticket ${ticket.code}`,
+          width: 180,
+        },
+        { type: "paragraph", text: `Ticket ${ticket.code}`, quiet: true },
+        ...(list.length > 1
+          ? [
+              {
+                type: "link" as const,
+                href: `${origin}${ticketPath(token)}`,
+                label: "Open this ticket",
+              },
+            ]
+          : []),
+      ];
+    });
+  }
+
+  function calendarLinks(event: EventRow): EmailBlock[] {
+    const slug = event.slug ?? "";
+    const url = `${origin}${eventPath(slug)}`;
+    const calendar = eventCalendar(origin, {
+      id: event.id,
+      title: event.title,
+      description: event.summary || event.description,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      location: locationOf(event, url),
+      slug,
+    });
+    return [
+      {
+        type: "link",
+        href: `${origin}${calendar.ics}`,
+        label: "Add to your calendar",
+      },
+      { type: "link", href: calendar.google, label: "Add to Google Calendar" },
+    ];
+  }
+
   /** Several tickets in the buyer's own name: some are to be named later. */
   const namedLater = (list: TicketRow[]) =>
     list.length > 1 &&
@@ -2500,61 +2570,11 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       );
       if (!mine.length || event.cancelledAt) continue;
       const first = mine[0] as TicketRow;
-      const slug = event.slug ?? "";
-      const url = `${origin}${eventPath(slug)}`;
-      const calendar = eventCalendar(origin, {
-        id: event.id,
-        title: event.title,
-        description: event.summary || event.description,
-        startsAt: event.startsAt,
-        endsAt: event.endsAt,
-        location: locationOf(event, url),
-        slug,
-      });
       const blocks: EmailBlock[] = [
-        {
-          type: "table",
-          rows: [
-            ["When", eventWhenWords(event)],
-            ["Where", whereWords(event)],
-          ],
-          strong: 0,
-        },
+        eventTable(event),
+        ...ticketLines(mine),
+        ...calendarLinks(event),
       ];
-      for (const ticket of mine) {
-        const token = ticketToken(secret, ticket.id, ticket.version);
-        blocks.push(
-          { type: "heading", text: `${ticket.tierName} · ${ticket.name}` },
-          {
-            type: "image",
-            src: `${origin}/api/tickets/${encodeURIComponent(token)}/qr.gif`,
-            alt: `Ticket ${ticket.code}`,
-            width: 180,
-          },
-          { type: "paragraph", text: `Ticket ${ticket.code}`, quiet: true },
-          ...(mine.length > 1
-            ? [
-                {
-                  type: "link" as const,
-                  href: `${origin}${ticketPath(token)}`,
-                  label: "Open this ticket",
-                },
-              ]
-            : []),
-        );
-      }
-      blocks.push(
-        {
-          type: "link",
-          href: `${origin}${calendar.ics}`,
-          label: "Add to your calendar",
-        },
-        {
-          type: "link",
-          href: calendar.google,
-          label: "Add to Google Calendar",
-        },
-      );
       const many = mine.length > 1;
       try {
         await deps.sendEmail(
@@ -2594,6 +2614,131 @@ export function createTickets(db: Database, deps: TicketsDeps) {
               mine.map((row) => row.id),
             ),
           );
+      }
+    }
+    return { sent, failed };
+  }
+
+  /**
+   * The notices to ticket holders that are due (part C2): a reminder a day
+   * and an hour before, a new time, and the email after the event. One
+   * email per address with its tickets; claimed first, so two servers
+   * never send one, and put back when it fails. A reminder or new time
+   * is old news once the event has started, and nothing goes once every
+   * ticket the address held is gone (refunded or passed on).
+   */
+  async function mailHolderNotices() {
+    if (!deps.sendEmail || !deps.emailReady) return { sent: 0, failed: 0 };
+    const at = now();
+    const due = await db
+      .select({ notice: holderNotices, event: events })
+      .from(holderNotices)
+      .innerJoin(events, eq(events.id, holderNotices.eventId))
+      .where(
+        and(
+          isNull(holderNotices.emailedAt),
+          gt(holderNotices.createdAt, new Date(at.getTime() - mailFresh)),
+        ),
+      )
+      .orderBy(asc(holderNotices.createdAt))
+      .limit(mailBatch);
+    let sent = 0;
+    let failed = 0;
+    for (const { notice, event } of due) {
+      const [claimed] = await db
+        .update(holderNotices)
+        .set({ emailedAt: now() })
+        .where(
+          and(eq(holderNotices.id, notice.id), isNull(holderNotices.emailedAt)),
+        )
+        .returning({ id: holderNotices.id });
+      if (!claimed) continue;
+      const started = event.startsAt.getTime() <= at.getTime();
+      if (
+        !event.publishedAt ||
+        event.cancelledAt ||
+        (notice.kind !== "thanks" && started)
+      )
+        continue;
+      const held = await db
+        .select()
+        .from(tickets)
+        .where(
+          and(
+            eq(tickets.eventId, event.id),
+            eq(tickets.status, "valid"),
+            sql`lower(${tickets.email}) = ${notice.email}`,
+          ),
+        )
+        .orderBy(asc(tickets.createdAt), asc(tickets.code));
+      const first = held[0];
+      if (!first) continue;
+      try {
+        if (notice.kind === "thanks") {
+          if (!deps.followUp) continue;
+          await deps.sendEmail(
+            await deps.followUp.email(
+              event,
+              { email: first.email, name: first.name },
+              held.some((ticket) => !!ticket.checkedInAt),
+            ),
+            { idempotencyKey: `event-holder-notice-${notice.id}` },
+          );
+        } else {
+          const title = event.title;
+          const when = eventWhenWords(event);
+          const many = held.length > 1;
+          const place = event.place as EventPlace;
+          const door = placeHasVenue(place)
+            ? ` Show ${many ? "each ticket's" : "your ticket's"} QR code at the door.`
+            : "";
+          const online = placeIsOnline(place)
+            ? " The online link is on your ticket's page from 15 minutes before it starts."
+            : "";
+          const words =
+            notice.kind === "day"
+              ? {
+                  subject: `Reminder: ${title}, ${when}`,
+                  body: `${title} starts within a day.${door}${online}`,
+                }
+              : notice.kind === "hour"
+                ? {
+                    subject: `Starting soon: ${title}`,
+                    body: `${title} starts within the hour.${door}${online}`,
+                  }
+                : {
+                    subject: `New time for ${title}`,
+                    body: `${title} has a new time: ${when}. ${many ? "Your tickets still work" : "Your ticket still works"}.${online}`,
+                  };
+          await deps.sendEmail(
+            {
+              kind: "ticket",
+              email: first.email,
+              name: first.name.split(" ")[0] || "there",
+              ...words,
+              title: many ? "Open your first ticket" : "Open your ticket",
+              blocks: [
+                eventTable(event),
+                // At a venue, the codes to show; online, the page has the link.
+                ...(placeHasVenue(place) ? ticketLines(held) : []),
+                ...(notice.kind === "hour" ? [] : calendarLinks(event)),
+              ],
+              url: `${origin}${ticketHref(secret, first.id, first.version)}`,
+            },
+            { idempotencyKey: `event-holder-notice-${notice.id}` },
+          );
+        }
+        sent += 1;
+      } catch (error) {
+        failed += 1;
+        logger?.warn(
+          { errorName: error instanceof Error ? error.name : "Error" },
+          "An email to a ticket holder failed; the next run retries",
+        );
+        await db
+          .update(holderNotices)
+          .set({ emailedAt: null })
+          .where(eq(holderNotices.id, notice.id));
       }
     }
     return { sent, failed };
@@ -3768,7 +3913,18 @@ export function createTickets(db: Database, deps: TicketsDeps) {
       await step(tendWaitlists, "Offering waitlist places failed");
       await step(() => mailOffers(), "Sending waitlist offers failed");
       await step(tellLateCancels, "Telling a cancelled event's holders failed");
-      return mailTickets();
+      const notices = await mailHolderNotices().catch((error: unknown) => {
+        logger?.warn(
+          { errorName: error instanceof Error ? error.name : "Error" },
+          "Sending ticket holders' reminders failed",
+        );
+        return { sent: 0, failed: 0 };
+      });
+      const sent = await mailTickets();
+      return {
+        sent: sent.sent + notices.sent,
+        failed: sent.failed + notices.failed,
+      };
     },
     sellsTickets: (eventId: string) => sellsTickets(db, eventId),
   };

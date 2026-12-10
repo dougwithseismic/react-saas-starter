@@ -44,6 +44,8 @@ const triggers: Record<FlowTrigger["type"], FlowTrigger> = {
   plan_changed: { type: "plan_changed", from: null, to: null },
   payment_failed: { type: "payment_failed" },
   checkout_abandoned: { type: "checkout_abandoned", product: null },
+  ticket_bought: { type: "ticket_bought", eventId: null },
+  ticket_checked_in: { type: "ticket_checked_in", eventId: "event_1" },
 };
 
 test("every trigger can fire on a site with billing on and a course", () => {
@@ -108,7 +110,16 @@ test("course triggers can't fire with no course, or with theirs gone", () => {
 test("a site with no billing and no courses: only what any site has can fire", () => {
   assert.deepEqual(
     flowTriggerTypes.filter((type) => !triggerCantFire(triggers[type], bare)),
-    ["signed_up", "subscribed", "event_attended", "tag_added", "inactive"],
+    [
+      "signed_up",
+      "subscribed",
+      "event_attended",
+      "tag_added",
+      "inactive",
+      // A free ticket or one sold at the door needs no billing.
+      "ticket_bought",
+      "ticket_checked_in",
+    ],
   );
 });
 

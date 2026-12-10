@@ -23,6 +23,7 @@ export const emptyOptions: FlowOptions = {
   products: [],
   tags: [],
   segments: [],
+  events: [],
 };
 
 const statusBadges: Record<
@@ -78,6 +79,12 @@ export function triggerDetail(trigger: FlowTrigger, options: FlowOptions) {
       return trigger.tag || null;
     case "inactive":
       return plural(trigger.days, "day");
+    case "ticket_bought":
+    case "ticket_checked_in":
+      return trigger.eventId
+        ? (options.events.find((each) => each.id === trigger.eventId)?.title ??
+            "An event that's gone")
+        : "Any event";
     default:
       return null;
   }

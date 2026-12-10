@@ -254,7 +254,7 @@ export function InboxPreview() {
             : `From ${draft.from}.`}{" "}
           Phones show about 40 characters of the subject and 90 of the preview
           text
-          {spec.kind === "automation"
+          {spec.kind === "automation" || spec.kind === "event"
             ? "; a first name shows as the reader's own."
             : "."}
         </p>

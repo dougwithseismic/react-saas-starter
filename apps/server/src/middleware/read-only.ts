@@ -85,6 +85,10 @@ const visitorWrites = [
   // An automation email's "stop these emails" link (PRD 123): its token
   // says whose.
   /^\/api\/automations\/(unsubscribe|unsubscribe\/one-click)$/,
+  // An event's after-email answer and its messages' "stop these" link
+  // (PRD 147, part C2): the token says whose.
+  /^\/api\/event-feedback\/[^/]+$/,
+  /^\/api\/event-messages\/(stop|stop\/one-click)$/,
   /^\/api\/site\/(paywall-email|consent|personalise)$/,
   /^\/api\/pages\/unlock$/,
   /^\/api\/store\/cart\/(items|items\/[^/]+|note|fix|discount)$/,

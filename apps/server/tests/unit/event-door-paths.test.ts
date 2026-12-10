@@ -22,3 +22,16 @@ test("door staff links and ticket links are logged without their secret", () => 
     "/api/tickets/waitlist/:token/leave",
   );
 });
+
+// An after-event feedback link (part C2) is an attendee's own.
+test("feedback links are logged without their token", () => {
+  assert.equal(loggedPath("/feedback/ZXZ0.c2ln"), "/feedback/:token");
+  assert.equal(
+    loggedPath("/api/event-feedback/ZXZ0.c2ln"),
+    "/api/event-feedback/:token",
+  );
+  assert.equal(
+    loggedPath("/api/event-messages/stop/one-click"),
+    "/api/event-messages/stop/one-click",
+  );
+});

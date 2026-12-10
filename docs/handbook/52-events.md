@@ -1,6 +1,6 @@
 ---
 title: Events
-summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Part B2b adds tiers for members only (of a space, a plan or a course), tiers that need the host's yes (a paid one's card only authorised until then), a waitlist once it's sold out whose first in line is offered a freed place for 24 hours, and refunding everyone when an event is cancelled. Part C1 adds the door page at /door/<event id> (or a door staff link): QR check-in from the phone's camera, search by name or door code, each ticket admitted once with live counts, working offline and syncing after, and door sales kept as paid orders; and the People tab's filters, check-ins and CSV. Messages, reminders and automations (C2) and receipts, reports and agent tools (C3) are still to come.
+summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Part B2b adds tiers for members only (of a space, a plan or a course), tiers that need the host's yes (a paid one's card only authorised until then), a waitlist once it's sold out whose first in line is offered a freed place for 24 hours, and refunding everyone when an event is cancelled. Part C1 adds the door page at /door/<event id> (or a door staff link): QR check-in from the phone's camera, search by name or door code, each ticket admitted once with live counts, working offline and syncing after, and door sales kept as paid orders; and the People tab's filters, check-ins and CSV. Part C2 adds messages to attendees (designed on the email canvas, to everyone or some tiers, sent through the newsletter's provider with a link that stops them), ticket holders' reminders a day and an hour before and a new time when it moves, the email two hours after it ends (thanks or sorry we missed you, the replay, "How was it?" from 1 to 5 at /feedback/<token>, and what's next), and the automation triggers "Buys a ticket" and "Checks in", with "Attends an event" firing at the door for ticketed events. Receipts, reports and agent tools (C3) are still to come.
 area: Product
 order: 52
 ---
@@ -396,7 +396,8 @@ tier's (at least it for pay what you want), with no booking fee and no tax line.
 Stripe session, valid tickets (let in at once unless `admit: false`), and a timeline entry
 "Paid at the door in cash, sold by …"; the tickets are emailed when an email is given
 (otherwise they're marked emailed). Admin → Store → Orders shows **At the door** and offers no
-Stripe refund. `order.paid` app events aren't raised (automations are part C2). This is the
+Stripe refund. `order.paid` app events aren't raised; its tickets start "Buys a ticket" and
+"Checks in" like any (part C2). This is the
 one store order Stripe's webhook doesn't write (see `docs/DECISIONS.md`). A cancelled event
 sells nothing at the door.
 
@@ -410,10 +411,75 @@ shows when each ticket came in and who let them in, and marks door sales. **Expo
 answer, ticket, door code, came, let in by, sold at the door, newsletter, registered, and a
 column per question. It's a people export (`csvExports.people`), so the demo is refused it.
 
-## Seams for parts C2 and C3
+## Messages, reminders and the after-event email (part C2)
 
-Check-ins are `event_tickets.checked_in_at`, so "Checks in" and "Attends an event" (C2) and the
-check-in rate and no-shows (C3) read them; door sales are orders with `door_payment`.
+**Messages to attendees.** The People tab of an event for anyone (or unlisted) has **Messages
+to attendees**: **Email attendees** makes a draft (`POST /api/admin/events/<id>/messages`, up
+to 50 an event) whose subject is the event's title and whose design is its name, when and
+where, and opens it full window on the email canvas at
+`/admin/events/<id>/messages/<message id>`, as itself like a campaign: no sample, no form. It
+saves as it's made (`PUT …/<message id>` with `baseUpdatedAt`; a stale copy is a 409 and the
+canvas offers to reload). **Who gets it** sits in the right panel: the tiers (none ticked is
+everyone, free registrations too) and at the door (anyone, only who was let in, only who
+wasn't), counted as it changes (`POST …/messages/reach`, which the demo may call, as it may
+`…/preview`). The canvas greets each reader by first name like an automation's email. **Send**
+saves, runs Checks, then asks with the count ("You can't unsend it") and posts `…/send` with
+the copy it showed; a test goes to the admin with "[Test]" before the subject. A sent message
+is only looked at, with a **Results** tab (sent, skipped, failed); drafts can be deleted.
+
+Sending lists each address once in `event_message_deliveries`, holders of valid tickets of the
+chosen tiers and, with no tier ticked, free registrations that are going. An address that
+bounced, complained or was suppressed by the newsletter, or that stopped this event's messages,
+is marked skipped then. The events tick sends the rest through the newsletter's provider in
+its batches and only while the newsletter isn't paused, from its sender, with
+`List-Unsubscribe` one-click and a footer saying they have a place at the event; a provider's
+refusal is tried again a minute then five minutes later before it's marked failed, and a
+delivery claimed but never settled isn't sent twice. The footer's link opens
+`/email/events?token=…` (`POST /api/event-messages/stop`, or `…/stop/one-click` from the
+mail app), which stops messages about that event to that address (`event_message_stops`);
+tickets, reminders and the after-event email still come. A cancelled event's messages can't be sent (409).
+
+There's no "tag attendees" button: an automation started by "Buys a ticket" or "Checks in"
+(below) with a tag step tags them, and segments read tags and purchases.
+
+**Ticket holders' notices** (`event_ticket_notices`, one per address and kind per event,
+however many tickets the address holds): a **reminder a day and an hour before** ("Reminder:
+<title>, <when>" and "Starting soon: <title>"), with each ticket's QR code at a venue and the
+ticket page's online link for an online event; a **new time** ("New time for <title>") when an
+admin moves its start; and **the email after it**. They go as the `ticket` and `eventFollowUp`
+account emails, so each opens on the canvas in Admin → Emails. A member who answered going or
+maybe with the same address gets the community's reminder only. A reminder or new time isn't sent once the
+event has started, and nothing goes once every ticket the address held is gone.
+
+**After the event.** Two hours after it ends, every address with a valid ticket and every free
+registration that's going gets the `eventFollowUp` email: someone let in at the door is thanked
+for coming, a ticket holder who wasn't (at an event whose door let people in) gets a sorry we
+missed you with no question, and anyone else (an event that didn't scan, a registration) is
+thanked for joining. It has the replay once a lesson is made from the recording (otherwise the
+event's page) and up to three events coming up. "How was it?" is five links,
+`/feedback/<token>?score=n`, the token signed over the event and the address. The page keeps the
+score as it opens (`PUT /api/event-feedback/<token>`), shows it chosen, and offers **Anything to
+add?**; answering again changes it (`event_feedback`, one per address per event). `/feedback` is
+an app path and a reserved slug, never indexed, and analytics and the request log record it as
+`/feedback/:token`. The People tab shows **How it went** (the average, a bar per score, the
+comments, newest first; `GET /api/admin/events/<id>/feedback`) once anyone has answered, and each
+attendee's score and comment, the comment masked for the demo.
+
+**Automations.** "Buys a ticket" (`ticket_bought`) starts a ticket's holder when it becomes
+valid (`event_tickets.issued_at`: paid, free, approved or sold at the door); "Checks in"
+(`ticket_checked_in`) when it's let in, read by when the server recorded the scan
+(`check_in_recorded_at`) so a scan kept offline counts when it arrives. Both can name an event
+or take any, and start each holder once per event. At an event that sells tickets, "Attends an
+event" fires with "Checks in"; one whose door let nobody in starts its holders when it ends,
+as space events start who answered going. Only an address that's confirmed starts anyone: an
+account's verified email, the email Stripe took for its paid order, or a ticket that was let in.
+See [Automations](38-automations.md).
+
+## Seams for part C3
+
+Check-ins are `event_tickets.checked_in_at`, so the check-in rate and no-shows read them; door
+sales are orders with `door_payment`; feedback is `event_feedback` and message results are
+`event_message_deliveries`.
 
 ## File map
 
@@ -459,9 +525,21 @@ check-in rate and no-shows (C3) read them; door sales are orders with `door_paym
   `apps/server/src/modules/community/attendees-csv.ts`,
   `apps/web/src/features/events/door/` (`page.tsx`, `scanner.tsx`, `store.ts`, `use-door.ts`),
   `apps/web/src/features/events/admin/people.tsx`.
+- Messages, notices and feedback: `packages/db/drizzle/0170_event-messages.sql`
+  (`event_messages`, `event_message_deliveries`, `event_message_stops`, `event_feedback`,
+  `event_ticket_notices`, `event_tickets.issued_at`, `check_in_recorded_at`),
+  `packages/contracts/src/event-messages.ts`, `apps/server/src/modules/events/messages.ts`,
+  `message-routes.ts`, `follow-up.ts`, the notices in `tickets.ts`,
+  `packages/emails/src/templates/event-follow-up.tsx`,
+  `apps/web/src/features/email-editor/event-message-kind.tsx` (the canvas),
+  `apps/web/src/features/events/admin/messages.tsx` (People's cards),
+  `apps/web/src/features/events/messages/` (`feedback-page.tsx`, `stop-page.tsx`,
+  `queries.ts`); the triggers are in `apps/server/src/modules/automations/flow-engine.ts`.
 - Tests: `apps/server/tests/integration/events.test.ts`, `event-tickets.test.ts`,
   `event-tickets-options.test.ts`, `event-tickets-b2b.test.ts`, `event-door.test.ts`,
+  `event-messages.test.ts`,
   `apps/web/tests/event-door.test.ts`,
   `tests/unit/ticket-options.test.ts`, `ticket-b2b.test.ts`,
   `community-event*.test.ts`,
-  `apps/web/tests/e2e/events.spec.ts`, `community-events.spec.ts`.
+  `apps/web/tests/e2e/events.spec.ts`, `community-events.spec.ts`, `event-door.spec.ts`,
+  `event-messages.spec.ts`.

@@ -1425,6 +1425,56 @@ function Blocks({ blocks }: { blocks: readonly EmailBlock[] }) {
                 </tbody>
               </table>
             );
+          case "choices":
+            // A row of choices side by side (an event's "How was it?", PRD
+            // 147 part C2): each a link in a bordered cell, the whole cell
+            // to tap on a phone.
+            return (
+              <table
+                key={key}
+                role="presentation"
+                cellPadding={0}
+                cellSpacing={0}
+                width="100%"
+                style={{ borderCollapse: "separate", margin: "0 0 20px" }}
+              >
+                <tbody>
+                  <tr>
+                    {block.options.map((option, at) => (
+                      <td
+                        // biome-ignore lint/suspicious/noArrayIndexKey: the choices' own order
+                        key={at}
+                        align="center"
+                        className={dark.border}
+                        style={{
+                          border: `1px solid ${look.palette.border}`,
+                          borderRadius: "8px",
+                          padding: 0,
+                          width: `${Math.floor(100 / block.options.length)}%`,
+                        }}
+                      >
+                        <a
+                          href={option.href}
+                          className={dark.link}
+                          style={{
+                            color: look.palette.link,
+                            display: "block",
+                            fontFamily: look.body,
+                            fontSize: "15px",
+                            fontWeight: 700,
+                            lineHeight: "20px",
+                            padding: "12px 4px",
+                            textDecoration: "none",
+                          }}
+                        >
+                          {option.label}
+                        </a>
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            );
         }
         return null;
       })}

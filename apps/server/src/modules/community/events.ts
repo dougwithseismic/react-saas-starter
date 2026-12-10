@@ -129,6 +129,7 @@ const {
   eventRegistrations: registrations,
   eventRegistrationNotices: guestNotices,
   eventTickets: tickets,
+  eventTicketNotices: ticketNotices,
   communityMemberSettings,
   communityModerators,
   courses,
@@ -913,6 +914,18 @@ export function createCommunityEvents(
       where ${registrations.eventId} = ${eventId}
         and ${registrations.status} in ('going', 'waitlist')
       on conflict do nothing`);
+    // Ticket holders hear of a new time too (PRD 147, part C2); a
+    // cancellation reaches them with its refund (the tickets module).
+    if (kind === "moved")
+      await tx.execute(sql`
+        insert into ${ticketNotices} (id, event_id, email, kind, key, created_at)
+        select gen_random_uuid()::text, ${eventId}, held.email, 'moved', ${key},
+          ${at.toISOString()}::timestamptz
+        from (
+          select distinct lower(${tickets.email}) as email from ${tickets}
+          where ${tickets.eventId} = ${eventId} and ${tickets.status} = 'valid'
+        ) held
+        on conflict do nothing`);
   }
 
   /**
@@ -1622,7 +1635,36 @@ export function createCommunityEvents(
             and ${events.startsAt} > ${after.toISOString()}::timestamptz
             and ${events.startsAt} <= ${until.toISOString()}::timestamptz
           on conflict do nothing`);
-        made += (result.rowCount ?? 0) + (guests.rowCount ?? 0);
+        // Ticket holders (PRD 147, part C2), once per address however many
+        // tickets it holds (the events module sends).
+        const holders = await db.execute(sql`
+          insert into ${ticketNotices} (id, event_id, email, kind, key, created_at)
+          select gen_random_uuid()::text, ${events.id}, held.email, ${kind},
+            ${`${kind}@`} || (extract(epoch from ${events.startsAt}) * 1000)::bigint,
+            ${at.toISOString()}::timestamptz
+          from ${events}
+          join (
+            select distinct ${tickets.eventId} as event_id,
+              lower(${tickets.email}) as email
+            from ${tickets} where ${tickets.status} = 'valid'
+          ) held on held.event_id = ${events.id}
+          where ${events.publishedAt} is not null
+            and ${events.cancelledAt} is null
+            and ${events.startsAt} > ${after.toISOString()}::timestamptz
+            and ${events.startsAt} <= ${until.toISOString()}::timestamptz
+            -- A member who answered going or maybe has theirs above.
+            and not exists (
+              select 1 from ${rsvps}
+              join ${schema.user} u on u.id = ${rsvps.userId}
+              where ${rsvps.eventId} = ${events.id}
+                and ${rsvps.status} in ('going', 'maybe')
+                and lower(u.email) = held.email
+            )
+          on conflict do nothing`);
+        made +=
+          (result.rowCount ?? 0) +
+          (guests.rowCount ?? 0) +
+          (holders.rowCount ?? 0);
       }
       return { made };
     },
@@ -2178,6 +2220,21 @@ export function createCommunityEvents(
         });
       const cameAt = new Map(came.map((row) => [row.userId, row.at] as const));
       const answered = new Set(rows.map((row) => row.userId));
+      // What each address answered the after-event email (PRD 147, C2).
+      const said = new Map(
+        (
+          await db
+            .select({
+              email: schema.eventFeedback.email,
+              score: schema.eventFeedback.score,
+              comment: schema.eventFeedback.comment,
+            })
+            .from(schema.eventFeedback)
+            .where(eq(schema.eventFeedback.eventId, id))
+        ).map((row) => [row.email, { score: row.score, comment: row.comment }]),
+      );
+      const feedbackOf = (email: string) =>
+        said.get(email.toLowerCase()) ?? null;
       return {
         attendees: [
           ...rows.map((row) => ({
@@ -2189,6 +2246,7 @@ export function createCommunityEvents(
             newsletter: false,
             at: row.at.toISOString(),
             came: iso(cameAt.get(row.userId) ?? null),
+            feedback: feedbackOf(row.email),
           })),
           ...registered.map((row) => ({
             userId: row.userId,
@@ -2202,6 +2260,7 @@ export function createCommunityEvents(
             newsletter: row.newsletter,
             at: row.updatedAt.toISOString(),
             came: row.userId ? iso(cameAt.get(row.userId) ?? null) : null,
+            feedback: feedbackOf(row.email),
           })),
           ...ticketed.map((row) => ({
             userId: null,
@@ -2221,6 +2280,7 @@ export function createCommunityEvents(
             newsletter: false,
             at: row.at.toISOString(),
             came: iso(row.checkedInAt),
+            feedback: feedbackOf(row.email),
           })),
           ...came
             .filter((row) => !answered.has(row.userId))
@@ -2233,6 +2293,7 @@ export function createCommunityEvents(
               newsletter: false,
               at: row.at.toISOString(),
               came: row.at.toISOString(),
+              feedback: feedbackOf(row.email),
             })),
         ],
       };

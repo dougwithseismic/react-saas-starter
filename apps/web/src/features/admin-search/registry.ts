@@ -395,6 +395,8 @@ export const recordRoutes: Record<string, string> = {
   "/admin/store/feeds/$feedId": "A feed, from Product feeds",
   "/admin/courses/$courseId": "Courses in the records search",
   "/admin/events/$eventId": "An event, from Events",
+  "/admin/events/$eventId/messages/$messageId":
+    "A message to an event's attendees, from its People tab",
   "/admin/newsletter/$postId": "Newsletter posts in the records search",
   "/admin/newsletter/$postId/design":
     "A post designed on the canvas, from its editor",

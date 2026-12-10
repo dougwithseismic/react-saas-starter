@@ -340,6 +340,12 @@ export function Attendees({
                     `, let in by ${person.ticket.checkedInBy}`}
                 </span>
               )}
+              {person.feedback && (
+                <span className="text-muted-foreground" data-testid="said">
+                  Said {person.feedback.score} of 5
+                  {person.feedback.comment && `: “${person.feedback.comment}”`}
+                </span>
+              )}
             </span>
             <span className="flex flex-wrap gap-1.5">
               {person.ticket && (

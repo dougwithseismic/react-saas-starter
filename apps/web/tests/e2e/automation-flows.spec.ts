@@ -217,6 +217,7 @@ async function stub(
     products: [{ slug: "starter-kit", title: "Starter kit" }],
     tags: ["paid-customer", "vip"],
     segments: [],
+    events: [{ id: "event_1", title: "Spring meetup" }],
   };
   const optionsNow = (): FlowList["options"] => ({
     ...options,
@@ -592,6 +593,13 @@ test("an admin uses a starter, changes its trigger and steps, and saves", async 
   const when = trigger.getByLabel("Starts when someone");
   await expect(when).toHaveValue("plan_started");
   await expect(trigger.getByLabel("Plan")).toHaveValue("pro");
+  // A ticket's triggers (PRD 147, part C2) name an event, or any; the
+  // event stays from one to the other.
+  await when.selectOption({ label: "Buys a ticket" });
+  await expect(trigger.getByLabel("Event")).toHaveValue("");
+  await trigger.getByLabel("Event").selectOption({ label: "Spring meetup" });
+  await when.selectOption({ label: "Checks in" });
+  await expect(trigger.getByLabel("Event")).toHaveValue("event_1");
   await when.selectOption({ label: "Gets a tag" });
   await trigger.getByLabel("Tag").fill("VIP ");
   await trigger

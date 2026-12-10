@@ -4,8 +4,9 @@
  *
  * Starting people: triggers are read from what the product already
  * records, each through a cursor in `job_runs`: the app event outbox
- * (sign-ups, plans, store orders, courses), newsletter confirmations and
- * community events that have ended. A window is read, everyone it starts is
+ * (sign-ups, plans, store orders, courses), newsletter confirmations,
+ * community events that have ended, and (PRD 147, part C2) tickets issued
+ * and checked in. A window is read, everyone it starts is
  * inserted (unique per automation, address and entry key, so reading a
  * window twice starts nobody twice), then the cursor moves by
  * compare-and-set. Each tick also reads the ten minutes before the cursor
@@ -106,6 +107,9 @@ const {
   communityEventRsvps,
   communityEvents,
   eventRegistrations,
+  eventTickets,
+  eventTicketTiers,
+  storeOrders,
   courseEnrolments,
   jobRuns,
   member,
@@ -126,6 +130,8 @@ export const flowJobs = {
   events: "automations.flows.events",
   inactive: "automations.flows.inactive",
   abandoned: "automations.flows.abandoned",
+  tickets: "automations.flows.tickets",
+  checkIns: "automations.flows.check-ins",
 } as const;
 
 const minute = 60_000;
@@ -202,6 +208,8 @@ type Signal = {
   products?: string[];
   courseId?: string;
   tag?: string;
+  /** The event a ticket is for (PRD 147, part C2). */
+  eventId?: string;
 };
 
 const stepsSchema = z.array(flowStepSchema);
@@ -274,6 +282,9 @@ function fires(trigger: FlowTrigger, signal: Signal) {
       return trigger.courseId === null || signal.courseId === trigger.courseId;
     case "tag_added":
       return signal.tag === trigger.tag;
+    case "ticket_bought":
+    case "ticket_checked_in":
+      return trigger.eventId === null || signal.eventId === trigger.eventId;
     case "plan_changed":
       return (
         (trigger.from === null || signal.plan?.from === trigger.from) &&
@@ -892,6 +903,145 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
     return { end, started: await start(signals, listening) };
   }
 
+  /**
+   * A ticket's address counts as confirmed (PRD 147, part C2) when it's an
+   * account's verified email, the email Stripe took for its paid order, or
+   * its holder was let in at the door with it: a buyer can type anyone's
+   * address for a free ticket or one for someone else.
+   */
+  const confirmedTicket = sql`(
+    ${eventTickets.checkedInAt} is not null
+    or exists (
+      select 1 from ${users} u
+      where lower(u.email) = lower(${eventTickets.email})
+        and u.email_verified and u.banned is not true
+    )
+    or exists (
+      select 1 from ${storeOrders} o
+      where o.id = ${eventTickets.orderId}
+        and o.stripe_session_id is not null
+        and lower(o.email) = lower(${eventTickets.email})
+    )
+  )`;
+
+  const holder = async (row: { email: string; name: string }) => {
+    const person = await personByEmail(row.email.toLowerCase());
+    return { ...person, name: person.name ?? row.name };
+  };
+
+  /**
+   * "Buys a ticket" (PRD 147, part C2): tickets that became valid in the
+   * window (paid, free, approved or sold at the door), once per holder per
+   * event, however many tickets they hold.
+   */
+  async function fromTickets(live: LiveFlow[], after: Date, until: Date) {
+    const listening = wants(live, ["ticket_bought"]);
+    if (!listening.length) return { end: until, started: 0 };
+    const inWindow = (end: Date) =>
+      and(
+        gt(eventTickets.issuedAt, after),
+        lte(eventTickets.issuedAt, end),
+        eq(eventTickets.status, "valid"),
+        confirmedTicket,
+      );
+    const [last] = await db
+      .select({ at: eventTickets.issuedAt })
+      .from(eventTickets)
+      .where(inWindow(until))
+      .orderBy(asc(eventTickets.issuedAt))
+      .offset(batch - 1)
+      .limit(1);
+    const end = windowEnd(last, until);
+    const rows = await db
+      .select({
+        eventId: eventTickets.eventId,
+        email: eventTickets.email,
+        name: eventTickets.name,
+        at: eventTickets.issuedAt,
+      })
+      .from(eventTickets)
+      .where(inWindow(end))
+      .orderBy(asc(eventTickets.issuedAt));
+    const signals: Signal[] = rows.flatMap((row) =>
+      row.at
+        ? [
+            {
+              type: "ticket_bought" as const,
+              at: row.at,
+              key: `ticket-bought:${row.eventId}`,
+              context: {
+                trigger: "ticket_bought" as const,
+                eventId: row.eventId,
+              },
+              eventId: row.eventId,
+              people: once(async () => [await holder(row)]),
+            },
+          ]
+        : [],
+    );
+    return { end, started: await start(signals, listening) };
+  }
+
+  /**
+   * "Checks in" and, for a ticketed event, "Attends an event" (PRD 147,
+   * part C2): check-ins the server recorded in the window, a scan kept
+   * offline included when it arrives. Once per holder per event.
+   */
+  async function fromCheckIns(live: LiveFlow[], after: Date, until: Date) {
+    const listening = wants(live, ["ticket_checked_in", "event_attended"]);
+    if (!listening.length) return { end: until, started: 0 };
+    const inWindow = (end: Date) =>
+      and(
+        gt(eventTickets.checkInRecordedAt, after),
+        lte(eventTickets.checkInRecordedAt, end),
+        eq(eventTickets.status, "valid"),
+        isNotNull(eventTickets.checkedInAt),
+      );
+    const [last] = await db
+      .select({ at: eventTickets.checkInRecordedAt })
+      .from(eventTickets)
+      .where(inWindow(until))
+      .orderBy(asc(eventTickets.checkInRecordedAt))
+      .offset(batch - 1)
+      .limit(1);
+    const end = windowEnd(last, until);
+    const rows = await db
+      .select({
+        eventId: eventTickets.eventId,
+        email: eventTickets.email,
+        name: eventTickets.name,
+        at: eventTickets.checkInRecordedAt,
+      })
+      .from(eventTickets)
+      .where(inWindow(end))
+      .orderBy(asc(eventTickets.checkInRecordedAt));
+    const signals: Signal[] = rows.flatMap((row) => {
+      if (!row.at) return [];
+      const people = once(async () => [await holder(row)]);
+      return [
+        {
+          type: "ticket_checked_in" as const,
+          at: row.at,
+          key: `ticket-checked-in:${row.eventId}`,
+          context: {
+            trigger: "ticket_checked_in" as const,
+            eventId: row.eventId,
+          },
+          eventId: row.eventId,
+          people,
+        },
+        {
+          type: "event_attended" as const,
+          at: row.at,
+          key: `event-attended:${row.eventId}`,
+          context: { trigger: "event_attended" as const, eventId: row.eventId },
+          people,
+        },
+      ];
+    });
+    return { end, started: await start(signals, listening) };
+  }
+
   async function fromEvents(live: LiveFlow[], after: Date, until: Date) {
     const listening = wants(live, ["event_attended"]);
     if (!listening.length) return { end: until, started: 0 };
@@ -915,44 +1065,100 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       .from(communityEvents)
       .where(inWindow(end))
       .orderBy(asc(communityEvents.endsAt));
-    const signals: Signal[] = ended.map((event) => ({
-      type: "event_attended",
-      at: event.endsAt,
-      key: `event-attended:${event.id}`,
-      context: { trigger: "event_attended", eventId: event.id },
-      people: once(async () => {
-        // Members who answered going and (PRD 147) members who registered
-        // with their account's email.
-        const [going, registered] = await Promise.all([
-          db
-            .select({ userId: communityEventRsvps.userId })
-            .from(communityEventRsvps)
-            .where(
-              and(
-                eq(communityEventRsvps.eventId, event.id),
-                eq(communityEventRsvps.status, "going"),
+    // A ticketed event (PRD 147, part C2) is attended at its door: its
+    // check-ins start people as they're scanned (fromCheckIns). One whose
+    // door let nobody in (it didn't scan) starts its holders at the end.
+    const ticketed = ended.length
+      ? await db
+          .selectDistinct({
+            eventId: eventTicketTiers.eventId,
+            scanned: sql<boolean>`exists (
+              select 1 from ${eventTickets} t
+              where t.event_id = ${eventTicketTiers.eventId}
+                and t.checked_in_at is not null
+            )`,
+          })
+          .from(eventTicketTiers)
+          .where(
+            inArray(
+              eventTicketTiers.eventId,
+              ended.map((event) => event.id),
+            ),
+          )
+      : [];
+    const scanned = new Set(
+      ticketed.filter((row) => row.scanned).map((row) => row.eventId),
+    );
+    const sells = new Set(ticketed.map((row) => row.eventId));
+    const signals: Signal[] = ended
+      .filter((event) => !scanned.has(event.id))
+      .map((event) => ({
+        type: "event_attended",
+        at: event.endsAt,
+        key: `event-attended:${event.id}`,
+        context: { trigger: "event_attended", eventId: event.id },
+        people: once(async () => {
+          // Holders of its valid tickets, at a ticketed event nobody was
+          // scanned in at, whose address is confirmed.
+          const holders = sells.has(event.id)
+            ? await Promise.all(
+                (
+                  await db
+                    .select({
+                      email: sql<string>`lower(${eventTickets.email})`,
+                      name: sql<string>`min(${eventTickets.name})`,
+                    })
+                    .from(eventTickets)
+                    .where(
+                      and(
+                        eq(eventTickets.eventId, event.id),
+                        eq(eventTickets.status, "valid"),
+                        confirmedTicket,
+                      ),
+                    )
+                    .groupBy(sql`lower(${eventTickets.email})`)
+                ).map(holder),
+              )
+            : [];
+          // Members who answered going and (PRD 147) members who registered
+          // with their account's email.
+          const [going, registered] = await Promise.all([
+            db
+              .select({ userId: communityEventRsvps.userId })
+              .from(communityEventRsvps)
+              .where(
+                and(
+                  eq(communityEventRsvps.eventId, event.id),
+                  eq(communityEventRsvps.status, "going"),
+                ),
+              ),
+            db
+              .select({ userId: eventRegistrations.userId })
+              .from(eventRegistrations)
+              .where(
+                and(
+                  eq(eventRegistrations.eventId, event.id),
+                  eq(eventRegistrations.status, "going"),
+                  isNotNull(eventRegistrations.userId),
+                ),
+              ),
+          ]);
+          const members = await peopleByIds([
+            ...new Set(
+              [...going, ...registered].flatMap((row) =>
+                row.userId ? [row.userId] : [],
               ),
             ),
-          db
-            .select({ userId: eventRegistrations.userId })
-            .from(eventRegistrations)
-            .where(
-              and(
-                eq(eventRegistrations.eventId, event.id),
-                eq(eventRegistrations.status, "going"),
-                isNotNull(eventRegistrations.userId),
-              ),
+          ]);
+          const seen = new Set(holders.map((person) => person.email));
+          return [
+            ...holders,
+            ...members.filter(
+              (person) => !seen.has(person.email.toLowerCase()),
             ),
-        ]);
-        return peopleByIds([
-          ...new Set(
-            [...going, ...registered].flatMap((row) =>
-              row.userId ? [row.userId] : [],
-            ),
-          ),
-        ]);
-      }),
-    }));
+          ];
+        }),
+      }));
     return { end, started: await start(signals, listening) };
   }
 
@@ -1830,6 +2036,12 @@ export function createFlowEngine(db: Database, deps: FlowEngineDeps) {
       );
       started += await advance(flowJobs.abandoned, at, (after, until) =>
         fromAbandoned(live, after, until),
+      );
+      started += await advance(flowJobs.tickets, at, (after, until) =>
+        fromTickets(live, after, until),
+      );
+      started += await advance(flowJobs.checkIns, at, (after, until) =>
+        fromCheckIns(live, after, until),
       );
       started += await fromInactivity(live, at);
       const email = once(emailState);

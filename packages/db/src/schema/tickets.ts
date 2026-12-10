@@ -176,11 +176,23 @@ export const eventTickets = pgTable(
     }),
     checkedInName: text("checked_in_name"),
     checkInKey: text("check_in_key"),
+    // Part C2: when it first became valid (paid, free, approved or sold at
+    // the door), and when the server recorded its check-in (a scan kept
+    // offline arrives late): what automations' "Buys a ticket" and "Checks
+    // in" read past their cursors.
+    issuedAt: at("issued_at"),
+    checkInRecordedAt: at("check_in_recorded_at"),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
   (t) => [
     index("event_tickets_event_idx").on(t.eventId, t.status),
+    index("event_tickets_issued_idx")
+      .on(t.issuedAt)
+      .where(sql`${t.issuedAt} is not null`),
+    index("event_tickets_check_in_recorded_idx")
+      .on(t.checkInRecordedAt)
+      .where(sql`${t.checkInRecordedAt} is not null`),
     index("event_tickets_tier_idx").on(t.tierId, t.status),
     index("event_tickets_order_idx").on(t.orderId),
     index("event_tickets_email_idx").on(sql`lower(${t.email})`),
@@ -250,5 +262,146 @@ export const eventTicketWaitlist = pgTable(
       "event_ticket_waitlist_status",
       sql`${t.status} in ('waiting', 'offered', 'bought', 'lapsed', 'left', 'closed')`,
     ),
+  ],
+);
+
+// Part C2: what an email says to a ticket holder about their event: a
+// reminder a day and an hour before, a new time, and the email after it.
+// One per address per event per key (a reminder's key carries the start,
+// so a moved event reminds again), claimed by `emailed_at` like a
+// registration's notices.
+export const eventTicketNotices = pgTable(
+  "event_ticket_notices",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
+    // Lower-cased.
+    email: text("email").notNull(),
+    kind: text("kind").notNull(),
+    key: text("key").notNull(),
+    emailedAt: at("emailed_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("event_ticket_notices_key_idx").on(t.eventId, t.email, t.key),
+    index("event_ticket_notices_unmailed_idx")
+      .on(t.createdAt)
+      .where(sql`${t.emailedAt} is null`),
+    check(
+      "event_ticket_notices_kind",
+      sql`${t.kind} in ('day', 'hour', 'moved', 'thanks')`,
+    ),
+  ],
+);
+
+// Part C2: an email to an event's attendees, designed on the email canvas.
+// A draft until it's sent; sending lists who gets it once (deliveries),
+// which the events tick sends through the newsletter's provider.
+export const eventMessages = pgTable(
+  "event_messages",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull().default(""),
+    preheader: text("preheader").notNull().default(""),
+    design: jsonb("design").notNull(),
+    // { tierIds: string[], in: "yes" | "no" | null }
+    audience: jsonb("audience").notNull(),
+    status: text("status").notNull().default("draft"),
+    recipients: integer("recipients").notNull().default(0),
+    sentAt: at("sent_at"),
+    sentBy: text("sent_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("event_messages_event_idx").on(t.eventId, t.createdAt),
+    index("event_messages_sending_idx")
+      .on(t.sentAt)
+      .where(sql`${t.status} = 'sending'`),
+    check(
+      "event_messages_status",
+      sql`${t.status} in ('draft', 'sending', 'sent')`,
+    ),
+  ],
+);
+
+// One address a sent message goes to: queued, then sent, skipped (a
+// suppressed address, or one that stopped this event's messages) or
+// failed. Claimed with `claimed_at` so two servers never send one.
+export const eventMessageDeliveries = pgTable(
+  "event_message_deliveries",
+  {
+    id: text("id").primaryKey(),
+    messageId: text("message_id")
+      .notNull()
+      .references(() => eventMessages.id, { onDelete: "cascade" }),
+    // Lower-cased.
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    status: text("status").notNull().default("queued"),
+    detail: text("detail"),
+    tries: integer("tries").notNull().default(0),
+    claimedAt: at("claimed_at"),
+    dueAt: at("due_at").defaultNow().notNull(),
+    sentAt: at("sent_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("event_message_deliveries_email_idx").on(t.messageId, t.email),
+    index("event_message_deliveries_queued_idx")
+      .on(t.dueAt)
+      .where(sql`${t.status} = 'queued'`),
+    check(
+      "event_message_deliveries_status",
+      sql`${t.status} in ('queued', 'sent', 'skipped', 'failed')`,
+    ),
+  ],
+);
+
+// An address that stopped an event's messages, by the link in one.
+export const eventMessageStops = pgTable(
+  "event_message_stops",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
+    // Lower-cased.
+    email: text("email").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("event_message_stops_idx").on(t.eventId, t.email)],
+);
+
+// Part C2: what an attendee said after the event, from the after-event
+// email's "How was it?": a score from 1 to 5 and a comment. One per address
+// per event; answering again changes it.
+export const eventFeedback = pgTable(
+  "event_feedback",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => communityEvents.id, { onDelete: "cascade" }),
+    // Lower-cased.
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    score: integer("score").notNull(),
+    comment: text("comment").notNull().default(""),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("event_feedback_email_idx").on(t.eventId, t.email),
+    check("event_feedback_score", sql`${t.score} between 1 and 5`),
   ],
 );

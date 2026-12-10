@@ -903,6 +903,11 @@ export const communityEventAttendeesSchema = z.object({
        * did (an online event's attendance).
        */
       came: z.string().nullable(),
+      /** What they said after it (PRD 147, part C2): a score from 1 to 5. */
+      feedback: z
+        .object({ score: z.number().int(), comment: z.string() })
+        .nullable()
+        .optional(),
     }),
   ),
 });

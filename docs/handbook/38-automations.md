@@ -278,9 +278,11 @@ everyone who signs up, so they work on any site, with no billing or courses.
   `job_runs` (`flowJobs`): the app event outbox (`user.signed_up`, `user.email_verified`,
   `subscription.started`, `.changed`, `.cancelled`, `payment.failed`, `order.paid`,
   `course.enrolled`, `.completed`), newsletter confirmations (`subscribers.confirmed_at`), community events
-  that ended (their `going` RSVPs) and abandoned store checkouts (`store_abandoned_checkouts`,
+  that ended (their `going` RSVPs), abandoned store checkouts (`store_abandoned_checkouts`,
   PRD 151: each its own entry, at most one run per address in 7 days across every
-  `checkout_abandoned` automation, and someone with a paid order since leaves before each step). A window is read up to 5 s behind the clock and 500 rows at
+  `checkout_abandoned` automation, and someone with a paid order since leaves before each step),
+  and (PRD 147, part C2) tickets that became valid (`event_tickets.issued_at`, flowJobs `tickets`)
+  and tickets let in at the door (`check_in_recorded_at`, flowJobs `check-ins`). A window is read up to 5 s behind the clock and 500 rows at
   a time (ties at its end included), everyone it starts is inserted, then the cursor moves by
   compare-and-set. Each tick also reads the 10 minutes behind the cursor again (`overlapMs`),
   for rows stamped before the cursor that committed after it; runs' unique keys make the
@@ -302,6 +304,18 @@ everyone who signs up, so they work on any site, with no billing or courses.
   sets off nothing. "A payment fails" reads `payment.failed`, keyed on the event: each
   Stripe retry that fails is a new signal, and the one-active-run index keeps someone already
   in it from starting again. Billing's webhook writes both events; automations only read them.
+- **Tickets** (PRD 147, part C2; see [Events](52-events.md)). "Buys a ticket"
+  (`ticket_bought {eventId|null}`) starts a ticket's holder when it becomes valid (paid, free,
+  approved or sold at the door), keyed `ticket-bought:<event id>` so a holder of several tickets
+  starts once. "Checks in" (`ticket_checked_in {eventId|null}`) starts them when it's let in,
+  read by when the server recorded the scan, so one kept offline counts when it arrives. At an
+  event that sells tickets "Attends an event" fires with "Checks in" (the same key as at the
+  end, `event-attended:<event id>`), and a ticketed event nobody was let in at starts its
+  holders, with members who answered going, when it ends. A ticket's address can be anyone's,
+  so it starts someone only when it's an account's verified email, the email Stripe took for
+  its paid order, or it was let in at the door (`confirmedTicket`). People with no account are
+  started by address and name, as subscribers are. Tagging attendees is an automation with
+  one of these triggers and a tag step.
 - **Runs** (`automation_flow_runs`): one per person and entry, unique on automation, address and
   entry key (`once`, or the trigger's own key when the automation repeats), and one active run
   per person per automation (a partial unique index). Inserts are `on conflict do nothing`, so a

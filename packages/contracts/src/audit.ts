@@ -355,6 +355,12 @@ export const auditActions = {
   "events.tickets_refunded": "Refunded a cancelled event's tickets",
   "events.door_link_made": "Made an event's door staff link",
   "events.door_link_closed": "Turned an event's door staff link off",
+  // Part C2: messages to an event's attendees.
+  "events.message_created": "Started a message to an event's attendees",
+  "events.message_saved": "Saved a message to an event's attendees",
+  "events.message_deleted": "Deleted a draft message to an event's attendees",
+  "events.message_tested": "Sent themselves a test of a message to attendees",
+  "events.message_sent": "Sent a message to an event's attendees",
   // Courses (PRD 99, part B1): cohorts and students.
   "course.cohort_created": "Added a cohort",
   "course.cohort_updated": "Edited a cohort",

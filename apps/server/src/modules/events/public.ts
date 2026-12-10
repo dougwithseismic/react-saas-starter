@@ -10,6 +10,7 @@ import type { Environment } from "../../config/env.js";
 import { createEmailSender, emailConfigured } from "../auth/email.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import { type Community, readsSpaceNow } from "../community/service.js";
+import type { Transport } from "../email/transport.js";
 import { createEvents, type EventsLogger } from "./service.js";
 
 export function createPublicEvents(
@@ -29,6 +30,14 @@ export function createPublicEvents(
     siteTitle: () => Promise<string>;
     /** Who reads a space, for a members' tier (part B2b). */
     community: Pick<Community, "hearingScope">;
+    /**
+     * The newsletter's provider and pause, for messages to attendees
+     * (part C2); unset, none send.
+     */
+    newsletter?: {
+      transport: () => Transport | null;
+      block: () => Promise<string | null>;
+    };
   },
 ) {
   return createEvents(db, {
@@ -43,5 +52,6 @@ export function createPublicEvents(
     publishableKey: env.STRIPE_PUBLISHABLE_KEY,
     siteTitle: deps.siteTitle,
     opensSpace: readsSpaceNow(deps.community),
+    newsletter: deps.newsletter,
   });
 }

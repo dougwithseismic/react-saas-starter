@@ -28,6 +28,9 @@ import Course, { subject as course } from "./templates/course.js";
 import Download, { subject as download } from "./templates/download.js";
 import Enquiry, { subject as enquiry } from "./templates/enquiry.js";
 import Event, { subject as event } from "./templates/event.js";
+import EventFollowUp, {
+  subject as eventFollowUp,
+} from "./templates/event-follow-up.js";
 import FormNotification, {
   subject as formNotification,
 } from "./templates/form-notification.js";
@@ -78,6 +81,7 @@ export const templates: Record<EmailKind, Template> = {
   review: { component: Review, subject: review },
   event: { component: Event, subject: event },
   ticket: { component: Ticket, subject: ticket },
+  eventFollowUp: { component: EventFollowUp, subject: eventFollowUp },
 };
 
 /**

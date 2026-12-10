@@ -193,6 +193,12 @@ const PostEmailPage = lazy(() =>
     default: module.PostEmailPage,
   })),
 );
+// A message to an event's attendees on the canvas (PRD 147, part C2).
+const EventMessagePage = lazy(() =>
+  import("../features/email-editor/event-message-kind").then((module) => ({
+    default: module.EventMessagePage,
+  })),
+);
 const TemplateEmailPage = lazy(() =>
   import("../features/email-editor/kinds").then((module) => ({
     default: module.TemplateEmailPage,
@@ -2126,6 +2132,38 @@ const doorRoute = createRoute({
     ),
   component: lazyRouteComponent(() => import("../features/events/door/page")),
 });
+// The after-event email's "How was it?" (PRD 147, part C2): the score in
+// the link is kept as it opens. Its link is the answer; never indexed.
+const feedbackRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/feedback/$token",
+  head: ({ match }) =>
+    routeHead(
+      headFor({
+        origin: siteOrigin(),
+        path: match.pathname,
+        title: "How was it?",
+        description: "Say how an event went.",
+        noindex: true,
+      }),
+    ),
+  component: lazyRouteComponent(
+    () => import("../features/events/messages/feedback-page"),
+  ),
+});
+// The "stop these" link in a message to an event's attendees (PRD 147,
+// part C2).
+const emailEvents = createRoute({
+  getParentRoute: () => root,
+  path: "/email/events",
+  head: emailHead(
+    "Stop messages about this event",
+    "Stop the messages an organiser sends to an event's attendees.",
+  ),
+  component: lazyRouteComponent(
+    () => import("../features/events/messages/stop-page"),
+  ),
+});
 // The "Manage what you get" link in every newsletter email (PRD 100).
 const emailPreferences = createRoute({
   getParentRoute: () => root,
@@ -2318,6 +2356,18 @@ const postEmail = createRoute({
   component: () => (
     <AdminGate search>
       <PostEmailPage />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
+const eventMessageEmail = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/events/$eventId/messages/$messageId",
+  component: () => (
+    <AdminGate search>
+      <EventMessagePage />
     </AdminGate>
   ),
   beforeLoad: async ({ location }) => {
@@ -2520,6 +2570,7 @@ const routeTree = root.addChildren([
   giftRedeemRoute,
   ticketRoute,
   doorRoute,
+  feedbackRoute,
   checkoutCompleteRoute,
   checkoutResumeRoute,
   emailPreferences,
@@ -2530,6 +2581,7 @@ const routeTree = root.addChildren([
   accountOffline,
   emailCommunity,
   emailAutomations,
+  emailEvents,
   emailReferrals,
   legacyOrganisations,
   legacyOrganisation,
@@ -2648,6 +2700,7 @@ const routeTree = root.addChildren([
   variantEditor,
   campaignEmail,
   postEmail,
+  eventMessageEmail,
   accountEmail,
   templateEmail,
   automationEmail,

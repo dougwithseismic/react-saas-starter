@@ -161,6 +161,7 @@ import {
   emailHistory,
 } from "../modules/email/versions.js";
 import { doorRoutes } from "../modules/events/door-routes.js";
+import { eventMessageRoutes } from "../modules/events/message-routes.js";
 import { createPublicEvents } from "../modules/events/public.js";
 import { eventPages, eventRoutes } from "../modules/events/routes.js";
 import type { Events } from "../modules/events/service.js";
@@ -798,6 +799,11 @@ export function apiRoutes(
       siteTitle: () =>
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
       community,
+      // Messages to an event's attendees (part C2) go as the newsletter does.
+      newsletter: {
+        transport: () => newsletter.provider.transport,
+        block: () => newsletter.sending.block(),
+      },
     });
 
   // Automations for people (PRD 123, part A) send through it too.
@@ -1430,6 +1436,7 @@ export function apiRoutes(
     )
     .route("/api", eventRoutes(auth, publicEvents, pages))
     .route("/api", doorRoutes(auth, publicEvents))
+    .route("/api", eventMessageRoutes(auth, publicEvents))
     .route("/api", eventRoomRoutes(auth, community, eventRoom))
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))
     .route("/api", communityPushRoutes(auth, community, communityPush))

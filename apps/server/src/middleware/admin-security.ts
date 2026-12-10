@@ -21,6 +21,10 @@ const notAdminChanges = [
   // The email editor's cards (PRD 146), a read sent as POST: the canvas
   // looks them up as it opens.
   /^\/api\/admin\/email\/cards$/,
+  // A message to an event's attendees (PRD 147, part C2): who it would
+  // reach, counted as its audience changes, and its design drawn. Neither
+  // writes.
+  /^\/api\/admin\/events\/[^/]+\/messages\/(reach|preview)$/,
   // A course import's dry run (PRD 99, part C2) writes nothing.
   /^\/api\/admin\/course-imports\/check$/,
   /^\/api\/auth\/admin\/stop-impersonating$/,

@@ -363,3 +363,31 @@ the demo viewer: the door page renders read-only with its notice, `GET /api/door
 door sale has no test (the fixture's event has too few places). Next: C2 (messages, reminders,
 the after-event email, automation triggers), then C3 (receipts and VAT invoices, reports, agent
 tools).
+
+### Part C2 (in review)
+
+- Migration `0170_event-messages`: `event_messages`, `event_message_deliveries`,
+  `event_message_stops`, `event_feedback`, `event_ticket_notices`; `event_tickets.issued_at`
+  (when it became valid) and `check_in_recorded_at` (when the server took the scan).
+- Messages to attendees: People → **Email attendees** makes a draft that opens as itself on the
+  email canvas, full window (`/admin/events/<id>/messages/<id>`), saved as it's made with
+  compare-and-set. **Who gets it** in its right panel: tiers (none is everyone, free
+  registrations too) and who was or wasn't let in, counted as it changes. Send asks with the
+  count, goes once through the newsletter's provider, batches and pause, from its sender, with
+  `List-Unsubscribe` one-click and a link (`/email/events`) that stops that event's messages;
+  suppressed and stopped addresses are skipped, refusals tried twice more, then failed. A sent
+  message shows its results. No sample content and no settings forms.
+- Ticket holders get a reminder a day and an hour before (QR codes at a venue, the ticket
+  page's link online) and a new time when the start moves, once per address, as the `ticket`
+  account email; a member who also RSVP'd gets the community's reminder only.
+- Two hours after it ends, `eventFollowUp` (a new account kind, so it opens on the canvas in
+  Admin → Emails): thanks for coming (or joining), or a sorry we missed you to a ticket holder
+  the door didn't let in; the replay or the event's page; up to three events coming up; "How was
+  it?" as five signed links to `/feedback/<token>?score=n`, which keeps the score as it opens and
+  takes a comment. People shows the average, the spread and the comments, and each attendee's.
+- Automations: "Buys a ticket" and "Checks in" (an event or any), read from `issued_at` and
+  `check_in_recorded_at`; "Attends an event" fires on check-in for ticketed events, and at the
+  end for a ticketed event nobody was let in at. A ticket's address starts someone only when
+  it's confirmed (a verified account, the paid order's Stripe email, or let in at the door).
+- Not built: a "tag attendees" button. Tagging, segments and automations come from the two
+  triggers with an automation's tag step, so the button would only repeat them.

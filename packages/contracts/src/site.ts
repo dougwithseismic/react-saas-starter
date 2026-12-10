@@ -299,6 +299,8 @@ export const reservedPaths = [
   "events",
   "tickets",
   "door",
+  // An attendee's answer to the after-event email (C2), at its signed link.
+  "feedback",
   // The UI kit's frames, which /ui-kit draws its components in (PRD 108,
   // part C2).
   "ui-kit-frame",

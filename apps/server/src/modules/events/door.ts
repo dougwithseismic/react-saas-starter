@@ -338,6 +338,7 @@ export function createDoor(db: Database, deps: DoorDeps) {
                 checkedInBy: null,
                 checkedInName: null,
                 checkInKey: null,
+                checkInRecordedAt: null,
                 updatedAt: at,
               })
               .where(and(own, eq(tickets.checkInKey, scan.of ?? "")))
@@ -359,6 +360,9 @@ export function createDoor(db: Database, deps: DoorDeps) {
               checkedInBy: staff.userId,
               checkedInName: name,
               checkInKey: scan.key,
+              // When the server heard of it (an offline scan comes late):
+              // what automations read (part C2).
+              checkInRecordedAt: at,
               updatedAt: at,
             })
             .where(
@@ -513,6 +517,7 @@ export function createDoor(db: Database, deps: DoorDeps) {
               email: input.email,
               price: amount,
               status: "valid",
+              issuedAt: at,
               code: newCode(),
               // No address: there's nobody to email them to.
               emailedAt: input.email ? null : at,
@@ -522,6 +527,7 @@ export function createDoor(db: Database, deps: DoorDeps) {
                     checkedInBy: staff.userId,
                     checkedInName: by,
                     checkInKey: `sale:${order.id}:${n}`,
+                    checkInRecordedAt: at,
                   }
                 : {}),
               createdAt: at,

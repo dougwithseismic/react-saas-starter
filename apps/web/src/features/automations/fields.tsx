@@ -116,7 +116,10 @@ const triggerHints: Partial<Record<FlowTriggerType, string>> = {
   payment_failed:
     "When Stripe can't take a payment from their organisation, retries included. Someone already in it isn't started again.",
   event_attended:
-    "When a community event they said they're going to has ended.",
+    "When a community event they said they're going to has ended. At an event that sells tickets, when they're let in at the door.",
+  ticket_bought:
+    "When a ticket of theirs becomes valid: paid, free, approved or sold at the door. Each ticket starts its holder.",
+  ticket_checked_in: "When their ticket is let in at the door.",
   inactive: "No visit and no sign-in from them for this many days.",
   checkout_abandoned:
     "When their store checkout ends unpaid, if they ticked the box for offers at checkout or get your newsletter. Once a week at most, and anyone who buys leaves it.",
@@ -151,6 +154,15 @@ function newTrigger(type: FlowTriggerType, before: FlowTrigger): FlowTrigger {
       return { type, tag: "" };
     case "inactive":
       return { type, days: 30 };
+    case "ticket_bought":
+    case "ticket_checked_in":
+      return {
+        type,
+        eventId:
+          before.type === "ticket_bought" || before.type === "ticket_checked_in"
+            ? before.eventId
+            : null,
+      };
     default:
       return { type };
   }
@@ -290,6 +302,29 @@ export function TriggerCard({
                   (course) => course.id === trigger.courseId,
                 ) && (
                   <option value={trigger.courseId}>A course that's gone</option>
+                )}
+            </Select>
+          </Field>
+        )}
+        {(trigger.type === "ticket_bought" ||
+          trigger.type === "ticket_checked_in") && (
+          <Field label="Event" htmlFor={ids.detail}>
+            <Select
+              id={ids.detail}
+              value={trigger.eventId ?? ""}
+              onChange={(event) =>
+                onTrigger({ ...trigger, eventId: event.target.value || null })
+              }
+            >
+              <option value="">Any event</option>
+              {options.events.map((each) => (
+                <option key={each.id} value={each.id}>
+                  {each.title}
+                </option>
+              ))}
+              {trigger.eventId &&
+                !options.events.some((each) => each.id === trigger.eventId) && (
+                  <option value={trigger.eventId}>An event that's gone</option>
                 )}
             </Select>
           </Field>

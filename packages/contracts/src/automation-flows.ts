@@ -77,6 +77,8 @@ export const flowTriggerTypes = [
   "plan_changed",
   "payment_failed",
   "checkout_abandoned",
+  "ticket_bought",
+  "ticket_checked_in",
 ] as const;
 export type FlowTriggerType = (typeof flowTriggerTypes)[number];
 
@@ -103,7 +105,11 @@ export const flowTriggerSchema = z.discriminatedUnion("type", [
     type: z.literal("course_finished"),
     courseId: z.string().nullable(),
   }),
-  /** They said they're going to a community event, and it has ended. */
+  /**
+   * They said they're going to a community event, and it has ended. At an
+   * event that sells tickets (PRD 147, part C2), it's being let in at the
+   * door instead; one where nobody was, everyone with a ticket once it ends.
+   */
   z.object({ type: z.literal("event_attended") }),
   z.object({ type: z.literal("tag_added"), tag: flowTagSchema }),
   /** Nothing from them (no visit, no sign-in) for this many days. */
@@ -135,6 +141,19 @@ export const flowTriggerSchema = z.discriminatedUnion("type", [
     type: z.literal("checkout_abandoned"),
     product: z.string().nullable(),
   }),
+  /**
+   * PRD 147, part C2: a ticket became valid (paid, free, approved or sold
+   * at the door), for this event or any. Each ticket starts its attendee.
+   */
+  z.object({
+    type: z.literal("ticket_bought"),
+    eventId: z.string().nullable(),
+  }),
+  /** PRD 147, part C2: a ticket was let in at the door, at this event or any. */
+  z.object({
+    type: z.literal("ticket_checked_in"),
+    eventId: z.string().nullable(),
+  }),
 ]);
 export type FlowTrigger = z.infer<typeof flowTriggerSchema>;
 
@@ -152,6 +171,8 @@ export const flowTriggerLabels: Record<FlowTriggerType, string> = {
   plan_changed: "Changes plan",
   payment_failed: "A payment fails",
   checkout_abandoned: "Leaves a checkout",
+  ticket_bought: "Buys a ticket",
+  ticket_checked_in: "Checks in",
 };
 
 /* Conditions --------------------------------------------------------- */
@@ -752,6 +773,8 @@ export const flowOptionsSchema = z.object({
   tags: z.array(z.string()),
   /** Saved segments, for a condition or a branch. */
   segments: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** Events that sell tickets (PRD 147, part C2), for a ticket's triggers. */
+  events: z.array(z.object({ id: z.string(), title: z.string() })).default([]),
 });
 export type FlowOptions = z.infer<typeof flowOptionsSchema>;
 

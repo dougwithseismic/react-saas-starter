@@ -43,6 +43,8 @@ it("drops credential properties and sensitive invitation URL state", () => {
     "/checkout/resume/:token",
   );
   expect(analyticsPath("/checkout")).toBe("/checkout");
+  // An attendee's feedback link after an event (part C2).
+  expect(analyticsPath("/feedback/ZXZ0.c2ln?score=4")).toBe("/feedback/:token");
 });
 it("resets prior identity before identifying another account", () => {
   const identify = vi.fn(),

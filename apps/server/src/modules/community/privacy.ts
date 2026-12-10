@@ -535,6 +535,16 @@ export function communityEventsView(privacy: Privacy) {
         ...row,
         name: privacy.name(row.name, row.userId),
         email: privacy.email(row.email, row.userId),
+        // What they wrote after the event (PRD 147, part C2): the score
+        // stays, as counts do.
+        ...(row.feedback?.comment
+          ? {
+              feedback: {
+                ...row.feedback,
+                comment: privacy.text(row.feedback.comment, row.userId),
+              },
+            }
+          : {}),
         // A ticket's door code is the person's too, and so are their
         // answers to the event's questions (PRD 147, part B2a).
         ...(row.ticket && !privacy.shows(row.ticket.id)

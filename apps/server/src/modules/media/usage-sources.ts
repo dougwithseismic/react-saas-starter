@@ -10,7 +10,7 @@
  * (usage-index.ts) reads every source in one pass each; usages() in
  * service.ts names the places.
  */
-import { type MediaUsage, postPath } from "@repo/contracts";
+import { eventMessagePath, type MediaUsage, postPath } from "@repo/contracts";
 import {
   type AnyPgColumn,
   and,
@@ -137,6 +137,7 @@ const {
   emailBrand,
   emailSavedTemplates,
   emailTemplates,
+  eventMessages,
   experimentVariants,
   experiments,
   formDestinations,
@@ -635,6 +636,20 @@ const elsewhere: MediaSource[] = [
       edit: `/admin/email/templates/${encodeURIComponent(row.kind)}`,
     }),
   }),
+  // A message to an event's attendees (PRD 147, part C2), designed on the
+  // email canvas: its image blocks take library images. A sent one is a
+  // record of what went, so Replace everywhere lists them all by hand.
+  source(eventMessages, {
+    label: "A message to an event's attendees",
+    edit: "/admin/events",
+    manual: true,
+    describe: (row) => ({
+      type: "email",
+      id: row.id,
+      title: `${row.subject || "A message"} (to an event's attendees)`,
+      edit: eventMessagePath(row.eventId, row.id),
+    }),
+  }),
   // An account email's draft on the canvas (PRD 146, part C): its image
   // blocks take library images, and it's published as it is.
   source(emailAccountDrafts, {
@@ -933,6 +948,13 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "check_in_key",
         ],
       ],
+      // Part C2: what went to ticket holders, who a message went to (and
+      // who stopped them), and what attendees said after: addresses,
+      // names and typed words.
+      [schema.eventTicketNotices, ["email", "kind", "key"]],
+      [schema.eventMessageDeliveries, ["email", "name", "status", "detail"]],
+      [schema.eventMessageStops, ["email"]],
+      [schema.eventFeedback, ["email", "name", "comment"]],
       [
         schema.reviewBoards,
         ["title", "brief", "changes", "shots", "code", "notes", "published"],

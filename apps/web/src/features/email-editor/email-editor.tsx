@@ -83,7 +83,13 @@ export type EmailKind =
   | "template"
   | "automation"
   | "design"
-  | "account";
+  | "account"
+  // A message to an event's attendees (PRD 147, part C2).
+  | "event";
+
+/** Kinds that greet each reader by their first name. */
+const firstNamed = (kind: EmailKind) =>
+  kind === "automation" || kind === "event";
 
 /** What an email is made of, as the editor saves it. */
 export type EmailDraft = {
@@ -395,8 +401,7 @@ function EmailState({
       links: spec.footer.links,
       postalAddress: design.footer.postalAddress,
       variables:
-        spec.variables ??
-        (spec.kind === "automation" ? [firstNameVariable] : []),
+        spec.variables ?? (firstNamed(spec.kind) ? [firstNameVariable] : []),
       message: spec.message,
       reasonLink: spec.reasonLink,
     }),
@@ -724,8 +729,7 @@ function EmailInsert() {
   return (
     <EmailInsertTab
       variables={
-        spec.variables ??
-        (spec.kind === "automation" ? [firstNameVariable] : [])
+        spec.variables ?? (firstNamed(spec.kind) ? [firstNameVariable] : [])
       }
       cards={spec.cards ?? true}
       selectFooter={() => {

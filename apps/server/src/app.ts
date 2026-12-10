@@ -860,6 +860,11 @@ export function createApp(
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
       // A members' tier for a space's members (part B2b).
       community,
+      // Messages to an event's attendees (part C2) go as the newsletter does.
+      newsletter: {
+        transport: () => newsletter.provider.transport,
+        block: () => newsletter.sending.block(),
+      },
     });
   const openEvent = eventOpens(publicEvents, auth);
   // Every public address, which an admin's redirect never shadows.

@@ -2794,6 +2794,37 @@ export const auditRules: AuditRule[] = [
     action: "events.door_link_closed",
     target: { type: "community_event", param: "eventId" },
   },
+  // Part C2: messages to an event's attendees.
+  {
+    method: "POST",
+    path: "/api/admin/events/{eventId}/messages",
+    action: "events.message_created",
+    target: { type: "community_event", param: "eventId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/events/{eventId}/messages/{messageId}",
+    action: "events.message_saved",
+    target: { type: "community_event", param: "eventId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/events/{eventId}/messages/{messageId}",
+    action: "events.message_deleted",
+    target: { type: "community_event", param: "eventId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/events/{eventId}/messages/{messageId}/test",
+    action: "events.message_tested",
+    target: { type: "community_event", param: "eventId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/events/{eventId}/messages/{messageId}/send",
+    action: "events.message_sent",
+    target: { type: "community_event", param: "eventId" },
+  },
   // Part C: levels, points and reaction rings.
   {
     method: "PUT",
@@ -2949,6 +2980,9 @@ export const notChanges = [
   // comments (PRD 146, part C).
   /^\/api\/admin\/email\/templates\/[^/]+\/design\/preview$/,
   /^\/api\/admin\/emails\/[^/]+\/comments\/read$/,
+  // A message to an event's attendees (PRD 147, part C2): who it would
+  // reach, and its design drawn. Neither writes.
+  /^\/api\/admin\/events\/[^/]+\/messages\/(reach|preview)$/,
   // A newsletter import's dry run (PRD 100, part C1) writes nothing.
   /^\/api\/admin\/newsletter\/imports\/check$/,
   // A glossary import's preview (PRD 96, part B) writes nothing.

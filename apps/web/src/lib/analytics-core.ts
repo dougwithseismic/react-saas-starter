@@ -32,6 +32,8 @@ export function analyticsPath(path: string) {
       // An abandoned checkout's resume link refills the cart, code and all
       // (PRD 151): the token never reaches analytics either.
       .replace(/^\/checkout\/resume\/[^/]+/, "/checkout/resume/:token")
+      // An attendee's feedback link after an event (part C2) is theirs.
+      .replace(/^\/feedback\/[^/]+/, "/feedback/:token")
       .replace(/\/organisations\/[^/]+/, "/organisations/:id") ?? "/"
   );
 }

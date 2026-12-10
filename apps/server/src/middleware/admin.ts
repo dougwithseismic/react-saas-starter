@@ -31,6 +31,9 @@ export const adminReadPosts = [
   /^\/api\/admin\/email\/cards$/,
   // An account email's draft drawn on the canvas (PRD 146, part C).
   /^\/api\/admin\/email\/templates\/[^/]+\/design\/preview$/,
+  // A message to an event's attendees (PRD 147, part C2): who it would
+  // reach, and its design drawn on the canvas.
+  /^\/api\/admin\/events\/[^/]+\/messages\/(reach|preview)$/,
 ];
 const reads = (method: string, path: string) =>
   readMethods.has(method) ||

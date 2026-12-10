@@ -11,12 +11,13 @@ One email provider sends everything the product emails: Resend by default, or Am
 are two streams, each from its own subdomain, so one can't hurt the other's reputation:
 
 - **Account mail** goes from `EMAIL_FROM`, an address on a `mail.` subdomain such as
-  `Acme <hello@mail.acme.com>`. It covers 19 kinds of email: password resets, email verification
+  `Acme <hello@mail.acme.com>`. It covers 20 kinds of email: password resets, email verification
   (also used for email changes), sign-in links (magic links), organisation invitations, affiliate
   notices, notices to admins, the [Audience](audience)'s confirmations, downloads, enquiries,
   tool results and paywall links, [Forms](forms)' notices and auto-replies, [Store](store)
   orders, [Courses](courses)' emails to students, gift memberships ([Billing](billing)),
-  review requests ([Verified reviews](reviews)) and [Events](events)' registrations and tickets.
+  review requests ([Verified reviews](reviews)) and [Events](events)' registrations, tickets and
+  the email after an event.
 - **The [Newsletter](newsletter)** goes from its own sender on a `news.` subdomain, set in
   Admin → Newsletter → Sending. Its broadcasts and welcome emails carry one-click unsubscribe and
   their own suppressions.
@@ -32,7 +33,7 @@ to the template in code. There are no templates to publish anywhere and no per-e
 rest are all on together. Account mail never adds anyone to a marketing list.
 
 **One design for every email (PRD 145, part A).** Every email the product sends is drawn in one
-frame: the 19 account kinds, newsletter posts and welcome emails, automations' emails, and the
+frame: the 20 account kinds, newsletter posts and welcome emails, automations' emails, and the
 reports and audits that go to admins. The email editor's **Styles** tab sets it for the site
 (open any email; there's no sample email: `/admin/email/design` redirects to the list, and
 admin search's "Email styles" opens the password reset at
@@ -54,8 +55,9 @@ the footer's line, removing a social link on the next link (else **Add a link**)
 the new link's network, and shutting the logo picker on **Choose a logo**.
 
 **Emails built like pages (PRD 146).** A campaign, a saved template, an automation's email, an
-account email and a newsletter post designed on the canvas (part C) open in the site's page
-editor in email mode: the same canvas, Insert, Layers, Style panel,
+account email, a newsletter post designed on the canvas (part C) and a message to an event's
+attendees ([Events](events), PRD 147 part C2, from the event's People tab) open in the site's
+page editor in email mode: the same canvas, Insert, Layers, Style panel,
 undo, drag and keyboard, with blocks made for email. The canvas is the 600px email on the
 inbox's grey, drawn by the same renderers the server sends with, in four views: **Desktop**,
 **Phone** (columns stack, as on a phone), **Dark** (as a mail app's dark mode draws it) and
@@ -63,7 +65,8 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
 
 - **Insert** has **Layout** (a section, two or three columns, a divider, space), **Content** (a
   heading, text, an image, a button, the social links), **From your site** (a card for a
-  published post or a product on sale) and, in an automation's email, **Personalise**: a
+  published post or a product on sale) and, in an automation's email or a message to an
+event's attendees, **Personalise**: a
   `{{first_name}}` chip, drawn as "Sam" on the canvas, put where you're typing or added as
   "Hi {{first_name}},". Text and headings are typed in place (double-click); a block's other
   settings are in the Style panel.
@@ -283,7 +286,8 @@ The kinds, their templates and who sends them:
 | `review` | `review.tsx` | the ask for a review after an order or a finished course, once per person per thing, with a link that stops them, and the note to a reviewer whose review a moderator hid (`reviews/mail.ts`, [Verified reviews](reviews)) |
 | `gift` | `gift.tsx` | a gift membership's link to its recipient, on the giver's chosen day (`billing/gifts.ts`, [Billing](billing)); its "ending soon" invitation goes as a `notice` |
 | `event` | `event.tsx` | an event's registration: the confirmation, reminders, a cancellation or new time, a waitlist place ([Events](events)) |
-| `ticket` | `ticket.tsx` | an event's tickets, one email per attendee with a QR code per ticket, the apology when a lapsed checkout's places were sold, and requests and waitlist mails, whose footer `ticketReason` picks (`events/tickets.ts`, [Events](events)) |
+| `ticket` | `ticket.tsx` | an event's tickets, one email per attendee with a QR code per ticket, the apology when a lapsed checkout's places were sold, and requests and waitlist mails, whose footer `ticketReason` picks; and ticket holders' reminders a day and an hour before and a new time (`events/tickets.ts`, [Events](events)) |
+| `eventFollowUp` | `event-follow-up.tsx` | two hours after an event: thanks for coming (or joining) with "How was it?" as five score links (the `choices` block), or a sorry we missed you to a ticket holder who wasn't let in; the replay or the event's page, and what's next (`events/follow-up.ts`, [Events](events)) |
 
 Each template uses the fields it needs. `subject` and `body` carry the words for notices,
 enquiries, form emails, orders and course emails; `html` replaces `body` where the server made
@@ -547,7 +551,7 @@ tests: text on the card, the footer's text on the background, a button's label o
 and a link colour on the card must each be 4.5:1 (`textContrast`). Dark mode's colours are the renderer's and always pass.
 
 **Admin → Emails (PRD 145, part A).** `createEmailCatalog` (`apps/server/src/modules/email/
-catalog.ts`) lists 25 emails (`emailCatalogIds`): `account.<kind>` for the 19 kinds, plus
+catalog.ts`) lists 26 emails (`emailCatalogIds`): `account.<kind>` for the 20 kinds, plus
 `newsletter.post`, `newsletter.welcome`, `automations.email`, `reports.weekly-report`,
 `reports.site-audit` and `reports.publish-notification`. Each entry says its stream, who it goes
 to, what sends it, whether it's on and why not, whether an admin reworded it, and the page that
@@ -582,7 +586,7 @@ resets and tests are in the audit log (`email.design_saved`, `email.design_reset
 
 **One list (PRD 146, part B).** `createEmailList` (`apps/server/src/modules/email/list.ts`)
 puts every email in one list (`emailListSchema` in `packages/contracts/src/email-list.ts`):
-the 19 account kinds and the three reports from the catalog, the newest 200 newsletter posts
+the 20 account kinds and the three reports from the catalog, the newest 200 newsletter posts
 sent by email (`morePosts` counts the rest) and the welcome emails, campaigns, each email step of
 each automation, and the starting and saved templates. Each item's `ref` says where it lives,
 and its id (`emailListId`: `account.<kind>`, `reports.*`, `post:<id>`, `welcome:<id>`,

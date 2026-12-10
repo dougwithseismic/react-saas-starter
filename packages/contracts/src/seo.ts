@@ -67,6 +67,9 @@ export const appPaths = [
   // link is a key.
   "door",
   "email",
+  // An attendee's answer after an event (PRD 147, part C2): its link is
+  // theirs.
+  "feedback",
   "forgot-password",
   // Gift memberships (PRD 121): buying one, the giver's list, and a
   // gift's link, which is a secret.

@@ -1,7 +1,8 @@
 /*
- * Admin → Events → People (PRD 147, parts A and C1): the door (its page
- * and the door staff link) for an event that sells tickets, then who
- * registered or holds a ticket, filtered by what the address says.
+ * Admin → Events → People (PRD 147, parts A, C1 and C2): the door (its
+ * page and the door staff link) for an event that sells tickets, messages
+ * to the attendees and how it went, then who registered or holds a
+ * ticket, filtered by what the address says.
  */
 import {
   type AdminCommunityEvent,
@@ -31,6 +32,7 @@ import {
   doorLinkOptions,
   newDoorLink,
 } from "../queries";
+import { FeedbackCard, MessagesCard } from "./messages";
 import { Attendees } from "./shared";
 
 export function PeopleTab({ event }: { event: AdminCommunityEvent }) {
@@ -47,6 +49,8 @@ export function PeopleTab({ event }: { event: AdminCommunityEvent }) {
   return (
     <>
       {sells && <DoorCard event={event} />}
+      {open && <MessagesCard event={event} />}
+      {open && <FeedbackCard event={event} />}
       <SettingsCard
         title={open ? "Who registered" : "Who answered"}
         description={

@@ -95,6 +95,8 @@ const flowAudience: Record<FlowTriggerType, string> = {
   plan_changed: "People who change plan",
   payment_failed: "People whose payment fails",
   checkout_abandoned: "People who leave a store checkout",
+  ticket_bought: "People who buy a ticket",
+  ticket_checked_in: "People let in at an event's door",
 };
 
 const notFound = () =>
