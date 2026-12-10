@@ -2567,15 +2567,25 @@ test("the read-only demo login never shows a real person", {
       if (schema.type === "array") return [];
       return "missing";
     };
-    // The event tools' readers answer it, masked (PRD 147, part C3),
-    // before the sweep below runs into the calls' rate limit.
+    // A viewer's tool calls are limited per minute (60 per user), and there
+    // are more tools than that: a call the limit refuses waits out its
+    // Retry-After and goes again, so every tool's answer is swept.
+    const callTool = async (name: string, input: Record<string, unknown>) => {
+      for (let attempt = 0; ; attempt++) {
+        const response = await call(
+          "POST",
+          `/api/agent/tools/${name}`,
+          viewer.cookie,
+          { input },
+        );
+        if (response.status !== 429 || attempt === 3) return response;
+        const wait = Number(response.headers.get("retry-after") ?? "60");
+        await new Promise((resolve) => setTimeout(resolve, (wait + 1) * 1000));
+      }
+    };
+    // The event tools' readers answer it, masked (PRD 147, part C3).
     for (const name of ["get_event_report", "list_event_attendees"]) {
-      const response = await call(
-        "POST",
-        `/api/agent/tools/${name}`,
-        viewer.cookie,
-        { input: { event: ticketed.id } },
-      );
+      const response = await callTool(name, { event: ticketed.id });
       const text = await response.text();
       assert.equal(response.status, 200, `${name}: ${text}`);
       sweep(`tool ${name} (event)`, text);
@@ -2592,12 +2602,7 @@ test("the read-only demo login never shows a real person", {
       for (const [name, schema] of Object.entries(properties))
         if (required.includes(name) || name === "formId" || name === "q")
           input[name] = toolValue(name, schema);
-      const response = await call(
-        "POST",
-        `/api/agent/tools/${tool.name}`,
-        viewer.cookie,
-        { input },
-      );
+      const response = await callTool(tool.name, input);
       const text = await response.text();
       const outcome = response.status;
       if (outcome !== 200) unanswered.push(`${tool.name} ${outcome}`);
@@ -2607,6 +2612,16 @@ test("the read-only demo login never shows a real person", {
       );
       sweep(`tool ${tool.name} (${outcome})`, text);
     }
+    // Every tool was called and its answer swept: none was turned away.
+    assert.equal(
+      toolOutcomes.get("429") ?? 0,
+      0,
+      `tools the rate limit refused: ${unanswered.join(", ")}`,
+    );
+    assert.equal(
+      [...toolOutcomes.values()].reduce((sum, count) => sum + count, 0),
+      tools.length,
+    );
     // MCP runs the same tools: one call through it.
     const mcp = await call("POST", "/api/mcp", viewer.cookie, {
       jsonrpc: "2.0",
