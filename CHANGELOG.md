@@ -34,12 +34,15 @@
   the same keys back.
 - A plan's key works while the subscription does. It keeps working while a failed payment is
   retried, and one set to cancel works until the period ends. When the subscription ends the
-  key reads expired, and if the workspace subscribes again the same key comes back.
+  key reads expired, and if the workspace subscribes again the same key comes back. A trial,
+  and a subscription bought during gifted months, gets its key straight away; it reads expired
+  if the trial ends unpaid. A gift with no subscription gets no key.
 - The workspace's **Billing** page shows its key with **Copy**, the devices it's on and when it
   ends. Owners and admins take a device off to free its place; other members can read the key.
-- Three new events for webhooks and hooks: a key was activated, a device came off a key, and a
-  key stopped working (refunded, disabled, or its plan ended). Each carries the key, its
-  product or plan, and its activations.
+- Four new events for webhooks and hooks: a key was activated, a device came off a key, a key
+  stopped working (refunded, disabled, or its plan ended), and a key works again (the workspace
+  subscribed again, or the plan's keys or the key itself were turned back on). Each carries the
+  key, its product or plan, and its activations.
 - Agents can list and read keys, and disable or turn one back on once you allow it in
   **Admin → Agents**, with each change in the audit log. The demo account and its agents see
   other people's keys cut to their last group.

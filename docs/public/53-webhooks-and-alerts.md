@@ -32,6 +32,7 @@ Your app can tell other tools when something happens. **Admin → Integrations**
 | A license key was activated | An app activates a license key on a device |
 | A license key was deactivated | A device comes off a license key: the app, you, or a workspace's owner on Billing |
 | A license key stopped working | A full refund, you or an agent disabling it, or the plan giving it ending; see [License keys](/docs/license-keys) |
+| A license key works again | A key that had stopped works again: its workspace subscribed again, you turned its plan's key back on, or you or an agent turned it back on |
 
 When you tick **A form was sent**, **Which forms** appears: choose **Every form** or pick the ones it should hear. A webhook added from a form's Connect tab hears that form only; see [Connect forms](/docs/connect-forms).
 
@@ -67,7 +68,7 @@ Every event is POSTed as JSON with the same shape:
 }
 ```
 
-`type` is the event: `user.signed_up`, `payment.first`, `experiment.finished`, `enquiry.received`, `affiliate.approved`, `form.submitted`, `license.activated`, `license.deactivated` or `license.revoked`. `created` is in Unix seconds, and amounts are in the currency's smallest unit (cents), as Stripe sends them. A retry, a redelivery or a replay has the same `id`, so drop any you've already handled.
+`type` is the event: `user.signed_up`, `payment.first`, `experiment.finished`, `enquiry.received`, `affiliate.approved`, `form.submitted`, `license.activated`, `license.deactivated`, `license.revoked` or `license.reinstated`. `created` is in Unix seconds, and amounts are in the currency's smallest unit (cents), as Stripe sends them. A retry, a redelivery or a replay has the same `id`, so drop any you've already handled.
 
 With it come these headers:
 

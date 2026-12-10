@@ -144,7 +144,7 @@ same event: since part B2 a webhook delivery is built from the outbox row itself
 | `page.published` | `createPages`' `onPublished`, inside the publish transaction; the site patch command (`pnpm --filter @repo/server site:patch`) raises it for each page it adds or replaces, in its transaction |
 | `site.status_changed` | `createSiteStatus`' `onStatusChanged`, once a change of the site's status is saved (an admin's, an agent's, or coming soon going live at its launch time); a save that changes neither the mode nor its times raises nothing |
 | `course.enrolled`, `lesson.completed`, `course.completed` | `createCourses`' `onMoment`, once each |
-| `license.activated`, `license.deactivated`, `license.revoked` | `createLicenses`' `events.license`, in a savepoint of the activation's, the admin's or Stripe's webhook's transaction (see [License keys](licenses)) |
+| `license.activated`, `license.deactivated`, `license.revoked`, `license.reinstated` | `createLicenses`' `events.license` (and `events.licenses` for a plan's keys at once), in a savepoint of the activation's, the admin's or Stripe's webhook's transaction (see [License keys](licenses)) |
 
 Each hook-in point is one line calling a listener on `appEvents`
 (`modules/hooks/service.ts`); no module imports the hooks module.
@@ -159,7 +159,9 @@ both ways: they share one savepoint, so a failure in any consumer's insert (or i
 drops the event for every consumer, and no hook runs on it either; the change itself still
 commits, and the failure is logged. An event
 nothing hears is still saved, for replay. A keyed event is inserted with
-`on conflict do nothing`, so it's raised once. The publish notification reads the outbox too,
+`on conflict do nothing`, so it's raised once. `appEvents.licenses` raises many events of one
+name in one savepoint (`insertMany`): events inserted 500 at a time, then runs, and each
+consumer's `enqueueMany` if it has one (else its `enqueue`, event by event). The publish notification reads the outbox too,
 on its own cursor (see [Automations](automations)). Two ways in:
 
 - `raise` (straight after the change commits) never throws: a failure is logged. It writes the

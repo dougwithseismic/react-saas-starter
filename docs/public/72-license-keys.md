@@ -1,6 +1,6 @@
 ---
 title: License keys
-summary: Sell software or templates with a license key per copy, or give one with a paid plan, and check keys from your own app with three calls that need no sign-in, with an activation limit, an expiry, keys turned off by a full refund or the end of a plan, webhooks when a key is used or stops, agent tools, and every key in Admin → Store → Licenses.
+summary: Sell software or templates with a license key per copy, or give one with a paid plan, and check keys from your own app with three calls that need no sign-in, with an activation limit, an expiry, keys turned off by a full refund or the end of a plan, webhooks when a key is used, stops or works again, agent tools, and every key in Admin → Store → Licenses.
 section: Billing
 covers-screens: /admin/store/licenses, /admin/store/licenses/$licenseId
 covers-api: Licenses
@@ -49,7 +49,7 @@ A plan's key works for as long as the subscription does:
 - When the subscription ends, the key answers `expired`. If the workspace subscribes again, the same key comes back, with its devices.
 - Moving between plans that both give keys keeps the key. Moving to one that doesn't stops it.
 
-A free month or a gifted plan doesn't come with a key; only a subscription does.
+A trial gets its key straight away, and so does a subscription bought during gifted months (it counts as a trial until the gift ends). If the trial ends unpaid, the key answers `expired`. A gift or a free month with no subscription doesn't come with a key.
 
 The key's answer has `plan`: the plan giving it, such as `"pro"`, or `null` for a key from an order or a plan that has ended. Its `product` is the plan by name, with an `id` of `null`.
 
@@ -207,15 +207,16 @@ A full refund turns every key from the order off: they answer `refunded` and can
 
 ## Webhooks and hooks
 
-Three events tell your other tools what happens to keys. Tick them on a webhook in **Admin → Integrations** (see [Webhooks and alerts](/docs/webhooks-and-alerts)), or write a hook for them (see [Hooks](/docs/hooks)).
+Four events tell your other tools what happens to keys. Tick them on a webhook in **Admin → Integrations** (see [Webhooks and alerts](/docs/webhooks-and-alerts)), or write a hook for them (see [Hooks](/docs/hooks)).
 
 | Event | Sent when |
 | --- | --- |
 | `license.activated` | Your app activates a key on a device |
 | `license.deactivated` | A device comes off a key: your app's deactivate call (`by: "app"`), an admin (`"admin"`) or a workspace's owner or admin on Billing (`"workspace"`) |
 | `license.revoked` | A key stops working: a full refund (`reason: "refunded"`), you or an agent disabling it (`"disabled"`), or its plan ending (`"plan_ended"`) |
+| `license.reinstated` | A key that had stopped works again: its workspace subscribed again (`reason: "resubscribed"`), you turned its plan's key back on (`"plan_enabled"`), or you or an agent turned it back on (`"enabled"`) |
 
-Turning a key back on, or a workspace subscribing again, sends nothing. Each carries the key as it is after the change:
+`license.reinstated` is sent once each time a key goes from not working to working, and only then: turning a key back on while its plan has ended sends nothing, since it still answers `expired`. Each event carries the key as it is after the change:
 
 ```json
 {
@@ -240,7 +241,7 @@ Turning a key back on, or a workspace subscribing again, sends nothing. Each car
 }
 ```
 
-`license.activated` has `instance: { id, name, activatedAt }` beside the key, and `license.deactivated` has the instance with its `deactivatedAt`, and `by`. A key from an order has `order: { id, number }` and `organization: null`. The payload has the whole key, so keep your webhook's address and secret to yourself.
+`license.reinstated` has the same shape, with `reinstatedAt` instead of `revokedAt`. `license.activated` has `instance: { id, name, activatedAt }` beside the key, and `license.deactivated` has the instance with its `deactivatedAt`, and `by`. A key from an order has `order: { id, number }` and `organization: null`. The payload has the whole key, so keep your webhook's address and secret to yourself.
 
 ## Agents
 
@@ -248,7 +249,7 @@ Agents connected to your site (see [Agents and the API](/docs/agents-and-the-api
 
 - **`list_licenses`** lists keys 25 at a time, searched and filtered by status, by where they came from (`order` or `plan`) and by product.
 - **`get_license`** reads one by its id or the key itself, with its devices.
-- **`disable_license`** and **`enable_license`** turn a key off and back on. They're off until you turn them on in **Admin → Agents**, where you can also make each call wait for your approval. Each change is in the audit log, and disabling sends `license.revoked`.
+- **`disable_license`** and **`enable_license`** turn a key off and back on. They're off until you turn them on in **Admin → Agents**, where you can also make each call wait for your approval. Each change is in the audit log. Disabling sends `license.revoked`, and turning a key back on sends `license.reinstated` if it works then.
 
 No agent can make a key.
 

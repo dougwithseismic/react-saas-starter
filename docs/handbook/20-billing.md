@@ -441,7 +441,8 @@ raise `invoice.paid`, `payment.first`, `payment.failed` and, from `planChanged`,
 nudge the hooks worker after commit; see [Hooks and guards](hooks). The license keys'
 listener (`licenses.hooks`, PRD 150 part B, before `appEvents.hooks`) gives a workspace its
 key when `planChanged` moves it onto a plan an admin ticked for keys, and raises
-`license.revoked` when it moves off one; a plan's key reads the subscription's status and dates
+`license.revoked` when it moves off one (`license.reinstated` when a stopped key works again);
+it share-locks the plans' `license_plans` rows first. A trial gets its key straight away. A plan's key reads the subscription's status and dates
 live and never writes them (see [License keys](licenses)). When Stripe sends an invoice's discounts as bare ids, the service fetches
 the invoice once with discounts expanded (`BillingGateway.invoicePromotionCodes`) before opening
 the transaction; affiliate coupon codes use it (see the affiliates page).

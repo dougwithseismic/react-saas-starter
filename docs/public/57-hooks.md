@@ -84,8 +84,9 @@ The payload is the event's, and the second argument has what most hooks need:
 | `license.activated` | An app activates a license key on a device |
 | `license.deactivated` | A device comes off a license key: the app, an admin, or a workspace's owner on Billing |
 | `license.revoked` | A license key stops working: a full refund, an admin or agent disabling it, or its plan ending |
+| `license.reinstated` | A license key that had stopped works again: its workspace subscribed again, an admin turned its plan's key back on, or an admin or agent turned it back on |
 
-Payment, subscription and order events come only from Stripe's webhook, never from the browser. Nine of these events can also go to a webhook; see [Webhooks and alerts](/docs/webhooks-and-alerts). **Admin → Developers** lists every event with a sample payload, and so does `pnpm hooks:fire --list`.
+Payment, subscription and order events come only from Stripe's webhook, never from the browser. Ten of these events can also go to a webhook; see [Webhooks and alerts](/docs/webhooks-and-alerts). **Admin → Developers** lists every event with a sample payload, and so does `pnpm hooks:fire --list`.
 
 ## When a hook fails
 

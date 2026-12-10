@@ -1,6 +1,6 @@
 ---
 title: License keys
-summary: License keys for the store's downloads and bundles (PRD 150, part A), and for plans (part B). A product's setting (issue a key, an activation limit or none, forever or N days from the order) makes one key per unit when Stripe's webhook pays the order, free orders included, revoked by a full refund and left by a partial one. Keys are 25 characters from an alphabet without look-alikes, in 5×5 groups, made with crypto.randomBytes and stored as written behind a unique index. Three public calls (validate, activate, deactivate) need no sign-in, answer any origin, are rate-limited per address and per key, and never name the buyer. Admin → Store → Licenses lists, searches and filters every key; a key's page disables, re-enables and removes activations; an order's page, its email, the page after checkout and Account → Orders show its keys with Copy. The read-only demo account reads other people's keys cut to their last group. Part B: a ticked paid plan gives each workspace on it one key, read live from the subscription (valid while it's entitled, past due included, expired once it ends), shown on Account → Billing with deactivate for owners and admins; `license.activated`, `license.deactivated` and `license.revoked` go to hooks and outbound webhooks; agent tools list, read, disable and re-enable keys.
+summary: License keys for the store's downloads and bundles (PRD 150, part A), and for plans (part B). A product's setting (issue a key, an activation limit or none, forever or N days from the order) makes one key per unit when Stripe's webhook pays the order, free orders included, revoked by a full refund and left by a partial one. Keys are 25 characters from an alphabet without look-alikes, in 5×5 groups, made with crypto.randomBytes and stored as written behind a unique index. Three public calls (validate, activate, deactivate) need no sign-in, answer any origin, are rate-limited per address and per key, and never name the buyer. Admin → Store → Licenses lists, searches and filters every key; a key's page disables, re-enables and removes activations; an order's page, its email, the page after checkout and Account → Orders show its keys with Copy. The read-only demo account reads other people's keys cut to their last group. Part B: a ticked paid plan gives each workspace on it one key, read live from the subscription (valid while it's entitled, past due included, expired once it ends), shown on Account → Billing with deactivate for owners and admins; `license.activated`, `license.deactivated`, `license.revoked` and `license.reinstated` go to hooks and outbound webhooks; agent tools list, read, disable and re-enable keys.
 area: Product
 order: 54
 ---
@@ -137,8 +137,10 @@ constraint holds exactly one), unique per workspace. Its terms aren't fixed at s
 limit, plan and end date are read live, in SQL fragments in `service.ts`:
 
 - `subscribedPlanOf`: the plan of the workspace's newest subscription in an entitled status
-  (`active`, `trialing`, `past_due`), as billing resolves the plan. Prepaid grants and gifts
-  don't count.
+  (`active`, `trialing`, `past_due`), as billing resolves the plan. A trial counts, so its key
+  works straight away, and so does a subscription bought during gifted months (it's `trialing`
+  until the gift ends); if the trial ends unpaid the key reads expired. Prepaid grants and gifts
+  on their own don't count: a gift with no subscription gets no key.
 - `keyPlan`: that plan, while its `license_plans` row is enabled; null otherwise.
 - `ended`: a plan's key whose `keyPlan` is null. `licenseStatusOf` takes it after disabled, so
   an ended key reads `expired` (`LICENSE_EXPIRED`, "This license key's plan has ended").
@@ -149,19 +151,36 @@ limit, plan and end date are read live, in SQL fragments in `service.ts`:
 Keys are made two ways, never by a route a buyer calls:
 
 - **Billing's `planChanged` listener** (`hooks`, combined in `app.ts` and `index.ts`), inside
-  Stripe's webhook transaction. Moving onto a plan with the setting on gives the workspace its
-  key (`givePlanKeys`: an insert with `onConflictDoUpdate` on the workspace, so a move from Pro
-  to Team keeps the key and its activations and renames it). Moving off one (the subscription
-  ended, or moved to a plan without keys) raises `license.revoked` with `plan_ended`, keyed on
-  the Stripe event, unless an admin had disabled the key. It reads subscription state; billing's
-  webhook stays its only writer. Past due changes no plan, so it fires nothing.
+  Stripe's webhook transaction. It first share-locks (`FOR SHARE`) the `license_plans` rows of
+  the plans it moves between, in plan order (`lockedPlanSetting`; a plan never saved gets an
+  off row first, so there's always one to lock), so it can't interleave with an admin's save of
+  the plan, which locks the row for update: whichever comes second waits and reads what the
+  first saved. It then locks the workspace's key for update, so an admin's disable or enable
+  waits too. Moving onto a plan with the setting on gives the workspace its key
+  (`givePlanKeys`: an insert with `onConflictDoUpdate` on the workspace, so a move from Pro to
+  Team keeps the key and its activations and renames it). If the plan it came from gave no key
+  (the subscription had ended, or it was on a plan without keys) and the key is neither disabled
+  nor refunded, the key works again: `license.reinstated` with `resubscribed`. Moving off one
+  (the subscription ended, or moved to a plan without keys) raises `license.revoked` with
+  `plan_ended`, unless an admin had disabled the key. Both are keyed on the key and the Stripe
+  event (`license.revoked:<keyId>:<eventId>`, `license.reinstated:<keyId>:<eventId>`), so a
+  retried webhook adds nothing. It reads subscription state; billing's webhook stays its only
+  writer. Past due changes no plan, so it fires nothing.
 - **Ticking a plan** in Admin → Store → Licenses gives a key to each workspace already on it, in
-  the same transaction as the setting. Unticking gathers the keys the plan gives now (not
-  disabled or refunded) before saving, then raises `license.revoked` (`plan_ended`) for each.
-  Ticking it again gives the same keys back.
+  the same transaction as the setting, which `savePlan` locks for update first. Ticking it
+  again (it was off) raises `license.reinstated` (`plan_enabled`) for each key made before it
+  that works now. Unticking reads the keys the plan gives now (not disabled or refunded) and
+  raises `license.revoked` (`plan_ended`) for each. Both read the keys in one query
+  (`eventLicenses`) and save the events in batches of 500 (`events.licenses`, `insertMany` in
+  `hooks/service.ts`; webhooks queue each batch's deliveries with `enqueueMany`), so a busy
+  plan is a handful of statements. Saving a plan that was already on (a new limit) raises
+  nothing.
 
 A key that ended and comes back (a new subscription, the plan ticked again) is the same key,
-with its activations. Re-enabling or resuming sends nothing.
+with its activations. `license.reinstated` goes out whenever a key goes from not working to
+working, and only then: a resubscription, the plan ticked again, or an admin or agent turning a
+disabled key back on (`enabled`, only if it works then; a key whose plan has ended stays
+expired and says nothing).
 
 ### Account → Billing
 
@@ -186,8 +205,13 @@ product, plan, order or workspace, end date, activations.
 | `license.activated` | `activate`, once per instance | `license.activated:<activationId>` |
 | `license.deactivated` | the public `deactivate` that took the instance off (`by: app`), an admin's removal (`admin`), Account → Billing (`workspace`) | `license.deactivated:<activationId>` |
 | `license.revoked` | a full refund (`refunded`, once per key), an admin or agent disabling a live key (`disabled`), a plan's key stopping (`plan_ended`) | refunds and the plan listener only |
+| `license.reinstated` | a key that had stopped works again: its workspace subscribed again (`resubscribed`), an admin ticked its plan again (`plan_enabled`), an admin or agent turned it back on (`enabled`) | the plan listener only |
 
-Webhooks offer all three (`webhookEventIds`); their bodies are pinned in
+`license.reinstated` has the same payload as `license.revoked` with `reinstatedAt` for
+`revokedAt`. Admin changes aren't keyed: the row locks and the state checks (the plan was off,
+the key was disabled) make each fire once per change.
+
+Webhooks offer all four (`webhookEventIds`); their bodies are pinned in
 `tests/fixtures/webhook-wire.json`. Viewers never see hook or webhook payloads, so they carry
 the whole key.
 
@@ -196,7 +220,8 @@ the whole key.
 `agent-tools/license-tools.ts`: `list_licenses` and `get_license` (read-only; a key by its id or
 the key itself, any case, dashes or not) and `disable_license` and `enable_license` (writes,
 admin audience, off until Admin → Agents sets them to approval or on). They call the same
-service, so disabling raises `license.revoked`, and each write adds its own audit entry
+service, so disabling raises `license.revoked` and turning a key back on raises
+`license.reinstated` when it works then, and each write adds its own audit entry
 (`license.disabled`, `license.enabled`) beside the tool call's. A viewer's results go through
 `licenseRowShown`/`licenseShown`, as the admin panel's do. No tool makes a key.
 
@@ -225,7 +250,7 @@ send cookies.
   `license_products`, `license_keys`, `license_activations`; `0173_license-plans.sql`:
   `license_plans` and a key's `organization_id`.
 - `apps/server/src/modules/agent-tools/license-tools.ts`: the four tools.
-- `packages/contracts/src/app-events.ts`: the three events and their samples.
+- `packages/contracts/src/app-events.ts`: the four events and their samples.
 - `apps/server/src/modules/store/orders.ts` (the `licenses` dep, `pay()` and
   `revokeIfRefunded`) and `store/order-emails.ts` (`licenseKeysPart`).
 - `apps/web/src/features/licenses/`: the list, a key's page, the product card, the plans card,
@@ -265,6 +290,9 @@ workspace's plan counts here.
   A plan's key comes only from billing's `planChanged` listener or an admin ticking the plan. No
   checkout route, buyer route or agent tool makes a key.
 - A plan's key reads the subscription; it never writes it.
+- The plan listener share-locks the plans' `license_plans` rows and `savePlan` locks its row for
+  update, so a webhook and an admin's save never interleave.
+- `license.reinstated` goes out once per change from not working to working, never otherwise.
 - The public calls never answer who bought a key, and an unknown key fails like any other.
 - An order's key keeps the terms it was sold with. A plan's key follows the plan's setting and
   the subscription.
