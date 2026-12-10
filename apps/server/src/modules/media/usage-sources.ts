@@ -929,6 +929,8 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "answers",
           "discount_code",
           "request_id",
+          "checked_in_name",
+          "check_in_key",
         ],
       ],
       [
@@ -1223,6 +1225,7 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "stripe_invoice_id",
           "tracking_number",
           "tracking_url",
+          "door_payment",
         ],
       ],
       [schema.storeOrderEvents, ["kind", "message", "stripe_refund_id"]],

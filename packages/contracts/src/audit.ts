@@ -353,6 +353,8 @@ export const auditActions = {
   "events.tickets_saved": "Changed an event's tickets",
   "events.ticket_request_answered": "Answered a ticket request",
   "events.tickets_refunded": "Refunded a cancelled event's tickets",
+  "events.door_link_made": "Made an event's door staff link",
+  "events.door_link_closed": "Turned an event's door staff link off",
   // Courses (PRD 99, part B1): cohorts and students.
   "course.cohort_created": "Added a cohort",
   "course.cohort_updated": "Edited a cohort",
