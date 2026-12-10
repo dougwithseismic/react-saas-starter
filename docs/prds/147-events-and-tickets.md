@@ -364,7 +364,7 @@ door sale has no test (the fixture's event has too few places). Next: C2 (messag
 the after-event email, automation triggers), then C3 (receipts and VAT invoices, reports, agent
 tools).
 
-### Part C2 (in review)
+### Part C2
 
 - Migration `0170_event-messages`: `event_messages`, `event_message_deliveries`,
   `event_message_stops`, `event_feedback`, `event_ticket_notices`; `event_tickets.issued_at`
@@ -423,3 +423,25 @@ tools).
     ticket for a member's address, two sends at once, a claim left past its lease, a batch tried
     again under its own key, a delete racing a send, a cancellation mid-send, a ticket refunded
     before its reminder, and the demo calling test and send.
+
+**Part C2 in production (2026-12-10, 641991763, #335):** merged with migration
+0170_event-messages at journal idx 170. The same push renamed 0168_ticket-door, 0169_license-keys
+and 0171_checkout-recovery to 0167, 0168 and 0169. Each migration's number now matches its place
+in the journal, so drizzle-kit diffs against the right snapshot. A database at main's 170
+migrations applied only 0170. Gates on the merged head:
+- lint, types, web unit 1670, build;
+- e2e 46 (event-messages, automation-flows, store-recovery);
+- server integration 319/319 on a fresh database;
+- server unit 1428/1428.
+
+Checked live as the demo viewer: an event's People tab shows "Messages to attendees" with no
+Email attendees button, and "After an event" opens on the canvas in Admin → Emails. Found while
+checking:
+- the account-email canvas drew a button's `{{title}}` raw, on the ticket email too; fixed
+  separately;
+- the canvas's Message block doesn't draw the server-built blocks (the "How was it?" scores,
+  the ticket QR codes); logged as a UX row;
+- C1 and C2 had no changelog entries; added in bff3afa32.
+
+Next: C3 (receipts and VAT invoices, reports, agent tools).
+
