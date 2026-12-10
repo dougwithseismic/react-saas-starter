@@ -25,6 +25,7 @@ const gone = {
   used: "That link has been used: it opens your cart once.",
   expired: "That link has expired.",
   missing: "That link isn't one of ours.",
+  bought: "You've ordered since, so that link has closed.",
 } as const;
 
 export function recoveryRoutes(
@@ -46,7 +47,7 @@ export function recoveryRoutes(
         responses: {
           200: {
             description:
-              "What an abandoned checkout's resume link would put back in the cart: each line at today's price, with why one won't come back as it was, and the code it brings. Or that it was used, has expired or isn't one. Reading never takes the link.",
+              "What an abandoned checkout's resume link would put back in the cart: each line at today's price, with why one won't come back as it was, and the code it brings. Or that it was used, has expired, isn't one, or that they've ordered since. Reading never takes the link.",
             content: json(checkoutResumeSchema),
           },
         },
@@ -69,7 +70,7 @@ export function recoveryRoutes(
             content: json(checkoutResumedSchema),
           },
           404: errorResponse("Not a resume link"),
-          410: errorResponse("Used already, or expired"),
+          410: errorResponse("Used already, expired, or they've ordered since"),
         },
       }),
       async (c) => {

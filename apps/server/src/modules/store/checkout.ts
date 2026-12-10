@@ -15,6 +15,7 @@
  */
 import {
   absoluteUrl,
+  type BundleChoices,
   type Cart,
   type CheckoutInfo,
   type CheckoutSession,
@@ -92,6 +93,8 @@ export type RestartLine = {
   quantity: number;
   /** Added at checkout as an order bump: ticked again, not added. */
   bump: boolean;
+  /** A bundle's picks, as its items were sold. */
+  choices?: BundleChoices;
 };
 
 /** The browser that opened checkout, kept for a server-side Purchase (PRD 103). */
@@ -438,8 +441,10 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
      * for its resume link. Each line goes into the visitor's cart as a
      * shopper would add it, at today's price and stock, up to the quantity
      * it had (one still in the cart isn't doubled); one that's gone or sold
-     * out is left out, and the notices say so. An order bump is ticked
-     * again where the cart still offers it. The link's code goes on the
+     * out is left out, and the notices say so. A bundle comes back with
+     * its picks (a pick no longer sold is asked for again in the cart). An
+     * order bump is ticked again only where the cart offers that same
+     * product as its bump now. The link's code goes on the
      * cart, and the cart keeps the link, so the order checkout makes from
      * it counts as recovered once it's paid. The page then opens checkout
      * as for any cart.
@@ -472,7 +477,12 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
         const missing = line.quantity - (had.get(line.variantId) ?? 0);
         if (missing <= 0) continue;
         try {
-          const added = await deps.cart.add(owner, line.variantId, missing);
+          const added = await deps.cart.add(
+            owner,
+            line.variantId,
+            missing,
+            line.choices,
+          );
           created ||= added.created;
           forget ||= added.forget;
           owner = { ...owner, cartId: added.cart?.id ?? owner.cartId };
@@ -482,10 +492,21 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
           leftOut(line.title, error);
         }
       }
-      for (const line of lines.filter((each) => each.bump))
+      for (const line of lines.filter((each) => each.bump)) {
+        // The bump on offer now: ticked only when it's what they ticked.
+        const { cart: row } = await deps.cart.find(owner);
+        const offer = row ? (await deps.cart.read(row)).bump : null;
+        if (!line.variantId || offer?.variantId !== line.variantId) {
+          notices.push(
+            `${line.title} isn't offered with this order now, so it's left out.`,
+          );
+          continue;
+        }
+        if (offer.added) continue;
         await deps.cart
           .bump(owner, true)
           .catch((error: unknown) => leftOut(line.title, error));
+      }
       if (link.code)
         await deps.cart.applyCode(owner, link.code).catch((error: unknown) => {
           if (!(error instanceof HTTPException) || error.status >= 500)

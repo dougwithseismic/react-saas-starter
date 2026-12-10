@@ -17,9 +17,9 @@ import { stubShell } from "./shell";
 // people masked for a read-only account), a recovered order says where it
 // came from, and a cart's resume link shows what comes back at today's
 // prices before it's taken, says what's left out, and opens checkout; a
-// used or expired link says so. The API is stubbed: who's kept, the
-// trigger, the link's single use and the code are tested against a
-// database in apps/server.
+// used or expired link says so, as does one for someone who has ordered
+// since. The API is stubbed: who's kept, the trigger, the link's single
+// use and the code are tested against a database in apps/server.
 const now = new Date().toISOString();
 const errorsOf = new WeakMap<BrowserPage, string[]>();
 test.beforeEach(async ({ page, isMobile }) => {
@@ -496,5 +496,28 @@ test("an expired link says how long links last", async ({ page }) => {
   await expect(page.getByText("This link has expired.")).toBeVisible();
   await expect(
     page.getByText("Links last 30 days.", { exact: false }),
+  ).toBeVisible();
+});
+
+test("a link for someone who has ordered since says it has closed", async ({
+  page,
+}) => {
+  await resumeSite(
+    page,
+    { status: "bought" },
+    {
+      status: 410,
+      json: {},
+    },
+  );
+  await page.goto("/checkout/resume/link_e2e.signature");
+  await expect(page.getByText("You've ordered since.")).toBeVisible();
+  await expect(
+    page.getByText("Your order's confirmation email has the details.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Back to the shop" }),
   ).toBeVisible();
 });

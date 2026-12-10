@@ -71,6 +71,7 @@ import {
   type CancelSubscription,
   endSubscription,
   loadBundles,
+  picksOf,
   planOf,
   revokeGrants,
 } from "./bundles.js";
@@ -801,48 +802,24 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       string,
       { quantity: number; price: number; choices: Record<string, string> }
     >();
-    // A bundle's picks, from its items' lines: each whole product's
-    // variant, in the items' order.
+    // A bundle's picks, from its items' lines.
     const bundles = await loadBundles(
       tx,
       lines.flatMap((line) =>
         line.kind === "bundle" && line.productId ? [line.productId] : [],
       ),
     );
-    const picksOf = (line: OrderItemRow) => {
-      const parts = all.filter((part) => part.bundleLineId === line.id);
-      const items = (bundles.get(line.productId ?? "") ?? []).map(
-        (loaded) => loaded.item,
+    const picksIn = (line: OrderItemRow) =>
+      picksOf(
+        bundles.get(line.productId ?? "") ?? [],
+        all.filter((part) => part.bundleLineId === line.id),
       );
-      const take = (match: (part: OrderItemRow) => boolean) => {
-        const index = parts.findIndex(match);
-        return index >= 0 ? parts.splice(index, 1)[0] : undefined;
-      };
-      // The fixed items' lines first, so a pick of the same product is
-      // matched to what's left.
-      for (const item of items)
-        if (item.productId && item.variantId)
-          take(
-            (part) =>
-              part.productId === item.productId &&
-              part.variantId === item.variantId,
-          );
-      const choices: Record<string, string> = {};
-      for (const item of items) {
-        if (!item.productId || item.variantId) continue;
-        const part = take(
-          (part) => part.productId === item.productId && !!part.variantId,
-        );
-        if (part?.variantId) choices[item.id] = part.variantId;
-      }
-      return choices;
-    };
     for (const line of lines)
       if (line.variantId)
         back.set(line.variantId, {
           quantity: (back.get(line.variantId)?.quantity ?? 0) + line.quantity,
           price: line.unitPrice,
-          choices: line.kind === "bundle" ? picksOf(line) : {},
+          choices: line.kind === "bundle" ? picksIn(line) : {},
         });
     if (!back.size) return;
     // The larger quantity when it's in the cart again, as carts join.

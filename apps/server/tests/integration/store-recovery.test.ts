@@ -7,8 +7,12 @@
  * most, an unsubscribe or a purchase stops them, and the emails carry a
  * single-use resume link (and a single-use code when the step makes one).
  * The link fills a cart at today's prices and stock once, saying what's
- * left out; Admin → Store → Orders counts what came back, masked for a
- * read-only account. Stripe is faked; the automations' clock is the test's.
+ * left out, and closes once they've ordered since; Admin → Store → Orders
+ * counts what came back, masked for a read-only account. A late webhook
+ * still starts a run; an order bump comes back only while it's still the
+ * bump, a bundle with its picks, and a bundle with a sold-out item not at
+ * all; prices are said in the store's currency now. Stripe is faked; the
+ * automations' clock is the test's, and the webhook's too.
  */
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
@@ -119,6 +123,7 @@ test("abandoned checkouts: who's kept, the trigger, the resume link, the code an
     gateway,
     storeGateway,
     hooks: storeOrderHooks({ appOrigin: env.APP_ORIGIN, emailReady: false }),
+    now,
   });
   const analytics = { capture() {}, identify() {}, async shutdown() {} };
   const auth = createAuth(db, env, analytics, undefined, undefined, {
@@ -242,7 +247,13 @@ test("abandoned checkouts: who's kept, the trigger, the resume link, the code an
       email: result.user.email as string,
     };
   }
-  async function product(name: string, price: number) {
+  /** A product on sale; its first variant (the rest are `-v1`, `-v2`…). */
+  async function product(
+    name: string,
+    price: number,
+    changes: Partial<typeof schema.storeProducts.$inferInsert> = {},
+    variants: Partial<typeof schema.storeVariants.$inferInsert>[] = [{}],
+  ) {
     const id = `${name}-${suffix}`;
     productIds.push(id);
     await db.insert(schema.storeProducts).values({
@@ -252,10 +263,16 @@ test("abandoned checkouts: who's kept, the trigger, the resume link, the code an
       status: "active",
       media: [{ src: `/media/${name}.webp`, alt: name }],
       price,
+      ...changes,
     });
-    await db
-      .insert(schema.storeVariants)
-      .values({ id: `${id}-v`, productId: id });
+    await db.insert(schema.storeVariants).values(
+      variants.map((variant, position) => ({
+        id: position ? `${id}-v${position}` : `${id}-v`,
+        productId: id,
+        position,
+        ...variant,
+      })),
+    );
     return `${id}-v`;
   }
   const guest = (handle: string) => {
@@ -536,6 +553,19 @@ test("abandoned checkouts: who's kept, the trigger, the resume link, the code an
     assert.equal(sentTo(ann.email).length, 1, "no second email for Ann");
     const [annLeft] = await runsOf(flow.id, ann.email);
     assert.equal(annLeft?.status, "left");
+    // Her link says she's ordered since, and taking it changes nothing.
+    assert.equal(
+      (await ok<CheckoutResume>(await call("GET", resume(annToken)))).status,
+      "bought",
+    );
+    const annTaken = await call("POST", resume(annToken));
+    assert.equal(annTaken.status, 410);
+    assert.match(await annTaken.text(), /ordered since/);
+    const [annLink] = await db
+      .select({ usedAt: schema.storeRecoveryLinks.usedAt })
+      .from(schema.storeRecoveryLinks)
+      .where(eq(schema.storeRecoveryLinks.id, annToken.split(".")[0] ?? ""));
+    assert.equal(annLink?.usedAt, null);
 
     // The second email, with its code: single-use, ending with the link.
     const catMails = sentTo(cat);
@@ -762,6 +792,194 @@ test("abandoned checkouts: who's kept, the trigger, the resume link, the code an
     });
     const afterwards = await open(resumedCookie);
     assert.equal((await orderRow(afterwards.orderId)).recoveryLinkId, null);
+
+    /* A late webhook --------------------------------------------------- */
+
+    // Stripe's word comes 20 minutes late, after the trigger's cursor has
+    // passed its event's time: the row is kept when it's written.
+    const ivy = guest("ivy");
+    const ivyFirst = await open(await fill([[poster, 1]]));
+    later(20 * minute);
+    await tick();
+    const late = JSON.parse(expiredEvent(ivyFirst, ivy, "opt_in"));
+    late.created -= 20 * 60;
+    await deliver(JSON.stringify(late));
+    assert.equal((await keptOf(ivyFirst.orderId))?.createdAt.getTime(), clock);
+    await tick();
+    assert.equal((await runsOf(flow.id, ivy)).length, 1, "Ivy's run started");
+
+    /* An order bump and a bundle's picks ------------------------------- */
+
+    // Jo ticked the guide's bump: the workbook, at its bump price.
+    await product("workbook", 1900, { kind: "digital" });
+    const guide = await product("guide", 2900, {
+      kind: "digital",
+      bumpProductId: `workbook-${suffix}`,
+      bumpPrice: 900,
+      bumpText: "Add the workbook",
+    });
+    const jo = guest("jo");
+    const joCart = await fill([[guide, 1]]);
+    const joTicked = await ok<Cart>(
+      await call("PUT", "/api/store/cart/bump", joCart, { added: true }),
+    );
+    assert.equal(joTicked.bump?.added, true);
+    await deliver(expiredEvent(await open(joCart), jo, "opt_in"));
+    // Kim picked the shirt in M for the set (it holds a mug too), and a
+    // poster.
+    const shirt = `shirt-${suffix}`;
+    await product(
+      "shirt",
+      1500,
+      { trackStock: true, options: [{ name: "Size", values: ["S", "M"] }] },
+      [
+        { options: ["S"], stock: 5 },
+        { options: ["M"], stock: 5 },
+      ],
+    );
+    const shirtM = `${shirt}-v1`;
+    const mug = await product("mug", 1200, { trackStock: true }, [
+      { stock: 5 },
+    ]);
+    const set = await product("set", 4000, { kind: "bundle" });
+    const pickItem = `set-${suffix}-shirt`;
+    await db.insert(schema.storeBundleItems).values([
+      {
+        id: pickItem,
+        bundleId: `set-${suffix}`,
+        position: 0,
+        productId: shirt,
+      },
+      {
+        id: `set-${suffix}-mug`,
+        bundleId: `set-${suffix}`,
+        position: 1,
+        productId: `mug-${suffix}`,
+        variantId: mug,
+      },
+    ]);
+    const kim = guest("kim");
+    const kimAdded = await call("POST", "/api/store/cart/items", undefined, {
+      variantId: set,
+      quantity: 1,
+      choices: { [pickItem]: shirtM },
+    });
+    assert.equal(kimAdded.status, 200, await kimAdded.clone().text());
+    const kimCart = cartCookieOf(kimAdded);
+    assert.ok(kimCart);
+    await call("POST", "/api/store/cart/items", kimCart, {
+      variantId: poster,
+      quantity: 1,
+    });
+    await deliver(expiredEvent(await open(kimCart), kim, "opt_in"));
+    await tick();
+    later(hour);
+    await tick();
+    // The bump at its bump price, the set at its own.
+    const [joMail] = sentTo(jo);
+    assert.ok(joMail, "Jo's email went");
+    assert.match(joMail.html, /1 × guide: £29\.00/);
+    assert.match(joMail.html, /1 × workbook: £9\.00/);
+    const [kimMail] = sentTo(kim);
+    assert.ok(kimMail, "Kim's email went");
+    assert.match(kimMail.html, /1 × set: £40\.00/);
+    const joToken = tokenIn(joMail.html);
+    const joShown = await ok<CheckoutResume>(
+      await call("GET", resume(joToken)),
+    );
+    assert.ok(joShown.status === "ready");
+    assert.deepEqual(
+      joShown.lines.map((line) => [line.title, line.price, line.note]),
+      [
+        ["guide", 2900, null],
+        ["workbook", 900, null],
+      ],
+    );
+    // The guide's bump is the journal now: the workbook isn't offered.
+    await product("journal", 1500, { kind: "digital" });
+    await db
+      .update(schema.storeProducts)
+      .set({ bumpProductId: `journal-${suffix}` })
+      .where(eq(schema.storeProducts.id, `guide-${suffix}`));
+    const joChanged = await ok<CheckoutResume>(
+      await call("GET", resume(joToken)),
+    );
+    assert.ok(joChanged.status === "ready");
+    assert.equal(joChanged.lines[1]?.price, null);
+    assert.match(
+      joChanged.lines[1]?.note ?? "",
+      /No longer offered with this order/,
+    );
+    // Taken: the guide comes back, and the journal isn't ticked in for it.
+    const joTaken = await call("POST", resume(joToken));
+    const joResumed = await ok<CheckoutResumed>(joTaken.clone());
+    assert.ok(
+      joResumed.notices.some((notice) =>
+        /^workbook isn.t offered with this order/.test(notice),
+      ),
+      JSON.stringify(joResumed.notices),
+    );
+    const joBack = await ok<Cart>(
+      await call("GET", "/api/store/cart", cartCookieOf(joTaken) ?? ""),
+    );
+    assert.deepEqual(
+      joBack.lines.map((line) => line.variantId),
+      [guide],
+    );
+    assert.equal(joBack.bump?.productId, `journal-${suffix}`);
+    assert.equal(joBack.bump?.added, false);
+    // Kim's set comes back with the M she picked.
+    const kimTaken = await call("POST", resume(tokenIn(kimMail.html)));
+    await ok<CheckoutResumed>(kimTaken.clone());
+    const kimBack = await ok<Cart>(
+      await call("GET", "/api/store/cart", cartCookieOf(kimTaken) ?? ""),
+    );
+    const kimSet = kimBack.lines.find((line) => line.variantId === set);
+    assert.equal(kimSet?.issue, null);
+    assert.equal(kimSet?.bundle?.items[0]?.variantId, shirtM);
+    // The mug sells out: the next email leaves the set out.
+    await db
+      .update(schema.storeVariants)
+      .set({ stock: 0 })
+      .where(eq(schema.storeVariants.id, mug));
+    later(day);
+    await tick();
+    const kimSecond = sentTo(kim)[1];
+    assert.ok(kimSecond, "Kim's second email went");
+    assert.match(
+      kimSecond.html,
+      /set: can.+t be bought now, so it.+s left out/,
+    );
+    assert.match(kimSecond.html, /1 × poster: £8\.00/);
+    const kimToken = tokenIn(kimSecond.html);
+    const kimShown = await ok<CheckoutResume>(
+      await call("GET", resume(kimToken)),
+    );
+    assert.ok(kimShown.status === "ready");
+    assert.equal(kimShown.lines[0]?.price, null);
+    assert.match(kimShown.lines[0]?.note ?? "", /Sold out/);
+
+    /* The store's currency --------------------------------------------- */
+
+    // The poster costs more now: said in pounds, as the order was.
+    await db
+      .update(schema.storeProducts)
+      .set({ price: 900 })
+      .where(eq(schema.storeProducts.id, `poster-${suffix}`));
+    const dearer = await ok<CheckoutResume>(
+      await call("GET", resume(kimToken)),
+    );
+    assert.ok(dearer.status === "ready");
+    assert.equal(dearer.currency, "GBP");
+    assert.match(dearer.lines[1]?.note ?? "", /it was £8\.00/);
+    // The store moves to euros: today's prices are in euros, with no
+    // pounds to compare them with.
+    await db.update(schema.storeSettings).set({ currency: "EUR" });
+    const euros = await ok<CheckoutResume>(await call("GET", resume(kimToken)));
+    assert.ok(euros.status === "ready");
+    assert.equal(euros.currency, "EUR");
+    assert.equal(euros.lines[1]?.price, 900);
+    assert.equal(euros.lines[1]?.note, null);
   } finally {
     if (flowIds.length)
       await db
@@ -792,6 +1010,9 @@ test("abandoned checkouts: who's kept, the trigger, the resume link, the code an
       await db
         .delete(schema.storeCartItems)
         .where(inArray(schema.storeCartItems.variantId, variantIds));
+      await db
+        .delete(schema.storeBundleItems)
+        .where(inArray(schema.storeBundleItems.bundleId, productIds));
       await db
         .delete(schema.storeProducts)
         .where(inArray(schema.storeProducts.id, productIds));

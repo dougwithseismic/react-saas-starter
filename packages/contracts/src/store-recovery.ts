@@ -214,7 +214,8 @@ export type CheckoutResumeLine = z.infer<typeof checkoutResumeLineSchema>;
 
 /**
  * What a resume link opens: the cart as it would come back (`ready`), or
- * why it can't (`used`, `expired`, `missing`).
+ * why it can't (`used`, `expired`, `missing`, or `bought`: they've placed
+ * an order since the checkout it's about).
  */
 export const checkoutResumeSchema = z.discriminatedUnion("status", [
   z.object({
@@ -230,6 +231,7 @@ export const checkoutResumeSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("used") }),
   z.object({ status: z.literal("expired") }),
   z.object({ status: z.literal("missing") }),
+  z.object({ status: z.literal("bought") }),
 ]);
 export type CheckoutResume = z.infer<typeof checkoutResumeSchema>;
 

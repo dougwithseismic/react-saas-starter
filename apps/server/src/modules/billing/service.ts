@@ -77,6 +77,11 @@ export type BillingOptions = {
   // on, for tests; null sends none. By default the server's email, when
   // it's set up.
   sendEmail?: SendEmail | null;
+  // The clock a webhook's own rows are stamped with where Stripe's time
+  // won't do: an abandoned checkout is kept when it's written (PRD 151),
+  // so a late delivery isn't behind the automations' cursor. Tests share
+  // the automations' clock.
+  now?: () => Date;
 };
 export type Billing = ReturnType<typeof createBilling>;
 
@@ -829,6 +834,7 @@ export function createBilling(
           prices,
           hooks,
           logger,
+          now: options.now,
           refundedInvoiceId,
           promotionCodes,
           storePaymentIntentId,

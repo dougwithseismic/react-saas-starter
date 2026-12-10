@@ -166,8 +166,9 @@ test("a store session names each line and takes only the server's coupon", async
 });
 
 // PRD 151: store sessions ask for promotional-email consent, which Stripe
-// shows only where the law needs a box. An account Stripe won't ask it for
-// (outside the US) gets the session without it, and isn't asked again.
+// shows only where the law needs a box, with recovery on as Stripe's
+// abandoned-cart guide sets it. An account Stripe won't ask it for (outside
+// the US) gets the session without either, and isn't asked again.
 test("a store session asks for promotional-email consent, and goes without it where Stripe refuses", async () => {
   const { stripe, sent } = fakeStripe();
   const gateway = createStripeStoreCheckout(stripe);
@@ -175,7 +176,9 @@ test("a store session asks for promotional-email consent, and goes without it wh
   await gateway.createSession(session(null));
   const [asked, plain] = sent["sessions.create"] as Record<string, unknown>[];
   assert.deepEqual(asked?.consent_collection, { promotions: "auto" });
+  assert.deepEqual(asked?.after_expiration, { recovery: { enabled: true } });
   assert.equal("consent_collection" in (plain ?? {}), false);
+  assert.equal("after_expiration" in (plain ?? {}), false);
 
   const keys: string[] = [];
   const params: Record<string, unknown>[] = [];
@@ -212,6 +215,7 @@ test("a store session asks for promotional-email consent, and goes without it wh
     "store-order-order_1-no-consent",
   ]);
   assert.equal("consent_collection" in (params[1] ?? {}), false);
+  assert.equal("after_expiration" in (params[1] ?? {}), false);
   // The next session isn't asked for it at all.
   await outside.createSession({
     ...session(null),

@@ -249,6 +249,39 @@ export const resolveBundle = (
   choices: Record<string, string>,
 ) => items.map((loaded) => resolveItem(loaded, choices[loaded.item.id]));
 
+/**
+ * A sold bundle's picks, from its items' order lines: each whole product's
+ * variant, in the items' order. The fixed items' lines are taken first, so
+ * a pick of the same product is matched to what's left. Shared by a failed
+ * payment's put-back and an abandoned checkout's resume link (PRD 151).
+ */
+export function picksOf(
+  items: LoadedItem[],
+  lines: { productId: string | null; variantId: string | null }[],
+) {
+  const parts = [...lines];
+  const take = (match: (part: (typeof parts)[number]) => boolean) => {
+    const index = parts.findIndex(match);
+    return index >= 0 ? parts.splice(index, 1)[0] : undefined;
+  };
+  for (const { item } of items)
+    if (item.productId && item.variantId)
+      take(
+        (part) =>
+          part.productId === item.productId &&
+          part.variantId === item.variantId,
+      );
+  const choices: Record<string, string> = {};
+  for (const { item } of items) {
+    if (!item.productId || item.variantId) continue;
+    const part = take(
+      (part) => part.productId === item.productId && !!part.variantId,
+    );
+    if (part?.variantId) choices[item.id] = part.variantId;
+  }
+  return choices;
+}
+
 /** The picks that mean something for this bundle: a whole product's variant on sale. */
 export function cleanChoices(
   items: LoadedItem[],

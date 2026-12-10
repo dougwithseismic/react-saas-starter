@@ -20,6 +20,7 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  type BundleChoices,
   type CheckoutResume,
   type CheckoutResumeLine,
   checkoutRecoveryMessage,
@@ -46,7 +47,8 @@ import type Stripe from "stripe";
 import type { BillingTransaction } from "../billing/hooks.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
-import { heldStock, priceLine } from "./cart.js";
+import { loadBundles, picksOf } from "./bundles.js";
+import { priceRows } from "./cart.js";
 import type { RestartLine } from "./checkout.js";
 import { readStoreSettings } from "./service.js";
 
@@ -71,12 +73,14 @@ const placed = ["processing", "paid", "partially_refunded", "refunded"];
 /**
  * After the order writer marked a store checkout's order expired: keeps it
  * for the abandoned-checkout trigger when its buyer may be emailed. True
- * when it was kept now.
+ * when it was kept now. `writtenAt` is the server's time, not the
+ * event's: the automations read these rows behind a cursor, so one Stripe
+ * delivered late (after an outage, say) must still be ahead of it.
  */
 export async function recordAbandonedCheckout(
   tx: BillingTransaction,
   session: Stripe.Checkout.Session,
-  at: Date,
+  writtenAt: Date,
 ) {
   const orderId = session.metadata?.storeOrderId;
   if (
@@ -121,7 +125,7 @@ export async function recordAbandonedCheckout(
   if (await paidSince(tx, email, order.id)) return false;
   const kept = await tx
     .insert(abandoned)
-    .values({ orderId, email, consent, createdAt: at })
+    .values({ orderId, email, consent, createdAt: writtenAt })
     .onConflictDoNothing()
     .returning({ orderId: abandoned.orderId });
   return kept.length > 0;
@@ -207,35 +211,65 @@ export function createRecovery(db: Database, deps: RecoveryDeps) {
   const now = deps.now ?? (() => new Date());
   const origin = deps.origin.replace(/\/+$/, "");
 
-  /** The order's lines as they were: the top-level ones, which were charged. */
+  /**
+   * The order's lines as they were: the top-level ones, which were charged,
+   * each bundle with the picks its items were sold as (its item rows: the
+   * product names the bundle's item, the variant the pick).
+   */
   async function linesOf(orderId: string) {
-    return db
+    const rows = await db
       .select({
+        id: orderItems.id,
+        productId: orderItems.productId,
         variantId: orderItems.variantId,
+        kind: orderItems.kind,
         title: orderItems.title,
         variantTitle: orderItems.variantTitle,
         image: orderItems.image,
         unitPrice: orderItems.unitPrice,
         quantity: orderItems.quantity,
         bump: orderItems.bump,
+        bundleLineId: orderItems.bundleLineId,
       })
       .from(orderItems)
-      .where(
-        and(eq(orderItems.orderId, orderId), isNull(orderItems.bundleLineId)),
-      )
+      .where(eq(orderItems.orderId, orderId))
       .orderBy(orderItems.position);
+    const top = rows.filter((row) => !row.bundleLineId);
+    const bundles = await loadBundles(
+      db,
+      top.flatMap((row) =>
+        row.kind === "bundle" && row.productId ? [row.productId] : [],
+      ),
+    );
+    // A bundle's picks, as the failed payment's put-back reads them.
+    return top.map((line) => {
+      const loaded = line.productId ? bundles.get(line.productId) : undefined;
+      const choices: BundleChoices | undefined = loaded
+        ? picksOf(
+            loaded,
+            rows.filter((row) => row.bundleLineId === line.id),
+          )
+        : undefined;
+      return { ...line, choices };
+    });
   }
 
   /**
-   * The order's lines as they'd come back now: each at today's price and
-   * stock, or why it won't (gone, sold out), and what changed.
+   * The order's lines as they'd come back now, priced as the cart prices
+   * them (`priceRows`): each at today's price and stock, a bundle with its
+   * picks and its items' stock, an order bump at its bump price while the
+   * same product is still the bump on offer; or why it won't come back
+   * (gone, sold out, no longer the bump), and what changed. `currency` is
+   * the store's now: a price is said to have changed only when the order
+   * was in the same one.
    */
   async function todayOf(
     orderId: string,
+    order: { currency: string },
     currency: string,
   ): Promise<CheckoutResumeLine[]> {
-    const lines = await linesOf(orderId);
-    const ids = lines.flatMap((line) =>
+    const sold = await linesOf(orderId);
+    const ids = sold.flatMap((line) =>
       line.variantId ? [line.variantId] : [],
     );
     const found = ids.length
@@ -246,51 +280,82 @@ export function createRecovery(db: Database, deps: RecoveryDeps) {
           .where(inArray(variants.id, ids))
       : [];
     const byId = new Map(found.map((row) => [row.variant.id, row]));
-    const held = await heldStock(db, ids, null);
-    return lines.map((line) => {
+    // The lines as a cart would hold them. An event's tickets are bought
+    // from its own page, never a cart.
+    const rows = sold.flatMap((line) => {
       const row = line.variantId ? byId.get(line.variantId) : undefined;
+      if (!row || row.product.kind === "ticket") return [];
+      return [
+        {
+          item: {
+            cartId: "",
+            variantId: row.variant.id,
+            quantity: line.quantity,
+            seenPrice: line.unitPrice,
+            choices: line.choices ?? {},
+            bump: line.bump,
+            addedAt: new Date(0),
+          },
+          variant: row.variant,
+          product: row.product,
+        },
+      ];
+    });
+    const { lines: priced } = await priceRows(db, rows, null);
+    const pricedOf = new Map(
+      priced.map((line) => [line.row.item.variantId, line]),
+    );
+    const sameCurrency = order.currency === currency;
+    return sold.map((line): CheckoutResumeLine => {
+      const row = line.variantId ? pricedOf.get(line.variantId) : undefined;
       const base = {
         title: line.title,
         variantTitle: line.variantTitle,
-        image: row?.variant.image ?? line.image,
+        image: row?.row.variant?.image ?? line.image,
         quantity: line.quantity,
       };
-      if (!row || row.product.kind === "ticket")
-        return {
-          ...base,
-          price: null,
-          note: "No longer sold, so it's left out.",
-        };
-      const priced = priceLine(
-        row.product,
-        row.variant,
-        line.quantity,
-        held.get(row.variant.id) ?? 0,
-        line.unitPrice,
-      );
-      if (priced.issue === "unavailable")
-        return {
-          ...base,
-          price: null,
-          note: "No longer sold, so it's left out.",
-        };
-      if (priced.issue === "sold_out")
-        return { ...base, price: null, note: "Sold out, so it's left out." };
+      const gone = (note: string) => ({ ...base, price: null, note });
+      if (!row || row.priced.issue === "unavailable")
+        return gone("No longer sold, so it's left out.");
+      if (row.priced.issue === "sold_out")
+        return gone("Sold out, so it's left out.");
+      // Ticked at checkout as the order's bump: it comes back only while
+      // the same product is still the bump on offer.
+      if (line.bump && !row.bump)
+        return gone("No longer offered with this order, so it's left out.");
       const notes = [
-        priced.issue === "short"
-          ? `Only ${priced.available} left, so that many come back.`
+        row.priced.issue === "short"
+          ? `Only ${row.priced.buyable} left, so that many come back.`
           : null,
-        priced.price !== line.unitPrice
+        row.priced.issue === "choose"
+          ? "Its choices have changed: pick them again in your cart."
+          : null,
+        sameCurrency && row.priced.price !== line.unitPrice
           ? `The price has changed since: it was ${formatPrice(line.unitPrice, currency)}.`
           : null,
       ].filter(Boolean);
       return {
         ...base,
-        quantity: priced.buyable,
-        price: priced.price,
+        quantity:
+          row.priced.issue === "short" ? row.priced.buyable : line.quantity,
+        price: row.priced.price,
         note: notes.length ? notes.join(" ") : null,
       };
     });
+  }
+
+  /**
+   * Whether the person a checkout was abandoned by has bought since it was
+   * (the address it was kept for, or the order's, or the same cart).
+   */
+  async function boughtSince(orderId: string) {
+    const [row] = await db
+      .select({ kept: abandoned.email, email: orders.email })
+      .from(orders)
+      .leftJoin(abandoned, eq(abandoned.orderId, orders.id))
+      .where(eq(orders.id, orderId));
+    const email = (row?.kept ?? row?.email ?? "").trim().toLowerCase();
+    return paidSince(db, email, orderId);
   }
 
   /**
@@ -367,9 +432,10 @@ export function createRecovery(db: Database, deps: RecoveryDeps) {
         .where(eq(orders.id, input.orderId));
       if (!order)
         return { skip: "Not sent: the checkout it was about was deleted." };
-      // As the link would bring it back now: a cart with nothing left to
-      // buy isn't worth an email.
-      const lines = await todayOf(order.id, order.currency);
+      // As the link would bring it back now, in the store's currency: a
+      // cart with nothing left to buy isn't worth an email.
+      const { currency } = await readStoreSettings(db);
+      const lines = await todayOf(order.id, order, currency);
       if (!lines.length)
         return {
           skip: "Not sent: the checkout it was about had nothing in it.",
@@ -440,7 +506,7 @@ export function createRecovery(db: Database, deps: RecoveryDeps) {
             amount: amounts[index] ?? null,
           })),
           total: amounts.reduce<number>((sum, each) => sum + (each ?? 0), 0),
-          currency: order.currency,
+          currency,
           code,
         }),
         code: code?.code ?? null,
@@ -464,7 +530,9 @@ export function createRecovery(db: Database, deps: RecoveryDeps) {
         .from(orders)
         .where(eq(orders.id, link.orderId));
       if (!order) return { status: "missing" };
-      const shown = await todayOf(link.orderId, order.currency);
+      if (await boughtSince(link.orderId)) return { status: "bought" };
+      const { currency } = await readStoreSettings(db);
+      const shown = await todayOf(link.orderId, order, currency);
       const [discount] = link.discountId
         ? await db
             .select({ code: discounts.code, percentOff: discounts.percentOff })
@@ -473,7 +541,7 @@ export function createRecovery(db: Database, deps: RecoveryDeps) {
         : [];
       return {
         status: "ready",
-        currency: order.currency,
+        currency,
         lines: shown,
         code:
           discount?.percentOff != null
@@ -494,10 +562,18 @@ export function createRecovery(db: Database, deps: RecoveryDeps) {
           lines: RestartLine[];
           code: string | null;
         }
-      | { status: "used" | "expired" | "missing" }
+      | { status: "used" | "expired" | "missing" | "bought" }
     > {
       const linkId = readResumeToken(deps.secret, token);
       if (!linkId) return { status: "missing" };
+      // Bought since the email: nothing to win back, and the link and its
+      // code stay as they are.
+      const [named] = await db
+        .select({ orderId: links.orderId, usedAt: links.usedAt })
+        .from(links)
+        .where(eq(links.id, linkId));
+      if (named && !named.usedAt && (await boughtSince(named.orderId)))
+        return { status: "bought" };
       const at = now();
       const [taken] = await db
         .update(links)
@@ -534,6 +610,7 @@ export function createRecovery(db: Database, deps: RecoveryDeps) {
             : line.title,
           quantity: line.quantity,
           bump: line.bump,
+          choices: line.choices,
         })),
         code: discount?.code ?? null,
       };

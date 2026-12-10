@@ -41,6 +41,10 @@ const closed: Record<
     title: "We couldn't find that link.",
     text: "Check it's the whole link from the email.",
   },
+  bought: {
+    title: "You've ordered since.",
+    text: "So this link has closed. Your order's confirmation email has the details.",
+  },
 };
 
 export default function ResumePage() {

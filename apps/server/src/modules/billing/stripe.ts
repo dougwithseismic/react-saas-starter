@@ -751,8 +751,11 @@ export type StoreSessionInput = {
   /**
    * Ask for consent to promotional email (PRD 151): Stripe's
    * `consent_collection.promotions: "auto"`, which shows its box only where
-   * the law needs one. An account Stripe won't ask it for (it's for US
-   * merchants) opens the session without it, and isn't asked again.
+   * the law needs one, with `after_expiration.recovery` on, as Stripe's
+   * abandoned-cart guide sets them for an embedded page (its recovery URL
+   * is never sent: the resume link is ours). An account Stripe won't ask it
+   * for (it's for US merchants) opens the session without either, and
+   * isn't asked again.
    */
   promotionsConsent?: boolean;
   /** The site's name and look, so the form matches the page around it. */
@@ -854,11 +857,15 @@ export interface StoreCheckoutGateway {
   }): Promise<void>;
 }
 
-/** Stripe refused the consent box (an account outside the US, say). */
+/**
+ * Stripe refused the consent box, or the recovery that goes with it (an
+ * account outside the US, say).
+ */
 function consentRefused(error: unknown) {
+  if (!(error instanceof Stripe.errors.StripeInvalidRequestError)) return false;
+  const said = `${error.param ?? ""} ${error.message}`;
   return (
-    error instanceof Stripe.errors.StripeInvalidRequestError &&
-    `${error.param ?? ""} ${error.message}`.includes("consent_collection")
+    said.includes("consent_collection") || said.includes("after_expiration")
   );
 }
 
@@ -999,7 +1006,13 @@ export function createStripeStoreCheckout(
       try {
         session = await stripe.checkout.sessions.create(
           asking
-            ? { ...params, consent_collection: { promotions: "auto" } }
+            ? {
+                ...params,
+                consent_collection: { promotions: "auto" },
+                // Stripe's guide turns recovery on with the consent box, so
+                // the expired session carries the consent and the address.
+                after_expiration: { recovery: { enabled: true } },
+              }
             : params,
           { idempotencyKey: key },
         );

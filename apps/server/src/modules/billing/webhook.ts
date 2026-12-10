@@ -66,6 +66,8 @@ type Context = {
   // (PRD 125): Checkout can't put a monthly price on a yearly one.
   usagePrices?: UsagePrices;
   addUsagePrices?: (subscriptionId: string, priceIds: string[]) => void;
+  // The server's clock, for a row kept when it's written (PRD 151).
+  now?: () => Date;
   captures: Capture[];
   afterCommit: Array<() => void>;
   hookContext: BillingHookContext;
@@ -98,6 +100,7 @@ export async function applyStripeEvent(
     | "giftPaid"
     | "usagePrices"
     | "addUsagePrices"
+    | "now"
   >,
 ): Promise<{
   applied: boolean;
@@ -161,7 +164,7 @@ export async function applyStripeEvent(
           await recordAbandonedCheckout(
             context.tx,
             event.data.object,
-            context.at,
+            context.now?.() ?? new Date(),
           );
         break;
       // A store payment that was only authorised (PRD 147, part B2b: a
