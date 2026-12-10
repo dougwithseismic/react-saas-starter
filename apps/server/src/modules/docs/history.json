@@ -1,8 +1,8 @@
 {
   "version": 1,
   "base": {
-    "commit": "5a6d2cd7a6",
-    "date": "2026-12-10T09:05:43.000Z"
+    "commit": "4e58241462",
+    "date": "2026-12-10T09:25:35.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
@@ -296,21 +296,28 @@
       "commit": "f3305366c3"
     },
     "docs/public/74-bookings.md": {
-      "hash": "a9848cfc15122cbdb6d0bf8ccaf0d67c676951e7",
-      "date": "2026-12-10T05:40:00.000Z",
-      "commit": "2a48fd0b51"
+      "hash": "b32a678dc315f6b79a2c3a5682f96460df0205b3",
+      "date": "2026-12-10T09:28:48.000Z",
+      "commit": null
     },
     "docs/public/75-jobs-for-your-agent.md": {
       "hash": "1a52723eb0eb49e2c7da56743382398aa4d9797f",
       "date": "2026-12-10T09:23:03.000Z",
-      "commit": null
+      "commit": "a185f5a1cd"
     }
   },
   "changes": [
     {
+      "file": "docs/public/74-bookings.md",
+      "date": "2026-12-10T09:28:48.000Z",
+      "commit": null,
+      "line": "Bookings calendar parsed in a worker, unreadable events counted",
+      "added": false
+    },
+    {
       "file": "docs/public/75-jobs-for-your-agent.md",
       "date": "2026-12-10T09:23:03.000Z",
-      "commit": null,
+      "commit": "a185f5a1cd",
       "line": "Ready-made jobs for your agent, and a Claude Code routine that checks in hourly",
       "added": false
     },
@@ -3362,6 +3369,13 @@
     ],
     "docs/public/10-sign-in-and-accounts.md": [
       {
+        "commit": "a185f5a1cd",
+        "date": "2026-12-10T09:23:03.000Z",
+        "line": "Ready-made jobs for your agent, and a Claude Code routine that checks in hourly",
+        "files": ["apps/web/src/features/account/tokens.tsx"],
+        "more": 0
+      },
+      {
         "commit": "3bc3e2d812",
         "date": "2026-12-10T08:18:48.000Z",
         "line": "Invoices for store orders, a business buyer's company and VAT number, and where ticket buyers came from",
@@ -4441,6 +4455,13 @@
     ],
     "docs/public/51-agents-and-the-api.md": [
       {
+        "commit": "a185f5a1cd",
+        "date": "2026-12-10T09:23:03.000Z",
+        "line": "Ready-made jobs for your agent, and a Claude Code routine that checks in hourly",
+        "files": ["apps/web/src/features/account/tokens.tsx"],
+        "more": 0
+      },
+      {
         "commit": "abc874d2e1",
         "date": "2026-12-10T08:39:03.000Z",
         "line": "License.reinstated when a key works again, plan locks in the webhook listener, and a set-based untick",
@@ -4754,12 +4775,19 @@
         "more": 0
       }
     ],
-    "docs/public/74-bookings.md": [
+    "docs/public/75-jobs-for-your-agent.md": [
       {
-        "commit": "282f626b59",
-        "date": "2026-12-10T05:49:11.000Z",
-        "line": "Bookings: the refund cut-off waits for an ask still out, a retry that finds nothing owed records what was refunded, and a 429 is asked again",
-        "files": ["apps/server/src/modules/bookings/service.ts"],
+        "commit": "baf2683844",
+        "date": "2026-12-10T09:23:04.000Z",
+        "line": "Ready-made jobs: refetch the schedules after a refused add too",
+        "files": ["apps/web/src/features/admin/agent-job-templates.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "1537d78c09",
+        "date": "2026-12-10T09:23:03.000Z",
+        "line": "Agent job schedules: check and insert under one advisory lock",
+        "files": ["apps/server/src/modules/agent-jobs/service.ts"],
         "more": 0
       }
     ]
