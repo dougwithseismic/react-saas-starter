@@ -12,7 +12,9 @@
  * webhook (the store's order writer) confirms it, or refunds the payment
  * when the slot went in the meantime. The booking's signed link moves or
  * cancels it until its cut-off, under the same lock; a paid booking
- * cancelled is refunded in full.
+ * cancelled is refunded what's left of its order, tax Stripe added
+ * included, and a refund Stripe refuses is asked for again by the ticker
+ * with the same key.
  */
 import {
   type AdminBooking,
@@ -53,6 +55,7 @@ import {
   gt,
   inArray,
   isNotNull,
+  isNull,
   lte,
   ne,
   or,
@@ -136,6 +139,18 @@ const cancelWords: Record<CancelReason, string> = {
     "That time was taken while you were paying, so this booking didn't go through and your payment is coming back.",
 };
 type MailKind = "confirmed" | "moved" | "cancelled";
+/**
+ * Why a booking's line was taken back and refunded, on its order's
+ * timeline. A read-only account reads that timeline, so the booker's name
+ * and reason stay off it: the reason is on the booking.
+ */
+const refundWhy: Record<Exclude<CancelReason, "refunded">, string> = {
+  booker: "the booking was cancelled from its page",
+  host: "the booking was cancelled by the host",
+  taken: "the time was taken before the payment went through",
+};
+const sentence = (words: string) =>
+  `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
 const fail = (status: 400 | 403 | 404 | 409 | 410 | 503, message: string) =>
   new HTTPException(status, { message });
@@ -144,6 +159,10 @@ const defaultZone = "Europe/London";
 const holdFor = bookingLimits.holdMinutes * 60_000;
 const sessionFor = 31 * 60_000;
 const hour = 60 * 60_000;
+/** A refused refund is asked for again this often, for a day (the life of
+ * Stripe's idempotency key). */
+const refundRetry = 10 * 60_000;
+const refundRetryFor = 23 * hour;
 const goneMessage = "That booking type isn't open for bookings";
 const takenMessage =
   "That time has just gone. Choose another from the times shown.";
@@ -672,7 +691,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         let orderId: string | null = null;
         let orderItemId: string | null = null;
         let number = 0;
-        const reservedUntil = new Date(Date.now() + holdFor);
+        const reservedUntil = new Date(at.getTime() + holdFor);
         if (row.price > 0) {
           if (!row.productId) await syncProduct(tx, row, null);
           const [fresh] = await tx
@@ -1003,35 +1022,35 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           "It's too close to the start to cancel it here. Reply to your booking's email instead.",
         );
       const at = now();
+      const refundKey = row.orderId ? `booking-cancel-${row.id}` : null;
       await tx
         .update(bookings)
         .set({
           status: "cancelled",
           cancelledAt: at,
           cancelReason: reason,
+          // The booker's reason is kept as their note's postscript only on
+          // the booking, never on the order's timeline.
+          note: note
+            ? [row.note, `Cancelled: ${note}`].filter(Boolean).join("\n\n")
+            : row.note,
           mailPending: "cancelled",
+          refundKey,
+          refundTriedAt: refundKey ? at : null,
           updatedAt: at,
         })
         .where(eq(bookings.id, row.id));
-      const why =
-        reason === "booker"
-          ? `Booking cancelled by ${row.name}${note ? `: ${note}` : ""}`
-          : "Booking cancelled by the host";
       if (row.orderId && row.orderItemId)
         await revokeGrants(tx, {
           orderId: row.orderId,
           ids: [row.orderItemId],
-          why,
+          why: sentence(refundWhy[reason]),
           actorId,
           at,
         });
-      return { row, why };
+      return { row, refundKey };
     });
-    if (done.row.orderId && done.row.price > 0)
-      await refund(done.row.orderId, done.row.price, {
-        key: `booking-cancel-${done.row.id}`,
-        why: done.why.replace(/^Booking /, "the booking was "),
-      });
+    if (done.refundKey) await settleRefund(done.row.id, true);
     await mailDue([done.row.id]).catch(() => undefined);
   }
 
@@ -1077,36 +1096,44 @@ export function createBookings(db: Database, deps: BookingsDeps) {
 
   /* Refunds ----------------------------------------------------------------- */
 
+  /** What's left to refund of an order: what was paid, tax Stripe added
+   * included, less refunds made or asked for. */
+  async function owedOn(order: OrderRow) {
+    const pending = await refundPending(db, order);
+    return { pending, owed: order.total - order.amountRefunded - pending };
+  }
+
   /**
-   * Asks Stripe to refund up to `amount` of an order, never more than
-   * it's still owed; noted on its timeline. Without Stripe, or when it
-   * refuses, the timeline says to refund it by hand.
+   * Asks Stripe to refund what's left of a booking's order (a booking is
+   * its order's only line), noted on its timeline. The amount Stripe took,
+   * 0 when nothing was left, or null when it wasn't refunded: without
+   * Stripe, or when Stripe refused, the timeline says so the first time.
    */
   async function refund(
     orderId: string,
-    amount: number,
-    words: { key: string; why: string },
-  ) {
+    words: { key: string; why: string; quiet: boolean },
+  ): Promise<number | null> {
     const [order] = await db
       .select()
       .from(orders)
       .where(eq(orders.id, orderId));
     if (!order) return 0;
-    const pending = await refundPending(db, order);
-    const owed = Math.min(amount, order.total - order.amountRefunded - pending);
+    const { pending, owed } = await owedOn(order);
     if (owed <= 0) return 0;
     const money = formatPrice(owed, order.currency);
     const note = (message: string) =>
-      recordOrderEvent(db, {
-        orderId,
-        kind: "note",
-        message: `${message}: refund it here`,
-        at: new Date(),
-      }).catch(() => undefined);
+      words.quiet
+        ? undefined
+        : recordOrderEvent(db, {
+            orderId,
+            kind: "note",
+            message: `${message}: refund it here`,
+            at: new Date(),
+          }).catch(() => undefined);
     const stripe = gateway();
     if (!stripe || !order.stripePaymentIntentId) {
       await note(`This order is owed ${money} (${words.why})`);
-      return 0;
+      return null;
     }
     try {
       const made = await stripe.refund({
@@ -1127,11 +1154,70 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     } catch (error) {
       logger?.warn(
         { orderId, errorName: error instanceof Error ? error.name : "Error" },
-        "Refunding a booking failed; refund it from Admin → Store → Orders",
+        "Refunding a booking failed; it's asked for again, or refund it from Admin → Store → Orders",
       );
       await note(`Refunding ${money} failed (${words.why})`);
-      return 0;
+      return null;
     }
+  }
+
+  /**
+   * Asks for a cancelled booking's refund with the key it was given when
+   * it was cancelled. Taken (or nothing left to refund), the key goes and
+   * the amount is kept for the booker's email; refused, the key stays and
+   * the ticker asks again.
+   */
+  async function settleRefund(id: string, first: boolean) {
+    const [row] = await db.select().from(bookings).where(eq(bookings.id, id));
+    if (!row?.orderId || !row.refundKey) return;
+    const reason = (row.cancelReason ?? "host") as CancelReason;
+    const made = await refund(row.orderId, {
+      key: row.refundKey,
+      why: refundWhy[reason === "refunded" ? "host" : reason],
+      quiet: !first,
+    });
+    if (made === null) return;
+    await db
+      .update(bookings)
+      .set({ refundKey: null, refunded: sql`${bookings.refunded} + ${made}` })
+      .where(
+        and(eq(bookings.id, row.id), eq(bookings.refundKey, row.refundKey)),
+      );
+  }
+
+  /** Refunds Stripe refused, asked for again every 10 minutes for a day. */
+  async function retryRefunds() {
+    const at = now();
+    const due = await db
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(
+        and(
+          isNotNull(bookings.refundKey),
+          lte(bookings.refundTriedAt, new Date(at.getTime() - refundRetry)),
+          gt(bookings.cancelledAt, new Date(at.getTime() - refundRetryFor)),
+        ),
+      )
+      .limit(20);
+    let settled = 0;
+    for (const item of due) {
+      // Claimed first, so two servers never ask at once.
+      const [claimed] = await db
+        .update(bookings)
+        .set({ refundTriedAt: at })
+        .where(
+          and(
+            eq(bookings.id, item.id),
+            isNotNull(bookings.refundKey),
+            lte(bookings.refundTriedAt, new Date(at.getTime() - refundRetry)),
+          ),
+        )
+        .returning({ id: bookings.id });
+      if (!claimed) continue;
+      await settleRefund(claimed.id, false);
+      settled += 1;
+    }
+    return settled;
   }
 
   /* The webhook ------------------------------------------------------------- */
@@ -1196,6 +1282,8 @@ export function createBookings(db: Database, deps: BookingsDeps) {
             cancelledAt: at,
             cancelReason: "taken",
             mailPending: "cancelled",
+            refundKey: `booking-taken-${row.id}`,
+            refundTriedAt: at,
             updatedAt: at,
           })
           .where(eq(bookings.id, row.id));
@@ -1203,14 +1291,11 @@ export function createBookings(db: Database, deps: BookingsDeps) {
           await revokeGrants(tx, {
             orderId: order.id,
             ids: [row.orderItemId],
-            why: "The time was taken before the payment went through",
+            why: sentence(refundWhy.taken),
             at,
           });
         context.afterCommit(() => {
-          void refund(order.id, row.price, {
-            key: `booking-taken-${row.id}`,
-            why: "the time was taken before the payment went through",
-          })
+          void settleRefund(row.id, true)
             .then(() => mailDue([row.id]))
             .catch(() => undefined);
         });
@@ -1270,7 +1355,7 @@ export function createBookings(db: Database, deps: BookingsDeps) {
     const zone = row.timeZone;
     const when = bookingWhenWords(row, zone);
     const key = `booking-${row.id}-${kind}-${row.version}`;
-    const paid = row.price > 0 && !!row.orderId;
+    const money = kind === "cancelled" ? await refundOf(row) : null;
     if (kind === "cancelled") {
       const reason = (row.cancelReason ?? "host") as CancelReason;
       const [type] = row.typeId
@@ -1280,16 +1365,16 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         type?.status === "active"
           ? `${origin}${bookTypePath(type.slug)}`
           : page;
-      const money = paid
-        ? formatPrice(row.price, (await currencyOf(row)) ?? "GBP")
-        : "";
       const body = [
         reason === "taken"
           ? `The time you chose for ${row.title} (${when}) was taken while you were paying, so it isn't booked.`
           : `Your ${row.title} on ${when} is cancelled${reason === "host" ? " by the host" : ""}.`,
-        paid && reason !== "refunded"
-          ? `We've refunded your ${money} in full: it shows on your statement in 5 to 10 days.`
-          : "",
+        // Only what Stripe took is called refunded.
+        money?.refunded
+          ? `We've refunded ${money.refunded} to your card: it shows on your statement in 5 to 10 days.`
+          : money?.owed
+            ? `Your ${money.owed} refund is on its way.`
+            : "",
         type?.status === "active"
           ? "You can book another time whenever suits you."
           : "",
@@ -1334,20 +1419,45 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         { idempotencyKey: key },
       );
     }
-    await notifyHost(row, kind, key);
+    await notifyHost(row, kind, key, money);
   }
 
-  async function currencyOf(row: BookingRow) {
-    if (!row.orderId) return null;
+  /**
+   * A cancelled paid booking's money, in words: what Stripe took to
+   * refund, or what's still owed while its refund is being asked for.
+   */
+  async function refundOf(row: BookingRow) {
+    if (!row.orderId || row.cancelReason === "refunded") return null;
     const [order] = await db
-      .select({ currency: orders.currency })
+      .select()
       .from(orders)
       .where(eq(orders.id, row.orderId));
-    return order?.currency ?? null;
+    if (!order) return null;
+    const owed = row.refundKey ? (await owedOn(order)).owed : 0;
+    return {
+      number: order.number,
+      orderId: order.id,
+      refunded:
+        !row.refundKey && row.refunded > 0
+          ? formatPrice(row.refunded, order.currency)
+          : "",
+      owed: owed > 0 ? formatPrice(owed, order.currency) : "",
+    };
   }
 
-  /** The host's note of a booking, a new time or a cancellation. */
-  async function notifyHost(row: BookingRow, kind: MailKind, key: string) {
+  /**
+   * The host's note of a booking, a new time or a cancellation. A time
+   * taken while it was paid for isn't the host's news, unless its refund
+   * didn't go through.
+   */
+  async function notifyHost(
+    row: BookingRow,
+    kind: MailKind,
+    key: string,
+    money: Awaited<ReturnType<typeof refundOf>>,
+  ) {
+    const taken = kind === "cancelled" && row.cancelReason === "taken";
+    if (taken && !money?.owed) return;
     const settings = await readSettings();
     if (!settings.notifyEmail || !deps.sendEmail) return;
     const when = bookingWhenWords(row, settings.timeZone);
@@ -1356,7 +1466,12 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         ? `${row.name} booked ${row.title} for ${when}.`
         : kind === "moved"
           ? `${row.name} moved ${row.title} to ${when}.`
-          : `${row.title} with ${row.name} on ${when} is cancelled.`;
+          : taken
+            ? `${row.name} paid for ${row.title} on ${when}, but the time was taken while they were paying, so it isn't booked.`
+            : `${row.title} with ${row.name} on ${when} is cancelled.`;
+    const owed = money?.owed
+      ? `Refunding their ${money.owed} didn't go through. It's asked for again every 10 minutes for a day, or refund order #${money.number} from Admin → Store → Orders.`
+      : "";
     await deps.sendEmail(
       {
         kind: "booking",
@@ -1367,16 +1482,21 @@ export function createBookings(db: Database, deps: BookingsDeps) {
             ? `New booking: ${row.title} with ${row.name}`
             : kind === "moved"
               ? `Moved: ${row.title} with ${row.name}`
-              : `Cancelled: ${row.title} with ${row.name}`,
+              : taken
+                ? `Refund needed: ${row.title} with ${row.name}`
+                : `Cancelled: ${row.title} with ${row.name}`,
         body: [
           lead,
+          owed,
           `Their email: ${row.email}`,
           row.note ? `Their note: ${row.note}` : "",
         ]
           .filter(Boolean)
           .join("\n\n"),
-        title: "Open bookings",
-        url: `${origin}/admin/bookings`,
+        title: owed ? "Open the order" : "Open bookings",
+        url: owed
+          ? `${origin}/admin/store/orders/${encodeURIComponent(money?.orderId ?? "")}`
+          : `${origin}/admin/bookings`,
       },
       { idempotencyKey: `${key}-host` },
     );
@@ -1389,6 +1509,22 @@ export function createBookings(db: Database, deps: BookingsDeps) {
    */
   async function mailDue(ids?: string[]) {
     if (!deps.sendEmail || !deps.emailReady) return { sent: 0, failed: 0 };
+    // A session that's over gets no more emails, bar a paid booking's
+    // cancellation, which tells its booker about their money.
+    await db
+      .update(bookings)
+      .set({ mailPending: null })
+      .where(
+        and(
+          isNotNull(bookings.mailPending),
+          lte(bookings.endsAt, now()),
+          or(
+            ne(bookings.mailPending, "cancelled"),
+            isNull(bookings.orderId),
+            eq(bookings.cancelReason, "refunded"),
+          ),
+        ),
+      );
     const due = await db
       .select({ id: bookings.id, kind: bookings.mailPending })
       .from(bookings)
@@ -1442,8 +1578,8 @@ export function createBookings(db: Database, deps: BookingsDeps) {
   /**
    * Every minute on the server: open checkouts past their 15 minutes are
    * ended at Stripe (the webhook closes their orders), held bookings
-   * whose checkout lapsed or closed give their slots back, and emails
-   * that failed are tried again.
+   * whose checkout lapsed or closed give their slots back, refunds Stripe
+   * refused are asked for again, and emails that failed are tried again.
    */
   async function tick() {
     const stripe = gateway();
@@ -1464,8 +1600,20 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       for (const order of lapsed) {
         if (!order.session) continue;
         try {
-          if ((await stripe.expireSession(order.session)) === "complete")
+          if ((await stripe.expireSession(order.session)) === "complete") {
+            // Paid just in time: its slot stays held until the webhook
+            // confirms it (Stripe retries that for days).
+            await db
+              .update(orders)
+              .set({
+                reservedUntil: new Date(now().getTime() + 24 * hour),
+                updatedAt: new Date(),
+              })
+              .where(
+                and(eq(orders.id, order.id), eq(orders.status, "pending")),
+              );
             continue;
+          }
           await db
             .update(orders)
             .set({ reservedUntil: null, updatedAt: new Date() })
@@ -1478,9 +1626,10 @@ export function createBookings(db: Database, deps: BookingsDeps) {
         }
       }
     }
+    const refunds = stripe ? await retryRefunds() : 0;
     const expired = await expireLapsed(db);
     const mail = await mailDue();
-    return { expired: expired.length, ...mail };
+    return { expired: expired.length, refunds, ...mail };
   }
 
   /* Admin ------------------------------------------------------------------- */

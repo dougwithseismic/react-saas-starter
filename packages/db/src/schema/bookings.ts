@@ -125,6 +125,12 @@ export const bookings = pgTable(
     movedAt: at("moved_at"),
     mailPending: text("mail_pending"),
     mailedAt: at("mailed_at"),
+    // A paid booking cancelled: the key its refund is asked for with, kept
+    // until Stripe takes it, so the ticker asks again with the same key;
+    // when it was last asked; and what Stripe took, for the booker's email.
+    refundKey: text("refund_key"),
+    refundTriedAt: at("refund_tried_at"),
+    refunded: integer("refunded").notNull().default(0),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
@@ -138,5 +144,8 @@ export const bookings = pgTable(
     index("bookings_mail_idx")
       .on(t.updatedAt)
       .where(sql`${t.mailPending} is not null`),
+    index("bookings_refund_idx")
+      .on(t.refundTriedAt)
+      .where(sql`${t.refundKey} is not null`),
   ],
 );

@@ -28,10 +28,15 @@ import { testIp } from "./client-ip.js";
  * emailed with its meeting link and calendar file; two people racing for
  * one slot, one of them told it's gone; a paid booking held through
  * checkout and confirmed by the paid webhook; a lapsed checkout whose slot
- * was taken refunded when it's paid anyway; moving and cancelling by the
- * booking's link (a paid one refunded), refused past the cut-off; the
- * host cancelling; a read-only account seeing bookers masked and changing
- * nothing; and the store refusing a booking's product in a cart.
+ * was taken refunded when it's paid anyway (the host not told), and one
+ * paid just as it lapsed kept held for its webhook; moving and cancelling
+ * by the booking's link (a paid one refunded what was paid, tax
+ * included, with the booker's name and reason kept off the order's
+ * timeline), refused past the cut-off; a refund Stripe refuses asked for
+ * again by the ticker with the same key, the booker told it's on its way
+ * and the host told to check it; the host cancelling; no emails for a
+ * session that's over; a read-only account seeing bookers masked and
+ * changing nothing; and the store refusing a booking's product in a cart.
  */
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's loose read of JSON
@@ -98,7 +103,11 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
 
   const sessions: { id: string; orderId: string; total: number }[] = [];
   const refunds: { paymentIntent: string; amount: number; key?: string }[] = [];
+  const refundTries: string[] = [];
+  let refundFails = false;
   const expired: string[] = [];
+  // Sessions paid just as the ticker asks Stripe to end them.
+  const completed = new Set<string>();
   const storeGateway: StoreCheckoutGateway = {
     async createSession(input) {
       const id = `cs_test_bookings_${suffix}_${sessions.length + 1}`;
@@ -114,13 +123,15 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     },
     async expireSession(id) {
       expired.push(id);
-      return "expired";
+      return completed.has(id) ? "complete" : "expired";
     },
     async createDiscount(input) {
       return { couponId: `coupon_${input.code}` };
     },
     async retirePromotionCode() {},
     async refund(input) {
+      refundTries.push(input.idempotencyKey ?? "");
+      if (refundFails) throw new Error("Stripe didn't answer");
       refunds.push({
         paymentIntent: input.paymentIntentId,
         amount: input.amount,
@@ -250,7 +261,8 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     assert.ok(found, "a Stripe session was made for the order");
     return found;
   };
-  const paid = (orderId: string, paymentIntent: string) => {
+  /** Stripe's paid webhook, with any tax Stripe added on top. */
+  const paid = (orderId: string, paymentIntent: string, tax = 0) => {
     const session = sessionOf(orderId);
     return deliver(
       stripeEvent(
@@ -259,7 +271,7 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
         {
           id: session.id,
           amount_subtotal: session.total,
-          amount_total: session.total,
+          amount_total: session.total + tax,
           payment_intent: paymentIntent,
           metadata: { storeOrderId: orderId },
           shipping_cost: null,
@@ -267,7 +279,7 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
           total_details: {
             amount_discount: 0,
             amount_shipping: 0,
-            amount_tax: 0,
+            amount_tax: tax,
           },
         },
       ),
@@ -493,8 +505,10 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
       byDay.set(key, [...(byDay.get(key) ?? []), slot]);
     }
     const days = [...byDay.values()];
-    assert.ok(days.length >= 6, "a week of days to book");
-    const [d1, d2, d3, d4, d5, d6] = days as [
+    assert.ok(days.length >= 8, "over a week of days to book");
+    const [d1, d2, d3, d4, d5, d6, d7, d8] = days as [
+      string[],
+      string[],
       string[],
       string[],
       string[],
@@ -658,8 +672,9 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     assert.equal(heldView.status, "held");
     assert.equal(heldView.meetingUrl, null, "no link before it's paid");
     assert.ok(heldView.reservedUntil);
-    // Stripe's webhook confirms it, and its email goes.
-    await paid(held.orderId, `pi_bookings_a_${suffix}`);
+    // Stripe's webhook confirms it, and its email goes. Stripe added
+    // £18 of tax at checkout.
+    await paid(held.orderId, `pi_bookings_a_${suffix}`, 1800);
     assert.equal((await rowOf(pay.href)).status, "confirmed");
     await eventually(() =>
       sent.some(
@@ -733,7 +748,55 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
           /taken/.test(message.subject ?? ""),
       ),
     );
+    const takenMail = sent.find(
+      (message) =>
+        message.email === `edsger-${suffix}@example.com` &&
+        /taken/.test(message.subject ?? ""),
+    );
+    assert.match(takenMail?.body ?? "", /refunded £90\.00 to your card/);
+    assert.equal((await rowOf(slow.href)).refundKey, null);
+    assert.equal((await rowOf(slow.href)).refunded, 9000);
+    // Refunded, it isn't the host's news.
+    assert.ok(
+      !sent.some(
+        (message) =>
+          message.email === `host-${suffix}@example.com` &&
+          (message.subject ?? "").includes("Edsger"),
+      ),
+      "the host isn't told of a time taken while it was paid for",
+    );
     assert.equal((await rowOf(taker.href)).status, "confirmed");
+
+    /* Paid just as it lapsed --------------------------------------------- */
+
+    const s8 = nth(d8, 0);
+    const late = await ok(
+      await call("POST", `/api/book/${strategy.slug}`, undefined, {
+        startsAt: s8,
+        ...booker("Grace"),
+      }),
+    );
+    const lateOrder = (await rowOf(late.href)).orderId ?? "";
+    await db
+      .update(schema.storeOrders)
+      .set({ reservedUntil: new Date(Date.now() - 60_000) })
+      .where(eq(schema.storeOrders.id, lateOrder));
+    completed.add(sessionOf(lateOrder).id);
+    // Stripe says it's paid: the slot stays held for the webhook.
+    await bookings.tick();
+    assert.ok(expired.includes(sessionOf(lateOrder).id));
+    const [stillHeld] = await db
+      .select()
+      .from(schema.storeOrders)
+      .where(eq(schema.storeOrders.id, lateOrder));
+    assert.ok(
+      (stillHeld?.reservedUntil?.getTime() ?? 0) > Date.now() + 23 * hour,
+      "held a day more for the webhook",
+    );
+    assert.equal((await rowOf(late.href)).status, "held");
+    assert.ok(!((await introPage()).slots as string[]).includes(s8));
+    await paid(lateOrder, `pi_bookings_c_${suffix}`);
+    assert.equal((await rowOf(late.href)).status, "confirmed");
 
     /* Moving ------------------------------------------------------------- */
 
@@ -788,8 +851,12 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     const refunded = refunds.find(
       (made) => made.key === `booking-cancel-${paidRow.id}`,
     );
-    assert.equal(refunded?.amount, 9000);
+    // What was paid, the tax Stripe added included.
+    assert.equal(refunded?.amount, 10800);
     assert.equal(refunded?.paymentIntent, `pi_bookings_a_${suffix}`);
+    assert.equal(paidRow.refunded, 10800);
+    assert.equal(paidRow.refundKey, null);
+    assert.match(paidRow.note, /Something came up/, "the reason is kept");
     assert.ok(((await introPage()).slots as string[]).includes(s3));
     await bookings.mailDue();
     const cancelMail = sent.find(
@@ -797,7 +864,29 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
         message.email === `barbara-${suffix}@example.com` &&
         /^Cancelled/.test(message.subject ?? ""),
     );
-    assert.match(cancelMail?.body ?? "", /refunded your £90\.00 in full/);
+    assert.match(cancelMail?.body ?? "", /refunded £108\.00 to your card/);
+    // The order's timeline says it was cancelled from its page, never who
+    // by or why: a read-only account reads it.
+    const timeline = await db
+      .select()
+      .from(schema.storeOrderEvents)
+      .where(eq(schema.storeOrderEvents.orderId, paidRow.orderId ?? ""));
+    assert.ok(
+      timeline.some((event) => /cancelled from its page/.test(event.message)),
+    );
+    for (const event of timeline) {
+      assert.ok(!event.message.includes("Barbara"), event.message);
+      assert.ok(!event.message.includes("Something came up"), event.message);
+    }
+    const viewerOrder = await ok(
+      await call(
+        "GET",
+        `/api/admin/store/orders/${paidRow.orderId}`,
+        viewer.cookie,
+      ),
+    );
+    assert.ok(!JSON.stringify(viewerOrder).includes("Barbara"));
+    assert.ok(!JSON.stringify(viewerOrder).includes("Something came up"));
     // Twice: refused.
     assert.equal(
       (
@@ -807,6 +896,73 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
       ).status,
       409,
     );
+
+    /* A refund Stripe refuses -------------------------------------------- */
+
+    const s7 = nth(d7, 0);
+    const unlucky = await ok(
+      await call("POST", `/api/book/${strategy.slug}`, undefined, {
+        startsAt: s7,
+        ...booker("Hedy"),
+      }),
+    );
+    const unluckyOrder = (await rowOf(unlucky.href)).orderId ?? "";
+    await paid(unluckyOrder, `pi_bookings_d_${suffix}`);
+    refundFails = true;
+    await ok(
+      await call("POST", `${api(unlucky.href)}/cancel`, undefined, {
+        reason: "",
+      }),
+    );
+    const owedRow = await rowOf(unlucky.href);
+    const owedKey = `booking-cancel-${owedRow.id}`;
+    assert.equal(owedRow.status, "cancelled");
+    assert.equal(owedRow.refundKey, owedKey, "the refund is still owed");
+    assert.equal(owedRow.refunded, 0);
+    await bookings.mailDue();
+    const owedMail = sent.find(
+      (message) =>
+        message.email === `hedy-${suffix}@example.com` &&
+        /^Cancelled/.test(message.subject ?? ""),
+    );
+    assert.match(owedMail?.body ?? "", /Your £90\.00 refund is on its way/);
+    assert.doesNotMatch(owedMail?.body ?? "", /refunded/);
+    const hostOwed = sent.find(
+      (message) =>
+        message.email === `host-${suffix}@example.com` &&
+        /^Cancelled/.test(message.subject ?? "") &&
+        (message.subject ?? "").includes("Hedy"),
+    );
+    assert.match(hostOwed?.body ?? "", /Refunding their £90\.00 didn't go/);
+    assert.ok(
+      (hostOwed?.url ?? "").endsWith(`/admin/store/orders/${unluckyOrder}`),
+      "the host is sent to the order",
+    );
+    // The ticker waits ten minutes before asking again.
+    refundFails = false;
+    await bookings.tick();
+    assert.equal((await rowOf(unlucky.href)).refundKey, owedKey);
+    await db
+      .update(schema.bookings)
+      .set({ refundTriedAt: new Date(Date.now() - 11 * 60_000) })
+      .where(eq(schema.bookings.id, owedRow.id));
+    await bookings.tick();
+    const settled = await rowOf(unlucky.href);
+    assert.equal(settled.refundKey, null);
+    assert.equal(settled.refunded, 9000);
+    assert.equal(
+      refundTries.filter((key) => key === owedKey).length,
+      2,
+      "asked twice, with the same key",
+    );
+    assert.equal(refunds.find((made) => made.key === owedKey)?.amount, 9000);
+    // Taken once, never asked for again.
+    await db
+      .update(schema.bookings)
+      .set({ refundTriedAt: new Date(Date.now() - 11 * 60_000) })
+      .where(eq(schema.bookings.id, owedRow.id));
+    await bookings.tick();
+    assert.equal(refundTries.filter((key) => key === owedKey).length, 2);
 
     /* The cut-off -------------------------------------------------------- */
 
@@ -918,6 +1074,21 @@ test("bookings: hours, types, slots, free and paid bookings, the race, moving an
     assert.ok(
       !JSON.stringify(hostAudit).includes("Alan"),
       "the audit names the booking, not the booker",
+    );
+    // Its email still to send when the session's over: dropped.
+    await db
+      .update(schema.bookings)
+      .set({
+        startsAt: new Date(Date.now() - 2 * hour),
+        endsAt: new Date(Date.now() - hour),
+      })
+      .where(eq(schema.bookings.id, soonRow.id));
+    assert.equal((await rowOf(soon.href)).mailPending, "cancelled");
+    await bookings.mailDue();
+    assert.equal((await rowOf(soon.href)).mailPending, null);
+    assert.ok(
+      !sent.some((message) => message.email === `alan-${suffix}@example.com`),
+      "no emails for a session that's over",
     );
 
     /* Time off and hiding a type ----------------------------------------- */
