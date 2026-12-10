@@ -1,6 +1,6 @@
 ---
 title: Store
-summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads, courses and a plan (months of it, or its subscription started at checkout) as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel, with an optional fair upgrade price for buyers who own some of it; a course sells alone as a product of kind course, put on sale from its page in Admin → Courses, opened on the paid webhook, closed by a full refund, and earning an affiliate a commission; a product can offer an order bump, one more download or course ticked in at checkout and paid in the same payment; a digital product or a course can be paid for in monthly instalments, a Stripe subscription a schedule ends after the last payment, open from the first payment, paused when a payment's retries all fail until it's paid, and refunded newest payment first with the payments still to come cancelled.
+summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads, courses and a plan (months of it, or its subscription started at checkout) as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel, with an optional fair upgrade price for buyers who own some of it; a course sells alone as a product of kind course, put on sale from its page in Admin → Courses, opened on the paid webhook, closed by a full refund, and earning an affiliate a commission; a product can offer an order bump, one more download or course ticked in at checkout and paid in the same payment; a digital product or a course can be paid for in monthly instalments, a Stripe subscription a schedule ends after the last payment, open from the first payment, paused when a payment's retries all fail until it's paid, and refunded newest payment first with the payments still to come cancelled; a checkout that ends unpaid can be won back by an automation (Stripe's promotional-email consent at checkout, the checkout_abandoned trigger, a single-use 30-day resume link that refills the cart at today's prices, an optional single-use code), with Recovered orders and revenue on Admin → Store → Orders.
 area: Product
 order: 39
 ---
@@ -1441,6 +1441,128 @@ cancelled order) and frees claims stuck over an hour. Deleting a subscriber eras
 card shows the waiting count (`GET /api/admin/store/products/{productId}/stock-alerts`,
 `requireAdmin`, a count only).
 
+## Abandoned checkouts
+
+PRD 151. A store checkout that ends unpaid can be won back by an automation: up to two emails
+with a link that puts the cart back, and an optional single-use code. Public doc:
+`docs/public/72-abandoned-checkouts.md`.
+
+**Consent at checkout.** Every store session asks for Stripe's promotional-email consent
+(`promotionsConsent` on `StoreSessionInput`, sent as `consent_collection.promotions: "auto"`,
+so Stripe shows its unticked box only where the law needs one). Stripe refuses the parameter on
+accounts it isn't offered to (outside the US): `createStripeStoreCheckout` then opens the same
+session without it, under the idempotency key `store-order-<id>-no-consent`, and remembers the
+mode (payment or subscription) for the rest of the process, so later sessions don't ask.
+
+**Recording.** `checkout.session.expired` in `billing/webhook.ts` calls
+`recordAbandonedCheckout` (`store/recovery.ts`) in the same transaction, only when
+`storeSession` marked the order `expired` just now. It keeps a row in
+`store_abandoned_checkouts` (order id, lower-cased email, `consent`, `created_at` = the event's
+time) when all of these hold:
+
+- the session is expired and unpaid;
+- the order is `expired` and came from a cart. An event's ticket form has no cart, so tickets
+  are left out. Plan checkouts aren't store sessions;
+- no newer order of the same cart replaced it;
+- the person may be emailed (`consentOf`): `session.consent.promotions === "opt_in"`
+  (`checkout`), or else a `confirmed` row in `subscribers` (`subscriber`). An unticked box
+  takes nothing back from a subscriber;
+- neither the address nor the same cart has a placed order (`processing`, `paid`,
+  `partially_refunded`, `refunded`) made after the abandoned one (`paidSince`).
+
+Orders' times are compared in SQL against the row's own `created_at`: a JS Date drops
+Postgres's microseconds, which made an order newer than itself. A replayed event finds the row
+(`onConflictDoNothing`).
+
+**The trigger.** `checkout_abandoned` (`{ product: string | null }`, a product slug) is
+`fromAbandoned` in `automations/flow-engine.ts`. It's a cursor source over
+`store_abandoned_checkouts.created_at` like the others, each row its own entry
+(`checkout-abandoned:<orderId>`) with its order's product slugs for the filter. On top of the
+usual rules:
+
+- `enrol` starts someone at most once in `recoveryLimits.runDays` (7), across every automation
+  with this trigger;
+- `unmet` checks `paidSince` first, before every step: someone who bought since leaves ("They've
+  bought from the store since");
+- its emails always count as marketing: `stopped(email, true, agreed)`, where `agreed` is the
+  row's `consent === "checkout"`. So a subscriber who unsubscribes later, or anyone who
+  unsubscribes from automation emails, isn't emailed;
+- `triggerCantFire` says billing is off without Stripe.
+
+**Each email.** Before sending, `sendEmail` asks `recovery.prepare({ stepRowId, orderId,
+percentOff })`. That's `FlowEngineDeps.recovery`, made in `automations/flows.ts` with the store
+gateway that `index.ts` passes in. Without it the email is skipped. `prepare`:
+
+- reads the order's top-level lines as they'd come back now (`todayOf`, shared with the resume
+  page: today's price and stock through `priceLine` and `heldStock`, or gone, sold out, fewer
+  left);
+- skips the email when there are no lines, or nothing can be bought;
+- makes one `store_recovery_links` row per step row, with a random id and `expires_at` 30 days
+  on (`recoveryLimits.linkDays`). `step_row_id` is unique, so a retry finds the same link and
+  code;
+- with `step.discount`, `codeFor` makes a store discount `recovery-<stepRowId>`: code
+  `COMEBACK-` plus 8 characters of an HMAC of the step row, `percentOff`, `maxRedemptions: 1`,
+  expiring with the link. Its Stripe coupon comes from the gateway's `createDiscount`
+  (idempotency key `store-coupon-<id>`). With codes off in Settings, or no Stripe, it goes
+  without, and the step's detail says why.
+
+The email gets two values. `{{url}}` is the link (`/checkout/resume/<linkId>.<HMAC>`,
+`resumeToken`). The message block is `checkoutRecoveryMessage` in
+`packages/contracts/src/store-recovery.ts`: inline Markdown with the lines at today's prices,
+what's left out, the total and the code sentence. See [Email](email) for how the canvas draws
+them.
+
+**The resume link.** `recovery-routes.ts`, public, `Cache-Control: private, no-store`:
+
+- `GET /api/store/checkout/resume/{token}` reads only (mail scanners open links):
+  `{ status: "ready", lines, code, expiresAt }` with each line's price today or null and its
+  note, or `used`, `expired` or `missing`. A token whose HMAC doesn't match never touches the
+  database.
+- `POST` takes it with one `update … set used_at where used_at is null and expires_at > now
+  returning`, so two clicks can't both fill a cart (410 used or expired, 404 not ours). Then
+  `Checkout.restart(owner, lines, { id, code })` fills the visitor's cart:
+  - each line goes in as a shopper would add it (`cart.add`), up to the quantity it had, and
+    a line already in the cart isn't doubled;
+  - a 4xx leaves the line out with a notice;
+  - a bump line is ticked again (`cart.bump`), and the code is applied;
+  - `store_carts.recovery_link_id` is set.
+
+  A failure gives the link back (`release`). The answer is `{ notices }`, and the cart cookie
+  is set as for any cart (`cartOwnerOf` and `rememberCart`, now exported from
+  `checkout-routes.ts`).
+
+The page is `features/store/cart/resume-page.tsx` at `/checkout/resume/$token`. It shows the
+lines with "Subtotal today" and the code, then **Return to your cart**, which goes on to
+`/checkout`, or shows the notices first when something was left out. A used, expired or
+unknown link says which. A bundle comes back without the buyer's picks: one whose items need
+a pick waits for them in the cart before checkout, as when it's first added.
+
+**Recovered.** `Checkout.start` copies the cart's `recovery_link_id` to the order it makes,
+unless a placed order already carries that link: a link recovers one paid order, and the cart
+keeps it only for a retried checkout. `GET /api/admin/store/orders` adds `recovery` on page 1
+(`recovery.summary()`):
+
+- `abandoned`: distinct carts with an `expired` order closed in the last 30 days and no later
+  placed order;
+- `askable`: rows recorded in 30 days;
+- `recovered` and `revenue`: placed orders with a link, paid in 30 days, total less refunds,
+  by currency;
+- `recent`: the 5 newest recorded rows, each with `recovered`.
+
+The route masks `recent` emails for a read-only account (`orderRecoveryShown` in
+`privacy.ts`). `GET /api/admin/store/orders/{id}` adds `recovered: { fromOrder, sentAt, code }`
+(`recoveredOf`). Orders shows them above the list (`RecoveryStrip` in `admin/orders.tsx`,
+hidden while searching or filtering), and the order's Payment card says "From abandoned
+checkout #…".
+
+**Storage** (migration `0169_checkout-recovery.sql`):
+
+- `store_abandoned_checkouts`: cascades with its order, indexed on `created_at` and
+  `lower(email)`;
+- `store_recovery_links`: cascades with its order, `discount_id` set null;
+- `store_carts.recovery_link_id` and `store_orders.recovery_link_id`: set null, with a partial
+  index where not null.
+
 ## Where it lives
 
 - `packages/contracts/src/store.ts`: `storeLimits`, statuses, kinds, sorts, `storeCurrencies`,
@@ -1571,12 +1693,20 @@ card shows the waiting count (`GET /api/admin/store/products/{productId}/stock-a
   the sweep in `index.ts`; `features/store/cart/hints.ts` (`readCartHint`, `orderedHere`),
   `pageSoldOut` in `features/site/overlays/facts.ts`, `features/editor/store-promo-blocks.tsx`
   and `StockAlertCount` in `features/store/admin/product.tsx`.
+- Abandoned checkouts (PRD 151): `packages/contracts/src/store-recovery.ts` (`recoveryLimits`,
+  `checkoutRecoveryMessage`, `checkoutEmailSlots`, the starter's designs, the resume and
+  Recovered schemas); `apps/server/src/modules/store/recovery.ts` (`recordAbandonedCheckout`,
+  `paidSince`, `resumeToken`, `createRecovery`) and `recovery-routes.ts`; `restart` in
+  `checkout.ts`; `orderRecoveryShown` in `privacy.ts`; `store_abandoned_checkouts` and
+  `store_recovery_links` in `packages/db/src/schema/store.ts`; the trigger in
+  `automations/flow-engine.ts` (`fromAbandoned`); `features/store/cart/resume-page.tsx`,
+  `RecoveryStrip` in `features/store/admin/orders.tsx` and the Recovered row in `order.tsx`.
 - `apps/web/src/features/store/queries.ts` (public and admin query options, `prefetchStore`,
   `gridQuery`), `search.ts`, `pick-field.tsx` and `store.css`.
 - `apps/web/src/app/router.tsx` (`/admin/store`, `/admin/store/categories`,
   `/admin/store/discounts`, `/admin/store/settings`, `/admin/store/products/$productId`,
   `/admin/store/orders`, `/admin/store/orders/$orderId`, `/cart`, `/checkout`,
-  `/checkout/complete`) and `features/admin/nav.ts`.
+  `/checkout/complete`, `/checkout/resume/$token`) and `features/admin/nav.ts`.
 - `apps/web/src/features/site/head.ts`, `registry.ts`, `queries.ts`, `page.tsx`,
   `live-editor.tsx`, `kit/editable.tsx`, `kit/fields.tsx`; `features/editor/blocks.tsx` (the
   Store group); `features/admin/pages.tsx` (the badge).
@@ -1718,6 +1848,9 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 pnpm --filter @repo/web test:e2e tests/e2e/store-bundles.spec.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-payment-plans.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/store-payment-plans.spec.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/store-recovery.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-recovery.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/store-recovery.spec.ts
 ```
 
 - `apps/server/tests/unit/store.test.ts`: a variant per combination in order; ids, SKUs, prices
@@ -1927,3 +2060,28 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-payment-plans.spec.ts
   and add, quantities, a fixed variant, the live total and saving, the saved body); on desktop
   and at 375px with no side scroll. `store-orders.spec.ts` adds the Bundles row in Admin →
   Analytics → Store.
+- `apps/server/tests/unit/store-recovery.test.ts` (PRD 151): the message block (lines at today's
+  prices, a left-out line, the total, the code sentence, Markdown escaped, no code without one);
+  the resume token refused with another secret, a forged signature or extra parts.
+- `apps/server/tests/unit/store-stripe.test.ts`: a store session asks for promotional-email
+  consent, falls back without it (and stops asking) when Stripe refuses it, and rethrows any
+  other error.
+- `apps/server/tests/integration/store-recovery.test.ts` (Stripe faked, signed
+  `checkout.session.expired` payloads from `tests/fixtures/stripe/`): kept for a ticked box and
+  a confirmed subscriber who left it unticked; not for no consent, a paid session expiring late,
+  a checkout still open, or an address that paid in another cart since; a replay keeping nothing
+  new; the trigger starting four, not someone who unsubscribed, once a week (a second checkout
+  minutes later starts nothing, eight days later it does); the first email's lines, total and
+  button; a buyer leaving before the second; the second's code (single use, ending with the
+  link, in Discounts); an email sent after a price change and an archived item saying so at
+  today's prices, and the next skipped with nothing left to buy; the link read without being
+  used, taken once into a cart at today's price with the code, then 410 and `used`; expired
+  410; a forged token 404; the recovered order's link, Orders' numbers, a viewer's masked
+  emails, page 2 without them, the order's Recovered note, and a later order from the same cart
+  not counted again.
+- `apps/web/tests/e2e/store-recovery.spec.ts`: Orders' abandoned and recovered numbers, the
+  latest list with Recovered, the link to automations, the strip hidden by a search and the
+  recovered order's note; a viewer's masked list; the resume page at today's prices with what's
+  left out and the code, nothing taken on opening, Return to your cart once, then the notices;
+  a whole cart going straight to checkout; a link taken in another tab, and an expired one; on
+  desktop and at 375px with no side scroll.

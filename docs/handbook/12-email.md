@@ -133,6 +133,20 @@ inbox's grey, drawn by the same renderers the server sends with, in four views: 
   saves as it goes (Save says so); publishing and sending stay in the post editor. A post with a
   paywall break isn't offered the canvas (the server refuses one too), and a scheduled or sent
   one opens shut. See [Newsletter](newsletter).
+- **An abandoned checkout's email** (PRD 151, an automation email whose trigger is
+  `checkout_abandoned`) has two values of its own, as an account email does
+  (`checkoutEmailSlots` in `packages/contracts/src/store-recovery.ts`, which Checks and
+  `flowProblem` read): `{{url}}`, the resume link, under Personalise as **Resume link** (drawn
+  linking to `/cart`), on the starter's **Return to your cart** button; and the message block,
+  which the server fills for each person with their cart (`checkoutRecoveryMessage`: the lines
+  at today's prices, what's left out, the total and, when the step makes one, the code). The
+  canvas, a preview and a test draw an example cart there (`checkoutExampleMessage`, with an
+  example code while the step has one), so the email is itself, never a sample. The message is
+  inline Markdown, drawn as a body text block in the email's styles (`DesignedMessage`, a
+  `DesignKit`'s `messageMarkdown`; `KitMessage` on the canvas), and in the text part as its
+  words (`designedMessageText`). An email kept as words only puts the message in place of a
+  paragraph of only `{{body}}`, its single line breaks kept. See
+  [Store](store#abandoned-checkouts).
 - **History** (part C, every email but a starting template; the History button is the dialog's
   trigger, so closing it puts the focus back on it): a version is kept for each stretch
   of one person's saves (10 minutes apart at most), and each publish, send and restore, up to

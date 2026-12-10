@@ -238,9 +238,9 @@ model.
 PRD 123, parts A and B. An automation is a trigger, up to 5 conditions and up to 20 steps, a
 branch's paths included in a limit of 40 in all (`flowInputSchema` in
 `packages/contracts/src/automation-flows.ts`), saved as a draft by an admin or an agent and
-turned on by an admin. Statuses: `draft` (never on), `on`, `off`. Seven starters (`flowStarters`:
+turned on by an admin. Statuses: `draft` (never on), `on`, `off`. Eight starters (`flowStarters`:
 onboarding, welcome a new member, welcome to Pro, welcome to Team, win-back, unfinished course,
-recover a failed payment) make drafts. Onboarding and Welcome a new member come first: both start
+recover a failed payment, win back an abandoned checkout) make drafts. Onboarding and Welcome a new member come first: both start
 everyone who signs up, so they work on any site, with no billing or courses.
 
 - **Onboarding** (PRD 145, part C): a welcome; getting started on day 1; on day 3 a branch on
@@ -251,9 +251,21 @@ everyone who signs up, so they work on any site, with no billing or courses.
   (the trial when Pro has one) and marked `marketing`. Welcome a new member stays: two emails (a
   welcome, then a check-in three days later).
 
+- **Win back an abandoned checkout** (`abandoned-checkout`, PRD 151): `checkout_abandoned`,
+  repeating; wait 1 hour, "You left something in your cart", wait 1 day, "Your cart is still
+  waiting" (`discount: null` until the admin ticks **Add a single-use code** and picks 1 to
+  90 percent). Both emails have a `design` (`recoveryFirstDesign`, `recoverySecondDesign` in
+  `packages/contracts/src/store-recovery.ts`): a heading, an opening line with
+  `{{first_name}}`, the message block that the server fills with the cart, the "Return to your
+  cart" button on `{{url}}`, and a closing line. `flowProblem` checks a checkout flow's emails
+  against `checkoutEmailSlots` (`first_name`, `url`, `body`), and refuses a `discount` on
+  any other trigger's email. In the step's fields, a checkout flow's email shows who it goes to
+  and the code option in place of "It markets something". The trigger, the link, the code and
+  the Orders numbers are in [Store](store#abandoned-checkouts).
+
 - **Can't fire yet** (`triggerCantFire` in `apps/server/src/modules/automations/can-fire.ts`).
   The server says, in a sentence, when nothing on the site can set a trigger off as it is now:
-  plan, payment and store-purchase triggers while billing is off (no Stripe keys,
+  plan, payment, store-purchase and abandoned-checkout triggers while billing is off (no Stripe keys,
   `missingBillingSettings`; the store's checkout runs on billing's keys), a
   course trigger when there are no courses or its own course is gone. It's `cantFire` on each
   automation, each list row and each starter (null when it can fire). It's a warning, never a
@@ -265,8 +277,10 @@ everyone who signs up, so they work on any site, with no billing or courses.
 - **Triggers** come from what the product already records, each read through a cursor in
   `job_runs` (`flowJobs`): the app event outbox (`user.signed_up`, `user.email_verified`,
   `subscription.started`, `.changed`, `.cancelled`, `payment.failed`, `order.paid`,
-  `course.enrolled`, `.completed`), newsletter confirmations (`subscribers.confirmed_at`) and community events
-  that ended (their `going` RSVPs). A window is read up to 5 s behind the clock and 500 rows at
+  `course.enrolled`, `.completed`), newsletter confirmations (`subscribers.confirmed_at`), community events
+  that ended (their `going` RSVPs) and abandoned store checkouts (`store_abandoned_checkouts`,
+  PRD 151: each its own entry, at most one run per address in 7 days across every
+  `checkout_abandoned` automation, and someone with a paid order since leaves before each step). A window is read up to 5 s behind the clock and 500 rows at
   a time (ties at its end included), everyone it starts is inserted, then the cursor moves by
   compare-and-set. Each tick also reads the 10 minutes behind the cursor again (`overlapMs`),
   for rows stamped before the cursor that committed after it; runs' unique keys make the
@@ -362,7 +376,10 @@ everyone who signs up, so they work on any site, with no billing or courses.
   part C) goes only to people who agreed to marketing email, which is a confirmed newsletter
   subscription (the only consent to marketing the product records); anyone else's row is
   `skipped` with "Not sent: it markets something, and they haven't agreed to marketing email"
-  and they move on (`stopped`). At most 5 automation emails per address per 24 hours
+  and they move on (`stopped`). An abandoned checkout's emails always count as marketing, with the
+  box ticked at checkout as consent too (`stopped(email, true, agreed)`), and each asks
+  `FlowEngineDeps.recovery.prepare` for its link, message and code before it's drawn; the
+  message reaches the email as the `body` value (`renderFlowEmail`'s `values`). At most 5 automation emails per address per 24 hours
   (`emailsPerDay`, counted on `automation_flow_steps_sent_idx`): the next is a `retry` due when
   the oldest of them is a day old, plus a minute. A provider failure that may pass is tried
   again, 3 tries in all, 5 then 10 minutes apart; one that won't ends the run as `left` with the
@@ -671,6 +688,11 @@ pnpm --filter @repo/web test:e2e tests/e2e/automation-flows.spec.ts tests/e2e/au
   the count, an older copy, what uses one, delete refused while used, `list_segments`, each
   write in the audit log), and a save of one that's on refused when it couldn't be turned on.
   It deletes only its own rows.
+- `apps/server/tests/integration/store-recovery.test.ts` (PRD 151): the `checkout_abandoned`
+  trigger end to end, from Stripe's signed expired-session payloads to the two emails, the
+  week's limit, a buyer leaving and the code; see [Store](store#abandoned-checkouts).
+  `automation-flow-routes.test.ts` lists the starter and says its trigger can't fire while
+  billing is off.
 - `apps/web/tests/e2e/automation-flows.spec.ts`, with the API stubbed: an admin using a
   starter, changing its trigger and steps and saving; Turn on waiting for a complete, saved
   automation and Turn off asking about the people in it; each step's numbers leading to its

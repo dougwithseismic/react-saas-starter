@@ -72,3 +72,40 @@ and a "start from these lines" entry for the resume link. It runs beside PRD 150
 module) and PRD 147 part C (events).
 
 ## Implementation notes
+
+Part A, 2026-12-10, migration `0169_checkout-recovery` (after `0168_ticket-door`). The handbook's
+[Store](../handbook/39-store.md#abandoned-checkouts) page has how it works; the public doc is
+`docs/public/72-abandoned-checkouts.md`.
+
+Decided here, where the PRD left it open or a locked decision met the code:
+
+- **Tickets are left out.** An event's tickets are bought from its own form, with no cart to
+  fill again, so a checkout without a cart isn't recorded. Store products, downloads, courses,
+  bundles and payment plans sold through the cart are in. Plan checkouts are out, as locked.
+- **The emails are designs, not a template in `packages/emails`.** Both are automation emails
+  with a `design` (`recoveryFirstDesign`, `recoverySecondDesign`), drawn by the same
+  renderers as every email. The cart goes in the email's message block as inline Markdown
+  (`checkoutRecoveryMessage`), and the canvas, previews and tests draw an example cart there.
+- **Consent.** The box ticked, or a confirmed newsletter subscription. A subscriber who leaves
+  the box unticked can still be asked back: the box starts unticked, so leaving it so takes
+  nothing back. The emails always count as marketing.
+- **Stripe accounts outside the US** refuse `consent_collection`. The session is opened again
+  without it, and the server stops asking in that mode until it restarts. On those accounts
+  only subscribers can be asked back.
+- **Bought since** means a placed order (`processing`, `paid`, `partially_refunded`,
+  `refunded`) after the abandoned one, by the same address or from the same cart. It's checked
+  when the row is recorded and before every step.
+- **The week's limit** is per address, across every automation with the trigger.
+- **A link per email.** Each email makes its own link (and code), so the second works after the
+  first was used. One paid order per link counts as recovered.
+- **The code** is a store discount `COMEBACK-XXXXXXXX` (`maxRedemptions: 1`, expiring with the
+  link), listed in Store → Discounts. With discount codes off, or no Stripe, the email goes
+  without one and the step's detail says why.
+- **The email is priced when it's sent.** It shows today's prices and what's left out ("the
+  email says so"), and isn't sent when nothing in the cart can be bought.
+- **Opening the link reads only.** The page shows what comes back; the button takes it (one
+  atomic update), and gives it back if filling the cart fails.
+- **The Orders numbers.** Abandoned counts distinct carts whose expired order closed in the last
+  30 days with no later placed order. May be emailed counts the rows recorded. The 5 newest
+  are listed, masked for read-only accounts. They're shown on page 1, not while searching or
+  filtering.

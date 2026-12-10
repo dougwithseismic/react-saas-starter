@@ -131,6 +131,8 @@ An order is marked paid only when Stripe's webhook says so. The buyer then gets 
 
 Only admins can change an order, and each change is in the audit log. Viewers can read every order.
 
+Checkouts left unpaid can be won back: an automation emails the people who agreed to marketing email with a link that puts their cart back, and Store → Orders counts the orders it recovered. See [Win back abandoned checkouts](/docs/abandoned-checkouts).
+
 ## For buyers
 
 A buyer who was signed in when they paid finds their orders in **Account → Orders**: where each one is, its tracking, its items and totals, and fresh download links. Links work for 7 days, and the account always has new ones. Downloads stop once an order is cancelled or refunded in full. On a payment plan they're paused while a payment is due, and come back once it's paid. Someone who checked out without signing in has the links in their emails, which tell them to reply for fresh ones; you send those from the order with **Send download links**.

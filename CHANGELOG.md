@@ -2,6 +2,26 @@
 
 ## 2026-12-10
 
+### Win back abandoned checkouts automatically (PRD 151) · New
+- A new ready-made automation, **Win back an abandoned checkout**: an hour after someone leaves
+  your store's checkout unpaid, an email with their cart and a **Return to your cart** button,
+  then a day later a reminder.
+- Tick **Add a single-use code** on the second email to include a discount: each email makes
+  its own code for the percentage you choose, good once and only while its link lasts, and
+  it's already in the cart when they come back.
+- The button puts their cart back at today's prices and stock. Anything no longer sold or sold
+  out is left out, and the email and the page both say so. Each link works once, for 30 days.
+- Only people who agreed to marketing email get these: checkout now shows Stripe's box for
+  offers where the law needs one, and anyone already subscribed to your newsletter counts.
+  Anyone who buys since is taken out, unsubscribing stops them, and nobody gets them more than
+  once a week.
+- Both emails open on the email canvas as they'll arrive, in your email styles, ready to
+  reword.
+- **Store → Orders** shows the last 30 days' abandoned checkouts, how many may be emailed, the
+  orders recovered and the revenue they brought, and a recovered order says where it came from.
+- Try it: in **Admin → Automations**, choose **Win back an abandoned checkout** under
+  **Starters**, press **Use this**, open the second email and tick **Add a single-use code**.
+
 ### License keys with each sale, checked from your app (PRD 150, part A) · New
 - A download or bundle can issue license keys: on its page in **Admin → Store → Products**,
   turn on **Issue a license key**, set how many devices one key can be active on (or leave it

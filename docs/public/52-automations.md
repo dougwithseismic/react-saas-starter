@@ -1,6 +1,6 @@
 ---
 title: Automations
-summary: Email people step by step after they sign up, buy, change plan, miss a payment, start a course or go quiet, with waits, tags, access, notes to the admins and if/otherwise branches; keep segments of people for newsletter sends and automations; and get a weekly report, a note whenever someone publishes and a weekly site audit, by email, in Slack or at a webhook.
+summary: Email people step by step after they sign up, buy, leave a checkout, change plan, miss a payment, start a course or go quiet, with waits, tags, access, notes to the admins and if/otherwise branches; keep segments of people for newsletter sends and automations; and get a weekly report, a note whenever someone publishes and a weekly site audit, by email, in Slack or at a webhook.
 section: Operate
 covers-features: automations
 covers-screens: /admin/automations, /admin/automations/people, /admin/automations/people/$flowId, /admin/automations/segments, /admin/automations/segments/$segmentId
@@ -28,6 +28,7 @@ An automation is a trigger, optional conditions and a list of steps. When someon
 | Win back a cancelled customer | Cancels a paid plan | A note to the admins, then two emails a week apart. Anyone who comes back to a paid plan leaves. It repeats, so a second cancellation starts them again. |
 | Nudge an unfinished course | Enrols in a course | Two nudges a week apart while the course is unfinished. Finishing it takes them out. |
 | Recover a failed payment | A payment fails | An email asking them to update their card, then three days later, if the payment is still overdue, a second email and a note to the admins. |
+| Win back an abandoned checkout | Leaves a checkout | An hour after a store checkout ends unpaid, an email with their cart and a link that puts it back, then a day later a reminder, with a single-use code if you add one. See [Win back abandoned checkouts](/docs/abandoned-checkouts). |
 
 Some triggers need something your site may not have yet. While billing is off (no Stripe keys), nobody can start, change or cancel a paid plan, miss a payment or buy from the store (its checkout uses the same keys); with no courses, nobody can enrol in or finish one. A starter or automation whose trigger can't fire says why: under the starter, at the top of the editor, and in the list beside one that's on ("Can't start anyone yet"). You can still turn it on (Turn on asks first), and it starts people once your site can set it off.
 
@@ -42,6 +43,7 @@ Some triggers need something your site may not have yet. While billing is off (n
 | Cancels a paid plan | The owners of the organisation, for any plan or one you pick |
 | Changes plan | The owners of the organisation, when it moves from one plan to another: from any plan or one you pick, to any plan or one you pick. Free counts, so Free to Pro is a change, and so is Team to Free. A change of seats alone isn't. |
 | A payment fails | The owners of the organisation, each time Stripe can't take a payment, retries included. Someone already in the automation isn't started again. |
+| Leaves a checkout | Each person whose store checkout ended unpaid, for any product or carts with one you pick, if they ticked the box for offers at checkout or get your newsletter. Once a week at most, and anyone who buys from the store since leaves. Its emails always count as marketing, carry a link that puts the cart back, and can each make a single-use code. |
 | Enrols in a course, Finishes a course | Each student, for any course or one you pick |
 | Attends an event | Everyone who said they were going, when the event ends |
 | Gets a tag | Each person a tag step tags |
