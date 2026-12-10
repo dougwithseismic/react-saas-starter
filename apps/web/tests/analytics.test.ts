@@ -38,6 +38,11 @@ it("drops credential properties and sensitive invitation URL state", () => {
   );
   expect(analyticsPath("/door/evt_1.3.c2ln?tab=sell")).toBe("/door/:link");
   expect(analyticsPath("/door/evt_1")).toBe("/door/evt_1");
+  // A resume link refills a cart with its code (PRD 151).
+  expect(analyticsPath("/checkout/resume/rl_1.c2ln?utm_source=email")).toBe(
+    "/checkout/resume/:token",
+  );
+  expect(analyticsPath("/checkout")).toBe("/checkout");
 });
 it("resets prior identity before identifying another account", () => {
   const identify = vi.fn(),

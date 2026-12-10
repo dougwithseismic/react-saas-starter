@@ -29,6 +29,9 @@ export function analyticsPath(path: string) {
       // (PRD 147): neither reaches analytics, Admin → Live included.
       .replace(/^\/tickets\/(waitlist\/)?[^/]+/, "/tickets/$1:token")
       .replace(/^\/door\/[^/]+\.[^/]+/, "/door/:link")
+      // An abandoned checkout's resume link refills the cart, code and all
+      // (PRD 151): the token never reaches analytics either.
+      .replace(/^\/checkout\/resume\/[^/]+/, "/checkout/resume/:token")
       .replace(/\/organisations\/[^/]+/, "/organisations/:id") ?? "/"
   );
 }
