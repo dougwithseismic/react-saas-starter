@@ -25,6 +25,7 @@ import {
   type adminOrderListQuerySchema,
   adminOrderPageSize,
   formatPrice,
+  isDoorPayment,
   isSelfGrantKind,
   mediaIdOf,
   type OrderCancel,
@@ -727,6 +728,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         stripeUrl: intent
           ? `${stripeSide}payments/${encodeURIComponent(intent)}`
           : null,
+        door: isDoorPayment(order.doorPayment) ? order.doorPayment : null,
       },
       oversold: order.oversold,
       fulfilledAt: iso(order.fulfilledAt),

@@ -84,6 +84,7 @@ import {
   venueOf,
 } from "../community/events.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
+import { createDoor } from "./door.js";
 import { createTickets, looksAutomated, sellsTickets } from "./tickets.js";
 
 const {
@@ -196,6 +197,12 @@ export function createEvents(
     publishableKey,
     siteName: siteTitle ?? (async () => siteName),
     opensSpace,
+  });
+  // The door (part C1): check-in and sales at the event.
+  const door = createDoor(db, {
+    secret,
+    now,
+    mailTickets: tickets.mailTickets,
   });
 
   /* Tokens ---------------------------------------------------------------- */
@@ -575,6 +582,7 @@ export function createEvents(
   return {
     tokenOf,
     tickets,
+    door,
 
     /**
      * An event's tickets for its page (part B): with an access code typed,

@@ -40,7 +40,9 @@ import { stubShell } from "./shell";
 //
 // PRD 147 part B1: an admin sets an event for anyone's tickets on its
 // Tickets tab (a wrong one says what's wrong before anything is sent), and
-// People lists each ticket.
+// People lists each ticket. Part C1: People shows who came in at the door
+// and by whom, makes the door staff link, and filters the list in the
+// address with the CSV export taking the same filters.
 const base = "/community";
 const hour = 3_600_000;
 const day = 24 * hour;
@@ -1207,10 +1209,41 @@ test("an admin sets the tickets an event for anyone sells, and sees each on Peop
               at: plan.startsAt,
               came: null,
             },
+            {
+              userId: null,
+              registrationId: null,
+              ticket: {
+                id: "t2",
+                tier: "Standard",
+                code: "M3RT-88KD",
+                answers: [{ label: "Dietary needs", value: "Vegan" }],
+                checkedInAt: plan.startsAt,
+                checkedInBy: "Sam",
+                door: "cash",
+              },
+              newsletter: false,
+              name: "Bo Baker",
+              email: "bo@example.com",
+              rsvp: "going",
+              at: plan.startsAt,
+              came: plan.startsAt,
+            },
           ],
         },
       }),
   );
+  // The door staff link (part C1): none yet, then made.
+  const doorLinks: string[] = [];
+  await page.route(`**/api/admin/events/${event.id}/door-link`, (route) => {
+    const method = route.request().method();
+    doorLinks.push(method);
+    return route.fulfill({
+      json: {
+        href: method === "POST" ? `/door/${event.id}.1.signature` : null,
+        adminHref: `/door/${event.id}`,
+      },
+    });
+  });
 
   await page.goto(`/admin/events/${event.id}`);
   await page.getByRole("radio", { name: "Tickets" }).click();
@@ -1274,8 +1307,42 @@ test("an admin sets the tickets an event for anyone sells, and sees each on Peop
   await page.getByRole("radio", { name: /^People/ }).click();
   const ana = page.getByRole("listitem").filter({ hasText: "Ana Reyes" });
   await expect(ana.getByText("Early bird", { exact: true })).toBeVisible();
-  await shots(page, "admin-people");
   await expect(ana.getByText("Going", { exact: true })).toBeVisible();
+
+  // Part C1: who came in at the door, by whom, and what they answered.
+  const bo = page.getByRole("listitem").filter({ hasText: "Bo Baker" });
+  await expect(bo.getByTestId("came")).toHaveText(/^In .+, let in by Sam$/);
+  await expect(bo.getByTestId("answers")).toHaveText("Dietary needs: Vegan");
+  await expect(bo.getByText("Door sale · Cash")).toBeVisible();
+  await expect(bo.getByText("In", { exact: true })).toBeVisible();
+
+  // The door: its page, and a staff link made for whoever's on it.
+  await expect(
+    page.getByRole("link", { name: /Open the door page/ }),
+  ).toHaveAttribute("href", `/door/${event.id}`);
+  await page.getByRole("button", { name: "Make a door staff link" }).click();
+  await expect(page.getByLabel("Door staff link")).toHaveValue(
+    new RegExp(`/door/${event.id}\\.1\\.signature$`),
+  );
+  expect(doorLinks[0]).toBe("GET");
+  expect(doorLinks.filter((method) => method === "POST")).toHaveLength(1);
+  await shots(page, "admin-people");
+
+  // Filtered in the address, and the CSV takes the same filters.
+  await page.getByLabel("Came", { exact: true }).click();
+  await page.getByRole("option", { name: "Not in yet" }).click();
+  await expect(page).toHaveURL(/in=no/);
+  await expect(page.getByTestId("attendees-shown")).toHaveText("1 shown");
+  await expect(bo).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Export CSV/ })).toHaveAttribute(
+    "href",
+    `/api/admin/community/events/${event.id}/attendees.csv?in=no`,
+  );
+  await page.getByLabel("Find", { exact: true }).fill("zed");
+  await expect(page.getByText("Nobody matches these filters.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Find", { exact: true })).toHaveValue("zed");
+  await expect(page.getByText("Nobody matches these filters.")).toBeVisible();
 });
 
 test("part B2b: an admin makes a members' tier that needs their yes, answers a request, sees the waitlist and refunds everyone", async ({

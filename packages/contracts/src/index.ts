@@ -90,6 +90,7 @@ export * from "./design-tasks.js";
 export * from "./doc-video.js";
 export * from "./docs.js";
 export * from "./docs-coverage.js";
+export * from "./door.js";
 export * from "./email-account-design.js";
 export * from "./email-blocks.js";
 export * from "./email-builder.js";

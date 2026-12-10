@@ -7,10 +7,15 @@
 import {
   type AdminCommunityEvent,
   type AdminCommunityEvents,
+  type AttendeeFilters,
+  attendeeMatches,
   communityEventLimits,
+  doorPaymentLabels,
   type EventChangeScope,
   eventChangeScopeLabels,
   eventChangeScopes,
+  eventClock,
+  eventShortDay,
   isPublicAudience,
   type RsvpState,
   rsvpLabels,
@@ -32,12 +37,18 @@ import {
   DialogTitle,
   Field,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Images } from "lucide-react";
+import { Download, Images } from "lucide-react";
 import { useId, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
+import { ExportLink } from "../../admin/export-link";
 import {
   adminEvents,
   adminEventsOptions,
@@ -168,16 +179,47 @@ const rsvpStateLabels: Record<RsvpState, string> = {
 };
 
 /** Who registered (a public event) or answered (a space's), and who came. */
-export function Attendees({ event }: { event: AdminCommunityEvent }) {
+/**
+ * Who registered, answered or holds a ticket. On the People tab (part C1)
+ * it filters by name, email or door code, by tier and by who's in, the
+ * filters kept in the address, and exports what's shown as CSV; a ticket
+ * shows when its holder came in and who let them, and a door sale says so.
+ */
+export function Attendees({
+  event,
+  filters,
+  onFilters,
+}: {
+  event: AdminCommunityEvent;
+  filters?: AttendeeFilters;
+  onFilters?: (next: AttendeeFilters) => void;
+}) {
+  const ids = { q: useId(), tier: useId(), came: useId() };
   const list = useQuery(attendeesOptions(event.id));
-  const people = list.data?.attendees ?? [];
-  const going = people.filter((person) => person.rsvp === "going");
-  const came = people.filter((person) => person.came).length;
+  const everyone = list.data?.attendees ?? [];
+  const going = everyone.filter((person) => person.rsvp === "going");
+  const came = everyone.filter((person) => person.came).length;
   const open = isPublicAudience(event.audience);
+  const shown = filters
+    ? everyone.filter((person) => attendeeMatches(person, filters))
+    : everyone;
+  const tiers = [
+    ...new Set(
+      everyone.flatMap((person) => (person.ticket ? [person.ticket.tier] : [])),
+    ),
+  ];
+  const filtering = !!(filters?.q || filters?.tier || filters?.in);
+  const exportQuery = new URLSearchParams(
+    Object.entries(filters ?? {}).filter(
+      (entry): entry is [string, string] => !!entry[1],
+    ),
+  ).toString();
+  const clock = (at: string) =>
+    `${eventShortDay(at, event.timeZone)}, ${eventClock(at, event.timeZone)}`;
   if (list.isError)
     return <QueryError error={list.error} retry={() => list.refetch()} />;
   if (list.isPending) return <Loading />;
-  if (people.length === 0)
+  if (everyone.length === 0)
     return (
       <p className="text-muted-foreground">
         {open ? "No one has registered yet." : "No one has answered yet."}
@@ -189,11 +231,85 @@ export function Attendees({ event }: { event: AdminCommunityEvent }) {
         {going.length} going
         {event.capacity !== null && ` of ${event.capacity} places`}
         {event.waitlist ? ` · ${event.waitlist} on the waitlist` : ""}
-        {placeIsOnlineEvent(event) &&
-          ` · ${came === 1 ? "1 came" : `${came} came`} to the live room`}
+        {placeIsOnlineEvent(event)
+          ? ` · ${came === 1 ? "1 came" : `${came} came`} to the live room`
+          : came
+            ? ` · ${came} in`
+            : ""}
       </p>
+      {filters && onFilters && (
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Find" htmlFor={ids.q} className="min-w-48 flex-1">
+            <Input
+              id={ids.q}
+              type="search"
+              placeholder="Name, email or door code"
+              defaultValue={filters.q ?? ""}
+              onChange={(change) =>
+                onFilters({ ...filters, q: change.target.value || undefined })
+              }
+            />
+          </Field>
+          {tiers.length > 0 && (
+            <Field label="Ticket" htmlFor={ids.tier} className="w-40">
+              <Select
+                value={filters.tier ?? "all"}
+                onValueChange={(value) =>
+                  onFilters({
+                    ...filters,
+                    tier: value === "all" ? undefined : value,
+                  })
+                }
+              >
+                <SelectTrigger id={ids.tier}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Every ticket</SelectItem>
+                  {tiers.map((tier) => (
+                    <SelectItem key={tier} value={tier}>
+                      {tier}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+          <Field label="Came" htmlFor={ids.came} className="w-36">
+            <Select
+              value={filters.in ?? "all"}
+              onValueChange={(value) =>
+                onFilters({
+                  ...filters,
+                  in: value === "yes" || value === "no" ? value : undefined,
+                })
+              }
+            >
+              <SelectTrigger id={ids.came}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Everyone</SelectItem>
+                <SelectItem value="yes">In</SelectItem>
+                <SelectItem value="no">Not in yet</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <ExportLink
+            href={`/api/admin/community/events/${encodeURIComponent(event.id)}/attendees.csv${exportQuery ? `?${exportQuery}` : ""}`}
+          >
+            <Download />
+            Export CSV
+          </ExportLink>
+        </div>
+      )}
+      {filtering && (
+        <p className="text-muted-foreground" data-testid="attendees-shown">
+          {shown.length === 1 ? "1 shown" : `${shown.length} shown`}
+        </p>
+      )}
       <ul className="grid divide-y divide-(--fr-panel-divider)">
-        {people.map((person) => (
+        {shown.map((person) => (
           <li
             key={
               person.ticket?.id ??
@@ -217,6 +333,13 @@ export function Attendees({ event }: { event: AdminCommunityEvent }) {
                     .join(" · ")}
                 </span>
               ) : null}
+              {person.ticket?.checkedInAt && (
+                <span className="text-muted-foreground" data-testid="came">
+                  In {clock(person.ticket.checkedInAt)}
+                  {person.ticket.checkedInBy &&
+                    `, let in by ${person.ticket.checkedInBy}`}
+                </span>
+              )}
             </span>
             <span className="flex flex-wrap gap-1.5">
               {person.ticket && (
@@ -227,11 +350,20 @@ export function Attendees({ event }: { event: AdminCommunityEvent }) {
                   {person.ticket.tier}
                 </Badge>
               )}
+              {person.ticket?.door && (
+                <Badge variant="neutral">
+                  Door sale · {doorPaymentLabels[person.ticket.door]}
+                </Badge>
+              )}
               {person.registrationId && !person.userId && (
                 <Badge variant="neutral">No account</Badge>
               )}
               {person.newsletter && <Badge variant="neutral">Newsletter</Badge>}
-              {person.came && <Badge variant="tint">Came</Badge>}
+              {person.came && (
+                <Badge variant={person.ticket ? "success" : "tint"}>
+                  {person.ticket ? "In" : "Came"}
+                </Badge>
+              )}
               {person.rsvp ? (
                 <Badge variant={person.rsvp === "going" ? "tint" : "neutral"}>
                   {rsvpStateLabels[person.rsvp]}
@@ -243,6 +375,9 @@ export function Attendees({ event }: { event: AdminCommunityEvent }) {
           </li>
         ))}
       </ul>
+      {filtering && shown.length === 0 && (
+        <p className="text-muted-foreground">Nobody matches these filters.</p>
+      )}
       {going.length > 0 && (
         <Button
           variant="secondary"

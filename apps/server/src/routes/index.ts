@@ -160,6 +160,7 @@ import {
   createEmailVersions,
   emailHistory,
 } from "../modules/email/versions.js";
+import { doorRoutes } from "../modules/events/door-routes.js";
 import { createPublicEvents } from "../modules/events/public.js";
 import { eventPages, eventRoutes } from "../modules/events/routes.js";
 import type { Events } from "../modules/events/service.js";
@@ -1406,6 +1407,7 @@ export function apiRoutes(
       ),
     )
     .route("/api", eventRoutes(auth, publicEvents, pages))
+    .route("/api", doorRoutes(auth, publicEvents))
     .route("/api", eventRoomRoutes(auth, community, eventRoom))
     .route("/api", communityBelongRoutes(auth, community, communityBelonging))
     .route("/api", communityPushRoutes(auth, community, communityPush))

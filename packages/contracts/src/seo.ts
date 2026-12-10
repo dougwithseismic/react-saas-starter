@@ -63,6 +63,9 @@ export const appPaths = [
   "cart",
   "checkout",
   "dashboard",
+  // The door page (PRD 147, part C1): staff letting people in; a staff
+  // link is a key.
+  "door",
   "email",
   "forgot-password",
   // Gift memberships (PRD 121): buying one, the giver's list, and a

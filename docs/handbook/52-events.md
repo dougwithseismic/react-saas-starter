@@ -1,6 +1,6 @@
 ---
 title: Events
-summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Part B2b adds tiers for members only (of a space, a plan or a course), tiers that need the host's yes (a paid one's card only authorised until then), a waitlist once it's sold out whose first in line is offered a freed place for 24 hours, and refunding everyone when an event is cancelled. Check-in (part C) is still to come.
+summary: One event model with an audience (anyone at /events, unlisted by link, or a community space's members). Admin → Events lists every event in a list or grid and edits each on its own page. Events for anyone have server-rendered pages at /events and /events/<slug> designed in the site editor (Event details, Event list and Event card blocks), schema.org Event, the sitemap and site search, and free registration by name and email with a waitlist, a confirmation with the calendar file, a signed registration link that cancels, reminders and the newsletter's double opt-in. Part B1 sells tickets instead: tiers set on the event's Tickets tab (free, fixed or pay what you want, places, sales dates, an access code), bought on the event's page through the store's Stripe checkout with a 15-minute hold, each emailed with a QR code and its own page at /tickets/<token>. Part B2a adds the ticket options: discount codes for an event or its tiers, a group discount, a booking fee, questions per order or ticket, attendees named later, transfers and self-serve cancellation from the ticket's page. Part B2b adds tiers for members only (of a space, a plan or a course), tiers that need the host's yes (a paid one's card only authorised until then), a waitlist once it's sold out whose first in line is offered a freed place for 24 hours, and refunding everyone when an event is cancelled. Part C1 adds the door page at /door/<event id> (or a door staff link): QR check-in from the phone's camera, search by name or door code, each ticket admitted once with live counts, working offline and syncing after, and door sales kept as paid orders; and the People tab's filters, check-ins and CSV. Messages, reminders and automations (C2) and receipts, reports and agent tools (C3) are still to come.
 area: Product
 order: 52
 ---
@@ -336,11 +336,76 @@ anyone or unlisted (`events.samples_added` in the audit log). The demo login rea
 in Admin → Events, venue and map link included, while their words are still the samples'
 (`isSampleEvent` in `community/privacy.ts`); an owner's own events are masked as before.
 
-## Seams for part C
+## The door (part C1)
 
-Part C adds check-in
-(scanning the QR code lands on the ticket's page) and reports on top of tickets' and
-registrations' statuses and the People tab.
+**Who opens it.** `/door/<event id>` opens for an admin (by `role`, checked on the server on
+every call). Door staff with no account use the event's **door staff link**,
+`/door/<event id>.<version>.<signature>`, made on the People tab (`POST
+/api/admin/events/<id>/door-link`; `GET` reads it, `DELETE` turns it off). The signature is
+`signatureOf(secret, "event-door", id, version)` and the version is
+`event_ticket_settings.door_version`: a new link moves it on (so the old one stops working),
+turning it off negates it (so the next link is a new version, never an old one again), and a
+staff link whose version isn't the current one gets a 404. The read-only demo opens an admin's
+door page with names as initials, codes and QR hashes blanked and who let them in masked, and
+can't admit or sell (403, as for every viewer write); it never reads the staff link (403), as
+the link is a key. `/door` is an app path (the plain shell, `noindex`), rate-limited to 3,000
+calls per 10 minutes per address.
+
+**The page** (`apps/web/src/features/events/door/`) is made for a phone: counts at the top,
+then **Scan**, **Find** and **Sell** (`?tab=`), and the staff's name asked once and kept on
+the phone (`door-name`). `GET /api/door/<id>` returns the event, the tiers the door sells
+(places left counting the event's), the counts and every valid ticket: name, tier, door code
+and `qr`, the SHA-256 of its link's token in hex. The camera (the browser's `BarcodeDetector`
+where it has one, otherwise `jsqr`, loaded with the camera) reads the ticket page's address
+from the QR code, hashes its token on the phone and looks it up, so the token, which opens the
+ticket's own page, never reaches the door's list. A code the list doesn't know reads every
+ticket again before it says no. Every 5 seconds the page reads `?since=<last at>` (the server
+reads 2 minutes further back, as a ticket's `updated_at` can be a Stripe event's time, and
+includes tickets voided since), every 2 minutes and when the connection comes back it reads
+them all.
+
+**Admitted once.** A scan has a key made on the phone and the phone's time. `POST
+/api/door/<id>/scans` (up to 200) admits with `UPDATE … WHERE status = 'valid' AND
+checked_in_at IS NULL`, storing `checked_in_at`, `checked_in_by` (the admin) or
+`checked_in_name` (the name door staff gave, or "Door staff") and `check_in_key`. Each answer
+is `admitted` (this scan, or the same key sent again), `already` (with when and by whom),
+`undone`, `void` or `unknown` (not this event's, or not issued). Undo clears the check-in. A
+scan's time is the phone's, clamped to the last 48 hours and never ahead of now.
+
+**Offline.** The page keeps the last read and its queue of scans in `localStorage` per door
+address (dropped after 7 days) and applies a scan at once. The queue is sent in order as soon
+as the server answers; its answers replace the phone's guesses, and any that differ (someone
+another phone let in first, a ticket refunded meanwhile) stay on the page as notices. There's
+no service worker: the page must open once online on a phone, and a ticket bought after the
+connection dropped isn't on its list until it's back.
+
+**Door sales.** `POST /api/door/<id>/sales` sells one tier: the order's id is a uuid the phone
+makes, so a sale sent again returns the same order. It holds the event's row, checks places
+with the online checkout's own counts (`countsOf`, `eventLeftOf`, `remainingOf`, holds
+included) and ignores sales dates, access codes, members' rules and approval. The price is the
+tier's (at least it for pay what you want), with no booking fee and no tax line. It writes a
+`paid` store order with `door_payment` (`cash` or `card`, the venue's own reader) and no
+Stripe session, valid tickets (let in at once unless `admit: false`), and a timeline entry
+"Paid at the door in cash, sold by …"; the tickets are emailed when an email is given
+(otherwise they're marked emailed). Admin → Store → Orders shows **At the door** and offers no
+Stripe refund. `order.paid` app events aren't raised (automations are part C2). This is the
+one store order Stripe's webhook doesn't write (see `docs/DECISIONS.md`). A cancelled event
+sells nothing at the door.
+
+A ticket that's been let in can't be edited, passed on or cancelled from its page (409).
+
+**The People tab** shows the Door card (open the page, make, copy, renew or turn off the staff
+link) for an event that sells tickets. The list filters by name, email or door code, tier and
+who's in (`q`, `tier`, `in` in the address, matched by `attendeeMatches` in the contracts),
+shows when each ticket came in and who let them in, and marks door sales. **Export CSV** is
+`GET /api/admin/community/events/<id>/attendees.csv` with the same filters: name, email,
+answer, ticket, door code, came, let in by, sold at the door, newsletter, registered, and a
+column per question. It's a people export (`csvExports.people`), so the demo is refused it.
+
+## Seams for parts C2 and C3
+
+Check-ins are `event_tickets.checked_in_at`, so "Checks in" and "Attends an event" (C2) and the
+check-in rate and no-shows (C3) read them; door sales are orders with `door_payment`.
 
 ## File map
 
@@ -379,8 +444,16 @@ registrations' statuses and the People tab.
   (`event_ticket_tiers.members`, `approval`, `event_tickets.request_id`, `approval_until`, `approved_at`,
   `cancel_told_at`, the `pending` status, `event_ticket_waitlist`); the capture and release
   are `capturePayment` and `cancelPayment` in `apps/server/src/modules/billing/stripe.ts`.
+- The door and the attendee list: `packages/db/drizzle/0168_ticket-door.sql`
+  (`event_tickets.checked_in_at`, `checked_in_by`, `checked_in_name`, `check_in_key`,
+  `event_ticket_settings.door_version`, `store_orders.door_payment`),
+  `packages/contracts/src/door.ts`, `apps/server/src/modules/events/door.ts`, `door-routes.ts`,
+  `apps/server/src/modules/community/attendees-csv.ts`,
+  `apps/web/src/features/events/door/` (`page.tsx`, `scanner.tsx`, `store.ts`, `use-door.ts`),
+  `apps/web/src/features/events/admin/people.tsx`.
 - Tests: `apps/server/tests/integration/events.test.ts`, `event-tickets.test.ts`,
-  `event-tickets-options.test.ts`, `event-tickets-b2b.test.ts`,
+  `event-tickets-options.test.ts`, `event-tickets-b2b.test.ts`, `event-door.test.ts`,
+  `apps/web/tests/event-door.test.ts`,
   `tests/unit/ticket-options.test.ts`, `ticket-b2b.test.ts`,
   `community-event*.test.ts`,
   `apps/web/tests/e2e/events.spec.ts`, `community-events.spec.ts`.

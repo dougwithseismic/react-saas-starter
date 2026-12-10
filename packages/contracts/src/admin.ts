@@ -65,6 +65,8 @@ export const csvExports = {
     "/api/admin/audience/subscribers/export",
     "/api/admin/audience/enquiries/export",
     "/api/admin/forms/{formId}/submissions/export",
+    // An event's attendees (PRD 147, part C1): names, emails and answers.
+    "/api/admin/community/events/{eventId}/attendees.csv",
     "/api/admin/affiliates/commissions/export",
     "/api/admin/affiliates/statements/{month}/export",
     "/api/organizations/{organizationId}/audit.csv",

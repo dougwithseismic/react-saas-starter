@@ -211,7 +211,7 @@ const at0 = new Date(0);
 /** A ticket's code: no 0/O or 1/I/L to misread at the door. */
 const codeLetters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-function newCode() {
+export function newCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
   const letters = [...bytes].map(
     (byte) => codeLetters[byte % codeLetters.length],
@@ -251,7 +251,7 @@ const offerHolds = sql`(${waitlist.status} = 'offered' and ${waitlist.offerUntil
  * open checkout, a ticket waiting for the host's yes, a waitlist offer).
  * `except` leaves out an order, `exceptOffer` an offer (its own place).
  */
-async function countsOf(
+export async function countsOf(
   runner: Runner,
   eventId: string,
   { except, exceptOffer }: { except?: string; exceptOffer?: string } = {},
@@ -307,7 +307,7 @@ async function countsOf(
 }
 
 /** The event's ticket product, if it has one. */
-async function productOf(runner: Runner, eventId: string) {
+export async function productOf(runner: Runner, eventId: string) {
   const [row] = await runner
     .select()
     .from(products)
@@ -316,7 +316,7 @@ async function productOf(runner: Runner, eventId: string) {
 }
 
 /** Its tiers in order, each with its variant's price. */
-async function tiersOf(runner: Runner, eventId: string) {
+export async function tiersOf(runner: Runner, eventId: string) {
   return runner
     .select({ tier: tiers, price: variants.price })
     .from(tiers)
@@ -337,7 +337,7 @@ export async function sellsTickets(runner: Runner, eventId: string) {
 }
 
 /** Places left of a tier, the event's too; null for no limit at all. */
-function remainingOf(
+export function remainingOf(
   tier: Pick<TierRow, "capacity">,
   taken: { sold: number; held: number } | undefined,
   eventLeft: number | null,
@@ -366,7 +366,7 @@ function stateOf(
 }
 
 /** Places left in the event, its free registrations and tickets taken. */
-async function eventLeftOf(
+export async function eventLeftOf(
   runner: Runner,
   event: EventRow,
   held: number,
@@ -3444,6 +3444,9 @@ export function createTickets(db: Database, deps: TicketsDeps) {
     if (row.version !== link.version) throw fail(410, ticketPassedOnMessage);
     if (row.status !== "valid")
       throw fail(409, "This ticket isn't valid any more");
+    // Admitted at the door (part C1): it's been used.
+    if (row.checkedInAt)
+      throw fail(409, "This ticket was used at the door, so it can't change");
     if (event.cancelledAt) throw fail(409, "This event is cancelled");
     if (now().getTime() >= event.startsAt.getTime())
       throw fail(409, "This event has started, so its tickets can't change");

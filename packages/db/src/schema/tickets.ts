@@ -10,6 +10,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { user } from "./auth.js";
 import { communityEvents } from "./community.js";
 import { storeOrderItems, storeOrders, storeVariants } from "./store.js";
 
@@ -85,6 +86,10 @@ export const eventTicketSettings = pgTable("event_ticket_settings", {
   transfers: boolean("transfers").notNull().default(true),
   cancelHours: integer("cancel_hours"),
   questions: jsonb("questions").$type<TicketQuestion[]>().notNull().default([]),
+  // Part C1: the door staff link's version; null while there's never been
+  // one, negated while it's turned off. Making a new link moves it on, so
+  // an old one never opens the door again.
+  doorVersion: integer("door_version"),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
@@ -99,7 +104,8 @@ export const eventTicketSettings = pgTable("event_ticket_settings", {
 // Stripe's webhook makes it `valid` once the order is paid, or `void` when
 // the event filled first (the order is refunded). A free order's tickets
 // are valid at once and have no order. A refund that takes the line back
-// voids its tickets. Each ticket's page is reached by a link signed over
+// voids its tickets. A door sale (part C1) is valid at once, its order
+// paid at the door. Each ticket's page is reached by a link signed over
 // its id and version, so no token is stored; `code` is what's printed and
 // read out.
 export const eventTickets = pgTable(
@@ -160,6 +166,16 @@ export const eventTickets = pgTable(
     approvedAt: at("approved_at"),
     // Part B2b: its holder was told the event is cancelled.
     cancelToldAt: at("cancel_told_at"),
+    // Part C1: admitted at the door, once: when (the scan's own time, for
+    // one kept while the door page was offline), by whom (an admin, or the
+    // name the door staff link's holder gave), and the scan's key, so the
+    // same scan sent again is recognised as the one that let them in.
+    checkedInAt: at("checked_in_at"),
+    checkedInBy: text("checked_in_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    checkedInName: text("checked_in_name"),
+    checkInKey: text("check_in_key"),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
@@ -172,6 +188,8 @@ export const eventTickets = pgTable(
       .on(t.createdAt)
       .where(sql`${t.emailedAt} is null and ${t.status} = 'valid'`),
     index("event_tickets_request_idx").on(t.requestId),
+    // The door page's changes since it last looked (part C1).
+    index("event_tickets_event_updated_idx").on(t.eventId, t.updatedAt),
     // Requests waiting for the host's yes, which the tick lapses (B2b).
     index("event_tickets_pending_idx")
       .on(t.approvalUntil)

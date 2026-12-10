@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -311,7 +312,10 @@ export const storeCartItems = pgTable(
 // An order: made pending when checkout opens (holding its stock for 30
 // minutes), and from then on written only by Stripe's webhook. Statuses:
 // pending, processing (paid by a method that settles later), paid,
-// partially_refunded, refunded, expired and failed.
+// partially_refunded, refunded, expired and failed. The one exception is
+// a ticket sold at an event's door (PRD 147, part C1): paid in cash or on
+// the venue's card reader, never through Stripe, so it's made paid, with
+// `door_payment`, and Stripe never writes it.
 export const storeOrders = pgTable(
   "store_orders",
   {
@@ -329,6 +333,8 @@ export const storeOrders = pgTable(
     // The visitor id experiments and analytics know them by, if any.
     visitorId: text("visitor_id"),
     stripeSessionId: text("stripe_session_id").unique(),
+    // Sold at an event's door (PRD 147, part C1): `cash` or `card`.
+    doorPayment: text("door_payment"),
     stripePaymentIntentId: text("stripe_payment_intent_id"),
     currency: text("currency").notNull(),
     // Minor units. The subtotal is the lines'; the rest are Stripe's.
@@ -441,6 +447,10 @@ export const storeOrders = pgTable(
     // A guest's orders, matched to the account that verifies the address
     // later (PRD 94, part C: what they bought opens its locks).
     index("store_orders_email_idx").on(sql`lower(${t.email})`),
+    check(
+      "store_orders_door_payment",
+      sql`${t.doorPayment} is null or ${t.doorPayment} in ('cash', 'card')`,
+    ),
   ],
 );
 

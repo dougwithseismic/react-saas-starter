@@ -289,6 +289,11 @@ export const adminOrderSchema = z.object({
     paymentIntent: z.string().nullable(),
     /** Stripe's page for the payment, test or live. */
     stripeUrl: z.string().nullable(),
+    /**
+     * Paid at an event's door (PRD 147, part C1), in cash or on the
+     * venue's card reader: Stripe never saw it, so it can't refund it.
+     */
+    door: z.enum(["cash", "card"]).nullable().optional(),
   }),
   oversold: z.boolean(),
   fulfilledAt: z.string().nullable(),

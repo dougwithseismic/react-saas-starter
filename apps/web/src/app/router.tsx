@@ -479,6 +479,7 @@ import {
 } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { emailListSearch } from "../features/email/admin/list-search";
+import { doorSearch } from "../features/events/door/search";
 import { loadTicket } from "../features/events/ticket-route";
 import { useMetaPixel } from "../features/feeds/pixel";
 import { formSearch, newFormSearch } from "../features/forms/search";
@@ -2073,6 +2074,24 @@ const ticketRoute = createRoute({
     closedHead(match.pathname) ??
     cartHead("Your ticket", "A ticket for an event.", match.pathname),
 });
+// The door (PRD 147, part C1): an admin's by the event's id, door staff's
+// by a signed link. Outside the app shell, made for a phone; never indexed.
+const doorRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/door/$id",
+  validateSearch: (search) => doorSearch.parse(search),
+  head: ({ match }) =>
+    routeHead(
+      headFor({
+        origin: siteOrigin(),
+        path: match.pathname,
+        title: "The door",
+        description: "Letting people in to an event.",
+        noindex: true,
+      }),
+    ),
+  component: lazyRouteComponent(() => import("../features/events/door/page")),
+});
 // The "Manage what you get" link in every newsletter email (PRD 100).
 const emailPreferences = createRoute({
   getParentRoute: () => root,
@@ -2466,6 +2485,7 @@ const routeTree = root.addChildren([
   myGiftsRoute,
   giftRedeemRoute,
   ticketRoute,
+  doorRoute,
   checkoutCompleteRoute,
   emailPreferences,
   emailPoll,

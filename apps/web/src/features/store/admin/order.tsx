@@ -12,6 +12,7 @@
 import {
   type AdminOrder,
   type AdminOrderGrant,
+  doorPaymentLabels,
   firstPeriodTitle,
   formatPrice,
   type OrderEventKind,
@@ -1008,6 +1009,12 @@ function Payment({ order }: { order: AdminOrder }) {
       <div className="grid gap-1.5">
         {order.paidAt && <Row label="Paid">{orderTime(order.paidAt)}</Row>}
         <Row label="Taken">{money(order, order.total)}</Row>
+        {order.payment.door && (
+          <Row label="At the door">
+            {doorPaymentLabels[order.payment.door]}, outside Stripe: refund it
+            by hand
+          </Row>
+        )}
         {order.amountRefunded > 0 && (
           <Row label="Refunded">{money(order, order.amountRefunded)}</Row>
         )}
