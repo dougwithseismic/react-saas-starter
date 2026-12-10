@@ -3,8 +3,10 @@ import type {
   AccountOrder,
   AccountOrderRow,
   AdminOrder,
+  AdminOrderInvoice,
   AdminOrderRow,
   StoreFunnel,
+  StoreInvoice,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
@@ -15,7 +17,10 @@ import { stubShell } from "./shell";
 // viewer reading without the actions, the buyer's own orders in Account →
 // Orders and the store funnel in Admin → Analytics. The API is stubbed; who may call it,
 // the refund through Stripe's adapter, the emails, the download links and
-// the audit log are tested against a database in apps/server.
+// the audit log are tested against a database in apps/server. An order's
+// invoice (PRD 147, part C3) opens from its page, where an admin corrects
+// the buyer's business details, and prints from its own link;
+// store-invoices.test.ts tests its number, token and masking.
 const now = new Date().toISOString();
 const errorsOf = new WeakMap<BrowserPage, string[]>();
 test.beforeEach(async ({ page }) => {
@@ -553,6 +558,195 @@ test("a viewer reads an order without its actions", async ({
   await expect(page.getByLabel("Add a note")).toHaveCount(0);
 });
 
+const invoiceLink = "http://localhost/invoices/ord_ada.signature";
+
+const invoice = (changes: Partial<StoreInvoice> = {}): StoreInvoice => ({
+  number: "INV-0007",
+  title: "VAT invoice",
+  issuedAt: "2026-12-10T09:00:00.000Z",
+  suppliedAt: "2026-12-08T15:30:00.000Z",
+  amendedAt: null,
+  orderNumber: 1042,
+  currency: "GBP",
+  seller: {
+    name: "Operator Stack Ltd",
+    address: "1 High Street\nLondon\nEC1A 1AA",
+    taxNumber: "GB123456789",
+  },
+  buyer: {
+    name: "Ada Lovelace",
+    email: "ada@example.com",
+    company: "",
+    taxId: "",
+    address: "12 St James's Square\nLondon SW1Y 4JH\nGB",
+  },
+  lines: [
+    {
+      title: "Linen tee (M / Sand)",
+      quantity: 2,
+      unitPrice: 2500,
+      amount: 5000,
+    },
+    { title: "Shipping: Standard", quantity: 1, unitPrice: 450, amount: 450 },
+  ],
+  subtotal: 5000,
+  discount: 500,
+  discountCodes: ["SPRING"],
+  shipping: 450,
+  tax: 825,
+  total: 4950,
+  pricesIncludeTax: true,
+  paidWith: "online",
+  refunded: 0,
+  refundedAt: null,
+  note: "Company number 01234567.",
+  ...changes,
+});
+
+test("an order's invoice opens from its page, and an admin corrects the buyer's business details", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await signedIn(page);
+  await stubOrders(page, order({ invoiceUrl: invoiceLink }));
+  const saves: unknown[] = [];
+  let current: AdminOrderInvoice = { url: invoiceLink, invoice: invoice() };
+  // Registered after stubOrders, so it answers first.
+  await page.route("**/api/admin/store/orders/*/invoice", (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON();
+      saves.push(body);
+      current = {
+        url: invoiceLink,
+        invoice: invoice({
+          buyer: { ...invoice().buyer, ...body },
+          amendedAt: now,
+        }),
+      };
+    }
+    return route.fulfill({ json: current });
+  });
+  await page.goto("/admin/store/orders/ord_ada");
+  const card = page.locator("section", {
+    has: page.getByRole("heading", { name: "Invoice", exact: true }),
+  });
+  await expect(
+    card.getByRole("link", { name: "Open invoice" }),
+  ).toHaveAttribute("href", invoiceLink);
+  await card.getByRole("button", { name: "Correct buyer details" }).click();
+  const dialog = page.getByRole("dialog");
+  // Opening it reads the invoice, issued now if nobody had opened it.
+  await expect(
+    dialog.getByRole("heading", { name: "Correct invoice INV-0007" }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Address")).toHaveValue(
+    "12 St James's Square\nLondon SW1Y 4JH\nGB",
+  );
+  await dialog.getByLabel("Company").fill("Analytical Engines Ltd");
+  await dialog.getByLabel("VAT number").fill("GB987654321");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Invoice INV-0007 corrected")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(saves).toEqual([
+    {
+      company: "Analytical Engines Ltd",
+      taxId: "GB987654321",
+      address: "12 St James's Square\nLondon SW1Y 4JH\nGB",
+    },
+  ]);
+  // Opened again, it shows what was saved.
+  await card.getByRole("button", { name: "Correct buyer details" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Company")).toHaveValue(
+    "Analytical Engines Ltd",
+  );
+});
+
+test("the demo viewer's order has no invoice to open or correct", async ({
+  page,
+}) => {
+  await signedIn(page, "viewer");
+  // The server sends a viewer no link, so nothing issues a number.
+  await stubOrders(page, order({ invoiceUrl: null }));
+  await page.goto("/admin/store/orders/ord_ada");
+  await expect(page.getByText("Linen tee")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Invoice", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open invoice" })).toHaveCount(0);
+});
+
+test("an invoice's link opens it to print, with the buyer's company, VAT and what's been refunded", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await stubShell(page);
+  await page.route("**/api/store/invoices/*", (route) => {
+    const token = decodeURIComponent(
+      new URL(route.request().url()).pathname.split("/").at(-1) ?? "",
+    );
+    if (token !== "ord_ada.signature")
+      return route.fulfill({ status: 404, json: { message: "Not found" } });
+    return route.fulfill({
+      json: invoice({
+        buyer: {
+          ...invoice().buyer,
+          company: "Analytical Engines Ltd",
+          taxId: "GB987654321",
+        },
+        amendedAt: "2026-12-10T10:00:00.000Z",
+        refunded: 1000,
+        refundedAt: "2026-12-09T12:00:00.000Z",
+      }),
+    });
+  });
+  await page.addInitScript(() => {
+    (window as unknown as { printed: number }).printed = 0;
+    window.print = () => {
+      (window as unknown as { printed: number }).printed += 1;
+    };
+  });
+  await page.goto("/invoices/ord_ada.signature");
+  const sheet = page.getByRole("article", { name: "VAT invoice" });
+  await expect(sheet.getByText("INV-0007")).toBeVisible();
+  await expect(sheet.getByText("Operator Stack Ltd")).toBeVisible();
+  await expect(sheet.getByText("VAT number: GB123456789")).toBeVisible();
+  await expect(sheet.getByText("Analytical Engines Ltd")).toBeVisible();
+  await expect(sheet.getByText("VAT number: GB987654321")).toBeVisible();
+  await expect(
+    sheet.getByRole("row", {
+      name: /Linen tee \(M \/ Sand\) 2 £25\.00 £50\.00/,
+    }),
+  ).toBeVisible();
+  await expect(sheet.getByText("Discount (SPRING)")).toBeVisible();
+  await expect(sheet.getByText("Includes VAT")).toBeVisible();
+  await expect(sheet.getByText("£8.25")).toBeVisible();
+  await expect(sheet.getByText(/£10\.00 refunded on/)).toBeVisible();
+  await expect(sheet.getByText("Company number 01234567.")).toBeVisible();
+  await expect(
+    sheet.getByText(/The buyer's details were corrected on/),
+  ).toBeVisible();
+  await expect(page).toHaveTitle(/Invoice/);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    /noindex/,
+  );
+  await page.getByRole("button", { name: "Print or save as PDF" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { printed: number }).printed),
+    )
+    .toBe(1);
+
+  // A link that's been cut short says so.
+  await page.goto("/invoices/ord_ada.wrong");
+  await expect(page.getByText("This invoice can't be opened")).toBeVisible();
+  await expect(
+    page.getByText(/Copy the whole link from your email/),
+  ).toBeVisible();
+});
+
 const accountRow = (changes: Partial<AccountOrderRow>): AccountOrderRow => ({
   id: "ord_x",
   number: 1000,
@@ -570,6 +764,7 @@ const accountRow = (changes: Partial<AccountOrderRow>): AccountOrderRow => ({
 });
 
 const accountOrder: AccountOrder = {
+  invoiceUrl: "http://localhost/invoices/ord_tee.signature",
   id: "ord_tee",
   number: 1042,
   status: "paid",
@@ -681,6 +876,11 @@ test("Account → Orders lists the buyer's orders and opens one with tracking an
   await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute(
     "href",
     "/api/store/downloads/token_e2e",
+  );
+  // Its invoice (PRD 147, part C3), to view and print.
+  await expect(page.getByRole("link", { name: "Invoice" })).toHaveAttribute(
+    "href",
+    "http://localhost/invoices/ord_tee.signature",
   );
   await expect(page.getByText("1 High Street")).toBeVisible();
   await page.getByRole("link", { name: "All orders" }).click();

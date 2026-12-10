@@ -945,6 +945,78 @@ test("checkout settings: a shipping zone with its rates, Stripe Tax and discount
     });
 });
 
+test("invoice settings: the seller's details and asking business buyers for a VAT number; a viewer reads them", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await signedIn(page, "admin");
+  const sent = await stubStore(page);
+  await page.goto("/admin/store/settings");
+  // PRD 147, part C3: what every invoice prints about the seller.
+  const invoices = page.locator("section", {
+    has: page.getByRole("heading", { name: "Invoices" }),
+  });
+  await expect(invoices.getByText(/Every order paid in one go/)).toBeVisible();
+  const save = invoices.getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled();
+  await invoices.getByLabel("Seller name").fill("Operator Stack Ltd");
+  await invoices.getByLabel("Address").fill("1 High Street\nLondon EC1A 1AA");
+  await invoices.getByLabel("VAT number", { exact: true }).fill("GB123456789");
+  await invoices
+    .getByLabel("Note on every invoice")
+    .fill("Company number 01234567.");
+  await expect(
+    invoices.getByText("Checkout asks for no business details."),
+  ).toBeVisible();
+  await invoices
+    .getByRole("switch", { name: /Ask for a company and VAT number/ })
+    .click();
+  await expect(
+    invoices.getByText(/Checkout lets a business buyer give its name/),
+  ).toBeVisible();
+  await save.click();
+  await expect(page.getByText("Invoice settings saved")).toBeVisible();
+  await expect
+    .poll(() => sent.find((each) => each.path === "settings")?.body)
+    .toEqual({
+      ...storeSettingsDefaults,
+      currency: "GBP",
+      invoiceName: "Operator Stack Ltd",
+      invoiceAddress: "1 High Street\nLondon EC1A 1AA",
+      taxNumber: "GB123456789",
+      invoiceNote: "Company number 01234567.",
+      collectTaxIds: true,
+    });
+  // Saved, there's nothing left to save.
+  await expect(save).toBeDisabled();
+
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await signedIn(page, "viewer");
+  await stubStore(page, {
+    settings: overview({
+      settings: {
+        ...storeSettingsDefaults,
+        currency: "GBP",
+        invoiceName: "Operator Stack Ltd",
+        collectTaxIds: true,
+      },
+    }),
+  });
+  await page.goto("/admin/store/settings");
+  const read = page.locator("section", {
+    has: page.getByRole("heading", { name: "Invoices" }),
+  });
+  await expect(read.getByLabel("Seller name")).toHaveValue(
+    "Operator Stack Ltd",
+  );
+  await expect(read.getByLabel("Seller name")).toBeDisabled();
+  await expect(
+    read.getByRole("switch", { name: /Ask for a company and VAT number/ }),
+  ).toBeDisabled();
+  await expect(read.getByRole("button", { name: "Save" })).toHaveCount(0);
+});
+
 test("checkout settings: without Stripe, the checkout preview is on until it's switched off", async ({
   page,
 }) => {
