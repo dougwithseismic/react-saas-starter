@@ -283,6 +283,7 @@ export function createAgentTools(
     !isEnabled(tool, row)
       ? "off"
       : !tool.annotations.readOnlyHint &&
+          !tool.noApproval &&
           (tool.needsApproval || row?.requiresApproval)
         ? "approval"
         : "on";
@@ -724,6 +725,7 @@ export function createAgentTools(
             mode: modeOf(tool, row),
             writes: !tool.annotations.readOnlyHint,
             ...(tool.needsApproval ? { approvalOnly: true } : {}),
+            ...(tool.noApproval ? { noApproval: true } : {}),
             defaultDescription: tool.description,
             descriptionOverride: row?.description ?? null,
             calls: total?.calls ?? 0,
@@ -761,6 +763,11 @@ export function createAgentTools(
       if (mode === "approval" && tool.annotations.readOnlyHint)
         throw new HTTPException(400, {
           message: "Only tools that write can wait for approval",
+        });
+      if (mode === "approval" && tool.noApproval)
+        throw new HTTPException(400, {
+          message:
+            "This tool only changes the job queue, so it's off or on: what the agent does for a job waits for approval under each tool's own mode",
         });
       if (mode === "on" && tool.needsApproval) {
         if (change.mode === "on")
