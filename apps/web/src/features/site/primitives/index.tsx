@@ -38,6 +38,7 @@ import {
   useBlockProp,
   useBlockRoot,
   useEditing,
+  useFieldWords,
   useInViewRef,
   useSite,
 } from "../kit/editable";
@@ -50,6 +51,7 @@ import {
 import { type GlyphName, glyphs } from "../kit/glyph-data";
 import { useMediaImage } from "../kit/media";
 import { prefersReducedMotion, useStill } from "../kit/motion";
+import { useBoundValue } from "../kit/page-data";
 import { mergeRefs } from "../kit/refs";
 import { HtmlEmbed, MapEmbed, VideoEmbed } from "./embeds";
 import { Accordion, Item, Slideshow, Tabs } from "./interactive";
@@ -274,8 +276,11 @@ function BoxImage({
 }) {
   const enabled = useEditing();
   const ref = useInViewRef<HTMLImageElement>(motion === "zoom" && !enabled);
-  const src = image.src && isSafeUrl(image.src) ? image.src : "";
-  const attributes = useMediaImage(src, image.alt ?? "", {
+  // A background bound to a field (PRD 155): the event's cover.
+  const picture = useBoundValue(image.src);
+  const alt = useFieldWords(image.alt ?? "").text;
+  const src = picture.value && isSafeUrl(picture.value) ? picture.value : "";
+  const attributes = useMediaImage(src, alt, {
     eager,
     // A background fills a box whose size doesn't depend on it, so a lazy one
     // can let the browser pick by its laid-out width (`auto`). Anywhere else
@@ -285,7 +290,7 @@ function BoxImage({
   if (!src) return null;
   return (
     <div
-      aria-hidden={image.alt ? undefined : true}
+      aria-hidden={alt ? undefined : true}
       className={cx(
         "lp-bg",
         motion === "appear-zoom" && "site-appear site-appear-zoom",
@@ -294,7 +299,7 @@ function BoxImage({
       <img
         ref={ref}
         {...attributes}
-        alt={image.alt ?? ""}
+        alt={alt}
         data-reveal={motion === "zoom" ? "zoom" : undefined}
       />
     </div>
@@ -317,6 +322,8 @@ function Box({
   const empty = useEmptyInEditor();
   const className = useStyleClass(style);
   const move = useMotion(motion, kind.toLowerCase());
+  // A link bound to a field (the event's page, its map) (PRD 155).
+  const link = useBoundValue(href);
   const layered = Boolean(image?.src) || hasOverlay(style);
   const classes = cx(
     "lp-box",
@@ -345,7 +352,7 @@ function Box({
       <SiteLink
         ref={mergeRefs(connect, move.ref)}
         id={anchorId(anchor)}
-        href={isSafeUrl(href) ? href : ""}
+        href={isSafeUrl(link.value) ? link.value : ""}
         className={classes}
         style={move.style}
         {...move.attributes}
@@ -648,15 +655,21 @@ function ButtonLayer({
   const [label] = useBlockProp<string>("label");
   const className = useStyleClass(style);
   const move = useMotion(motion, "button");
-  if (!enabled && !label) return null;
+  // Its link or words from a field (PRD 155): a Register button, a map.
+  const link = useBoundValue(href);
+  const words = useFieldWords(label ?? "");
+  const hidden = link.hidden ?? words.hidden;
+  if (!enabled && (!label || hidden)) return null;
   const pill = variant !== "link";
   return (
     <SiteLink
       ref={mergeRefs(connect, move.ref)}
       id={anchorId(anchor)}
-      href={isSafeUrl(href) ? href : ""}
+      href={isSafeUrl(link.value) ? link.value : ""}
       className={cx("lp-button", pill && "site-btn", className, move.className)}
       data-variant={pill ? variant : undefined}
+      data-field-hidden={hidden ? true : undefined}
+      title={hidden}
       style={move.style}
       {...move.attributes}
     >
@@ -725,15 +738,20 @@ function ImageLayer({
   const zoom = motion?.type === "zoom";
   const move = useMotion(zoom ? undefined : motion, "image");
   const imgRef = useInViewRef<HTMLImageElement>(zoom && !enabled);
-  const safe = src && isSafeUrl(src) ? src : "";
-  const attributes = useMediaImage(safe, alt, {
+  // A picture bound to a field (PRD 155): the event's cover, a host's photo.
+  const picture = useBoundValue(src);
+  const words = useFieldWords(alt);
+  const safe = picture.value && isSafeUrl(picture.value) ? picture.value : "";
+  const attributes = useMediaImage(safe, words.text, {
     eager,
     fit,
     style: {
       "--reveal-delay": zoom && motion?.delay ? `${motion.delay}s` : undefined,
     } as CSSProperties,
   });
-  const picture = safe ? (
+  // Nothing to show on the site: no gap where the event's cover would be.
+  if (!enabled && picture.hidden) return null;
+  const image = safe ? (
     <img
       ref={imgRef}
       {...attributes}
@@ -753,17 +771,27 @@ function ImageLayer({
       style={move.style}
       {...move.attributes}
     >
-      {picture ? (
-        <LightboxTrigger on={Boolean(lightbox)} alt={alt}>
+      {image ? (
+        <LightboxTrigger on={Boolean(lightbox)} alt={words.text}>
           {hoverZoom ? (
             // The frame scales on hover; the image keeps its own transition.
-            <span className="lp-image-frame">{picture}</span>
+            <span className="lp-image-frame">{image}</span>
           ) : (
-            picture
+            image
           )}
         </LightboxTrigger>
       ) : (
-        enabled && <div className="lp-image-empty">Add an image</div>
+        enabled && (
+          <div
+            className="lp-image-empty"
+            data-field-hidden={picture.hidden ? true : undefined}
+          >
+            {picture.use?.field
+              ? (picture.hidden ??
+                `${picture.use.field.label}, from the ${picture.use.source}`)
+              : "Add an image"}
+          </div>
+        )
       )}
     </div>
   );

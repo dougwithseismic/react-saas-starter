@@ -2,6 +2,22 @@
 
 ## 2026-12-10
 
+### Design the event page with the event's own fields (PRD 155, part A) · New
+- Any layer on the Event page can show the event's details: a heading made of its title and
+  when, a picture that is its cover, a button that opens its registration or tickets. Type
+  **{** in any words to pick one as you type, search them with the **{ }** button, which shows
+  what each holds for the event, or use **From the event** on a picture and **Link to → From
+  the event** on a button. Filled-in details show as blue chips, as in the email builder.
+- The **Previewing** bar over the page shows which event it's drawn with, and searches any of
+  your events, drafts too, or a sample one, so you can see the design with real details before
+  anyone else does. It links to that event's page and to edit it. Nothing is saved by
+  switching.
+- A detail an event doesn't have, such as `{event.name}`, says which one you meant and fixes
+  it in one click.
+- A line whose detail an event doesn't have, such as a doors time, is left off that event's
+  page, and shows faded in the editor with why.
+- Try it: Site → Pages → Event, then open the editor.
+
 ### Write an event's description as it will look (PRD 155, part D) · Improved
 - An event's description, and after it ends its notes and the chat's summary, are written in
   the same editor as a product's description: headings, lists, links, images and tables as

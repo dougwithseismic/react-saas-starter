@@ -134,7 +134,9 @@ import { EditorMedia } from "../media/editor-media";
 import { PageAccess } from "../paywalls/access";
 import { CanvasEditorsProvider } from "../site/kit/canvas-text";
 import { SiteContext, useSite } from "../site/kit/editable";
+import { PageFieldSuggest } from "../site/kit/field-picker";
 import { FormScreenScope, forgetFormScreens } from "../site/kit/form-screen";
+import { PageDataProvider } from "../site/kit/page-data";
 import { primitives, upgradeContent } from "../site/primitives";
 import { DraftSiteStyles } from "../site-styles/draft";
 import { StylesTab } from "../site-styles/styles-tab";
@@ -186,6 +188,7 @@ import {
   useContentOnly,
 } from "./content-mode";
 import { ContentPanel } from "./content-panel";
+import { EventPreviewBar, useEventPreview } from "./event-preview";
 import { givenName, iconFor } from "./icons";
 import { useImageDrop } from "./image-drop";
 import { ImportedImages } from "./imported-images";
@@ -916,6 +919,7 @@ export function Canvas({
   inert,
   preview,
   aside,
+  banner,
   drop = true,
   children,
 }: {
@@ -941,6 +945,8 @@ export function Canvas({
   aside?: ReactNode;
   /** Image files dropped on it become Image layers (not an email's). */
   drop?: boolean;
+  /** A bar between the frame's name and the frame, as wide as the frame. */
+  banner?: ReactNode;
   children: ReactNode;
 }) {
   const width = viewport.width;
@@ -1131,6 +1137,14 @@ export function Canvas({
             <span className="ml-auto shrink-0 text-muted-foreground tabular-nums opacity-72">
               {height ? `${width} × ${height}` : width}
             </span>
+          </div>
+        )}
+        {!preview && banner && (
+          <div
+            className="mb-2.5 self-center"
+            style={{ width: Math.round(width * scale) }}
+          >
+            {banner}
           </div>
         )}
         {/* Isolated, so the page's own stacking (a sticky nav, an
@@ -2390,6 +2404,11 @@ function EditorChrome({
               }
               viewport={variant?.canvas?.viewport ?? viewport}
               drop={!variant?.canvas}
+              banner={
+                !variant && !translation ? (
+                  <EventPreviewBar page={page} />
+                ) : undefined
+              }
               height={stage ? stageHeights[viewportId] : undefined}
               note={
                 variant?.canvas?.note ??
@@ -2901,6 +2920,8 @@ export function EditorShell({
   const [holdsInstances] = useState(
     () => componentIdsIn(page.content).size > 0,
   );
+  // The Event page's design is drawn with an event (PRD 155).
+  const events = useEventPreview(page);
   if (components.isPending && holdsInstances) return <Loading page />;
   return (
     <TooltipProvider delayDuration={400}>
@@ -2911,43 +2932,47 @@ export function EditorShell({
             part: isPartSlug(page.slug) || !!variant?.fit,
             overlay: isOverlaySlug(page.slug),
             main: variant?.main,
+            events,
           }}
         >
-          <EditorMedia>
-            <CanvasEditorsProvider>
-              <DraftSiteStyles>
-                {/* Any edit may mention any term; a translation links none
+          <PageDataProvider events={events}>
+            <PageFieldSuggest />
+            <EditorMedia>
+              <CanvasEditorsProvider>
+                <DraftSiteStyles>
+                  {/* Any edit may mention any term; a translation links none
                 until PRD 96 part B. */}
-                <GlossaryTerms terms={translation ? null : "all"}>
-                  <Editor
-                    resolver={variant?.resolver ?? resolver}
-                    enabled={!variant?.readOnly}
-                    onRender={RenderNode}
-                    // ⇧-click adds to the selection (PRD 77, part A); a
-                    // content editor's layers never drag.
-                    handlers={writer ? contentEditorHandlers : editorHandlers}
-                    indicator={{
-                      success: "#0099ff",
-                      error: "#f24a58",
-                      thickness: 2,
-                    }}
-                    onNodesChange={(query) =>
-                      changes.current?.(() => query.serialize())
-                    }
-                  >
-                    <ContentOnlyContext.Provider value={writer}>
-                      <EditorChrome
-                        page={page}
-                        changes={changes}
-                        variant={variant}
-                        translation={translation}
-                      />
-                    </ContentOnlyContext.Provider>
-                  </Editor>
-                </GlossaryTerms>
-              </DraftSiteStyles>
-            </CanvasEditorsProvider>
-          </EditorMedia>
+                  <GlossaryTerms terms={translation ? null : "all"}>
+                    <Editor
+                      resolver={variant?.resolver ?? resolver}
+                      enabled={!variant?.readOnly}
+                      onRender={RenderNode}
+                      // ⇧-click adds to the selection (PRD 77, part A); a
+                      // content editor's layers never drag.
+                      handlers={writer ? contentEditorHandlers : editorHandlers}
+                      indicator={{
+                        success: "#0099ff",
+                        error: "#f24a58",
+                        thickness: 2,
+                      }}
+                      onNodesChange={(query) =>
+                        changes.current?.(() => query.serialize())
+                      }
+                    >
+                      <ContentOnlyContext.Provider value={writer}>
+                        <EditorChrome
+                          page={page}
+                          changes={changes}
+                          variant={variant}
+                          translation={translation}
+                        />
+                      </ContentOnlyContext.Provider>
+                    </Editor>
+                  </GlossaryTerms>
+                </DraftSiteStyles>
+              </CanvasEditorsProvider>
+            </EditorMedia>
+          </PageDataProvider>
         </SiteContext.Provider>
       </main>
     </TooltipProvider>

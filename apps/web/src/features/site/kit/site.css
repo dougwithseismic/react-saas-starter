@@ -837,6 +837,35 @@
     text-underline-offset: 0.18em;
     text-decoration-thickness: from-font;
   }
+  /* A field's value (PRD 155): the previewed item's, in blue as an email's
+     fields are, so what comes from the item reads apart from the words. */
+  .site[data-editor] .site-field {
+    border-radius: 4px;
+    background: #0099ff26;
+    color: #0b6bcb;
+    padding-inline: 0.12em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  [data-scheme="dark"] .site[data-editor] .site-field {
+    color: #5cb8ff;
+  }
+  .site[data-editor] .site-field[data-field-missing] {
+    background: #b4231826;
+    color: #b42318;
+  }
+  .site[data-editor] .site-field[data-field-empty] {
+    background: transparent;
+    outline: 1px dashed currentColor;
+    outline-offset: -1px;
+    font-style: italic;
+  }
+  /* A layer the previewed item leaves empty: hidden on the site, faded here. */
+  .site[data-editor] [data-field-hidden] {
+    opacity: 0.4;
+    outline: 1px dashed color-mix(in srgb, currentColor 45%, transparent);
+    outline-offset: 2px;
+  }
 
   /* Tiers. Widest first, then the narrower ones override in order. */
   @container page (min-width: 1440px) {

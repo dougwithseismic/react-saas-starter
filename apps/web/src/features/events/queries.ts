@@ -21,6 +21,7 @@ import {
   type EventsQuery,
   type EventTicketsInput,
   eventPagesStatusSchema,
+  eventPreviewSchema,
   eventRegisteredSchema,
   eventRegisterResultSchema,
   eventRegistrationSchema,
@@ -122,6 +123,24 @@ export const eventPagesOptions = queryOptions({
   queryFn: ({ signal }) =>
     api("/api/admin/event-pages", eventPagesStatusSchema, signal),
 });
+
+/**
+ * What the page editor previews the Event page with (PRD 155): every event
+ * with a page, and `slug`'s (or the next upcoming one's) as visitors see it.
+ * Switching keeps the last answer on the canvas until the next one comes.
+ */
+export const eventPreviewOptions = (slug?: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "event-preview", slug ?? ""],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/event-pages/preview${slug ? `?event=${encodeURIComponent(slug)}` : ""}`,
+        eventPreviewSchema,
+        signal,
+      ),
+    staleTime: 30_000,
+    placeholderData: (previous) => previous,
+  });
 
 export const addEventPages = () =>
   post("/api/admin/event-pages", eventPagesStatusSchema);

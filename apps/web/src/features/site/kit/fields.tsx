@@ -7,7 +7,11 @@
 import { useEditor, useNode } from "@craftjs/core";
 import {
   answerOutline,
+  boundField,
   countWords,
+  type DataField,
+  fieldToken,
+  fieldValue,
   formScreenActionLabels,
   formScreenActionOf,
   formScreenActions,
@@ -26,6 +30,7 @@ import {
   overlayCloseHref,
   overlayHref,
   overlayNameFromHref,
+  type PageData,
   pageLimits,
   pagePath,
   storeImages,
@@ -36,6 +41,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Field as FormField,
   Input,
@@ -89,6 +98,12 @@ import {
   useOpenOnCanvas,
 } from "./canvas-text";
 import { getPath, markdownFieldId, setPath, useSite } from "./editable";
+import {
+  FieldMenuItems,
+  FieldTokenNote,
+  InsertFieldMenu,
+  usePageFields,
+} from "./field-picker";
 import { featureIconOptions } from "./glyph";
 import { MediaContext } from "./media";
 import { VideoSourceField } from "./video-field";
@@ -391,6 +406,7 @@ function DraftInput({
   multiline,
   placeholder,
   validate,
+  fields,
 }: {
   id?: string;
   value: string;
@@ -398,6 +414,8 @@ function DraftInput({
   multiline?: boolean;
   placeholder?: string;
   validate?: (value: string) => string | null;
+  /** Typing "{" lists the page's fields (PRD 155). */
+  fields?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState<string | null>(null);
@@ -414,6 +432,7 @@ function DraftInput({
         id={id}
         value={draft}
         placeholder={placeholder}
+        data-token-suggest={fields ? "{" : undefined}
         aria-invalid={error ? true : undefined}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={(event) => commit(event.target.value)}
@@ -457,8 +476,33 @@ function TextField({
   const id = formatted ? markdownFieldId(node, path) : ownId;
   const [value, setValue] = usePath<string>(path);
   const bound = useBound(path);
+  // Words can hold the page's fields (PRD 155): an anchor id can't.
+  const { data, sources } = usePageFields();
+  const insertable =
+    path !== "anchor" && !path.endsWith(".anchor") && sources.length > 0;
   if (bound !== undefined)
     return <BoundField id={id} label={label} text={bound} />;
+  const input = (
+    <DraftInput
+      id={id}
+      value={value ?? ""}
+      multiline={multiline}
+      placeholder={placeholder}
+      fields={insertable}
+      validate={
+        parse
+          ? (text) => {
+              const result = parse(text);
+              return "error" in result ? result.error : null;
+            }
+          : undefined
+      }
+      onCommit={(next) => {
+        const result = parse?.(next);
+        setValue(result && "value" in result ? result.value : next, 0);
+      }}
+    />
+  );
   return (
     <PropertyRow label={label} htmlFor={id}>
       <div className="grid w-full gap-1">
@@ -468,23 +512,24 @@ function TextField({
             [words](/address)).
           </p>
         )}
-        <DraftInput
-          id={id}
-          value={value ?? ""}
-          multiline={multiline}
-          placeholder={placeholder}
-          validate={
-            parse
-              ? (text) => {
-                  const result = parse(text);
-                  return "error" in result ? result.error : null;
-                }
-              : undefined
-          }
-          onCommit={(next) => {
-            const result = parse?.(next);
-            setValue(result && "value" in result ? result.value : next, 0);
-          }}
+        {insertable ? (
+          <div className="flex min-w-0 items-start gap-1">
+            {input}
+            <InsertFieldMenu
+              id={id}
+              label={label}
+              value={value ?? ""}
+              sources={sources}
+              onChange={(next) => setValue(next, 0)}
+            />
+          </div>
+        ) : (
+          input
+        )}
+        <FieldTokenNote
+          text={value ?? ""}
+          data={data}
+          onFix={(next) => setValue(next, 0)}
         />
         {hasPlanTokens(value ?? "") && (
           <p className="text-[11px] text-(--fr-text-muted)">
@@ -678,28 +723,55 @@ function CodeField({
   );
 }
 
-type LinkKind = "address" | "overlay" | "close" | "form" | "term";
+/** Where a link from a field goes for the event shown, or why it's hidden. */
+function FieldLinkNote({
+  text,
+  data,
+  value,
+  hint,
+}: {
+  text: string;
+  data: PageData | undefined;
+  value: string | undefined;
+  hint?: string;
+}) {
+  if (value === undefined) return <FieldTokenNote text={text} data={data} />;
+  return (
+    <p className="truncate pl-2.5 text-[11px] text-(--fr-text-muted)">
+      {value
+        ? `${hint ? `${hint}. ` : ""}Here: ${value}`
+        : "This event has none, so the site hides the link."}
+    </p>
+  );
+}
+
+type LinkKind = "address" | "overlay" | "close" | "form" | "term" | "field";
 const linkKindOf = (href: string): LinkKind =>
-  formScreenActionOf(href)
-    ? "form"
-    : href === overlayCloseHref
-      ? "close"
-      : overlayNameFromHref(href)
-        ? "overlay"
-        : glossarySlugOf(href)
-          ? "term"
-          : "address";
+  boundField(href)
+    ? "field"
+    : formScreenActionOf(href)
+      ? "form"
+      : href === overlayCloseHref
+        ? "close"
+        : overlayNameFromHref(href)
+          ? "overlay"
+          : glossarySlugOf(href)
+            ? "term"
+            : "address";
 
 /**
  * Where a link goes: an address, an overlay it opens (PRD 79, part C),
  * inside an overlay, closing it, or on a form's screen (PRD 87, part A),
  * acting on the form. All are kept as plain `#` links, so the site needs
- * nothing else to follow them.
+ * nothing else to follow them. On a page that shows an event, a link can
+ * be one of the event's (PRD 155): its registration, its calendar file.
  */
 function HrefField({ path, label }: { path: string; label: string }) {
   const id = useId();
   const [value, setValue] = usePath<string>(path);
   const href = value ?? "";
+  const { data, sources } = usePageFields(["link"]);
+  const use = boundField(href);
   const [kind, setKind] = useState<LinkKind>(() => linkKindOf(href));
   useEffect(() => setKind(linkKindOf(href)), [href]);
   const inOverlay = useEditor((state) =>
@@ -735,6 +807,10 @@ function HrefField({ path, label }: { path: string; label: string }) {
               setValue("", 0);
             else if (to === "term" && linkKindOf(href) !== "term")
               setValue("", 0);
+            else if (to === "field" && !use && sources[0]) {
+              const first = sources[0].groups[0]?.fields[0];
+              if (first) setValue(fieldToken(sources[0].id, first.key), 0);
+            }
           }}
         >
           <SelectTrigger aria-label={`${label}: kind`}>
@@ -750,9 +826,53 @@ function HrefField({ path, label }: { path: string; label: string }) {
             {(actions.length > 0 || kind === "form") && (
               <SelectItem value="form">Act on the form</SelectItem>
             )}
+            {(sources.length > 0 || kind === "field") && (
+              <SelectItem value="field">
+                From the {sources[0]?.label.toLowerCase() ?? "page's item"}
+              </SelectItem>
+            )}
           </SelectContent>
         </Select>
       </PropertyRow>
+      {kind === "field" && (
+        <>
+          <PropertyRow label="Field">
+            <Select
+              value={use?.token}
+              onValueChange={(next) => setValue(next, 0)}
+            >
+              <SelectTrigger aria-label="Link field">
+                <SelectValue placeholder="Choose a field" />
+              </SelectTrigger>
+              <SelectContent>
+                {use && !use.field && (
+                  <SelectItem value={use.token}>{use.token}</SelectItem>
+                )}
+                {sources.flatMap((source) =>
+                  source.groups.flatMap((group) =>
+                    group.fields.map((item) => (
+                      <SelectItem
+                        key={`${source.id}.${item.key}`}
+                        value={fieldToken(source.id, item.key)}
+                      >
+                        {item.label}
+                      </SelectItem>
+                    )),
+                  ),
+                )}
+              </SelectContent>
+            </Select>
+          </PropertyRow>
+          {use && (
+            <FieldLinkNote
+              text={href}
+              data={data}
+              value={fieldValue(use, data)}
+              hint={use.field?.hint}
+            />
+          )}
+        </>
+      )}
       {kind === "address" && (
         <PropertyRow label="Address" htmlFor={id}>
           <DraftInput
@@ -861,6 +981,8 @@ function HrefField({ path, label }: { path: string; label: string }) {
   );
 }
 
+/** The alt text a picture from a field takes: the cover's, the host's name. */
+
 function ImageField({
   path,
   label,
@@ -887,6 +1009,18 @@ function ImageField({
   const contentOnly = useContext(ContentPathsContext) !== null;
   const bundled = siteImages.includes(src ?? "");
   const libraryId = mediaIdOf(src);
+  // A picture from the page's event (PRD 155): its cover, a host's photo.
+  const { data, sources } = usePageFields(["image"]);
+  const use = boundField(src);
+  const fromField = use ? fieldValue(use, data) : undefined;
+  const bind = (token: string, { alt }: DataField) => {
+    const source = use?.source ?? sources[0]?.id;
+    actions.setProp((props: Props) => {
+      setPath(props, at("src"), token);
+      if (!srcOnly && alt && source)
+        setPath(props, at("alt"), fieldToken(source, alt));
+    }, 0);
+  };
   // An optional image can be cleared, which drops the whole prop.
   const empty = optional && path !== "" && image === undefined;
   // A new image takes the library's alt text unless the block sets its own;
@@ -906,14 +1040,16 @@ function ImageField({
   const removable = optional && path !== "";
   // What the image is called: the template's art by its file, a library
   // image by where it's from, any other by the end of its address.
-  const shown = empty ? undefined : src;
-  const title = !shown
-    ? undefined
-    : bundled
-      ? imageName(shown)
-      : libraryId
-        ? "From the library"
-        : imageName(shown) || "An address";
+  const shown = empty ? undefined : use ? fromField || undefined : src;
+  const title = use
+    ? `From the ${sources[0]?.label.toLowerCase() ?? "page"}: ${use.field?.label ?? use.token}`
+    : !shown
+      ? undefined
+      : bundled
+        ? imageName(shown)
+        : libraryId
+          ? "From the library"
+          : imageName(shown) || "An address";
   return (
     <>
       <PropertyRow label={label}>
@@ -949,6 +1085,12 @@ function ImageField({
             >
               {title ?? "Choose…"}
             </span>
+            {use && (
+              <Lock
+                aria-hidden
+                className="size-3 shrink-0 text-(--fr-text-muted)"
+              />
+            )}
           </button>
           {!contentOnly && (
             <DropdownMenu>
@@ -965,11 +1107,29 @@ function ImageField({
                 {/* Off while the image already is an address: choosing it
                   would only empty the one typed. */}
                 <DropdownMenuItem
-                  disabled={!empty && !bundled && !libraryId}
+                  disabled={!empty && !bundled && !libraryId && !use}
                   onSelect={() => setSrc("", 0)}
                 >
                   Use an address…
                 </DropdownMenuItem>
+                {sources.length > 0 && (
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      From the {sources[0]?.label.toLowerCase()}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      <FieldMenuItems sources={sources} onPick={bind} />
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                )}
+                {use && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => setSrc("", 0)}>
+                      Unlink
+                    </DropdownMenuItem>
+                  </>
+                )}
                 {removable && (
                   <DropdownMenuItem
                     disabled={empty}
@@ -983,7 +1143,20 @@ function ImageField({
           )}
         </div>
       </PropertyRow>
-      {!contentOnly && !empty && !bundled && !libraryId && (
+      {use && (
+        <div className="pl-2.5">
+          {fromField === undefined ? (
+            <FieldTokenNote text={src ?? ""} data={data} />
+          ) : (
+            <p className="text-[11px] text-(--fr-text-muted)">
+              {fromField
+                ? "Each event shows its own."
+                : "This event has none, so the site hides the picture."}
+            </p>
+          )}
+        </div>
+      )}
+      {!contentOnly && !empty && !bundled && !libraryId && !use && (
         <PropertyRow label="Address" htmlFor={id}>
           <DraftInput
             id={id}

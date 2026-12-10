@@ -11,6 +11,7 @@ import { pageHistorySearch } from "../admin/search";
 // "none" for a plain canvas) and, with `?screen=teaser`, its teaser's
 // screen (PRD 88, part C). `?component=<id>` opens a reusable component's
 // main over the page (PRD 78), at `?variant=<id>` when it's a variant.
+// `?event=<slug>` previews the Event page with that event (PRD 155).
 export const pageEditorSearch = pageHistorySearch.extend({
   language: siteLanguageCodeSchema.optional().catch(undefined),
   // The comment thread open on the canvas (PRD 83).
@@ -22,6 +23,9 @@ export const pageEditorSearch = pageHistorySearch.extend({
   screen: z.enum(["teaser"]).optional().catch(undefined),
   component: z.string().max(100).optional().catch(undefined),
   variant: z.string().max(100).optional().catch(undefined),
+  // The event the Event page's design is previewed with (PRD 155), or
+  // `_sample` for the made-up one (no slug starts with `_`).
+  event: z.string().max(200).optional().catch(undefined),
 });
 export type PageEditorSearch = z.infer<typeof pageEditorSearch>;
 

@@ -596,7 +596,8 @@ function EventDetailsView({
   });
   if (!own && !editing) return null;
   const event = (own ? fresh.data : null) ?? own?.event ?? sampleEvent;
-  const sample = !own;
+  // The editor's Previewing can choose the made-up event (PRD 155).
+  const sample = !own || own.event.id === sampleEvent.id;
   const label = newsletterLabel?.trim() || defaultNewsletterLabel;
   return (
     <Section className="bg-white">
