@@ -352,3 +352,14 @@ passes, the waitlist, transfers and VAT invoices are what make a ticketing tool 
   `/api/admin/community/events/<id>/attendees.csv` (a people export, refused to the demo).
 - A checked-in ticket can't be edited, passed on or cancelled by its holder.
 
+
+**Part C1 in production (2026-12-10, 829e5b637, #332):** deployed at 01:56Z with migration
+0168_ticket-door (journal idx 167; 0167 was left free for PRD 150), site patch 0/0. Rebased onto
+the copy follow-up (#330, a97e0f551) at merge; on the combined base the gates passed (lint, types,
+web unit 1660, build, community-events and event-door e2e 20/20, event, ticket, demo-privacy and
+audit server suites 24/24), and the session's full e2e on the earlier base passed 2116/2116. As
+the demo viewer: the door page renders read-only with its notice, `GET /api/door/<id>` answers
+`access: viewer`, `sells: false`, and the staff link answers 403. Open: the overflow guard on a
+door sale has no test (the fixture's event has too few places). Next: C2 (messages, reminders,
+the after-event email, automation triggers), then C3 (receipts and VAT invoices, reports, agent
+tools).
