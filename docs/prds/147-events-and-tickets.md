@@ -326,3 +326,29 @@ passes, the waitlist, transfers and VAT invoices are what make a ticketing tool 
 - Demo: the Tickets tab's requests and waitlist mask a real person's name and email (the
   demo-privacy sweep covers both).
 
+### Part C1 (in review)
+
+- Migration `0168_ticket-door`: `event_tickets.checked_in_at`, `checked_in_by` (an admin),
+  `checked_in_name` (who let them in), `check_in_key`, an `(event_id, updated_at)` index;
+  `event_ticket_settings.door_version`; `store_orders.door_payment` (`cash` or `card`).
+- The door page `/door/<event id>` for an admin, or a door staff link signed over the event and
+  `door_version` (a new link or turning it off shuts the old one, and an old link never comes
+  back). The demo opens it masked and can't admit, sell or read the staff link.
+- QR check-in from the phone's camera (`BarcodeDetector`, else `jsqr`), matched on the phone by
+  the SHA-256 of the ticket link's token; search by name or door code. Each ticket admitted
+  once by a conditional update, a scan's key making a re-send the same scan; a second phone is
+  told when and by whom; undo.
+- Offline: the last read and the queued scans are kept in `localStorage` per door (7 days),
+  sent in order when the server answers; differences come back as notices. Reads every 5
+  seconds since the last (2 minutes of overlap), all of them every 2 minutes and on reconnect.
+  No service worker: a phone must open the page online once.
+- Door sales: one tier, a phone-made uuid as the order id (idempotent), the event row held and
+  places checked as checkout does, sales dates and access codes ignored; a paid order with
+  `door_payment`, no Stripe, no fee or tax, tickets let in at once (or not) and emailed when an
+  email is given. Admin → Store → Orders shows it as paid at the door with no Stripe refund.
+  No `order.paid` app event (automation triggers are C2).
+- The People tab: filters (name, email or door code, tier, who's in) in the address, check-in
+  time and who let them in, door-sale badges, the Door card, and the CSV at
+  `/api/admin/community/events/<id>/attendees.csv` (a people export, refused to the demo).
+- A checked-in ticket can't be edited, passed on or cancelled by its holder.
+

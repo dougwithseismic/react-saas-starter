@@ -546,6 +546,10 @@ export function communityEventsView(privacy: Privacy) {
                   label: answer.label,
                   value: privacy.text(answer.value),
                 })),
+                // Door staff's name, as they gave it (part C1).
+                checkedInBy:
+                  row.ticket.checkedInBy &&
+                  privacy.name(row.ticket.checkedInBy),
               },
             }
           : {}),

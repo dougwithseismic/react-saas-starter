@@ -151,6 +151,11 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   names what's missing. Work still in progress is marked `status: "building"` and is asked for
   none of it.
 - The store (PRD 93, user ask 2026-11-30) is a typed module in code, in Shopify's shape (products, variants, categories, cart, orders), not a CMS. Checkout is Stripe Embedded Checkout on the site's own `/checkout`; Stripe's webhook is the only writer of order payment state, as with subscriptions.
+- Door sales (PRD 147 part C1, which asks for a door sale "the store keeps as a paid order") are
+  the one exception: the door page writes a paid order with `store_orders.door_payment` (`cash`
+  or `card`, taken outside Stripe on the venue's own reader), no Stripe session or payment
+  intent, so it's never refunded through Stripe (refunded by hand) and Stripe's webhook never
+  touches it.
 - Affiliates earn on what's paid (user, 2026-12-05, asked about a switch to yearly late in the
   commission window: "they should earn on what gets paid I guess or it should be an option idk.
   Its a starter"): commission is earned on every invoice paid inside the commission window, so a

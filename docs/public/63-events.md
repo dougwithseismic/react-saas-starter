@@ -1,11 +1,11 @@
 ---
 title: Events
-summary: Run meetups, workshops and talks for anyone at /events, with free registration by name and email or tickets paid by card, or calls for your community's members, once or every week, every two weeks or every month. Pages you design in the editor, a waitlist, a confirmation with the calendar file, a link that cancels, reminders, a live room with the stream, a chat and a Q&A, and the recording made a course lesson.
+summary: Run meetups, workshops and talks for anyone at /events, with free registration by name and email or tickets paid by card, scanned in at the door from a phone, or calls for your community's members, once or every week, every two weeks or every month. Pages you design in the editor, a waitlist, a confirmation with the calendar file, a link that cancels, reminders, a live room with the stream, a chat and a Q&A, and the recording made a course lesson.
 section: Growth
 covers-features: events
 covers-screens: /admin/events, /admin/events/$eventId
 covers-api: Events
-sources: apps/server/src/modules/events/*.ts, apps/server/src/modules/community/event*.ts, apps/server/src/modules/community/room*.ts, packages/contracts/src/events.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-room.ts, apps/web/src/features/events/**, apps/web/src/features/community/events.tsx, apps/web/src/features/community/room.tsx
+sources: apps/server/src/modules/events/*.ts, apps/server/src/modules/community/event*.ts, apps/server/src/modules/community/room*.ts, apps/server/src/modules/community/attendees-csv.ts, packages/contracts/src/events.ts, packages/contracts/src/door.ts, packages/contracts/src/community-events.ts, packages/contracts/src/community-room.ts, apps/web/src/features/events/**, apps/web/src/features/community/events.tsx, apps/web/src/features/community/room.tsx
 ---
 
 Events are the meetups, workshops, talks and calls you run on your own site. Each one is for one of three audiences:
@@ -96,6 +96,24 @@ When every ticket is sold, the event's page offers **Join the waitlist**, by nam
 
 When you cancel an event that sells tickets, everyone holding one is emailed, requests waiting for your yes are released, and the waitlist closes. Tick **Refund every ticket in full** in the cancel dialog to refund every paid order too, booking fees included. If you didn't, the Tickets tab offers **Refund everyone** afterwards. An order is never refunded twice, and each buyer is emailed once Stripe has refunded them.
 
+### Letting people in at the door
+
+Open the event in **Admin → Events**, choose **People**, and **Open the door page** on a phone. For door staff who don't have an account, **Make a door staff link** and send it to them: anyone with it can let people in and sell at the door. **New link** shuts the old one, and **Turn off** shuts it altogether. Door staff are asked for their name, which goes on each person they let in.
+
+On the door page:
+
+- **Scan**: point the phone's camera at a ticket's QR code, on a phone or printed. The page says at once whether to let them in, or that the ticket is already in (when, and who let them in), refunded or cancelled, or not for this event. **Undo** takes a check-in back. You can also type the door code printed under the QR code.
+- **Find**: search by the name on the ticket or its door code, and **Let in**.
+- **Sell**: sell tickets at the door, paid in cash or on your own card reader. Choose the ticket and how many, type their name and, if they want their tickets emailed, their email. The sale is kept in **Admin → Store → Orders** as a paid order marked paid at the door; Stripe never sees it, so refund it by hand. A door sale counts against the event's places like any other, but ignores the ticket's sales dates and access code.
+
+The count at the top shows how many are in, and updates as other phones let people in. Each ticket gets in once: if two phones scan the same ticket, the second is told who let them in and when. If the connection drops, scanning and finding go on from the list on the phone, and the check-ins are sent once it's back; anything that needs your attention then (someone another phone let in first) is shown on the page. Selling at the door needs a connection. The door page has to open once with a connection on each phone before it can work offline, and a ticket bought after the connection dropped isn't on the phone's list until it's back.
+
+A ticket that's been let in can't be changed, passed on or cancelled from its page.
+
+### Who's coming, and who came
+
+**People** lists everyone with a ticket or a registration: their ticket, their answers, when they came in and who let them in, and whether they bought at the door. Find someone by name, email or door code, and filter by ticket or by who's in. **Export CSV** downloads what's shown, with a column for each question.
+
 ## Events for members of a space
 
 ### What members see
@@ -175,7 +193,7 @@ Event emails go out through your newsletter's sending, like the rest of the comm
 
 - **edit** it. Moving the start keeps its length, and everyone registered or who answered hears about the new time;
 - set its **Tickets**, if it sells them (see [Selling tickets](#selling-tickets));
-- see **People**: who registered, bought a ticket or answered, then the waitlist and who said maybe, marked **No account**, **Newsletter** or **Came** (to the live room), with **Copy who's going**;
+- see **People**: who registered, bought a ticket or answered, then the waitlist and who said maybe, marked **No account**, **Newsletter**, **Came** (to the live room) or **In** (let in at the door), with **Copy who's going**, filters and **Export CSV**, and the door page (see [Letting people in at the door](#letting-people-in-at-the-door));
 - **Unpublish** it, back to a draft;
 - **Cancel event**: it stays listed, marked cancelled, and everyone registered or who answered is told;
 - **Delete** it. An event still to come that people registered for has to be cancelled first, so they're told.

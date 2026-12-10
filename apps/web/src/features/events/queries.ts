@@ -5,10 +5,18 @@
  * (/api/admin/community/events, in ../community/queries). Tickets (part
  * B): an event's tiers, buying them, a ticket by its signed link, and the
  * Tickets tab's tiers in Admin → Events. Part B2b: the waitlist, a
- * waitlist link's kept place, and the host's yes or no.
+ * waitlist link's kept place, and the host's yes or no. Part C1: the door
+ * page's reads, scans and sales, and the door staff link.
  */
 import {
   adminEventTicketsSchema,
+  type DoorSaleInput,
+  type DoorScansInput,
+  doorLinkSchema,
+  doorPath,
+  doorSaleSchema,
+  doorScansSchema,
+  doorStateSchema,
   type EventRegistrationInput,
   type EventsQuery,
   type EventTicketsInput,
@@ -237,3 +245,39 @@ export const saveTickets = (eventId: string, input: EventTicketsInput) =>
     input,
     "PUT",
   );
+
+/* The door (part C1) ------------------------------------------------------- */
+
+const doorApi = (id: string) => `/api${doorPath(id)}`;
+
+/** The door's tickets: every one, or those changed since the last read. */
+export const readDoor = (id: string, since?: string, signal?: AbortSignal) =>
+  api(
+    `${doorApi(id)}${since ? `?since=${encodeURIComponent(since)}` : ""}`,
+    doorStateSchema,
+    signal,
+  );
+
+export const sendScans = (id: string, input: DoorScansInput) =>
+  post(`${doorApi(id)}/scans`, doorScansSchema, input);
+
+export const sellAtDoor = (id: string, input: DoorSaleInput) =>
+  post(`${doorApi(id)}/sales`, doorSaleSchema, input);
+
+const doorLinkApi = (eventId: string) =>
+  `/api/admin/events/${encodeURIComponent(eventId)}/door-link`;
+
+/** Admin → Events: the door page, and the door staff link if there is one. */
+export const doorLinkOptions = (eventId: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "door-link", eventId],
+    queryFn: ({ signal }) => api(doorLinkApi(eventId), doorLinkSchema, signal),
+    retry: false,
+  });
+
+/** A new door staff link: the last one stops working. */
+export const newDoorLink = (eventId: string) =>
+  post(doorLinkApi(eventId), doorLinkSchema);
+
+export const closeDoorLink = (eventId: string) =>
+  remove(doorLinkApi(eventId), doorLinkSchema);

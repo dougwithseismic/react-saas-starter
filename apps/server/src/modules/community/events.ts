@@ -66,6 +66,7 @@ import {
   eventSlugFrom,
   eventStatus,
   eventWhen,
+  isDoorPayment,
   isPublicAudience,
   joinOpensAt,
   pagePath,
@@ -2141,7 +2142,8 @@ export function createCommunityEvents(
           sql`array_position(array['going','waitlist','cancelled'], ${registrations.status})`,
           asc(registrations.updatedAt),
         );
-      // Valid tickets (part B), one row each, in the order they were made.
+      // Valid tickets (part B), one row each, in the order they were made,
+      // with their check-in at the door and whether it sold them (C1).
       const ticketed = await db
         .select({
           id: tickets.id,
@@ -2151,8 +2153,15 @@ export function createCommunityEvents(
           code: tickets.code,
           answers: tickets.answers,
           at: tickets.createdAt,
+          checkedInAt: tickets.checkedInAt,
+          checkedInBy: tickets.checkedInName,
+          door: schema.storeOrders.doorPayment,
         })
         .from(tickets)
+        .leftJoin(
+          schema.storeOrders,
+          eq(schema.storeOrders.id, tickets.orderId),
+        )
         .where(and(eq(tickets.eventId, id), eq(tickets.status, "valid")))
         .orderBy(asc(tickets.createdAt), asc(tickets.id));
       // Their answers to the event's questions (part B2a), as asked.
@@ -2202,13 +2211,16 @@ export function createCommunityEvents(
               tier: row.tier,
               code: row.code,
               answers: answersOf(row.answers),
+              checkedInAt: iso(row.checkedInAt),
+              checkedInBy: row.checkedInBy,
+              door: isDoorPayment(row.door) ? row.door : null,
             },
             name: row.name,
             email: row.email,
             rsvp: "going" as const,
             newsletter: false,
             at: row.at.toISOString(),
-            came: null,
+            came: iso(row.checkedInAt),
           })),
           ...came
             .filter((row) => !answered.has(row.userId))

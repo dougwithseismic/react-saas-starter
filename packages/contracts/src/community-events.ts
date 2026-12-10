@@ -883,6 +883,11 @@ export const communityEventAttendeesSchema = z.object({
           answers: z
             .array(z.object({ label: z.string(), value: z.string() }))
             .default([]),
+          /** Admitted at the door (part C1): when, and by whom. */
+          checkedInAt: z.string().nullable().optional(),
+          checkedInBy: z.string().nullable().optional(),
+          /** Sold at the door (part C1), paid in cash or by card. */
+          door: z.enum(["cash", "card"]).nullable().optional(),
         })
         .nullable()
         .optional(),
@@ -904,6 +909,35 @@ export const communityEventAttendeesSchema = z.object({
 export type CommunityEventAttendees = z.infer<
   typeof communityEventAttendeesSchema
 >;
+
+/**
+ * The attendee list's filters (PRD 147, part C1), on the People tab and
+ * its CSV: a name, email or door code; a ticket's tier; and whether
+ * they're in.
+ */
+export const attendeeFiltersSchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  tier: z.string().trim().max(100).optional(),
+  in: z.enum(["yes", "no"]).optional(),
+});
+export type AttendeeFilters = z.infer<typeof attendeeFiltersSchema>;
+
+type FilteredAttendee = CommunityEventAttendees["attendees"][number];
+
+/** Whether an attendee row passes the filters (the CSV uses the same). */
+export function attendeeMatches(
+  row: FilteredAttendee,
+  filters: AttendeeFilters,
+): boolean {
+  if (filters.tier && row.ticket?.tier !== filters.tier) return false;
+  if (filters.in === "yes" && !row.came) return false;
+  if (filters.in === "no" && row.came) return false;
+  const q = filters.q?.trim().toLowerCase();
+  if (!q) return true;
+  return [row.name, row.email, row.ticket?.code ?? ""].some((value) =>
+    value.toLowerCase().includes(q),
+  );
+}
 
 /* Calendars -------------------------------------------------------------- */
 

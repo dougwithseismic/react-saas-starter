@@ -9,6 +9,7 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   adminCommunityEventSchema,
   adminCommunityEventsSchema,
+  attendeeFiltersSchema,
   communityCalendarFeedSchema,
   communityEventAttendeesSchema,
   communityEventEditSchema,
@@ -34,6 +35,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { fixedWindow } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import { attendeesCsv } from "./attendees-csv.js";
 import type { CommunityEventsService, TicketsCancelled } from "./events.js";
 import { communityEventsView } from "./privacy.js";
 import { requestScope } from "./routes.js";
@@ -417,6 +419,35 @@ export function communityEventRoutes(
             ),
             200,
           );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/community/events/{eventId}/attendees.csv",
+          tags,
+          security: signedIn,
+          request: { params: eventParams, query: attendeeFiltersSchema },
+          responses: {
+            200: {
+              description:
+                "The attendee list as CSV, filtered like the People tab: name, email, answer, ticket tier and door code, when they came and who let them in, door sales, and each question's answer. Refused to a read-only account.",
+              content: { "text/csv": { schema: z.string() } },
+            },
+            ...adminErrors,
+            404: errorResponse("That event isn't here any more"),
+          },
+        }),
+        async (c) => {
+          const { eventId } = c.req.valid("param");
+          const found = view(c).attendees(await events.attendees(eventId));
+          c.header("content-type", "text/csv; charset=utf-8");
+          c.header(
+            "content-disposition",
+            'attachment; filename="attendees.csv"',
+          );
+          c.header("cache-control", "no-store");
+          return c.body(attendeesCsv(found, c.req.valid("query")), 200);
         },
       )
       .openapi(

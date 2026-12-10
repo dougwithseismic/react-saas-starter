@@ -5,8 +5,10 @@
  * policy, and after it ends the recording and notes for its replay. A new
  * event saves as a draft or publishes straight away; a published one can
  * be unpublished, cancelled (everyone registered is emailed) or deleted.
- * The People tab lists who registered or answered; the Tickets tab (part
- * B) sells tickets instead of free registration (./tickets).
+ * The People tab lists who registered or answered, with the door's page
+ * and staff link and the list's filters and CSV (part C1, ./people); the
+ * Tickets tab (part B) sells tickets instead of free registration
+ * (./tickets).
  */
 import {
   type AdminCommunityEvent,
@@ -94,8 +96,8 @@ import {
   inputOf,
   repeatPreview,
 } from "./draft";
+import { PeopleTab } from "./people";
 import {
-  Attendees,
   type Confirm,
   ConfirmDialog,
   EventStatusBadge,
@@ -476,20 +478,7 @@ function EventEditor({
           </div>
         ) : event && tab === "people" ? (
           <div className="mx-auto grid w-full max-w-215 gap-7.5 px-5 pt-8 pb-10">
-            <SettingsCard
-              title={
-                isPublicAudience(event.audience)
-                  ? "Who registered"
-                  : "Who answered"
-              }
-              description={
-                isPublicAudience(event.audience)
-                  ? "Registrations from the event's page, and members who answered. Each got a confirmation with the calendar file, and gets the reminders."
-                  : "Members of the space who answered, and who came to the live room."
-              }
-            >
-              <Attendees event={event} />
-            </SettingsCard>
+            <PeopleTab event={event} />
           </div>
         ) : (
           <form
