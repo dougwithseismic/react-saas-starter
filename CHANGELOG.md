@@ -2,6 +2,14 @@
 
 ## 2026-12-10
 
+### Write an event's description as it will look (PRD 155, part D) · Improved
+- An event's description, and after it ends its notes and the chat's summary, are written in
+  the same editor as a product's description: headings, lists, links, images and tables as
+  they'll look, with no Markdown to type. Type / for more, or switch to Markdown if you prefer.
+- What you wrote before opens unchanged, and the event's page and replay show it as they did.
+- Try it: in **Admin → Events**, open an event and select some words in **Description** to
+  make them bold or a link.
+
 ### Sell packages of sessions, booked with nothing more to pay (PRD 153, part B2) · New
 - **Admin → Bookings → Packages** sells several sessions of one type at one price, such as
   five coaching calls for the price of four. Set the name, the session, how many, the price,
