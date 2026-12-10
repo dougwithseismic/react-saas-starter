@@ -635,6 +635,23 @@ adds consent and a resume entry to `store/checkout.ts`; PRD 152 owns `modules/ag
 appends a step beside PRD 151's trigger in `automation-flows.ts`; PRD 153 owns `modules/bookings`.
 They run beside PRD 147 part C (events).
 
+### Wave: pages built from your data (planned 2026-12-10, the user's brief: "With our events, I want to have the full-page experience for events... we should be able to do page templates. These page templates are going to be the full WYSIWYG Framer experience... pull in all of the properties of an event... preview a specific event... we can choose a template for a specific event that we have a default events template... From a UX point of view, it's very easy to understand what's going on.")
+
+Event pages become designs built in the site editor from layers filled with the event's fields,
+previewed with a chosen event, one design per event; then the same for products, posts, courses
+and booking types. Fields come from our own typed data (no CMS collections, 2026-11-29). Spec in
+`docs/prds/155-event-pages-designed-like-any-page.md` and `docs/prds/156-designs-for-every-page-our-data-makes.md`.
+
+- [~] (part A building since 2026-12-10, lead, branch autopilot/155a-event-fields, ports 4470/4471, db starter_b155a, no schema change; part D building since 2026-12-10, builder, branch autopilot/155d-event-rich-text, ports 4472/4473, db starter_b155d, no schema change) PRD 155 — Event pages designed like any page: part A, event fields in the editor and on the live page (Insert field, pictures and links bound to the event, hidden when empty, **Previewing: <event>** in the top bar); part B, Event details in pieces (Register, Add to calendar, Hosts, Agenda, Venue, Questions, Countdown) and starting designs; part C, several designs with one per event (Admin → Events → Designs, the event's Page design card, migration); part D, rich text for an event's long fields; part E, event fields in event emails. L.
+- [ ] PRD 156 — Designs for every page our data makes: products and categories, posts and their authors, courses, booking types, with the same fields, Previewing and per-item designs where they help. Thin until 155 C is live.
+
+Lanes: part A owns `packages/contracts/src/data-fields.ts` (new), the token resolver beside
+`plan-facts.ts`, the site kit's text, picture and link rendering, the editor's top bar and Style
+panel. Part D owns `apps/web/src/features/events/admin/editor.tsx` only. After A merges, B
+(`features/events/blocks`, the template's events pages) and C (pages and events modules, the
+migration, the event editor's Page design card, after D) run side by side; E (email variables)
+after A.
+
 ## UX
 - [x] (LIVE 2026-12-10 557fd94e9; seen verifying PRD 147 C2) The account-email canvas drew a button's `{{title}}` raw (the ticket and after-event emails): a button's words now show their sample ("Watch the replay"), checked in production.
 - [x] (LIVE 2026-12-10 c9ebdca31, #338; seen verifying PRD 147 C2) An account email on the canvas now draws the blocks the server builds: the after-event "How was it?" scores, the ticket's time, place and QR code (inline for the canvas only), and Images off hides them. Checked in production.

@@ -1,0 +1,176 @@
+# PRD 155: Event pages designed like any page, filled from the event
+
+## Goal
+
+The user, 2026-12-10:
+
+- "With our events, I want to have the full-page experience for events, which we do, but we
+  should be able to do page templates. These page templates are going to be the full WYSIWYG
+  Framer experience, same as the page guides, builders, and stuff. We should be able to pull in
+  all of the properties of an event and other stuff here."
+- "from the events editor, page editor, or whatever template editor, we should be able to
+  preview a specific event if there is one. We'll have custom data, just like the email builder
+  editor."
+- "for the events, we can edit the event templates, and the templates in a page are much
+  better. We have great UX to know that we can choose a template for a specific event that we
+  have a default events template, all of this. From a UX point of view, it's very easy to
+  understand what's going on."
+- "We also need this same tip-tap or WYSIWYG Markdown-style experience that we have for
+  building... what I don't want is this inline events thing on its own where we can't set
+  anything. I'd rather see it in a fully fledged way, maybe even the preview event of the page."
+- "Just in general, we should have this dynamic setup where, for everything that we have, like
+  an event or whatever, maybe we can dynamically get these into the page builders."
+
+Where things stand on 2026-12-10, after PRD 147:
+
+- `/events/<slug>` is one system page, **Event page** (`events/event`), designed once in the site
+  editor. Almost all of it is one block, **Event details**: cover, title, summary, when, venue,
+  description, hosts, agenda, questions, refund policy and the registration or tickets box, with
+  a few toggles. Nothing inside it can be moved, restyled or replaced, and every event looks the
+  same.
+- The editor shows the newest event (or a sample) in that block; there's no way to pick which.
+- The only data words in the editor are the plan tokens (`{plans.count}`, `{plan.pro.price}`),
+  filled from `billing.ts`, and the pricing card's bound fields.
+- An event's description, getting there, refund policy and host bios are typed as Markdown into
+  plain boxes; products and answers already use the rich text editor (PRD 97).
+
+Done means:
+
+- An admin designs an event page the way they design any page: every word, picture and button
+  is a layer they can move and style, and the event's facts (title, date, venue, cover, price,
+  places left, hosts…) are **fields** placed into those layers, drawn on the canvas with a real
+  event's values.
+- They pick which event the canvas shows, from the editor's top bar, and the page is filled in
+  live as they switch.
+- They can keep several designs (a workshop, a conference, a meetup), mark one as the default,
+  and choose a design per event from the event's own editor, with **Edit design** and
+  **Preview** one click away, so it's obvious which design an event uses and how to change it.
+- The event's long text is written in the rich text editor.
+- The same field set later fills products, courses and booking types (PRD 156) and event emails
+  (part E).
+
+## Locked decisions
+
+### Fields come from our own data, not from collections
+- **Sources are the product's typed data, defined in code.** An event first; then products,
+  categories, courses, booking types and posts (PRD 156). This keeps the 2026-11-29 decision
+  (no CMS collections): an admin designs how our data looks; they don't define new data.
+- **One registry** (`packages/contracts/src/data-fields.ts`): each source lists its fields with a
+  key, a label, a group, a kind (`text`, `rich`, `date`, `image`, `link`, `number`) and how to
+  read it from the source's public shape (`PublicEvent` for an event). The page editor, the
+  server render, the checks and the email editor all read this list. There is no second list.
+- **Event fields (part A):** title, summary, description (rich), cover (image, with its alt),
+  starts (date, time, day and month, and "Thu 14 Jan · 18:00–20:00 GMT" as **When**), ends,
+  doors open, time zone, format (Online / In person / Hybrid), where (venue name or address),
+  venue name, address, map link, getting there, accessibility, category, tags, places left,
+  going, capacity, price ("From £20", "Free"), status ("Cancelled" or empty), repeats, refund
+  policy, register link (`#register`), calendar links (Apple/Outlook file, Google), page
+  address, replay link, first host's name, photo and line. Lists (all hosts, the agenda, the
+  questions) are blocks (part B), not fields.
+
+### In the editor
+- **A field is inserted, never typed from memory.** Text, Heading and Button words get an
+  **Insert field** control (the text toolbar and `{` while typing), grouped as the registry
+  groups them, which drops a chip. The chip is drawn with the previewed event's value and a
+  dotted underline (as plan tokens are); double-click edits the words around it. Stored as
+  `{event.title}` in the words, so translations, copy edits and agents keep it.
+- **Pictures and links bind in the Style panel.** An Image's picture, a Section's or Stack's
+  background picture, and a Button's or link's address get **From the event** with the
+  matching fields (Cover for a picture; Register, Calendar, Map, Page, Replay for a link). A
+  bound prop shows the field with a lock, the way pricing cards show "From billing.ts", and
+  **Unlink** puts a fixed value back.
+- **Empty fields hide their layer.** A layer whose words are only fields, or whose picture or
+  link is bound, isn't drawn on the live page when the field is empty (no doors time, no
+  cover). The Style panel says so ("Hidden when the event has no cover") and the canvas draws it
+  faded with that note, so nothing vanishes silently while designing.
+- **Preview with a chosen event.** The editor's top bar on an event design shows **Previewing:
+  <event> ▾**, listing the sample event and every event (upcoming first, drafts marked), with
+  search. The choice is in the address (`?event=<id>`), so a link from an event's editor opens
+  the design showing that event. With no events, the sample event fills it and says so.
+- **Checks** say when a field isn't one the source has ("{event.titel} isn't an event field")
+  and when a design has no register button or tickets box on an event that takes
+  registrations.
+
+### On the site
+- **The server fills the fields in**, so the page's HTML, its search snippet and its share
+  preview carry the event's real words. Structured data (schema.org `Event`) stays as it is.
+- **Unknown or misplaced tokens show as typed**, as unknown plan tokens do today, and a field
+  on a page that isn't an event design draws as typed in the editor with a Checks note.
+
+### Designs (part C)
+- **A design is a page.** An event design is a system page like **Event page**, edited in the
+  same editor, listed in Admin → Pages under its folder and in Admin → Events → **Designs**.
+  The existing **Event page** becomes the first design and the default.
+- **Each event has a design**, chosen in its editor's **Page design** card: the design's name
+  with a small preview, a select of the designs ("Default (Event page)" first), **Edit design**
+  (opens it previewing this event) and **Preview** (the event's page). An event left on Default
+  follows whatever is the default later.
+- **Designs** tab: each design with its preview, how many events use it, **Set as default**,
+  **Duplicate**, **Rename**, **Delete** (confirmed; its events move to the default, named in the
+  dialog). New design starts from the default or a starting design (part B).
+
+### Rich text (part D)
+- Description, getting there, accessibility, refund policy and each host's line use
+  `MarkdownEditor` (PRD 97), as a product's description does. Stored as Markdown, unchanged, so
+  emails, the API, agent tools and the feed read the same text.
+
+### Emails (part E)
+- **The same fields in event emails.** The event email kinds (confirmation, reminder, ticket,
+  after-event) and messages to an event's attendees get the event's fields in **Personalise**
+  (`{{event.title}}`, `{{event.when}}`, `{{event.where}}`, `{{event.url}}`…), from the same
+  registry, drawn with the previewed event on the canvas.
+- **No per-event email designs.** One design per email kind, filled per event, is what
+  Eventbrite and Ticket Tailor ship. Per-event email designs go to the parking lot.
+
+## Parts
+
+- **Part A: event fields in the editor and the live page.** The registry with the event's
+  fields; `{event.*}` tokens resolved against the page's event on the canvas and on the server;
+  Insert field in the text toolbar and on `{`; From the event for pictures, backgrounds and
+  links; hide when empty; **Previewing** in the top bar with `?event=`; checks. Works on today's
+  Event page, so the admin can already replace parts of Event details with their own layers.
+  No migration. L.
+- **Part B: the Event details block in pieces, and starting designs.** Register (the form or
+  the tickets box), Add to calendar, Hosts, Agenda, Venue (map, getting there, accessibility),
+  Questions, and Countdown, each reading the page's event (or picking one on another page).
+  The template's Event page rebuilt from bound layers and these blocks; two more starting
+  designs (a workshop with a big date, a conference with speakers first). Event details stays
+  for pages that use it. M.
+- **Part C: several designs, one per event.** Designs as system pages for the `event` source,
+  the event's design column (migration), Admin → Events → Designs, the event editor's Page
+  design card, `/events/<slug>` served with the event's design, delete moving events to the
+  default, the site patch. M.
+- **Part D: rich text for an event's long fields.** Independent of A–C. S.
+- **Part E: event fields in event emails.** After part A's registry. S.
+
+## Lanes
+
+- Part A (lead): `packages/contracts/src/data-fields.ts` (new), the token resolver next to
+  `plan-facts.ts`, the site kit's text, image and link rendering, the editor's top bar and Style
+  panel, the events system page loader. No schema change.
+- Part D (builder): `apps/web/src/features/events/admin/editor.tsx` only. Runs now, beside A.
+- After A merges: part B (`features/events/blocks`, the site template's events pages) and part C
+  (pages and events modules, migration, the event editor's Page design card) run side by side;
+  C touches `events/admin/editor.tsx` after D has merged.
+- Part E after A: `packages/contracts/src/emails.ts` variables and the email editor's
+  Personalise list.
+
+## Acceptance criteria (part A)
+
+- WHEN an admin edits the Event page and opens Insert field in a Text, THE editor SHALL list the
+  event's fields by group and insert the chosen one as a chip drawn with the previewed event's
+  value.
+- WHEN the admin picks another event in **Previewing**, THE canvas SHALL redraw every field
+  with that event's values without saving anything, and the address SHALL carry `?event=<id>`.
+- WHEN a visitor opens `/events/<slug>`, THE server-rendered HTML SHALL contain the event's
+  values in place of every `{event.*}` token, and no braces.
+- WHEN an Image's picture is bound to Cover and the event has no cover, THE live page SHALL not
+  draw the image, and THE editor SHALL draw it faded with "Hidden when the event has no cover".
+- WHEN a Button's link is bound to Register, THE live page SHALL link to the event's
+  registration or tickets box.
+- WHEN a page that isn't an event design holds `{event.title}`, THE editor's Checks SHALL say
+  the field has no event there, and the live page SHALL show it as typed.
+- WHEN the read-only demo viewer opens the Event page, THE Previewing picker SHALL work (it
+  changes nothing) and saving SHALL stay refused.
+
+## Implementation notes
