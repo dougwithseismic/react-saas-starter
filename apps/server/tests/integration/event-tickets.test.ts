@@ -519,11 +519,24 @@ test("event tickets: tiers, checkout, webhook, ticket page and refunds", {
 
     const bought = await ok(
       await checkout(
-        { lines: [{ tierId: standard.id, quantity: 1 }] },
+        {
+          lines: [{ tierId: standard.id, quantity: 1 }],
+          // A waitlist offer's link: its token mustn't be kept, as the
+          // page goes to Meta and TikTok with the Purchase.
+          pageUrl: `http://localhost:4300/events/${slug}?offer=signed.token#tickets`,
+        },
         buyer.cookie,
       ),
     );
     assert.equal(bought.kind, "pay");
+    const [boughtOrder] = await db
+      .select({ attribution: schema.storeOrders.attribution })
+      .from(schema.storeOrders)
+      .where(eq(schema.storeOrders.id, bought.orderId));
+    assert.equal(
+      boughtOrder?.attribution?.pageUrl,
+      `http://localhost:4300/events/${slug}`,
+    );
     assert.equal(bought.total, 2500);
     assert.equal(bought.publishableKey, env.STRIPE_PUBLISHABLE_KEY);
     assert.ok(bought.clientSecret.startsWith("cs_test_tickets_"));

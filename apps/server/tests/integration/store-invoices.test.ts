@@ -199,8 +199,9 @@ test("invoices: settings, business buyers, numbering, links, corrections and the
     key: string,
     buyer: { id: string | null; email: string },
     customer: Record<string, unknown> = {},
-    paid: { tax?: number; pay?: boolean } = {},
+    paid: { tax?: number; pay?: boolean; included?: boolean } = {},
   ) {
+    const total = 6000 + (paid.included ? 0 : (paid.tax ?? 0));
     const id = `inv-order-${key}-${suffix}`;
     orderIds.push(id);
     await db.insert(schema.storeOrders).values({
@@ -209,7 +210,7 @@ test("invoices: settings, business buyers, numbering, links, corrections and the
       userId: buyer.id,
       currency: "GBP",
       subtotal: 6000,
-      total: 6000 + (paid.tax ?? 0),
+      total,
       email: buyer.email,
       name: "Ada Lovelace",
       createdAt: new Date(Date.now() - 60_000),
@@ -240,7 +241,7 @@ test("invoices: settings, business buyers, numbering, links, corrections and the
       stripeEvent("checkout.session.completed.store", `evt_${key}_${suffix}`, {
         id: `cs_${key}_${suffix}`,
         amount_subtotal: 6000,
-        amount_total: 6000 + (paid.tax ?? 0),
+        amount_total: total,
         payment_intent: `pi_${key}_${suffix}`,
         metadata: { storeOrderId: id },
         customer_details: {
@@ -413,6 +414,7 @@ test("invoices: settings, business buyers, numbering, links, corrections and the
       [invoice.subtotal, invoice.tax, invoice.total, invoice.paidWith],
       [6000, 1200, 7200, "online"],
     );
+    assert.equal(invoice.pricesIncludeTax, false);
     assert.equal(invoice.note, "Company number 01234567.");
     assert.equal(invoice.amendedAt, null);
     assert.equal(invoice.orderNumber, kept?.number);
@@ -462,6 +464,62 @@ test("invoices: settings, business buyers, numbering, links, corrections and the
       second.buyer.address,
       "1 High Street\nLeeds\nLS1 1AA\nUnited Kingdom",
     );
+
+    // Added or included tax is the order's, from its own amounts: Stripe
+    // charged under the setting at checkout, and the store's setting
+    // changing since doesn't change an invoice, either way.
+    assert.equal(
+      (await settingsWith(admin.cookie, { pricesIncludeTax: true })).status,
+      200,
+    );
+    const added = await ok<StoreInvoice>(await invoiceOf(business));
+    assert.deepEqual(
+      [added.subtotal, added.tax, added.total, added.pricesIncludeTax],
+      [6000, 1200, 7200, false],
+    );
+    const includedOrder = await placeOrder(
+      "included",
+      ada,
+      {},
+      { tax: 1000, included: true },
+    );
+    const included = await ok<StoreInvoice>(await invoiceOf(includedOrder));
+    assert.deepEqual(
+      [included.subtotal, included.tax, included.total],
+      [6000, 1000, 6000],
+    );
+    assert.equal(included.pricesIncludeTax, true);
+    assert.equal(
+      (await settingsWith(admin.cookie, { pricesIncludeTax: false })).status,
+      200,
+    );
+    assert.equal(
+      ((await (await invoiceOf(includedOrder)).json()) as StoreInvoice)
+        .pricesIncludeTax,
+      true,
+    );
+    assert.equal(
+      ((await (await invoiceOf(business)).json()) as StoreInvoice)
+        .pricesIncludeTax,
+      false,
+    );
+
+    // No invoice for one of the demo's sample orders: removing the samples
+    // deletes the order and would free its number.
+    const sample = `sample_order_invoices_${suffix}`;
+    orderIds.push(sample);
+    await db.insert(schema.storeOrders).values({
+      id: sample,
+      status: "paid",
+      currency: "GBP",
+      subtotal: 6000,
+      total: 6000,
+      email: `sample-${suffix}@example.com`,
+      name: "Sample buyer",
+      paidAt: new Date(),
+    });
+    assert.equal((await invoiceOf(sample)).status, 404);
+    assert.deepEqual(await invoiceRows(sample), []);
 
     // No invoice for an unpaid order or one paid in instalments (Stripe's).
     const pending = await placeOrder("pending", ada, {}, { pay: false });

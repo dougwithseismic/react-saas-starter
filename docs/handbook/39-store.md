@@ -1191,7 +1191,8 @@ PRD 147 part C3. The store sent a receipt (the "Order #N confirmed" email) and h
 invoice; now every order paid in one payment has one, products, tickets and door sales alike
 (`apps/server/src/modules/store/invoices.ts`, `invoiceable`). An order on a payment plan or in
 instalments keeps Stripe's invoices, one per payment; pending and expired orders have none,
-and free tickets have no order.
+free tickets have no order, and the demo's sample orders (`sample_` ids) have none, since
+removing them deletes their invoices and would free the last number.
 
 - **The link.** `/invoices/<token>`, where the token is the order's id and an HMAC of it with
   `BETTER_AUTH_SECRET` (`invoiceToken`, as a ticket's link is signed), so a guest's email keeps
@@ -1216,7 +1217,10 @@ and free tickets have no order.
   the billing address in `store_orders.buyer_company`, `buyer_tax_id` and `billing_address`.
   `PUT /api/admin/store/orders/:orderId/invoice` (admins) corrects the company, VAT number and
   address on an issued invoice, sets `amended_at` and is audited `store.invoice_updated`.
-- **Tax** is what the order charged (`store_orders.tax`, from Stripe Tax when it's on). The
+- **Tax** is what the order charged (`store_orders.tax`, from Stripe Tax when it's on).
+  Whether it was added to the prices or included in them comes from the order's own amounts
+  (`taxAdded`: subtotal − discount + shipping + tax = total means added), not from today's
+  **Prices include tax** setting, which may have changed since Stripe charged. The
   title is "VAT invoice" when the seller has a tax number and tax was charged, else "Invoice".
   No reverse-charge wording is worked out; the seller's note can carry it.
 
