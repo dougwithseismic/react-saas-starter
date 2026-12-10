@@ -74,4 +74,26 @@ Pieces:
 - Checkout, prices, tax, stock and Stripe are untouched: blocks display what the existing
   endpoints return and buy through the existing paths.
 
+## Acceptance criteria (part A2)
+
+- 155 C's design machinery (`apps/server/src/modules/events/designs.ts`, its routes,
+  `packages/contracts/src/event-designs.ts`, `apps/web/src/features/events/admin/designs.tsx`
+  and the Page design card) is made general over sources, with events as its first user and
+  products and categories its next, rather than copied. Events behave exactly as before.
+- A product and a category each have a nullable `design_id` (ON DELETE SET NULL);
+  `site_settings.design_defaults` names the store's product default and category default.
+- WHEN a visitor opens a product's or a category's page THE site SHALL draw that item's own
+  published design, else the published default for its kind, else the `store/product` or
+  `store/category` page, with the same fields and blocks as A1.
+- Admin → Store gains Designs (products and categories), as Admin → Events → Designs does:
+  each drawn live with an item, use counts, Default and Draft badges, new (a copy of the
+  default's draft and page settings, or a starting design if any), duplicate, rename, set
+  default, delete moving its items to the default.
+- The product editor and the category editor gain a Page design card: choose, Edit design
+  (previewing this item), Preview, All designs. Categories get one design each per the locked
+  decisions, so the card on a category picks between the category designs too.
+- Locks, audit and agent tools follow 155 C (`list_*_designs`, `choose_*_design`), admins only;
+  the demo viewer reads with real titles masked.
+- Products page stays fast: no per-row query for designs in the store's lists.
+
 ## Implementation notes
