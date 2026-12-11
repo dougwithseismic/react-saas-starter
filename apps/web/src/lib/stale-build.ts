@@ -14,6 +14,42 @@ export class ResponseShapeError extends Error {
   }
 }
 
+const chunkLoadPatterns = [
+  /failed to fetch dynamically imported module/i,
+  /error loading dynamically imported module/i,
+  /importing a module script failed/i,
+  /loading (?:css )?chunk [\w-]+ failed/i,
+  /unable to preload css/i,
+];
+
+/**
+ * Whether `error` came from a code-split module failing to load (most often a
+ * tab opened before a deploy asking for an asset hash the new build replaced,
+ * or a browser cancelling a lazy chunk request during navigation).
+ */
+export function isChunkLoadError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as {
+    name?: unknown;
+    message?: unknown;
+    cause?: unknown;
+  };
+  if (candidate.name === "ChunkLoadError") return true;
+  if (
+    typeof candidate.message === "string" &&
+    chunkLoadPatterns.some((pattern) =>
+      pattern.test(candidate.message as string),
+    )
+  )
+    return true;
+  return candidate.cause ? isChunkLoadError(candidate.cause) : false;
+}
+
+/** Whether `error` indicates this tab is running a stale frontend build. */
+export function isStaleBuildError(error: unknown): boolean {
+  return error instanceof ResponseShapeError || isChunkLoadError(error);
+}
+
 const key = "stale-build-reload";
 
 /**

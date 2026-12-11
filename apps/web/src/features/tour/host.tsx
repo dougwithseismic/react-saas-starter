@@ -1,12 +1,14 @@
 import { opensAdmin } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { Optional } from "../../components/optional";
+import { lazyOptional } from "../../lib/lazy";
 import { useHydrated } from "../../lib/ssr";
 import { sessionOptions } from "../auth/queries";
 import { parseTourParam } from "./steps";
 
-const Tour = lazy(() =>
+const Tour = lazyOptional(() =>
   import("./tour").then(({ Tour }) => ({ default: Tour })),
 );
 
@@ -28,8 +30,10 @@ export function TourHost() {
   const session = useQuery(sessionOptions);
   if (!hydrated || !param || !opensAdmin(session.data?.user.role)) return null;
   return (
-    <Suspense fallback={null}>
-      <Tour param={param} pathname={pathname} />
-    </Suspense>
+    <Optional>
+      <Suspense fallback={null}>
+        <Tour param={param} pathname={pathname} />
+      </Suspense>
+    </Optional>
   );
 }

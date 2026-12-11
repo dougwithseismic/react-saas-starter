@@ -1,5 +1,6 @@
 import { codeVariantPathPattern, designKinds } from "@repo/contracts";
 import { z } from "zod";
+import { isNamedPreviewFrame, previewFrameNames } from "../../lib/embed-frame";
 import { pagesFolder, pagesLayout } from "../admin/search";
 
 // Explore (PRD 109): the design tasks asked of agents, and a new one.
@@ -64,12 +65,11 @@ export const workshopFramePath = "/admin/design/frame";
  * route as the admin sees it, which the root route leaves untracked and
  * draws without the app's overlays.
  */
-export const screenFrameName = "design-screen";
+export const screenFrameName = previewFrameNames.designScreen;
 /** Whether this window is an app screen's preview. */
-export const inScreenFrame =
-  typeof window !== "undefined" &&
-  window.parent !== window &&
-  window.name === screenFrameName;
+export const inScreenFrame = isNamedPreviewFrame(
+  previewFrameNames.designScreen,
+);
 
 const workshopTheme = z.enum(["light", "dark"]).optional().catch(undefined);
 // A page background, as the Page block stores it.

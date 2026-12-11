@@ -14,7 +14,6 @@
  */
 import {
   isSitePath,
-  overlayPreviewParam,
   type SupportPages,
   type SupportPlacement,
   type SupportSurface,
@@ -22,6 +21,7 @@ import {
 } from "@repo/contracts";
 import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
+import { isEmbeddedFrame, isPreviewSearch } from "../../lib/embed-frame";
 import type { SiteResult } from "../site/queries";
 
 declare module "@tanstack/react-router" {
@@ -35,11 +35,7 @@ declare module "@tanstack/react-router" {
 export const appShellRouteId = "/protected";
 
 export function inFrame() {
-  try {
-    return window.self !== window.top;
-  } catch {
-    return true;
-  }
+  return isEmbeddedFrame();
 }
 
 /** Where this address would show the bubble, before the site's switches. */
@@ -63,13 +59,8 @@ export function supportSurface({
   if (framed || chatPage) return null;
   if (inAppShell) return signedIn ? "app" : null;
   if (!isSitePath(pathname)) return null;
-  const params = new URLSearchParams(search);
   // An admin's preview of a split test's variant or of an overlay's draft.
-  if (
-    (params.has("experiment") && params.has("variant")) ||
-    params.has(overlayPreviewParam)
-  )
-    return null;
+  if (isPreviewSearch(search)) return null;
   return "site";
 }
 

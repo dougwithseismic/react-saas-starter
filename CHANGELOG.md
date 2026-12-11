@@ -2,6 +2,22 @@
 
 ## 2026-12-11
 
+### Resilient A/B comparison viewports, preview-frame isolation & chunk-load recovery (PRD 161) · Fixed
+- Fixed a crash in **A/B Comparison** (`/admin/experiments/$experimentId/compare`) where switching
+  from desktop to mobile (`390px`) could trigger a lazy `install-prompt` chunk load inside the
+  preview iframe and drop the frame to a `"Something went wrong"` error screen.
+- Preview iframes (Experiment comparison, Design screen previews, and embedded variant/overlay
+  previews) now share one unified isolation layer (`embed-frame.ts`), suppressing top-level PWA
+  install prompts, support bubbles, tours and analytics tracking cleanly across all viewport sizes.
+- Dynamic chunk-load errors across browsers (`Failed to fetch dynamically imported module`,
+  `Importing a module script failed`, `ChunkLoadError`) are now recognized as stale-build errors:
+  optional ambient hosts degrade cleanly without crashing the page, and route/feature chunk errors
+  automatically reload onto the latest build once instead of stranding users on a broken retry
+  button.
+- Refactored A/B Comparison onto a reusable `<ScaledPreviewFrame />` component and modular
+  `compare-state.ts` / `compare-pane.tsx` architecture with deterministic scroll-listener cleanup,
+  a quick **Swap sides** button, and per-pane **Reload preview** controls.
+
 ### Newsletter canvas paywall break and consistent Design page buttons (PRD 159, part B) · New
 - The Framer-style newsletter post canvas now includes a **Paywall break** block (`Insert → Content`),
   so paid newsletter issues can be designed visually on the canvas without dropping back to raw Markdown.
