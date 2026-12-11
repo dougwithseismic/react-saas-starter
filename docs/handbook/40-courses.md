@@ -907,6 +907,27 @@ PRD 128 adds `set_lesson_chapters` (admin, off until turned on): a lesson's chap
 and lesson id, each start in seconds or as "2:15" or "1:02:03"; an empty list removes them.
 It's audited as `course.lesson_updated` with the number of chapters.
 
+## Where it lives
+
+- `apps/server/src/modules/courses/`:
+  - `service.ts`: the courses service coordinator and public re-export barrel composing focused
+    sub-modules: `shared.ts` (types, pure helpers, quiz checks and runtime helpers), `access.ts`
+    (`courseGrants`, `courseClocks`, `viewerOf` and `courseOrderGrants`), `sample-install.ts`
+    (`installSampleCourse` and `removeSampleCourse`), `public.ts` (published outlines, public/site
+    views, redirects, catalogue, page editor previews and funnel/revenue CSV wrappers),
+    `cohorts.ts` (cohorts CRUD, cohortless migration and the Students tab), `catalog.ts` (admin
+    course list/CRUD, outline saves and `installSample`), `lessons.ts` (lesson CRUD, quiz form
+    validation and `pageLesson`), `progress.ts` (learner progress, lesson timing/access checks,
+    offline plans and certificates), and `learner.ts` (opening lessons, saving progress, quiz pass
+    listener/gate, email-gated join and reminder toggles).
+  - Sibling feature modules: `locks.ts` (server-side lesson sealing), `designs.ts` (per-course
+    designs), `certificates.ts` (certificate public view/PDF/image), `funnel.ts` (completion funnel
+    and revenue queries), `mail.ts` (course reminder/opening emails), `imports.ts` and
+    `import-routes.ts` (Kajabi/Teachable imports), `translations.ts` and `translation-routes.ts`
+    (course translations), `samples.ts` (`updateSampleFreeLesson`), `sources.ts`, and `routes.ts`.
+- `apps/server/src/modules/agent-tools/course-tools.ts`, `packages/contracts/src/courses*.ts`,
+  `packages/db/src/schema/courses.ts`, and `apps/web/src/features/courses/`.
+
 **Tests**: `apps/server/tests/integration/courses.test.ts` (access, sealing, enrolment,
 progress, the outline, partial saves, the sample course),
 `apps/server/tests/integration/courses-run-themselves.test.ts` (part B1: a timed lesson sealed

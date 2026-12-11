@@ -434,10 +434,17 @@ type for an admin, the open ones only for a content editor or the demo viewer.
 
 ## Where it lives
 
-- `apps/server/src/modules/bookings/`: `service.ts` (slots, booking, holds, moves, cancels,
-  refunds, emails, reminders, the calendar's state and reads, the ticker, admin), `calendar.ts`
-  (the guarded reader and the worker that parses), `calendar-parse.ts` (the iCal parser),
-  `calendar-worker.ts`, `routes.ts`, `privacy.ts`, `links.ts`, `site.ts`.
+- `apps/server/src/modules/bookings/`: `service.ts` (the bookings service coordinator and public
+  re-export barrel composing focused sub-modules: `shared.ts` for types, constants, SQL predicates
+  and runtime helpers, `schedule.ts` for weekly hours, time off, slot calculation and host calendar
+  state/reads, `types.ts` for booking types, store product sync and designed type pages/previews,
+  `packages.ts` for session packages, package product sync, checkout and buyer credits, `emails.ts`
+  for booking/package emails and host notifications, `reminders.ts` for pre-session reminders,
+  `orders.ts` for Stripe webhook issuance, lapsed holds and idempotent refund retries, `booking.ts`
+  for public booking pages, creation, signed-link views/moves/cancels and `.ics` downloads, and
+  `admin.ts` for Admin → Bookings list/read and host cancellation), `calendar.ts` (the guarded
+  reader and the worker that parses), `calendar-parse.ts` (the iCal parser), `calendar-worker.ts`,
+  `routes.ts`, `privacy.ts`, `links.ts`, `site.ts`.
 - `apps/server/tsdown.config.ts`: the worker is its own entry, `dist/calendar-worker.mjs`.
 - `apps/server/src/modules/agent-tools/booking-tools.ts`.
 - `packages/contracts/src/bookings.ts`: limits, schemas, slots, words, paths.
