@@ -1,6 +1,6 @@
 {
-  "commits": 412,
-  "point": 91,
+  "commits": 415,
+  "point": 92,
   "earlier": [
     "about",
     "account/member-profile",
@@ -37,6 +37,7 @@
     "blog/affiliate-program-built-in",
     "blog/one-admin-panel",
     "blog/pages-without-a-deploy",
+    "bookings/type",
     "changelog",
     "community/home",
     "compare",
@@ -1593,6 +1594,7 @@
       "d379b03f77c3c6fa",
       "d5e9bd8a0b52e7d8",
       "da0b20b15259d6f2",
+      "da1a862c355c4e79",
       "dbc80d7d45dd8559",
       "dbd24b1a7810a304",
       "e17fb244e3a3d736",
@@ -3122,6 +3124,7 @@
       "d379b03f77c3c6fa": 54,
       "d5e9bd8a0b52e7d8": 41,
       "da0b20b15259d6f2": 89,
+      "da1a862c355c4e79": 92,
       "dbc80d7d45dd8559": 3,
       "dbd24b1a7810a304": 79,
       "e17fb244e3a3d736": 56,

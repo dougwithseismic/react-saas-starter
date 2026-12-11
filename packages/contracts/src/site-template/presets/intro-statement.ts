@@ -1,12 +1,11 @@
-// IntroStatement (blocks/home/intro.tsx) as primitives: a "• Label" over a
-// centred Tanker statement that wipes in, then a lead, a line and two buttons
-// rising in together.
+// IntroStatement (blocks/home/intro.tsx) as primitives: a 64px Tanker
+// statement that fills with colour as it scrolls, then a "• Label" beside a
+// lead, a paragraph and two pill buttons that rise in together.
 import type { Preset } from "../build.js";
 import {
   button,
+  grid,
   kicker,
-  merge,
-  padY,
   reveal,
   section,
   stack,
@@ -24,95 +23,99 @@ type Props = {
   secondary?: { label?: string; href?: string };
 };
 
-/** The block's buttons: 62px tall, 54 on tablets, 46 on phones. */
-const pad = sx({ paddingBlock: 16 }, { paddingBlock: 12 }, { paddingBlock: 8 });
+/** The section's buttons: pill height on desktop, compact on phones. */
+const pill = sx({}, {}, { height: 44, paddingBlock: 13, paddingInline: 20 });
 
 export const introStatement: Preset = (raw) => {
   const props = raw as Props;
   return section(
     {
       name: "Intro statement",
-      style: merge(
-        sx({
+      style: sx(
+        {
           ...wrap,
-          alignItems: "center",
           background: "#ffffff",
-          color: "var(--neutral)",
-          textAlign: "center",
-        }),
-        padY,
+          color: "var(--ink)",
+          gap: 72,
+          paddingTop: 112,
+          paddingBottom: 96,
+        },
+        { gap: 56, paddingTop: 84, paddingBottom: 72 },
+        { gap: 40, paddingTop: 56, paddingBottom: 48 },
       ),
     },
     [
-      kicker(props.kicker, {
-        motion: reveal(0),
-        style: sx(
-          { marginBottom: 20, color: "var(--dark-text)" },
-          { marginBottom: 16 },
-          { marginBottom: 12 },
-        ),
-      }),
       text(props.title, {
         name: "Title",
         tag: "h2",
-        preset: "h3",
-        motion: { type: "wipe" },
-        style: sx({ maxWidth: 1060, color: "var(--neutral)" }),
+        preset: "h1",
+        effect: "fill",
+        fill: { from: "var(--fog)", to: "var(--ink)" },
+        style: sx({ maxWidth: 952, color: "var(--ink)" }, { maxWidth: 796 }),
       }),
-      stack(
+      grid(
         {
-          name: "Content",
-          motion: reveal(0.2),
+          name: "Row",
           style: sx(
-            {
-              maxWidth: 720,
-              alignItems: "center",
-              gap: 16,
-              marginTop: 32,
-            },
+            { gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 32 },
             {},
-            { marginTop: 24 },
+            { gridTemplateColumns: "repeat(1, minmax(0, 1fr))", gap: 16 },
           ),
         },
         [
-          text(props.lead, {
-            name: "Lead",
-            tag: "p",
-            preset: "lg",
-            style: sx({ color: "var(--neutral)" }),
-          }),
-          text(props.text, {
-            name: "Text",
-            tag: "p",
-            preset: "body",
-            style: sx({ color: "var(--dark-text)" }),
+          kicker(props.kicker, {
+            style: sx({ alignSelf: "start", color: "var(--dark-text)" }),
           }),
           stack(
             {
-              name: "Actions",
-              style: sx(
-                {
-                  flexDirection: "row",
-                  flexWrap: "wrap",
-                  justifyContent: "center",
-                  gap: 16,
-                  marginTop: 16,
-                },
-                {},
-                { gap: 12 },
-              ),
+              name: "Content",
+              motion: reveal(0),
+              style: sx({ gap: 20 }, { gap: 18 }, { gap: 16 }),
             },
             [
-              button(props.primary, {
-                name: "Main button",
-                variant: "dark",
-                style: pad,
+              text(props.lead, {
+                name: "Lead",
+                tag: "p",
+                preset: "h6",
+                style: sx(
+                  { color: "var(--ink)", lineHeight: 1.45 },
+                  {},
+                  { lineHeight: 1.4 },
+                ),
               }),
-              button(props.secondary, {
-                name: "Second button",
-                variant: "outline-dark",
-                style: pad,
+              text(props.text, {
+                name: "Text",
+                tag: "p",
+                preset: "body",
+                style: sx({ color: "var(--muted)" }),
               }),
+              stack(
+                {
+                  name: "Actions",
+                  style: sx(
+                    {
+                      flexDirection: "row",
+                      flexWrap: "wrap",
+                      gap: 12,
+                      marginTop: 4,
+                    },
+                    {},
+                    { gap: 10 },
+                  ),
+                },
+                [
+                  button(props.primary, {
+                    name: "Main button",
+                    variant: "dark",
+                    style: pill,
+                  }),
+                  button(props.secondary, {
+                    name: "Second button",
+                    variant: "outline-dark",
+                    style: pill,
+                  }),
+                ],
+              ),
             ],
           ),
         ],

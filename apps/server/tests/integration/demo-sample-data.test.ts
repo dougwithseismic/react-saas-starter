@@ -25,6 +25,7 @@ import {
   createSampleProposalRefresh,
   describeSampleData,
   planSampleData,
+  refreshSampleExperiment,
   removeSampleData,
   SampleDataError,
   sampleTestDays,
@@ -525,6 +526,106 @@ test("the daily refresh keeps an applied sample proposal pending and creates not
     );
   } finally {
     await reset();
+    await pool.end();
+  }
+});
+
+test("refreshSampleExperiment rebuilds Variant B from the updated live page without touching other sample data", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const demoId = `demo-refresh-${suffix}`;
+  const pageId = `page-refresh-${suffix}`;
+  const slug = `refresh-home-${suffix}`;
+  const now = new Date("2026-12-11T12:00:00.000Z");
+  const firstContent = starterPageContent("Old hero headline");
+  const updatedContent = starterPageContent(
+    "The platform you own,\ndown to the code.",
+  );
+  try {
+    await removeSampleData(db);
+    await db.insert(schema.user).values({
+      id: demoId,
+      name: "Demo",
+      email: `${demoId}@example.com`,
+      role: "viewer",
+    });
+    await db.insert(schema.pages).values({
+      id: pageId,
+      slug,
+      title: "Home",
+      content: firstContent,
+      published: {
+        title: "Home",
+        description: "",
+        content: firstContent,
+      },
+      publishedAt: now,
+    });
+    const env = readEnvironment({
+      DATABASE_URL: process.env.TEST_DATABASE_URL,
+      BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+      BETTER_AUTH_URL: "http://localhost:4300",
+      APP_ORIGIN: "http://localhost:4300",
+      NODE_ENV: "test",
+      LOG_LEVEL: "silent",
+      STRIPE_PRICE_PRO: "price_sample_pro",
+      STRIPE_PRICE_TEAM: "price_sample_team",
+    });
+    const initialPlan = await planSampleData(db, {
+      demoEmail: `${demoId}@example.com`,
+      pageSlug: slug,
+      now,
+      env,
+    });
+    await applySampleData(db, initialPlan);
+
+    // Update the published homepage and refresh ONLY the sample experiment.
+    await db
+      .update(schema.pages)
+      .set({
+        content: updatedContent,
+        published: {
+          title: "Home",
+          description: "",
+          content: updatedContent,
+        },
+        publishedAt: now,
+      })
+      .where(eq(schema.pages.id, pageId));
+
+    const freshPlan = await planSampleData(db, {
+      demoEmail: `${demoId}@example.com`,
+      pageSlug: slug,
+      now,
+      env,
+    });
+    const refreshed = await refreshSampleExperiment(db, freshPlan);
+    assert.equal(refreshed.deleted, 1);
+    assert.equal(refreshed.inserted.experiments, 1);
+    assert.equal(refreshed.inserted.variants, 2);
+    assert.ok(refreshed.inserted.assignments > 0);
+
+    const [variantB] = await db
+      .select()
+      .from(schema.experimentVariants)
+      .where(eq(schema.experimentVariants.id, sampleTour.variantId));
+    assert.ok(variantB);
+    assert.deepEqual(variantB.base, updatedContent);
+    assert.match(JSON.stringify(variantB.content), /Own your whole stack/);
+    assert.doesNotMatch(JSON.stringify(variantB.content), /Old hero headline/);
+
+    // Other sample data (e.g. pending proposal) stayed intact.
+    const [proposal] = await db
+      .select()
+      .from(schema.agentToolProposals)
+      .where(eq(schema.agentToolProposals.id, sampleTour.proposalId));
+    assert.ok(proposal);
+  } finally {
+    await removeSampleData(db);
+    await db.delete(schema.pages).where(eq(schema.pages.id, pageId));
+    await db.delete(schema.user).where(eq(schema.user.id, demoId));
     await pool.end();
   }
 });

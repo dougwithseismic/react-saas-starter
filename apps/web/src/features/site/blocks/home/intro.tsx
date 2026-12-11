@@ -10,7 +10,7 @@
  */
 import { Check } from "lucide-react";
 import type { CSSProperties } from "react";
-import { SectionHead, Wipe } from "../../kit/brand";
+import { SectionHead } from "../../kit/brand";
 import { EImage, ELink, EText, Reveal, useEditing } from "../../kit/editable";
 import { FeatureIconView } from "../../kit/glyph";
 import { Ticker } from "../../kit/motion";
@@ -39,44 +39,44 @@ function IntroStatementView(_: IntroStatementProps) {
   return (
     <Block className="home-intro">
       <div className="site-wrap home-intro-wrap">
-        <Reveal className="home-intro-info">
+        <EText
+          path="title"
+          as="h2"
+          multiline
+          effect="fill"
+          fill={{ from: "var(--fog)", to: "var(--ink)" }}
+          className="home-intro-title t-h1"
+        />
+        <div className="home-intro-row">
           <EText
             path="kicker"
             as="p"
             placeholder="Label"
             className="home-intro-kicker site-kicker t-body"
           />
-        </Reveal>
-        <Wipe>
-          <EText
-            path="title"
-            as="h2"
-            multiline
-            className="home-intro-title t-h3"
-          />
-        </Wipe>
-        <Reveal delay={0.2} className="home-intro-body">
-          <EText
-            path="lead"
-            as="p"
-            multiline
-            className="home-intro-lead t-lg"
-          />
-          <EText
-            path="text"
-            as="p"
-            multiline
-            className="home-intro-text t-body"
-          />
-          <div className="home-intro-actions">
-            <ELink path="primary" variant="dark" className="home-intro-btn" />
-            <ELink
-              path="secondary"
-              variant="outline-dark"
-              className="home-intro-btn"
+          <Reveal className="home-intro-body">
+            <EText
+              path="lead"
+              as="p"
+              multiline
+              className="home-intro-lead t-h6"
             />
-          </div>
-        </Reveal>
+            <EText
+              path="text"
+              as="p"
+              multiline
+              className="home-intro-text t-body"
+            />
+            <div className="home-intro-actions">
+              <ELink path="primary" variant="dark" className="home-intro-btn" />
+              <ELink
+                path="secondary"
+                variant="outline-dark"
+                className="home-intro-btn"
+              />
+            </div>
+          </Reveal>
+        </div>
       </div>
     </Block>
   );
