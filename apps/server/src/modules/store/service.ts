@@ -2206,7 +2206,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       const [products, categories, shop] = await Promise.all([
         designs.product.withLivePage(),
         designs.category.withLivePage(),
-        designs.category.defaultLive(),
+        designs.category.defaultPage(),
       ]);
       return { products, categories, shop };
     },

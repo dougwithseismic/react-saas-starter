@@ -218,6 +218,12 @@ export const eventPreviewSchema = z.object({
   shown: z
     .object({ event: publicEventSchema, preview: z.boolean() })
     .nullable(),
+  /**
+   * True when the asked-for event exists but can't be shown to this caller
+   * (a draft for a content editor or the demo viewer, or a real event masked
+   * for the demo viewer), so a block pinned to it doesn't say it's gone.
+   */
+  hidden: z.boolean().optional(),
 });
 export type EventPreview = z.infer<typeof eventPreviewSchema>;
 

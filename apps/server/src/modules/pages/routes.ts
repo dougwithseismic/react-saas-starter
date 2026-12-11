@@ -112,6 +112,7 @@ export function pageRoutes(
     meter,
     reader,
     terms,
+    unlockSlug,
   }: {
     // Other content the template ships (the answers library) installs too.
     onTemplateInstall?: (actorId: string) => Promise<unknown>;
@@ -251,6 +252,10 @@ export function pageRoutes(
     // links and their cards; a translation's are those translated into its
     // language (part B).
     terms?: (site: SitePage, language: string | null) => Promise<LinkTerm[]>;
+    // A design or system page's slug for an item address (/events/…,
+    // /products/…, /shop/…, /courses/…), so a password-protected design
+    // unlocks from the item's address.
+    unlockSlug?: (path: string) => Promise<string | null>;
   },
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -418,70 +423,77 @@ export function pageRoutes(
             }),
             site.publicSite(),
           ]);
-          const composed = home
-            ? { ...shown, path: home.path }
-            : shop
-              ? { ...shown, store: shop.store, path: shop.path }
-              : learn
-                ? {
-                    ...shown,
-                    course: learn.course,
-                    ...(address ? {} : { path: learn.path }),
-                    ...(learn.alternates
-                      ? { alternates: learn.alternates }
-                      : {}),
-                  }
-                : letter
+          // A password-protected design or system page stays sealed until
+          // unlocked: never attach the item's data or reviews to the locked
+          // answer.
+          const composed = shown.locked
+            ? { ...shown, ...(system ? { path: system.path } : {}) }
+            : home
+              ? { ...shown, path: home.path }
+              : shop
+                ? { ...shown, store: shop.store, path: shop.path }
+                : learn
                   ? {
                       ...shown,
-                      newsletter: letter.newsletter,
-                      path: letter.path,
-                      // A post's or the archive's own languages (part
-                      // C2), never its system page's, whose addresses no
-                      // one visits.
-                      alternates: letter.alternates,
-                      // A post's paid part, sealed: the page's own locks and
-                      // the post's break vary by visitor alike.
-                      ...(letter.paywalled
-                        ? {
-                            paywalled: true,
-                            signedIn: letter.signedIn ?? shown.signedIn,
-                            paywalls: [
-                              ...(shown.paywalls ?? []),
-                              ...(letter.paywalls ?? []).filter(
-                                (paywall) =>
-                                  !shown.paywalls?.some(
-                                    (known) => known.id === paywall.id,
-                                  ),
-                              ),
-                            ],
-                          }
+                      course: learn.course,
+                      ...(address ? {} : { path: learn.path }),
+                      ...(learn.alternates
+                        ? { alternates: learn.alternates }
                         : {}),
                     }
-                  : talk
-                    ? { ...shown, community: talk.community, path: talk.path }
-                    : happening
-                      ? {
-                          ...shown,
-                          events: happening.events,
-                          path: happening.path,
-                        }
-                      : bookable
+                  : letter
+                    ? {
+                        ...shown,
+                        newsletter: letter.newsletter,
+                        path: letter.path,
+                        // A post's or the archive's own languages (part
+                        // C2), never its system page's, whose addresses no
+                        // one visits.
+                        alternates: letter.alternates,
+                        // A post's paid part, sealed: the page's own locks and
+                        // the post's break vary by visitor alike.
+                        ...(letter.paywalled
+                          ? {
+                              paywalled: true,
+                              signedIn: letter.signedIn ?? shown.signedIn,
+                              paywalls: [
+                                ...(shown.paywalls ?? []),
+                                ...(letter.paywalls ?? []).filter(
+                                  (paywall) =>
+                                    !shown.paywalls?.some(
+                                      (known) => known.id === paywall.id,
+                                    ),
+                                ),
+                              ],
+                            }
+                          : {}),
+                      }
+                    : talk
+                      ? { ...shown, community: talk.community, path: talk.path }
+                      : happening
                         ? {
                             ...shown,
-                            booking: bookable.booking,
-                            path: bookable.path,
+                            events: happening.events,
+                            path: happening.path,
                           }
-                        : member
+                        : bookable
                           ? {
                               ...shown,
-                              memberProfile: { handle: member.handle },
-                              path: member.path,
+                              booking: bookable.booking,
+                              path: bookable.path,
                             }
-                          : shown;
+                          : member
+                            ? {
+                                ...shown,
+                                memberProfile: { handle: member.handle },
+                                path: member.path,
+                              }
+                            : shown;
           // A product's or a course's rating (PRD 129), when a block shows it.
           const rated =
-            reviews && (shop || learn) ? await reviews(composed, c) : null;
+            !shown.locked && reviews && (shop || learn)
+              ? await reviews(composed, c)
+              : null;
           const page = rated?.page ?? composed;
           const [assets, mentioned] = await Promise.all([
             media ? media(page) : {},
@@ -758,7 +770,8 @@ export function pageRoutes(
         async (c) => {
           const { path, password } = c.req.valid("json");
           const address = await pages.address(path);
-          const gate = address && (await pages.unlock(address.slug, password));
+          const slug = address?.slug ?? (await unlockSlug?.(path));
+          const gate = slug && (await pages.unlock(slug, password));
           if (!gate || !access)
             throw new HTTPException(400, {
               message: "That password isn't right. Check it and try again.",

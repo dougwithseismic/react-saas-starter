@@ -2333,7 +2333,9 @@ export function createPages(
       if (!found) throw notFound();
       // The header and footer are shown with every page, and the not-found
       // page at every missing address: none of them can ask for a password.
-      if (!pageHasAddress(found.slug))
+      // Design pages (events, products, categories, courses) can, locking
+      // every item drawn with them.
+      if (!pageHasAddress(found.slug) && !designSourceOf(found.slug))
         throw new HTTPException(400, {
           message:
             "The header, footer and not-found page can't ask for a password.",

@@ -712,10 +712,12 @@ follow `designSourceOf`.
   server-rendered with it. `/courses` and the lessons never read designs. The sitemap and
   search list each course whose page is live as it's drawn (`catalogue`'s `paged`, from the
   shared `withLivePage` in `pages/designs.ts`): one on its own published design is listed
-  while the default isn't live. A split test of a course page runs on the courses drawn with
+  while the default isn't live, carrying its winning design's `noindex`, password and
+  leave-out-of-search settings. A split test of a course page runs on the courses drawn with
   it; unlike a product, a course isn't held to the tested page during one, so the course's
   Page design card says choosing another design, or another default, takes the course out of
-  it (`inPageTest` on the admin course: a page test of it running or paused).
+  it (`inPageTest` on the admin course: a page test of it running or paused), shown alongside
+  the draft-design hint when both apply.
 - **Admin → Courses → Designs** (`/admin/courses?tab=designs`, the **Courses** / **Designs**
   switch on the list): the same Designs tab as the store and events, each design drawn live
   with the newest course (`GET /api/admin/course-pages/preview`; the demo viewer gets the

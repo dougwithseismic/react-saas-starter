@@ -20,7 +20,7 @@ export function courseSources(
       async entries(): Promise<SeoEntry[]> {
         const {
           courses: shown,
-          listLive,
+          listFlags,
           paged,
           hidden,
         } = await courses.catalogue();
@@ -30,7 +30,7 @@ export function courseSources(
           new Date(0).toISOString(),
         );
         const entries: SeoEntry[] = [
-          ...(listLive
+          ...(listFlags
             ? [
                 {
                   path: coursesPath,
@@ -38,31 +38,37 @@ export function courseSources(
                   description: "Every course on the site.",
                   lastmod: newest,
                   hub: true,
+                  ...listFlags,
                 },
               ]
             : []),
-          ...shown
-            .filter((course) => paged.has(course.id))
-            .map((course) => ({
-              path: coursePath(course.slug),
-              title: course.seoTitle || course.title,
-              description:
-                course.seoDescription || course.summary || course.title,
-              lastmod: course.updatedAt,
-              text: [
-                course.summary,
-                course.about,
-                course.outcomes.join("\n"),
-                course.modules
-                  .flatMap((module) => [
-                    module.title,
-                    ...module.lessons.map((lesson) => lesson.title),
-                  ])
+          ...shown.flatMap((course) => {
+            const flags = paged.get(course.id);
+            if (!flags) return [];
+            return [
+              {
+                path: coursePath(course.slug),
+                title: course.seoTitle || course.title,
+                description:
+                  course.seoDescription || course.summary || course.title,
+                lastmod: course.updatedAt,
+                text: [
+                  course.summary,
+                  course.about,
+                  course.outcomes.join("\n"),
+                  course.modules
+                    .flatMap((module) => [
+                      module.title,
+                      ...module.lessons.map((lesson) => lesson.title),
+                    ])
+                    .join("\n"),
+                ]
+                  .filter(Boolean)
                   .join("\n"),
-              ]
-                .filter(Boolean)
-                .join("\n"),
-            })),
+                ...flags,
+              },
+            ];
+          }),
         ];
         return entries.filter((entry) => !hidden.has(entry.path));
       },

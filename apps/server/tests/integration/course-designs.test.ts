@@ -372,6 +372,102 @@ test("course designs: made, chosen, default, deleted", {
       );
     }
 
+    /* Design page SEO and access flags ------------------------------------ */
+
+    const searchPaths = async (q: string) =>
+      (
+        await ok(
+          await call("GET", `/api/site/search?q=${encodeURIComponent(q)}`),
+        )
+      ).results.map((result: Json) => result.path) as string[];
+    const sitemapText = async () => (await call("GET", "/sitemap.xml")).text();
+    const saveCover = async (body: Json) => {
+      await ok(
+        await call("PATCH", `/api/admin/pages/${cover.id}`, admin.cookie, body),
+      );
+      await ok(
+        await call(
+          "POST",
+          `/api/admin/pages/${cover.id}/publish`,
+          admin.cookie,
+        ),
+      );
+    };
+    await saveCover({ noindex: true });
+    try {
+      const xml = await sitemapText();
+      assert.doesNotMatch(xml, new RegExp(`/courses/${launch.slug}<`));
+      assert.match(xml, new RegExp(`/courses/${grow.slug}<`));
+      const served = await ok(
+        await call("GET", `/api/pages?path=/courses/${launch.slug}`),
+      );
+      assert.equal(served.page.noindex, true);
+
+      await saveCover({ noindex: false, inSiteSearch: false });
+      assert.match(await sitemapText(), new RegExp(`/courses/${launch.slug}<`));
+      assert.ok(
+        !(await searchPaths(launch.title)).includes(`/courses/${launch.slug}`),
+        "course on leave-out-of-search design stays out of site search",
+      );
+      assert.ok(
+        (await searchPaths(grow.title)).includes(`/courses/${grow.slug}`),
+      );
+
+      await saveCover({ noindex: false, inSiteSearch: true });
+      const password = `course-pass-${suffix}`;
+      await ok(
+        await call(
+          "PUT",
+          `/api/admin/pages/${cover.id}/password`,
+          admin.cookie,
+          { password },
+        ),
+      );
+      try {
+        assert.doesNotMatch(
+          await sitemapText(),
+          new RegExp(`/courses/${launch.slug}<`),
+        );
+        assert.ok(
+          !(await searchPaths(launch.title)).includes(
+            `/courses/${launch.slug}`,
+          ),
+        );
+        const locked = await ok(
+          await call("GET", `/api/pages?path=/courses/${launch.slug}`),
+        );
+        assert.equal(locked.locked, true);
+        assert.equal(locked.course, undefined);
+        const unlocked = await call("POST", "/api/pages/unlock", undefined, {
+          path: `/courses/${launch.slug}`,
+          password,
+        });
+        assert.equal(unlocked.status, 204);
+        const passCookie = unlocked.headers.get("set-cookie")?.split(";")[0];
+        assert.ok(passCookie);
+        const opened = await ok(
+          await call(
+            "GET",
+            `/api/pages?path=/courses/${launch.slug}`,
+            passCookie,
+          ),
+        );
+        assert.equal(opened.locked, undefined);
+        assert.equal(opened.course?.course?.slug, launch.slug);
+      } finally {
+        await ok(
+          await call(
+            "PUT",
+            `/api/admin/pages/${cover.id}/password`,
+            admin.cookie,
+            { password: null },
+          ),
+        );
+      }
+    } finally {
+      await saveCover({ noindex: false, inSiteSearch: true });
+    }
+
     /* A split test of its page -------------------------------------------- */
 
     // A running test of the page a course is drawn with: its editor's Page

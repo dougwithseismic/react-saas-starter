@@ -462,6 +462,23 @@ test("a course whose page is in a split test says so on its Page design card", a
   );
 });
 
+test("a course on a draft design in a split test shows both hints on its Page design card", async ({
+  page,
+}) => {
+  await stubCourses(page, "admin", {
+    inPageTest: true,
+    designId: "page_letter",
+  });
+  await page.goto(`/admin/courses/${course.id}?tab=details`);
+  const card = page.locator("[data-course-design-card]");
+  await expect(card).toContainText(
+    "Long letter is a draft: this course shows Course until it's published.",
+  );
+  await expect(card).toContainText(
+    "A split test of this course's page is running or paused, so another design, or another default, takes the course out of it.",
+  );
+});
+
 test("the demo viewer sees the course designs and a course's design, and changes neither", async ({
   page,
 }) => {

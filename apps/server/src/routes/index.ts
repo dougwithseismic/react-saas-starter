@@ -287,6 +287,7 @@ import {
   createPageComments,
   type PageComments,
 } from "../modules/pages/comments.js";
+import { designPageSlugFor } from "../modules/pages/designs.js";
 import { pageEditRoutes } from "../modules/pages/edit-routes.js";
 import { createPageEdits } from "../modules/pages/edits.js";
 import { type PageAccess, pageAccess } from "../modules/pages/gate.js";
@@ -1366,6 +1367,14 @@ export function apiRoutes(
         community: communityPages(community),
         events: eventPages(publicEvents, auth),
         bookings: bookingPages(siteBookings, pages, auth),
+        unlockSlug: (path) =>
+          designPageSlugFor(path, {
+            store: store.designs,
+            events: publicEvents.designs,
+            courses: courses.designs,
+            languages: () =>
+              siteSettings.current().then((saved) => saved.languages),
+          }),
         viewer: (c, needs) => viewers.of(c, needs),
         meter: (c, target) => readers.meter(c, target, { use: true }),
         reader: (c) => readers.holds(c),

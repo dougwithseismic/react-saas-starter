@@ -175,12 +175,15 @@ test("drafts fill for an admin only", {
           !asEditor.events.some((event: Json) => event.slug === draft.slug),
         );
         assert.notEqual(asEditor.shown?.event.id, draft.id);
+        assert.equal(asEditor.hidden, true);
         assert.ok(!JSON.stringify(asEditor).includes(draft.slug));
         const opened = await ok(
           await call("GET", `${preview}?event=${open.slug}`, editor.cookie),
         );
         assert.equal(opened.shown?.event.id, open.id);
-        // The demo viewer: no draft listed, the sample shown.
+        assert.equal(opened.hidden, undefined);
+        // The demo viewer: no draft listed, the sample shown, and the asked
+        // draft marked hidden so a block pinned to it doesn't say it's gone.
         const asViewer = await ok(
           await call("GET", `${preview}?event=${draft.slug}`, viewer.cookie),
         );
@@ -188,11 +191,29 @@ test("drafts fill for an admin only", {
           !asViewer.events.some((event: Json) => event.slug === draft.slug),
         );
         assert.equal(asViewer.shown, null);
+        assert.equal(asViewer.hidden, true);
+        assert.ok(!JSON.stringify(asViewer).includes(draft.slug));
+        // A real published event masked for the viewer is hidden too; an
+        // address with no event isn't.
+        const viewerOpen = await ok(
+          await call("GET", `${preview}?event=${open.slug}`, viewer.cookie),
+        );
+        assert.equal(viewerOpen.shown, null);
+        assert.equal(viewerOpen.hidden, true);
+        const viewerMissing = await ok(
+          await call(
+            "GET",
+            `${preview}?event=no-such-event-${suffix}`,
+            viewer.cookie,
+          ),
+        );
+        assert.equal(viewerMissing.hidden, undefined);
         // An admin still previews with the draft.
         const asAdmin = await ok(
           await call("GET", `${preview}?event=${draft.slug}`, admin.cookie),
         );
         assert.equal(asAdmin.shown?.event.id, draft.id);
+        assert.equal(asAdmin.hidden, undefined);
         assert.ok(
           asAdmin.events.some((event: Json) => event.slug === draft.slug),
         );

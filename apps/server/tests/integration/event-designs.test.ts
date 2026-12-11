@@ -373,6 +373,7 @@ test("event designs: made, chosen per event, default, deleted", {
       ),
     );
     assert.equal(viewerPreview.shown, null);
+    assert.equal(viewerPreview.hidden, true);
     assert.ok(!JSON.stringify(viewerPreview).includes(workshop.title));
     // An empty id is no design: refused, not a database error.
     assert.equal(
@@ -416,6 +417,165 @@ test("event designs: made, chosen per event, default, deleted", {
       ).status,
       404,
     );
+
+    /* The sitemap, search and design SEO/access flags --------------------- */
+
+    const foundPaths = async (q: string) =>
+      (
+        await ok(
+          await call("GET", `/api/site/search?q=${encodeURIComponent(q)}`),
+        )
+      ).results.map((result: Json) => result.path) as string[];
+    const sitemap = async () => (await call("GET", "/sitemap.xml")).text();
+    // Base Event page unpublished with no named default: an event on its own
+    // published design is still listed in the sitemap and found by search;
+    // one on the unpublished default answers 404 and stays out.
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/pages/${eventPage.id}/unpublish`,
+        admin.cookie,
+      ),
+    );
+    try {
+      assert.equal(
+        (await call("GET", `/api/pages?path=/events/${meetup.slug}`)).status,
+        404,
+      );
+      assert.equal(await drawnWith(workshop.slug), big.slug);
+      const xml = await sitemap();
+      assert.match(xml, new RegExp(`/events/${workshop.slug}<`));
+      assert.doesNotMatch(xml, new RegExp(`/events/${meetup.slug}<`));
+      const hits = await foundPaths(workshop.title);
+      assert.ok(
+        hits.includes(`/events/${workshop.slug}`),
+        "event on its own published design is found by search",
+      );
+      assert.ok(
+        !hits.includes(`/events/${meetup.slug}`),
+        "event on the unpublished default isn't found by search",
+      );
+    } finally {
+      await ok(
+        await call(
+          "POST",
+          `/api/admin/pages/${eventPage.id}/publish`,
+          admin.cookie,
+        ),
+      );
+    }
+
+    // Design page flags (noindex, leave out of site search, password) apply
+    // to events drawn with that design, not to events on another design.
+    const updateDesign = async (body: Json) => {
+      await ok(
+        await call("PATCH", `/api/admin/pages/${big.id}`, admin.cookie, body),
+      );
+      await ok(
+        await call("POST", `/api/admin/pages/${big.id}/publish`, admin.cookie),
+      );
+    };
+    await updateDesign({ noindex: true });
+    try {
+      const xml = await sitemap();
+      assert.doesNotMatch(xml, new RegExp(`/events/${workshop.slug}<`));
+      assert.match(xml, new RegExp(`/events/${meetup.slug}<`));
+      const served = await ok(
+        await call("GET", `/api/pages?path=/events/${workshop.slug}`),
+      );
+      assert.equal(served.page.noindex, true);
+      assert.ok(
+        (await foundPaths(workshop.title)).includes(`/events/${workshop.slug}`),
+        "noindex alone keeps site search working",
+      );
+
+      await updateDesign({ noindex: false, inSiteSearch: false });
+      assert.match(await sitemap(), new RegExp(`/events/${workshop.slug}<`));
+      const afterUnsearched = await foundPaths(workshop.title);
+      assert.ok(
+        !afterUnsearched.includes(`/events/${workshop.slug}`),
+        "leave-out-of-search design hides its events from site search",
+      );
+      assert.ok(
+        afterUnsearched.includes(`/events/${meetup.slug}`),
+        "events on another design stay searchable",
+      );
+
+      await updateDesign({ noindex: false, inSiteSearch: true });
+      const password = `vip-pass-${suffix}`;
+      await ok(
+        await call("PUT", `/api/admin/pages/${big.id}/password`, admin.cookie, {
+          password,
+        }),
+      );
+      try {
+        assert.doesNotMatch(
+          await sitemap(),
+          new RegExp(`/events/${workshop.slug}<`),
+          "password-protected design keeps its events out of the sitemap",
+        );
+        assert.ok(
+          !(await foundPaths(workshop.title)).includes(
+            `/events/${workshop.slug}`,
+          ),
+          "password-protected design keeps its events out of site search",
+        );
+        const lockedRes = await call(
+          "GET",
+          `/api/pages?path=/events/${workshop.slug}`,
+        );
+        assert.equal(
+          lockedRes.headers.get("cache-control"),
+          "private, no-store",
+        );
+        const locked = await ok(lockedRes);
+        assert.equal(locked.locked, true);
+        assert.equal(locked.page.noindex, true);
+        assert.equal(
+          locked.events,
+          undefined,
+          "locked event design doesn't leak event data before unlock",
+        );
+        // Wrong password refused; right password sets the cookie and opens it.
+        assert.equal(
+          (
+            await call("POST", "/api/pages/unlock", undefined, {
+              path: `/events/${workshop.slug}`,
+              password: "wrong-password",
+            })
+          ).status,
+          400,
+        );
+        const unlocked = await call("POST", "/api/pages/unlock", undefined, {
+          path: `/events/${workshop.slug}`,
+          password,
+        });
+        assert.equal(unlocked.status, 204);
+        const passCookie = unlocked.headers.get("set-cookie")?.split(";")[0];
+        assert.ok(passCookie, "unlock sets the design's pass cookie");
+        const opened = await ok(
+          await call(
+            "GET",
+            `/api/pages?path=/events/${workshop.slug}`,
+            passCookie,
+          ),
+        );
+        assert.equal(opened.locked, undefined);
+        assert.equal(opened.events?.event?.slug, workshop.slug);
+        assert.equal(opened.page.noindex, true);
+      } finally {
+        await ok(
+          await call(
+            "PUT",
+            `/api/admin/pages/${big.id}/password`,
+            admin.cookie,
+            { password: null },
+          ),
+        );
+      }
+    } finally {
+      await updateDesign({ noindex: false, inSiteSearch: true });
+    }
 
     /* A draft design ------------------------------------------------------ */
 

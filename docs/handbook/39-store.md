@@ -424,8 +424,11 @@ as its kind's page, and `pageHasAddress` gives none of them an address.
   and search list each product and category whose page is live as it's drawn: its own
   design, else its kind's default, else the Product or Category page (`livePages`, the
   shared `withLivePage` in `pages/designs.ts`; a product held in its own page test needs the
-  Product page), so one on its own published design is listed while the default isn't.
-  `/shop` is listed while the category default is live. Store's "Publish the store's pages"
+  Product page), so one on its own published design is listed while the default isn't, and each
+  entry carries its winning design's `noindex`, password and leave-out-of-search settings (a
+  password-protected design locks the item's page without leaking store data, and unlocks from
+  the item's address). `/shop` is listed while the category default is live, with that design's
+  flags. Store's "Publish the store's pages"
   notice asks whether each kind's default design is live.
 - **Admin → Store → Designs** (`/admin/store/designs`, `features/store/admin/designs.tsx`): a
   **Product pages** / **Category pages** switch under the tabs (`?kind=category`), and below

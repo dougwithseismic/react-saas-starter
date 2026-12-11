@@ -101,6 +101,7 @@ import type {
 } from "../billing/hooks.js";
 import { levelOfUser } from "../community/points.js";
 import { liveQuizOf } from "../forms/service.js";
+import { pageSeoFlags } from "../pages/designs.js";
 import type { Pages } from "../pages/service.js";
 import { draftState } from "../pages/service.js";
 import { recordFirstVersions } from "../pages/versions.js";
@@ -2300,7 +2301,11 @@ export function createCourses(
       ];
       const [found, paged, shown] = await Promise.all([
         db
-          .select({ slug: pages.slug })
+          .select({
+            slug: pages.slug,
+            published: pages.published,
+            passwordHash: pages.passwordHash,
+          })
           .from(pages)
           .where(
             and(
@@ -2309,14 +2314,19 @@ export function createCourses(
             ),
           ),
         // A course has a page while its design is live (PRD 156, part
-        // C2): its own, else the default, else the Course page.
+        // C2): its own, else the default, else the Course page, carrying
+        // that design's SEO and access flags.
         designs.withLivePage(),
         publicCourses(rows),
       ]);
       const slugs = new Set(found.map((row) => row.slug));
+      const listRow = found.find(
+        (row) => row.slug === coursePageSlugs.list && row.published,
+      );
       return {
         courses: shown,
-        listLive: slugs.has(coursePageSlugs.list),
+        listLive: Boolean(listRow),
+        listFlags: listRow ? pageSeoFlags(listRow) : null,
         paged,
         hidden: new Set(
           addresses.filter((slug) => slugs.has(slug)).map(pagePath),

@@ -33,9 +33,9 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
   if (!data) return routeHead({ meta: [], links: [] });
   const origin = siteOrigin();
   const { page, site } = data;
-  // The coming soon or maintenance page shown instead of the site (PRD 92)
-  // stays at the address asked for, and describes nothing that's there.
-  const stand = data.missing || !!data.siteStatus;
+  // The coming soon, maintenance or password-locked page shown instead of
+  // the real one stays at the address asked for and describes nothing behind it.
+  const stand = data.missing || !!data.siteStatus || !!data.locked;
   // Every language the page is published in (PRD 54).
   const alternates = stand ? [] : hreflangLinks(data.alternates ?? []);
   // A product or category (PRD 93) describes itself, not its system page;

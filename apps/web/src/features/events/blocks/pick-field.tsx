@@ -56,9 +56,11 @@ export function EventPickSelect({
   value: string | undefined;
   onChange: (slug: string) => void;
 }) {
-  const list = useQuery(eventPreviewOptions());
-  const events = list.data?.events ?? [];
   const chosen = eventCardSlug(value ?? "") || current;
+  const list = useQuery(
+    eventPreviewOptions(chosen === current ? undefined : chosen),
+  );
+  const events = list.data?.events ?? [];
   const known =
     chosen === current || events.some((event) => event.slug === chosen);
   const upcoming = events.filter((event) => !event.past);
@@ -76,7 +78,9 @@ export function EventPickSelect({
         {!known && (
           <SelectItem value={chosen}>
             {list.isSuccess
-              ? `/events/${chosen}: gone or renamed`
+              ? list.data?.hidden
+                ? `/events/${chosen}: hidden`
+                : `/events/${chosen}: gone or renamed`
               : list.isError
                 ? "Couldn't load the events"
                 : "Loading…"}

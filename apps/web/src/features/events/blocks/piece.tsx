@@ -101,9 +101,12 @@ export function usePieceEvent(
     const loading =
       previewed.isPending ||
       (previewed.isFetching && previewed.isPlaceholderData);
-    // Listed but not shown: the demo viewer, who designs with the sample,
-    // isn't shown a real event.
-    const listed = previewed.data?.events.some((each) => each.slug === slug);
+    // Listed or marked hidden: a draft (for a content editor or the demo
+    // viewer) or a real event the demo viewer can't read. It's still there,
+    // just not shown here, so don't call it gone.
+    const isHidden =
+      previewed.data?.hidden === true ||
+      previewed.data?.events.some((each) => each.slug === slug);
     return answer(
       null,
       loading ? (
@@ -112,7 +115,7 @@ export function usePieceEvent(
         <EventNote warn>
           Couldn't load the event. Try again in a moment.
         </EventNote>
-      ) : listed ? (
+      ) : isHidden ? (
         <EventNote>Can't show this event here.</EventNote>
       ) : (
         <EventNote warn>
