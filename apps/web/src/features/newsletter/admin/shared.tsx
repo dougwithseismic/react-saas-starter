@@ -54,6 +54,7 @@ export function NewsletterTabs({ current }: { current: NewsletterTab }) {
           key={tab.to}
           to={tab.to}
           aria-current={tab.to === current ? "page" : undefined}
+          activeOptions={{ exact: true, includeSearch: false }}
           className={cn(tabTriggerClass, "shrink-0")}
         >
           {tab.label}

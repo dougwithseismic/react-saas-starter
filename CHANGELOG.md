@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-11
+
+### Store and Newsletter tabs mark only the page you're on · Fixed
+- In Admin → Store and Admin → Newsletter, the first tab (Products, Posts) no longer stays
+  highlighted on every other tab, such as Designs or Sending.
+- Try it: Admin → Store → Designs.
+
 ## 2026-12-10
 
 ### A design per product and per category (PRD 156, part A2) · New

@@ -79,6 +79,7 @@ export function StoreTabs({ current }: { current: StoreTab }) {
           key={tab.to}
           to={tab.to}
           aria-current={tab.to === current ? "page" : undefined}
+          activeOptions={{ exact: true, includeSearch: false }}
           className={tabTriggerClass}
         >
           {tab.label}
