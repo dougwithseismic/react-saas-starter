@@ -288,3 +288,31 @@ Pieces:
 - Open: no `bookings/list` page; the announcement overlay now shows on `/book`; the tab title is
   the type's name; an unknown type's `/api/book` is asked twice (the query retries once on an
   error); a real type's page has not been seen in production, since none is open there.
+
+### Part C2 (LIVE 2026-12-11, a36998a59, #355, migration 0179_course-designs)
+
+- Built on A2's machinery: nullable `courses.design_id` (ON DELETE SET NULL, indexed), the
+  default in `site_settings.design_defaults.course`, Admin → Courses → Designs (`?tab=designs`:
+  live renders with the newest course, uses, Default and Draft badges; new, duplicate, rename,
+  set as default, delete naming the courses that move), the Page design card on a course's
+  Details tab, serving `/courses/<slug>` from the course's design, else the default, else the
+  Course page, the agent tools `list_course_designs` and `choose_course_design` (off until an
+  admin turns them on), and `course.design_*` audit entries. Design pages have no public
+  address (`isCoursePageSlug` and `lessonAddress` skip them). Admins only; the demo viewer reads
+  with titles masked.
+- Review (fresh agent): no must-fix or should-fix. Two nits logged as a backlog fix row (a course
+  on its own design is left out of the sitemap and search when the base Course page isn't live;
+  choosing a design takes a course out of a running Course page split test with nothing said on
+  the card). The agent confirmed by running the permissions for every role, choose-vs-delete
+  and default-vs-delete races (25 runs each), the FK on delete and the lesson slug boundaries.
+- Gates: full e2e passed apart from rich-text 548 (desktop and mobile) and 733 (mobile), known
+  load flakes; integration 334/334, server unit 1511, web vitest 1694.
+- Production: deploys 02:54Z, migration applied (courses carry `designId`, all null). The site
+  patch dry run found 164 up to date (no template change). `/courses/zero-to-one-growth` is
+  200 and in the sitemap; `/courses/course` is 404. Courses → Designs shows the Course design
+  drawn live with the real course and "1 course on Default"; the course's Details tab shows
+  **Page design** with a live render, "Default (Course)" (disabled for the demo viewer), Edit
+  design, Preview and All designs.
+- Open: the backlog fix row above; new or duplicated designs have no page translations (as
+  A2); the two simplify follow-ups the builder held back while D was in flight (a typed map in
+  `designs/link.tsx`, one `fill` prop through the preview components).
