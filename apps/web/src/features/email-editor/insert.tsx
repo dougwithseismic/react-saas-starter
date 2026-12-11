@@ -30,6 +30,7 @@ import {
   EmailDivider,
   EmailHeading,
   EmailImage,
+  EmailPaywallBreak,
   EmailSection,
   EmailSocial,
   EmailSpacer,
@@ -330,17 +331,34 @@ export function EmailInsertTab({
   variables,
   selectFooter,
   cards = true,
+  paywallBreak = false,
 }: {
   /** The values words can hold; the action link and message have blocks. */
   variables: readonly EmailVariable[];
   selectFooter: () => void;
   /** Post and product cards: not in account mail. */
   cards?: boolean;
+  /** Newsletter posts can place a paywall break block on the canvas (PRD 159, part B). */
+  paywallBreak?: boolean;
 }) {
+  const { query } = useEditor();
   const insert = useEmailInsert();
   const putIn = useInsertVariable();
   const chips = wordVariables(variables);
   const [picking, setPicking] = useState(false);
+  const addPaywallBreak = () => {
+    const existing = Object.values(query.getNodes()).some(
+      (node) => node.data.name === "EmailPaywallBreak",
+    );
+    if (existing) {
+      toast.error("This post already has a paywall break.");
+      return;
+    }
+    insert({
+      place: "block",
+      make: () => <Element is={EmailPaywallBreak} />,
+    });
+  };
   const addCard = (card: EmailCardRef) =>
     insert(
       {
@@ -362,6 +380,18 @@ export function EmailInsertTab({
         {content.map((item) => (
           <InsertRow key={item.id} item={item} />
         ))}
+        {paywallBreak && (
+          <PanelRow
+            icon={(() => {
+              const Icon = emailBlockIcon("EmailPaywallBreak");
+              return <Icon />;
+            })()}
+            iconClassName="text-tint"
+            label="Paywall break"
+            trailing={<Plus className="size-3" />}
+            onClick={addPaywallBreak}
+          />
+        )}
       </PanelSection>
       {cards && (
         <PanelSection title="From your site">

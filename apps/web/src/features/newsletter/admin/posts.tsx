@@ -8,6 +8,7 @@ import {
   type AdminPostRow,
   adminPostSchema,
   newsletterLimits,
+  newsletterPageSlugs,
   opensLabel,
   type PostCreate,
   type PostStatus,
@@ -38,13 +39,20 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarClock, LockKeyhole, Mail, Plus } from "lucide-react";
+import {
+  CalendarClock,
+  LockKeyhole,
+  Mail,
+  Paintbrush,
+  Plus,
+} from "lucide-react";
 import { useId, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { relativeTime } from "../../account/shared";
 import { ClickableRow, EmptyRow, ListToolbar, Pager } from "../../admin/list";
+import { pagesOptions } from "../../admin/queries";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
 import { type ChosenTemplate, TemplateChooser } from "../../email/templates";
 import {
@@ -240,6 +248,10 @@ export default function AdminNewsletterPage() {
   const search = useSearch({ from: "/admin/newsletter" });
   const navigate = useNavigate({ from: "/admin/newsletter" });
   const readOnly = useReadOnly();
+  const pages = useQuery(pagesOptions);
+  const designPage = pages.data?.pages.find(
+    (page) => page.slug === newsletterPageSlugs.post,
+  );
   const [creating, setCreating] = useState(false);
   const page = search.page ?? 1;
   const query = useQuery(
@@ -278,6 +290,17 @@ export default function AdminNewsletterPage() {
         titleOnPhones={false}
       >
         <NewsletterTabs current="/admin/newsletter" />
+        {designPage && (
+          <Button asChild variant="secondary" className="shrink-0">
+            <Link
+              to="/admin/pages/$pageId/edit"
+              params={{ pageId: designPage.id }}
+            >
+              <Paintbrush />
+              <span className="max-md:sr-only">Design page</span>
+            </Link>
+          </Button>
+        )}
         {!readOnly && (
           <Button
             data-find="new.post"

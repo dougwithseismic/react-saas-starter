@@ -13,9 +13,8 @@ import {
   type Archive,
   type ArchiveQuery,
   type AudienceCount,
-  breakInDesigned,
   type DnsCheck,
-  designedWithBreak,
+  defaultPostAccess,
   dnsBlock,
   dnsCheckSchema,
   type EmailCardData,
@@ -23,8 +22,9 @@ import {
   type EmailTree,
   type Episode,
   emailSocialNetworks,
+  emailTreeBeforePaywall,
   emailTreeLeaves,
-  emailTreeMarkdown,
+  emailTreeMarkdownParts,
   episodeAudioPath,
   episodeSchema,
   everyoneSegment,
@@ -992,18 +992,6 @@ export function createNewsletterPosts(
         // the site, no paywall, episode or poll, and once it's scheduled
         // it can't be widened to every subscriber.
         const campaign = found.kind === "campaign";
-        // A post can be designed on the canvas (PRD 146, part C) while it
-        // has no part only some readers get: the design is the whole email
-        // and the whole page, with nothing to seal.
-        if (!campaign) {
-          const design =
-            given.design === undefined ? found.design : given.design;
-          const access =
-            given.access === undefined ? found.access : given.access;
-          const paidBody = given.paidBody ?? found.paidBody;
-          if (design && (access || paidBody.trim()))
-            throw refused(given.design ? designedWithBreak : breakInDesigned);
-        }
         const savedSegment = segmentOf(found.segment).segmentId;
         if (campaign && given.segment) {
           if (found.publishedAt && given.segment.segmentId !== savedSegment)
@@ -1015,6 +1003,10 @@ export function createNewsletterPosts(
               "A scheduled or sent campaign keeps a segment. Unschedule it to change who it goes to.",
             );
         }
+        const designParts =
+          !campaign && given.design
+            ? emailTreeMarkdownParts(given.design, newsletterLimits.body)
+            : null;
         const fields: typeof given = campaign
           ? {
               ...given,
@@ -1027,13 +1019,22 @@ export function createNewsletterPosts(
                 segment: campaignSegment(given.segment.segmentId),
               }),
             }
-          : given.design
+          : designParts
             ? {
                 ...given,
-                // A designed post's words, as Markdown: what search, the
-                // feed, its reading time and its translations read, and
-                // what it's written from again if the design is dropped.
-                body: emailTreeMarkdown(given.design, newsletterLimits.body),
+                // A designed post's words, split at any EmailPaywallBreak:
+                // `body` (free part) feeds search, RSS, reading time and
+                // translations; `paidBody` mirrors the paid portion below
+                // the break so paid status and Markdown fallback stay in sync.
+                body: designParts.body,
+                paidBody: designParts.paidBody,
+                ...(designParts.hasBreak &&
+                  !(given.access ?? found.access) && {
+                    access: {
+                      rule: { ...defaultPostAccess.rule },
+                      paywall: defaultPostAccess.paywall,
+                    },
+                  }),
               }
             : given;
         // An episode's audio is a library audio file (PRD 122).
@@ -1445,9 +1446,13 @@ export function createNewsletterPosts(
         seoTitle: found.seoTitle,
         seoDescription: found.seoDescription,
         poll: readPoll(found.poll),
-        // Designed on the canvas (PRD 146, part C): the site draws it in
-        // its own styles, with its cards and the brand's social links.
-        ...(design && (await designedOnWeb(design))),
+        // Designed on the canvas (PRD 146, part C; paywall break sealing in
+        // PRD 159, part B): sealed readers receive only the blocks strictly
+        // before the paywall break so paid blocks never leave the server.
+        ...(design &&
+          (await designedOnWeb(
+            access && !open ? emailTreeBeforePaywall(design) : design,
+          ))),
       };
       return {
         slug: newsletterPageSlugs.post,

@@ -73,6 +73,7 @@ import {
   Heading,
   ImageIcon,
   ImageOff,
+  LockKeyhole,
   type LucideIcon,
   Mail,
   MessageSquareText,
@@ -334,6 +335,7 @@ const icons: Record<EmailBlockName, LucideIcon> = {
   EmailFooter: PanelBottom,
   EmailCard: Newspaper,
   EmailMessage: MessageSquareText,
+  EmailPaywallBreak: LockKeyhole,
 };
 export const emailBlockIcon = (name: EmailBlockName) => icons[name];
 
@@ -887,6 +889,36 @@ export const EmailDivider: UserComponent = () => {
   );
 };
 
+export const EmailPaywallBreak: UserComponent = () => {
+  const block = useBlock("EmailPaywallBreak");
+  const wrapper = useWrapper();
+  return (
+    <Block id={block.id} wrapper={wrapper} blockRef={block.ref}>
+      <div
+        data-email-paywall-break=""
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          marginBlock: 16,
+          paddingBlock: 8,
+          paddingInline: 12,
+          borderRadius: 6,
+          border: "1px dashed #9ca3af",
+          backgroundColor: "rgba(15, 23, 42, 0.04)",
+          color: "#475569",
+          fontSize: 12,
+          fontWeight: 500,
+          lineHeight: 1.4,
+        }}
+      >
+        <LockKeyhole style={{ width: 14, height: 14, flexShrink: 0 }} />
+        <span>Paywall break — only paid members read below this line</span>
+      </div>
+    </Block>
+  );
+};
+
 export const EmailSpacer: UserComponent = () => {
   const block = useBlock("EmailSpacer");
   const wrapper = useWrapper();
@@ -1330,6 +1362,8 @@ const notes: Partial<Record<EmailBlockName, ReactNode>> = {
     "It says why they're getting it; marketing email adds the unsubscribe link and your postal address. The footer can't be moved or removed.",
   EmailMessage:
     "The words this email carries (a reply, an order's lines), written as it sends. Move it where it reads best; it can't be removed.",
+  EmailPaywallBreak:
+    "Everything above this line stays free on the web and in free subscriber emails. Everything below it is sealed server-side for readers who don't pass the post's lock.",
 };
 
 /** Attaches each block's Style panel, as the site's blocks have theirs. */
@@ -1410,6 +1444,7 @@ export const emailResolver = Object.fromEntries(
       ["EmailFooter", EmailFooter],
       ["EmailCard", EmailCard],
       ["EmailMessage", EmailMessage],
+      ["EmailPaywallBreak", EmailPaywallBreak],
     ] as [EmailBlockName, UserComponent][]
   ).map(([name, component]) => [
     name,

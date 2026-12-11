@@ -27,7 +27,9 @@ import {
   emailCardKey,
   emailPartsOf,
   emailSlots,
+  emailTreeBeforePaywall,
   emailTreeFooter,
+  emailTreeHasPaywallBreak,
   emailTreePlain,
   emailTreeView,
   episodeLength,
@@ -751,9 +753,20 @@ export async function renderNewsletterEmail(
     cards: post.cards ?? {},
     trees: new Map(),
   };
-  // A design (PRD 146) is the whole email: no headline, cover or break.
-  const design = post.design ? emailTreeView(post.design) : null;
-  const sealed = !design && copy === "free" && hasPaidPart(post);
+  // A design (PRD 146) draws its own blocks; a paywall break (PRD 159, part B)
+  // seals a free copy strictly before the first EmailPaywallBreak block.
+  const designHasBreak = Boolean(
+    post.design && emailTreeHasPaywallBreak(post.design),
+  );
+  const sealed =
+    copy === "free" &&
+    (post.design ? Boolean(post.access && designHasBreak) : hasPaidPart(post));
+  const shownDesign = post.design
+    ? sealed
+      ? emailTreeBeforePaywall(post.design)
+      : post.design
+    : null;
+  const design = shownDesign ? emailTreeView(shownDesign) : null;
   const parts: EmailPart[][] = design ? [] : [emailPartsOf(post.body).parts];
   if (!design && hasPaidPart(post) && !sealed)
     parts.push(emailPartsOf(post.paidBody).parts);
@@ -867,7 +880,16 @@ export async function renderNewsletterEmail(
           )
         ) : null}
         {sealed && upgrade ? (
-          <BreakPanel href={upgrade} action={action} />
+          design ? (
+            <div
+              className={padClass}
+              style={{ padding: `0 ${frameSide}px 16px` }}
+            >
+              <BreakPanel href={upgrade} action={action} />
+            </div>
+          ) : (
+            <BreakPanel href={upgrade} action={action} />
+          )
         ) : null}
       </Layout>,
     ),
@@ -910,8 +932,8 @@ export async function renderNewsletterEmail(
     .trim();
 
   const count = (
-    post.design
-      ? emailTreePlain(post.design)
+    shownDesign
+      ? emailTreePlain(shownDesign)
       : markdownText(
           plainEmailMarkdown(
             [post.body, sealed ? "" : post.paidBody].join("\n\n"),

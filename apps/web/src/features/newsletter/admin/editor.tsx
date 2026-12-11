@@ -18,7 +18,6 @@ import {
   type AdminPost,
   adminPostSchema,
   blankPoll,
-  breakInDesigned,
   defaultPostAccess,
   newsletterLimits,
   okSchema,
@@ -495,14 +494,9 @@ function PostEditor({ initial }: { initial: AdminPost }) {
   const busy = save.isPending || act.isPending || confirmRequest.isPending;
   const hasBreak = draft.access !== null;
   const designed = !!draft.design;
-  // The canvas has no break yet, and a post that's going or gone stays as
-  // it is: it isn't started on the canvas then.
-  const canDesign =
-    !readOnly &&
-    !hasBreak &&
-    !draft.paidBody.trim() &&
-    saved.status !== "scheduled" &&
-    !saved.send;
+  // A post that's scheduled or sent stays as it is: it isn't started on the
+  // canvas then. Paid posts can be designed on the canvas with EmailPaywallBreak.
+  const canDesign = !readOnly && saved.status !== "scheduled" && !saved.send;
   /** To the canvas, with this post's changes saved first. */
   const openCanvas = (event: MouseEvent) => {
     if (!dirty || readOnly) return;
@@ -805,12 +799,10 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                 error={issue("episode")}
                 onChange={(episode) => set("episode", episode)}
                 onMembersOnly={() =>
-                  designed
-                    ? toast.error(breakInDesigned)
-                    : set("access", {
-                        rule: { ...defaultPostAccess.rule },
-                        paywall: defaultPostAccess.paywall,
-                      })
+                  set("access", {
+                    rule: { ...defaultPostAccess.rule },
+                    paywall: defaultPostAccess.paywall,
+                  })
                 }
               />
               {designed ? (
@@ -921,26 +913,33 @@ function PostEditor({ initial }: { initial: AdminPost }) {
                     error={issue("access")}
                     onChange={(access) => set("access", access)}
                   />
-                  <Field
-                    label="Below the break"
-                    htmlFor={ids.paid}
-                    error={issue("paidBody")}
-                  >
-                    <MarkdownEditor
-                      id={ids.paid}
-                      kind="newsletter-paid-body"
-                      emailBlocks
+                  {designed ? (
+                    <p className="text-muted-foreground leading-[1.5]">
+                      Blocks above and below the Paywall break are edited on the
+                      canvas. Open the canvas to place or move the break.
+                    </p>
+                  ) : (
+                    <Field
                       label="Below the break"
-                      self={postPath(finalSlug(draft.slug) || saved.slug)}
-                      value={draft.paidBody}
-                      limit={newsletterLimits.body}
-                      outline="article"
-                      minHeight={240}
-                      readOnly={readOnly}
-                      placeholder="What only these readers get…"
-                      onChange={(paidBody) => set("paidBody", paidBody)}
-                    />
-                  </Field>
+                      htmlFor={ids.paid}
+                      error={issue("paidBody")}
+                    >
+                      <MarkdownEditor
+                        id={ids.paid}
+                        kind="newsletter-paid-body"
+                        emailBlocks
+                        label="Below the break"
+                        self={postPath(finalSlug(draft.slug) || saved.slug)}
+                        value={draft.paidBody}
+                        limit={newsletterLimits.body}
+                        outline="article"
+                        minHeight={240}
+                        readOnly={readOnly}
+                        placeholder="What only these readers get…"
+                        onChange={(paidBody) => set("paidBody", paidBody)}
+                      />
+                    </Field>
+                  )}
                 </section>
               ) : (
                 !readOnly &&

@@ -204,6 +204,8 @@ function leaf(block: EmailLeafView, kit: Kit): ReactNode {
     }
     case "EmailDivider":
       return <hr key={block.id} className="nl-design-divider" />;
+    case "EmailPaywallBreak":
+      return null;
     case "EmailSpacer":
       return (
         <div

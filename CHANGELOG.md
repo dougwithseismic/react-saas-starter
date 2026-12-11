@@ -2,6 +2,18 @@
 
 ## 2026-12-11
 
+### Newsletter canvas paywall break and consistent Design page buttons (PRD 159, part B) · New
+- The Framer-style newsletter post canvas now includes a **Paywall break** block (`Insert → Content`),
+  so paid newsletter issues can be designed visually on the canvas without dropping back to raw Markdown.
+- Blocks below the paywall break are sealed strictly server-side for locked web readers and free
+  subscriber emails (showing the site's paywall card or email upgrade panel in their place), while
+  switching a paid Markdown post onto the canvas preserves both parts and the break automatically.
+- **Admin → Newsletter** and **Admin → Bookings** now surface a consistent **Design page** button in
+  their toolbars (matching Answers, Glossary, Courses, Events and Store) to open their page template
+  directly in the Framer page designer.
+- Try it: Admin → Newsletter → open any post → **Design it on the canvas** → Insert → **Paywall break**,
+  or click **Design page** from Admin → Newsletter / Bookings.
+
 ### Design your Answers and Glossary pages in the Framer page designer (PRD 159, part A) · New
 - Answer pages (`/answers/<slug>`) and Glossary term pages (`/glossary/<slug>`) can now be designed
   visually in the page editor via the **Answer** (`answers/answer`) and **Glossary term**

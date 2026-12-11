@@ -782,6 +782,7 @@ function EmailInsert() {
         spec.variables ?? (firstNamed(spec.kind) ? [firstNameVariable] : [])
       }
       cards={spec.cards ?? true}
+      paywallBreak={spec.kind === "post"}
       selectFooter={() => {
         const id = query.node(ROOT_NODE).get().data.linkedNodes[
           emailFooterSlot
