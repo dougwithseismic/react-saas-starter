@@ -926,7 +926,9 @@ It's audited as `course.lesson_updated` with the number of chapters.
     `import-routes.ts` (Kajabi/Teachable imports), `translations.ts` and `translation-routes.ts`
     (course translations), `samples.ts` (`updateSampleFreeLesson`), `sources.ts`, and `routes.ts`.
 - `apps/server/src/modules/agent-tools/course-tools.ts`, `packages/contracts/src/courses*.ts`,
-  `packages/db/src/schema/courses.ts`, and `apps/web/src/features/courses/`.
+  `packages/db/src/schema/courses.ts`, and `apps/web/src/features/courses/` (with the admin course
+  editor in `admin/course.tsx` composing `course-shared.tsx`, `course-details.tsx`,
+  `course-outline.tsx`, and `course-access.tsx`).
 
 **Tests**: `apps/server/tests/integration/courses.test.ts` (access, sealing, enrolment,
 progress, the outline, partial saves, the sample course),
