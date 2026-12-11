@@ -73,6 +73,7 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import type { AnalyticsSink } from "../analytics/analytics.js";
 import type { SendEmail } from "../auth/email.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import {
@@ -166,6 +167,7 @@ export function createEvents(
     siteTitle,
     opensSpace,
     newsletter,
+    analytics,
   }: {
     /** The site's address, for links in emails and calendars. */
     origin: string;
@@ -198,6 +200,7 @@ export function createEvents(
       transport: () => Transport | null;
       block: () => Promise<string | null>;
     };
+    analytics?: AnalyticsSink;
   },
 ) {
   const origin = givenOrigin.replace(/\/+$/, "");
@@ -249,6 +252,7 @@ export function createEvents(
     siteName: siteTitle ?? (async () => siteName),
     opensSpace,
     followUp,
+    analytics,
   });
   // Designs (PRD 155, part C): which page each event is drawn with.
   const designs = createEventDesigns(db);
@@ -257,6 +261,7 @@ export function createEvents(
     secret,
     now,
     mailTickets: tickets.mailTickets,
+    analytics,
   });
 
   /* Tokens ---------------------------------------------------------------- */
@@ -936,7 +941,7 @@ export function createEvents(
             createdAt: at,
           })
           .onConflictDoNothing();
-        return { result: "registered" as const, id };
+        return { result: "registered" as const, id, eventId: held.id };
       });
       if (input.newsletter && subscribe)
         await subscribe({
@@ -951,6 +956,16 @@ export function createEvents(
           ),
         );
       await mailDue({ only: done.id }).catch(() => undefined);
+      if (done.result === "registered") {
+        analytics?.capture(
+          "event.registered",
+          viewer?.id ?? `event:${done.eventId}`,
+          {
+            event: done.eventId,
+            kind: "rsvp",
+          },
+        );
+      }
       return {
         result: done.result,
         registration:

@@ -20,6 +20,7 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import type { AnalyticsSink } from "../analytics/analytics.js";
 import type { SendEmail } from "../auth/email.js";
 import type {
   BillingHookContext,
@@ -90,6 +91,8 @@ export type BookingsDeps = {
    * type's page (PRD 156, part D). Unset, the host is their account's name.
    */
   profiles?: Pick<Profiles, "cards">;
+  /** Optional server analytics sink (PRD 162). */
+  analytics?: AnalyticsSink;
 };
 
 /**

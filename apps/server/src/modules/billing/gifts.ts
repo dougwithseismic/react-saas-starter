@@ -59,6 +59,7 @@ import type Stripe from "stripe";
 import type { Environment } from "../../config/env.js";
 import { fullView, type Privacy, sampleRow } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
+import type { AnalyticsSink } from "../analytics/analytics.js";
 import type { SendEmail } from "../auth/email.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
 import type { PlanPrices } from "./config.js";
@@ -212,10 +213,12 @@ export function createGifts(
     sendEmail: SendEmail | null;
     billingUrl: (organizationId: string) => string;
     stripeCall: <T>(work: () => Promise<T>) => Promise<T>;
+    analytics?: AnalyticsSink;
     now?: () => Date;
   },
 ) {
-  const { env, gateway, prices, logger, sendEmail, stripeCall } = options;
+  const { env, gateway, prices, logger, sendEmail, stripeCall, analytics } =
+    options;
   const now = options.now ?? (() => new Date());
 
   const signature = (giftId: string) =>
@@ -601,6 +604,7 @@ export function createGifts(
           .where(eq(schema.gifts.id, locked.id));
         return ends;
       });
+      analytics?.capture("gift.redeemed", user.id, { plan });
       return { workspace, plan, endsAt: endsAt.toISOString() };
     },
 

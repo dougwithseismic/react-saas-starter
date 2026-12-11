@@ -53,6 +53,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { analytics } from "../../lib/analytics";
 import { problemOf } from "../../lib/api";
 import { openLayer } from "../../lib/layers";
 import { useMediaQuery } from "../../lib/media-query";
@@ -969,6 +970,7 @@ function Composer({
       return saveSupportContact({ email: replyTo }).catch(() => next);
     },
     onSuccess: (next, { body, ids }) => {
+      if (!into) analytics.track("support_started", { surface });
       message.sent(body);
       files.sent(ids);
       setEmail("");

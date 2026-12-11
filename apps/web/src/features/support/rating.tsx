@@ -17,6 +17,7 @@ import {
 } from "@repo/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
+import { analytics } from "../../lib/analytics";
 import { post, problemOf } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { supportConversationKey } from "./chat-queries";
@@ -53,6 +54,7 @@ export function useRatingAsk(
     mutationFn: rateSupport,
     onSuccess: (rating) => {
       setSent(true);
+      analytics.track("support_rated", { score: rating.score });
       client.setQueryData<SupportMe>(meKey, (me) =>
         me?.thread?.id === thread.id
           ? { ...me, thread: { ...me.thread, rating } }

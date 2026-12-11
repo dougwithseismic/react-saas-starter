@@ -38,6 +38,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { analytics } from "../../lib/analytics";
 import { useConsent } from "../../lib/consent";
 import { useHydrated } from "../../lib/ssr";
 import { noteVisit } from "../../lib/visit";
@@ -328,6 +329,37 @@ export default function SiteView(): ReactNode {
       text: pageText(shownContent),
     });
   }, [data, pathname, sealed, shownContent, editing]);
+  // Soft content views for Event and Newsletter pages (PRD 162), once per item.
+  const trackedItem = useRef<string | null>(null);
+  useEffect(() => {
+    if (!data || data.missing || editing) return;
+    const event =
+      data.events?.kind === "event" && !data.events.preview
+        ? data.events.event
+        : null;
+    if (event) {
+      const key = `event:${event.id}`;
+      if (trackedItem.current !== key) {
+        trackedItem.current = key;
+        analytics.track("event_viewed", { event: event.id });
+      }
+      return;
+    }
+    const post =
+      data.newsletter?.kind === "post" && !data.newsletter.preview
+        ? data.newsletter.post
+        : null;
+    if (post) {
+      const key = `post:${post.id}`;
+      if (trackedItem.current !== key) {
+        trackedItem.current = key;
+        analytics.track("newsletter_post_viewed", {
+          post: post.slug,
+          paid: Boolean(post.paid),
+        });
+      }
+    }
+  }, [data, editing]);
   const variantPaywalls = pageVariant?.paywalls;
   const audiencePaywalls = audience?.paywalls;
   const client = useQueryClient();

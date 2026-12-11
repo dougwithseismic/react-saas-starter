@@ -12,12 +12,15 @@ import {
   eventsPath,
   firstPeriodTitle,
   formatPrice,
+  minorToMajor,
   orderPaid,
   shopPath,
 } from "@repo/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { analytics } from "../../../lib/analytics";
+import { pushDataLayerEvent } from "../../../lib/analytics-datalayer";
 import { trackMetaPurchase } from "../../feeds/pixel";
 import { CheckoutLicenses } from "../../licenses/buyer-keys";
 import { StoreFrame } from "./frame";
@@ -71,10 +74,46 @@ export default function CompletePage() {
     // For overlay rules: a first-order offer stops showing (PRD 95, part C).
     markOrdered();
   }, [paid, client]);
-  // Meta's Purchase (PRD 103): the server's, raised by Stripe's webhook.
+  // Meta's Purchase (PRD 103) + GTM dataLayer purchase (PRD 162, deduped per session).
   useEffect(() => {
-    if (paid) void trackMetaPurchase(sessionId);
-  }, [paid, sessionId]);
+    if (!paid || !data) return;
+    void trackMetaPurchase(sessionId);
+    const key = `dl-purchase:${sessionId}`;
+    try {
+      if (!sessionId || sessionStorage.getItem(key)) return;
+      const value = minorToMajor(data.total, data.currency);
+      const pushed = pushDataLayerEvent(
+        "store.purchased",
+        {
+          order: data.id,
+          amount: data.total,
+          currency: data.currency,
+          items: data.items.reduce((sum, item) => sum + item.quantity, 0),
+        },
+        {
+          eventId: `purchase:${data.id}`,
+          allowed: analytics.sending(),
+          ecommerce: {
+            transaction_id: data.id,
+            currency: data.currency.toUpperCase(),
+            ...(value !== undefined ? { value } : {}),
+            items: data.items.map((item) => ({
+              item_id: item.slug ?? item.title,
+              item_name: item.title,
+              ...(item.variantTitle ? { item_variant: item.variantTitle } : {}),
+              ...(minorToMajor(item.unitPrice, data.currency) !== undefined
+                ? { price: minorToMajor(item.unitPrice, data.currency) }
+                : {}),
+              quantity: item.quantity,
+            })),
+          },
+        },
+      );
+      if (pushed) sessionStorage.setItem(key, "1");
+    } catch {
+      /* Tracking never interrupts confirmation. */
+    }
+  }, [paid, data, sessionId]);
 
   const body = () => {
     if (!sessionId || order.isError)

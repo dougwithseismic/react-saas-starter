@@ -47,7 +47,7 @@ key set and that page's switch on.
 | --- | --- |
 | `label`, `description` | How Admin → Analytics and the goal picker name and explain it |
 | `source` | `client` (sent by the browser) or `server` |
-| `category` | `site`, `account`, `organization`, `billing` or `affiliate` |
+| `category` | `site`, `account`, `organization`, `billing`, `affiliate`, `audience`, `form`, `course`, `store`, `booking`, `event`, `newsletter`, `community`, `support` or `gift` |
 | `goal` | Whether an experiment can count it as a conversion |
 | `goalFilter` | What a goal step can narrow it by: `path` (page views), `href` (link clicks), `form` (PRD 73) or `overlay` (PRD 79, part C); a form or overlay step picks one by id (`equals` only) |
 | `properties` | The properties kept with it; anything else is dropped |
@@ -111,15 +111,25 @@ background, so analytics never holds up a request, then calls each listener regi
 
 ### Browser capture
 
-`apps/web/src/lib/analytics.ts` exports the `analytics` singleton with two plugins:
+`apps/web/src/lib/analytics.ts` exports the `analytics` singleton with three plugins:
 
 - **First-party** (`lib/analytics-first-party.ts`), always on. It queues events and posts them
   to `POST /api/events` every 5 seconds, at 20 events, and when the page is hidden (with
   `sendBeacon`). Each event carries its age in milliseconds; the server dates it from its own
   clock, so a wrong client clock can't move it. The session id lives in `sessionStorage` and
   rotates after 30 minutes without an event.
+- **GTM `window.dataLayer`** (`lib/analytics-datalayer.ts`), always on when tracking is allowed.
+  Maps every registered event via `packages/contracts/src/tracking.ts` (`toDataLayerEvent`) to
+  GA4/GTM standard event names with a shared `event_id` and `starter_event`, pushes
+  `{ ecommerce: null }` before ecommerce payloads (`view_item`, `add_to_cart`, `begin_checkout`,
+  `purchase`), and emits Google Consent Mode v2 `default` and `update` signals as cookie consent
+  changes. Suppressed automatically in preview frames and impersonated sessions.
 - **PostHog**, when `VITE_POSTHOG_PROJECT_KEY` is set. `page_viewed` is sent as `$pageview`
-  with `$current_url`. Autocapture, recording and automatic page views stay off.
+  with `$current_url`. Autocapture, recording and automatic page views stay off. On the server,
+  when `POSTHOG_PROJECT_KEY` is set, `posthogServerListener` listens to `eventStore.onRecorded`
+  so every stored server event (`store.*`, `billing.*`, `form.submitted`, `course.*`,
+  `booking.*`, `event.*`, `community.*`, `gift.*`, `newsletter.*`) reaches PostHog cleanly
+  without duplicating browser events.
 
 `Root` in `app/router.tsx` tracks `page_viewed` on each new pathname and starts
 `watchEngagement` for it, which sends `page_engaged` after 10 visible seconds on the page and an

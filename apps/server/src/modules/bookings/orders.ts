@@ -300,6 +300,17 @@ export function createBookingOrders(
         })
         .where(eq(credits.id, row.id));
       issued.push(row.id);
+      context.afterCommit(() => {
+        runtime.deps.analytics?.capture(
+          "booking.package_purchased",
+          row.userId ?? `package:${row.id}`,
+          {
+            ...(row.packageId ? { package: row.packageId } : {}),
+            amount: order.total,
+            currency: order.currency,
+          },
+        );
+      });
     }
     if (issued.length)
       context.afterCommit(
@@ -356,9 +367,18 @@ export function createBookingOrders(
               updatedAt: at,
             })
             .where(eq(bookings.id, row.id));
-          context.afterCommit(
-            () => void emails.mailDue([row.id]).catch(() => undefined),
-          );
+          context.afterCommit(() => {
+            runtime.deps.analytics?.capture(
+              "booking.booked",
+              row.userId ?? `booking:${row.id}`,
+              {
+                ...(row.typeId ? { type: row.typeId } : {}),
+                amount: row.price,
+                currency: order.currency,
+              },
+            );
+            void emails.mailDue([row.id]).catch(() => undefined);
+          });
           continue;
         }
         await tx

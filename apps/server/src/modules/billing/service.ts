@@ -168,6 +168,7 @@ export function createBilling(
     sendEmail,
     billingUrl,
     stripeCall,
+    analytics,
   });
   // Monthly or yearly (PRD 125): yearly's price beside the monthly one,
   // and the offer before a monthly renewal.

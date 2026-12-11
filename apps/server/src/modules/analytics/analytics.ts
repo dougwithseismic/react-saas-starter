@@ -1,8 +1,12 @@
-import type { ServerEventName } from "@repo/contracts";
+import {
+  type EventProperties,
+  eventProperties,
+  type ServerEventName,
+} from "@repo/contracts";
 import { PostHog } from "posthog-node";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
-import type { EventStore } from "./store.js";
+import type { EventStore, StoredEvent } from "./store.js";
 // Every server event is named in the registry (packages/contracts/src/analytics.ts).
 export type AnalyticsEvent = ServerEventName;
 export type AnalyticsProperties = {
@@ -25,6 +29,16 @@ export type AnalyticsProperties = {
   // subscription it started (PRD 135).
   course?: string;
   subscription?: string;
+  // Extended module properties (PRD 162: bookings, events, community, gifts, newsletter).
+  type?: string;
+  package?: string;
+  event?: string;
+  kind?: string;
+  order?: string;
+  quantity?: number;
+  referrer?: string;
+  how?: string;
+  space?: string;
 };
 export interface AnalyticsSink {
   capture(
@@ -40,8 +54,46 @@ export const noopAnalytics: AnalyticsSink = {
   identify() {},
   async shutdown() {},
 };
+
+export type PostHogClientLike = {
+  capture(payload: {
+    event: string;
+    distinctId: string;
+    properties?: Record<string, unknown>;
+  }): void;
+  identify(payload: { distinctId: string }): void;
+  shutdown(timeout?: number): Promise<void>;
+};
+
+/**
+ * Forwards any stored server event to PostHog (PRD 162): ensures events written
+ * directly to `eventStore` (`store.*`, `form.submitted`, `course.*`, etc.) reach
+ * PostHog with the same parity as `analytics.capture(...)`, without duplicating
+ * browser events that the client PostHog plugin already captures.
+ */
+export function posthogServerListener(
+  client: Pick<PostHogClientLike, "capture">,
+) {
+  return (event: StoredEvent) => {
+    if (event.source !== "server") return;
+    const distinctId =
+      event.userId ??
+      event.visitorId ??
+      (typeof event.properties.organizationId === "string"
+        ? `organization:${event.properties.organizationId}`
+        : "server");
+    client.capture({
+      event: event.name,
+      distinctId,
+      properties: { ...event.properties, source: "server" },
+    });
+  };
+}
+
 // Server events go to our own table (when a store is given) and to PostHog
-// (when a key is set). Either can be missing; neither can fail a request.
+// (when a key is set). When a store is present, PostHog listens to `onRecorded`
+// so every server event — whether sent via `analytics.capture` or `events.enqueue`
+// — reaches PostHog exactly once.
 export function createAnalytics(
   env: Environment,
   logger: Logger,
@@ -58,12 +110,21 @@ export function createAnalytics(
     client.on("error", () =>
       logger.warn({ provider: "posthog" }, "Analytics delivery failed"),
     );
-    sinks.push({
-      capture: (event, distinctId, properties) =>
-        client.capture({ event, distinctId, properties }),
-      identify: (distinctId) => client.identify({ distinctId }),
-      shutdown: () => client.shutdown(5000),
-    });
+    if (store) {
+      store.onRecorded(posthogServerListener(client));
+      sinks.push({
+        capture() {},
+        identify: (distinctId) => client.identify({ distinctId }),
+        shutdown: () => client.shutdown(5000),
+      });
+    } else {
+      sinks.push({
+        capture: (event, distinctId, properties) =>
+          client.capture({ event, distinctId, properties }),
+        identify: (distinctId) => client.identify({ distinctId }),
+        shutdown: () => client.shutdown(5000),
+      });
+    }
   }
   if (!sinks.length) return noopAnalytics;
   return protectAnalytics(fanOut(sinks, logger), logger);
@@ -98,40 +159,15 @@ export function protectAnalytics(
   return {
     capture(event, userId, properties) {
       try {
-        const safeProperties: AnalyticsProperties = {};
-        if (typeof properties?.organizationId === "string")
-          safeProperties.organizationId = properties.organizationId;
-        if (typeof properties?.role === "string")
-          safeProperties.role = properties.role;
-        if (typeof properties?.plan === "string")
-          safeProperties.plan = properties.plan;
-        if (typeof properties?.affiliateId === "string")
-          safeProperties.affiliateId = properties.affiliateId;
-        if (typeof properties?.currency === "string")
-          safeProperties.currency = properties.currency;
-        if (Number.isInteger(properties?.amount))
-          safeProperties.amount = properties?.amount;
-        // A paywall's attribution (PRD 94), on its own events only, with
-        // the course it started on and its subscription (PRD 135).
-        if (event.startsWith("paywall_")) {
-          for (const key of [
-            "paywall",
-            "path",
-            "device",
-            "source",
-            "course",
-            "subscription",
-          ] as const)
-            if (typeof properties?.[key] === "string")
-              safeProperties[key] = properties[key];
-          if (typeof properties?.trial === "boolean")
-            safeProperties.trial = properties.trial;
+        let safeProperties: AnalyticsProperties | undefined;
+        if (properties !== undefined) {
+          const filtered: EventProperties = eventProperties(event, properties);
+          if ("amount" in filtered && !Number.isInteger(filtered.amount)) {
+            delete filtered.amount;
+          }
+          safeProperties = filtered as AnalyticsProperties;
         }
-        sink.capture(
-          event,
-          userId,
-          properties === undefined ? undefined : safeProperties,
-        );
+        sink.capture(event, userId, safeProperties);
       } catch {
         report();
       }

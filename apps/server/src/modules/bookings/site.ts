@@ -5,6 +5,7 @@
  */
 import type { Database } from "@repo/db";
 import type { Environment } from "../../config/env.js";
+import type { AnalyticsSink } from "../analytics/analytics.js";
 import { createEmailSender, emailConfigured } from "../auth/email.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import { localWebhooksAllowed } from "../webhooks/address.js";
@@ -26,6 +27,7 @@ export function createSiteBookings(
     logger?: BookingsLogger;
     /** Member profiles, for the host on a type's page (PRD 156, part D). */
     profiles?: BookingsDeps["profiles"];
+    analytics?: AnalyticsSink;
   },
 ) {
   return createBookings(db, {
@@ -38,6 +40,7 @@ export function createSiteBookings(
     publishableKey: env.STRIPE_PUBLISHABLE_KEY,
     logger: deps.logger,
     profiles: deps.profiles,
+    analytics: deps.analytics,
     // The host's calendar address, read through the webhooks' address
     // guard: a local one only with WEBHOOKS_ALLOW_LOCAL in development.
     readCalendar: createCalendarReader({

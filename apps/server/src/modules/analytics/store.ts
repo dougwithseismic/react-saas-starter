@@ -167,8 +167,9 @@ export function createEventStore(
 
   const sink: AnalyticsSink = {
     capture(event, userId, properties) {
-      // Webhook events without a known user are sent as organization:<id>.
-      const user = userId.startsWith("organization:") ? null : userId;
+      // Synthetic distinct IDs without a matching user row (organization:<id>,
+      // booking:<id>, gift:<id>, event:<id>, etc.) store userId: null in Postgres.
+      const user = userId.includes(":") ? null : userId;
       void enqueue([
         {
           name: event,

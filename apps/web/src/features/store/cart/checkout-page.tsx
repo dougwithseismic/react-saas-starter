@@ -12,10 +12,13 @@ import {
   cartPath,
   cartReady,
   formatPrice,
+  minorToMajor,
   shopPath,
 } from "@repo/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
+import { analytics } from "../../../lib/analytics";
+import { pushDataLayerEvent } from "../../../lib/analytics-datalayer";
 import { ApiError } from "../../../lib/auth-client";
 import { checkoutVisit } from "../../../lib/visit";
 import { trackMeta } from "../../feeds/pixel";
@@ -102,9 +105,39 @@ export default function CheckoutPage() {
       });
       settle(next.cart);
       setSession(next);
-      // Meta's InitiateCheckout (PRD 103), for the first form this visit.
+      // Meta's InitiateCheckout (PRD 103) + GTM dataLayer begin_checkout (PRD 162).
       if (!initiated.current) {
         initiated.current = true;
+        const value = minorToMajor(next.cart.subtotal, next.cart.currency);
+        pushDataLayerEvent(
+          "store.checkout_started",
+          {
+            order: next.orderId,
+            amount: next.cart.subtotal,
+            currency: next.cart.currency,
+            items: next.cart.lines.reduce((sum, l) => sum + l.quantity, 0),
+          },
+          {
+            eventId: `checkout:${next.orderId}`,
+            allowed: analytics.sending(),
+            ecommerce: {
+              currency: next.cart.currency.toUpperCase(),
+              ...(value !== undefined ? { value } : {}),
+              items: next.cart.lines.map((line) => ({
+                item_id: line.variantId,
+                item_name: line.title,
+                ...(line.variantTitle
+                  ? { item_variant: line.variantTitle }
+                  : {}),
+                ...(minorToMajor(line.unitPrice, next.cart.currency) !==
+                undefined
+                  ? { price: minorToMajor(line.unitPrice, next.cart.currency) }
+                  : {}),
+                quantity: line.quantity,
+              })),
+            },
+          },
+        );
         void trackMeta({
           name: "InitiateCheckout",
           orderId: next.orderId,

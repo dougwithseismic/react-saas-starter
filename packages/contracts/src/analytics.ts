@@ -41,6 +41,12 @@ export const analyticsCategories = {
   form: "Forms",
   course: "Courses",
   store: "Store",
+  booking: "Bookings",
+  event: "Events",
+  newsletter: "Newsletter",
+  community: "Community",
+  support: "Support",
+  gift: "Gifts",
 } as const;
 export type AnalyticsCategory = keyof typeof analyticsCategories;
 
@@ -442,6 +448,69 @@ export const analyticsEvents = {
     goal: false,
     properties: ["q", "results"],
   },
+  // Site search, events, newsletter & support soft events (PRD 162).
+  site_searched: {
+    label: "Searched the site",
+    description:
+      "A visitor searched the site's search dialog. Sent once they stop typing, with the query and result count.",
+    source: "client",
+    category: "site",
+    goal: false,
+    properties: ["q", "results"],
+  },
+  event_viewed: {
+    label: "Viewed an event",
+    description:
+      "A visitor opened an event page. Sent once per event page view, with the event's id.",
+    source: "client",
+    category: "event",
+    goal: true,
+    goalFilter: "path",
+    properties: ["event"],
+  },
+  newsletter_post_viewed: {
+    label: "Read a newsletter issue",
+    description:
+      "A visitor opened a newsletter issue on the web, with the issue's slug and whether it is paid.",
+    source: "client",
+    category: "newsletter",
+    goal: true,
+    goalFilter: "path",
+    properties: ["post", "paid"],
+  },
+  newsletter_poll_voted: {
+    label: "Voted in a newsletter poll",
+    description: "A reader submitted a vote in a newsletter post poll.",
+    source: "client",
+    category: "newsletter",
+    goal: true,
+    properties: ["post", "poll"],
+  },
+  newsletter_podcast_played: {
+    label: "Played a podcast episode",
+    description: "A listener started playing a newsletter podcast episode.",
+    source: "client",
+    category: "newsletter",
+    goal: true,
+    properties: ["post"],
+  },
+  support_started: {
+    label: "Started a support chat",
+    description:
+      "A visitor or member sent their first message in the support chat.",
+    source: "client",
+    category: "support",
+    goal: true,
+    properties: ["surface"],
+  },
+  support_rated: {
+    label: "Rated a support chat",
+    description: "A visitor or member rated a resolved support conversation.",
+    source: "client",
+    category: "support",
+    goal: false,
+    properties: ["score"],
+  },
 
   // Server: facts the server is sure of.
   paywall_converted: {
@@ -725,6 +794,114 @@ export const analyticsEvents = {
     category: "affiliate",
     goal: false,
     properties: ["affiliateId", "currency", "amount"],
+  },
+  // Bookings, events, community, newsletter referrals & gifts (PRD 162).
+  "booking.booked": {
+    label: "Booked a session",
+    description:
+      "A booking was confirmed (free, paid through Stripe, or redeemed from a package).",
+    source: "server",
+    category: "booking",
+    goal: true,
+    properties: ["type", "amount", "currency"],
+  },
+  "booking.cancelled": {
+    label: "Cancelled a booking",
+    description: "A confirmed booking was cancelled by the guest or host.",
+    source: "server",
+    category: "booking",
+    goal: false,
+    properties: ["type"],
+  },
+  "booking.rescheduled": {
+    label: "Rescheduled a booking",
+    description: "A confirmed booking was moved to a new slot.",
+    source: "server",
+    category: "booking",
+    goal: false,
+    properties: ["type"],
+  },
+  "booking.package_purchased": {
+    label: "Bought a session package",
+    description:
+      "Stripe's webhook confirmed a paid booking session package order.",
+    source: "server",
+    category: "booking",
+    goal: true,
+    properties: ["package", "amount", "currency"],
+  },
+  "event.registered": {
+    label: "Registered for an event",
+    description: "A visitor or member registered or RSVP'd for an event.",
+    source: "server",
+    category: "event",
+    goal: true,
+    properties: ["event", "kind"],
+  },
+  "event.ticket_purchased": {
+    label: "Bought an event ticket",
+    description: "Stripe's webhook confirmed a paid event ticket order.",
+    source: "server",
+    category: "event",
+    goal: true,
+    properties: ["event", "order", "amount", "currency", "quantity"],
+  },
+  "event.checked_in": {
+    label: "Checked in to an event",
+    description: "An attendee ticket was checked in at the door.",
+    source: "server",
+    category: "event",
+    goal: false,
+    properties: ["event"],
+  },
+  "newsletter.referral_converted": {
+    label: "Referred a newsletter subscriber",
+    description:
+      "A referred subscriber confirmed their email and credited the referrer.",
+    source: "server",
+    category: "newsletter",
+    goal: true,
+    properties: ["referrer"],
+  },
+  "community.joined": {
+    label: "Joined the community",
+    description: "A member joined the community (directly or upon approval).",
+    source: "server",
+    category: "community",
+    goal: true,
+    properties: ["how"],
+  },
+  "community.post_created": {
+    label: "Created a community post",
+    description: "A member published a new post in a community space.",
+    source: "server",
+    category: "community",
+    goal: true,
+    properties: ["space"],
+  },
+  "community.reply_created": {
+    label: "Replied in the community",
+    description: "A member posted a reply or chat message in a space.",
+    source: "server",
+    category: "community",
+    goal: false,
+    properties: ["space"],
+  },
+  "gift.purchased": {
+    label: "Bought a gift membership",
+    description: "Stripe's webhook confirmed a paid gift membership checkout.",
+    source: "server",
+    category: "gift",
+    goal: true,
+    properties: ["plan", "amount", "currency"],
+  },
+  "gift.redeemed": {
+    label: "Redeemed a gift membership",
+    description: "A recipient redeemed a gift membership link.",
+    source: "server",
+    category: "gift",
+    goal: true,
+    properties: ["plan"],
   },
 } as const satisfies Record<string, Definition>;
 

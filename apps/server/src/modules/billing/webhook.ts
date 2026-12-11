@@ -329,6 +329,20 @@ async function giftSession(
     context.at,
   );
   if (paid === false) return false;
+  if (paid) {
+    const session = event.data.object;
+    context.captures.push({
+      event: "gift.purchased",
+      userId: session.metadata?.buyerUserId ?? `gift:${paid}`,
+      properties: {
+        ...(session.metadata?.plan ? { plan: session.metadata.plan } : {}),
+        ...(typeof session.amount_total === "number"
+          ? { amount: session.amount_total }
+          : {}),
+        ...(session.currency ? { currency: session.currency } : {}),
+      },
+    });
+  }
   const told = context.giftPaid;
   if (paid && told) context.afterCommit.push(() => told(paid));
   return true;

@@ -18,6 +18,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
+import { analytics } from "../../lib/analytics";
 import { api, post } from "../../lib/api";
 import { problem } from "../audience/api";
 import { sessionOptions } from "../auth/queries";
@@ -64,8 +65,13 @@ export function NewsletterPostPoll({
   const vote = useMutation({
     mutationFn: (choices: string[]) =>
       post(pollApi(postId), pollViewSchema, { choices }, "PUT"),
-    onSuccess: (next) =>
-      client.setQueryData(postPollOptions(postId).queryKey, next),
+    onSuccess: (next) => {
+      client.setQueryData(postPollOptions(postId).queryKey, next);
+      analytics.track("newsletter_poll_voted", {
+        post: postId,
+        poll: poll.question.slice(0, 120),
+      });
+    },
   });
   const view = shown.data ?? pollAsWritten(poll);
   const signedOut = session.isSuccess && !session.data;

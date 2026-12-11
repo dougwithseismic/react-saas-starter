@@ -32,6 +32,7 @@ import {
   schema,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import type { AnalyticsSink } from "../analytics/analytics.js";
 import type { Profiles } from "../members/profiles.js";
 import type { Polls } from "../polls/service.js";
 import type { Realtime } from "../realtime/hub.js";
@@ -134,6 +135,7 @@ export type CommunityRuntime = {
   membersHomePath?: () => Promise<string>;
   getMailReady: () => () => Promise<boolean>;
   getLiveChannel: () => Pick<Realtime, "publish"> | null;
+  analytics?: AnalyticsSink;
 };
 
 /** What a banned member reads on every space. */
