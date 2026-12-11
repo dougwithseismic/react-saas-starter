@@ -1,9 +1,8 @@
 /*
- * Admin → Developers, the jobs (PRD 105, part B): the scheduled jobs
- * written in apps/server/src/app/index.ts, each with its schedule in plain
- * words, its next and last run, and the run log. Admins run one now;
- * viewers read it all but errors and stacks. The run log's filters are in
- * the URL (?job=, ?jobStatus=).
+ * Admin → Developers — Jobs and Job runs (PRD 105, part B; PRD 157):
+ * scheduled jobs in apps/server/src/app/index.ts with a TanStack DataTable
+ * run log (10 rows per page, pagination, sorting, search, job/status filters
+ * and inline error/stack disclosure).
  */
 import {
   type AppJob,
@@ -15,6 +14,8 @@ import {
 import {
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   EmptyState,
   Select,
   SelectContent,
@@ -27,6 +28,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { CalendarClock, Play, ScrollText, TriangleAlert } from "lucide-react";
+import { useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
@@ -65,7 +67,6 @@ export default defineApp({
   },
 });`;
 
-/** No job yet: what one looks like and how to try it. */
 function FirstJob() {
   return (
     <div className="grid gap-3 px-1 py-2">
@@ -115,7 +116,12 @@ function RunNow({ job, running }: { job: string; running: boolean }) {
       });
       toast.success(`Running ${job} now: it shows below, marked manual`);
       void navigate({
-        search: (prev) => ({ ...prev, job, jobStatus: undefined }),
+        search: (prev) => ({
+          ...prev,
+          tab: "jobs",
+          job,
+          jobStatus: undefined,
+        }),
       });
     },
     onError: (error) => toast.error(error.message),
@@ -198,7 +204,11 @@ function JobsCard({ jobs, readOnly }: { jobs: AppJob[]; readOnly: boolean }) {
                   {job.lastRun && last ? (
                     <Link
                       to="/admin/developers"
-                      search={(prev) => ({ ...prev, job: job.name })}
+                      search={(prev) => ({
+                        ...prev,
+                        tab: "jobs",
+                        job: job.name,
+                      })}
                       className="flex items-center gap-1.5 text-(--fr-text-muted) hover:text-foreground"
                     >
                       Last run
@@ -218,6 +228,7 @@ function JobsCard({ jobs, readOnly }: { jobs: AppJob[]; readOnly: boolean }) {
                       to="/admin/developers"
                       search={(prev) => ({
                         ...prev,
+                        tab: "jobs",
                         job: job.name,
                         jobStatus: "failed",
                       })}
@@ -237,33 +248,22 @@ function JobsCard({ jobs, readOnly }: { jobs: AppJob[]; readOnly: boolean }) {
   );
 }
 
-function JobRunLine({ run, readOnly }: { run: JobRun; readOnly: boolean }) {
-  const badge = statusBadge[run.status];
-  // The stack's first line repeats the error shown above it.
+const jobRunHelper = createDataTableColumnHelper<JobRun>();
+
+function JobRunDetailRow({
+  run,
+  readOnly,
+}: {
+  run: JobRun;
+  readOnly: boolean;
+}) {
   const frames = run.stack?.split("\n").slice(1).join("\n").trim();
   const failed = run.status === "failed" || run.status === "timed_out";
+  if (!run.error && !frames && !run.stillGoing && !(failed && readOnly)) {
+    return null;
+  }
   return (
-    <li
-      aria-label={`${run.job} at ${when(run.startedAt)}`}
-      className="grid gap-1 border-(--fr-card-border) border-b py-2 last:border-b-0"
-    >
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className="flex flex-wrap items-center gap-2">
-            <code className="min-w-0 break-all font-mono font-[550] text-[12px] text-foreground">
-              {run.job}
-            </code>
-            {run.manual && <Badge variant="outline">Manual</Badge>}
-            {run.stillGoing && <Badge variant="tint">Still going</Badge>}
-          </span>
-          <span className="text-(--fr-text-muted)">
-            {relativeTime(run.startedAt)}
-            {run.durationMs !== null ? ` · ${run.durationMs} ms` : ""}
-            {run.manual ? "" : ` · due ${when(run.dueAt)}`}
-          </span>
-        </span>
-        <Badge variant={badge.variant}>{badge.label}</Badge>
-      </span>
+    <div className="grid gap-1 pt-1">
       {run.error && (
         <span className="break-words text-destructive">{run.error}</span>
       )}
@@ -288,7 +288,7 @@ function JobRunLine({ run, readOnly }: { run: JobRun; readOnly: boolean }) {
           Errors are shown to admins only.
         </span>
       )}
-    </li>
+    </div>
   );
 }
 
@@ -305,89 +305,167 @@ function JobRunsCard({
     jobRunsOptions({ job: search.job, status: search.jobStatus }),
   );
   const filtered = Boolean(search.job || search.jobStatus);
+
+  const columns = useMemo(
+    () => [
+      jobRunHelper.accessor("job", {
+        header: "Job",
+        cell: (info) => {
+          const run = info.row.original;
+          return (
+            <span className="flex flex-wrap items-center gap-1.5">
+              <code className="font-mono font-[550] text-[12px] text-foreground">
+                {run.job}
+              </code>
+              {run.manual && <Badge variant="outline">Manual</Badge>}
+              {run.stillGoing && <Badge variant="tint">Still going</Badge>}
+            </span>
+          );
+        },
+      }),
+      jobRunHelper.accessor("startedAt", {
+        header: "Started",
+        cell: (info) => {
+          const run = info.row.original;
+          return (
+            <span className="tabular-nums text-(--fr-text-muted)">
+              {relativeTime(run.startedAt)}
+              {run.manual ? "" : ` · due ${when(run.dueAt)}`}
+            </span>
+          );
+        },
+      }),
+      jobRunHelper.accessor("durationMs", {
+        header: "Duration",
+        cell: (info) => {
+          const value = info.getValue();
+          return (
+            <span className="tabular-nums text-(--fr-text-muted)">
+              {value !== null ? `${value} ms` : "—"}
+            </span>
+          );
+        },
+      }),
+      jobRunHelper.accessor("status", {
+        header: "Status",
+        cell: (info) => {
+          const badge = statusBadge[info.getValue()];
+          return <Badge variant={badge.variant}>{badge.label}</Badge>;
+        },
+      }),
+    ],
+    [],
+  );
+
+  const rows = runs.data?.runs ?? [];
+
   return (
     <SettingsCard
       title="Job runs"
-      description={`The latest ${jobLimits.recentRuns}, newest first, kept for ${jobLimits.retentionDays} days. Manual runs came from Run now or pnpm jobs:run.`}
+      description={`The latest ${jobLimits.recentRuns}, newest first, kept for ${jobLimits.retentionDays} days. Showing 10 per page; manual runs came from Run now or pnpm jobs:run.`}
     >
-      <div className="flex flex-wrap gap-2">
-        <Select
-          value={search.job ?? "all"}
-          onValueChange={(value) =>
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                job: value === "all" ? undefined : value,
-              }),
-            })
-          }
-        >
-          <SelectTrigger aria-label="Job" className="w-auto min-w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All jobs</SelectItem>
-            {jobs.map((job) => (
-              <SelectItem key={job.name} value={job.name}>
-                {job.name}
-              </SelectItem>
-            ))}
-            {search.job && !jobs.some((job) => job.name === search.job) && (
-              <SelectItem value={search.job}>{search.job}</SelectItem>
-            )}
-          </SelectContent>
-        </Select>
-        <Select
-          value={search.jobStatus ?? "all"}
-          onValueChange={(value) =>
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                jobStatus:
-                  value === "all" ? undefined : (value as JobRunStatus),
-              }),
-            })
-          }
-        >
-          <SelectTrigger aria-label="Job status" className="w-auto min-w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Any status</SelectItem>
-            {(Object.keys(statusLabels) as JobRunStatus[]).map((status) => (
-              <SelectItem key={status} value={status}>
-                {statusLabels[status]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
       {runs.isPending ? (
         <Loading />
       ) : runs.isError ? (
         <QueryError error={runs.error} retry={() => runs.refetch()} />
-      ) : runs.data.runs.length === 0 ? (
-        <EmptyState
-          icon={<ScrollText aria-hidden />}
-          title={filtered ? "No job runs match" : "No job runs yet"}
-          description={
-            filtered
-              ? "Try another job or status."
-              : "Each time a job runs it shows here, with its error if it failed."
+      ) : (
+        <DataTable
+          data={rows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          pageSize={10}
+          dense
+          ariaLabel="Job runs"
+          searchPlaceholder="Search job runs…"
+          globalFilterFn={(run, query) =>
+            run.job.toLowerCase().includes(query) ||
+            run.status.toLowerCase().includes(query) ||
+            (run.error?.toLowerCase().includes(query) ?? false)
+          }
+          renderSubRow={(run) => {
+            const detail = JobRunDetailRow({ run, readOnly });
+            return detail;
+          }}
+          toolbar={
+            <>
+              <Select
+                value={search.job ?? "all"}
+                onValueChange={(value) =>
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      tab: "jobs",
+                      job: value === "all" ? undefined : value,
+                    }),
+                  })
+                }
+              >
+                <SelectTrigger aria-label="Job" className="w-auto min-w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All jobs</SelectItem>
+                  {jobs.map((job) => (
+                    <SelectItem key={job.name} value={job.name}>
+                      {job.name}
+                    </SelectItem>
+                  ))}
+                  {search.job &&
+                    !jobs.some((job) => job.name === search.job) && (
+                      <SelectItem value={search.job}>{search.job}</SelectItem>
+                    )}
+                </SelectContent>
+              </Select>
+              <Select
+                value={search.jobStatus ?? "all"}
+                onValueChange={(value) =>
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      tab: "jobs",
+                      jobStatus:
+                        value === "all" ? undefined : (value as JobRunStatus),
+                    }),
+                  })
+                }
+              >
+                <SelectTrigger
+                  aria-label="Job status"
+                  className="w-auto min-w-36"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Any status</SelectItem>
+                  {(Object.keys(statusLabels) as JobRunStatus[]).map(
+                    (status) => (
+                      <SelectItem key={status} value={status}>
+                        {statusLabels[status]}
+                      </SelectItem>
+                    ),
+                  )}
+                </SelectContent>
+              </Select>
+            </>
+          }
+          emptyState={
+            <EmptyState
+              icon={<ScrollText aria-hidden />}
+              title={filtered ? "No runs match" : "No runs yet"}
+              description={
+                filtered
+                  ? "Try another job or status."
+                  : "Each time a job runs it shows here, with how long it took and any error."
+              }
+            />
           }
         />
-      ) : (
-        <ul aria-label="Job runs" className="grid">
-          {runs.data.runs.map((run) => (
-            <JobRunLine key={run.id} run={run} readOnly={readOnly} />
-          ))}
-        </ul>
       )}
     </SettingsCard>
   );
 }
 
-/** The jobs and, once there are any, their run log. */
+/** Jobs and their run log, mounted on Admin → Developers (Jobs tab). */
 export function JobsSection({ readOnly }: { readOnly: boolean }) {
   const jobs = useQuery(jobsOptions);
   if (jobs.isPending) return <Loading />;
@@ -396,9 +474,7 @@ export function JobsSection({ readOnly }: { readOnly: boolean }) {
   return (
     <>
       <JobsCard jobs={jobs.data.jobs} readOnly={readOnly} />
-      {jobs.data.jobs.length > 0 && (
-        <JobRunsCard jobs={jobs.data.jobs} readOnly={readOnly} />
-      )}
+      <JobRunsCard jobs={jobs.data.jobs} readOnly={readOnly} />
     </>
   );
 }
