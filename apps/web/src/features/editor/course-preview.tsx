@@ -1,7 +1,7 @@
 /*
- * Previewing the Course page (PRD 156, part C1): which course the page
- * editor draws it with, in a bar over the canvas, as a product's (part
- * A1). Every course is listed, drafts too, with the sample course to
+ * Previewing the Course page and course designs (PRD 156, parts C1 and
+ * C2): which course the page editor draws it with, in a bar over the
+ * canvas, as a product's (part A1). Every course is listed, drafts too, with the sample course to
  * design with. Nothing is saved: the choice is the address's `?course=`,
  * so a link opens the page with the same one.
  */
@@ -9,8 +9,8 @@ import {
   type CoursePagePreview,
   courseFieldValue,
   coursePageData,
-  coursePageSlugs,
   coursePath,
+  designSourceOf,
   type Page,
   type SiteCourse,
 } from "@repo/contracts";
@@ -28,7 +28,7 @@ import { patchEditorSearch } from "./search";
 const sampleChoice = "_sample";
 
 function usePreview(page: Page) {
-  const on = page.slug === coursePageSlugs.course;
+  const on = designSourceOf(page.slug) === "course";
   const chosen = useSearch({
     strict: false,
     select: (search: { course?: string }) => search.course,

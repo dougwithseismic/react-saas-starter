@@ -16,7 +16,7 @@
  * One that can't be drawn says so, with the page's name and why, and tries
  * again when it's next brought to the screen.
  */
-import type { SiteEvents, SiteStore } from "@repo/contracts";
+import type { SiteCourse, SiteEvents, SiteStore } from "@repo/contracts";
 import { cn } from "@repo/ui";
 import {
   lazy,
@@ -73,14 +73,15 @@ export function PreviewFrame({
   src: string;
   /**
    * A page's draft (or one block of it) to draw in this page instead, and
-   * the event, product or category its fields are filled in with (PRD
-   * 155, 156).
+   * the event, product, category or course its fields are filled in with
+   * (PRD 155, 156).
    */
   draft?: {
     page: string;
     node?: string;
     events?: SiteEvents;
     store?: SiteStore;
+    course?: SiteCourse;
   };
   /** What it shows: the placeholder and any error name it. */
   title: string;
@@ -229,6 +230,7 @@ export function PreviewFrame({
                   node={draft.node}
                   events={draft.events}
                   store={draft.store}
+                  course={draft.course}
                   height={height}
                   onDrawn={() => drawnHere.current?.drawn()}
                   onError={(why) => drawnHere.current?.fail(why)}
@@ -311,6 +313,7 @@ export function PagePreview({
   width,
   events,
   store,
+  course,
   className,
 }: {
   pageId: string;
@@ -320,12 +323,14 @@ export function PagePreview({
   events?: SiteEvents;
   /** A store design's product or category (PRD 156); a sample when left out. */
   store?: SiteStore;
+  /** A course design's course (PRD 156, part C2); the sample when left out. */
+  course?: SiteCourse;
   className?: string;
 }) {
   return (
     <PreviewFrame
       src={draftFrameSrc(pageId)}
-      draft={{ page: pageId, events, store }}
+      draft={{ page: pageId, events, store, course }}
       title={title}
       scale={width === undefined ? undefined : width / previewViewport.width}
       className={className}

@@ -12,11 +12,12 @@
  */
 import {
   bookingPageSlugs,
-  coursePageSlugs,
+  designSourceOf,
   isEventDesignSlug,
   type NavMode,
   newsletterPageSlugs,
   type PageContent,
+  type SiteCourse,
   type SiteEvents,
   type SiteStore,
   type SiteStyles,
@@ -89,6 +90,7 @@ export default function DraftPreview({
   node,
   events: given,
   store: givenStore,
+  course: givenCourse,
   height,
   onDrawn,
   onError,
@@ -107,6 +109,11 @@ export default function DraftPreview({
    * 156): the made-up product, or /shop, when left out.
    */
   store?: SiteStore;
+  /**
+   * The course a course design is filled in with (PRD 156, part C2): the
+   * sample course when left out.
+   */
+  course?: SiteCourse;
   /** How much of it the preview shows, in CSS pixels at a desktop's width. */
   height: number;
   /** Called once what's drawn has settled: the draft, its styles, its blocks. */
@@ -194,9 +201,13 @@ export default function DraftPreview({
     data.page.slug === newsletterPageSlugs.post
       ? sampleSiteNewsletter
       : undefined;
-  // The Course page with the sample course (PRD 156, part C1).
+  // The Course page and course designs with the sample course (PRD 156,
+  // parts C1 and C2).
   const course =
-    data.page.slug === coursePageSlugs.course ? editorSampleSite : undefined;
+    givenCourse ??
+    (designSourceOf(data.page.slug) === "course"
+      ? editorSampleSite
+      : undefined);
   // The Booking type page with the made-up type (PRD 156, part D).
   const booking =
     data.page.slug === bookingPageSlugs.type ? sampleBooking : undefined;

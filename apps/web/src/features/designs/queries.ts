@@ -10,6 +10,7 @@ import {
   type DesignMade,
   type DesignSourceId,
   designMadeSchema,
+  type SiteCourse,
   type SiteEvents,
   type SiteStore,
 } from "@repo/contracts";
@@ -29,7 +30,7 @@ export type Design = {
   /** How many items chose it; `usersOf` names the first of them. */
   uses: number;
 };
-/** An item that chose a design: an event, a product, a category. */
+/** An item that chose a design: an event, a product, a category, a course. */
 export type DesignUser = { id: string; title: string };
 export type DesignList<D extends Design = Design> = {
   designs: D[];
@@ -73,7 +74,11 @@ export function designsApi<D extends Design, U extends DesignUser>(
 }
 
 /** What a design is drawn with: the item its fields are filled in with. */
-export type DesignFill = { events?: SiteEvents; store?: SiteStore };
+export type DesignFill = {
+  events?: SiteEvents;
+  store?: SiteStore;
+  course?: SiteCourse;
+};
 
 /**
  * A source's designs as its Designs tab and Page design card use them.
@@ -101,7 +106,7 @@ export type DesignKind<
   useFill: (slug?: string) => DesignFill;
   /** Reads the source's items again after their designs change. */
   useRefreshItems: () => () => unknown;
-  /** The page editor previewing an item: `?event=`, `?product=`. */
+  /** The page editor previewing an item: `?event=`, `?product=`, `?course=`. */
   previewing: (slug: string) => PageEditorSearch;
   /** An item's page, for Preview. */
   pathOf: (slug: string) => string;

@@ -35,10 +35,12 @@ page is edited after a variant was copied from it, the variant says so and can c
 keeping its edits. Compare shows two variants side by side, at desktop or phone width.
 
 The **Course page** (`courses/course`, PRD 99 part B2) can be tested too, though it has no
-address of its own: it's how every course's page at `/courses/<course>` looks, so a test on it
-runs on all of them (`GET /api/pages?path=/courses/<course>` lists its tests as for any page). New
-experiment lists it as "Course (every course, e.g. /courses/growth)"
-(`pageIsTestable`, `testPageLabel`). A published course's address stands in for it in View
+address of its own: it's how a course's page at `/courses/<course>` looks, so a test on it
+runs on the courses drawn with it (`GET /api/pages?path=/courses/<course>` lists its tests as for
+any page). Since PRD 156 (part C2) a course can be drawn with another design: the Course page
+draws the courses on Default while it's the default, and none while another design is. New
+experiment lists it as "Course (courses drawn with it, e.g. /courses/growth)"
+(`pageIsTestable`, `testPageLabel`). A published course drawn with it stands in for it in View
 page, previews, Compare and the baseline estimate (`useTestPath` in
 `features/experiments/test-path.ts`), or `/courses` while there's none. A goal of "Enrolled in
 a course" (`course.enrolled`) measures which version gets more people started.

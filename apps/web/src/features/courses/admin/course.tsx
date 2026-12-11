@@ -98,6 +98,7 @@ import {
 import { Loading, QueryError } from "../../../components/query-state";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
+import { PageDesignCard } from "../../designs/design-card";
 import { ShareButton } from "../../links/share";
 import {
   finalSlug,
@@ -113,6 +114,7 @@ import {
 } from "../queries";
 import type { CourseTab } from "../search";
 import { CourseAnalyticsTab } from "./analytics";
+import { courseDesignKind } from "./design-kind";
 import { CourseStatusBadge, refreshCourses } from "./list";
 import { CourseSaleCard } from "./sale";
 import { StudentsTab } from "./students";
@@ -1386,6 +1388,14 @@ function Details({
             </Field>
           )}
         </SettingsCard>
+
+        {/* Its page's design (PRD 156, part C2): saved on its own, not
+            with the details. */}
+        <PageDesignCard
+          kind={courseDesignKind}
+          item={course}
+          extra={undefined}
+        />
 
         <SettingsCard
           title="Teacher"

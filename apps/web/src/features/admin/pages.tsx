@@ -1425,6 +1425,7 @@ const designBadges = {
   event: "Event design",
   product: "Product design",
   category: "Category design",
+  course: "Course design",
 } as const satisfies Record<DesignSourceId, string>;
 
 /** Where a page lives: its path, or what kind of page it is. */

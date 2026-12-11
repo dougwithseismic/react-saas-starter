@@ -167,6 +167,12 @@ export const pagesSearch = adminListSearch.extend({
 });
 export type PagesSearch = z.infer<typeof pagesSearch>;
 
+/** A list's Designs tab: the designs its items' pages use (PRD 155, 156). */
+const designsTab = z.enum(["designs"]).optional().catch(undefined);
+
+/** Admin → Courses: the search, or the Designs tab (PRD 156, part C2). */
+export const adminCoursesSearch = adminListSearch.extend({ tab: designsTab });
+
 /**
  * Admin → Events (PRD 147, part A): the search, rows or a grid of covers,
  * which events (upcoming, unless set) and who they're for.
@@ -174,8 +180,8 @@ export type PagesSearch = z.infer<typeof pagesSearch>;
 export const adminEventsShows = ["upcoming", "past", "drafts"] as const;
 export type AdminEventsShow = (typeof adminEventsShows)[number];
 export const adminEventsSearch = adminListSearch.extend({
-  // The Designs tab (PRD 155, part C): the designs events' pages use.
-  tab: z.enum(["designs"]).optional().catch(undefined),
+  // The Designs tab (PRD 155, part C).
+  tab: designsTab,
   layout: pagesLayout,
   show: z.enum(adminEventsShows).optional().catch(undefined),
   audience: z.enum(eventAudiences).optional().catch(undefined),

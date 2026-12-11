@@ -10,7 +10,6 @@ import {
   bookingPageSlugs,
   componentIdsIn,
   componentInstanceBlock,
-  coursePageSlugs,
   defaultOverlaySettings,
   designSourceOf,
   designSources,
@@ -2434,7 +2433,7 @@ function EditorChrome({
                     <StorePreviewBar page={page} />
                   ) : page.slug === newsletterPageSlugs.post ? (
                     <PostPreviewBar page={page} />
-                  ) : page.slug === coursePageSlugs.course ? (
+                  ) : design === "course" ? (
                     <CoursePreviewBar page={page} />
                   ) : page.slug === bookingPageSlugs.type ? (
                     <BookingPreviewBar />

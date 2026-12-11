@@ -391,6 +391,13 @@ export const auditActions = {
   "store.category_design_default_set": "Made a category design the default",
   "store.category_design_deleted": "Deleted a category design",
   "store.category_design_chosen": "Chose a category's design",
+  // PRD 156, part C2: course designs, and each course's.
+  "course.design_created": "Added a course design",
+  "course.design_duplicated": "Duplicated a course design",
+  "course.design_renamed": "Renamed a course design",
+  "course.design_default_set": "Made a course design the default",
+  "course.design_deleted": "Deleted a course design",
+  "course.design_chosen": "Chose a course's design",
   // Courses (PRD 99, part B1): cohorts and students.
   "course.cohort_created": "Added a cohort",
   "course.cohort_updated": "Edited a cohort",

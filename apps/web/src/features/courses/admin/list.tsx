@@ -2,7 +2,8 @@
  * Admin → Courses (PRD 99, part A): every course with its lessons, how
  * many people are enrolled and the share who finished, and how it opens.
  * A new course starts as a draft with one module; the sample course says
- * it's sample content and can be removed.
+ * it's sample content and can be removed. Designs (`?tab=designs`, PRD
+ * 156, part C2) lists the designs courses' pages are drawn with.
  */
 import {
   type AdminCourseSummary,
@@ -23,6 +24,8 @@ import {
   Field,
   Input,
   PrefixedInput,
+  Segmented,
+  SegmentedItem,
   Table,
   TableBody,
   TableCell,
@@ -41,8 +44,10 @@ import { queryClient } from "../../../lib/query-client";
 import { ExportLink } from "../../admin/export-link";
 import { ClickableRow, EmptyRow, ListToolbar } from "../../admin/list";
 import { slugify } from "../../admin/pages";
+import { DesignsTab } from "../../designs/designs-tab";
 import { finalSlug, typedSlug, useReadOnly } from "../../store/admin/shared";
 import { adminCourses, adminCoursesOptions } from "../queries";
+import { courseDesignKind } from "./design-kind";
 
 export function CourseStatusBadge({
   status,
@@ -269,9 +274,9 @@ function CoursePagesAlert({
         )
       }
     >
-      Every course is shown through the Course page, designed once in the
-      editor, and /courses lists them. Until they're there, those addresses
-      answer “not found”.
+      Every course is shown through the Course page, or a design made from it,
+      and /courses lists them. Until they're there, those addresses answer “not
+      found”.
     </Alert>
   );
 }
@@ -285,6 +290,13 @@ export default function AdminCoursesPage() {
   const [creating, setCreating] = useState(false);
   const query = useQuery(adminCoursesOptions);
   const data = query.data;
+  const designs = search.tab === "designs";
+  // Over the courses and over their designs: either needs the pages.
+  const pagesAlert = data && (
+    <div className="grid gap-3 px-5 pt-4 empty:hidden">
+      <CoursePagesAlert pages={data.pages} />
+    </div>
+  );
   const empty = data && data.courses.length === 0;
   const term = search.q?.toLowerCase() ?? "";
   const shown = (data?.courses ?? []).filter(
@@ -299,9 +311,9 @@ export default function AdminCoursesPage() {
         title="Courses"
         total={data?.courses.length}
         titleOnPhones={false}
-        search={search.q}
+        search={designs ? undefined : search.q}
         onSearch={
-          data?.courses.length
+          data?.courses.length && !designs
             ? (q) =>
                 void navigate({
                   to: "/admin/courses",
@@ -310,8 +322,32 @@ export default function AdminCoursesPage() {
             : undefined
         }
       >
+        <Segmented
+          type="single"
+          aria-label="Show"
+          value={designs ? "designs" : "courses"}
+          className="w-auto shrink-0"
+          onValueChange={(value) =>
+            value &&
+            void navigate({
+              to: "/admin/courses",
+              search: (prev) => ({
+                ...prev,
+                tab: value === "designs" ? "designs" : undefined,
+              }),
+              replace: true,
+            })
+          }
+        >
+          <SegmentedItem value="courses" className="px-2.5">
+            Courses
+          </SegmentedItem>
+          <SegmentedItem value="designs" className="px-2.5">
+            Designs
+          </SegmentedItem>
+        </Segmented>
         {/* Every course's students (PRD 134); off for the read-only demo. */}
-        {!!data?.courses.length && (
+        {!!data?.courses.length && !designs && (
           <ExportLink
             href={siteExportPaths.students}
             hint="A row per enrolment across every course, as CSV"
@@ -320,7 +356,7 @@ export default function AdminCoursesPage() {
             <span className="max-sm:sr-only">Export students</span>
           </ExportLink>
         )}
-        {!readOnly && (
+        {!readOnly && !designs && (
           <>
             <Button asChild variant="secondary" aria-label="Import courses">
               <Link to="/admin/courses/import">
@@ -335,93 +371,96 @@ export default function AdminCoursesPage() {
           </>
         )}
       </ListToolbar>
-      <div className="min-h-0 flex-1 overflow-auto">
-        {data && (
-          <div className="grid gap-3 px-5 pt-4 empty:hidden">
-            <CoursePagesAlert pages={data.pages} />
-          </div>
-        )}
-        {query.isError ? (
-          <div className="p-5">
-            <QueryError error={query.error} retry={() => query.refetch()} />
-          </div>
-        ) : !data ? (
-          <div className="p-5">
-            <Loading />
-          </div>
-        ) : empty ? (
-          <EmptyState onNew={() => setCreating(true)} readOnly={readOnly} />
-        ) : (
-          <Table className="mt-2">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Course</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Lessons</TableHead>
-                <TableHead className="text-right max-md:hidden">
-                  Enrolled
-                </TableHead>
-                <TableHead className="text-right max-md:hidden">
-                  Completed
-                </TableHead>
-                <TableHead className="max-lg:hidden">Access</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.length === 0 && (
-                <EmptyRow columns={6}>No courses match.</EmptyRow>
-              )}
-              {shown.map((row) => (
-                <ClickableRow
-                  key={row.id}
-                  onActivate={() =>
-                    void navigate({
-                      to: "/admin/courses/$courseId",
-                      params: { courseId: row.id },
-                    })
-                  }
-                >
-                  <TableCell className="max-w-0 w-[40%]">
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <Cover src={row.cover?.src ?? null} />
-                      <span className="grid min-w-0">
-                        <Link
-                          to="/admin/courses/$courseId"
-                          params={{ courseId: row.id }}
-                          className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
-                        >
-                          {row.title}
-                        </Link>
-                        <span className="truncate text-(--fr-text-muted) text-[11px]">
-                          {coursePath(row.slug)}
-                          {row.sample ? " · Sample content" : ""}
+      {designs ? (
+        <>
+          {pagesAlert}
+          <DesignsTab kind={courseDesignKind} />
+        </>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto">
+          {pagesAlert}
+          {query.isError ? (
+            <div className="p-5">
+              <QueryError error={query.error} retry={() => query.refetch()} />
+            </div>
+          ) : !data ? (
+            <div className="p-5">
+              <Loading />
+            </div>
+          ) : empty ? (
+            <EmptyState onNew={() => setCreating(true)} readOnly={readOnly} />
+          ) : (
+            <Table className="mt-2">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Course</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Lessons</TableHead>
+                  <TableHead className="text-right max-md:hidden">
+                    Enrolled
+                  </TableHead>
+                  <TableHead className="text-right max-md:hidden">
+                    Completed
+                  </TableHead>
+                  <TableHead className="max-lg:hidden">Access</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.length === 0 && (
+                  <EmptyRow columns={6}>No courses match.</EmptyRow>
+                )}
+                {shown.map((row) => (
+                  <ClickableRow
+                    key={row.id}
+                    onActivate={() =>
+                      void navigate({
+                        to: "/admin/courses/$courseId",
+                        params: { courseId: row.id },
+                      })
+                    }
+                  >
+                    <TableCell className="max-w-0 w-[40%]">
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <Cover src={row.cover?.src ?? null} />
+                        <span className="grid min-w-0">
+                          <Link
+                            to="/admin/courses/$courseId"
+                            params={{ courseId: row.id }}
+                            className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
+                          >
+                            {row.title}
+                          </Link>
+                          <span className="truncate text-(--fr-text-muted) text-[11px]">
+                            {coursePath(row.slug)}
+                            {row.sample ? " · Sample content" : ""}
+                          </span>
                         </span>
                       </span>
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <CourseStatusBadge status={row.status} />
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right tabular-nums">
-                    {row.published === row.lessons
-                      ? row.lessons
-                      : `${row.published} of ${row.lessons}`}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums max-md:hidden">
-                    {row.enrolments}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums max-md:hidden">
-                    {row.enrolments ? percent(row.completion) : "—"}
-                  </TableCell>
-                  <TableCell className="max-w-0 truncate text-muted-foreground max-lg:hidden">
-                    {courseAccessSentence(row.access)}
-                  </TableCell>
-                </ClickableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </div>
+                    </TableCell>
+                    <TableCell>
+                      <CourseStatusBadge status={row.status} />
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      {row.published === row.lessons
+                        ? row.lessons
+                        : `${row.published} of ${row.lessons}`}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums max-md:hidden">
+                      {row.enrolments}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums max-md:hidden">
+                      {row.enrolments ? percent(row.completion) : "—"}
+                    </TableCell>
+                    <TableCell className="max-w-0 truncate text-muted-foreground max-lg:hidden">
+                      {courseAccessSentence(row.access)}
+                    </TableCell>
+                  </ClickableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+      )}
       <NewCourseDialog open={creating} onOpenChange={setCreating} />
     </div>
   );

@@ -1,10 +1,11 @@
 /*
- * Designs for agents (PRD 155, part C; PRD 156, part A2): list a source's
- * designs (list_event_designs, list_product_designs, list_category_designs)
- * and choose the one an item's page is drawn with, as its Page design card
- * does. Events choose with their own tool (a series' date can take its
- * later dates with it); products and categories with choose_product_design
- * and choose_category_design. Choosing is a write: off until an admin
+ * Designs for agents (PRD 155, part C; PRD 156, parts A2 and C2): list a
+ * source's designs (list_event_designs, list_product_designs,
+ * list_category_designs, list_course_designs) and choose the one an item's
+ * page is drawn with, as its Page design card does. Events choose with
+ * their own tool (a series' date can take its later dates with it);
+ * products, categories and courses with choose_product_design,
+ * choose_category_design and choose_course_design. Choosing is a write: off until an admin
  * turns it on in Admin → Agent tools, and audited as the admin's choice.
  */
 import { type DesignSourceId, designSources } from "@repo/contracts";
@@ -108,7 +109,7 @@ export async function designNamed(
 
 /**
  * list_<source>_designs and choose_<source>_design, for a source whose
- * items choose alone (a product, a category).
+ * items choose alone (a product, a category, a course).
  */
 export function itemDesignTools({
   source,
@@ -141,7 +142,7 @@ export function itemDesignTools({
     defineTool({
       name: `choose_${source}_design`,
       title: `Choose a ${one}'s page design`,
-      description: `Sets the design a ${one}'s page is drawn with, as the Page design card in its editor does: one of list_${source}_designs' designs by id or name, or "default" to follow the default. It changes the page at once if the ${one} is on sale.`,
+      description: `Sets the design a ${one}'s page is drawn with, as the Page design card in its editor does: one of list_${source}_designs' designs by id or name, or "default" to follow the default. It changes the page at once if the ${one} is on the site.`,
       audience: "admin",
       input: z
         .object({

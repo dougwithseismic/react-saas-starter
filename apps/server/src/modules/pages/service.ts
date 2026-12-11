@@ -10,6 +10,7 @@ import {
   contentEditorPublish,
   contentEditorSave,
   contentIssue,
+  coursePageSlugs,
   defaultCommunitySettings,
   defaultSiteLanguages,
   designSourceOf,
@@ -24,7 +25,6 @@ import {
   importOldPath,
   inFolder,
   isCommunityPageSlug,
-  isCoursePageSlug,
   isMembersPageSlug,
   isModePageSlug,
   isNewsletterPageSlug,
@@ -1059,8 +1059,13 @@ export function createPages(
           message:
             "The store's Product and Category pages can't be deleted. Edit them instead.",
         });
-      // The courses' pages show every course (PRD 99).
-      if (found && isCoursePageSlug(found.slug))
+      // The courses' pages show every course (PRD 99). Designs says so
+      // itself of the Course page (it's courses' first design, PRD 156).
+      if (
+        found &&
+        !design &&
+        (Object.values(coursePageSlugs) as string[]).includes(found.slug)
+      )
         throw new HTTPException(400, {
           message:
             "The Course and Courses pages can't be deleted. Edit them instead.",
