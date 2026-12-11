@@ -10,7 +10,6 @@
 import {
   type AdminPost,
   adminPostSchema,
-  designedWithBreak,
   type EmailTree,
   emailKey,
   emailTreeFromMarkdown,
@@ -57,9 +56,9 @@ import {
   type EmailGo,
 } from "./email-editor";
 
-/** What the canvas starts from: its design, or one made from its words. */
+/** What the canvas starts from: its design, or one made from its words (keeping any paywall break). */
 const designOf = (saved: AdminPost): EmailTree =>
-  saved.design ?? emailTreeFromMarkdown(saved.body);
+  saved.design ?? emailTreeFromMarkdown(saved.body, saved.paidBody);
 
 /** Why nothing changes here, or null. */
 function readOnlyOf(saved: AdminPost): string | null {
@@ -84,7 +83,7 @@ const postPreview =
         cover: null,
         body: "",
         paidBody: "",
-        access: null,
+        access: saved.access,
         preheader: draft.preheader,
         authors: [],
         episode: null,
@@ -177,9 +176,6 @@ export function PostEmailPage() {
         replace
       />
     );
-  // The canvas has no paywall break yet: such a post stays in Markdown.
-  if (query.data.access || query.data.paidBody.trim())
-    return <Problem message={designedWithBreak} back={back} />;
   return <PostDesignEditor key={postId} initial={query.data} />;
 }
 

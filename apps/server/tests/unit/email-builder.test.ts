@@ -18,12 +18,15 @@ import {
   emailBlockProps,
   emailCardKey,
   emailSlots,
+  emailTreeBeforePaywall,
   emailTreeBuilder,
   emailTreeCards,
   emailTreeFooter,
   emailTreeFromMarkdown,
   emailTreeHasContent,
+  emailTreeHasPaywallBreak,
   emailTreeMarkdown,
+  emailTreeMarkdownParts,
   emailTreePlain,
   emailTreeProblems,
   emailTreeRoot,
@@ -746,3 +749,42 @@ for (const id of objectIds) {
     assert.match(email.html, /Hello/);
   });
 }
+
+test("EmailPaywallBreak splits Markdown, seals server-side before the break, and seals free emails", async () => {
+  const tree = emailTreeFromMarkdown(
+    "Free intro paragraph.",
+    "Secret paid insight.",
+  );
+  assert.ok(emailTreeSchema.safeParse(tree).success);
+  assert.equal(emailTreeHasPaywallBreak(tree), true);
+
+  const parts = emailTreeMarkdownParts(tree);
+  assert.equal(parts.hasBreak, true);
+  assert.match(parts.body, /Free intro paragraph\./);
+  assert.ok(!parts.body.includes("Secret paid insight."));
+  assert.match(parts.paidBody, /Secret paid insight\./);
+
+  const sealed = emailTreeBeforePaywall(tree);
+  assert.equal(emailTreeHasPaywallBreak(sealed), false);
+  assert.match(emailTreePlain(sealed), /Free intro paragraph\./);
+  assert.ok(!emailTreePlain(sealed).includes("Secret paid insight."));
+
+  const access = { rule: { signedIn: true as const }, paywall: null };
+  const freeCopy = await renderNewsletterEmail(
+    { ...post(tree), access },
+    "free",
+    frame,
+  );
+  assert.match(freeCopy.html, /Free intro paragraph\./);
+  assert.ok(!freeCopy.html.includes("Secret paid insight."));
+  assert.match(freeCopy.text, /Free intro paragraph\./);
+  assert.ok(!freeCopy.text.includes("Secret paid insight."));
+
+  const fullCopy = await renderNewsletterEmail(
+    { ...post(tree), access },
+    "full",
+    frame,
+  );
+  assert.match(fullCopy.html, /Free intro paragraph\./);
+  assert.match(fullCopy.html, /Secret paid insight\./);
+});

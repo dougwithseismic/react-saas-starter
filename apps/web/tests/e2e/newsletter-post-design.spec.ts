@@ -4,7 +4,6 @@ import {
   type AdminPost,
   type AdminTopic,
   defaultEmailDesign,
-  designedWithBreak,
   type EmailDesignState,
   type EmailTree,
   emailTreeBuilder,
@@ -420,7 +419,7 @@ test("writing a designed post in Markdown again asks first, and the save clears 
   expect(saves[0]).toMatchObject({ design: null });
 });
 
-test("a post with a paywall break isn't offered the canvas, and its canvas says why", async ({
+test("a post with a paywall break opens on the canvas with its Paywall break block", async ({
   page,
 }) => {
   await admin(page, {
@@ -434,12 +433,13 @@ test("a post with a paywall break isn't offered the canvas, and its canvas says 
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Design it on the canvas" }),
-  ).toHaveCount(0);
+  ).toBeVisible();
 
   await page.goto(`/admin/newsletter/${writtenPost.id}/design`);
-  await expect(page.getByText(designedWithBreak)).toBeVisible();
-  await page.getByRole("link", { name: "Back to the post" }).click();
-  await expect(page).toHaveURL(
-    new RegExp(`/admin/newsletter/${writtenPost.id}$`),
-  );
+  await expect(
+    page.getByText(/Paywall break — only paid members read below this line/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("paragraph").filter({ hasText: "What only members read." }),
+  ).toBeVisible();
 });

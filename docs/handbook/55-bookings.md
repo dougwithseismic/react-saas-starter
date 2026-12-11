@@ -32,7 +32,9 @@ once Stripe has said the checkout is complete and the webhook hasn't come yet (`
 is being confirmed instead.
 
 Admin → Bookings lists upcoming bookings (or past and cancelled ones) in the host's zone, with
-the booker, their note, the status and the store order, and cancels one. The tab and the list
+the booker, their note, the status and the store order, and cancels one. Its toolbar includes a
+**Design page** button (PRD 159, part B) to open the Booking type page template (`/book/<slug>`)
+directly in the Framer page designer. The tab and the list
 are in the URL (`?tab=types|hours`, `?when=past`).
 
 Part B adds three things:

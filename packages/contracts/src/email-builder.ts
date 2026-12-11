@@ -52,6 +52,7 @@ export const emailBlockNames = [
   "EmailFooter",
   "EmailCard",
   "EmailMessage",
+  "EmailPaywallBreak",
 ] as const;
 export type EmailBlockName = (typeof emailBlockNames)[number];
 
@@ -67,6 +68,7 @@ export const emailLeafBlocks = [
   "EmailFooter",
   "EmailCard",
   "EmailMessage",
+  "EmailPaywallBreak",
 ] as const satisfies readonly EmailBlockName[];
 export type EmailLeafName = (typeof emailLeafBlocks)[number];
 
@@ -232,6 +234,7 @@ const blockShapes = {
     label: text(emailBlockLimits.label),
   },
   EmailMessage: {},
+  EmailPaywallBreak: {},
 } satisfies Record<EmailBlockName, z.ZodRawShape>;
 
 type Shapes = typeof blockShapes;
@@ -259,6 +262,7 @@ export const emailBlockDefaults: {
   EmailFooter: { text: "", align: "center" },
   EmailCard: { kind: "post", ref: "", label: "" },
   EmailMessage: {},
+  EmailPaywallBreak: {},
 };
 
 /** Each block's props as saved: what's sent is checked, what's missing is fine. */
@@ -355,6 +359,7 @@ const blockLabels: Record<EmailBlockName, string> = {
   EmailFooter: "A footer",
   EmailCard: "A card",
   EmailMessage: "The message",
+  EmailPaywallBreak: "A paywall break",
 };
 
 /**
@@ -517,6 +522,77 @@ export function emailTreeFooter(
   return node?.type.resolvedName === "EmailFooter" && !node.hidden
     ? { id, ...emailBlockProps("EmailFooter", node.props) }
     : { id: null, ...emailBlockDefaults.EmailFooter };
+}
+
+/** Whether a design includes a paywall break block (PRD 159, part B). */
+export function emailTreeHasPaywallBreak(
+  tree: EmailTree | null | undefined,
+): boolean {
+  return emailTreeLeaves(tree).some(
+    (block) => block.name === "EmailPaywallBreak",
+  );
+}
+
+/**
+ * Returns a new EmailTree containing only the blocks strictly before the first
+ * EmailPaywallBreak, preserving EmailRoot and EmailFooter. Used for
+ * server-side sealing so paid blocks never leave the server for free readers
+ * on the web or in free subscriber emails (PRD 159, part B).
+ */
+export function emailTreeBeforePaywall(tree: EmailTree): EmailTree {
+  if (!emailTreeHasPaywallBreak(tree)) return tree;
+  const sections = emailTreeView(tree);
+  const { tree: out, add, footer } = emailTreeBuilder();
+  let stopped = false;
+  for (const section of sections) {
+    if (stopped) break;
+    const kept: EmailBlockView[] = [];
+    for (const block of section.blocks) {
+      if (block.name === "EmailPaywallBreak") {
+        stopped = true;
+        break;
+      }
+      if (block.name === "EmailColumns") {
+        const columns: EmailLeafView[][] = [];
+        for (const column of block.columns) {
+          const leaves: EmailLeafView[] = [];
+          for (const leaf of column) {
+            if (leaf.name === "EmailPaywallBreak") {
+              stopped = true;
+              break;
+            }
+            leaves.push(leaf);
+          }
+          columns.push(leaves);
+          if (stopped) break;
+        }
+        if (columns.some((column) => column.length > 0)) {
+          kept.push({ ...block, columns });
+        }
+        if (stopped) break;
+      } else {
+        kept.push(block);
+      }
+    }
+    if (!kept.length) continue;
+    const sectionId = add("EmailSection", emailTreeRoot, section.props);
+    for (const block of kept) {
+      if (block.name === "EmailColumns") {
+        const rowId = add("EmailColumns", sectionId);
+        for (const column of block.columns) {
+          const colId = add("EmailColumn", rowId);
+          for (const leaf of column) {
+            add(leaf.name, colId, leaf.props as never);
+          }
+        }
+      } else {
+        add(block.name, sectionId, block.props as never);
+      }
+    }
+  }
+  const foot = emailTreeFooter(tree);
+  footer({ text: foot.text, align: foot.align });
+  return out;
 }
 
 /** Every block of a design, columns opened, in reading order. */
@@ -1006,6 +1082,7 @@ const blockDisplayNames: Record<EmailBlockName, string> = {
   EmailFooter: "Footer",
   EmailCard: "Card",
   EmailMessage: "Message",
+  EmailPaywallBreak: "Paywall break",
 };
 export const emailBlockDisplayName = (name: EmailBlockName) =>
   blockDisplayNames[name];
@@ -1426,9 +1503,21 @@ function joinTexts(items: readonly Item[]): Item[] {
  * still saves; when there are more blocks than a design holds, neighbouring
  * paragraphs share a text. Empty writing starts the starter design.
  */
-export function emailTreeFromMarkdown(markdown: string): EmailTree {
-  if (!markdown.trim()) return starterEmailTree();
-  let items = partItems(emailPartsOf(markdown).parts, false);
+export function emailTreeFromMarkdown(
+  markdown: string,
+  paidMarkdown = "",
+): EmailTree {
+  const hasFree = Boolean(markdown.trim());
+  const hasPaid = Boolean(paidMarkdown.trim());
+  if (!hasFree && !hasPaid) return starterEmailTree();
+  let items = hasFree ? partItems(emailPartsOf(markdown).parts, false) : [];
+  if (hasPaid) {
+    items = [
+      ...items,
+      { name: "EmailPaywallBreak", props: {} },
+      ...partItems(emailPartsOf(paidMarkdown).parts, false),
+    ];
+  }
   const room = (count: number) =>
     // The root, the footer and a section for every 60 blocks.
     count + 2 + Math.ceil(items.length / emailTreeLimits.children);
@@ -1543,6 +1632,81 @@ export function emailTreeMarkdown(
       out.push(text);
     }
   return out.join("\n\n");
+}
+
+/**
+ * Splits a design's Markdown at the first EmailPaywallBreak into the free
+ * `body` (indexed for search, RSS and translations) and `paidBody` (only for
+ * readers who pass the post's lock). When there is no break, `paidBody` is
+ * empty and `hasBreak` is false.
+ */
+export function emailTreeMarkdownParts(
+  tree: EmailTree | null | undefined,
+  max = Number.POSITIVE_INFINITY,
+): { body: string; paidBody: string; hasBreak: boolean } {
+  if (!tree || !emailTreeHasPaywallBreak(tree)) {
+    return {
+      body: emailTreeMarkdown(tree, max),
+      paidBody: "",
+      hasBreak: false,
+    };
+  }
+  const freeTree = emailTreeBeforePaywall(tree);
+  const body = emailTreeMarkdown(freeTree, max);
+  // Build the tree after the first EmailPaywallBreak so paidBody mirrors only
+  // the blocks below the break.
+  const sections = emailTreeView(tree);
+  const { tree: after, add, footer } = emailTreeBuilder();
+  let past = false;
+  for (const section of sections) {
+    const kept: EmailBlockView[] = [];
+    for (const block of section.blocks) {
+      if (block.name === "EmailPaywallBreak") {
+        past = true;
+        continue;
+      }
+      if (block.name === "EmailColumns") {
+        if (past) {
+          kept.push(block);
+          continue;
+        }
+        const columns: EmailLeafView[][] = [];
+        for (const column of block.columns) {
+          const leaves: EmailLeafView[] = [];
+          for (const leaf of column) {
+            if (leaf.name === "EmailPaywallBreak") {
+              past = true;
+              continue;
+            }
+            if (past) leaves.push(leaf);
+          }
+          if (leaves.length > 0) columns.push(leaves);
+        }
+        if (columns.length > 0) kept.push({ ...block, columns });
+      } else if (past) {
+        kept.push(block);
+      }
+    }
+    if (!kept.length) continue;
+    const sectionId = add("EmailSection", emailTreeRoot, section.props);
+    for (const block of kept) {
+      if (block.name === "EmailColumns") {
+        const rowId = add("EmailColumns", sectionId);
+        for (const column of block.columns) {
+          const colId = add("EmailColumn", rowId);
+          for (const leaf of column) add(leaf.name, colId, leaf.props as never);
+        }
+      } else {
+        add(block.name, sectionId, block.props as never);
+      }
+    }
+  }
+  footer();
+  return {
+    body,
+    paidBody: emailTreeMarkdown(after, max),
+    hasBreak: true,
+  };
 }
 
 /** Where a card in a design is looked up, by its key. */

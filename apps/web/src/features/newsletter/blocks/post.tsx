@@ -246,7 +246,7 @@ export function PostBodyParts({ shown }: { shown: ShownPost }) {
           <AnswerMarkdown body={body} termLinks={bodyLinks} />
         </div>
       )}
-      {paidBody !== null && (
+      {!post.design && paidBody !== null && (
         <>
           <BreakLine />
           <div className="nl-body nl-paid">
@@ -261,7 +261,7 @@ export function PostBodyParts({ shown }: { shown: ShownPost }) {
           live={!editing && !shown.sample}
         />
       )}
-      {paidBody === null && sealed ? (
+      {(post.design || paidBody === null) && sealed ? (
         <>
           <BreakLine rule={sealed.rule} />
           {editing ? (

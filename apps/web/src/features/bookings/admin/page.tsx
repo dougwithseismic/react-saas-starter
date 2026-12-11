@@ -13,12 +13,14 @@ import {
   type BookingStatus,
   bookingClock,
   bookingDayWords,
+  bookingPageSlugs,
   bookingZoneWords,
   formatPrice,
   isReadOnly,
 } from "@repo/contracts";
 import {
   Badge,
+  Button,
   ConfirmAction,
   Segmented,
   SegmentedItem,
@@ -31,10 +33,11 @@ import {
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarClock } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { CalendarClock, Paintbrush } from "lucide-react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { EmptyRow, ListToolbar } from "../../admin/list";
+import { pagesOptions } from "../../admin/queries";
 import { sessionOptions } from "../../auth/queries";
 import {
   adminBookingPackagesKey,
@@ -254,6 +257,10 @@ export default function AdminBookingsPage() {
   const search = useSearch({ from: "/admin/bookings" });
   const navigate = useNavigate({ from: "/admin/bookings" });
   const session = useQuery(sessionOptions);
+  const pages = useQuery(pagesOptions);
+  const designPage = pages.data?.pages.find(
+    (page) => page.slug === bookingPageSlugs.type,
+  );
   const readOnly = isReadOnly(session.data?.user.role);
   const tab = search.tab ?? "bookings";
   return (
@@ -290,6 +297,17 @@ export default function AdminBookingsPage() {
             Hours
           </SegmentedItem>
         </Segmented>
+        {designPage && (
+          <Button asChild variant="secondary" className="shrink-0">
+            <Link
+              to="/admin/pages/$pageId/edit"
+              params={{ pageId: designPage.id }}
+            >
+              <Paintbrush />
+              <span className="max-md:sr-only">Design page</span>
+            </Link>
+          </Button>
+        )}
       </ListToolbar>
       {/* The read-only demo has the admin shell's banner over every page,
           so no notice of its own here. */}

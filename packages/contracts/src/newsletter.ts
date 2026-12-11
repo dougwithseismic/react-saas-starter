@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { answerSlugSchema, topicRefSchema } from "./answers.js";
 import { subscriberStatusSchema } from "./audience.js";
-import { emailTreeProblems, emailTreeSchema } from "./email-builder.js";
+import {
+  type EmailTree,
+  emailTreeHasPaywallBreak,
+  emailTreeProblems,
+  emailTreeSchema,
+} from "./email-builder.js";
 import { postCoverSchema, publicPostSchema } from "./newsletter-site.js";
 import { type AccessRule, accessRuleSchema } from "./paywalls.js";
 import { episodeSchema, isPaidEpisode } from "./podcast.js";
@@ -231,7 +236,12 @@ export const hasPaidPart = (post: {
   access: unknown;
   paidBody: string;
   episode?: unknown;
-}): boolean => (!!post.access && !!post.paidBody.trim()) || paidEpisode(post);
+  design?: unknown;
+}): boolean =>
+  (!!post.access &&
+    (!!post.paidBody.trim() ||
+      emailTreeHasPaywallBreak(post.design as EmailTree | null | undefined))) ||
+  paidEpisode(post);
 
 /** Why a post with a paywall break can't be designed on the canvas yet (PRD 146, part C). */
 export const designedWithBreak =

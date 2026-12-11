@@ -22,7 +22,11 @@ Admins can, in Admin → Newsletter (`/admin/newsletter`):
 
 - write a **post**: a title, address, subtitle, cover, authors (the `/authors` profiles),
   topics (the answers library's), and a body in the formatted text editor (PRD 97), stored as
-  Markdown;
+  Markdown — or design it visually on the Framer-style email/post canvas (`Design it on the
+  canvas`), including a **Paywall break** block (`EmailPaywallBreak`, PRD 159 part B) whose
+  content below the break is sealed server-side on the web and in free subscriber emails;
+- open the Newsletter Post page template in the Framer page designer directly via **Design page**
+  in the Admin → Newsletter toolbar;
 - start a new post from a **template** (PRD 145, part B): **New post** offers Blank, the six
   starting templates (announcement, product update with screenshots, digest of recent posts,
   offer with a code, event invite, plain letter) and any saved ones, each drawn in the email

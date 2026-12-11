@@ -12,10 +12,10 @@ import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import test from "node:test";
 import {
-  breakInDesigned,
-  designedWithBreak,
   type EmailTree,
   emailTreeBuilder,
+  emailTreeFromMarkdown,
+  emailTreeHasPaywallBreak,
   emailTreeRoot,
   newsletterPageSlugs,
   type SiteNewsletter,
@@ -275,44 +275,114 @@ test("newsletter posts designed on the canvas: saved, refused with a break, sent
       JSON.stringify(check.issues),
     );
 
-    // A designed post can't take a paywall break yet...
-    const broken = await call("PUT", `${posts}/${post.id}`, admin.cookie, {
-      baseUpdatedAt: saved.updatedAt,
-      access: { rule: { signedIn: true }, paywall: null },
-      paidBody: "Members-only words",
-    });
-    assert.equal(broken.status, 400);
-    assert.equal((await broken.json()).error.message, breakInDesigned);
-    // ...and a post with one can't be designed.
+    // A designed post supports an EmailPaywallBreak block (PRD 159, part B):
+    // saving splits free vs paid Markdown, seals paid blocks server-side on
+    // the public web page, and seals free subscriber emails with BreakPanel.
     const paywalled = await written(`Paywalled post ${suffix}`, {
-      body: "Free words",
-      paidBody: "Members-only words",
+      body: "Free preview words",
+      paidBody: "Members-only secret words",
       access: { rule: { signedIn: true }, paywall: null },
+      delivery: "web",
     });
-    const refusedDesign = await call(
-      "PUT",
-      `${posts}/${paywalled.id}`,
-      admin.cookie,
-      { baseUpdatedAt: paywalled.updatedAt, design: built },
+    const paywalledDesign = emailTreeFromMarkdown(
+      "Free preview words",
+      "Members-only secret words",
     );
-    assert.equal(refusedDesign.status, 400);
-    assert.equal((await refusedDesign.json()).error.message, designedWithBreak);
-    // Nor a break left with no words below it: its lock is still set.
-    const locked = await written(`Locked post ${suffix}`, {
-      body: "Free words",
-      access: { rule: { signedIn: true }, paywall: null },
-    });
-    const refusedLocked = await call(
-      "PUT",
-      `${posts}/${locked.id}`,
-      admin.cookie,
-      { baseUpdatedAt: locked.updatedAt, design: built },
-    );
-    assert.equal(refusedLocked.status, 400);
-    // Taking the break off in the same save designs it.
-    const unlocked = await ok(
+    assert.ok(emailTreeHasPaywallBreak(paywalledDesign));
+    const designedPaywalled = await ok(
       await call("PUT", `${posts}/${paywalled.id}`, admin.cookie, {
         baseUpdatedAt: paywalled.updatedAt,
+        design: paywalledDesign,
+      }),
+    );
+    assert.match(designedPaywalled.body, /Free preview words/);
+    assert.ok(!designedPaywalled.body.includes("Members-only secret words"));
+    assert.match(designedPaywalled.paidBody, /Members-only secret words/);
+    assert.ok(designedPaywalled.access);
+    // Publish the designed paid post and check server-side sealing on the web.
+    await ok(
+      await call("POST", `${posts}/${paywalled.id}/publish`, admin.cookie, {}),
+    );
+    const publicSealed = await ok(
+      await call(
+        "GET",
+        `/api/pages?path=${encodeURIComponent(`/newsletter/${designedPaywalled.slug}`)}`,
+      ),
+    );
+    const sealedPost = (
+      publicSealed.newsletter as SiteNewsletter & { kind: "post" }
+    ).post;
+    assert.ok(sealedPost.sealed);
+    assert.ok(sealedPost.design);
+    assert.match(JSON.stringify(sealedPost.design), /Free preview words/);
+    assert.ok(
+      !JSON.stringify(sealedPost.design).includes("Members-only secret words"),
+      "paid blocks must be stripped server-side for sealed readers",
+    );
+    // Signed-in admin passes `{ signedIn: true }` and receives all blocks.
+    const publicOpen = await ok(
+      await call(
+        "GET",
+        `/api/pages?path=${encodeURIComponent(`/newsletter/${designedPaywalled.slug}`)}`,
+        admin.cookie,
+      ),
+    );
+    const openPost = (
+      publicOpen.newsletter as SiteNewsletter & { kind: "post" }
+    ).post;
+    assert.equal(openPost.sealed, null);
+    assert.match(JSON.stringify(openPost.design), /Members-only secret words/);
+    // Email preview seals free copy strictly before the break, and includes
+    // paid blocks in the full copy.
+    const freeEmail = await ok(
+      await call("POST", "/api/admin/newsletter/email-preview", admin.cookie, {
+        post: {
+          title: designedPaywalled.title,
+          subtitle: "",
+          cover: null,
+          body: designedPaywalled.body,
+          paidBody: designedPaywalled.paidBody,
+          access: designedPaywalled.access,
+          preheader: "",
+          authors: [],
+          episode: null,
+          poll: null,
+          design: designedPaywalled.design,
+          campaign: false,
+          subject: designedPaywalled.title,
+        },
+        webPath: `/newsletter/${designedPaywalled.slug}`,
+        copy: "free",
+      }),
+    );
+    assert.match(freeEmail.html, /Free preview words/);
+    assert.ok(!freeEmail.html.includes("Members-only secret words"));
+    const fullEmail = await ok(
+      await call("POST", "/api/admin/newsletter/email-preview", admin.cookie, {
+        post: {
+          title: designedPaywalled.title,
+          subtitle: "",
+          cover: null,
+          body: designedPaywalled.body,
+          paidBody: designedPaywalled.paidBody,
+          access: designedPaywalled.access,
+          preheader: "",
+          authors: [],
+          episode: null,
+          poll: null,
+          design: designedPaywalled.design,
+          campaign: false,
+          subject: designedPaywalled.title,
+        },
+        webPath: `/newsletter/${designedPaywalled.slug}`,
+        copy: "full",
+      }),
+    );
+    assert.match(fullEmail.html, /Members-only secret words/);
+    // Taking the break off in the same save leaves it free.
+    const unlocked = await ok(
+      await call("PUT", `${posts}/${paywalled.id}`, admin.cookie, {
+        baseUpdatedAt: designedPaywalled.updatedAt,
         design: built,
         access: null,
         paidBody: "",
