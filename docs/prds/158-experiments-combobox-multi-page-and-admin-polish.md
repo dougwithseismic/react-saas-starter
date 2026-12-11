@@ -29,4 +29,5 @@ Fix the friction in creating and managing experiments — replacing raw unsearch
 
 ## Implementation Notes
 
-_(Filled after shipping)_
+- **Part A (LIVE 2026-12-11, PR #361, `04e33d8df`):** Replaced raw `<select>` pickers in `experiment-new.tsx` with grouped searchable `Combobox` + `MultiCombobox` (One page / Multiple pages draft creation), visual template `RadioCards`, and **Create & edit variant** straight into Variant B's Framer designer; upgraded `goal-builder.tsx` and `compare.tsx` (also closing PRD 110 C's real-path preview UX note); upgraded `experiments.tsx` to 10/page `DataTable`; split `experiment.tsx` (**1,530 → 326 lines**) into `results-panel.tsx`, `draft-panel.tsx`, `setup-panel.tsx`; updated `docs/handbook/24-experiments.md`. Verified live on `starter.withseismic.com`: 0 raw `<select>`s on `/admin/experiments/new`, live grouped search for `"pricing"`, `/admin/experiments` `DataTable`, 0 console/network errors.
+- **Part B:** Building on `autopilot/158b-admin-tables-pickers`.
