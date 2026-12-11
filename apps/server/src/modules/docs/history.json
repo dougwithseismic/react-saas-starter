@@ -1,14 +1,14 @@
 {
   "version": 1,
   "base": {
-    "commit": "1984371cfa",
-    "date": "2026-12-10T17:12:11.000Z"
+    "commit": "18183621e5",
+    "date": "2026-12-11T18:35:43.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
-      "hash": "3a3796be714f1c5bd16b45ed6be39f65d31cadbb",
-      "date": "2026-12-08T15:47:58.000Z",
-      "commit": "7de468e208"
+      "hash": "83ced143f665bcd302d3dbbc1ffab41baca949d3",
+      "date": "2026-12-11T18:43:42.812Z",
+      "commit": null
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "f2426912f97371e97de352acea25fe05173d5250",
@@ -16,9 +16,9 @@
       "commit": "64319c035e"
     },
     "docs/public/03-deploy-to-railway.md": {
-      "hash": "0d8cdc989aff4cb3d544ac4f1a27bf26639c6762",
-      "date": "2026-12-09T23:01:10.000Z",
-      "commit": "3c9f749cc3"
+      "hash": "f0cb1aedc34a0d4faa362bd21c85e36c896d3989",
+      "date": "2026-12-11T18:43:42.812Z",
+      "commit": null
     },
     "docs/public/04-take-new-features.md": {
       "hash": "b8e1b6fa99ef00953bcae5953809f88dbfb5895e",
@@ -131,9 +131,9 @@
       "commit": "b2aee0ee29"
     },
     "docs/public/41-analytics-and-the-audience.md": {
-      "hash": "3875e0f65fd0c3b3d721143fd8beb272843095c5",
-      "date": "2026-12-10T08:18:48.000Z",
-      "commit": "8bb6dafaab"
+      "hash": "044770e219aa41cfff7e6dbb35ae4c1614f46f53",
+      "date": "2026-12-11T18:43:42.812Z",
+      "commit": null
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -216,9 +216,9 @@
       "commit": "8475d23b9d"
     },
     "docs/public/58-product-feeds-and-meta.md": {
-      "hash": "019a77500b24db89597e0a27738cec6f25e7f5a3",
-      "date": "2026-12-04T23:37:13.000Z",
-      "commit": "2c3dc46af1"
+      "hash": "bade8c38027c378e5b8ed6a2d80ec834f9c62185",
+      "date": "2026-12-11T18:43:42.812Z",
+      "commit": null
     },
     "docs/public/59-the-store.md": {
       "hash": "3bee3acc29fdcd43c85bacad1fe667696f090dd4",
@@ -242,8 +242,8 @@
     },
     "docs/public/63-events.md": {
       "hash": "dec8bfed0b90028be8b719618ce1613da4a32631",
-      "date": "2026-12-10T17:10:07.000Z",
-      "commit": null
+      "date": "2026-12-10T18:30:41.000Z",
+      "commit": "d4b84ac6b7"
     },
     "docs/public/64-comments.md": {
       "hash": "0ad0c57f69bd87c71396f148d7179be1ac6d205a",
@@ -308,10 +308,38 @@
   },
   "changes": [
     {
-      "file": "docs/public/63-events.md",
-      "date": "2026-12-10T17:10:07.000Z",
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-11T18:43:42.812Z",
       "commit": null,
-      "line": "New design offers the workshop and conference starting designs",
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/03-deploy-to-railway.md",
+      "date": "2026-12-11T18:43:42.812Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/41-analytics-and-the-audience.md",
+      "date": "2026-12-11T18:43:42.812Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/58-product-feeds-and-meta.md",
+      "date": "2026-12-11T18:43:42.812Z",
+      "commit": null,
+      "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/63-events.md",
+      "date": "2026-12-10T18:30:41.000Z",
+      "commit": "d4b84ac6b7",
+      "line": "Event blocks: the Event page in pieces, and two starting designs",
       "added": false
     },
     {
@@ -3270,65 +3298,14 @@
     }
   ],
   "stale": {
-    "docs/public/01-whats-in-the-starter.md": [
+    "docs/public/02-run-it-locally.md": [
       {
-        "commit": "753ad970e0",
-        "date": "2026-12-10T06:25:45.000Z",
-        "line": "Deploy: both services watch packages/emails, and the server watches the web app and public docs it bundles",
-        "files": ["deploy/RAILWAY.md"],
-        "more": 0
-      },
-      {
-        "commit": "af9edceae3",
-        "date": "2026-12-10T05:20:09.000Z",
-        "line": "Booking pages at /book, a booking's page by its signed link, and Admin → Bookings",
-        "files": ["packages/contracts/src/feature-catalogue.ts"],
-        "more": 0
-      },
-      {
-        "commit": "771eff741e",
-        "date": "2026-12-10T00:09:40.000Z",
-        "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
-        "files": ["deploy/RAILWAY.md"],
-        "more": 0
-      },
-      {
-        "commit": "3c9f749cc3",
-        "date": "2026-12-09T23:01:10.000Z",
-        "line": "Your own short domain for links and QR codes, and importing links from Bitly, Rebrandly, Short.io and Dub",
+        "commit": "0b36eb2e24",
+        "date": "2026-12-11T18:22:30.000Z",
+        "line": "Add GA4 MP, Server-Side GTM, and full revenue/soft events across all ad platforms",
         "files": ["apps/server/src/config/env.ts"],
         "more": 0
       },
-      {
-        "commit": "f7365d4860",
-        "date": "2026-12-09T15:33:36.000Z",
-        "line": "Short links and QR codes that never stop working: /go links you can re-point any time, brand QR codes, and the revenue each one brought",
-        "files": ["packages/contracts/src/feature-catalogue.ts"],
-        "more": 0
-      },
-      {
-        "commit": "9e22987102",
-        "date": "2026-12-09T14:40:53.000Z",
-        "line": "Events of their own: a public events page, venues or online links, and Admin → Events",
-        "files": ["packages/contracts/src/feature-catalogue.ts"],
-        "more": 0
-      },
-      {
-        "commit": "c0fd11ab46",
-        "date": "2026-12-08T20:45:04.000Z",
-        "line": "Support chat: pictures and PDFs both ways, a sound and a notification for replies, and a sample conversation",
-        "files": ["packages/contracts/src/feature-catalogue.ts"],
-        "more": 0
-      },
-      {
-        "commit": "676a0bc741",
-        "date": "2026-12-08T18:31:23.000Z",
-        "line": "Support settings, office hours, typing and Seen, and the app's Support page",
-        "files": ["packages/contracts/src/feature-catalogue.ts"],
-        "more": 0
-      }
-    ],
-    "docs/public/02-run-it-locally.md": [
       {
         "commit": "3c9f749cc3",
         "date": "2026-12-09T23:01:10.000Z",
@@ -3365,22 +3342,6 @@
         "more": 0
       }
     ],
-    "docs/public/03-deploy-to-railway.md": [
-      {
-        "commit": "753ad970e0",
-        "date": "2026-12-10T06:25:45.000Z",
-        "line": "Deploy: both services watch packages/emails, and the server watches the web app and public docs it bundles",
-        "files": ["deploy/RAILWAY.md"],
-        "more": 0
-      },
-      {
-        "commit": "771eff741e",
-        "date": "2026-12-10T00:09:40.000Z",
-        "line": "Members' tiers, tickets that need your yes, waitlist offers and Refund everyone for events",
-        "files": ["deploy/RAILWAY.md"],
-        "more": 0
-      }
-    ],
     "docs/public/04-take-new-features.md": [
       {
         "commit": "140f3846ac",
@@ -3396,6 +3357,13 @@
       }
     ],
     "docs/public/10-sign-in-and-accounts.md": [
+      {
+        "commit": "dfeb4a653c",
+        "date": "2026-12-10T20:07:30.000Z",
+        "line": "Put your event's details in its emails",
+        "files": ["apps/server/src/modules/auth/email.ts"],
+        "more": 0
+      },
       {
         "commit": "42d191f23c",
         "date": "2026-12-10T10:36:36.000Z",
@@ -3470,6 +3438,28 @@
       }
     ],
     "docs/public/12-email.md": [
+      {
+        "commit": "1242755104",
+        "date": "2026-12-11T17:07:09.000Z",
+        "line": "Add Paywall break block to newsletter canvas and consistent Design page buttons",
+        "files": ["packages/emails/src/newsletter.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "dfeb4a653c",
+        "date": "2026-12-10T20:07:30.000Z",
+        "line": "Put your event's details in its emails",
+        "files": [
+          "apps/server/src/modules/email/account-designs.ts",
+          "apps/server/src/modules/email/design-routes.ts",
+          "apps/server/src/modules/email/designs.ts",
+          "packages/contracts/src/emails.ts",
+          "packages/emails/src/edited.tsx",
+          "packages/emails/src/index.ts",
+          "packages/emails/src/sample-event.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "d975429ba4",
         "date": "2026-12-10T09:36:34.000Z",
@@ -3595,6 +3585,19 @@
         "more": 0
       }
     ],
+    "docs/public/20-plans-and-billing.md": [
+      {
+        "commit": "5efd91d228",
+        "date": "2026-12-11T18:12:00.000Z",
+        "line": "Complete event registry, PostHog server parity, and GTM window.dataLayer",
+        "files": [
+          "apps/server/src/modules/billing/gifts.ts",
+          "apps/server/src/modules/billing/service.ts",
+          "apps/server/src/modules/billing/webhook.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/21-the-affiliate-program.md": [
       {
         "commit": "c46d40b914",
@@ -3659,7 +3662,104 @@
         "more": 0
       }
     ],
+    "docs/public/23-gift-memberships.md": [
+      {
+        "commit": "5efd91d228",
+        "date": "2026-12-11T18:12:00.000Z",
+        "line": "Complete event registry, PostHog server parity, and GTM window.dataLayer",
+        "files": ["apps/server/src/modules/billing/gifts.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/24-courses.md": [
+      {
+        "commit": "c1a144dc56",
+        "date": "2026-12-11T17:21:27.000Z",
+        "line": "Refactor bookings/service.ts and courses/service.ts into domain sub-modules",
+        "files": [
+          "apps/server/src/modules/courses/access.ts",
+          "apps/server/src/modules/courses/catalog.ts",
+          "apps/server/src/modules/courses/cohorts.ts",
+          "apps/server/src/modules/courses/learner.ts",
+          "apps/server/src/modules/courses/lessons.ts",
+          "apps/server/src/modules/courses/progress.ts",
+          "apps/server/src/modules/courses/public.ts",
+          "apps/server/src/modules/courses/sample-install.ts",
+          "apps/server/src/modules/courses/service.ts",
+          "apps/server/src/modules/courses/shared.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "43094c263c",
+        "date": "2026-12-11T17:16:08.000Z",
+        "line": "Split editor.tsx and courses/admin/course.tsx into focused sub-modules",
+        "files": [
+          "apps/web/src/features/courses/admin/course-access.tsx",
+          "apps/web/src/features/courses/admin/course-details.tsx",
+          "apps/web/src/features/courses/admin/course-outline.tsx",
+          "apps/web/src/features/courses/admin/course-shared.tsx",
+          "apps/web/src/features/courses/admin/course.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "f44e960579",
+        "date": "2026-12-11T15:41:17.000Z",
+        "line": "Fix #356 review gaps: events sitemap, design SEO/access flags, draft preview note, and design card hints",
+        "files": [
+          "apps/server/src/modules/courses/service.ts",
+          "apps/server/src/modules/courses/sources.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "780d0cf45b",
+        "date": "2026-12-11T04:27:35.000Z",
+        "line": "Drafts for admins only; sitemap lists items on their own live design; bookings read-only notice",
+        "files": [
+          "apps/server/src/modules/courses/routes.ts",
+          "apps/server/src/modules/courses/service.ts",
+          "apps/server/src/modules/courses/sources.ts",
+          "apps/web/src/features/courses/admin/course.tsx",
+          "packages/contracts/src/courses.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "a36998a59a",
+        "date": "2026-12-11T02:52:51.000Z",
+        "line": "A design per course",
+        "files": [
+          "apps/server/src/modules/courses/designs.ts",
+          "apps/server/src/modules/courses/routes.ts",
+          "apps/server/src/modules/courses/service.ts",
+          "apps/web/src/features/courses/admin/course.tsx",
+          "apps/web/src/features/courses/admin/design-kind.ts",
+          "apps/web/src/features/courses/admin/list.tsx",
+          "apps/web/src/features/courses/queries.ts",
+          "packages/contracts/src/courses.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "f815e1f69e",
+        "date": "2026-12-11T00:45:41.000Z",
+        "line": "Design the course page with its own fields and course blocks",
+        "files": [
+          "apps/server/src/modules/courses/routes.ts",
+          "apps/server/src/modules/courses/service.ts",
+          "apps/web/src/features/courses/blocks.tsx",
+          "apps/web/src/features/courses/buy.tsx",
+          "apps/web/src/features/courses/courses.css",
+          "apps/web/src/features/courses/pieces.tsx",
+          "apps/web/src/features/courses/player.tsx",
+          "apps/web/src/features/courses/queries.ts",
+          "apps/web/src/features/courses/sample.ts",
+          "packages/contracts/src/courses.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "5d5a380a4a",
         "date": "2026-12-09T17:35:23.000Z",
@@ -3669,6 +3769,38 @@
       }
     ],
     "docs/public/25-the-community.md": [
+      {
+        "commit": "5efd91d228",
+        "date": "2026-12-11T18:12:00.000Z",
+        "line": "Complete event registry, PostHog server parity, and GTM window.dataLayer",
+        "files": [
+          "apps/server/src/modules/community/join.ts",
+          "apps/server/src/modules/community/posts.ts",
+          "apps/server/src/modules/community/service.ts",
+          "apps/server/src/modules/community/shared.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "8dd71a3f69",
+        "date": "2026-12-11T15:35:13.000Z",
+        "line": "Refactor community/service.ts into domain sub-modules",
+        "files": [
+          "apps/server/src/modules/community/admin.ts",
+          "apps/server/src/modules/community/chat.ts",
+          "apps/server/src/modules/community/digests.ts",
+          "apps/server/src/modules/community/feeds.ts",
+          "apps/server/src/modules/community/helpers.ts",
+          "apps/server/src/modules/community/join.ts",
+          "apps/server/src/modules/community/moderation.ts",
+          "apps/server/src/modules/community/notifications.ts",
+          "apps/server/src/modules/community/polls.ts",
+          "apps/server/src/modules/community/posts.ts",
+          "apps/server/src/modules/community/preferences.ts",
+          "apps/server/src/modules/community/queue.ts"
+        ],
+        "more": 3
+      },
       {
         "commit": "628eb4aae2",
         "date": "2026-12-10T17:07:49.000Z",
@@ -3755,6 +3887,153 @@
     ],
     "docs/public/30-edit-pages-in-place.md": [
       {
+        "commit": "5aa3da5b79",
+        "date": "2026-12-11T17:23:44.000Z",
+        "line": "Refactor experiments/service.ts and pages/service.ts into domain sub-modules",
+        "files": ["apps/server/src/modules/pages/service.ts"],
+        "more": 0
+      },
+      {
+        "commit": "43094c263c",
+        "date": "2026-12-11T17:16:08.000Z",
+        "line": "Split editor.tsx and courses/admin/course.tsx into focused sub-modules",
+        "files": [
+          "apps/web/src/features/editor/editor-bars.tsx",
+          "apps/web/src/features/editor/editor-canvas.tsx",
+          "apps/web/src/features/editor/editor-panels.tsx",
+          "apps/web/src/features/editor/editor-types.ts",
+          "apps/web/src/features/editor/editor.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "5026e7c1a4",
+        "date": "2026-12-11T16:54:59.000Z",
+        "line": "Design Answers and Glossary term pages in the Framer page designer",
+        "files": [
+          "apps/server/src/modules/pages/routes.ts",
+          "apps/web/src/features/admin/pages.tsx",
+          "apps/web/src/features/editor/answer-preview.tsx",
+          "apps/web/src/features/editor/blocks.tsx",
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/editor/search.ts",
+          "apps/web/src/features/editor/term-preview.tsx",
+          "packages/contracts/src/pages.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "f44e960579",
+        "date": "2026-12-11T15:41:17.000Z",
+        "line": "Fix #356 review gaps: events sitemap, design SEO/access flags, draft preview note, and design card hints",
+        "files": [
+          "apps/server/src/modules/pages/routes.ts",
+          "apps/server/src/modules/pages/service.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "a36998a59a",
+        "date": "2026-12-11T02:52:51.000Z",
+        "line": "A design per course",
+        "files": [
+          "apps/server/src/modules/pages/service.ts",
+          "apps/web/src/features/admin/pages.tsx",
+          "apps/web/src/features/editor/course-preview.tsx",
+          "apps/web/src/features/editor/editor.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "b9cc979939",
+        "date": "2026-12-11T01:54:08.000Z",
+        "line": "Design the booking type page with the type's fields and Booking blocks",
+        "files": [
+          "apps/server/src/modules/pages/routes.ts",
+          "apps/server/src/modules/pages/service.ts",
+          "apps/web/src/features/admin/pages.tsx",
+          "apps/web/src/features/editor/blocks.tsx",
+          "apps/web/src/features/editor/booking-preview.tsx",
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/editor/search.ts",
+          "packages/contracts/src/pages.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "f815e1f69e",
+        "date": "2026-12-11T00:45:41.000Z",
+        "line": "Design the course page with its own fields and course blocks",
+        "files": [
+          "apps/web/src/features/editor/blocks.tsx",
+          "apps/web/src/features/editor/course-preview.tsx",
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/editor/search.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "3367f218f2",
+        "date": "2026-12-11T00:09:51.000Z",
+        "line": "A design per product and per category",
+        "files": [
+          "apps/server/src/modules/pages/service.ts",
+          "apps/web/src/features/admin/pages.tsx",
+          "apps/web/src/features/editor/editor.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "ced730a070",
+        "date": "2026-12-10T23:27:40.000Z",
+        "line": "Design the newsletter's Post page with the post's fields and Post blocks",
+        "files": [
+          "apps/web/src/features/editor/blocks.tsx",
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/editor/event-preview.tsx",
+          "apps/web/src/features/editor/post-preview.tsx",
+          "apps/web/src/features/editor/previewing-bar.tsx",
+          "apps/web/src/features/editor/search.ts",
+          "apps/web/src/features/editor/store-preview.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "db34e1837c",
+        "date": "2026-12-10T22:18:49.000Z",
+        "line": "Design the product and category pages with their own fields and product blocks",
+        "files": [
+          "apps/web/src/features/editor/blocks.tsx",
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/editor/insert.ts",
+          "apps/web/src/features/editor/previewing-bar.tsx",
+          "apps/web/src/features/editor/search.ts",
+          "apps/web/src/features/editor/store-preview.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "dfeb4a653c",
+        "date": "2026-12-10T20:07:30.000Z",
+        "line": "Put your event's details in its emails",
+        "files": [
+          "apps/web/src/features/editor/editor.tsx",
+          "apps/web/src/features/editor/event-preview.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "d4b84ac6b7",
+        "date": "2026-12-10T18:30:41.000Z",
+        "line": "Event blocks: the Event page in pieces, and two starting designs",
+        "files": [
+          "apps/web/src/features/editor/blocks.tsx",
+          "apps/web/src/features/editor/event-preview.tsx",
+          "apps/web/src/features/editor/insert.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "628eb4aae2",
         "date": "2026-12-10T17:07:49.000Z",
         "line": "Event designs: several page designs per site, each event picks one",
@@ -3798,6 +4077,24 @@
       }
     ],
     "docs/public/31-answers-comparisons-and-free-tools.md": [
+      {
+        "commit": "5026e7c1a4",
+        "date": "2026-12-11T16:54:59.000Z",
+        "line": "Design Answers and Glossary term pages in the Framer page designer",
+        "files": [
+          "apps/server/src/modules/answers/routes.ts",
+          "apps/server/src/modules/answers/service.ts",
+          "apps/web/src/features/answers/admin/list.tsx",
+          "apps/web/src/features/answers/blocks/index.tsx",
+          "apps/web/src/features/answers/blocks/sample.ts",
+          "apps/web/src/features/answers/locked.tsx",
+          "apps/web/src/features/answers/outline.workshop.tsx",
+          "apps/web/src/features/answers/queries.ts",
+          "apps/web/src/features/answers/routes.tsx",
+          "apps/web/src/features/answers/ui.workshop.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "f04ae22f8e",
         "date": "2026-12-09T09:03:48.000Z",
@@ -3997,6 +4294,13 @@
     ],
     "docs/public/38-site-search.md": [
       {
+        "commit": "5efd91d228",
+        "date": "2026-12-11T18:12:00.000Z",
+        "line": "Complete event registry, PostHog server parity, and GTM window.dataLayer",
+        "files": ["apps/web/src/features/site/search/dialog.tsx"],
+        "more": 0
+      },
+      {
         "commit": "e20a72d192",
         "date": "2026-12-06T14:59:51.000Z",
         "line": "A new home page: Operator Stack, with feature rows and Tanker headings",
@@ -4016,7 +4320,73 @@
         "more": 0
       }
     ],
+    "docs/public/40-ab-and-bandit-tests.md": [
+      {
+        "commit": "c46e7ea8ed",
+        "date": "2026-12-11T17:37:04.000Z",
+        "line": "Fix A/B compare viewport chunk crash, isolate preview frames, and refactor Compare",
+        "files": [
+          "apps/web/src/features/experiments/compare-pane.tsx",
+          "apps/web/src/features/experiments/compare-state.ts",
+          "apps/web/src/features/experiments/compare.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "5aa3da5b79",
+        "date": "2026-12-11T17:23:44.000Z",
+        "line": "Refactor experiments/service.ts and pages/service.ts into domain sub-modules",
+        "files": [
+          "apps/server/src/modules/experiments/service-admin.ts",
+          "apps/server/src/modules/experiments/service-assign.ts",
+          "apps/server/src/modules/experiments/service-results.ts",
+          "apps/server/src/modules/experiments/service-revenue.ts",
+          "apps/server/src/modules/experiments/service-shared.ts",
+          "apps/server/src/modules/experiments/service-variants.ts",
+          "apps/server/src/modules/experiments/service.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "c0d66d7bb6",
+        "date": "2026-12-11T16:44:55.000Z",
+        "line": "Promote Compare variants to top bar, add scroll-fill IntroStatement to homepage, and add sample experiment refresh",
+        "files": ["apps/web/src/features/admin/experiment.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "04e33d8df7",
+        "date": "2026-12-11T16:21:04.000Z",
+        "line": "Experiments UX overhaul: searchable page combobox, multi-page drafts, DataTable, and cleaner panels",
+        "files": [
+          "apps/web/src/features/admin/experiment-new.tsx",
+          "apps/web/src/features/admin/experiment.tsx",
+          "apps/web/src/features/admin/experiments.tsx",
+          "apps/web/src/features/experiments/compare.tsx",
+          "apps/web/src/features/experiments/draft-panel.tsx",
+          "apps/web/src/features/experiments/goal-builder.tsx",
+          "apps/web/src/features/experiments/page-options.ts",
+          "apps/web/src/features/experiments/results-panel.tsx",
+          "apps/web/src/features/experiments/setup-panel.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "a36998a59a",
+        "date": "2026-12-11T02:52:51.000Z",
+        "line": "A design per course",
+        "files": ["apps/web/src/features/experiments/test-path.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/43-overlays.md": [
+      {
+        "commit": "ced730a070",
+        "date": "2026-12-10T23:27:40.000Z",
+        "line": "Design the newsletter's Post page with the post's fields and Post blocks",
+        "files": ["packages/contracts/src/overlays.ts"],
+        "more": 0
+      },
       {
         "commit": "f04ae22f8e",
         "date": "2026-12-09T09:03:48.000Z",
@@ -4063,6 +4433,24 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "8e4c742e42",
+        "date": "2026-12-11T16:53:04.000Z",
+        "line": "Refactor events/tickets.ts and media/service.ts into domain sub-modules",
+        "files": [
+          "apps/server/src/modules/media/bin.ts",
+          "apps/server/src/modules/media/delivery.ts",
+          "apps/server/src/modules/media/files.ts",
+          "apps/server/src/modules/media/library.ts",
+          "apps/server/src/modules/media/replace.ts",
+          "apps/server/src/modules/media/restore.ts",
+          "apps/server/src/modules/media/service.ts",
+          "apps/server/src/modules/media/shared.ts",
+          "apps/server/src/modules/media/usage-core.ts",
+          "apps/server/src/modules/media/usage.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "42d191f23c",
         "date": "2026-12-10T10:36:36.000Z",
@@ -4348,6 +4736,62 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "0b36eb2e24",
+        "date": "2026-12-11T18:22:30.000Z",
+        "line": "Add GA4 MP, Server-Side GTM, and full revenue/soft events across all ad platforms",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
+        "commit": "5026e7c1a4",
+        "date": "2026-12-11T16:54:59.000Z",
+        "line": "Design Answers and Glossary term pages in the Framer page designer",
+        "files": ["apps/server/src/middleware/content-editor.ts"],
+        "more": 0
+      },
+      {
+        "commit": "780d0cf45b",
+        "date": "2026-12-11T04:27:35.000Z",
+        "line": "Drafts for admins only; sitemap lists items on their own live design; bookings read-only notice",
+        "files": ["packages/contracts/src/admin.ts"],
+        "more": 0
+      },
+      {
+        "commit": "b9cc979939",
+        "date": "2026-12-11T01:54:08.000Z",
+        "line": "Design the booking type page with the type's fields and Booking blocks",
+        "files": ["apps/server/src/middleware/content-editor.ts"],
+        "more": 0
+      },
+      {
+        "commit": "f815e1f69e",
+        "date": "2026-12-11T00:45:41.000Z",
+        "line": "Design the course page with its own fields and course blocks",
+        "files": ["apps/server/src/middleware/content-editor.ts"],
+        "more": 0
+      },
+      {
+        "commit": "3367f218f2",
+        "date": "2026-12-11T00:09:51.000Z",
+        "line": "A design per product and per category",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
+        "commit": "ced730a070",
+        "date": "2026-12-10T23:27:40.000Z",
+        "line": "Design the newsletter's Post page with the post's fields and Post blocks",
+        "files": ["apps/server/src/middleware/content-editor.ts"],
+        "more": 0
+      },
+      {
+        "commit": "db34e1837c",
+        "date": "2026-12-10T22:18:49.000Z",
+        "line": "Design the product and category pages with their own fields and product blocks",
+        "files": ["apps/server/src/middleware/content-editor.ts"],
+        "more": 0
+      },
+      {
         "commit": "db8506a40e",
         "date": "2026-12-10T15:26:49.000Z",
         "line": "Design the Event page with the event's fields",
@@ -4564,6 +5008,27 @@
     ],
     "docs/public/51-agents-and-the-api.md": [
       {
+        "commit": "a36998a59a",
+        "date": "2026-12-11T02:52:51.000Z",
+        "line": "A design per course",
+        "files": [
+          "apps/server/src/modules/agent-tools/item-design-tools.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "3367f218f2",
+        "date": "2026-12-11T00:09:51.000Z",
+        "line": "A design per product and per category",
+        "files": [
+          "apps/server/src/modules/agent-tools/event-tools.ts",
+          "apps/server/src/modules/agent-tools/item-design-tools.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "628eb4aae2",
         "date": "2026-12-10T17:07:49.000Z",
         "line": "Event designs: several page designs per site, each event picks one",
@@ -4677,7 +5142,40 @@
         "more": 0
       }
     ],
+    "docs/public/52-automations.md": [
+      {
+        "commit": "a6336cd5a0",
+        "date": "2026-12-11T16:50:25.000Z",
+        "line": "Upgrade Audit action filter to searchable Combobox and Integrations/Automations logs to 10/page DataTables",
+        "files": ["apps/web/src/features/admin/automations.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/53-webhooks-and-alerts.md": [
+      {
+        "commit": "a6336cd5a0",
+        "date": "2026-12-11T16:50:25.000Z",
+        "line": "Upgrade Audit action filter to searchable Combobox and Integrations/Automations logs to 10/page DataTables",
+        "files": ["apps/web/src/features/admin/integrations.tsx"],
+        "more": 0
+      }
+    ],
     "docs/public/54-the-glossary.md": [
+      {
+        "commit": "5026e7c1a4",
+        "date": "2026-12-11T16:54:59.000Z",
+        "line": "Design Answers and Glossary term pages in the Framer page designer",
+        "files": [
+          "apps/server/src/modules/glossary/routes.ts",
+          "apps/server/src/modules/glossary/service.ts",
+          "apps/web/src/features/glossary/admin/list.tsx",
+          "apps/web/src/features/glossary/blocks/index.tsx",
+          "apps/web/src/features/glossary/blocks/sample.ts",
+          "apps/web/src/features/glossary/queries.ts",
+          "apps/web/src/features/glossary/routes.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "9d05153858",
         "date": "2026-12-09T03:37:34.000Z",
@@ -4698,6 +5196,13 @@
     ],
     "docs/public/55-writing-formatted-text.md": [
       {
+        "commit": "5026e7c1a4",
+        "date": "2026-12-11T16:54:59.000Z",
+        "line": "Design Answers and Glossary term pages in the Framer page designer",
+        "files": ["apps/web/src/features/markdown/short-text.workshop.tsx"],
+        "more": 0
+      },
+      {
         "commit": "17c70d4fb8",
         "date": "2026-12-09T02:58:20.000Z",
         "line": "Saved email templates and email blocks",
@@ -4709,6 +5214,69 @@
       }
     ],
     "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "5efd91d228",
+        "date": "2026-12-11T18:12:00.000Z",
+        "line": "Complete event registry, PostHog server parity, and GTM window.dataLayer",
+        "files": [
+          "apps/server/src/modules/newsletter/index.ts",
+          "apps/server/src/modules/newsletter/referrals.ts",
+          "apps/web/src/features/newsletter/blocks/episode.tsx",
+          "apps/web/src/features/newsletter/poll.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "1242755104",
+        "date": "2026-12-11T17:07:09.000Z",
+        "line": "Add Paywall break block to newsletter canvas and consistent Design page buttons",
+        "files": [
+          "apps/server/src/modules/newsletter/service.ts",
+          "apps/web/src/features/newsletter/admin/editor.tsx",
+          "apps/web/src/features/newsletter/admin/posts.tsx",
+          "apps/web/src/features/newsletter/blocks/post.tsx",
+          "apps/web/src/features/newsletter/designed-post.tsx",
+          "packages/contracts/src/newsletter.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "780d0cf45b",
+        "date": "2026-12-11T04:27:35.000Z",
+        "line": "Drafts for admins only; sitemap lists items on their own live design; bookings read-only notice",
+        "files": [
+          "apps/server/src/modules/newsletter/polls.ts",
+          "apps/server/src/modules/newsletter/routes.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "f3eec1545e",
+        "date": "2026-12-11T00:13:01.000Z",
+        "line": "Store and Newsletter tabs: the first tab matches only its own page",
+        "files": ["apps/web/src/features/newsletter/admin/shared.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "ced730a070",
+        "date": "2026-12-10T23:27:40.000Z",
+        "line": "Design the newsletter's Post page with the post's fields and Post blocks",
+        "files": [
+          "apps/server/src/modules/newsletter/routes.ts",
+          "apps/server/src/modules/newsletter/service.ts",
+          "apps/web/src/features/newsletter/blocks/data.ts",
+          "apps/web/src/features/newsletter/blocks/index.ts",
+          "apps/web/src/features/newsletter/blocks/newsletter.css",
+          "apps/web/src/features/newsletter/blocks/pieces.tsx",
+          "apps/web/src/features/newsletter/blocks/post.tsx",
+          "apps/web/src/features/newsletter/blocks/sample.ts",
+          "apps/web/src/features/newsletter/blocks/shared.tsx",
+          "apps/web/src/features/newsletter/queries.ts",
+          "packages/contracts/src/newsletter-site.ts",
+          "packages/contracts/src/newsletter.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "3db44ab169",
         "date": "2026-12-10T04:23:50.000Z",
@@ -4741,23 +5309,111 @@
         "more": 0
       }
     ],
-    "docs/public/58-product-feeds-and-meta.md": [
+    "docs/public/57-hooks.md": [
       {
-        "commit": "e1e8043d81",
-        "date": "2026-12-10T02:46:36.000Z",
-        "line": "License keys close with their order, and the demo viewer never sees a checkout session's id",
-        "files": ["apps/server/src/modules/feeds/routes.ts"],
-        "more": 0
-      },
-      {
-        "commit": "04b9b8e24c",
-        "date": "2026-12-07T19:24:02.000Z",
-        "line": "Find admin screens, settings and records with Cmd-K",
-        "files": ["apps/web/src/features/feeds/admin/events.tsx"],
+        "commit": "5bdb2c4fe7",
+        "date": "2026-12-11T16:06:22.000Z",
+        "line": "Tab Admin Developers and upgrade job, hook, delivery and agent-job logs to paginated DataTable",
+        "files": [
+          "apps/web/src/features/admin/developers-delivery.tsx",
+          "apps/web/src/features/admin/developers-guards.tsx",
+          "apps/web/src/features/admin/developers-hooks.tsx",
+          "apps/web/src/features/admin/developers-jobs.tsx",
+          "apps/web/src/features/admin/developers-shared.tsx",
+          "apps/web/src/features/admin/developers.tsx"
+        ],
         "more": 0
       }
     ],
     "docs/public/59-the-store.md": [
+      {
+        "commit": "5efd91d228",
+        "date": "2026-12-11T18:12:00.000Z",
+        "line": "Complete event registry, PostHog server parity, and GTM window.dataLayer",
+        "files": [
+          "apps/web/src/features/store/cart/checkout-page.tsx",
+          "apps/web/src/features/store/cart/complete-page.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "c46e7ea8ed",
+        "date": "2026-12-11T17:37:04.000Z",
+        "line": "Fix A/B compare viewport chunk crash, isolate preview frames, and refactor Compare",
+        "files": ["apps/web/src/features/store/cart/host.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "f44e960579",
+        "date": "2026-12-11T15:41:17.000Z",
+        "line": "Fix #356 review gaps: events sitemap, design SEO/access flags, draft preview note, and design card hints",
+        "files": [
+          "apps/server/src/modules/store/service.ts",
+          "apps/server/src/modules/store/sources.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "780d0cf45b",
+        "date": "2026-12-11T04:27:35.000Z",
+        "line": "Drafts for admins only; sitemap lists items on their own live design; bookings read-only notice",
+        "files": [
+          "apps/server/src/modules/store/routes.ts",
+          "apps/server/src/modules/store/service.ts",
+          "apps/server/src/modules/store/sources.ts",
+          "apps/web/src/features/store/admin/product.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "a36998a59a",
+        "date": "2026-12-11T02:52:51.000Z",
+        "line": "A design per course",
+        "files": ["apps/server/src/modules/store/routes.ts"],
+        "more": 0
+      },
+      {
+        "commit": "f3eec1545e",
+        "date": "2026-12-11T00:13:01.000Z",
+        "line": "Store and Newsletter tabs: the first tab matches only its own page",
+        "files": ["apps/web/src/features/store/admin/shared.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "3367f218f2",
+        "date": "2026-12-11T00:09:51.000Z",
+        "line": "A design per product and per category",
+        "files": [
+          "apps/server/src/modules/store/designs.ts",
+          "apps/server/src/modules/store/routes.ts",
+          "apps/server/src/modules/store/samples.ts",
+          "apps/server/src/modules/store/service.ts",
+          "apps/web/src/features/store/admin/categories.tsx",
+          "apps/web/src/features/store/admin/designs.tsx",
+          "apps/web/src/features/store/admin/product.tsx",
+          "apps/web/src/features/store/admin/shared.tsx",
+          "packages/contracts/src/store.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "db34e1837c",
+        "date": "2026-12-10T22:18:49.000Z",
+        "line": "Design the product and category pages with their own fields and product blocks",
+        "files": [
+          "apps/server/src/modules/store/routes.ts",
+          "apps/server/src/modules/store/service.ts",
+          "apps/web/src/features/store/blocks/parts.tsx",
+          "apps/web/src/features/store/blocks/piece.tsx",
+          "apps/web/src/features/store/blocks/pieces.tsx",
+          "apps/web/src/features/store/blocks/product-details.tsx",
+          "apps/web/src/features/store/blocks/purchase.tsx",
+          "apps/web/src/features/store/blocks/shared.workshop.tsx",
+          "apps/web/src/features/store/pick-field.tsx",
+          "packages/contracts/src/store.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "42d191f23c",
         "date": "2026-12-10T10:36:36.000Z",
@@ -4795,6 +5451,13 @@
     ],
     "docs/public/62-members-home.md": [
       {
+        "commit": "780d0cf45b",
+        "date": "2026-12-11T04:27:35.000Z",
+        "line": "Drafts for admins only; sitemap lists items on their own live design; bookings read-only notice",
+        "files": ["apps/server/src/modules/members/service.ts"],
+        "more": 0
+      },
+      {
         "commit": "3bc3e2d812",
         "date": "2026-12-10T08:18:48.000Z",
         "line": "Invoices for store orders, a business buyer's company and VAT number, and where ticket buyers came from",
@@ -4806,6 +5469,105 @@
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
         "files": ["apps/web/src/features/admin/site-members.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/63-events.md": [
+      {
+        "commit": "5efd91d228",
+        "date": "2026-12-11T18:12:00.000Z",
+        "line": "Complete event registry, PostHog server parity, and GTM window.dataLayer",
+        "files": [
+          "apps/server/src/modules/events/door.ts",
+          "apps/server/src/modules/events/public.ts",
+          "apps/server/src/modules/events/service.ts",
+          "apps/server/src/modules/events/tickets-orders.ts",
+          "apps/server/src/modules/events/tickets-shared.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "8e4c742e42",
+        "date": "2026-12-11T16:53:04.000Z",
+        "line": "Refactor events/tickets.ts and media/service.ts into domain sub-modules",
+        "files": [
+          "apps/server/src/modules/events/tickets-access.ts",
+          "apps/server/src/modules/events/tickets-approvals.ts",
+          "apps/server/src/modules/events/tickets-cancellations.ts",
+          "apps/server/src/modules/events/tickets-checkout.ts",
+          "apps/server/src/modules/events/tickets-emails.ts",
+          "apps/server/src/modules/events/tickets-holder.ts",
+          "apps/server/src/modules/events/tickets-orders.ts",
+          "apps/server/src/modules/events/tickets-shared.ts",
+          "apps/server/src/modules/events/tickets-tiers.ts",
+          "apps/server/src/modules/events/tickets-waitlist.ts",
+          "apps/server/src/modules/events/tickets.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "f44e960579",
+        "date": "2026-12-11T15:41:17.000Z",
+        "line": "Fix #356 review gaps: events sitemap, design SEO/access flags, draft preview note, and design card hints",
+        "files": [
+          "apps/server/src/modules/events/routes.ts",
+          "apps/server/src/modules/events/service.ts",
+          "apps/server/src/modules/events/sources.ts",
+          "apps/web/src/features/events/blocks/pick-field.tsx",
+          "apps/web/src/features/events/blocks/piece.tsx",
+          "packages/contracts/src/events.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "780d0cf45b",
+        "date": "2026-12-11T04:27:35.000Z",
+        "line": "Drafts for admins only; sitemap lists items on their own live design; bookings read-only notice",
+        "files": [
+          "apps/server/src/modules/events/routes.ts",
+          "apps/server/src/modules/events/service.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "b9cc979939",
+        "date": "2026-12-11T01:54:08.000Z",
+        "line": "Design the booking type page with the type's fields and Booking blocks",
+        "files": ["apps/web/src/features/events/blocks/shared.workshop.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "3367f218f2",
+        "date": "2026-12-11T00:09:51.000Z",
+        "line": "A design per product and per category",
+        "files": [
+          "apps/server/src/modules/agent-tools/event-tools.ts",
+          "apps/server/src/modules/events/designs.ts",
+          "apps/server/src/modules/events/routes.ts",
+          "apps/web/src/features/events/admin/design-card.tsx",
+          "apps/web/src/features/events/admin/designs.tsx",
+          "apps/web/src/features/events/queries.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "db34e1837c",
+        "date": "2026-12-10T22:18:49.000Z",
+        "line": "Design the product and category pages with their own fields and product blocks",
+        "files": ["apps/web/src/features/events/blocks/piece.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "dfeb4a653c",
+        "date": "2026-12-10T20:07:30.000Z",
+        "line": "Put your event's details in its emails",
+        "files": [
+          "apps/server/src/modules/events/message-routes.ts",
+          "apps/server/src/modules/events/messages.ts",
+          "apps/server/src/modules/events/service.ts",
+          "apps/server/src/modules/events/tickets.ts",
+          "apps/web/src/features/email-editor/event-message-kind.tsx"
+        ],
         "more": 0
       }
     ],
@@ -4826,6 +5588,77 @@
       }
     ],
     "docs/public/65-the-design-workspace.md": [
+      {
+        "commit": "c46e7ea8ed",
+        "date": "2026-12-11T17:37:04.000Z",
+        "line": "Fix A/B compare viewport chunk crash, isolate preview frames, and refactor Compare",
+        "files": ["apps/web/src/features/design/search.ts"],
+        "more": 0
+      },
+      {
+        "commit": "5026e7c1a4",
+        "date": "2026-12-11T16:54:59.000Z",
+        "line": "Design Answers and Glossary term pages in the Framer page designer",
+        "files": [
+          "apps/web/src/features/design/draft-preview.tsx",
+          "apps/web/src/features/design/feature-workshops.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "a36998a59a",
+        "date": "2026-12-11T02:52:51.000Z",
+        "line": "A design per course",
+        "files": [
+          "apps/web/src/features/design/draft-preview.tsx",
+          "apps/web/src/features/design/preview.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "b9cc979939",
+        "date": "2026-12-11T01:54:08.000Z",
+        "line": "Design the booking type page with the type's fields and Booking blocks",
+        "files": [
+          "apps/web/src/features/design/draft-preview.tsx",
+          "apps/web/src/features/design/feature-workshops.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "f815e1f69e",
+        "date": "2026-12-11T00:45:41.000Z",
+        "line": "Design the course page with its own fields and course blocks",
+        "files": ["apps/web/src/features/design/draft-preview.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "3367f218f2",
+        "date": "2026-12-11T00:09:51.000Z",
+        "line": "A design per product and per category",
+        "files": [
+          "apps/web/src/features/design/draft-preview.tsx",
+          "apps/web/src/features/design/preview.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "ced730a070",
+        "date": "2026-12-10T23:27:40.000Z",
+        "line": "Design the newsletter's Post page with the post's fields and Post blocks",
+        "files": ["apps/web/src/features/design/draft-preview.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "db34e1837c",
+        "date": "2026-12-10T22:18:49.000Z",
+        "line": "Design the product and category pages with their own fields and product blocks",
+        "files": [
+          "apps/web/src/features/design/draft-preview.tsx",
+          "apps/web/src/features/design/feature-workshops.ts"
+        ],
+        "more": 0
+      },
       {
         "commit": "628eb4aae2",
         "date": "2026-12-10T17:07:49.000Z",
@@ -4875,6 +5708,18 @@
     ],
     "docs/public/69-verified-reviews.md": [
       {
+        "commit": "db34e1837c",
+        "date": "2026-12-10T22:18:49.000Z",
+        "line": "Design the product and category pages with their own fields and product blocks",
+        "files": [
+          "apps/server/src/modules/reviews/routes.ts",
+          "apps/web/src/features/reviews/block.tsx",
+          "apps/web/src/features/reviews/queries.ts",
+          "packages/contracts/src/reviews.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "f04ae22f8e",
         "date": "2026-12-09T09:03:48.000Z",
         "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
@@ -4890,6 +5735,23 @@
       }
     ],
     "docs/public/70-support-chat.md": [
+      {
+        "commit": "5efd91d228",
+        "date": "2026-12-11T18:12:00.000Z",
+        "line": "Complete event registry, PostHog server parity, and GTM window.dataLayer",
+        "files": [
+          "apps/web/src/features/support/panel.tsx",
+          "apps/web/src/features/support/rating.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "c46e7ea8ed",
+        "date": "2026-12-11T17:37:04.000Z",
+        "line": "Fix A/B compare viewport chunk crash, isolate preview frames, and refactor Compare",
+        "files": ["apps/web/src/features/support/surface.ts"],
+        "more": 0
+      },
       {
         "commit": "30d26f1195",
         "date": "2026-12-09T08:08:57.000Z",
@@ -4917,7 +5779,81 @@
         "more": 0
       }
     ],
+    "docs/public/74-bookings.md": [
+      {
+        "commit": "5efd91d228",
+        "date": "2026-12-11T18:12:00.000Z",
+        "line": "Complete event registry, PostHog server parity, and GTM window.dataLayer",
+        "files": [
+          "apps/server/src/modules/bookings/booking.ts",
+          "apps/server/src/modules/bookings/orders.ts",
+          "apps/server/src/modules/bookings/shared.ts",
+          "apps/server/src/modules/bookings/site.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "c1a144dc56",
+        "date": "2026-12-11T17:21:27.000Z",
+        "line": "Refactor bookings/service.ts and courses/service.ts into domain sub-modules",
+        "files": [
+          "apps/server/src/modules/bookings/admin.ts",
+          "apps/server/src/modules/bookings/booking.ts",
+          "apps/server/src/modules/bookings/emails.ts",
+          "apps/server/src/modules/bookings/orders.ts",
+          "apps/server/src/modules/bookings/packages.ts",
+          "apps/server/src/modules/bookings/reminders.ts",
+          "apps/server/src/modules/bookings/schedule.ts",
+          "apps/server/src/modules/bookings/service.ts",
+          "apps/server/src/modules/bookings/shared.ts",
+          "apps/server/src/modules/bookings/types.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "1242755104",
+        "date": "2026-12-11T17:07:09.000Z",
+        "line": "Add Paywall break block to newsletter canvas and consistent Design page buttons",
+        "files": ["apps/web/src/features/bookings/admin/page.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "780d0cf45b",
+        "date": "2026-12-11T04:27:35.000Z",
+        "line": "Drafts for admins only; sitemap lists items on their own live design; bookings read-only notice",
+        "files": [
+          "apps/server/src/modules/bookings/routes.ts",
+          "apps/web/src/features/bookings/admin/page.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "b9cc979939",
+        "date": "2026-12-11T01:54:08.000Z",
+        "line": "Design the booking type page with the type's fields and Booking blocks",
+        "files": [
+          "apps/server/src/modules/bookings/routes.ts",
+          "apps/server/src/modules/bookings/service.ts",
+          "apps/server/src/modules/bookings/site.ts",
+          "apps/web/src/features/bookings/blocks/index.tsx",
+          "apps/web/src/features/bookings/blocks/sample.ts",
+          "apps/web/src/features/bookings/book-page.tsx",
+          "apps/web/src/features/bookings/bookings.css",
+          "apps/web/src/features/bookings/queries.ts",
+          "apps/web/src/features/bookings/routes.ts",
+          "packages/contracts/src/bookings.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/75-jobs-for-your-agent.md": [
+      {
+        "commit": "5bdb2c4fe7",
+        "date": "2026-12-11T16:06:22.000Z",
+        "line": "Tab Admin Developers and upgrade job, hook, delivery and agent-job logs to paginated DataTable",
+        "files": ["apps/web/src/features/admin/agent-jobs.tsx"],
+        "more": 0
+      },
       {
         "commit": "baf2683844",
         "date": "2026-12-10T09:23:04.000Z",

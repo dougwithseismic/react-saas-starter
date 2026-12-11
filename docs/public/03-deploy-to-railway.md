@@ -62,7 +62,9 @@ Each one is off until its variables are set on `server` in Railway, or in `apps/
 | Payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` (test mode first), and `STRIPE_PRICE_PRO_YEARLY`, `STRIPE_PRICE_TEAM_YEARLY` to sell them yearly | [Plans and billing](/docs/plans-and-billing) |
 | Every email | `RESEND_API_KEY`, `EMAIL_FROM` (an address on a `mail.` subdomain verified in Resend) and `RESEND_WEBHOOK_SECRET` | [Email](/docs/email) |
 | Google or GitHub sign-in | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` | [Sign-in and accounts](/docs/sign-in-and-accounts) |
-| Analytics in PostHog | `POSTHOG_PROJECT_KEY` and `POSTHOG_HOST` on `server`, plus `VITE_POSTHOG_PROJECT_KEY` and `VITE_POSTHOG_HOST` on `web` | [Analytics and the audience](/docs/analytics-and-the-audience) |
+| Analytics in PostHog | `POSTHOG_PROJECT_KEY` and `POSTHOG_HOST` on `server` (also enables `/api/t/ph/*` reverse proxy & server parity), plus `VITE_POSTHOG_PROJECT_KEY` and `VITE_POSTHOG_HOST` on `web` | [Analytics and the audience](/docs/analytics-and-the-audience) |
+| GA4, GTM & Server-Side GTM | `GA4_MEASUREMENT_ID`, `GA4_API_SECRET`, `GTM_CONTAINER_ID`, `SGTM_ENDPOINT` (optional `SGTM_PREVIEW_HEADER`) on `server` | [Product feeds and conversion tracking](/docs/product-feeds-and-meta) |
+| Meta, Pinterest & TikTok CAPI | `META_DATASET_ID`, `META_CAPI_ACCESS_TOKEN`, `PINTEREST_AD_ACCOUNT_ID`, `PINTEREST_CONVERSIONS_TOKEN`, `TIKTOK_PIXEL_CODE`, `TIKTOK_EVENTS_ACCESS_TOKEN` on `server` | [Product feeds and conversion tracking](/docs/product-feeds-and-meta) |
 | A public demo login | `DEMO_EMAIL` and `DEMO_PASSWORD` for an account whose role is `viewer` | [The admin panel](/docs/the-admin-panel) |
 | Affiliate report access for scripts | `AFFILIATES_READ_TOKEN`, at least 32 characters | [The affiliate programme](/docs/the-affiliate-program) |
 

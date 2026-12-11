@@ -28,7 +28,7 @@ Every part below is built in. Most work as soon as the app runs; a few switch on
 ### Grow
 
 - **A/B and multi-armed bandit tests** on site pages, with audiences that keep seeing what won for them. See [A/B and bandit tests](/docs/ab-and-bandit-tests).
-- **First-party analytics** stored in your own database, real visitors' page speed, and email sign-ups, enquiries and gated downloads. See [Analytics and the audience](/docs/analytics-and-the-audience). Every video plays through the site's own player and is measured: how far people watch, what they skip and the parts they replay. See [Video analytics](/docs/video-analytics).
+- **First-party analytics & tracking proxy** stored in your own database across all modules, `window.dataLayer` + Google Consent Mode v2 for GTM/GA4, a first-party reverse proxy (`/api/t/*`) for PostHog, GTM, GA4 and conversions, real visitors' page speed, and email sign-ups, enquiries and gated downloads. See [Analytics and the audience](/docs/analytics-and-the-audience). Every video plays through the site's own player and is measured: how far people watch, what they skip and the parts they replay. See [Video analytics](/docs/video-analytics).
 - **Sitemap, robots, llms files and share cards** for search engines and AI assistants. See [Search engines and assistants](/docs/search-engines-and-assistants).
 - **An answers library, comparison pages and free tools** for the questions buyers ask before they pay, and **a glossary** that links every mention of a term to its definition. See [Answers, comparisons and free tools](/docs/answers-comparisons-and-free-tools) and [The glossary](/docs/the-glossary).
 - **An affiliate programme** with groups, referral and short links, commissions from paid invoices, monthly statements and recorded payouts. See [The affiliate programme](/docs/the-affiliate-program).
@@ -36,7 +36,7 @@ Every part below is built in. Most work as soon as the app runs; a few switch on
 ### Sell
 
 - **A store** for physical and digital products and bundles, with a cart, Stripe's checkout on your own page, and orders you fulfil from Admin. See [The store](/docs/the-store).
-- **Product feeds** for Meta, Google, Pinterest and TikTok, with the events their ads need. See [Product feeds for Meta, Google, Pinterest and TikTok](/docs/product-feeds-and-meta).
+- **Product feeds and conversion tracking** for Meta, Google, Pinterest, TikTok, GA4 Measurement Protocol, and Server-Side GTM — with server-side revenue & soft events through a first-party proxy. See [Product feeds and conversion tracking](/docs/product-feeds-and-meta).
 - **Members-only content**: lock pages, sections and answers to plans, signed-in visitors or buyers, and design the paywall everyone else sees. See [Members-only content](/docs/members-only-content).
 
 ### Teach and community
