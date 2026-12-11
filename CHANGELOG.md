@@ -41,6 +41,29 @@
   highlighted on every other tab, such as Designs or Sending.
 - Try it: Admin → Store → Designs.
 
+### Drafts stay with admins · Fixed
+- A draft event, or the poll in a draft newsletter post, no longer opens for the read-only
+  demo account or a content editor on your site. Like draft products, posts and courses, they
+  show only to admins.
+- In the editor's **Previewing** bar on the Event and Product pages, content editors now pick
+  from published events and products on sale, as they already did for posts and courses.
+  Admins still see drafts there; the read-only demo designs with the sample.
+
+### Courses and products on their own design are in the sitemap · Fixed
+- A course, product or category that uses a published design of its own is now listed in
+  the sitemap and found by site search even while the default design for its kind is
+  unpublished. Ones on the unpublished default stay out, since their pages aren't live.
+
+### A course's Page design card says when its page is being tested · Fixed
+- When a split test is running or paused on the page a course is drawn with, the course's
+  **Page design** card says so: choosing another design, or another default, takes the
+  course out of the test. A product's card already said this.
+- Try it: Admin → Courses, open a course, Details tab.
+
+### Admin → Bookings read-only note lines up · Fixed
+- The read-only demo no longer sees an extra note stuck to the left edge of Admin → Bookings
+  → Types, Packages and Hours; the read-only banner at the top of every admin page says it.
+
 ## 2026-12-10
 
 ### A design per product and per category (PRD 156, part A2) · New

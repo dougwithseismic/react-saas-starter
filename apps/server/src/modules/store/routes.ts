@@ -51,7 +51,7 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
-import { requestSession } from "../../lib/request-session.js";
+import { requestSession, seesDrafts } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import { designRoutes, maskedTitles } from "../pages/design-routes.js";
@@ -72,16 +72,6 @@ const categoryParams = z.object({ categoryId: z.string().min(1).max(200) });
 const courseParams = z.object({ courseId: z.string().min(1).max(200) });
 
 /**
- * Whether the request comes from someone who may see drafts on the site:
- * an admin. The demo viewer gets the visitors' 404, so no draft's words
- * reach a shared account.
- */
-async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
-  const session = await requestSession(c, auth);
-  return session?.user.role === "admin";
-}
-
-/**
  * The pages API's hook (PRD 93): what a store address shows, or null when
  * the address isn't the store's. Throws 404 for a product or category
  * visitors can't see; an admin sees a draft, marked as a preview and kept
@@ -99,9 +89,7 @@ export function storePages(store: Pick<Store, "page" | "designs">, auth: Auth) {
   } | null> => {
     const at = storeAddress(path);
     if (!at) return null;
-    // A visitor without a cookie can't be an admin: no lookup.
-    const admin = c.req.header("cookie") ? await seesDrafts(c, auth) : false;
-    const shown = await store.page(at, { admin });
+    const shown = await store.page(at, { admin: await seesDrafts(c, auth) });
     // Drawn with its own design, its kind's default, or the store's page
     // (PRD 156, part A2): /shop with the category default. Asked once the
     // product or category is known to be there to show.
@@ -382,7 +370,7 @@ export function storeRoutes(
           responses: {
             200: {
               description:
-                "What the page editor previews the Product or Category page with (PRD 156): the products with a page (drafts included) or the categories, and the one shown as its page shows it, with its reviews.",
+                "What the page editor previews the Product or Category page with (PRD 156): the products with a page or the categories (drafts and archived ones for an admin; on sale only for a content editor and the demo viewer, whose names are masked), and the one shown as its page shows it, with its reviews.",
               content: json(storePagePreviewSchema),
             },
             ...adminErrors,
@@ -390,9 +378,12 @@ export function storeRoutes(
         }),
         async (c) => {
           const { kind, slug } = c.req.valid("query");
+          // Drafts and archived products only for an admin: a content
+          // editor designs with what's on sale, as with posts and courses.
+          const drafts = await seesDrafts(c, auth);
           const pageAt = (at: Parameters<typeof store.page>[0]) =>
-            store.page(at, { admin: true }).catch(() => null);
-          const listed = store.pageItems(kind);
+            store.page(at, { admin: drafts }).catch(() => null);
+          const listed = store.pageItems(kind, { drafts });
           // The page asked for (no slug: /shop, or the newest product on
           // sale), read alongside the list when it doesn't need it.
           const asked =

@@ -68,7 +68,7 @@ export type Member = {
 };
 
 export type MembersHomeDeps = {
-  courses: Pick<Courses, "catalogue">;
+  courses: Pick<Courses, "published">;
   orders: Pick<OrderAdmin, "mine">;
   store: Pick<Store, "list">;
   billing: Pick<Billing, "summary">;
@@ -114,7 +114,7 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
   /** Their courses: started, open by their plan, and the free ones. */
   async function coursesOf(user: Member, viewer: AccessViewer) {
     const [catalogue, enrolments, progress] = await Promise.all([
-      deps.courses.catalogue(),
+      deps.courses.published(),
       db
         .select({
           courseId: courseEnrolments.courseId,
@@ -136,9 +136,7 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
         .from(courseProgress)
         .where(eq(courseProgress.userId, user.id)),
     ]);
-    const published = new Map(
-      catalogue.courses.map((course) => [course.id, course]),
-    );
+    const published = new Map(catalogue.map((course) => [course.id, course]));
     const progressOf = new Map<string, typeof progress>();
     for (const row of progress) {
       const list = progressOf.get(row.courseId) ?? [];
@@ -230,9 +228,7 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
       break;
     }
     const startedSet = new Set(startedIds);
-    const notStarted = catalogue.courses.filter(
-      (course) => !startedSet.has(course.id),
-    );
+    const notStarted = catalogue.filter((course) => !startedSet.has(course.id));
     // A plan opens it (not a free one: those are offers) and theirs does.
     const included = notStarted
       .filter(
@@ -257,7 +253,7 @@ export function createMembersHome(db: Database, deps: MembersHomeDeps) {
           totals: course.totals,
         }),
       );
-    return { started, resume, included, free, catalogue: catalogue.courses };
+    return { started, resume, included, free, catalogue };
   }
 
   /**

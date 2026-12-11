@@ -29,7 +29,6 @@ import {
   eventsQuerySchema,
   eventTicketsInputSchema,
   eventTicketsSchema,
-  opensAdmin,
   publicEventSchema,
   publicTicketSchema,
   type SiteEvents,
@@ -57,7 +56,7 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
-import { requestSession } from "../../lib/request-session.js";
+import { requestSession, seesDrafts } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { fixedWindow, rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
@@ -109,10 +108,6 @@ function masked(
   };
 }
 
-async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
-  const session = c.req.header("cookie") ? await requestSession(c, auth) : null;
-  return opensAdmin(session?.user.role);
-}
 async function viewerOf(c: Context<AppEnv>, auth: Auth) {
   const session = c.req.header("cookie") ? await requestSession(c, auth) : null;
   return session
@@ -126,9 +121,10 @@ async function viewerOf(c: Context<AppEnv>, auth: Auth) {
 
 /**
  * The pages API's hook: what an events address shows, or null when the
- * address isn't one. A draft is an admin's preview, kept by no one. An
- * event's page is drawn with its design (PRD 155, part C): its own, else
- * the default, else the Event page.
+ * address isn't one. A draft is an admin's preview, kept by no one; the
+ * demo viewer gets the visitors' 404 (`seesDrafts`). An event's page is
+ * drawn with its design (PRD 155, part C): its own, else the default,
+ * else the Event page.
  */
 export function eventPages(
   events: Pick<Events, "list" | "page" | "designs">,
@@ -903,7 +899,7 @@ export function eventRoutes(
           responses: {
             200: {
               description:
-                "What the page editor previews the Event page with (PRD 155): every event with a page, drafts included, and the one shown as visitors would see it.",
+                "What the page editor previews the Event page with (PRD 155): every event with a page (drafts too for an admin; published ones for a content editor and the demo viewer, whose titles are masked), and the one shown as visitors would see it.",
               content: json(eventPreviewSchema),
             },
             401: errorResponse("Sign in to continue"),
@@ -911,7 +907,11 @@ export function eventRoutes(
           },
         }),
         async (c) => {
-          const preview = await events.preview(c.req.valid("query").event);
+          // Drafts only for an admin: a content editor designs with the
+          // published events, as with posts and courses.
+          const preview = await events.preview(c.req.valid("query").event, {
+            drafts: await seesDrafts(c, auth),
+          });
           const privacy = privacyOf(c);
           if (!privacy.masks) return c.json(preview, 200);
           // A read-only account designs with the sample event: a real

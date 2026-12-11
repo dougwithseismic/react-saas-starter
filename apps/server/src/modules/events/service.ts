@@ -740,11 +740,15 @@ export function createEvents(
 
     /**
      * What the page editor previews the Event page with (PRD 155): events
-     * with a page, drafts too (the next 100 upcoming, soonest first, then
-     * the latest 100 past or cancelled), and the one asked for, else the
-     * soonest upcoming published one, else the latest.
+     * with a page, drafts too when `drafts` (the next 100 upcoming,
+     * soonest first, then the latest 100 past or cancelled), and the one
+     * asked for (a draft only with `drafts`), else the soonest upcoming
+     * published one, else the latest.
      */
-    async preview(slug?: string): Promise<EventPreview> {
+    async preview(
+      slug: string | undefined,
+      { drafts }: { drafts: boolean },
+    ): Promise<EventPreview> {
       const at = now();
       const columns = {
         slug: events.slug,
@@ -757,6 +761,7 @@ export function createEvents(
       const withPage = and(
         inArray(events.audience, publicAudiences),
         isNotNull(events.slug),
+        drafts ? undefined : isNotNull(events.publishedAt),
       );
       const [ahead, behind, asked] = await Promise.all([
         db
@@ -779,7 +784,7 @@ export function createEvents(
           .orderBy(desc(events.startsAt), asc(events.id))
           .limit(100),
         // Any event with a page, past the lists' 100s too.
-        slug ? publicRow(slug, { admin: true }).catch(() => null) : null,
+        slug ? publicRow(slug, { admin: drafts }).catch(() => null) : null,
       ]);
       const item = (past: boolean) => (row: (typeof ahead)[number]) => ({
         slug: row.slug ?? "",
@@ -798,7 +803,7 @@ export function createEvents(
         upcoming[0] ??
         past[0];
       const row =
-        asked ?? (pick ? await publicRow(pick.slug, { admin: true }) : null);
+        asked ?? (pick ? await publicRow(pick.slug, { admin: drafts }) : null);
       return {
         events: [...upcoming, ...past],
         shown: row

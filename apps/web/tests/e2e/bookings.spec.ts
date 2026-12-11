@@ -1046,6 +1046,9 @@ test("Admin → Bookings lists bookings, cancels one, and keeps types and hours 
   expect(await overflowsSideways(page)).toBe(false);
 });
 
+const shellReadOnly =
+  "This is a read-only account: look at anything, but changes won't save.";
+
 test("the read-only demo reads Admin → Bookings and changes nothing", async ({
   page,
 }) => {
@@ -1060,9 +1063,9 @@ test("the read-only demo reads Admin → Bookings and changes nothing", async ({
     page.getByRole("button", { name: "Cancel", exact: true }),
   ).toHaveCount(0);
   await page.goto("/admin/bookings?tab=types");
-  await expect(
-    page.getByText("The read-only demo can't change these."),
-  ).toBeVisible();
+  // The shell's read-only banner says so, not a line of the page's own.
+  await expect(page.getByText(shellReadOnly)).toBeVisible();
+  await expect(page.getByText("can't change these")).toHaveCount(0);
   await expect(page.getByText("Strategy session")).toBeVisible();
   await expect(page.getByRole("button", { name: "New type" })).toHaveCount(0);
   await page.goto("/admin/bookings?tab=hours");
@@ -1086,9 +1089,7 @@ test("the read-only demo reads Admin → Bookings and changes nothing", async ({
   await page.keyboard.press("Escape");
   // Packages: read in full, every control off and saying why.
   await page.goto("/admin/bookings?tab=packages");
-  await expect(
-    page.getByText("The read-only demo can't change these."),
-  ).toBeVisible();
+  await expect(page.getByText(shellReadOnly)).toBeVisible();
   const add = page.getByRole("button", { name: "New package" });
   await expect(add).toBeDisabled();
   await expect(add).toHaveAttribute("title", readOnlyMessage);

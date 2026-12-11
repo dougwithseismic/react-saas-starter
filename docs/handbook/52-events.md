@@ -70,7 +70,9 @@ the admin `role` and audited), which take the audience and the new fields.
 (`events/list` and `events/event`, in the site template), designed once in the site editor the
 way the store's product page is. Each comes with its events data (`SiteEvents` in
 `packages/contracts/src/events.ts`): the list, or the event and whether it's an admin's preview
-of a draft. A draft's page is only shown to admins, marked, and `noindex`.
+of a draft. A draft's page is only shown to admins, marked, and `noindex`: the demo viewer and
+content editors get the visitors' 404 (`seesDrafts` in `lib/request-session.ts`, the drafts rule
+courses, posts and the store share).
 
 Three blocks, in Insert under Sections:
 
@@ -134,7 +136,8 @@ blocks, any layer on the Event page can show one of the event's fields: a headin
 tickets** (`#register`). Typing `{` in any words suggests them; Insert field (`{ }` beside any
 words in the Style panel, searchable, with each field's value), **More → From the event** on a
 picture and **Link to → From the event** on a link list them by group. The **Previewing** bar
-over the canvas draws the page with any event (drafts too) or the sample, kept in the address
+over the canvas draws the page with any event (drafts too for an admin; a content editor gets
+the published ones, the demo viewer the sample) or the sample, kept in the address
 as `?event=<slug>`, with links to that event's page and admin page. A layer whose field the event leaves empty is left out
 on its page. The fields are in `packages/contracts/src/data-fields.ts`; the site editor's page
 says how they work.

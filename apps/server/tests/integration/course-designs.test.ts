@@ -16,7 +16,9 @@ import { testIp } from "./client-ip.js";
  * design or a deleted one falls back to the default. Setting the default
  * (never a draft), deleting (never the default or the Course page, naming
  * what moves), another page refused, Admin → Pages sending you to
- * Designs; the demo viewer reading with titles
+ * Designs; the sitemap and search listing a course on its own published
+ * design while the default isn't live; a running test of a course's page
+ * on its editor's card; the demo viewer reading with titles
  * hidden, a content editor and a member not at all; and each change in the
  * audit log.
  */
@@ -324,6 +326,77 @@ test("course designs: made, chosen, default, deleted", {
       listed(viewed, cover.id).courses.map((each: Json) => each.title),
       [hiddenInDemo, hiddenInDemo],
     );
+
+    /* The sitemap and search, by the design each is drawn with ------------ */
+
+    // The Course page unpublished, and no named default: a course on its
+    // own published design still has a page, so it's listed and found; one
+    // on the default answers 404, so it isn't.
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/pages/${coursePage.id}/unpublish`,
+        admin.cookie,
+      ),
+    );
+    try {
+      assert.equal(
+        (await call("GET", `/api/pages?path=/courses/${grow.slug}`)).status,
+        404,
+      );
+      assert.equal(await drawnWith(`/courses/${launch.slug}`), cover.slug);
+      const sitemap = await (await call("GET", "/sitemap.xml")).text();
+      assert.match(sitemap, new RegExp(`/courses/${launch.slug}<`));
+      assert.doesNotMatch(sitemap, new RegExp(`/courses/${grow.slug}<`));
+      const found = async (q: string) =>
+        (
+          await ok(
+            await call("GET", `/api/site/search?q=${encodeURIComponent(q)}`),
+          )
+        ).results.map((result: Json) => result.path) as string[];
+      assert.ok(
+        (await found(launch.title)).includes(`/courses/${launch.slug}`),
+        "a course on its own design is found",
+      );
+      assert.ok(
+        !(await found(grow.title)).includes(`/courses/${grow.slug}`),
+        "one on the unpublished default isn't",
+      );
+    } finally {
+      await ok(
+        await call(
+          "POST",
+          `/api/admin/pages/${coursePage.id}/publish`,
+          admin.cookie,
+        ),
+      );
+    }
+
+    /* A split test of its page -------------------------------------------- */
+
+    // A running test of the page a course is drawn with: its editor's Page
+    // design card says choosing another design takes it out.
+    const testId = crypto.randomUUID();
+    await db.insert(schema.experiments).values({
+      id: testId,
+      name: `Cover test ${suffix}`,
+      kind: "page",
+      status: "running",
+      allocation: "split",
+      goal: { type: "event", event: "signup" },
+      pageId: cover.id,
+    });
+    try {
+      const inTest = async (id: string) =>
+        (await ok(await call("GET", `/api/admin/courses/${id}`, admin.cookie)))
+          .inPageTest;
+      assert.equal(await inTest(launch.id), true);
+      assert.equal(await inTest(grow.id), false, "the default isn't tested");
+    } finally {
+      await db
+        .delete(schema.experiments)
+        .where(eq(schema.experiments.id, testId));
+    }
 
     /* A draft falls back -------------------------------------------------- */
 

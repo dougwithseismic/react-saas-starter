@@ -291,12 +291,9 @@ export default function AdminBookingsPage() {
           </SegmentedItem>
         </Segmented>
       </ListToolbar>
+      {/* The read-only demo has the admin shell's banner over every page,
+          so no notice of its own here. */}
       <div className="min-h-0 flex-1 overflow-auto">
-        {readOnly && tab !== "bookings" && (
-          <p role="status" className="px-5 pt-4 text-muted-foreground">
-            The read-only demo can't change these.
-          </p>
-        )}
         {tab === "types" ? (
           <BookingTypes readOnly={readOnly} />
         ) : tab === "packages" ? (

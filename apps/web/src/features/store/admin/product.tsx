@@ -522,7 +522,7 @@ function ProductDesignCard({ product }: { product: AdminProduct }) {
       kind={productDesignKind}
       item={now ?? product}
       extra={undefined}
-      held={
+      note={
         (now ?? product).inPageTest
           ? "A split test of this product's page is running or paused, so it shows the Product page until the test ends, whichever design it uses."
           : undefined

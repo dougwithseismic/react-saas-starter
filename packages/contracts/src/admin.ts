@@ -29,6 +29,16 @@ export function entersAdmin(role: string | null | undefined): boolean {
   return opensAdmin(role) || isContentEditor(role);
 }
 
+/**
+ * The one drafts rule (PRD 156): drafts (and hidden or archived items) fill
+ * for an admin only, on the live site and in the page editor's Previewing.
+ * A content editor previews published items and the read-only demo viewer
+ * the masked sample, so no draft reaches a shared account.
+ */
+export function fillsDrafts(role: string | null | undefined): boolean {
+  return role === "admin";
+}
+
 /** Viewers can't change anything, their own account included. */
 export function isReadOnly(role: string | null | undefined): boolean {
   return role === "viewer";

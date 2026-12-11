@@ -61,7 +61,7 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
-import { requestSession } from "../../lib/request-session.js";
+import { requestSession, seesDrafts } from "../../lib/request-session.js";
 import { pixelResponse, visitorOf } from "../../lib/tracking-pixel.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
@@ -91,16 +91,6 @@ const rewardParams = z.object({ rewardId: z.string().min(1).max(200) });
 const blocked = errorResponse(
   "The post can't go out yet, or sending is blocked: the message says what to fix",
 );
-
-/**
- * Whether the request comes from someone who may see drafts on the site:
- * an admin. The demo viewer gets the visitors' 404, so no draft's words
- * (or fields, PRD 156) reach a shared account.
- */
-async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
-  const session = await requestSession(c, auth);
-  return session?.user.role === "admin";
-}
 
 /**
  * The pages API's hook (PRD 100): what a newsletter address shows, or null
@@ -145,9 +135,8 @@ export function newsletterPages(
           archive: await newsletter.archiveOf({ offset: 0 }),
         },
       };
-    const admin = c.req.header("cookie") ? await seesDrafts(c, auth) : false;
     const shown = await newsletter.page(at.slug, {
-      admin,
+      admin: await seesDrafts(c, auth),
       lock: (access) => lock(c, access),
     });
     return {
