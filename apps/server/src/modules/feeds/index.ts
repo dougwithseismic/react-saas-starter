@@ -12,6 +12,7 @@ import {
   eventPlatformSetup,
   type MetaEventsService,
 } from "./events.js";
+import { createGa4, ga4Config } from "./ga4.js";
 import {
   createMerchant,
   merchantConfig,
@@ -20,6 +21,7 @@ import {
 import { createMetaGraph, metaConfig } from "./meta.js";
 import { createPinterest, pinterestConfig } from "./pinterest.js";
 import { createFeeds } from "./service.js";
+import { createSgtm, sgtmConfig } from "./sgtm.js";
 import { createTiktok, tiktokConfig } from "./tiktok.js";
 
 export function metaEventsFromEnv(
@@ -30,11 +32,15 @@ export function metaEventsFromEnv(
   const config = metaConfig(env);
   const pinterest = pinterestConfig(env);
   const tiktok = tiktokConfig(env);
+  const ga4 = ga4Config(env);
+  const sgtm = sgtmConfig(env);
   return createMetaEvents(db, config, {
     graph: createMetaGraph(config),
     platforms: eventPlatformSetup(
       { config: pinterest, sender: createPinterest(pinterest) },
       { config: tiktok, sender: createTiktok(tiktok) },
+      { config: ga4, sender: createGa4(ga4) },
+      { config: sgtm, sender: createSgtm(sgtm) },
     ),
     logger,
   });

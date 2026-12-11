@@ -329,6 +329,8 @@ test("ad platforms: Pinterest and TikTok events beside Meta's, Google's Merchant
       [
         ["pinterest", true, []],
         ["tiktok", true, []],
+        ["ga4", false, ["GA4_MEASUREMENT_ID", "GA4_API_SECRET"]],
+        ["sgtm", false, ["SGTM_ENDPOINT"]],
       ],
     );
     assert.doesNotMatch(JSON.stringify(first), /pina_test|tiktok-test-events/);

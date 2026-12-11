@@ -1453,7 +1453,9 @@ export const settingsHomes: Record<
       join: "join",
     },
   },
-  "event-platform": { fields: { testEventCode: ["pinterest", "tiktok"] } },
+  "event-platform": {
+    fields: { testEventCode: ["pinterest", "tiktok", "ga4", "sgtm"] },
+  },
   join: { fields: { on: "join", questions: "join" } },
   "mcp-analytics": {
     fields: {

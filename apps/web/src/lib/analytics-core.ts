@@ -1,7 +1,7 @@
 export type EventProperties = Record<string, string | number | boolean | null>;
 export interface ClientAnalyticsPlugin {
   name: string;
-  track(event: string, properties: EventProperties): void;
+  track(event: string, properties: EventProperties, eventId?: string): void;
   identify?(userId: string): void;
   reset?(): void;
 }
@@ -68,7 +68,12 @@ export function createClientAnalytics<Event extends string = string>(
       }
     },
     track(event: Event, properties: EventProperties = {}) {
-      each((plugin) => plugin.track(event, sanitizeProperties(properties)));
+      const eventId =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID().replaceAll("-", "")
+          : `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 14)}`;
+      const clean = sanitizeProperties(properties);
+      each((plugin) => plugin.track(event, clean, eventId));
     },
     identify(userId: string | null) {
       if (userId === identity) return;

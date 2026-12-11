@@ -449,27 +449,43 @@ export const feedCategoriesInputSchema = z.object({
 // --- Meta's pixel and Conversions API ---------------------------------------
 
 export const metaEventNames = [
+  "PageView",
   "ViewContent",
   "AddToCart",
   "InitiateCheckout",
   "Purchase",
+  "Subscribe",
+  "StartTrial",
+  "Lead",
+  "CompleteRegistration",
+  "Schedule",
+  "Search",
 ] as const;
 export type MetaEventName = (typeof metaEventNames)[number];
 export const metaEventStatuses = ["queued", "sent", "failed"] as const;
 export type MetaEventStatus = (typeof metaEventStatuses)[number];
 
 /**
- * The platforms server events go to: Meta, and from PRD 103 part C2
- * Pinterest (Conversions API) and TikTok (Events API).
+ * The platforms server events go to: Meta, Pinterest (Conversions API),
+ * TikTok (Events API), Google Analytics 4 (Measurement Protocol), and
+ * Server-Side GTM (PRD 103 & PRD 162).
  */
-export const adPlatforms = ["meta", "pinterest", "tiktok"] as const;
+export const adPlatforms = [
+  "meta",
+  "pinterest",
+  "tiktok",
+  "ga4",
+  "sgtm",
+] as const;
 export type AdPlatform = (typeof adPlatforms)[number];
-export const eventPlatforms = ["pinterest", "tiktok"] as const;
+export const eventPlatforms = ["pinterest", "tiktok", "ga4", "sgtm"] as const;
 export type EventPlatform = (typeof eventPlatforms)[number];
 export const adPlatformLabels: Record<AdPlatform, string> = {
   meta: "Meta",
   pinterest: "Pinterest",
   tiktok: "TikTok",
+  ga4: "Google Analytics 4",
+  sgtm: "Server-Side GTM",
 };
 
 const eventCountsSchema = z.object({
@@ -525,7 +541,10 @@ export const eventPlatformSettingsInputSchema = z.object({
   testEventCode: z
     .string()
     .trim()
-    .regex(/^[A-Za-z0-9]{0,40}$/, "Paste the code from the test events page"),
+    .regex(
+      /^[A-Za-z0-9_+=/-]{0,200}$/,
+      "Paste the test event code or preview header",
+    ),
 });
 export type EventPlatformSettingsInput = z.infer<
   typeof eventPlatformSettingsInputSchema
@@ -601,10 +620,19 @@ const pageUrlSchema = z.string().max(2000);
  */
 export const metaTrackSchema = z.discriminatedUnion("name", [
   z.object({
+    name: z.literal("PageView"),
+    eventId: eventIdSchema,
+    pageUrl: pageUrlSchema,
+  }),
+  z.object({
     name: z.literal("ViewContent"),
     eventId: eventIdSchema,
-    productId: z.string().min(1).max(100),
+    productId: z.string().min(1).max(100).optional(),
     variantId: z.string().min(1).max(100).optional(),
+    contentName: z.string().max(200).optional(),
+    contentCategory: z.string().max(100).optional(),
+    value: z.number().nonnegative().optional(),
+    currency: z.string().max(10).optional(),
     pageUrl: pageUrlSchema,
   }),
   z.object({
@@ -619,12 +647,44 @@ export const metaTrackSchema = z.discriminatedUnion("name", [
     orderId: z.string().min(1).max(100),
     pageUrl: pageUrlSchema,
   }),
+  z.object({
+    name: z.literal("Lead"),
+    eventId: eventIdSchema,
+    contentName: z.string().max(200).optional(),
+    contentCategory: z.string().max(100).optional(),
+    value: z.number().nonnegative().optional(),
+    currency: z.string().max(10).optional(),
+    pageUrl: pageUrlSchema,
+  }),
+  z.object({
+    name: z.literal("CompleteRegistration"),
+    eventId: eventIdSchema,
+    contentName: z.string().max(200).optional(),
+    status: z.string().max(60).optional(),
+    pageUrl: pageUrlSchema,
+  }),
+  z.object({
+    name: z.literal("Schedule"),
+    eventId: eventIdSchema,
+    contentName: z.string().max(200).optional(),
+    pageUrl: pageUrlSchema,
+  }),
+  z.object({
+    name: z.literal("Search"),
+    eventId: eventIdSchema,
+    searchString: z.string().max(200),
+    pageUrl: pageUrlSchema,
+  }),
 ]);
 export type MetaTrack = z.infer<typeof metaTrackSchema>;
 
 export const metaCustomDataSchema = z.object({
   content_ids: z.array(z.string()),
-  content_type: z.enum(["product", "product_group"]),
+  content_type: z.enum(["product", "product_group"]).optional(),
+  content_name: z.string().optional(),
+  content_category: z.string().optional(),
+  search_string: z.string().optional(),
+  status: z.string().optional(),
   contents: z
     .array(
       z.object({

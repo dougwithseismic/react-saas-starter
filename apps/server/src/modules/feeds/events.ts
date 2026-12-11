@@ -33,9 +33,11 @@ import {
   type MetaStatus,
   type MetaTrack,
   metaEventNames,
+  minorToMajor,
   type OrderStatus,
   orderPaid,
   siteConsentInputSchema,
+  toConversionEvent,
   variantPrice,
 } from "@repo/contracts";
 import {
@@ -51,12 +53,14 @@ import {
   sql,
 } from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
+import type { StoredEvent } from "../analytics/store.js";
 import type {
   BillingHooks,
   BillingTransaction,
   StoreSessionEvent,
 } from "../billing/hooks.js";
 import { majorUnits } from "./build.js";
+import { type Ga4Config, ga4Event, missingGa4Settings } from "./ga4.js";
 import {
   type MetaConfig,
   type MetaGraph,
@@ -77,6 +81,7 @@ import {
   pinterestEvent,
 } from "./pinterest.js";
 import { createEventQueue, type EventSender } from "./queue.js";
+import { missingSgtmSettings, type SgtmConfig, sgtmEvent } from "./sgtm.js";
 import {
   missingTiktokSettings,
   type TiktokConfig,
@@ -107,9 +112,11 @@ export type MetaVisitor = {
   userAgent: string | null;
   fbp: string | null;
   fbc: string | null;
-  /** Pinterest's and TikTok's click ids, kept from the landing page. */
+  /** Pinterest's, TikTok's, and Google's click/client ids, kept from the landing page. */
   epik?: string | null;
   ttclid?: string | null;
+  gclid?: string | null;
+  gaClientId?: string | null;
   visitorId: string | null;
   email: string | null;
 };
@@ -224,6 +231,14 @@ export type EventPlatformSetup = Record<
 export function eventPlatformSetup(
   pinterest: { config: PinterestConfig; sender: EventSender | null },
   tiktok: { config: TiktokConfig; sender: EventSender | null },
+  ga4: { config: Ga4Config; sender: EventSender | null } = {
+    config: { measurementId: null, apiSecret: null },
+    sender: null,
+  },
+  sgtm: { config: SgtmConfig; sender: EventSender | null } = {
+    config: { endpoint: null, previewHeader: null },
+    sender: null,
+  },
 ): EventPlatformSetup {
   return {
     pinterest: {
@@ -236,12 +251,24 @@ export function eventPlatformSetup(
       token: tiktok.config.token,
       missing: missingTiktokSettings(tiktok.config),
     },
+    ga4: {
+      sender: ga4.sender,
+      token: ga4.config.apiSecret,
+      missing: missingGa4Settings(ga4.config),
+    },
+    sgtm: {
+      sender: sgtm.sender,
+      token: sgtm.config.endpoint,
+      missing: missingSgtmSettings(sgtm.config),
+    },
   };
 }
 
 const offPlatforms: EventPlatformSetup = {
   pinterest: { sender: null, token: null, missing: [] },
   tiktok: { sender: null, token: null, missing: [] },
+  ga4: { sender: null, token: null, missing: [] },
+  sgtm: { sender: null, token: null, missing: [] },
 };
 
 // Each platform's copy of an event.
@@ -255,6 +282,8 @@ const payloadFor: Record<
   meta: metaEvent,
   pinterest: pinterestEvent,
   tiktok: tiktokEvent,
+  ga4: ga4Event,
+  sgtm: sgtmEvent,
 };
 
 type Deps = {
@@ -426,6 +455,8 @@ export function createMetaEvents(
         fbc: visitor.fbc,
         epik: visitor.epik ?? null,
         ttclid: visitor.ttclid ?? null,
+        gclid: visitor.gclid ?? null,
+        gaClientId: visitor.gaClientId ?? null,
       },
     };
   }
@@ -442,6 +473,65 @@ export function createMetaEvents(
   async function contentsOf(
     input: MetaTrack,
   ): Promise<{ eventId: string; data: MetaCustomData } | null> {
+    if (input.name === "PageView") {
+      return { eventId: input.eventId, data: { content_ids: [] } };
+    }
+    if (input.name === "Lead") {
+      return {
+        eventId: input.eventId,
+        data: {
+          content_ids: [],
+          ...(input.contentName ? { content_name: input.contentName } : {}),
+          ...(input.contentCategory
+            ? { content_category: input.contentCategory }
+            : {}),
+          ...(input.value !== undefined ? { value: input.value } : {}),
+          ...(input.currency ? { currency: input.currency.toUpperCase() } : {}),
+        },
+      };
+    }
+    if (input.name === "CompleteRegistration") {
+      return {
+        eventId: input.eventId,
+        data: {
+          content_ids: [],
+          ...(input.contentName ? { content_name: input.contentName } : {}),
+          ...(input.status ? { status: input.status } : {}),
+        },
+      };
+    }
+    if (input.name === "Schedule") {
+      return {
+        eventId: input.eventId,
+        data: {
+          content_ids: [],
+          ...(input.contentName ? { content_name: input.contentName } : {}),
+        },
+      };
+    }
+    if (input.name === "Search") {
+      return {
+        eventId: input.eventId,
+        data: {
+          content_ids: [],
+          search_string: input.searchString,
+        },
+      };
+    }
+    if (input.name === "ViewContent" && !input.productId && !input.variantId) {
+      return {
+        eventId: input.eventId,
+        data: {
+          content_ids: [],
+          ...(input.contentName ? { content_name: input.contentName } : {}),
+          ...(input.contentCategory
+            ? { content_category: input.contentCategory }
+            : {}),
+          ...(input.value !== undefined ? { value: input.value } : {}),
+          ...(input.currency ? { currency: input.currency.toUpperCase() } : {}),
+        },
+      };
+    }
     const money = await currency();
     if (input.name === "ViewContent" || input.name === "AddToCart") {
       const variantId = input.variantId;
@@ -712,11 +802,19 @@ export function createMetaEvents(
             const payload = row.payload as {
               custom_data?: unknown;
               properties?: unknown;
+              events?: Array<{ params?: unknown }>;
+              value?: unknown;
+              currency?: unknown;
+              items?: unknown;
             };
-            // Meta's and Pinterest's custom_data, TikTok's properties.
-            const data = (payload.custom_data ?? payload.properties ?? {}) as {
+            // Meta/Pinterest custom_data, TikTok properties, GA4 events[0].params, or sGTM root.
+            const data = (payload.custom_data ??
+              payload.properties ??
+              payload.events?.[0]?.params ??
+              payload) as {
               content_ids?: unknown;
               contents?: unknown;
+              items?: unknown;
               value?: unknown;
               currency?: unknown;
             };
@@ -728,7 +826,13 @@ export function createMetaEvents(
                       ?.content_id;
                     return typeof id === "string" ? [id] : [];
                   })
-                : [];
+                : Array.isArray(data.items)
+                  ? data.items.flatMap((item: unknown) => {
+                      const id = (item as { item_id?: unknown } | null)
+                        ?.item_id;
+                      return typeof id === "string" ? [id] : [];
+                    })
+                  : [];
             const value = Number(data.value);
             return {
               id: row.id,
@@ -751,6 +855,97 @@ export function createMetaEvents(
             };
           }),
       };
+    },
+
+    /**
+     * Server-authoritative revenue & soft conversions (PRD 162, part B):
+     * listens to `eventStore.onRecorded` and queues SaaS subscriptions
+     * (`Subscribe`/`StartTrial`), leads (`Lead`), sign-ups/enrolments
+     * (`CompleteRegistration`), bookings (`Schedule`), and non-store purchases
+     * (`Purchase`) across all configured server platforms when opt-in consent
+     * is active. Store order events are skipped here because `hooks.storeSession`
+     * and browser store endpoints already send them with full SKU payloads.
+     */
+    async recordServerEvent(stored: StoredEvent) {
+      if (stored.source !== "server" || !sending.length) return;
+      if (
+        stored.name === "store.purchased" ||
+        stored.name === "store.added_to_cart" ||
+        stored.name === "store.checkout_started"
+      )
+        return;
+      const canonical = toConversionEvent(stored.name, stored.properties);
+      if (!canonical) return;
+      if ((await consentMode()) !== "opt-in") return;
+
+      let email: string | null = null;
+      if (stored.userId) {
+        const [account] = await db
+          .select({ email: schema.user.email })
+          .from(schema.user)
+          .where(eq(schema.user.id, stored.userId))
+          .limit(1);
+        email = account?.email ?? null;
+      }
+
+      const props = stored.properties;
+      const curr =
+        typeof props.currency === "string"
+          ? props.currency.toUpperCase()
+          : undefined;
+      const value =
+        typeof props.amount === "number"
+          ? minorToMajor(props.amount, curr)
+          : undefined;
+      const contentName =
+        typeof props.plan === "string"
+          ? props.plan
+          : typeof props.type === "string"
+            ? props.type
+            : typeof props.event === "string"
+              ? props.event
+              : typeof props.course === "string"
+                ? props.course
+                : typeof props.package === "string"
+                  ? props.package
+                  : typeof props.form === "string"
+                    ? props.form
+                    : stored.name;
+      const orderId =
+        typeof props.order === "string"
+          ? props.order
+          : typeof props.subscription === "string"
+            ? props.subscription
+            : undefined;
+      const contentIds = contentName ? [contentName] : [];
+      const eventId = `srv_${sha256(
+        `${stored.name}:${stored.userId ?? stored.visitorId ?? ""}:${orderId ?? contentName}:${Math.floor(stored.occurredAt.getTime() / 1000)}`,
+      ).slice(0, 24)}`;
+
+      const added = await enqueue(db, {
+        name: canonical,
+        eventId,
+        time: Math.floor(stored.occurredAt.getTime() / 1000),
+        page:
+          stored.path && config.appOrigin
+            ? sitePage(`${config.appOrigin}${stored.path}`, config.appOrigin)
+            : (config.appOrigin ?? null),
+        data: {
+          content_ids: contentIds,
+          content_name: contentName,
+          ...(curr ? { currency: curr } : {}),
+          ...(value !== undefined ? { value } : {}),
+          ...(orderId ? { order_id: orderId } : {}),
+          ...(typeof props.quantity === "number"
+            ? { num_items: props.quantity }
+            : {}),
+        },
+        person: {
+          email,
+          visitorId: stored.visitorId ?? stored.userId,
+        },
+      });
+      if (added.length) void kick(added);
     },
 
     kick,

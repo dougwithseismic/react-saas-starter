@@ -270,6 +270,36 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(20).optional(),
   ),
+  // Google Analytics 4 Measurement Protocol & GTM / Server-Side GTM (PRD 162).
+  GA4_MEASUREMENT_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^G-[A-Z0-9]{4,20}$/, "Use a GA4 Measurement ID like G-XXXXXXXXXX")
+      .optional(),
+  ),
+  GA4_API_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(8).optional(),
+  ),
+  GTM_CONTAINER_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^GTM-[A-Z0-9]{4,20}$/, "Use a GTM Container ID like GTM-XXXXXXX")
+      .optional(),
+  ),
+  SGTM_ENDPOINT: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .url("Use the full https:// URL of your Server-Side GTM collector")
+      .optional(),
+  ),
+  SGTM_PREVIEW_HEADER: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().max(200).optional(),
+  ),
   // Google's Merchant API (part C2): with the Merchant Center account, an
   // API data source and a service account's JSON key (added to the account
   // as a user), the Google feed marked to push sends its changed rows to

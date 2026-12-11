@@ -124,6 +124,8 @@ const tokenVariable: Record<AdPlatform, string> = {
   meta: "META_CAPI_ACCESS_TOKEN",
   pinterest: "PINTEREST_CONVERSIONS_TOKEN",
   tiktok: "TIKTOK_EVENTS_ACCESS_TOKEN",
+  ga4: "GA4_API_SECRET",
+  sgtm: "SGTM_ENDPOINT",
 };
 
 /** On or off, as a tick or a dash. */
@@ -258,10 +260,22 @@ const platformCopy: Record<
       "Ads Manager → Conversions → Conversions API makes the token; the ad account's id is in its address.",
   },
   tiktok: {
-    what: "Sends the store's events from the server to TikTok's Events API, under the pixel's code, with the feed's ids and TikTok's click id from the ad, so TikTok matches them to the catalogue. Purchase comes only from Stripe's payment.",
+    what: "Sends ecommerce, SaaS subscription, and soft/lead events from the server to TikTok's Events API, under the pixel's code, with the feed's ids and TikTok's click id from the ad. Purchase and Subscribe come only from Stripe's webhook.",
     test: "From Events Manager → your pixel → Test events. While it's set, events show there as they arrive. Take it off when you're done.",
     where:
       "Events Manager → your pixel → Settings makes the access token; the pixel's code is beside its name.",
+  },
+  ga4: {
+    what: "Sends server-side ecommerce, SaaS subscription, booking, event, and lead conversions to Google Analytics 4's Measurement Protocol, deduplicated with browser window.dataLayer via shared event_id.",
+    test: "Sends to GA4's /debug/mp/collect validation endpoint instead of recording live events. Turn it off when you're done.",
+    where:
+      "Admin → Data streams → your web stream → Measurement Protocol API secrets creates GA4_API_SECRET; the G-… ID is on the stream.",
+  },
+  sgtm: {
+    what: "Forwards enriched canonical and GA4-shaped JSON events server-side to your Server-Side GTM container (e.g. Stape or first-party subdomain) with hashed user data and click IDs.",
+    test: "Paste your X-Gtm-Server-Preview header value from GTM Server Preview to inspect live requests. Clear it when done.",
+    where:
+      "Set SGTM_ENDPOINT to your Server-Side GTM collector URL (and optionally SGTM_PREVIEW_HEADER for debugging).",
   },
 };
 
@@ -320,17 +334,21 @@ function PlatformCard({
         </span>
       </span>
       {status.connected &&
-        (platform === "pinterest" ? (
+        (platform === "pinterest" || platform === "ga4" ? (
           <div className="flex items-start justify-between gap-3">
             <label htmlFor={id} className="grid gap-0.5">
-              <span className="text-foreground">Test mode</span>
+              <span className="text-foreground">
+                {platform === "ga4" ? "Debug endpoint" : "Test mode"}
+              </span>
               <span className="text-muted-foreground">{copy.test}</span>
             </label>
             <Switch
               id={id}
               checked={status.testEventCode !== ""}
               disabled={readOnly || save.isPending}
-              onCheckedChange={(on) => save.mutate(on ? "test" : "")}
+              onCheckedChange={(on) =>
+                save.mutate(on ? (platform === "ga4" ? "debug" : "test") : "")
+              }
             />
           </div>
         ) : (
