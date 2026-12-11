@@ -2,6 +2,19 @@
 
 ## 2026-12-11
 
+### Top-bar Compare variants, homepage scroll-reveal Intro statement, and sample experiment refresh · Improved
+- **Compare variants** now sits directly in the top bar of every experiment detail page (no longer
+  tucked inside the overflow `⋯` menu), so you can jump straight into the side-by-side comparison
+  with one click.
+- Added the scroll-reveal **Intro statement** section (*"We help teams launch a real product sooner
+  by handing them the accounts, billing and admin work every SaaS needs."*) back onto the main
+  homepage template right under the hero, with the scroll-linked letter fill and two-column story
+  layout.
+- Added `--refresh-experiment` to `demo-sample-data` (and bundled it for production runs) so the
+  demo site's sample headline test can be rebuilt cleanly from the current live homepage without
+  affecting other demo data.
+- Try it: visit the homepage (`/`) and open any experiment in Admin → Experiments.
+
 ### Better Experiments workflow, searchable page pickers and multi-page drafts (PRD 158, part A) · Improved
 - **New experiment** replaces the long unsearchable page dropdown with a searchable, grouped
   **Combobox** showing every page's title and `/slug` path across Marketing, page folders and

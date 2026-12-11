@@ -1701,8 +1701,12 @@ test("a running test shows results over time and suggests the winner", async ({
   ).toBeVisible();
   // Variants lock once the test starts.
   await expect(page.getByLabel("Name of variant B")).toHaveCount(0);
+  // Compare variants sits directly in the top bar without opening the menu.
   await expect(
-    page.getByRole("link", { name: "Compare" }).first(),
+    page.getByRole("link", { name: "Compare variants" }),
+  ).toHaveAttribute("href", "/admin/experiments/exp_1/compare");
+  await expect(
+    page.getByRole("link", { name: "Compare", exact: true }).first(),
   ).toHaveAttribute("href", "/admin/experiments/exp_1/compare");
   // A variant over its control, with a slider and an overlay (PRD 110).
   await page.getByRole("button", { name: "More actions" }).click();

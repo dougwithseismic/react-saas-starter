@@ -1587,50 +1587,48 @@
     margin-top: 8px;
   }
 
-  /* ---- Intro statement: a centred Tanker statement --------------------- */
+  /* ---- Intro statement: scroll-filled Tanker statement + two-column intro */
   .home-intro {
-    padding-block: var(--section-gap);
+    padding-top: 112px;
+    padding-bottom: 96px;
     background: #fff;
-    color: var(--neutral);
+    color: var(--ink);
   }
   .home-intro-wrap {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    text-align: center;
-  }
-  .home-intro-info {
-    display: flex;
-    justify-content: center;
-    margin-bottom: 20px;
-  }
-  .home-intro-kicker {
-    color: var(--dark-text);
+    gap: 72px;
   }
   .home-intro-title {
-    max-width: 1060px;
-    color: var(--neutral);
+    max-width: 952px;
+    color: var(--ink);
+  }
+  .home-intro-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px;
+  }
+  .home-intro-kicker {
+    align-self: start;
+    color: var(--dark-text);
   }
   .home-intro-body {
     display: flex;
-    max-width: 720px;
     flex-direction: column;
-    align-items: center;
-    gap: 16px;
-    margin-top: 32px;
+    gap: 20px;
   }
   .home-intro-lead {
-    color: var(--neutral);
+    color: var(--ink);
+    line-height: 1.45;
   }
   .home-intro-text {
-    color: var(--dark-text);
+    color: var(--muted);
   }
   .home-intro-actions {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
-    gap: 16px;
-    margin-top: 16px;
+    gap: 12px;
+    margin-top: 4px;
   }
 
   /* ---- Feature tabs: grey tabs taking turns over a rounded image -------- */
@@ -2180,14 +2178,22 @@
       margin-top: 16px;
       padding: 24px;
     }
-    .home-intro-info {
-      margin-bottom: 12px;
+    .home-intro {
+      padding-top: 56px;
+      padding-bottom: 48px;
+    }
+    .home-intro-wrap {
+      gap: 40px;
+    }
+    .home-intro-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
     }
     .home-intro-body {
-      margin-top: 24px;
+      gap: 16px;
     }
     .home-intro-actions {
-      gap: 12px;
+      gap: 10px;
     }
     .home-tabs-panel-m {
       height: 400px;

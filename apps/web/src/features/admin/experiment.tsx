@@ -111,7 +111,7 @@ export default function ExperimentPage() {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 max-[1099px]:flex-col max-[1099px]:overflow-y-auto">
       <div className="flex min-w-0 flex-1 flex-col min-[1100px]:min-h-0">
-        <div className="flex h-12.75 shrink-0 items-center gap-2 border-border border-b px-2.5">
+        <div className="flex min-h-12.75 shrink-0 flex-wrap items-center gap-2 border-border border-b px-2.5 max-sm:py-2 sm:h-12.75 sm:flex-nowrap">
           <Button
             asChild
             variant="ghost"
@@ -122,7 +122,7 @@ export default function ExperimentPage() {
               <ArrowLeft />
             </Link>
           </Button>
-          <h1 className="truncate font-[550] text-[12px] text-foreground">
+          <h1 className="min-w-24 truncate font-[550] text-[12px] text-foreground">
             {experiment.name}
           </h1>
           <ExperimentStatusBadge status={experiment.status} />
@@ -134,6 +134,32 @@ export default function ExperimentPage() {
             </span>
           )}
           <span className="flex-1" />
+          {pageReady ? (
+            <Button
+              asChild
+              variant="secondary"
+              className="shrink-0"
+              title="Compare variants"
+            >
+              <Link
+                to="/admin/experiments/$experimentId/compare"
+                params={{ experimentId }}
+              >
+                <Columns2 />
+                <span className="max-sm:sr-only">Compare variants</span>
+              </Link>
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              disabled
+              className="shrink-0"
+              title="Publish the page to compare variants"
+            >
+              <Columns2 />
+              <span className="max-sm:sr-only">Compare variants</span>
+            </Button>
+          )}
           {experiment.status === "draft" && (
             <Button
               disabled={act.isPending || !!startBlocked}
@@ -203,15 +229,6 @@ export default function ExperimentPage() {
                   <ExternalLink />
                   View page
                 </a>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild disabled={!pageReady}>
-                <Link
-                  to="/admin/experiments/$experimentId/compare"
-                  params={{ experimentId }}
-                >
-                  <Columns2 />
-                  Compare variants
-                </Link>
               </DropdownMenuItem>
               {/* A variant over its control, slider or overlay (PRD 110). */}
               <DropdownMenuItem asChild disabled={!pageReady}>

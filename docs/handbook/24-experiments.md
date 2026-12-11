@@ -37,7 +37,9 @@ the editor's "Test with an agent", see [Site editor](site-editor) and
 A draft's variants are named, weighted and opened in the editor from one list, and each says
 what it changes from the page in words ("Text › Text: “Pricing” → “Pricing, simply”"). If the
 page is edited after a variant was copied from it, the variant says so and can catch up while
-keeping its edits. Compare shows two variants side by side, at desktop or phone width.
+keeping its edits. **Compare variants** sits directly in the experiment's top bar (and beside
+the Variants list) so two variants can be compared side by side at any width without opening the
+overflow menu; Control always renders the live published page.
 
 The **Course page** (`courses/course`, PRD 99 part B2) can be tested too, though it has no
 address of its own: it's how a course's page at `/courses/<course>` looks, so a test on it

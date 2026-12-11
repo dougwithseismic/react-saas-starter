@@ -240,6 +240,18 @@ export const stackHomeSections: BlockSpec[] = [
     },
   },
   {
+    block: "IntroStatement",
+    props: {
+      title:
+        "We help teams launch a real product sooner by handing them the accounts, billing and admin work every SaaS needs.",
+      kicker: "Where a new product starts",
+      lead: "The WithSeismic Starter is a full-stack codebase: a React app on TanStack Router and Query, a Hono API, Better Auth sessions and a Postgres schema managed with Drizzle, each module wired end to end.",
+      text: "Clone it, set a handful of environment variables and you have sign-up, teams, subscriptions and an affiliate programme running locally, with tests that cover the flows.",
+      primary: { label: "Get started now", href: sitemap.signUp },
+      secondary: { label: "Our story", href: sitemap.about },
+    },
+  },
+  {
     block: "TourFilm",
     props: {
       anchor: "tour",

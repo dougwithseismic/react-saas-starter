@@ -45,6 +45,7 @@ import {
   applySampleData,
   describeSampleData,
   planSampleData,
+  refreshSampleExperiment,
   removeSampleData,
   SampleDataError,
 } from "../src/modules/demo/sample-data.js";
@@ -52,12 +53,14 @@ import {
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
 const remove = args.includes("--remove");
+const refreshExperiment = args.includes("--refresh-experiment");
 const pageAt = args.indexOf("--page");
 const pageSlug = pageAt >= 0 ? args[pageAt + 1] : undefined;
 const url = process.env.DATABASE_URL;
 const demoEmail = process.env.DEMO_EMAIL;
 if (!url) throw new Error("Set DATABASE_URL");
-if (apply && remove) throw new Error("Pass --apply or --remove, not both");
+if ([apply, remove, refreshExperiment].filter(Boolean).length > 1)
+  throw new Error("Pass only one of --apply, --remove or --refresh-experiment");
 
 const { db, pool } = createDatabase(url);
 try {
@@ -91,7 +94,12 @@ try {
       "Agent calls: the last 30 days of sample MCP calls for Agents → Analytics, kept up to date by the server's hourly upkeep; calls already there stay as they are.",
     );
     console.log("");
-    if (!apply) {
+    if (refreshExperiment) {
+      const refreshed = await refreshSampleExperiment(db, plan);
+      console.log(
+        `Replaced ${refreshed.deleted} sample experiment(s) with ${refreshed.inserted.experiments} experiment, ${refreshed.inserted.variants} variants and ${refreshed.inserted.assignments} assignments from ${plan.page.title} (${plan.page.slug}).`,
+      );
+    } else if (!apply) {
       console.log("Dry run: nothing was written. Pass --apply to write it.");
     } else {
       const result = await applySampleData(db, plan);

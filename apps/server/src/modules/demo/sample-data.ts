@@ -71,7 +71,7 @@ const proposalAgeMs = 40 * minuteMs;
 export const sampleTestDays = 14;
 const finishedDaysAgo = 3;
 
-const headline = "Launch your SaaS this week, not next quarter";
+const headline = "Own your whole stack,\ndown to the code.";
 const rates = { a: 0.031, b: 0.04 } as const;
 
 export class SampleDataError extends Error {}
@@ -546,6 +546,48 @@ export function createSampleProposalRefresh(db: Database) {
         : "nothing";
     },
   };
+}
+
+/**
+ * Replaces ONLY the sample experiment (with its variants and assignments) from
+ * the current live page, leaving the proposal, affiliate, overlays, orders,
+ * community replies and agent calls untouched. Used when the home page
+ * template changes and the demo tour's Variant B should mirror the live page.
+ */
+export async function refreshSampleExperiment(
+  db: Database,
+  plan: SampleDataPlan,
+) {
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(schema.experiments)
+      .where(inArray(schema.experiments.id, [sampleTour.experimentId]))
+      .returning({ id: schema.experiments.id });
+    const experiments = await tx
+      .insert(schema.experiments)
+      .values(plan.experiment)
+      .returning({ id: schema.experiments.id });
+    const variants = await tx
+      .insert(schema.experimentVariants)
+      .values(plan.variants)
+      .returning({ id: schema.experimentVariants.id });
+    let assignments = 0;
+    for (let start = 0; start < plan.assignments.length; start += 1000) {
+      const inserted = await tx
+        .insert(schema.experimentAssignments)
+        .values(plan.assignments.slice(start, start + 1000))
+        .returning({ id: schema.experimentAssignments.id });
+      assignments += inserted.length;
+    }
+    return {
+      deleted: deleted.length,
+      inserted: {
+        experiments: experiments.length,
+        variants: variants.length,
+        assignments,
+      },
+    };
+  });
 }
 
 /** Deletes the sample rows (variants and assignments go with the test). */
