@@ -44,6 +44,12 @@ export const pageEditorSearch = pageHistorySearch.extend({
   // The booking type the Booking type page is previewed with (PRD 156,
   // part D), or `_sample` for the made-up one.
   type: z.string().max(200).optional().catch(undefined),
+  // The answer the Answer page is previewed with (PRD 159, part A), or
+  // `_sample` for the made-up one.
+  answer: z.string().max(200).optional().catch(undefined),
+  // The glossary term the Glossary term page is previewed with (PRD 159,
+  // part A), or `_sample` for the made-up one.
+  term: z.string().max(200).optional().catch(undefined),
 });
 export type PageEditorSearch = z.infer<typeof pageEditorSearch>;
 

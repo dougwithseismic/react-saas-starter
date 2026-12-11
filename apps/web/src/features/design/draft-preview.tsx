@@ -11,8 +11,10 @@
  * keeps the canvas re-layering its drafts on every frame of a pan.
  */
 import {
+  answerPageSlugs,
   bookingPageSlugs,
   designSourceOf,
+  glossaryPageSlugs,
   isEventDesignSlug,
   type NavMode,
   newsletterPageSlugs,
@@ -35,10 +37,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { sampleAnswer } from "../answers/blocks/sample";
 import { sampleBooking } from "../bookings/blocks/sample";
 import { editorSampleSite } from "../courses/sample";
 import { sampleSiteEvents } from "../events/queries";
 import { ExperimentContext } from "../experiments/split-test";
+import { sampleTerm } from "../glossary/blocks/sample";
 import { sampleSiteNewsletter } from "../newsletter/blocks/sample";
 import { SiteContext } from "../site/kit/editable";
 import { MediaContext } from "../site/kit/media";
@@ -211,6 +215,11 @@ export default function DraftPreview({
   // The Booking type page with the made-up type (PRD 156, part D).
   const booking =
     data.page.slug === bookingPageSlugs.type ? sampleBooking : undefined;
+  // The Answer and Glossary term pages with their samples (PRD 159, part A).
+  const answer =
+    data.page.slug === answerPageSlugs.answer ? sampleAnswer : undefined;
+  const term =
+    data.page.slug === glossaryPageSlugs.term ? sampleTerm : undefined;
   const drawn = (key: string, content: PageContent, asPart: boolean) => (
     <SiteContext.Provider
       value={{
@@ -241,6 +250,8 @@ export default function DraftPreview({
             newsletter={newsletter}
             course={course}
             booking={booking}
+            answer={answer}
+            term={term}
           >
             {/* Split tests show their first variant; no one is assigned. */}
             <ExperimentContext.Provider value={noTests}>

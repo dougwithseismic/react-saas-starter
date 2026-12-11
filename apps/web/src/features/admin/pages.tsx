@@ -4,10 +4,12 @@ import {
   designSourceOf,
   designSources,
   foldersOver,
+  isAnswerPageSlug,
   isBookingPageSlug,
   isCommunityPageSlug,
   isContentEditor,
   isGlossaryAddress,
+  isGlossaryPageSlug,
   isMemberProfilePageSlug,
   isMembersHomePageSlug,
   isMembersPageSlug,
@@ -403,13 +405,17 @@ function PageInspector({
                   ? `Every post, at ${newsletterPath}/…`
                   : isBookingPageSlug(page.slug)
                     ? "Each open booking type, at /book/…"
-                    : page.slug === newsletterPageSlugs.archive
-                      ? newsletterPath
-                      : members
-                        ? `${membersPath}, for each signed-in member`
-                        : profile
-                          ? `${profilesBase}/…, for each member's profile`
-                          : pagePath(page.slug)}
+                    : isAnswerPageSlug(page.slug)
+                      ? "Every answer, at /answers/…"
+                      : isGlossaryPageSlug(page.slug)
+                        ? "Every glossary term, at /glossary/…"
+                        : page.slug === newsletterPageSlugs.archive
+                          ? newsletterPath
+                          : members
+                            ? `${membersPath}, for each signed-in member`
+                            : profile
+                              ? `${profilesBase}/…, for each member's profile`
+                              : pagePath(page.slug)}
         </Fact>
         <Fact label="Status">
           <PageStatus page={page} />
@@ -483,6 +489,8 @@ function PageInspector({
                 !profile &&
                 !design &&
                 !isBookingPageSlug(page.slug) &&
+                !isAnswerPageSlug(page.slug) &&
+                !isGlossaryPageSlug(page.slug) &&
                 page.slug !== newsletterPageSlugs.post && (
                   <Button asChild variant="secondary">
                     <a
@@ -1441,5 +1449,7 @@ function PageAddress({ slug }: { slug: string }) {
   if (isCommunityPageSlug(slug))
     return <Badge variant="label">Community</Badge>;
   if (isBookingPageSlug(slug)) return <Badge variant="label">Bookings</Badge>;
+  if (isAnswerPageSlug(slug)) return <Badge variant="label">Answers</Badge>;
+  if (isGlossaryPageSlug(slug)) return <Badge variant="label">Glossary</Badge>;
   return <>{pagePath(slug)}</>;
 }

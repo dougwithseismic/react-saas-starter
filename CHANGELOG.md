@@ -2,6 +2,23 @@
 
 ## 2026-12-11
 
+### Design your Answers and Glossary pages in the Framer page designer (PRD 159, part A) · New
+- Answer pages (`/answers/<slug>`) and Glossary term pages (`/glossary/<slug>`) can now be designed
+  visually in the page editor via the **Answer** (`answers/answer`) and **Glossary term**
+  (`glossary/term`) system pages, with typed `{answer.*}` and `{term.*}` fields for questions,
+  short answers, definitions, aliases, topics, reading time, updated dates and authors.
+- **Insert → Answers** adds modular blocks (**Answer body** with glossary auto-linking and paywall
+  support, **Sources**, **Topics**, **Author**, **Next step**, **Related answers**), and
+  **Insert → Glossary** adds **Term explanation**, **Sources**, **Topics**, **Author**,
+  **Related terms & answers**, and **Next step** (with A–Z pager).
+- A **Previewing** bar over the canvas lets you preview any answer or term (admins see published
+  and drafts, content editors see published items only, and the demo viewer gets a sample), while
+  preserving SEO structured data, translations, glossary auto-linking and paywall locks on the live
+  site, falling back cleanly when unpublished.
+- **Admin → Answers** and **Admin → Glossary** now include a **Design page** button that opens the
+  Answer or Glossary term template straight in the page designer.
+- Try it: Admin → Answers or Admin → Glossary → **Design page**.
+
 ### Paginated logs and searchable action filter across Audit, Integrations and Automations (PRD 158, part B) · Improved
 - **Admin → Audit** now filters actions through a searchable, grouped combobox instead of a long
   scroll menu, so you can find any audit action by name or code in a couple of keystrokes.

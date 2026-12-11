@@ -6,12 +6,16 @@
  */
 import {
   absoluteUrl,
+  answerStructuredData,
+  answersFeedPath,
   bookingPageHead,
   changelogFeedPath,
   courseHead,
   courseSiteStructuredData,
   eventsHead,
   eventsSiteStructuredData,
+  glossaryDescription,
+  glossaryTermStructuredData,
   headFor,
   hreflangLinks,
   newsletterFeedPath,
@@ -21,12 +25,14 @@ import {
   pagePath,
   siteDefaults,
   sitePageStructuredData,
+  snippetOf,
   statusFeedPath,
   storeHead,
   storeStructuredData,
 } from "@repo/contracts";
 import { routeHead } from "../../lib/head";
 import { siteOrigin } from "../../lib/ssr";
+import { glossaryCopy } from "../glossary/copy";
 import type { SiteResult } from "./queries";
 
 export function siteHead(data: SiteResult | undefined, pathname: string) {
@@ -50,6 +56,9 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
   const events = stand ? undefined : data.events;
   // And a booking type's page (PRD 156, part D), never indexed.
   const booking = stand ? undefined : data.booking;
+  // An answer's or glossary term's page (PRD 159, part A).
+  const answer = stand ? undefined : data.answer;
+  const term = stand ? undefined : data.term;
   const shown = store
     ? storeHead(store)
     : course
@@ -60,7 +69,17 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
           ? eventsHead(events)
           : booking
             ? bookingPageHead(booking)
-            : null;
+            : answer
+              ? {
+                  title: answer.answer.question,
+                  description: snippetOf(answer.answer.shortAnswer),
+                }
+              : term
+                ? {
+                    title: term.term.name,
+                    description: glossaryDescription(term.term),
+                  }
+                : null;
   const post = newsletter?.kind === "post" ? newsletter : null;
   const head = headFor({
     origin,
@@ -69,7 +88,7 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
     alternates,
     title: shown?.title ?? page.title,
     description: shown?.description ?? page.description,
-    type: post ? "article" : undefined,
+    type: post || answer || term ? "article" : undefined,
     // A page can ask search engines to leave it out (PRD 80).
     noindex:
       data.missing ||
@@ -77,6 +96,8 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
       !!store?.preview ||
       !!data.course?.preview ||
       !!post?.preview ||
+      !!answer?.preview ||
+      !!term?.preview ||
       // A draft, and an unlisted event (by its link only, PRD 147).
       (events?.kind === "event" &&
         (events.preview || events.event.audience === "unlisted")) ||
@@ -113,23 +134,34 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
                     siteName: site?.name || siteDefaults.name,
                     site: events,
                   })
-                : sitePageStructuredData({
-                    origin,
-                    slug: page.slug,
-                    siteName: site?.name,
-                    title: page.title,
-                    description: page.description,
-                    content: page.content,
-                    media: data.media,
-                    paywalled: data.paywalled,
-                    path: data.path,
-                    publishedAt: page.publishedAt,
-                    // A lesson's video carries its chapters (PRD 128).
-                    lesson:
-                      data.course?.kind === "lesson"
-                        ? { chapters: data.course.lesson?.chapters ?? [] }
-                        : undefined,
-                  }),
+                : answer
+                  ? answerStructuredData(origin, {
+                      ...answer,
+                      alternates: data.alternates,
+                    })
+                  : term
+                    ? glossaryTermStructuredData(
+                        origin,
+                        { ...term, alternates: data.alternates },
+                        glossaryCopy.title,
+                      )
+                    : sitePageStructuredData({
+                        origin,
+                        slug: page.slug,
+                        siteName: site?.name,
+                        title: page.title,
+                        description: page.description,
+                        content: page.content,
+                        media: data.media,
+                        paywalled: data.paywalled,
+                        path: data.path,
+                        publishedAt: page.publishedAt,
+                        // A lesson's video carries its chapters (PRD 128).
+                        lesson:
+                          data.course?.kind === "lesson"
+                            ? { chapters: data.course.lesson?.chapters ?? [] }
+                            : undefined,
+                      }),
   });
   // The changelog page points feed readers at its RSS (PRD 41).
   if (!data.missing && page.slug === "changelog")
@@ -154,6 +186,14 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
       type: "application/rss+xml",
       title: "Newsletter",
       href: absoluteUrl(origin, newsletterFeedPath),
+    });
+  // Answer pages point feed readers at the Answers RSS feed (PRD 34).
+  if (answer)
+    head.links.push({
+      rel: "alternate",
+      type: "application/rss+xml",
+      title: "Answers",
+      href: absoluteUrl(origin, answersFeedPath),
     });
   return routeHead(head);
 }

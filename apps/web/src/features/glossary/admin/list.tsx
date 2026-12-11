@@ -10,6 +10,7 @@ import {
   adminGlossaryTermSchema,
   type GlossaryLetter,
   glossaryCreateSchema,
+  glossaryPageSlugs,
   glossaryTermPath,
   slugFrom,
 } from "@repo/contracts";
@@ -48,6 +49,7 @@ import {
   Download,
   ExternalLink,
   FileUp,
+  Paintbrush,
   Pencil,
   Plus,
   SearchX,
@@ -64,6 +66,7 @@ import {
   SelectableRow,
   Tile,
 } from "../../admin/list";
+import { pagesOptions } from "../../admin/queries";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
 import { AnswerStatus } from "../../answers/admin/fields";
 import { formatDay } from "../../answers/format";
@@ -486,6 +489,22 @@ function TermInspector({
   );
 }
 
+function GlossaryDesignButton() {
+  const pages = useQuery(pagesOptions);
+  const designPage = pages.data?.pages.find(
+    (page) => page.slug === glossaryPageSlugs.term,
+  );
+  if (!designPage) return null;
+  return (
+    <Button asChild variant="secondary" className="shrink-0">
+      <Link to="/admin/pages/$pageId/edit" params={{ pageId: designPage.id }}>
+        <Paintbrush />
+        <span className="max-md:sr-only">Design page</span>
+      </Link>
+    </Button>
+  );
+}
+
 export default function AdminGlossaryPage() {
   const search = useSearch({ from: "/admin/glossary" });
   const navigate = useNavigate({ from: "/admin/glossary" });
@@ -523,6 +542,7 @@ export default function AdminGlossaryPage() {
         searchLabel="Search terms"
         titleOnPhones={false}
       >
+        <GlossaryDesignButton />
         <MissingDialog onWrite={setCreating} />
         {/* Import from a CSV, Framer or Webflow, and every term as CSV
             (part B). */}

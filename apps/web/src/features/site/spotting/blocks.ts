@@ -68,6 +68,18 @@ const blockFeatures: Partial<Record<SiteBlockName, string>> = {
   EventCountdown: "events",
   BookingTimes: "bookings",
   BookingHost: "bookings",
+  AnswerBody: "answers",
+  AnswerSources: "answers",
+  AnswerTopics: "answers",
+  AnswerAuthor: "answers",
+  AnswerNextStep: "answers",
+  AnswerRelated: "answers",
+  TermBody: "glossary",
+  TermSources: "glossary",
+  TermTopics: "glossary",
+  TermAuthor: "glossary",
+  TermRelated: "glossary",
+  TermNextStep: "glossary",
   // Once per page: the welcome heads members' home, and a member's page is
   // one block.
   MembersWelcome: "members-home",

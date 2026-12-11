@@ -19,7 +19,7 @@ import {
 import { type PaywallOpened, paywallOpenedEvent } from "../site/paywall/email";
 import { LockNotes, MeterNote } from "../site/paywall/notes";
 import { FallbackPaywall, PaywallView } from "../site/paywall/view";
-import { resolver } from "../site/resolver";
+import { visitorResolver } from "../site/visitor-resolver";
 import { answerOptions } from "./queries";
 import "../site/paywall/paywall.css";
 
@@ -27,9 +27,12 @@ import "../site/paywall/paywall.css";
 export function AnswerLock({
   page,
   language,
+  reopen: reopenOverride,
 }: {
   page: AnswerPage;
   language: string | null;
+  /** When rendered inside a designed SiteView page, refetches the site query too. */
+  reopen?: () => Promise<unknown>;
 }) {
   const sealed = page.sealed;
   const client = useQueryClient();
@@ -38,9 +41,11 @@ export function AnswerLock({
   const [notice, setNotice] = useState("");
   const asked = useRef(false);
   const reopen = () =>
-    client.refetchQueries({
-      queryKey: answerOptions(page.answer.slug, language).queryKey,
-    });
+    reopenOverride
+      ? reopenOverride()
+      : client.refetchQueries({
+          queryKey: answerOptions(page.answer.slug, language).queryKey,
+        });
   // Sealed without asking the meter: once more, so a free read left opens
   // it. After the commit, so React's dev remount doesn't cancel the fetch.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per answer
@@ -120,7 +125,7 @@ export function AnswerLock({
               },
             }}
             lock={lock}
-            resolver={resolver}
+            resolver={visitorResolver}
             fadeTo="var(--card, #fff)"
           />
         ) : (

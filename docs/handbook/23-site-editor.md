@@ -3069,6 +3069,27 @@ type, no address of its own; `bookingPageSlugs` in `bookings.ts`).
   booking page as it was: All sessions, the type's name, and Times. The site patch adds it
   (see [Deployment](deployment)), so visitors see the same page until someone edits it.
 
+**Answer and Glossary term fields and blocks (PRD 159, part A).** Answer pages at `/answers/<slug>`
+and Glossary term pages at `/glossary/<slug>` (plus their translations) work the same way through
+the system pages `answers/answer` (**Answer**) and `glossary/term` (**Glossary term**), opened
+directly from **Design page** in Admin → Answers and Admin → Glossary.
+
+- **Fields.** `answerFields` (`answer`) and `termFields` (`term`) in `data-fields.ts` expose the
+  question/name, short answer/definition, aliases, slug, reading time, updated/published dates,
+  topics, author name/role/bio/photo and links. No field carries an answer's body or sources, so
+  locked answers stay sealed.
+- **Drawn.** `answerPages` (`modules/answers/routes.ts`) and `glossaryPages`
+  (`modules/glossary/routes.ts`) hook into `/api/pages` once their system page is published,
+  preserving JSON-LD, glossary auto-linking, translations and paywall sealing, and falling back
+  cleanly to `AnswerView` / `TermView` when unpublished.
+- **Previewing.** `AnswerPreviewBar` (`?answer=`) and `TermPreviewBar` (`?term=`) read
+  `GET /api/admin/answers/page-preview` and `GET /api/admin/glossary/page-preview` (drafts for
+  admins only, published for content editors, masked sample for the demo viewer).
+- **Blocks.** **Insert → Answers** (`AnswerBody`, `AnswerSources`, `AnswerTopics`, `AnswerAuthor`,
+  `AnswerNextStep`, `AnswerRelated`) and **Insert → Glossary** (`TermBody`, `TermSources`,
+  `TermTopics`, `TermAuthor`, `TermRelated`, `TermNextStep`). Template pages live in
+  `site-template/pages/answers.ts` and `site-template/pages/glossary.ts` (template point 92).
+
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,
 so a figure written into a page's props would stay as it was the day it was installed. Pages
 name plan facts instead, and `packages/contracts/src/plan-facts.ts` fills them in from `plans`

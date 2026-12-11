@@ -20,6 +20,7 @@ import adminPagesGrid from "../admin/pages-grid.workshop";
 import affiliatesLinks from "../affiliates/links.workshop";
 import agentHandoff from "../agent-tools/agent-handoff.workshop";
 import answersMarkdown from "../answers/markdown.workshop";
+import answersOutline from "../answers/outline.workshop";
 import answersUi from "../answers/ui.workshop";
 import audienceEmailForm from "../audience/email-form.workshop";
 import audienceFields from "../audience/fields.workshop";
@@ -28,6 +29,7 @@ import communityBody from "../community/body.workshop";
 import eventsBlocksShared from "../events/blocks/shared.workshop";
 import licensesShared from "../licenses/shared.workshop";
 import linksShare from "../links/share.workshop";
+import markdownShortText from "../markdown/short-text.workshop";
 import mediaPicker from "../media/picker.workshop";
 import mediaTiles from "../media/tiles.workshop";
 import newsletterAdminShared from "../newsletter/admin/shared.workshop";
@@ -47,6 +49,7 @@ export const featureWorkshopFiles: Record<string, Record<string, Workshop>> = {
   "affiliates/links": affiliatesLinks,
   "agent-tools/agent-handoff": agentHandoff,
   "answers/markdown": answersMarkdown,
+  "answers/outline": answersOutline,
   "answers/ui": answersUi,
   "audience/email-form": audienceEmailForm,
   "audience/fields": audienceFields,
@@ -55,6 +58,7 @@ export const featureWorkshopFiles: Record<string, Record<string, Workshop>> = {
   "events/blocks/shared": eventsBlocksShared,
   "licenses/shared": licensesShared,
   "links/share": linksShare,
+  "markdown/short-text": markdownShortText,
   "media/picker": mediaPicker,
   "media/tiles": mediaTiles,
   "newsletter/admin/shared": newsletterAdminShared,

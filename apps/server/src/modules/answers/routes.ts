@@ -7,10 +7,13 @@ import {
   adminAuthorSchema,
   adminTopicListSchema,
   adminTopicSchema,
+  answerAddress,
   answerCreateSchema,
   answerLibraryQuerySchema,
   answerLibrarySchema,
+  answerPagePreviewSchema,
   answerPageSchema,
+  answerPageSlugs,
   answerSlugSchema,
   answerUpdateSchema,
   authorInputSchema,
@@ -18,6 +21,12 @@ import {
   authorUpdateSchema,
   isTranslation,
   type LinkTerm,
+  localisedAnswerPath,
+  type MediaManifest,
+  type PageAlternate,
+  type PageMeter,
+  type SiteAnswer,
+  type SitePaywall,
   topicInputSchema,
   topicPageSchema,
   topicUpdateSchema,
@@ -26,14 +35,17 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
   json,
   signedIn,
 } from "../../lib/openapi.js";
+import { seesDrafts } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
+import type { Pages } from "../pages/service.js";
 import { publishBase } from "./publish-base.js";
 import type { AnswerReader, Answers } from "./service.js";
 import { answerTranslationRoutes } from "./translation-routes.js";
@@ -62,6 +74,62 @@ function slugOr404(slug: string, what: string) {
   if (!parsed.success)
     throw new HTTPException(404, { message: `That ${what} doesn't exist` });
   return parsed.data;
+}
+
+/**
+ * The pages API's hook (PRD 159, part A): `/answers/<slug>` (and
+ * `/<lang>/answers/<slug>`) drawn from the published Answer system page
+ * (`answers/answer`). Throws 404 until that system page is published, or
+ * when no published answer (or translation) exists at that address.
+ */
+export function answerPages(
+  answers: Pick<Answers, "answer">,
+  pages: Pick<Pages, "isPublished">,
+  {
+    reader,
+  }: {
+    reader?: (c: Context<AppEnv>) => AnswerReader;
+  } = {},
+) {
+  return async (
+    path: string,
+    c: Context<AppEnv>,
+  ): Promise<{
+    slug: string;
+    path: string;
+    language: string | null;
+    alternates?: PageAlternate[];
+    answer: SiteAnswer;
+    private: boolean;
+    paywalled?: boolean;
+    signedIn?: boolean;
+    paywalls?: SitePaywall[];
+    meter?: PageMeter;
+    media?: MediaManifest;
+  } | null> => {
+    const at = answerAddress(path);
+    if (!at) return null;
+    if (!(await pages.isPublished(answerPageSlugs.answer)))
+      throw new HTTPException(404, { message: "That page doesn't exist" });
+    const page = await answers.answer(at.slug, {
+      language: at.language,
+      reader: reader?.(c),
+    });
+    const { alternates, paywalls, media, ...rest } = page;
+    return {
+      slug: answerPageSlugs.answer,
+      path: page.path ?? localisedAnswerPath(at.language, at.slug),
+      language: at.language,
+      ...(alternates ? { alternates } : {}),
+      answer: rest,
+      private: false,
+      ...(page.paywalled ? { paywalled: true } : {}),
+      ...(page.signedIn !== undefined ? { signedIn: page.signedIn } : {}),
+      ...(paywalls ? { paywalls } : {}),
+      ...(page.meter ? { meter: page.meter } : {}),
+      ...(media ? { media } : {}),
+    };
+  };
 }
 
 export function answerRoutes(
@@ -211,6 +279,58 @@ export function answerRoutes(
         },
       )
       /* Admin: answers -------------------------------------------------- */
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/answers/page-preview",
+          tags,
+          security: signedIn,
+          request: {
+            query: z.object({
+              answer: z.string().max(100).optional().openapi({
+                description:
+                  "The answer's address (its slug); left out, the newest published answer.",
+              }),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "What the page editor previews the Answer page with (PRD 159, part A): published answers (plus drafts for admins), and the one shown (null: none, so the sample). Read-only.",
+              content: json(answerPagePreviewSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const preview = await answers.pagePreview(
+            c.req.valid("query").answer,
+            {
+              drafts: await seesDrafts(c, auth),
+            },
+          );
+          const privacy = privacyOf(c);
+          if (!privacy.masks) return c.json(preview, 200);
+          const shownId = preview.items.find(
+            (item) => item.slug === preview.shown?.answer.slug,
+          )?.id;
+          return c.json(
+            {
+              items: preview.items.map((item) =>
+                privacy.shows(item.id)
+                  ? item
+                  : {
+                      ...item,
+                      slug: item.id,
+                      question: privacy.text(item.question, item.id),
+                    },
+              ),
+              shown: shownId && privacy.shows(shownId) ? preview.shown : null,
+            },
+            200,
+          );
+        },
+      )
       .openapi(
         createRoute({
           method: "get",

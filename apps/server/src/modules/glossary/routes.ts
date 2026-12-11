@@ -9,25 +9,33 @@ import {
   glossaryIndexSchema,
   glossaryLinksSchema,
   glossaryMissingSchema,
+  glossaryPagePreviewSchema,
+  glossaryPageSlugs,
   glossaryResultsSchema,
+  glossaryTermAddress,
   glossaryTermPageSchema,
   glossaryTermPath,
   glossaryUpdateSchema,
+  type PageAlternate,
+  type SiteTerm,
   siteLanguage,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
   json,
   signedIn,
 } from "../../lib/openapi.js";
+import { seesDrafts } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { publishBase } from "../answers/publish-base.js";
 import type { Auth } from "../auth/auth.js";
+import type { Pages } from "../pages/service.js";
 import type { Glossary } from "./service.js";
 
 const adminErrors = {
@@ -63,6 +71,43 @@ function slugOr404(slug: string) {
   if (!parsed.success)
     throw new HTTPException(404, { message: "That term doesn't exist" });
   return parsed.data;
+}
+
+/**
+ * The pages API's hook (PRD 159, part A): `/glossary/<slug>` (and
+ * `/<lang>/glossary/<slug>`) drawn from the published Glossary term system
+ * page (`glossary/term`). Throws 404 until that system page is published,
+ * or when no published term (or translation) exists at that address.
+ */
+export function glossaryPages(
+  glossary: Pick<Glossary, "term">,
+  pages: Pick<Pages, "isPublished">,
+) {
+  return async (
+    path: string,
+  ): Promise<{
+    slug: string;
+    path: string;
+    language: string | null;
+    alternates?: PageAlternate[];
+    term: SiteTerm;
+    private: boolean;
+  } | null> => {
+    const at = glossaryTermAddress(path);
+    if (!at) return null;
+    if (!(await pages.isPublished(glossaryPageSlugs.term)))
+      throw new HTTPException(404, { message: "That page doesn't exist" });
+    const page = await glossary.term(at.slug, at.language);
+    const { alternates, ...rest } = page;
+    return {
+      slug: glossaryPageSlugs.term,
+      path: glossaryTermPath(at.slug, at.language),
+      language: at.language,
+      ...(alternates ? { alternates } : {}),
+      term: rest,
+      private: false,
+    };
+  };
 }
 
 export function glossaryRoutes(auth: Auth, glossary: Glossary) {
@@ -150,6 +195,58 @@ export function glossaryRoutes(auth: Auth, glossary: Glossary) {
         },
       )
       /* Admin ------------------------------------------------------------- */
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/glossary/page-preview",
+          tags,
+          security: signedIn,
+          request: {
+            query: z.object({
+              term: z.string().max(100).optional().openapi({
+                description:
+                  "The term's address (its slug); left out, the first published term.",
+              }),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "What the page editor previews the Glossary term page with (PRD 159, part A): published terms (plus drafts for admins), and the one shown (null: none, so the sample). Read-only.",
+              content: json(glossaryPagePreviewSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const preview = await glossary.pagePreview(
+            c.req.valid("query").term,
+            {
+              drafts: await seesDrafts(c, auth),
+            },
+          );
+          const privacy = privacyOf(c);
+          if (!privacy.masks) return c.json(preview, 200);
+          const shownId = preview.items.find(
+            (item) => item.slug === preview.shown?.term.slug,
+          )?.id;
+          return c.json(
+            {
+              items: preview.items.map((item) =>
+                privacy.shows(item.id)
+                  ? item
+                  : {
+                      ...item,
+                      slug: item.id,
+                      name: privacy.text(item.name, item.id),
+                    },
+              ),
+              shown: shownId && privacy.shows(shownId) ? preview.shown : null,
+            },
+            200,
+          );
+        },
+      )
       .openapi(
         createRoute({
           method: "get",

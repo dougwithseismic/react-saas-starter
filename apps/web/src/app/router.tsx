@@ -19,6 +19,7 @@ import {
   Outlet,
   type RouterHistory,
   redirect,
+  useLoaderData,
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
@@ -292,10 +293,19 @@ const AnswersLibraryPage = closedOr(
   lazyRouteComponent(() => import("../features/answers/library")),
   SiteView,
 );
-const AnswerPage = closedOr(
-  lazyRouteComponent(() => import("../features/answers/answer")),
-  SiteView,
+const AnswerPageView = lazyRouteComponent(
+  () => import("../features/answers/answer"),
 );
+// Drawn from the published Answer system page (PRD 159, part A) when live,
+// falling back to AnswerView when unpublished.
+function AnswerPageOrSite() {
+  const data = useLoaderData({ strict: false }) as
+    | { kind?: string }
+    | undefined;
+  return data?.kind === "site" ? <SiteView /> : <AnswerPageView />;
+}
+AnswerPageOrSite.preload = AnswerPageView.preload;
+const AnswerPage = closedOr(AnswerPageOrSite, SiteView);
 const AnswersNotFound = lazyRouteComponent(
   () => import("../features/answers/not-found"),
   "AnswersNotFound",
@@ -330,10 +340,19 @@ const GlossaryIndexPage = closedOr(
   lazyRouteComponent(() => import("../features/glossary/index-page")),
   SiteView,
 );
-const GlossaryTermPage = closedOr(
-  lazyRouteComponent(() => import("../features/glossary/term-page")),
-  SiteView,
+const GlossaryTermPageView = lazyRouteComponent(
+  () => import("../features/glossary/term-page"),
 );
+// Drawn from the published Glossary term system page (PRD 159, part A) when
+// live, falling back to TermView when unpublished.
+function GlossaryTermPageOrSite() {
+  const data = useLoaderData({ strict: false }) as
+    | { kind?: string }
+    | undefined;
+  return data?.kind === "site" ? <SiteView /> : <GlossaryTermPageView />;
+}
+GlossaryTermPageOrSite.preload = GlossaryTermPageView.preload;
+const GlossaryTermPage = closedOr(GlossaryTermPageOrSite, SiteView);
 const GlossaryNotFound = lazyRouteComponent(
   () => import("../features/glossary/not-found"),
   "GlossaryNotFound",
@@ -1036,8 +1055,10 @@ const answerRoute = createRoute({
   // A preload doesn't use a free read, so the visit loads again (see
   // features/paywalls/preload.ts); the answer comes from the query cache.
   preloadStaleTime: 0,
-  loader: ({ context, params, preload }) =>
-    context.siteClosed ? undefined : loadAnswer(params.slug, null, preload),
+  loader: ({ context, params, location, preload }) =>
+    context.siteClosed
+      ? undefined
+      : loadAnswer(params.slug, null, location, preload),
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? answerHead(loaderData),
 });
@@ -1052,10 +1073,10 @@ const translatedAnswer = createRoute({
   params: { parse: (params) => knownLanguage(params) },
   component: AnswerPage,
   preloadStaleTime: 0,
-  loader: ({ context, params, preload }) =>
+  loader: ({ context, params, location, preload }) =>
     context.siteClosed
       ? undefined
-      : loadAnswer(params.slug, params.lang, preload),
+      : loadAnswer(params.slug, params.lang, location, preload),
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? answerHead(loaderData),
 });
@@ -1104,8 +1125,10 @@ const glossaryTerm = createRoute({
   ...glossaryCommon,
   path: "/glossary/$slug",
   component: GlossaryTermPage,
-  loader: ({ context, params }) =>
-    context.siteClosed ? undefined : loadGlossaryTerm(params.slug),
+  loader: ({ context, params, location, preload }) =>
+    context.siteClosed
+      ? undefined
+      : loadGlossaryTerm(params.slug, null, location, preload),
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? glossaryTermHead(loaderData),
 });
@@ -1129,8 +1152,10 @@ const translatedGlossaryTerm = createRoute({
   path: "/$lang/glossary/$slug",
   params: { parse: (params) => knownLanguage(params) },
   component: GlossaryTermPage,
-  loader: ({ context, params }) =>
-    context.siteClosed ? undefined : loadGlossaryTerm(params.slug, params.lang),
+  loader: ({ context, params, location, preload }) =>
+    context.siteClosed
+      ? undefined
+      : loadGlossaryTerm(params.slug, params.lang, location, preload),
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? glossaryTermHead(loaderData),
 });

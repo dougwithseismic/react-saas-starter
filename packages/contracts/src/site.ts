@@ -198,6 +198,20 @@ export const siteBlockNames = [
   // form, and its host.
   "BookingTimes",
   "BookingHost",
+  // An answer's page in pieces (PRD 159, part A).
+  "AnswerBody",
+  "AnswerSources",
+  "AnswerTopics",
+  "AnswerAuthor",
+  "AnswerNextStep",
+  "AnswerRelated",
+  // A glossary term's page in pieces (PRD 159, part A).
+  "TermBody",
+  "TermSources",
+  "TermTopics",
+  "TermAuthor",
+  "TermRelated",
+  "TermNextStep",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 /**
@@ -288,15 +302,51 @@ export const bookingPieceBlockNames = [
 ] as const satisfies readonly SiteBlockName[];
 
 /**
+ * The pieces of an answer's page (PRD 159, part A), inserted as a post's
+ * or booking type's are. Each shows the page's answer.
+ */
+export const answerPieceBlockNames = [
+  "AnswerBody",
+  "AnswerSources",
+  "AnswerTopics",
+  "AnswerAuthor",
+  "AnswerNextStep",
+  "AnswerRelated",
+] as const satisfies readonly SiteBlockName[];
+
+/** Whether a block (by name) is one of an answer's pieces. */
+export const isAnswerPieceBlock = (name: string | undefined) =>
+  (answerPieceBlockNames as readonly (string | undefined)[]).includes(name);
+
+/**
+ * The pieces of a glossary term's page (PRD 159, part A), inserted as a
+ * post's or booking type's are. Each shows the page's term.
+ */
+export const glossaryPieceBlockNames = [
+  "TermBody",
+  "TermSources",
+  "TermTopics",
+  "TermAuthor",
+  "TermRelated",
+  "TermNextStep",
+] as const satisfies readonly SiteBlockName[];
+
+/** Whether a block (by name) is one of a glossary term's pieces. */
+export const isGlossaryPieceBlock = (name: string | undefined) =>
+  (glossaryPieceBlockNames as readonly (string | undefined)[]).includes(name);
+
+/**
  * Whether a block (by name) is one of an event's, a product's, a post's,
- * a course's or a booking type's pieces.
+ * a course's, a booking type's, an answer's or a glossary term's pieces.
  */
 export const isPieceBlock = (name: string | undefined) =>
   isEventPieceBlock(name) ||
   isProductPieceBlock(name) ||
   isPostPieceBlock(name) ||
   isCoursePieceBlock(name) ||
-  (bookingPieceBlockNames as readonly (string | undefined)[]).includes(name);
+  (bookingPieceBlockNames as readonly (string | undefined)[]).includes(name) ||
+  isAnswerPieceBlock(name) ||
+  isGlossaryPieceBlock(name);
 
 /**
  * How many items a block's lists hold: the editor's "Add" stops here and

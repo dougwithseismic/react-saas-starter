@@ -6,9 +6,11 @@
  */
 import type { UserComponent } from "@craftjs/core";
 import {
+  answerPieceBlockNames,
   bookingPieceBlockNames,
   coursePieceBlockNames,
   eventPieceBlockNames,
+  glossaryPieceBlockNames,
   postPieceBlockNames,
   productPieceBlockNames,
 } from "@repo/contracts";
@@ -183,6 +185,16 @@ export const blockFiles: [names: string[], load: () => Promise<Loaded>][] = [
   [
     [...bookingPieceBlockNames],
     () => import("../bookings/blocks").then((module) => module.bookingBlocks),
+  ],
+  [
+    [...answerPieceBlockNames],
+    () =>
+      import("../answers/blocks").then((module) => module.answerPieceBlocks),
+  ],
+  [
+    [...glossaryPieceBlockNames],
+    () =>
+      import("../glossary/blocks").then((module) => module.glossaryPieceBlocks),
   ],
   [["BuiltWith"], () => import("./blocks/built-with")],
   [

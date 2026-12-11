@@ -293,6 +293,8 @@ and every published term for the sitemap, `llms.txt`, `llms-full.txt` (the term'
 `glossaryText`), share cards and the site's search. Each language's index and each published
 translation is an entry of its own, every language listing the others for hreflang.
 
+**Framer page designer for term pages (PRD 159, part A).** Every term page at `/glossary/<slug>` (and its translations at `/<lang>/glossary/<slug>`) can be designed visually in the page editor through the **Glossary term** system page (`glossary/term`, opened directly from **Design page** in Admin → Glossary). Its layers bind to `{term.*}` typed fields (`termFields` in `packages/contracts/src/data-fields.ts`), and **Insert → Glossary** provides modular blocks (`TermBody` with glossary auto-linking excluding itself and optional outline; `TermSources`; `TermTopics`; `TermAuthor`; `TermRelated`; `TermNextStep` with A–Z pager). The editor's **Previewing** bar (`GET /api/admin/glossary/page-preview`, drafts for admins only, published for content editors, masked sample for the demo viewer) fills the canvas live. When `glossary/term` is published, `GET /api/pages` serves `/glossary/<slug>` (preserving `DefinedTerm`/`FAQPage`/`BreadcrumbList` JSON-LD, glossary auto-linking and translations); when unpublished, the route falls back cleanly to `TermView`.
+
 **Blocks and links in the site editor.** The `Glossary` block (`block.tsx`) shows a few terms as
 cards (the latest, one topic's, or picked) with a link to `/glossary`, or every term A–Z in two
 columns; the page's loader fetches the index when a page has one, so it renders on the server.
@@ -312,6 +314,8 @@ The blocks, for the block reference:
 - `TermOfTheDay` (part B, `today-block.tsx`): the day's glossary term as a card linking to its
   page; props kicker, title, topic (blank for every term), link label; shows nothing to visitors
   when no published term matches.
+- `TermBody`, `TermSources`, `TermTopics`, `TermAuthor`, `TermRelated`, `TermNextStep` (PRD 159,
+  part A, `features/glossary/blocks`): pieces of a glossary term's page in **Insert → Glossary**.
 
 Both read the default language: on a translated page they show the original terms.
 

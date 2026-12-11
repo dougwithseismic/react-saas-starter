@@ -50,6 +50,7 @@ export const siteBlockContent: Readonly<Record<string, readonly string[]>> = {
     "items.*.link.label",
   ],
   AnswerCards: ["kicker", "title", "link.label"],
+  AnswerRelated: ["heading"],
   Article: ["kicker", "title", "lead", "markdown"],
   BadgeMarquee: ["eyebrow", "title", "text", "more.label", "badges.*.label"],
   BigTicker: ["text"],

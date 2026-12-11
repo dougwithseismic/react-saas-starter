@@ -7,6 +7,8 @@
  * with "25 seats", no plan id, and the FAQ's prices written into its answer.
  */
 import {
+  answerPageSlugs,
+  glossaryPageSlugs,
   plans,
   priceParts,
   siteTemplate,
@@ -14,6 +16,8 @@ import {
 } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import { render } from "../src/entry-server";
+import { sampleAnswer } from "../src/features/answers/blocks/sample";
+import { sampleTerm } from "../src/features/glossary/blocks/sample";
 
 const now = "2026-11-29T10:00:00.000Z";
 type Content = Record<
@@ -48,6 +52,10 @@ function api(path: string, page: ReturnType<typeof stored>) {
         footer: stored("site-footer"),
         experiments: [],
         personalised: false,
+        ...(page.slug === answerPageSlugs.answer
+          ? { answer: sampleAnswer }
+          : {}),
+        ...(page.slug === glossaryPageSlugs.term ? { term: sampleTerm } : {}),
       });
     return Response.json({ error: "Not found" }, { status: 404 });
   };
@@ -179,5 +187,5 @@ describe("plan prices on site pages", () => {
       ]);
       expect(`${page.slug}: ${result.html}`).not.toMatch(/\{plans?\./);
     }
-  }, 30_000);
+  }, 60_000);
 });

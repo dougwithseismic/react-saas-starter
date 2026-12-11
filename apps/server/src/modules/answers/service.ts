@@ -10,6 +10,7 @@ import {
   type AnswerLibraryQuery,
   type AnswerListView,
   type AnswerPage,
+  type AnswerPagePreview,
   type AnswerStatus,
   type AnswerUpdate,
   type AnswerWords,
@@ -40,6 +41,7 @@ import {
   publishIssues,
   readAnswerAccess,
   readingMinutes,
+  type SiteAnswer,
   type SiteLanguagesInput,
   type SitePaywall,
   shortTextPlain,
@@ -613,18 +615,25 @@ export function createAnswers(
       {
         language = null,
         reader,
+        allowDraft = false,
       }: {
         language?: string | null;
         // Locks on answers (PRD 94, part B): without a reader, a locked
         // answer's explanation is sealed for everyone.
         reader?: AnswerReader;
+        // Internal: only for the editor's page preview when an admin asks.
+        allowDraft?: boolean;
       } = {},
     ): Promise<AnswerPage> {
       const [[row], site] = await Promise.all([
         db
           .select()
           .from(answers)
-          .where(and(eq(answers.slug, slug), published)),
+          .where(
+            allowDraft
+              ? eq(answers.slug, slug)
+              : and(eq(answers.slug, slug), published),
+          ),
         languages(),
       ]);
       if (!row) throw notFound("answer");
@@ -754,6 +763,51 @@ export function createAnswers(
         ...(alternates.length > 1 ? { alternates } : {}),
         ...(library ? { media: library } : {}),
       };
+    },
+
+    /**
+     * What the page editor previews the Answer page with (PRD 159, part A):
+     * published answers (plus drafts for admins) and the chosen one as its
+     * page shows it. Never returns a draft when `drafts` is false.
+     */
+    async pagePreview(
+      slug?: string,
+      { drafts = false }: { drafts?: boolean } = {},
+    ): Promise<AnswerPagePreview> {
+      const rows = await db
+        .select({
+          id: answers.id,
+          slug: answers.slug,
+          question: answers.question,
+          status: answers.status,
+        })
+        .from(answers)
+        .where(drafts ? undefined : published)
+        .orderBy(
+          desc(answers.publishedAt),
+          desc(answers.updatedAt),
+          asc(answers.id),
+        );
+      const items = rows.map((row) => ({
+        id: row.id,
+        slug: row.slug,
+        question: row.question,
+        status: row.status as AnswerStatus,
+      }));
+      const picked =
+        (slug ? items.find((item) => item.slug === slug) : undefined) ??
+        items.find((item) => item.status === "published") ??
+        items[0];
+      if (!picked) return { items, shown: null };
+      const page = await this.answer(picked.slug, { allowDraft: drafts }).catch(
+        () => null,
+      );
+      if (!page) return { items, shown: null };
+      const shown: SiteAnswer = {
+        ...page,
+        ...(picked.status !== "published" ? { preview: true } : {}),
+      };
+      return { items, shown };
     },
 
     async topic(slug: string): Promise<TopicPage> {

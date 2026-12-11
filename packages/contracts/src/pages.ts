@@ -1,5 +1,11 @@
 import { z } from "zod";
 import {
+  isAnswerPageSlug,
+  isGlossaryPageSlug,
+  siteAnswerSchema,
+  siteTermSchema,
+} from "./answers-site.js";
+import {
   type AppBlockField,
   appBlockKeyPattern,
   appBlockName,
@@ -771,7 +777,9 @@ export function pageHasAddress(slug: string) {
     !isMembersPageSlug(slug) &&
     !isCommunityPageSlug(slug) &&
     !isEventPageSlug(slug) &&
-    !isBookingPageSlug(slug)
+    !isBookingPageSlug(slug) &&
+    !isAnswerPageSlug(slug) &&
+    !isGlossaryPageSlug(slug)
   );
 }
 
@@ -1090,6 +1098,10 @@ export const sitePageSchema = z.object({
   // At /book/<slug> drawn from its system page (PRD 156, part D): the
   // booking type it shows. Its open times are asked for apart.
   booking: siteBookingSchema.optional(),
+  // At /answers/<slug> drawn from its system page (PRD 159, part A).
+  answer: siteAnswerSchema.optional(),
+  // At /glossary/<slug> drawn from its system page (PRD 159, part A).
+  term: siteTermSchema.optional(),
   // On a community address (PRD 102): the community's base address and
   // what this one shows. Its posts are asked for apart, per member.
   community: siteCommunitySchema.optional(),

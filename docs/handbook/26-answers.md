@@ -232,9 +232,7 @@ translation's body (an anchor the original also had that pointed at no heading i
 Versions are compared as times, never as strings. Both are off by
 default like every write tool; see [Agent tools](agent-tools).
 
-**Rendering.** The public page and the editor preview use the same component
-(`answer-view.tsx`), so the preview is the page. Markdown goes through react-markdown with
-remark-gfm (`markdown.tsx`): tables, lists and code render, raw HTML is dropped, a body `#`
+**Rendering and Framer page designer (PRD 159, part A).** Every answer page at `/answers/<slug>` (and its translations at `/<lang>/answers/<slug>`) can be designed visually in the page editor through the **Answer** system page (`answers/answer`, opened directly from **Design page** in Admin → Answers). Its layers bind to `{answer.*}` typed fields (`answerFields` in `packages/contracts/src/data-fields.ts`), and **Insert → Answers** provides modular blocks (`AnswerBody` with glossary auto-linking, doc videos, outline and `AnswerLock` paywall; `AnswerSources`; `AnswerTopics`; `AnswerAuthor`; `AnswerNextStep`; `AnswerRelated`). The editor's **Previewing** bar (`GET /api/admin/answers/page-preview`, drafts for admins only, published for content editors, masked sample for the demo viewer) fills the canvas live. When `answers/answer` is published, `GET /api/pages` serves `/answers/<slug>` (preserving `Article`/`FAQPage`/`BreadcrumbList` JSON-LD, RSS feed link, glossary auto-linking, translations and server-side paywall sealing); when unpublished, the route falls back cleanly to `AnswerView`. The public fallback and the answer editor's live preview share `answer-view.tsx`, so Markdown goes through react-markdown with remark-gfm (`markdown.tsx`): tables, lists and code render, raw HTML is dropped, a body `#`
 becomes `##` (the question is the only `h1`), and links off the site open in a new tab.
 `rehypeAnswerHeadings` gives `##` and `###` headings the same ids as `answerOutline` in
 contracts, so the outline links land on them. The outline highlights the section being read.

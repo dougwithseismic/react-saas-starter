@@ -8,6 +8,7 @@
 // (PRD 106).
 import type { TemplatePage } from "./build.js";
 import { aboutPage } from "./pages/about.js";
+import { answerTemplatePage } from "./pages/answers.js";
 import { articleGuidePages } from "./pages/articles.js";
 import { blogPage, postPages } from "./pages/blog.js";
 import { bookingTypePage } from "./pages/bookings.js";
@@ -27,6 +28,7 @@ import {
 import { courseListPage, coursePage } from "./pages/courses.js";
 import { eventPage, eventsListPage } from "./pages/events.js";
 import { demosPage, featurePages, featuresPage } from "./pages/features.js";
+import { glossaryTermTemplatePage } from "./pages/glossary.js";
 import { guidePages, guidesPage } from "./pages/guides.js";
 import { memberProfilePage, membersHomePage } from "./pages/members.js";
 import {
@@ -104,6 +106,9 @@ export const innerPages: TemplatePage[] = [
   eventsListPage,
   // A booking type's system page (PRD 156, part D).
   bookingTypePage,
+  // An answer's and a glossary term's system pages (PRD 159, part A).
+  answerTemplatePage,
+  glossaryTermTemplatePage,
   // The site showing itself off (PRD 106): its overlays, Get started and
   // the members' guide.
   ...showcasePages,
