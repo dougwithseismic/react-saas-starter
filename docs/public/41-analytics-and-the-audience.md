@@ -1,13 +1,13 @@
 ---
 title: Analytics and the audience
-summary: First-party analytics stored in your own database, the content report and funnel, real visitors' page speed, MRR and revenue by plan, PostHog as an option, and email sign-ups, enquiries and gated downloads.
+summary: First-party analytics stored in your own database, window.dataLayer for GTM and GA4 with Google Consent Mode v2, a first-party tracking reverse proxy (/api/t/*), PostHog client and server parity, real visitors' page speed, MRR and revenue by plan, and email sign-ups, enquiries and gated downloads.
 section: Growth
 covers-features: analytics, audience
 covers-screens: /admin/analytics, /admin/live, /admin/audience
 covers-tools: course_funnel, revenue_report
-covers-api: Analytics, Audience, Audience admin
+covers-api: Analytics, Audience, Audience admin, Tracking
 covers-env: CONTACT_EMAIL, POSTHOG_PROJECT_KEY, POSTHOG_HOST
-sources: apps/server/src/modules/analytics/**, apps/server/src/modules/audience/**, packages/contracts/src/analytics.ts, packages/contracts/src/audience.ts, packages/contracts/src/vitals.ts, packages/contracts/src/revenue.ts, apps/web/src/features/audience/**, apps/web/src/features/admin/analytics.tsx, apps/web/src/features/admin/revenue-report.tsx, apps/web/src/features/admin/events-report.tsx, apps/web/src/features/admin/live.tsx, apps/web/src/lib/presence.ts, packages/contracts/src/live.ts
+sources: apps/server/src/modules/analytics/**, apps/server/src/modules/audience/**, apps/server/src/modules/tracking-proxy/**, packages/contracts/src/analytics.ts, packages/contracts/src/tracking.ts, packages/contracts/src/audience.ts, packages/contracts/src/vitals.ts, packages/contracts/src/revenue.ts, apps/web/src/features/audience/**, apps/web/src/features/admin/analytics.tsx, apps/web/src/features/admin/revenue-report.tsx, apps/web/src/features/admin/events-report.tsx, apps/web/src/features/admin/live.tsx, apps/web/src/lib/analytics.ts, apps/web/src/lib/analytics-core.ts, apps/web/src/lib/analytics-datalayer.ts, apps/web/src/lib/analytics-tags.ts, apps/web/src/lib/presence.ts, packages/contracts/src/live.ts
 ---
 
 The starter stores every analytics event in your own Postgres, from the browser and the server, so you can see traffic, bounces, sources and conversions with no third-party account. It also collects an audience without a form tool: email sign-ups with double opt-in, contact enquiries and gated downloads.
@@ -23,7 +23,7 @@ Videos on your pages are measured too: **Started a video**, **Watched part of a 
 Admin → Analytics → **Events** shows your events' ticket sales over the same 7, 30 or 90 days: tickets sold each day, revenue less refunds, where buyers came from by UTM source and referring site, discount codes used, the check-in rate of the events that ended, and a row per event that opens its own report. See [Events](/docs/events#the-report).
 
 - **Page views and engagement.** A page view on each new page, an engaged signal after 10 seconds visible, a "still on the page" beat each further minute it stays visible (never from a hidden tab), and every link followed.
-- **Product events** from the browser and server: sign-ups and sign-ins, onboarding, organisations, billing (checkout and switching to yearly), affiliates, tool use, bookings, email sign-ups, downloads and enquiries.
+- **Product events** from the browser and server across every module: sign-ups and sign-ins, onboarding, organisations, billing (subscriptions, renewals, upgrades, switching to yearly, and gift memberships), affiliates, store views/cart/checkout/orders, bookings (booked, cancelled, rescheduled, packages), events and tickets (views, registrations, paid tickets, door check-in), courses, newsletter (post views, polls, podcast plays, referrals), community (joins, posts, replies), site search, support chat (started, rated), forms, overlays, paywalls, tool use, email sign-ups, downloads and enquiries.
 - **Sessions and bounces** follow GA4's rules. A session is engaged with two or more page views, an engaged signal or any other event; a bounce is a session that isn't engaged.
 
 Every event is named once, in a registry in code. Unregistered names and unexpected properties are dropped. Bots, admins and viewers are never stored from the browser. Paths have ids, queries and fragments removed, and referrers are reduced to a host. Events are kept for 400 days.
@@ -131,16 +131,48 @@ One visit in four to a site page reports, measured on the page it landed on. The
 
 When a page's LCP or CLS is Poor for a day, from at least 50 readings, Admin → Alerts can tell you; see [Webhooks and alerts](/docs/webhooks-and-alerts). The weekly site audit in [Automations](/docs/automations) lists slow pages too.
 
+## `window.dataLayer`, GTM and Consent Mode v2
+
+Every allowed browser event automatically mirrors onto `window.dataLayer` in GA4/GTM format, so Google Tag Manager and Google Analytics 4 work out of the box without hand-wiring custom tag triggers:
+
+- **Standard event names and shared `event_id`**: registered events map cleanly via `packages/contracts/src/tracking.ts` (`toDataLayerEvent`) to standard GA4/GTM names (`page_view`, `view_item`, `add_to_cart`, `begin_checkout`, `purchase`, `generate_lead`, `sign_up`, `search`, `schedule`, etc.), always carrying `starter_event` and a shared 32-character `event_id` so browser tags and server-side conversions deduplicate cleanly.
+- **Ecommerce hygiene**: store milestones (`view_item`, `add_to_cart`, `begin_checkout`, `purchase`) automatically push `{ ecommerce: null }` first so previous item arrays never bleed into the next event.
+- **Google Consent Mode v2**: on boot, `pushConsentMode("default", …)` emits `analytics_storage`, `ad_storage`, `ad_user_data`, and `ad_personalization` matching your cookie banner state, then emits `consent update` whenever a visitor accepts or revokes consent.
+- **Zero noise**: `window.dataLayer` pushes are paused automatically in preview links, embedded editor/compare frames, and impersonated admin sessions.
+
+## First-party tracking reverse proxy (`/api/t/*`)
+
+Third-party analytics scripts and ad-conversion endpoints are routinely blocked by browser privacy extensions. The server mounts an allowlisted, SSRF-proof first-party proxy under `/api/t/*` on your own domain:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/t/collect` | First-party conversion collector feeding Meta CAPI, Pinterest CAPI, TikTok Events API, GA4 Measurement Protocol, and Server-Side GTM under one shared `event_id`. |
+| `ALL /api/t/ph/*` | Allowlisted PostHog reverse proxy (active when `POSTHOG_PROJECT_KEY` is set). Strips session cookies and `Authorization` headers before forwarding upstream, routes US/EU static assets to PostHog's asset CDN, and enforces cookie consent server-side. |
+| `GET /api/t/gtm.js` | First-party Google Tag Manager script proxy (active when `GTM_CONTAINER_ID` is set; proxies from `SGTM_ENDPOINT`'s origin when configured, otherwise `www.googletagmanager.com`). |
+| `GET /api/t/gtag.js` | First-party GA4 `gtag.js` script proxy (active when `GA4_MEASUREMENT_ID` is set). |
+| `GET /api/t/config` | Lightweight public flags telling the browser whether GTM, GA4, or the PostHog proxy is active (never exposes secrets). |
+
+When `GTM_CONTAINER_ID` or `GA4_MEASUREMENT_ID` is set on the server, the browser automatically loads `/api/t/gtm.js` (or `/api/t/gtag.js` with `send_page_view: false` since `window.dataLayer` already pushes every SPA `page_view`) once the visitor grants tracking consent. Staff accounts and preview frames never load tracking scripts.
+
 ## PostHog
 
-PostHog is optional. With keys set, it receives every event as well, for funnels and retention. Your own store keeps working either way.
+PostHog is optional. With keys set, it receives every browser **and** server event as well, for funnels and retention. Your own Postgres store keeps working either way.
 
 | Variable | Where |
 | --- | --- |
-| `POSTHOG_PROJECT_KEY`, `POSTHOG_HOST` | The server |
+| `POSTHOG_PROJECT_KEY`, `POSTHOG_HOST` | The server (forwards every stored server event via `eventStore.onRecorded` without duplicating client events, and activates `/api/t/ph/*`) |
 | `VITE_POSTHOG_PROJECT_KEY`, `VITE_POSTHOG_HOST` | The web app; compiled into the build, so rebuild after changing them |
+| `VITE_POSTHOG_PROXY` | Optional on the web app; defaults to `true` (routes `posthog-js` through `/api/t/ph`). Set to `false` to send directly to `VITE_POSTHOG_HOST`. |
 
 Autocapture, session recording and automatic page views stay off in PostHog.
+
+## Adding another analytics platform
+
+The starter is built so you can plug in another analytics provider (Plausible, Mixpanel, Amplitude, Segment, ClickHouse, etc.) without touching any feature component:
+
+- **Browser provider**: add a `ClientAnalyticsPlugin` (`{ name, track(event, properties, eventId), identify, reset }`) and register it with `analytics.use(...)` in `apps/web/src/lib/analytics.ts`. It automatically inherits cookie consent, preview/impersonation pausing, sensitive-key stripping, and shared `eventId`s.
+- **Server provider**: attach a listener to `eventStore.onRecorded` in `apps/server/src/modules/analytics/analytics.ts` (filtering `source === "server"` if your browser plugin already captures client events).
+- **Ad / conversion platform (CAPI)**: see [Product feeds and conversion tracking](/docs/product-feeds-and-meta#adding-another-conversion-platform) and the full code walkthrough in `docs/handbook/13-analytics.md` and `docs/handbook/43-product-feeds.md`.
 
 ## Your audience
 

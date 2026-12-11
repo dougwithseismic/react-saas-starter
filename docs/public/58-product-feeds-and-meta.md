@@ -1,13 +1,13 @@
 ---
-title: Product feeds for Meta, Google, Pinterest and TikTok
-summary: Put your store in Meta's catalogue for Facebook and Instagram ads, Google Merchant Center for Shopping ads, and Pinterest's and TikTok's catalogues with a product feed each, send Meta, Pinterest and TikTok the events that match their rows, and send Meta and Google your changes within minutes, so catalogue ads, retargeting and return on ad spend work.
+title: Product feeds and conversion tracking
+summary: Put your store in Meta's, Google Merchant Center's, Pinterest's and TikTok's catalogues, send server-side revenue and soft conversions to Meta CAPI, Pinterest CAPI, TikTok Events API, GA4 Measurement Protocol and Server-Side GTM through a first-party proxy (/api/t/*), and track return on ad spend.
 section: Growth
 covers-features: product-feeds
 covers-screens: /admin/store/feeds, /admin/store/feeds/events, /admin/store/feeds/$feedId
 covers-settings: event-platform, meta
 covers-tools: ad_returns, create_feed, events_status, feed_health, update_feed_rules
-covers-env: META_DATASET_ID, META_CAPI_ACCESS_TOKEN, META_CATALOG_ID, META_AD_ACCOUNT_ID, META_ADS_ACCESS_TOKEN, META_GRAPH_VERSION, PINTEREST_AD_ACCOUNT_ID, PINTEREST_CONVERSIONS_TOKEN, TIKTOK_PIXEL_CODE, TIKTOK_EVENTS_ACCESS_TOKEN, GOOGLE_MERCHANT_ACCOUNT_ID, GOOGLE_MERCHANT_DATA_SOURCE_ID, GOOGLE_MERCHANT_SERVICE_ACCOUNT, GOOGLE_MERCHANT_FEED_LABEL, GOOGLE_MERCHANT_LANGUAGE
-sources: apps/server/src/modules/feeds/**, apps/server/src/modules/ads/**, packages/contracts/src/feeds.ts, packages/contracts/src/ads.ts, apps/web/src/features/feeds/**, apps/web/src/features/admin/ads-report.tsx
+covers-env: META_DATASET_ID, META_CAPI_ACCESS_TOKEN, META_CATALOG_ID, META_AD_ACCOUNT_ID, META_ADS_ACCESS_TOKEN, META_GRAPH_VERSION, PINTEREST_AD_ACCOUNT_ID, PINTEREST_CONVERSIONS_TOKEN, TIKTOK_PIXEL_CODE, TIKTOK_EVENTS_ACCESS_TOKEN, GA4_MEASUREMENT_ID, GA4_API_SECRET, GTM_CONTAINER_ID, SGTM_ENDPOINT, SGTM_PREVIEW_HEADER, GOOGLE_MERCHANT_ACCOUNT_ID, GOOGLE_MERCHANT_DATA_SOURCE_ID, GOOGLE_MERCHANT_SERVICE_ACCOUNT, GOOGLE_MERCHANT_FEED_LABEL, GOOGLE_MERCHANT_LANGUAGE
+sources: apps/server/src/modules/feeds/**, apps/server/src/modules/ads/**, apps/server/src/modules/tracking-proxy/**, packages/contracts/src/feeds.ts, packages/contracts/src/tracking.ts, packages/contracts/src/ads.ts, apps/web/src/features/feeds/**, apps/web/src/features/admin/ads-report.tsx, apps/web/src/lib/analytics-datalayer.ts, apps/web/src/lib/analytics-tags.ts
 ---
 
 Admin → Store → Feeds makes product feeds for Meta's catalogue, Google Merchant Center, Pinterest and TikTok: every product on sale, one row per size and colour, at a private address the platform fetches on a schedule. You paste the address in; there's nothing to connect and no keys to add. With a platform's keys on the server, the same page connects Meta's pixel and Conversions API, Pinterest's Conversions API and TikTok's Events API, which send what shoppers do with the same ids as the feed. That match is what lets each platform show the right product in an ad, retarget the people who looked at it and count the sales it brought. Meta's and Google's feeds can also send each change straight away instead of waiting for the next fetch.
@@ -88,35 +88,42 @@ Merchant Center fetches a Google feed's address once a day. With Google's Mercha
 
 The card shows how the last send went, with any rows Google refused and why; a refused row isn't sent again until it changes. Sending stops and waits for you when Google refuses the service account (the card shows what Google said: fix it and press **Send again**) or a send would remove more than a fifth of the rows Google has, and at least ten (fix the feed, or press **Remove and send**).
 
-## The pixel and the Conversions API
+## Conversion tracking across Meta, Pinterest, TikTok, GA4 and Server-Side GTM
 
-With Meta connected, the site sends four events, each from the browser's pixel and from the server with the same event id, so Meta counts the pair once:
+Beyond store product feeds, the starter runs a unified server-side conversion dispatcher across **five platforms** — **Meta (Pixel + Conversions API)**, **Pinterest Conversions API**, **TikTok Events API**, **Google Analytics 4 Measurement Protocol**, and **Server-Side GTM (`sGTM`)** — covering all **11 canonical revenue and soft funnel events**:
 
-| Event | When |
-| --- | --- |
-| ViewContent | A product page opens (the variant in the address, when there is one) |
-| AddToCart | An item goes into the cart |
-| InitiateCheckout | Checkout opens |
-| Purchase | Stripe confirms the order is paid, once per order |
+| Event | When it fires | Source |
+| --- | --- | --- |
+| `PageView` | Every site, cart, or checkout page view | Browser (`/api/t/collect`) + `window.dataLayer` |
+| `ViewContent` | Store product, event, newsletter post, or billing plans viewed | Browser (`/api/t/collect`) + `window.dataLayer` |
+| `AddToCart` | Item added to the store cart (server-verified price & feed IDs) | Browser (`/api/t/collect`) + `window.dataLayer` |
+| `InitiateCheckout` | Store checkout opened (server-verified order items & total) | Browser (`/api/t/collect`) + `window.dataLayer` |
+| `Purchase` | Paid store order, paid event ticket, paid booking package, or gift purchase | Server-authoritative (Stripe webhook / order writer) |
+| `Subscribe` | Paid SaaS subscription or paywall conversion | Server-authoritative (Stripe webhook) |
+| `StartTrial` | SaaS trial started | Server-authoritative (Stripe webhook) |
+| `Lead` | Form submitted, contact enquiry, newsletter sign-up, gated download, or support started | Browser (`/api/t/collect`) & server (`events.onRecorded`) |
+| `CompleteRegistration` | Account sign-up, free event registration, course enrolment, or community join | Browser (`/api/t/collect`) & server (`events.onRecorded`) |
+| `Schedule` | One-to-one booking scheduled or booking widget opened | Browser (`/api/t/collect`) & server (`events.onRecorded`) |
+| `Search` | Site search submitted | Browser (`/api/t/collect`) + `window.dataLayer` |
 
-Their product ids are the feed's ids, with the prices and quantities the server works out from its own records, never what the browser says. **Purchase is sent only when Stripe confirms the payment**, never from the browser alone; the thank-you page's pixel sends the server's event once the order is paid.
+Every browser conversion posts to your own first-party endpoint (`POST /api/t/collect`, keeping ad blockers out of the way) carrying the exact `event_id` pushed to `window.dataLayer` and Meta's Pixel, so every platform deduplicates browser and server copies cleanly. Store item IDs always match your product feeds (`feedItemId`), and revenue amounts always come from server records — never what the browser claims. **Purchase**, **Subscribe**, and **StartTrial** are raised exclusively on the server when Stripe confirms payment.
 
-**Meta needs a visitor's yes.** Set the [cookie banner](/docs/cookie-banner) to ask for consent (opt-in): nothing goes to Meta for a visitor until they say yes, no pixel loads and the server sends nothing, Purchase included. With the banner off, or only showing a notice, nobody has said yes, so Meta stays off for everyone; the Events page says so. With the banner asking only where the law expects it, visitors it doesn't ask count as a yes. The pixel runs on your site, the cart and checkout, never in the app or the admin, and never for your own staff, someone acting as another account or a preview link. If a visitor takes back their yes, the ad platforms' cookies are deleted and the page reloads without the pixel. Server events go even when an ad blocker stops the pixel, which is what the Conversions API is for.
+**Consent comes first.** Set the [cookie banner](/docs/cookie-banner) to ask for consent (opt-in): nothing goes to ad platforms until a visitor accepts marketing consent. With the banner off or on notice, ad platforms stay off for everyone and the Events page says so. With a regional banner, visitors outside consent regions count as allowed. Tracking never runs for staff, impersonated sessions, preview links, or bots. When a visitor revokes consent, first-party click/browser cookies (`_fbp`, `_fbc`, `_epik`, `_ttclid`, `_gclid`) are deleted and Google Consent Mode v2 updates to denied.
 
-**Pinterest and TikTok** get the same four events from the server, with the same ids and the same consent, once their keys are set. There's no Pinterest or TikTok tag in the browser: after a visitor's yes, the click id their ad adds to the address is kept in a cookie of your own and sent with the events, so the platform can tell which ad brought the visitor. Limited Data Use applies to them too. If one refuses its token, sending to it pauses with every event kept, and the others carry on.
+**Click IDs and matching:** after a visitor accepts marketing consent, the browser captures landing click IDs (`epik`, `ttclid`, `gclid`) in first-party cookies (`_epik`, `_ttclid`, `_gclid`) alongside Meta's `_fbp`/`_fbc` and GA4's `_ga` client ID. The server sends hashed user data (email, phone, visitor external ID, country), IP, user agent, and click IDs to each connected platform, then scrubs PII from the queue row as soon as it's sent or permanently failed.
 
-The server sends what Meta uses to match a visitor to an account: a hashed visitor id, their IP address and browser, Meta's click id and cookie, and for Purchase the buyer's email, phone and country, hashed. They're deleted once the event is sent or given up on. Events Meta can't take right now are tried again over the next 8 hours or so; the Events page shows any that failed and why. If Meta refuses the access token (it expired, or lost a permission), sending pauses with every event kept: the Events page says what Meta said. A new token on the server sends straight away; after fixing the token's permissions in Meta, press **Try again now**.
+Each platform runs on its own isolated durable queue (`meta_events`). Transient 429/5xx errors retry with exponential backoff (1, 5, 30, 120, 360 minutes). If one platform refuses its token, that platform pauses alone with every event preserved while all other platforms continue delivering.
 
-If your site has its own Content Security Policy in [Headers and files](/docs/headers-and-files), allow `connect.facebook.net` and `www.facebook.com` for the pixel.
+If your site sets a strict Content Security Policy in [Headers and files](/docs/headers-and-files), allow `connect.facebook.net` and `www.facebook.com` when Meta's browser pixel is enabled (GTM, GA4, and PostHog scripts load from your own origin via `/api/t/*`).
 
 ## Events
 
-**Events** (from the Feeds page) shows whether the pixel, the Conversions API and catalogue updates are on, and the server settings each still needs, and warns when the cookie banner doesn't ask for consent, with a link to its settings. Below that:
+**Admin → Store → Feeds → Events** is the command centre for all browser and server conversion pipelines:
 
-- **Test event code**: paste the code from Events Manager → Test events, and new events show there as they arrive. They still count as real events, so take it off when you're done.
-- **Limited Data Use**: asks Meta to limit how it uses events, by the visitor's location, for US state privacy laws such as California's. It's on until you switch it off.
-- **Pinterest** and **TikTok**: whether each one's server events are on, with their counts, or the settings they still need. Pinterest's **Test mode** checks each event without recording it; TikTok's **test event code** comes from its Events Manager → your pixel → Test events. Take both off when you're done.
-- **Recent events**: the last 50 across the platforms, with where each went and what happened to it.
+- **First-party tracking & proxy**: live on/off status for `window.dataLayer` & Google Consent Mode v2, the first-party conversion collector (`/api/t/collect`), the PostHog reverse proxy (`/api/t/ph/*`), and the first-party GTM / GA4 script proxy (`/api/t/gtm.js`, `/api/t/gtag.js`).
+- **Meta**: connection status for Pixel, Conversions API, and Catalogue updates, **Test event code** (Events Manager → Test events), and **Limited Data Use** (on by default; applies to Meta, Pinterest, and TikTok).
+- **Pinterest, TikTok, Google Analytics 4, and Server-Side GTM**: individual status cards with delivered/waiting/failed counters, missing environment variable names, pause/resume banners on token errors, and per-platform testing controls (Pinterest **Test mode** switch, TikTok **Test event code**, GA4 **Debug endpoint** switch routing to `/debug/mp/collect`, and Server-Side GTM `X-Gtm-Server-Preview` header).
+- **Recent events**: a searchable, sortable, platform-filterable 10-per-page table of the last 50 server events across all five platforms with status badges, `content_ids`, values, timestamps, and error diagnostics.
 
 ## Connect Meta
 
@@ -147,9 +154,23 @@ Each is optional and works on its own:
 | --- | --- | --- |
 | `PINTEREST_AD_ACCOUNT_ID`, `PINTEREST_CONVERSIONS_TOKEN` | Pinterest Ads Manager: the ad account's id is in its address; Conversions → Conversions API makes the token | Pinterest's server events |
 | `TIKTOK_PIXEL_CODE`, `TIKTOK_EVENTS_ACCESS_TOKEN` | TikTok Events Manager → your pixel → Settings | TikTok's server events |
+| `GA4_MEASUREMENT_ID`, `GA4_API_SECRET` | Google Analytics → Admin → Data streams → your web stream (`G-…` ID + Measurement Protocol API secret) | GA4 server-side Measurement Protocol + first-party `/api/t/gtag.js` proxy |
+| `GTM_CONTAINER_ID` | Google Tag Manager container ID (`GTM-…`) | First-party `/api/t/gtm.js` proxy + automatic GTM tag loading (proxies via `SGTM_ENDPOINT`'s origin when set) |
+| `SGTM_ENDPOINT`, `SGTM_PREVIEW_HEADER` | Your Server-Side GTM collector URL (e.g. Stape or custom first-party subdomain) and optional Preview header from GTM Server Preview | Server-Side GTM JSON event forwarding with hashed user data and click IDs |
 | `GOOGLE_MERCHANT_ACCOUNT_ID`, `GOOGLE_MERCHANT_DATA_SOURCE_ID`, `GOOGLE_MERCHANT_SERVICE_ACCOUNT`, `GOOGLE_MERCHANT_FEED_LABEL`, `GOOGLE_MERCHANT_LANGUAGE` | Merchant Center and a Google Cloud service account | Sending changes to Google |
 
 Google takes a one-time setup: enable the Merchant API in a Google Cloud project, give a service account access to Merchant Center, register the project with your Merchant Center account, and add a product source **Using API**. [Deploy to Railway](/docs/deploy-to-railway) walks through it.
+
+## Adding another conversion platform
+
+Because every server platform shares the same `ServerEvent` envelope, consent gate, durable retry queue (`meta_events`), and `meta_settings` table (no database migration required), adding another server-side conversion destination — such as **Google Ads Enhanced Conversions**, **Snapchat CAPI**, **LinkedIn CAPI**, **Reddit CAPI**, or **X Conversions API** — takes one small adapter file plus four registration entries:
+
+1. Add the platform ID and display label to `adPlatforms`, `eventPlatforms`, and `adPlatformLabels` in `packages/contracts/src/feeds.ts`.
+2. Add the platform's optional server environment variables to `apps/server/src/config/env.ts`.
+3. Create `apps/server/src/modules/feeds/<platform>.ts` with `<platform>Config`, `missing<Platform>Settings`, `<platform>Event(event, options)` (mapping the 11 canonical events + hashed user data + click ID), `<platform>ErrorKind`, and `create<Platform>(config, fetchImpl)` returning an `EventSender | null`.
+4. Register it in `eventPlatformSetup` / `payloadFor` (`apps/server/src/modules/feeds/events.ts`), `metaEventsFromEnv` (`apps/server/src/modules/feeds/index.ts`), and `tokenVariable` / `platformCopy` (`apps/web/src/features/feeds/admin/events.tsx`). If the platform uses a landing click ID (like `ScCid` or `li_fat_id`), add one entry to `clickIds` in `apps/web/src/features/feeds/pixel.ts` and read the cookie in `visitorOf` (`apps/server/src/modules/feeds/routes.ts`).
+
+For the full line-by-line code recipe, error classification rules, and test checklist, see `docs/handbook/43-product-feeds.md` ("Add another conversion platform") and `docs/handbook/13-analytics.md` ("Use another provider").
 
 ## Return on ad spend
 

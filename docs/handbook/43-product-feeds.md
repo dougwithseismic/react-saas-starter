@@ -262,105 +262,100 @@ platforms' server events and Google's Merchant API") ends by removing the fetch.
 
 ### Events
 
-`createMetaEvents` (`modules/feeds/events.ts`) owns the events, for every platform. The browser
-reports what happened to `POST /api/store/meta/events` (`metaTrackSchema`: a product and maybe
-a variant, a variant and quantity, or an order). The server:
+`createMetaEvents` (`modules/feeds/events.ts`) owns server-side conversion dispatching across all
+five platforms: **Meta CAPI**, **Pinterest CAPI**, **TikTok Events API**, **Google Analytics 4
+Measurement Protocol**, and **Server-Side GTM (`sGTM`)** — covering all **11 canonical revenue
+and soft events** (`PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `Purchase`,
+`Subscribe`, `StartTrial`, `Lead`, `CompleteRegistration`, `Schedule`, `Search`).
 
-- refuses it (answers `null`, queues nothing) when the visitor hasn't said yes to marketing
-  (the consent gate's `marketing`, from `marketingAllows`), is a bot by user agent, is signed in
-  as staff (`opensAdmin`) or impersonating, or the product, variant or order isn't what it says
-  (a draft, a variant of another product, a variant switched off for AddToCart, an order (found
-  by its unguessable id) that isn't pending or is over an hour old);
-- works out `content_ids` (feed ids), contents, value and currency from its own records, never
-  the browser's numbers. For an order (`orderContentsOf`), a bundle is its own line at its
-  price, as the feed carries it, and its items aren't named again (store PRD 93, part D2); the
-  value is what the order cost;
-- builds one platform-neutral `ServerEvent` (`person.ts`: the visitor's hashed email, phone and
-  `external_id` from the visitor id, the IP and user agent, `_fbp`, `_fbc` or one made from
-  `fbclid` in the page address, and Pinterest's `_epik` and TikTok's `_ttclid` cookies, or the
-  `epik` and `ttclid` in the page address) and queues each connected platform's copy in
-  `meta_events` under its `platform`, written by that platform's `payloadFor` (`metaEvent`,
-  `pinterestEvent`, `tiktokEvent`) with its test code and Limited Data Use (read in the
-  caller's transaction), and answers the pixel's copy (`name`, `eventId`, `data`). The page
-  address is used, as `event_source_url` and for the click ids, only when it's on the site's own
-  origin (`sitePage`, against `APP_ORIGIN`).
+Events enter the dispatcher from three paths:
 
-InitiateCheckout's event id is `checkout:<orderId>`; ViewContent and AddToCart use the
-browser's random id. A second report with the same platform, event name and id is ignored.
+1. **Browser conversions (`POST /api/t/collect`, with legacy alias `POST /api/store/meta/events`)**:
+   validated against `metaTrackSchema` (store `ViewContent`/`AddToCart`/`InitiateCheckout`, plus
+   `PageView`, `Lead`, `CompleteRegistration`, `Schedule`, `Search`, and generic `ViewContent`).
+   The server:
+   - refuses it (answers `null`, queues nothing) when the visitor hasn't said yes to marketing
+     (the consent gate's `marketing`, from `marketingAllows`), is a bot by user agent, is signed
+     in as staff (`opensAdmin`) or impersonating, or a store product/variant/order isn't valid;
+   - works out store `content_ids` (feed ids), contents, value, and currency from its own
+     records, never what the browser sends (`orderContentsOf` treats a bundle as one line);
+   - builds one platform-neutral `ServerEvent` (`person.ts`: hashed email, phone, and
+     `external_id`, IP, user agent, `_fbp`, `_fbc` / `fbclid`, `_epik` / `epik`, `_ttclid` /
+     `ttclid`, `_gclid` / `gclid`, and parsed `_ga` `gaClientId`), queues each connected
+     platform's copy in `meta_events` via `payloadFor[platform]`, and answers Meta's pixel copy
+     with the same `event_id` pushed to `window.dataLayer`.
+2. **Stripe webhook (`meta.hooks`)**: joined into `storeOrderHooks` via `combineHooks` so store
+   `Purchase` (`purchase:<checkoutSessionId>`) is queued transactionally only when Stripe marks
+   the order paid and the order's attribution says `tracked`. `GET /api/store/meta/purchase`
+   returns Meta Pixel's matching copy for the thank-you page.
+3. **Server-side domain events (`events.onRecorded(meta.recordServerEvent)`)**: wired in
+   `apps/server/src/app.ts` so server-authoritative events across Billing (`billing.subscribed`,
+   `paywall_converted`), Gifts (`gift.purchased`), Bookings (`booking.booked`,
+   `booking.package_purchased`), Events & Tickets (`event.registered`, `event.ticket_purchased`),
+   Forms (`form.submitted`), Courses (`course.enrolled`), Community (`community.joined`), and
+   Account sign-up (`account.signed_up`) automatically fan out to all connected platforms with
+   deterministic deduplication IDs.
 
 Each platform's copy, in its own words:
 
-| | Meta | Pinterest | TikTok |
-| --- | --- | --- | --- |
-| Where | `/{dataset}/events` | `/v5/ad_accounts/{id}/events` | `/open_api/v1.3/event/track/` |
-| Names | ViewContent, AddToCart, InitiateCheckout, Purchase | `page_visit`, `add_to_cart`, `initiate_checkout`, `checkout` | Meta's names |
-| Click id | `fbc` | `click_id` from `_epik` (or `epik` on the page) | `ttclid` from `_ttclid` (or on the page) |
-| Phone | hashed digits | hashed digits | hashed `+digits` |
-| Money | numbers | strings | numbers |
-| Limited Data Use | `data_processing_options` | `opt_out_type: "ldp"` | `limited_data_use` |
-| Test | the test event code | `?test=true` while **Test mode** is on | the test event code |
+| | Meta | Pinterest | TikTok | GA4 MP | Server-Side GTM |
+| --- | --- | --- | --- | --- | --- |
+| Endpoint | `/{dataset}/events` | `/v5/ad_accounts/{id}/events` | `/open_api/v1.3/event/track/` | `/mp/collect` (`/debug/mp/collect`) | `SGTM_ENDPOINT` |
+| Event names | Canonical 11 | `page_visit`, `add_to_cart`, `initiate_checkout`, `checkout`, `lead`, `signup`, `search`, `custom` | Canonical / TikTok standard (`SubmitForm`, `CompletePayment`, `Subscribe`, `Search`, …) | GA4 standard (`page_view`, `view_item`, `add_to_cart`, `begin_checkout`, `purchase`, `generate_lead`, `sign_up`, `search`, `schedule`) | GA4-shaped + canonical `event_name` & `event_id` |
+| Click / client id | `fbc`, `fbp` | `click_id` (`_epik`) | `ttclid` (`_ttclid`) | `client_id` (`_ga` or hashed visitor) + `gclid` (`_gclid`) | `client_id`, `gclid`, `fbp`, `fbc`, `epik`, `ttclid` |
+| Phone | hashed digits | hashed digits | hashed `+digits` | — | hashed digits |
+| Money | numbers | strings | numbers | numbers (`value`, `currency`, `items[]`) | numbers (`value`, `currency`, `items[]`) |
+| Limited Data Use | `data_processing_options` | `opt_out_type: "ldp"` | `limited_data_use` | — | `limited_data_use` |
+| Test / debug | Test event code | `?test=true` (**Test mode**) | Test event code | `/debug/mp/collect` (**Debug endpoint**) | `X-Gtm-Server-Preview` header |
 
-Every copy carries the same event id, the feed ids as its content ids, the order id for
-Purchase, and the page (TikTok, which requires one, gets the site's origin when there's none).
+Every copy carries the same `event_id`, feed IDs as `content_ids` / `item_id` when applicable,
+and `APP_ORIGIN`-validated `event_source_url`.
 
-Purchase comes from billing: `meta.hooks` joins `storeOrderHooks` in `combineHooks`, and when
-the order writer has marked a store order paid (checkout completed, or an async payment
-succeeded), it queues `Purchase` with event id `purchase:<checkoutSessionId>` and order id the
-order number, in the same transaction, once (the event id is unique), and only when the order's
-attribution says `tracked` (the buyer had said yes to marketing and wasn't staff or a bot when
-checkout started; older orders send nothing). The buyer's email, phone and country go hashed.
-`GET /api/store/meta/purchase?session=` gives the thank-you page the pixel's copy once the order
-is paid, under the same consent and staff checks.
+Queued events deliver in the background right after enqueue (`kick()`) and every 30 seconds,
+each platform on its own isolated queue (`createEventQueue` in `queue.ts`, claimed with
+`for update skip locked`). Error classification (`metaErrorKind`, `pinterestErrorKind`,
+`tiktokErrorKind`, `ga4ErrorKind`, `sgtmErrorKind`) drives behavior:
 
-Queued events go in the background: right after a report or the webhook (`kick()`), and every
-30 seconds, each platform's from its own queue (`createEventQueue` in `queue.ts`, one run at a
-time per platform, claimed with `for update skip locked`). What a no means depends on its kind
-(`metaErrorKind`, `pinterestErrorKind`, `tiktokErrorKind`, which reads TikTok's code before
-its HTTP status, since TikTok answers most errors with a 200):
+- **Auth / token refused (`"auth"`)**: that platform's queue pauses for 6 hours (`meta_settings`:
+  `paused_until`, `pause_reason`, `paused_token`) with every event preserved; other platforms
+  keep sending. Setting a new token resumes immediately; admins can also press **Try again now**
+  (`POST /api/admin/store/meta/resume` or `/api/admin/store/meta/platforms/{platform}/resume`).
+- **Bad event (`"bad"`)**: batch bisects until the invalid event is isolated and marked failed;
+  the rest of the batch still sends.
+- **Transient / busy (`"retry"`)**: 429, 5xx, and timeouts back off 1, 5, 30, 120, and 360
+  minutes, then fail.
+- **Drop (`"drop"`)**: fails immediately.
 
-- **The token** (Meta's codes 190, 102, 10, 200 to 299, or an id it can't reach; Pinterest's
-  401, 403 or 404; TikTok's 40001, 40102, 40104 or 40105): that platform's queue pauses for six
-  hours with every event kept and not counted as an attempt (its `meta_settings` row, keyed by
-  the platform: `paused_until`, `pause_reason`, and `paused_token`, a short hash of the token);
-  the other platforms keep sending. Events shows it. A new token sends at once; after fixing the
-  token's permissions in the platform, **Try again now** (`POST /api/admin/store/meta/resume`,
-  `store.meta_resumed`, or `POST /api/admin/store/meta/platforms/{platform}/resume`,
-  `store.ad_platform_resumed`; admins only) does.
-- **One event** (Meta's code 100, Pinterest's 400 or 422, TikTok's other 4xxxx codes): the batch
-  is split in halves until the bad event is alone; it fails and the rest go. Pinterest also says
-  which events in a batch it refused, and only those fail.
-- **Busy** (rate limits, 5xx, timeouts, TikTok's busy codes): backs off 1, 5, 30, 120 and 360
-  minutes, then fails.
-- Anything else fails at once.
+Events older than 7 days expire without sending; `user_data` is scrubbed once sent or failed;
+rows prune after 30 days. Per-platform test settings save via
+`PUT /api/admin/store/meta/platforms/{platform}` (audited as `store.ad_platform_settings_updated`).
 
-An event older than 7 days fails without sending. `user_data` is removed from the row once it's sent or failed. Rows are
-pruned after 30 days.
+### First-party tracking proxy & browser tags
 
-Pinterest's **Test mode** and TikTok's test event code are saved on their `meta_settings` rows
-(`PUT /api/admin/store/meta/platforms/{platform}`, admins only,
-`store.ad_platform_settings_updated`); a code for any other platform answers 400.
-
-### The pixel
-
-`features/feeds/pixel.ts` installs Meta's `fbq` loader only when `marketingAllowed()`
-(lib/consent: the banner on opt-in and a yes), the dataset id is set and the banner is on
-opt-in (`GET /api/store/meta/pixel`, public by nature, answers the id only then, and
-`serverEvents` while Pinterest's or TikTok's events are on), the visitor isn't staff or
-impersonating and the page isn't a preview. It turns off Meta's automatic events
-(`autoConfig false`), sets Limited Data Use, `init`s and tracks PageView on site, cart and
-checkout paths. Under the same checks, while `serverEvents` is on, it keeps the page address's
-`epik` and `ttclid` as the first-party cookies `_epik` and `_ttclid` for a year
-(`keepClickIds`), which the track route and checkout's attribution read. `trackMeta` posts the
-report (with or without Meta's pixel) and fires the server's answer with `{ eventID }` when the
-pixel is there; `trackMetaPurchase` does the same for the thank-you page once per session in
-`sessionStorage`. A revoked yes deletes `_fbp`, `_fbc`, `_epik` and `_ttclid` (on the host and
-each domain above it, `forgetAdCookies`) and reloads the page (`onRevoked`), as the pixel
-can't be unloaded.
-Calls sit in the product details block (ViewContent), the cart's add mutation (AddToCart), the
-checkout page (InitiateCheckout, once per visit) and the complete page (Purchase).
+- `apps/server/src/modules/tracking-proxy/proxy.ts` and `routes.ts` mount `/api/t/*` on the
+  site's own origin (inside `apiRoutes`, inheriting `consentGate`, CORS, rate limits, and Caddy's
+  `/api/*` forwarding):
+  - `GET /api/t/config` — lightweight public feature flags (`gtm`, `ga4`, `ga4Id`, script URLs,
+    `posthogProxy`).
+  - `POST /api/t/collect` — first-party conversion endpoint backed by `meta.track(...)` and
+    shared `visitorOf(c, auth)`.
+  - `GET /api/t/gtm.js` & `GET /api/t/gtag.js` — first-party script proxies (`Cache-Control:
+    public, max-age=900`, `X-Content-Type-Options: nosniff`, clean 502 on upstream failure;
+    `gtm.js` proxies from `SGTM_ENDPOINT`'s origin when configured).
+  - `ALL /api/t/ph/*` — strict allowlisted PostHog reverse proxy (US/EU asset CDN routing for
+    `/static/*` & `/array/*`, rejects traversal/unlisted paths with 404, strips `cookie`,
+    `authorization`, and `host`, returns 204 on ingest paths when `c.get("untracked") === true`).
+- `apps/web/src/features/feeds/pixel.ts` installs Meta's `fbq` (with `autoConfig: false` and LDU)
+  when `marketingAllowed()` is true, captures `_epik`, `_ttclid`, and `_gclid` in first-party
+  cookies (deleted by `forgetAdCookies()` on revocation), posts browser conversions to
+  `/api/t/collect`, and exports `adPlatformPlugin()` (registered in `lib/analytics.ts`) so every
+  soft/funnel conversion shares the exact `eventId` pushed to `window.dataLayer`.
+- `apps/web/src/lib/analytics-tags.ts` (`useFirstPartyTags`, wired in `app/router.tsx`) loads
+  `/api/t/gtm.js` or `/api/t/gtag.js` once tracking consent is granted for non-staff visitors.
 
 A site with its own Content Security Policy must allow `connect.facebook.net` (script) and
-`www.facebook.com` (image and connect) for the pixel.
+`www.facebook.com` (image and connect) when Meta's pixel is enabled. GTM, GA4, and PostHog
+scripts load from `'self'` via `/api/t/*`.
 
 ### Settings
 
@@ -387,29 +382,32 @@ the report live in `modules/ads/` and are described in [Analytics](analytics).
 
 ## Where it lives
 
-- `packages/contracts/src/feeds.ts`: limits, `feedItemId`, rules, labels, feed input and the
-  no-defaults update schema, the health report, product details, Meta's status, settings,
-  events and the browser's track input.
+- `packages/contracts/src/feeds.ts` & `packages/contracts/src/tracking.ts`: feed schemas,
+  `adPlatforms`, `eventPlatforms`, `metaEventNames`, `metaTrackSchema`, `trackingConfigSchema`,
+  `trackingProxyStatusSchema`, and canonical event/dataLayer mappers.
 - `packages/db/src/schema/feeds.ts`, migrations `0076_meta-feeds.sql` and
-  `0119_ad-platforms.sql` (`meta_events.platform`): `store_feeds`, `store_feed_fetches`,
-  `store_feed_products` (a product's feed details), `store_feed_categories`, `meta_events`,
-  `meta_settings`.
-- `apps/server/src/modules/feeds/`: `build.ts` (rows, validation, XML, CSV and TSV),
-  `destinations.ts` (each destination's columns, words, limits and rules), `service.ts`
-  (feeds, builds, Meta's and Google's pushes, details), `events.ts` (track, Purchase, each
-  platform's copy), `queue.ts` (the event queue, its pauses and backoff), `person.ts` (the
-  neutral `ServerEvent` and hashing), `meta.ts` (the Graph adapter and settings),
-  `pinterest.ts`, `tiktok.ts` and `google.ts` (each platform's payload, errors and adapter),
-  `routes.ts` (admin, public and file routes), `index.ts` (`feedsFor`, `metaEventsFromEnv`).
+  `0119_ad-platforms.sql` (`meta_events.platform` is `text`, so adding new platforms needs zero
+  DB migrations): `store_feeds`, `store_feed_fetches`, `store_feed_products`,
+  `store_feed_categories`, `meta_events`, `meta_settings`.
+- `apps/server/src/modules/feeds/`: `build.ts`, `destinations.ts`, `service.ts`, `events.ts`
+  (`track`, `Purchase`, `recordServerEvent`, `eventPlatformSetup`, `payloadFor`), `queue.ts`,
+  `person.ts` (`ServerEvent`, `ServerPerson`, hashing, `parseGaClientId`), `meta.ts`,
+  `pinterest.ts`, `tiktok.ts`, `ga4.ts`, `sgtm.ts`, `google.ts`, `routes.ts` (including exported
+  `visitorOf`), `index.ts` (`feedsFor`, `metaEventsFromEnv`).
+- `apps/server/src/modules/tracking-proxy/`: `proxy.ts` (allowlist, upstream URLs, header
+  sanitization, status/config helpers) and `routes.ts` (`/api/t/*`).
 - `apps/server/src/modules/agent-tools/feed-tools.ts`: `create_feed`, `update_feed_rules`,
   `feed_health`, `events_status`.
 - `apps/server/src/modules/store/checkout-routes.ts`: records `tracked` (a marketing yes) on
   the order's attribution.
 - `apps/server/src/modules/consent/gate.ts`: sets `marketing`; `packages/contracts/src/consent.ts`:
   `marketingAllows`.
-- `apps/web/src/features/feeds/`: `pixel.ts`, `queries.ts`, `admin/list.tsx`, `admin/feed.tsx`,
-  `admin/details.tsx`, `admin/events.tsx`, `admin/destinations.tsx` (each platform's name,
-  where its address goes and its setup steps).
+- `apps/web/src/features/feeds/`: `pixel.ts` (`trackMeta`, `trackMetaPurchase`, `useMetaPixel`,
+  `adPlatformPlugin`), `queries.ts`, `admin/list.tsx`, `admin/feed.tsx`, `admin/details.tsx`,
+  `admin/events.tsx` (First-party tracking & proxy card, 5 platform cards, 10/page `DataTable`),
+  `admin/destinations.tsx`.
+- `apps/web/src/lib/`: `analytics-core.ts`, `analytics-datalayer.ts`, `analytics-tags.ts`,
+  `analytics.ts`.
 
 ## Change it
 
@@ -428,11 +426,77 @@ that trips it.
 
 ### Add an event
 
-Add it to `metaEventNames` and `metaTrackSchema`, work its contents out on the server in
-`track`, and call `trackMeta` where it happens. Never take a price or quantity the server can't
-check.
+1. Register the first-party event in `packages/contracts/src/analytics.ts` (see [Analytics](analytics#add-an-event))
+   and map it in `packages/contracts/src/tracking.ts` (`toDataLayerEvent` and `toConversionEvent`).
+2. If it needs a new canonical conversion name beyond the existing 11, add it to
+   `metaEventNames` and `metaTrackSchema` in `packages/contracts/src/feeds.ts`, handle it in
+   `contentsOf` and `recordServerEvent` in `apps/server/src/modules/feeds/events.ts`, and map it
+   in each platform's payload builder (`pinterest.ts`, `tiktok.ts`, `ga4.ts`, `sgtm.ts`).
+3. Never trust a price or quantity sent from the browser: work monetary values out on the server
+   from store/billing records.
 
-### Add another destination
+### Add another conversion platform (server-side CAPI / analytics)
+
+`meta_events.platform` and `meta_settings.id` are plain `text` columns, so adding another
+server-side conversion platform (for example **Snapchat CAPI**, **LinkedIn CAPI**, **Reddit
+CAPI**, **X Conversions API**, or **Google Ads Enhanced Conversions**) requires **no database
+migration**. Every platform automatically inherits consent gating, staff/bot filtering, shared
+`event_id` deduplication, isolated queue pausing, exponential backoff, and PII scrubbing.
+
+Follow these 7 steps (use `apps/server/src/modules/feeds/ga4.ts` or `sgtm.ts` as your template):
+
+1. **Contracts (`packages/contracts/src/feeds.ts`)**:
+   Add your platform key (e.g. `"snapchat"`) to `adPlatforms`, `eventPlatforms`, and
+   `adPlatformLabels`. TypeScript will immediately highlight every exhaustive `Record<AdPlatform, …>`
+   and `Record<EventPlatform, …>` map you need to update.
+2. **Server env (`apps/server/src/config/env.ts`)**:
+   Add validated optional env vars (e.g. `SNAPCHAT_PIXEL_ID`, `SNAPCHAT_CAPI_TOKEN`) using
+   `z.preprocess((v) => (v === "" ? undefined : v), ...optional())` so the server boots cleanly
+   with them unset.
+3. **Platform adapter (`apps/server/src/modules/feeds/<platform>.ts`)**:
+   Export:
+   - `<platform>Config(env)` and `missing<Platform>Settings(config)` (names the unset env vars
+     shown in the Admin UI);
+   - `<platform>Event(event: ServerEvent, options: { limitedDataUse: boolean; origin?: string })`
+     mapping the 11 canonical `MetaEventName` values, `event.eventId`, `event.data` (`value`,
+     `currency`, `content_ids`, `contents`, `order_id`), and `event.person` (hashed email,
+     phone, `externalId`, IP, user agent, click ID) into the platform's wire JSON;
+   - `<platform>ErrorKind(status, body)` classifying errors into `"auth"` (pauses only this
+     platform's queue for 6h), `"bad"` (bisects batch to isolate bad row), `"retry"` (429 / 5xx
+     / network backoff), or `"drop"`;
+   - `create<Platform>(config, fetchImpl = fetch): EventSender | null` returning `null` when
+     required env vars are missing, or `{ send(events, { testEventCode }) }` throwing
+     `new PlatformError(message, status, code, kind)` on non-2xx responses.
+4. **Register on the dispatcher**:
+   - In `apps/server/src/modules/feeds/events.ts`: add the platform to `eventPlatformSetup`,
+     `offPlatforms`, and `payloadFor`.
+   - In `apps/server/src/modules/feeds/index.ts`: build its config & sender in
+     `metaEventsFromEnv` and pass it into `eventPlatformSetup(...)`.
+5. **Click ID capture (optional)**:
+   If the platform appends a click ID query parameter to ad landing URLs (e.g. `ScCid`,
+   `li_fat_id`, `rdt_cid`):
+   - Add `{ param: "ScCid", cookie: "_scid" }` to `clickIds` in
+     `apps/web/src/features/feeds/pixel.ts` (`keepClickIds()` and `forgetAdCookies()` handle
+     consent capture and revocation cleanup automatically).
+   - Add the optional field to `ServerPerson` (`apps/server/src/modules/feeds/person.ts`) and
+     read the cookie in `visitorOf()` (`apps/server/src/modules/feeds/routes.ts`).
+6. **Admin UI (`apps/web/src/features/feeds/admin/events.tsx` & `admin-search/registry.ts`)**:
+   - Add the env var name to `tokenVariable` and the card copy to `platformCopy` in
+     `apps/web/src/features/feeds/admin/events.tsx` (use the `Switch` branch if test mode is
+     boolean like Pinterest/GA4, or the text input branch if it takes a code/header like
+     TikTok/sGTM).
+   - Add the platform name to `admin-search/registry.ts` keywords so `⌘K` finds it.
+7. **Tests & docs**:
+   - Add `apps/server/tests/unit/ad-platforms-<platform>.test.ts` testing payload mapping,
+     `missing<Platform>Settings`, error classification, and the `EventSender` over a fake `fetch`
+     (never call real third-party APIs).
+   - Update `apps/server/tests/integration/ad-platforms.test.ts` (assert the new platform appears
+     in `GET /api/admin/store/meta` and receives fanned-out events when configured).
+   - Document the new env vars in `docs/handbook/43-product-feeds.md`,
+     `docs/public/58-product-feeds-and-meta.md` (`covers-env`), and `deploy/RAILWAY.md`, then run
+     `pnpm --filter @repo/server docs:coverage --check`, `pnpm check-types`, and `pnpm lint`.
+
+### Add another feed destination
 
 1. Read the platform's own spec and setup help; record what's confirmed, with links and the
    date, in `docs/MARKET.md` and the PRD.

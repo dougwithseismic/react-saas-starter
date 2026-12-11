@@ -735,14 +735,24 @@ Part B joins Live to support (handbook page 51); the beat carries a greeting bac
 
 ### Add an event
 
-1. Add an entry to `analyticsEvents` with its label, description, source, category, `goal`
-   and allowed `properties`. Use `area.past_tense` for server events and `snake_case` for
-   browser events.
-2. Server: call `analytics.capture("project.created", userId, { organizationId })` after the
+1. Add an entry to `analyticsEvents` in `packages/contracts/src/analytics.ts` with its label,
+   description, source, category, `goal`, and allowed `properties`. Use `area.past_tense` for
+   server events and `snake_case` for browser events.
+2. If the event should also map to a standard GA4/GTM `window.dataLayer` event or one of the 11
+   canonical ad-platform conversion events (`Lead`, `CompleteRegistration`, `Schedule`, `Search`,
+   `ViewContent`, `Purchase`, `Subscribe`, `StartTrial`), add its mapping in
+   `packages/contracts/src/tracking.ts` (`toDataLayerEvent` and `toConversionEvent`). That
+   single mapping wires `window.dataLayer`, `adPlatformPlugin()`, and server-side
+   `meta.recordServerEvent` at once.
+3. Server: call `analytics.capture("project.created", userId, { organizationId })` after the
    write succeeds (inside a billing listener, in `context.afterCommit`). New property names also
-   need copying through in `protectAnalytics`.
-3. Browser: call `analytics.track("project_created", { plan })` in the mutation's `onSuccess`.
-4. It shows in Admin → Analytics at once and, if `goal` is true, in the experiment goal picker.
+   need copying through in `protectAnalytics`. Every stored server event automatically reaches
+   PostHog (via `posthogServerListener`) and all connected server conversion platforms (via
+   `events.onRecorded(meta.recordServerEvent)`).
+4. Browser: call `analytics.track("project_created", { plan })` in the mutation's `onSuccess`.
+   It automatically flows to Postgres (`/api/events`), `window.dataLayer`, PostHog (when
+   configured), and `/api/t/collect` (when mapped as a conversion) under one shared `eventId`.
+5. It shows in Admin → Analytics at once and, if `goal` is true, in the experiment goal picker.
 
 ### Change what counts as MRR
 
@@ -753,10 +763,42 @@ Part B joins Live to support (handbook page 51); the beat carries a greeting bac
 4. Update `tests/unit/revenue.test.ts`, the page's paragraph in `revenue-report.tsx`, the
    `revenue_report` tool's description and the public doc: they state the definitions.
 
-### Use another provider
+### Use another provider (analytics, tags, or first-party proxy)
 
-Server: add a sink in `createAnalytics`. Browser: `analytics.use(...)` another plugin in
-`lib/analytics.ts`. The first-party store keeps working either way.
+The starter separates first-party event capture from third-party destinations so you can add
+**Plausible**, **Mixpanel**, **Amplitude**, **Segment**, **Snowplow**, or a custom warehouse
+sink without modifying any product screen:
+
+- **Browser plugin (`ClientAnalyticsPlugin`)**:
+  Create a plugin implementing `{ name, track(event, properties, eventId), identify?(userId), reset?() }`
+  (see `apps/web/src/lib/analytics-datalayer.ts` for a minimal example) and register it via
+  `analytics.use(myPlugin())` in `apps/web/src/lib/analytics.ts`. The core dispatcher
+  (`analytics-core.ts`) automatically enforces `allowed()` (cookie consent), `analytics.pause()`
+  (preview links, embedded frames, impersonation), sensitive-key stripping, and passes the exact
+  shared `eventId` used by `window.dataLayer` and server CAPI. Hook `onRevoked(...)` in
+  `lib/analytics.ts` if the SDK stores cookies or local storage that must be cleared on opt-out.
+- **Server analytics sink**:
+  Attach a listener to `eventStore.onRecorded` in `apps/server/src/modules/analytics/analytics.ts`
+  (mirroring `posthogServerListener`). Filter `if (event.source !== "server") return;` if your
+  browser plugin already captures client events so nothing is double-counted, and keep network
+  calls fire-and-forget so analytics never blocks a request.
+- **Server-side ad / conversion platform (CAPI)**:
+  Follow the 7-step adapter recipe in [Product feeds and conversion tracking](product-feeds#add-another-conversion-platform-server-side-capi--analytics)
+  to plug into the durable `meta_events` retry queue alongside Meta, Pinterest, TikTok, GA4 MP,
+  and Server-Side GTM.
+- **First-party reverse proxy route (`/api/t/*`)**:
+  To proxy another vendor's script or ingest endpoint through your own domain, add a route to
+  `apps/server/src/modules/tracking-proxy/routes.ts` and follow the four non-negotiable SSRF and
+  privacy rules in `proxy.ts`:
+  1. Derive the upstream origin strictly from a validated server env var — never from request
+     headers, query params, or path input.
+  2. Enforce an explicit path allowlist and reject `..`, `\\`, `//`, null bytes, and encoded
+     dots/slashes (`%2e`, `%2f`).
+  3. Build outbound headers with `sanitizeUpstreamHeaders(...)` so session cookies,
+     `Authorization`, and internal `Host` headers never leak upstream, and pass
+     `proxyTimeoutSignal()` (returning clean `502` on failure).
+  4. Gate ingest routes with `if (c.get("untracked") === true) return c.body(null, 204);` and
+     add unit tests in `apps/server/tests/unit/tracking-proxy.test.ts`.
 
 ### Change speed sampling or thresholds
 
