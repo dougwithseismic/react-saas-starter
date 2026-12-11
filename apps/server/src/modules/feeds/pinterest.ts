@@ -39,15 +39,20 @@ export const missingPinterestSettings = (config: PinterestConfig) =>
     config.token ? null : "PINTEREST_CONVERSIONS_TOKEN",
   ].filter((name): name is string => name !== null);
 
-// Pinterest's standard events for Meta's names. A product page is its
-// page_visit, which its dynamic retargeting reads; its "checkout" is the
-// completed purchase.
-const names = {
+// Pinterest's standard events for canonical conversion names (PRD 103 & 162).
+const names: Record<import("@repo/contracts").MetaEventName, string> = {
+  PageView: "page_visit",
   ViewContent: "page_visit",
   AddToCart: "add_to_cart",
   InitiateCheckout: "initiate_checkout",
   Purchase: "checkout",
-} as const;
+  Subscribe: "custom",
+  StartTrial: "custom",
+  Lead: "lead",
+  CompleteRegistration: "signup",
+  Schedule: "lead",
+  Search: "search",
+};
 
 /** The event as Pinterest takes it. */
 export function pinterestEvent(
@@ -86,6 +91,8 @@ export function pinterestEvent(
       : {}),
     ...(data.num_items !== undefined ? { num_items: data.num_items } : {}),
     ...(data.order_id ? { order_id: data.order_id } : {}),
+    ...(data.search_string ? { search_string: data.search_string } : {}),
+    ...(data.content_name ? { content_name: data.content_name } : {}),
     // Limited Data Processing: Pinterest's restricted use, for the US
     // states whose laws ask for it, as Meta's Limited Data Use does.
     ...(limitedDataUse ? { opt_out_type: "ldp" } : {}),

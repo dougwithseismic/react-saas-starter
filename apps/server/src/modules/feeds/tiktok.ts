@@ -38,6 +38,21 @@ export const missingTiktokSettings = (config: TiktokConfig) =>
     config.token ? null : "TIKTOK_EVENTS_ACCESS_TOKEN",
   ].filter((name): name is string => name !== null);
 
+// TikTok's standard Events API names for canonical conversion events (PRD 162).
+const tiktokNames: Record<import("@repo/contracts").MetaEventName, string> = {
+  PageView: "ViewContent",
+  ViewContent: "ViewContent",
+  AddToCart: "AddToCart",
+  InitiateCheckout: "InitiateCheckout",
+  Purchase: "Purchase",
+  Subscribe: "Subscribe",
+  StartTrial: "Subscribe",
+  Lead: "SubmitForm",
+  CompleteRegistration: "CompleteRegistration",
+  Schedule: "Schedule",
+  Search: "Search",
+};
+
 /** The event as TikTok takes it. */
 export function tiktokEvent(
   event: ServerEvent,
@@ -57,8 +72,10 @@ export function tiktokEvent(
   // Ids as the catalogue has them: sku_id for a product, item_group_id
   // for a product group.
   const properties: Record<string, unknown> = {
-    content_type: data.content_type,
+    ...(data.content_type ? { content_type: data.content_type } : {}),
     content_ids: data.content_ids,
+    ...(data.content_name ? { content_name: data.content_name } : {}),
+    ...(data.search_string ? { query: data.search_string } : {}),
     ...(data.contents
       ? {
           contents: data.contents.map((item) => ({
@@ -78,8 +95,7 @@ export function tiktokEvent(
   // TikTok needs a page for a web event: the site's own when it's unknown.
   const page = event.page ?? origin ?? null;
   return {
-    // TikTok's standard events share Meta's names.
-    event: event.name,
+    event: tiktokNames[event.name],
     event_time: event.time,
     event_id: event.eventId,
     user,

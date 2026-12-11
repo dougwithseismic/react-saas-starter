@@ -101,10 +101,10 @@ export function pushDataLayerEvent(
 export function dataLayerPlugin(win?: DataLayerWindow): ClientAnalyticsPlugin {
   return {
     name: "datalayer",
-    track(event, properties) {
+    track(event, properties, eventId) {
       // Skip the 60s presence heartbeat (Admin → Live only).
       if (event === "engagement") return;
-      pushDataLayerEvent(event, properties, { win });
+      pushDataLayerEvent(event, properties, { win, eventId });
     },
     identify(userId) {
       ensureDataLayer(win)?.push({

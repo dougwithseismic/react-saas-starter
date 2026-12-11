@@ -776,6 +776,7 @@ export function createApp(
   events.onRecorded(newsletter.recordVisit);
   // Visits from Meta's ads, for return on ad spend (PRD 103, part B).
   events.onRecorded(ads.recordVisit);
+  events.onRecorded(meta.recordServerEvent);
   newsletter.referrals.enrolsWith(courses.enrolStudent);
   // Admin screens and the agent tools are where pages and tests change.
   app.use("/api/admin/*", (c, next) =>

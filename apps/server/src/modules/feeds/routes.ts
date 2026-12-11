@@ -41,6 +41,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import { isBot, visitorId } from "../experiments/visitor.js";
 import type { MetaEventsService, MetaVisitor } from "./events.js";
+import { parseGaClientId } from "./person.js";
 import type { Feeds } from "./service.js";
 
 const tags = ["Store"];
@@ -69,9 +70,11 @@ async function visitorOf(c: Context<AppEnv>, auth: Auth): Promise<MetaVisitor> {
     userAgent,
     fbp: getCookie(c, "_fbp") || null,
     fbc: getCookie(c, "_fbc") || null,
-    // Pinterest's and TikTok's click ids, kept by the browser after the yes.
+    // Pinterest's, TikTok's, and Google's click/client ids, kept by the browser after consent.
     epik: getCookie(c, "_epik")?.slice(0, 500) || null,
     ttclid: getCookie(c, "_ttclid")?.slice(0, 500) || null,
+    gclid: getCookie(c, "_gclid")?.slice(0, 500) || null,
+    gaClientId: parseGaClientId(getCookie(c, "_ga")),
     visitorId: visitorId(c.req.header("cookie")),
     email: session?.user.email ?? null,
   };

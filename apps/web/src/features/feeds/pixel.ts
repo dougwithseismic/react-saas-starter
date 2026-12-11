@@ -23,9 +23,11 @@ import {
   metaPixelEventSchema,
   metaPixelSchema,
   opensAdmin,
+  toConversionEvent,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { useEffect } from "react";
+import type { ClientAnalyticsPlugin } from "../../lib/analytics-core";
 import { api, post } from "../../lib/api";
 import { marketingAllowed, onRevoked } from "../../lib/consent";
 import { queryClient } from "../../lib/query-client";
@@ -88,13 +90,12 @@ function install(pixel: MetaPixel & { pixelId: string }) {
   installed = pixel.pixelId;
 }
 
-// Pinterest's and TikTok's click ids, as their ads add them to the
-// landing page's address, and the first-party cookies the server reads.
-// Pinterest's tag keeps its click id for a year; TikTok asks for at least
-// 28 days, and gets the same.
+// Pinterest's, TikTok's, and Google Ads' click ids, as their ads add them to
+// the landing page's address, and the first-party cookies the server reads.
 const clickIds = [
   { param: "epik", cookie: "_epik" },
   { param: "ttclid", cookie: "_ttclid" },
+  { param: "gclid", cookie: "_gclid" },
 ] as const;
 const clickIdDays = 365;
 
@@ -221,11 +222,101 @@ export function useMetaPixel({
     if (!sessionReady || !tracked || untracked || !pixelPath(pathname)) return;
     let gone = false;
     void ready().then((pixel) => {
-      if (pixel?.pixelId && !gone)
-        (window as MetaWindow).fbq?.("track", "PageView");
+      if (!pixel || gone) return;
+      if (pixel.pixelId) (window as MetaWindow).fbq?.("track", "PageView");
+      if (pixel.serverEvents) {
+        void post("/api/store/meta/events", metaPixelEventSchema, {
+          name: "PageView",
+          eventId: metaEventId(),
+          pageUrl: window.location.href,
+        }).catch(() => undefined);
+      }
     });
     return () => {
       gone = true;
     };
   }, [pathname, tracked, untracked, sessionReady]);
+}
+
+/**
+ * Mirrors browser soft & funnel conversions (Lead, CompleteRegistration,
+ * Schedule, Search, content ViewContent) to the first-party server conversion
+ * endpoint using the exact `eventId` pushed to `window.dataLayer` (PRD 162B).
+ * Store ViewContent (`store.product_viewed`) and PageView (`page_viewed`) are
+ * sent by their dedicated hooks so nothing duplicates.
+ */
+export function adPlatformPlugin(): ClientAnalyticsPlugin {
+  return {
+    name: "ad-platforms",
+    track(event, properties, eventId) {
+      if (
+        typeof window === "undefined" ||
+        paused ||
+        !marketingAllowed() ||
+        event === "page_viewed" ||
+        event === "store.product_viewed"
+      )
+        return;
+      const canonical = toConversionEvent(event, properties);
+      if (!canonical) return;
+      const id = eventId || metaEventId();
+      const pageUrl = window.location.href;
+      if (canonical === "Lead") {
+        void trackMeta({
+          name: "Lead",
+          eventId: id,
+          contentName:
+            typeof properties.download === "string"
+              ? properties.download
+              : typeof properties.slug === "string"
+                ? properties.slug
+                : typeof properties.topic === "string"
+                  ? properties.topic
+                  : typeof properties.source === "string"
+                    ? properties.source
+                    : event,
+          contentCategory: event,
+          pageUrl,
+        });
+      } else if (canonical === "CompleteRegistration") {
+        void trackMeta({
+          name: "CompleteRegistration",
+          eventId: id,
+          contentName: event,
+          status: "completed",
+          pageUrl,
+        });
+      } else if (canonical === "Schedule") {
+        void trackMeta({
+          name: "Schedule",
+          eventId: id,
+          contentName:
+            typeof properties.slug === "string" ? properties.slug : event,
+          pageUrl,
+        });
+      } else if (canonical === "Search" && typeof properties.q === "string") {
+        void trackMeta({
+          name: "Search",
+          eventId: id,
+          searchString: properties.q.slice(0, 200),
+          pageUrl,
+        });
+      } else if (canonical === "ViewContent") {
+        void trackMeta({
+          name: "ViewContent",
+          eventId: id,
+          contentName:
+            typeof properties.event === "string"
+              ? properties.event
+              : typeof properties.post === "string"
+                ? properties.post
+                : typeof properties.plan === "string"
+                  ? properties.plan
+                  : event,
+          contentCategory: event,
+          pageUrl,
+        });
+      }
+    },
+  };
 }

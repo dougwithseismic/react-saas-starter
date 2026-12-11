@@ -368,7 +368,10 @@ A site with its own Content Security Policy must allow `connect.facebook.net` (s
 `META_CATALOG_ID` pushes. `META_GRAPH_VERSION` (default `v27.0`) pins the Graph API version.
 `metaConfig` reads them; `missingMetaSettings` names what's unset.
 `PINTEREST_AD_ACCOUNT_ID` and `PINTEREST_CONVERSIONS_TOKEN` turn Pinterest's events on,
-`TIKTOK_PIXEL_CODE` and `TIKTOK_EVENTS_ACCESS_TOKEN` TikTok's, and `GOOGLE_MERCHANT_ACCOUNT_ID`,
+`TIKTOK_PIXEL_CODE` and `TIKTOK_EVENTS_ACCESS_TOKEN` TikTok's, `GA4_MEASUREMENT_ID` and
+`GA4_API_SECRET` Google Analytics 4's Measurement Protocol, `SGTM_ENDPOINT` (with optional
+`SGTM_PREVIEW_HEADER`) Server-Side GTM forwarding, `GTM_CONTAINER_ID` first-party GTM container
+loading (Part C), and `GOOGLE_MERCHANT_ACCOUNT_ID`,
 `GOOGLE_MERCHANT_DATA_SOURCE_ID`, `GOOGLE_MERCHANT_SERVICE_ACCOUNT` (the JSON key, or base64 of
 it; an unreadable one is named, never shown) and `GOOGLE_MERCHANT_FEED_LABEL` the Google push,
 with `GOOGLE_MERCHANT_LANGUAGE` (default `en`); each platform's `missing…Settings` names what's

@@ -3,6 +3,7 @@ import {
   type ClientEventName,
   liveLimits,
 } from "@repo/contracts";
+import { adPlatformPlugin } from "../features/feeds/pixel";
 import { analyticsPath, createClientAnalytics } from "./analytics-core";
 import { dataLayerPlugin, pushConsentMode } from "./analytics-datalayer";
 import { firstPartyPlugin } from "./analytics-first-party";
@@ -14,10 +15,12 @@ import { allowed, marketingAllowed, onAllowed, onRevoked } from "./consent";
 export const analytics = createClientAnalytics<ClientEventName>([], () =>
   allowed(),
 );
-// Every event goes to our own table and to window.dataLayer (GTM/GA4);
-// PostHog, below, only when it is set up.
+// Every event goes to our own table, window.dataLayer (GTM/GA4), and
+// connected ad platforms (when marketing consent is granted); PostHog only
+// when configured.
 analytics.use(firstPartyPlugin());
 analytics.use(dataLayerPlugin());
+analytics.use(adPlatformPlugin());
 // Google Consent Mode v2 (PRD 162): push default state on boot, then update
 // whenever the visitor grants or revokes cookie consent.
 if (typeof window !== "undefined") {

@@ -2,6 +2,23 @@
 
 ## 2026-12-11
 
+### Multi-platform server conversion dispatcher: GA4 Measurement Protocol, Server-Side GTM & full revenue/soft events (PRD 162, part B) · New
+- Added **Google Analytics 4 Measurement Protocol** (`GA4_MEASUREMENT_ID`, `GA4_API_SECRET`) and
+  **Server-Side GTM** (`SGTM_ENDPOINT`, `SGTM_PREVIEW_HEADER`) alongside Meta CAPI, Pinterest CAPI,
+  and TikTok Events API on the durable server event queue — all configurable and inspectable in
+  **Admin → Store → Feeds → Events**.
+- Expanded ad-platform and server conversion coverage from 4 store-only events to **all 11
+  canonical revenue & soft funnel events**: `PageView`, `ViewContent`, `AddToCart`,
+  `InitiateCheckout`, `Purchase`, `Subscribe`, `StartTrial`, `Lead`, `CompleteRegistration`,
+  `Schedule`, and `Search`.
+- Server-authoritative SaaS subscriptions (`billing.subscribed`, `paywall_converted`), paid
+  bookings & packages, event tickets & registrations, form submissions, sign-ups, course
+  enrolments, community joins, and gift purchases now automatically fan out to all configured
+  server platforms with hashed user data and shared `event_id` deduplication across `window.dataLayer`,
+  Meta Pixel, CAPI, Pinterest, TikTok, GA4 MP, and sGTM.
+- Added first-party `_gclid` click-ID cookie capture (cleared on consent revocation) and `_ga`
+  client-ID parsing alongside `_fbp`, `_fbc`, `_epik`, and `_ttclid`.
+
 ### Complete analytics event registry, PostHog server parity & GTM `window.dataLayer` (PRD 162, part A) · New
 - Expanded the canonical `analyticsEvents` registry across all modules with first-party revenue and
   soft events for **Bookings** (`booking.booked`, `booking.cancelled`, `booking.rescheduled`,
