@@ -603,7 +603,10 @@ links or photo (`privacyOf`, PRD 114). See [Members' home](members-home#profiles
 last on `/api/*`. After a successful write (status under 400) it records a row in `audit_log`
 (`packages/db/src/schema/audit.ts`, migration `0014_admin-security.sql`) when:
 
-- an admin's request matches a rule in `auditRules` (`modules/audit/actions.ts`): the rule
+- an admin's request matches a rule in `auditRules` (`modules/audit/actions.ts`, assembled from
+  the domain rule modules `actions-site.ts`, `actions-commerce.ts`, `actions-email-newsletter.ts`,
+  `actions-platform.ts`, `actions-growth-content.ts`, `actions-community-events.ts`, and
+  `actions-shared.ts`): the rule
   names the action and where the target's id comes from (a path parameter, the body, the
   response, a fixed id or the admin themself);
 - anyone's request matches a rule marked `everyone` (access tokens, and organisation changes:
@@ -1318,8 +1321,9 @@ with **Cancel** at the top.
 
 1. Add the action and its label to `auditActions` in `packages/contracts/src/audit.ts`, and a
    target type to `auditTargetTypes` if it's a new kind of record.
-2. Add a rule to `auditRules` in `apps/server/src/modules/audit/actions.ts` with the method, the
-   OpenAPI-style path and where the target id comes from.
+2. Add a rule to the matching domain file under `apps/server/src/modules/audit/actions-*.ts`
+   (re-exported through `auditRules` in `actions.ts`) with the method, the OpenAPI-style path and
+   where the target id comes from.
 3. For details beyond the summarized body, add a case in `auditChanges`
    (`modules/audit/middleware.ts`), and a label lookup in `modules/audit/service.ts` if the
    target needs one.
