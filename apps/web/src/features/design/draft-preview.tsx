@@ -11,6 +11,7 @@
  * keeps the canvas re-layering its drafts on every frame of a pan.
  */
 import {
+  bookingPageSlugs,
   coursePageSlugs,
   isEventDesignSlug,
   type NavMode,
@@ -33,6 +34,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { sampleBooking } from "../bookings/blocks/sample";
 import { editorSampleSite } from "../courses/sample";
 import { sampleSiteEvents } from "../events/queries";
 import { ExperimentContext } from "../experiments/split-test";
@@ -195,6 +197,9 @@ export default function DraftPreview({
   // The Course page with the sample course (PRD 156, part C1).
   const course =
     data.page.slug === coursePageSlugs.course ? editorSampleSite : undefined;
+  // The Booking type page with the made-up type (PRD 156, part D).
+  const booking =
+    data.page.slug === bookingPageSlugs.type ? sampleBooking : undefined;
   const drawn = (key: string, content: PageContent, asPart: boolean) => (
     <SiteContext.Provider
       value={{
@@ -224,6 +229,7 @@ export default function DraftPreview({
             store={store}
             newsletter={newsletter}
             course={course}
+            booking={booking}
           >
             {/* Split tests show their first variant; no one is assigned. */}
             <ExperimentContext.Provider value={noTests}>

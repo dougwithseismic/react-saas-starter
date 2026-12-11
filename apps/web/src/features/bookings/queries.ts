@@ -28,6 +28,7 @@ import {
   type bookingListWhen,
   bookingMoveSlotsSchema,
   bookingPackageCheckoutSchema,
+  bookingPagePreviewSchema,
   bookingPageSchema,
   bookingTypeListSchema,
   publicBookingSchema,
@@ -36,6 +37,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { api, post, remove } from "../../lib/api";
 import { adminKey } from "../admin/queries";
+import { queryString } from "../store/queries";
 
 export const bookingsKey = ["bookings"] as const;
 
@@ -129,6 +131,23 @@ export const adminBookingsOptions = (when: BookingListWhen) =>
   });
 
 export const adminBookingsListKey = [...adminBookingsKey, "list"] as const;
+
+/**
+ * What the page editor previews the Booking type page with (PRD 156, part
+ * D): every type, hidden ones too, and `type`'s (none: the first open one).
+ */
+export const bookingPagePreviewOptions = (type?: string) =>
+  queryOptions({
+    queryKey: [...adminBookingsKey, "page-preview", type ?? ""],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/bookings/page-preview${queryString({ type })}`,
+        bookingPagePreviewSchema,
+        signal,
+      ),
+    staleTime: 30_000,
+    placeholderData: (previous) => previous,
+  });
 
 const okSchema = z.object({ ok: z.literal(true) });
 

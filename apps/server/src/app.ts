@@ -74,6 +74,7 @@ import {
 import { combineHooks } from "./modules/billing/hooks.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
 import type { StoreCheckoutGateway } from "./modules/billing/stripe.js";
+import { bookingDrawn } from "./modules/bookings/routes.js";
 import { createSiteBookings } from "./modules/bookings/site.js";
 import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
@@ -369,6 +370,13 @@ export function createApp(
   affiliates.onApproved(appEvents.affiliateApproved);
   forms.onSubmitted((event) => appEvents.formSubmitted(submittedForm(event)));
   const audit = createAudit(db, { logger });
+  // Bookings (PRD 153): the store's order writer's side, and whether a
+  // type's page is drawn by the editor (PRD 156, part D).
+  const bookings = createSiteBookings(db, env, {
+    gateway: (): StoreCheckoutGateway | null | undefined =>
+      billing.storeGateway,
+    logger,
+  });
   const billing =
     givenBilling ??
     createBilling(db, env, {
@@ -412,11 +420,7 @@ export function createApp(
           licenses: licenses.orderSide,
           // Bookings (PRD 153): a paid session confirmed, or refunded when
           // its slot went first.
-          bookings: createSiteBookings(db, env, {
-            gateway: (): StoreCheckoutGateway | null | undefined =>
-              billing.storeGateway,
-            logger,
-          }).orderSide,
+          bookings: bookings.orderSide,
           db,
           // A refund or lost chargeback of a bundle that started a subscription
           // (part D2) ends it at Stripe, after the webhook's transaction.
@@ -1165,6 +1169,9 @@ export function createApp(
       files: siteFiles.serve,
       // A page published at an address the app took since (/login, /signup).
       published: async (path) => !!(await publishedAt(path)),
+      // An open booking type's page, once the site has its Booking type
+      // page (PRD 156, part D); until then the app's own.
+      drawn: bookingDrawn(bookings, pages),
       renderer,
       logger,
       siteStatus: {

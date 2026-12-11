@@ -1057,3 +1057,92 @@ export function bookingSlug(title: string) {
       .replace(/-+$/g, "") || "session"
   );
 }
+
+/* A type's page, designed in the editor (PRD 156, part D) ------------------ */
+
+/**
+ * The system page every type's page is drawn from, like the store's
+ * product page. It has no address of its own: it shows at /book/<slug>
+ * once it's published, and until then /book/<slug> is the app's own page.
+ */
+export const bookingPageSlugs = { type: "bookings/type" } as const;
+/** Whether a page is the bookings' system page (or a design of it). */
+export const isBookingPageSlug = (slug: string) =>
+  slug === bookingPageSlugs.type ||
+  slug.startsWith(`${bookingPageSlugs.type}/`);
+
+/** The type an address shows: /book/<slug>, else null. */
+export function bookingAddress(path: string): { slug: string } | null {
+  const clean = path
+    .replace(/[?#].*$/, "")
+    .replace(/\/+$/, "")
+    .toLowerCase();
+  const match = /^\/book\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(clean);
+  return match?.[1] ? { slug: match[1] } : null;
+}
+
+/**
+ * How a type's sessions meet, from its meeting link's host: "Zoom",
+ * "Google Meet", "Video call"; "" with no link. The link itself goes only
+ * to bookers, by email.
+ */
+export function bookingMeetingWords(meetingUrl: string) {
+  const host = URL.parse(meetingUrl)?.hostname.toLowerCase();
+  if (!host) return "";
+  const is = (domain: string) => host === domain || host.endsWith(`.${domain}`);
+  if (is("zoom.us")) return "Zoom";
+  if (host === "meet.google.com") return "Google Meet";
+  if (is("teams.microsoft.com") || is("teams.live.com"))
+    return "Microsoft Teams";
+  if (is("whereby.com")) return "Whereby";
+  return "Video call";
+}
+
+/**
+ * The host as visitors see them: the account with the host's notify email
+ * (Admin → Bookings → Hours), named as their member profile shows them,
+ * with its photo and link only where that profile shows them to anyone.
+ */
+export const bookingHostSchema = z.object({
+  name: z.string(),
+  photo: z.string().nullable(),
+  href: z.string().nullable(),
+});
+export type BookingHost = z.infer<typeof bookingHostSchema>;
+
+/** On /book/<slug> drawn from the system page: the type it shows. */
+export const siteBookingSchema = z.object({
+  type: publicBookingTypeSchema,
+  currency: z.string(),
+  /** `bookingMeetingWords` of its meeting link. */
+  meeting: z.string(),
+  host: bookingHostSchema.nullable(),
+  /** A hidden type, which only admins see, kept by no one. */
+  preview: z.boolean().optional(),
+});
+export type SiteBooking = z.infer<typeof siteBookingSchema>;
+
+/**
+ * What the page editor previews the type's page with: every type, hidden
+ * ones too, and the one shown (null: none, so the sample).
+ */
+export const bookingPagePreviewSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      slug: z.string(),
+      title: z.string(),
+      status: z.enum(bookingTypeStatuses),
+    }),
+  ),
+  shown: siteBookingSchema.nullable(),
+});
+export type BookingPagePreview = z.infer<typeof bookingPagePreviewSchema>;
+
+/** A type's page's title and description, as /book/<slug> has had them. */
+export const bookingPageHead = (
+  site: SiteBooking,
+): { title: string; description: string; image?: string } => ({
+  title: site.type.title,
+  description: site.type.description || "Choose a time that suits you.",
+});

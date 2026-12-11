@@ -11,6 +11,7 @@ import {
   checkAppBlockProps,
   mapAppBlockText,
 } from "./app-blocks.js";
+import { isBookingPageSlug, siteBookingSchema } from "./bookings.js";
 import { isCommunityPageSlug, siteCommunitySchema } from "./community.js";
 import {
   componentBlockNames,
@@ -755,7 +756,8 @@ export type PageBulkResult = z.infer<typeof pageBulkResultSchema>;
  * maintenance pages (PRD 92), one of the store's system pages (PRD 93),
  * which show at every product's or category's address, the courses'
  * (PRD 99), the newsletter's (PRD 100), members' home and the profile page
- * (PRD 101), the community's (PRD 102) or the events' (PRD 147).
+ * (PRD 101), the community's (PRD 102), the events' (PRD 147) or the
+ * booking types' (PRD 156, part D).
  */
 export function pageHasAddress(slug: string) {
   return (
@@ -768,7 +770,8 @@ export function pageHasAddress(slug: string) {
     !isNewsletterPageSlug(slug) &&
     !isMembersPageSlug(slug) &&
     !isCommunityPageSlug(slug) &&
-    !isEventPageSlug(slug)
+    !isEventPageSlug(slug) &&
+    !isBookingPageSlug(slug)
   );
 }
 
@@ -1084,6 +1087,9 @@ export const sitePageSchema = z.object({
   newsletter: siteNewsletterSchema.optional(),
   // On an events page (PRD 147): the list, or the event it shows.
   events: siteEventsSchema.optional(),
+  // At /book/<slug> drawn from its system page (PRD 156, part D): the
+  // booking type it shows. Its open times are asked for apart.
+  booking: siteBookingSchema.optional(),
   // On a community address (PRD 102): the community's base address and
   // what this one shows. Its posts are asked for apart, per member.
   community: siteCommunitySchema.optional(),

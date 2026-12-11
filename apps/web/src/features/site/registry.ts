@@ -5,6 +5,7 @@
  */
 import type { UserComponent } from "@craftjs/core";
 import { AnswerCards } from "../answers/block";
+import { bookingBlocks } from "../bookings/blocks";
 import { communityBlocks } from "../community";
 import { courseBlocks } from "../courses/blocks";
 import { coursePieces } from "../courses/pieces";
@@ -96,6 +97,8 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   ...communityBlocks,
   // Events for anyone at /events (PRD 147, part A)
   ...eventBlocks,
+  // A booking type's page in pieces (PRD 156, part D)
+  ...bookingBlocks,
   // "Built with Overlays →" (PRD 106)
   BuiltWith: BuiltWith as UserComponent<never>,
   // The starter against named platforms (PRD 115, part A)

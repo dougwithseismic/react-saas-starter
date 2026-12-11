@@ -10,6 +10,7 @@ import type { TemplatePage } from "./build.js";
 import { aboutPage } from "./pages/about.js";
 import { articleGuidePages } from "./pages/articles.js";
 import { blogPage, postPages } from "./pages/blog.js";
+import { bookingTypePage } from "./pages/bookings.js";
 import { changelogPage } from "./pages/changelog.js";
 import { communityPage } from "./pages/community.js";
 import {
@@ -101,6 +102,8 @@ export const innerPages: TemplatePage[] = [
   // Events' system pages (PRD 147, part A).
   eventPage,
   eventsListPage,
+  // A booking type's system page (PRD 156, part D).
+  bookingTypePage,
   // The site showing itself off (PRD 106): its overlays, Get started and
   // the members' guide.
   ...showcasePages,

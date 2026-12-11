@@ -2,6 +2,23 @@
 
 ## 2026-12-11
 
+### Design your booking pages like any page (PRD 156, part D) · New
+- Each booking type's page at `/book/<slug>` is now a page you design in the editor: open
+  **Booking type** in Admin → Pages. Its words can show the type's name, description, length,
+  price ("Free" or what booking charges), where it happens ("Zoom", "Google Meet"), and the
+  host's name and photo. Type `{` in any words, or use **Insert field**, to pick one.
+- **Insert → Booking** has **Times**, the open times and the booking form, and **Host**, the
+  host's photo and name linked to their profile. Booking works exactly as before: the same
+  times, holds and payment.
+- The host is the account with the notify email in Admin → Bookings → Hours.
+- A **Previewing** bar draws the page with any of your booking types, or a sample type to
+  design with. Admins can pick hidden types too; content editors get the open ones. Times
+  in the editor are made up, so nothing gets booked.
+- The page starts as the booking page you have today, so visitors see no change until you
+  edit it. A site gets it with the next site update.
+- Try it: Admin → Pages → Booking type, open the editor, and pick a type in the Previewing
+  bar.
+
 ### Store and Newsletter tabs mark only the page you're on · Fixed
 - In Admin → Store and Admin → Newsletter, the first tab (Products, Posts) no longer stays
   highlighted on every other tab, such as Designs or Sending.

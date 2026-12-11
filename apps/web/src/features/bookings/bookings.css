@@ -95,6 +95,36 @@
     gap: 32px;
     min-width: 0;
   }
+  /* The Times block with its length, price and description left to the
+     page's own layers (PRD 156, part D): the time zone over the times. */
+  .bk-layout[data-bare] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .bk-layout[data-bare] .bk-about {
+    max-width: 320px;
+    padding: 0;
+    background: none;
+  }
+  /* A booking type's page in pieces (PRD 156, part D): each block sits in
+     its column with no margins of its own, as an event's do. */
+  .bk-piece-box {
+    min-width: 0;
+  }
+  .bk-piece {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+  .bk-piece[data-top][data-narrow] {
+    max-width: 440px;
+  }
+  .bk-piece > .ev-note {
+    margin: 0;
+  }
+  #times {
+    scroll-margin-top: calc(var(--nav-space, 96px) + 16px);
+  }
   .bk-zone {
     display: grid;
     gap: 6px;

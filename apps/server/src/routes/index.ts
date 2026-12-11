@@ -74,7 +74,7 @@ import { missingStoreCheckoutSettings } from "../modules/billing/config.js";
 import { giftRoutes } from "../modules/billing/gift-routes.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
-import { bookingRoutes } from "../modules/bookings/routes.js";
+import { bookingPages, bookingRoutes } from "../modules/bookings/routes.js";
 import { createSiteBookings } from "../modules/bookings/site.js";
 import { commentsRoutes } from "../modules/comments/routes.js";
 import {
@@ -833,6 +833,8 @@ export function apiRoutes(
     siteTitle: () =>
       siteSettings.current().then((saved) => saved.name || env.APP_NAME),
     logger: createLogger(env),
+    // The host on a type's page (PRD 156, part D).
+    profiles,
   });
   // Support chat (PRD 140), live on the same channel, with its files
   // (part B2) in media storage and team replies pushed.
@@ -1363,6 +1365,7 @@ export function apiRoutes(
         profile: memberProfilePage,
         community: communityPages(community),
         events: eventPages(publicEvents, auth),
+        bookings: bookingPages(siteBookings, pages, auth),
         viewer: (c, needs) => viewers.of(c, needs),
         meter: (c, target) => readers.meter(c, target, { use: true }),
         reader: (c) => readers.holds(c),

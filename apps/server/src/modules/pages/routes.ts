@@ -23,6 +23,7 @@ import {
   pageSchema,
   pageUnlockSchema,
   pageUpdateSchema,
+  type SiteBooking,
   type SiteCommunity,
   type SiteCourse,
   type SiteEvents,
@@ -103,6 +104,7 @@ export function pageRoutes(
     reviews,
     newsletter,
     events,
+    bookings,
     members,
     profile,
     community,
@@ -216,6 +218,18 @@ export function pageRoutes(
     ) => Promise<{
       slug: string;
       events: SiteEvents;
+      path: string;
+      private: boolean;
+    } | null>;
+    // A booking type's page (PRD 156, part D): /book/<slug> drawn from its
+    // system page, with the type it shows. A hidden type is an admin's
+    // preview. Null for any other address.
+    bookings?: (
+      path: string,
+      c: Context<AppEnv>,
+    ) => Promise<{
+      slug: string;
+      booking: SiteBooking;
       path: string;
       private: boolean;
     } | null>;
@@ -343,6 +357,12 @@ export function pageRoutes(
             address || home || shop || learn || letter || talk
               ? null
               : ((await events?.(path, c)) ?? null);
+          // A booking type's page (PRD 156, part D): /book/ is the app's,
+          // so no page has the address.
+          const bookable =
+            address || home || shop || learn || letter || talk || happening
+              ? null
+              : ((await bookings?.(path, c)) ?? null);
           // A member's profile (PRD 101, part A2): /members/ is the app's,
           // so no page or other system page has the address.
           const member = address ? null : (profile?.(path) ?? null);
@@ -353,6 +373,7 @@ export function pageRoutes(
             letter ??
             talk ??
             happening ??
+            bookable ??
             member;
           // No page can have this address (the coming soon and maintenance
           // pages among them: no address reaches site-status/).
@@ -381,6 +402,7 @@ export function pageRoutes(
             !!learn?.private ||
             !!letter?.private ||
             !!happening?.private ||
+            !!bookable?.private ||
             !!talk;
           const [shown, info] = await Promise.all([
             pages.site(at.slug, {
@@ -444,13 +466,19 @@ export function pageRoutes(
                           events: happening.events,
                           path: happening.path,
                         }
-                      : member
+                      : bookable
                         ? {
                             ...shown,
-                            memberProfile: { handle: member.handle },
-                            path: member.path,
+                            booking: bookable.booking,
+                            path: bookable.path,
                           }
-                        : shown;
+                        : member
+                          ? {
+                              ...shown,
+                              memberProfile: { handle: member.handle },
+                              path: member.path,
+                            }
+                          : shown;
           // A product's or a course's rating (PRD 129), when a block shows it.
           const rated =
             reviews && (shop || learn) ? await reviews(composed, c) : null;
@@ -491,6 +519,9 @@ export function pageRoutes(
             learn?.private ||
             letter?.private ||
             happening?.private ||
+            // Booking pages were never indexed: /book is in robots.txt's
+            // Disallow.
+            bookable ||
             talk ||
             member
           )

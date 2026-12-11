@@ -1,6 +1,6 @@
 {
-  "commits": 410,
-  "point": 90,
+  "commits": 412,
+  "point": 91,
   "earlier": [
     "about",
     "account/member-profile",
@@ -202,6 +202,7 @@
     "blog/affiliate-program-built-in": 1,
     "blog/one-admin-panel": 1,
     "blog/pages-without-a-deploy": 1,
+    "bookings/type": 91,
     "changelog": 4,
     "community/home": 40,
     "compare": 48,
@@ -555,6 +556,7 @@
       "c2a933ea06235e60",
       "cb47e6edee80b88b"
     ],
+    "bookings/type": ["ccdf705ef9710fed"],
     "changelog": [
       "0cc48ec8f6f83819",
       "164dabfa67362e18",
@@ -791,6 +793,7 @@
       "5ece4aa0dfb0d376",
       "6b0b70495e208f29",
       "6f5ab83ce587575c",
+      "745f9e85c11b2378",
       "78135f59db1837e2",
       "78c959a454ebf018",
       "79818a6177785adb",
@@ -810,6 +813,7 @@
       "ba248abdee390683",
       "c3d6c27b77369a46",
       "c74b2e75949c4190",
+      "cabed3a2bca1e2a8",
       "d158501cc6358d10",
       "d1c426ed00b549c8",
       "d9ee3899eea0f013",
@@ -855,6 +859,7 @@
       "1cc7e7e2039322df",
       "26fc738c3c5b4db8",
       "31d10f9265daf1c1",
+      "37ad2b99a66ed61e",
       "3af3b3c8feeabdc6",
       "4598969fc7a1ea8f",
       "47d46feca5dad292",
@@ -1565,6 +1570,7 @@
       "6f42372c55233309",
       "70038c40856a0b88",
       "701a37f117312ee2",
+      "72cfbcb56d37bd55",
       "76cbcac453382e63",
       "876f20019f78c8ad",
       "898dc27c4f38a863",
@@ -2160,6 +2166,9 @@
       "c2a933ea06235e60": 1,
       "cb47e6edee80b88b": 19
     },
+    "bookings/type": {
+      "ccdf705ef9710fed": 91
+    },
     "changelog": {
       "0cc48ec8f6f83819": 72,
       "164dabfa67362e18": 19,
@@ -2416,6 +2425,7 @@
       "5ece4aa0dfb0d376": 30,
       "6b0b70495e208f29": 61,
       "6f5ab83ce587575c": 10,
+      "745f9e85c11b2378": 91,
       "78c959a454ebf018": 18,
       "79818a6177785adb": 13,
       "79ca585e3b41250a": 78,
@@ -2433,6 +2443,7 @@
       "ba248abdee390683": 90,
       "c3d6c27b77369a46": 54,
       "c74b2e75949c4190": 55,
+      "cabed3a2bca1e2a8": 91,
       "d9ee3899eea0f013": 47,
       "e3ed5c8ac568995a": 56,
       "e606112bca1f0746": 50,
@@ -2474,6 +2485,7 @@
       "18f71cbcfbb6dc5e": 28,
       "26fc738c3c5b4db8": 24,
       "31d10f9265daf1c1": 89,
+      "37ad2b99a66ed61e": 91,
       "3af3b3c8feeabdc6": 80,
       "4598969fc7a1ea8f": 69,
       "47d46feca5dad292": 60,
@@ -3088,6 +3100,7 @@
       "6f42372c55233309": 16,
       "70038c40856a0b88": 15,
       "701a37f117312ee2": 64,
+      "72cfbcb56d37bd55": 91,
       "76cbcac453382e63": 74,
       "876f20019f78c8ad": 78,
       "898dc27c4f38a863": 18,

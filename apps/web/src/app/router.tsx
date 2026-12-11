@@ -388,10 +388,17 @@ const BookListPage = closedOr(
   lazyRouteComponent(() => import("../features/bookings/book-list")),
   SiteView,
 );
-const BookPage = closedOr(
-  lazyRouteComponent(() => import("../features/bookings/book-page")),
-  SiteView,
+// A type's page: the site's, from its Booking type page, once that's
+// published (PRD 156, part D); until then the app's own.
+const BookTypePage = lazyRouteComponent(
+  () => import("../features/bookings/book-page"),
 );
+function BookTypeOrSite() {
+  return bookRoute.useLoaderData() ? <SiteView /> : <BookTypePage />;
+}
+// closedOr preloads SiteView.
+BookTypeOrSite.preload = BookTypePage.preload;
+const BookPage = closedOr(BookTypeOrSite, SiteView);
 const BookingPage = closedOr(
   lazyRouteComponent(() => import("../features/bookings/booking-page")),
   SiteView,
@@ -2182,11 +2189,19 @@ const bookRoute = createRoute({
   path: "/book/$slug",
   component: BookPage,
   ...closedSite,
-  loader: ({ context, params }) =>
-    context.siteClosed ? undefined : loadBookingType(params.slug),
-  head: ({ match }) =>
+  // A preload skips the page's experiments, so the visit loads again.
+  preloadStaleTime: 0,
+  loader: ({ context, params, location, preload }) =>
+    context.siteClosed ? null : loadBookingType(params.slug, location, preload),
+  head: ({ loaderData, match }) =>
     closedHead(match.pathname) ??
-    cartHead("Book a session", "Choose a time that suits you.", match.pathname),
+    (loaderData
+      ? siteHead(loaderData, match.pathname)
+      : cartHead(
+          "Book a session",
+          "Choose a time that suits you.",
+          match.pathname,
+        )),
 });
 const bookingRoute = createRoute({
   getParentRoute: () => root,

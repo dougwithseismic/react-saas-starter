@@ -19,11 +19,18 @@
  * page (part C1) fills `{course.price}`, `{course.lessons}` or
  * `{course.instructor}` from its course, its published outline only: no
  * lesson's content is a field.
+ * And booking types (part D): /book/<slug> fills `{booking.title}`,
+ * `{booking.price}` or `{booking.host}` from the type it's showing.
  *
  * The functions read the event's helpers only when called, so this file can
  * sit anywhere in the contracts' import graph.
  */
 import { authorPath, markdownText } from "./answers.js";
+import {
+  bookingLengthWords,
+  bookTypePath,
+  type SiteBooking,
+} from "./bookings.js";
 import { eventPlaceLabels } from "./community-events.js";
 import {
   countWord,
@@ -104,6 +111,7 @@ export const dataSourceIds = [
   "post",
   "author",
   "course",
+  "booking",
 ] as const;
 export type DataSourceId = (typeof dataSourceIds)[number];
 
@@ -147,6 +155,8 @@ export type PageData = {
   post?: PublicPost | null;
   author?: PageAuthor | null;
   course?: PageCourse | null;
+  /** A booking type's page's type (PRD 156, part D). */
+  booking?: SiteBooking | null;
 };
 
 /** What a store page's data fills fields from: its product or category. */
@@ -847,6 +857,63 @@ export const courseFields: readonly DataField[] = [
   ),
 ];
 
+/** A booking type's fields (PRD 156, part D), in the pickers' order. */
+export const bookingFields: readonly DataField[] = [
+  field("title", "Name", "Session"),
+  field(
+    "description",
+    "Description",
+    "Session",
+    "text",
+    undefined,
+    "has no description",
+  ),
+  field("length", "Length", "Session", "text", "30 minutes, 1 hour"),
+  field(
+    "price",
+    "Price",
+    "Session",
+    "text",
+    "Free, or £50 as booking charges it",
+  ),
+  field(
+    "meeting",
+    "Where it happens",
+    "Session",
+    "text",
+    "Zoom, Google Meet or Video call, from its meeting link",
+    "has no meeting link",
+  ),
+  field("host", "Host's name", "Host", "text", undefined, "has no host"),
+  {
+    ...field(
+      "hostPhoto",
+      "Host's photo",
+      "Host",
+      "image",
+      undefined,
+      "has no photo of its host",
+    ),
+    alt: "host",
+  },
+  field(
+    "hostUrl",
+    "Host's profile",
+    "Links",
+    "link",
+    undefined,
+    "has no host's profile to link to",
+  ),
+  field(
+    "book",
+    "To the times",
+    "Links",
+    "link",
+    "Jumps to the open times and the form",
+  ),
+  field("url", "The session's page", "Links", "link"),
+];
+
 export const dataSources: Record<
   DataSourceId,
   {
@@ -862,6 +929,11 @@ export const dataSources: Record<
   post: { label: "Post", fields: postFields, item: "a post" },
   author: { label: "Author", fields: authorFields, item: "an author" },
   course: { label: "Course", fields: courseFields, item: "a course" },
+  booking: {
+    label: "Booking type",
+    fields: bookingFields,
+    item: "a booking type",
+  },
 };
 
 /** The token a field is written as: `{event.title}`. */
@@ -926,9 +998,12 @@ const fieldAliases: Record<string, readonly string[]> = {
   photo: ["image", "picture", "avatar", "headshot"],
   // A course's (PRD 156, part C1).
   lessons: ["syllabus", "outline", "curriculum"],
-  length: ["duration", "hours", "minutes"],
+  length: ["duration", "hours", "minutes", "long"],
   instructor: ["teacher", "tutor", "author"],
   enrol: ["enroll", "join", "start"],
+  // A booking type's (PRD 156, part D).
+  meeting: ["location", "where", "call", "video"],
+  book: ["times", "slots", "schedule"],
 };
 export const fieldKeywords = (item: DataField): readonly string[] =>
   fieldAliases[item.key] ?? [];
@@ -1470,6 +1545,47 @@ export function courseFieldValue(
 }
 
 /**
+ * The link to a type's page's open times and form, which the Times block
+ * on the page answers, as `{event.register}` jumps to Register.
+ */
+export const bookingTimesAnchor = "times";
+
+/**
+ * A booking type's value for a field, as its page shows it: "" when it
+ * has none (no description, no host), undefined with no such field.
+ */
+export function bookingFieldValue(
+  item: SiteBooking,
+  key: string,
+): string | undefined {
+  const { type, host } = item;
+  switch (key) {
+    case "title":
+      return type.title;
+    case "description":
+      return type.description;
+    case "length":
+      return bookingLengthWords(type.minutes);
+    case "price":
+      return type.price > 0 ? formatPrice(type.price, item.currency) : "Free";
+    case "meeting":
+      return item.meeting;
+    case "host":
+      return host?.name ?? "";
+    case "hostPhoto":
+      return host?.photo ?? "";
+    case "hostUrl":
+      return host?.href ?? "";
+    case "book":
+      return `#${bookingTimesAnchor}`;
+    case "url":
+      return bookTypePath(type.slug);
+    default:
+      return undefined;
+  }
+}
+
+/**
  * The product fields its reviews fill: a page using one carries the
  * product's reviews, as a page with a Reviews block does.
  */
@@ -1518,6 +1634,7 @@ function sourceValue(
   if (source === "post") return postFieldValue(item as PublicPost, key);
   if (source === "author") return authorFieldValue(item as PageAuthor, key);
   if (source === "course") return courseFieldValue(item as PageCourse, key);
+  if (source === "booking") return bookingFieldValue(item as SiteBooking, key);
   return eventFieldValue(item as PublicEvent, key);
 }
 

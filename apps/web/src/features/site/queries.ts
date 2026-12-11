@@ -100,6 +100,8 @@ async function fetchSite(
   path: string,
   signal?: AbortSignal,
   uncounted = false,
+  /** Null where no page answers, without the not-found page's fetch. */
+  orNull = false,
 ) {
   // An admin looking at the site as visitors do (PRD 92) asks for it so.
   const url = (address: string) =>
@@ -115,6 +117,7 @@ async function fetchSite(
     };
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 404)) throw error;
+    if (orNull) return null;
   }
   try {
     const fallback = await api(url(`/${notFoundSlug}`), sitePage, signal);
@@ -170,6 +173,27 @@ export const preloadParts = (data: SiteResult | undefined) =>
 /** A copy of a page sealed for a lock a free read could open, unasked. */
 const uncountedPage = (data: SiteResult) =>
   !!data && !data.meter && hasMeteredSeal(data.page.content);
+
+/**
+ * The page at an address, or null where none answers, with no not-found
+ * page fetched in its place: for an address the app draws its own page at
+ * when the site has none (a booking type's, PRD 156). A preload asks
+ * uncounted, as loadSite's does. An answer is loadSite's to finish.
+ */
+export function ensureSiteOrNull(path: string, preload = false) {
+  const { queryKey } = siteOptions(path);
+  return preload
+    ? preloadUncounted({
+        queryKey,
+        fetch: (signal) => fetchSite(path, signal, true, true),
+        uncounted: uncountedPage,
+        staleTime: 60_000,
+      })
+    : queryClient.ensureQueryData({
+        ...siteOptions(path),
+        queryFn: ({ signal }) => fetchSite(path, signal, false, true),
+      });
+}
 
 /**
  * What this visitor's audience is shown on a page instead of the published

@@ -9,7 +9,11 @@ import { createEmailSender, emailConfigured } from "../auth/email.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import { localWebhooksAllowed } from "../webhooks/address.js";
 import { createCalendarReader } from "./calendar.js";
-import { type BookingsLogger, createBookings } from "./service.js";
+import {
+  type BookingsDeps,
+  type BookingsLogger,
+  createBookings,
+} from "./service.js";
 
 export function createSiteBookings(
   db: Database,
@@ -20,6 +24,8 @@ export function createSiteBookings(
     /** The site's name as saved, at the top of Stripe's form. */
     siteTitle?: () => Promise<string>;
     logger?: BookingsLogger;
+    /** Member profiles, for the host on a type's page (PRD 156, part D). */
+    profiles?: BookingsDeps["profiles"];
   },
 ) {
   return createBookings(db, {
@@ -31,6 +37,7 @@ export function createSiteBookings(
     gateway: deps.gateway,
     publishableKey: env.STRIPE_PUBLISHABLE_KEY,
     logger: deps.logger,
+    profiles: deps.profiles,
     // The host's calendar address, read through the webhooks' address
     // guard: a local one only with WEBHOOKS_ALLOW_LOCAL in development.
     readCalendar: createCalendarReader({
