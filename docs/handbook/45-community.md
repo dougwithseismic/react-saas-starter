@@ -1341,7 +1341,18 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
 - `packages/contracts/src/site-template/community.ts`: the sample spaces and posts.
 - `packages/db/src/schema/community.ts` and migration `0087_community.sql`: settings, groups,
   spaces, posts, versions, reactions, mentions, moderators, reads, visits and notifications.
-- `apps/server/src/modules/community/service.ts`: everything above, and Admin → Community.
+- `apps/server/src/modules/community/service.ts`: the community service facade and public
+  re-exports, composing single-responsibility sub-modules inside `apps/server/src/modules/community/`:
+  `shared.ts` (types, constants, errors, SQL predicates and pure helpers), `scope.ts` (settings
+  cache, `scopeFor`, `readsSpace`, `pageAt`), `helpers.ts` (post/author/reaction/read/slow-mode/hold
+  lookups), `feeds.ts` (`overview`, `feed`, `thread`, `search`, `reactors`, `history`, `mentionable`,
+  `read`, `visit`), `posts.ts` (`createPost`, `edit`, `reply`, `react`, `setAnswer`), `chat.ts`
+  (chat spaces and live `hearingScope`), `polls.ts` (post poll voting, closing and tallies),
+  `preferences.ts` (per-space and email preferences, `turnOff`), `notifications.ts` (mentions,
+  announcements, outcomes and the header bell), `join.ts` (join requests and approval gating),
+  `moderation.ts` (post moderation, moves, holds, reports, mutes and bans), `queue.ts` (the
+  moderation queue and badge counts), `digests.ts` (`week`, `digestFor` and `analytics`), and
+  `admin.ts` (Admin → Community spaces, groups, layout, moderators, settings and agent drafts).
 - `apps/server/src/modules/community/routes.ts`: `/api/community/...` for members and
   `/api/admin/community/...` for admins, the rate limits and the audited refusals.
 - `apps/server/src/modules/community/link-preview.ts`: link previews.
@@ -1401,8 +1412,8 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
 - Joining and profile fields (PRD 124, part A): `packages/contracts/src/community-join.ts`
   (questions, settings, answers, the lock's words, the queue's request), the profile fields in
   `member-profiles.ts` and the directory's `field` filter in `community-levels.ts`;
-  `packages/db/drizzle/0125_join-questions-and-profile-fields.sql`; in `service.ts`
-  `joinStateOf`, `lockOf`, `askToJoin`, `decideJoin`, `letInExisting` and `letInWaiting`;
+  `packages/db/drizzle/0125_join-questions-and-profile-fields.sql`; in `shared.ts` and `join.ts`
+  (re-exported from `service.ts`) `joinStateOf`, `lockOf`, `askToJoin`, `decideJoin`, `letInExisting` and `letInWaiting`;
   `apps/server/src/modules/members/profile-fields.ts` and its routes in `profile-routes.ts`; in
   the web app `join.tsx` (the questions and the request's state), the queue's **Asking to join**
   in `moderation.tsx`, `admin/join.tsx` (Joining and the questions editor), `admin/move.tsx` (the
@@ -1410,7 +1421,7 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
 - Polls (PRD 120): `packages/contracts/src/polls.ts` (the poll, its input and limits,
   `settlePoll`, `pollEditLosses`, the view and tally, `pollClosingText`);
   `packages/db/src/schema/polls.ts` and `packages/db/drizzle/0130_polls.sql`;
-  `apps/server/src/modules/polls/service.ts`; the poll parts of `community/service.ts` and
+  `apps/server/src/modules/polls/service.ts`; `community/polls.ts` (wired through `community/service.ts`) and
   `routes.ts`; `community_poll_results` in `agent-tools/community-tools.ts`. In the web app
   `features/polls/` (`poll-card.tsx`, the card every poll shows in; `draft.ts`, the editors'
   answer list and closing-time helpers; `polls.css`) and `community/poll.tsx` (the composer's
@@ -1432,9 +1443,9 @@ demo; who chose what is for moderators, never the demo, never in an anonymous po
 - Chat spaces (PRD 118 part B): `communityChatSchema`, `communityChatMessageSchema` and
   `communityLimits.chatMessage`/`chatPage` in `packages/contracts/src/community.ts`,
   `chat.changed` in `realtime.ts`; `community_chat_reads` in `packages/db/src/schema/community.ts`
-  and `packages/db/drizzle/0129_chat_spaces.sql`; in `community/service.ts` `isChat`,
-  `chatChanged`, `hearsChat`, `chatMessagesOf`, `chat` and `readChat`, the routes in
-  `routes.ts`; in the web app `features/community/chat.tsx` (the chat, its composer and
+  and `packages/db/drizzle/0129_chat_spaces.sql`; in `community/shared.ts` and `community/chat.ts`
+  (wired through `community/service.ts`) `isChat`, `chatChanged`, `hearsChat`, `chatMessagesOf`,
+  `chat` and `readChat`, the routes in `routes.ts`; in the web app `features/community/chat.tsx` (the chat, its composer and
   `useLiveChat` and `ChatEditBox`), `features/community/chat-thread.tsx` (the thread beside
   the chat), `features/community/thread-link.tsx` (the thread's address, the chat's links to
   it and `ToChatThread`), `chatOptions` and `markChatRead` in `queries.ts`, the `cm-room` and `cm-tp`
