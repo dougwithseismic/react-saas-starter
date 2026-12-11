@@ -54,7 +54,7 @@ import {
 import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
-import { designRoutes } from "../pages/design-routes.js";
+import { designRoutes, maskedTitles } from "../pages/design-routes.js";
 import type { DesignPages } from "../pages/designs.js";
 import type { Pages } from "../pages/service.js";
 import { reviewsView } from "../reviews/privacy.js";
@@ -879,7 +879,7 @@ export function storeRoutes(
           pages,
           listSchema: productDesignListSchema,
           deletedSchema: productDesignDeletedSchema,
-          titleOf: storeTitles,
+          titleOf: maskedTitles,
           choice: {
             path: "/admin/store/products/{productId}/design",
             param: "productId",
@@ -897,7 +897,7 @@ export function storeRoutes(
           pages,
           listSchema: categoryDesignListSchema,
           deletedSchema: categoryDesignDeletedSchema,
-          titleOf: storeTitles,
+          titleOf: maskedTitles,
           choice: {
             path: "/admin/store/categories/{categoryId}/design",
             param: "categoryId",
@@ -906,11 +906,4 @@ export function storeRoutes(
         }),
       )
   );
-}
-
-/** A product's or category's title as a read-only account reads it. */
-function storeTitles(c: Context<AppEnv>) {
-  const privacy = privacyOf(c);
-  return (row: { id: string; title: string }) =>
-    privacy.text(row.title, row.id);
 }

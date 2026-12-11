@@ -111,6 +111,7 @@ import {
   publicCertificate,
   savedSiteName,
 } from "./certificates.js";
+import { createCourseDesigns } from "./designs.js";
 import { funnelOf, revenueFileName, revenueRowsOf } from "./funnel.js";
 import { type LessonLocks, siteTimeZone } from "./locks.js";
 
@@ -680,6 +681,7 @@ export function createCourses(
       withoutCohort: cohortless?.count ?? 0,
       sample: row.id.startsWith("sample_"),
       enrolments,
+      designId: row.designId,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       publishedAt: iso(row.publishedAt),
@@ -1557,8 +1559,12 @@ export function createCourses(
       });
   }
 
+  // A design per course (PRD 156, part C2).
+  const designs = createCourseDesigns(db);
+
   return {
     lessons,
+    designs,
 
     /**
      * Whether a lesson's timing has opened it for this person (part B1):
@@ -1656,6 +1662,7 @@ export function createCourses(
             enrolments: enrolment?.count ?? 0,
             completion: enrolment?.count ? enrolment.done / enrolment.count : 0,
             sample: row.id.startsWith("sample_"),
+            designId: row.designId,
             updatedAt: row.updatedAt.toISOString(),
           };
         }),
@@ -1769,8 +1776,9 @@ export function createCourses(
           );
         } catch (error) {
           // The lessons stayed where they were, so the course does too:
-          // the save is undone, unless someone has saved since.
-          const { id: _id, ...was } = before;
+          // the save is undone, unless someone has saved since. Its design
+          // is chosen on its own (PRD 156, part C2), so it's left as it is.
+          const { id: _id, designId: _design, ...was } = before;
           await db
             .update(courses)
             .set(was)
@@ -2249,24 +2257,32 @@ export function createCourses(
      */
     async catalogue() {
       const rows = await publishedRows();
-      const system = [coursePageSlugs.course, coursePageSlugs.list];
       const addresses = [
         coursesFolder,
         ...rows.map((row) => coursePath(row.slug).slice(1)),
       ];
-      const found = await db
-        .select({ slug: pages.slug })
-        .from(pages)
-        .where(
-          and(
-            inArray(pages.slug, [...system, ...addresses]),
-            isNotNull(pages.publishedAt),
+      const [found, designed, shown] = await Promise.all([
+        db
+          .select({ slug: pages.slug })
+          .from(pages)
+          .where(
+            and(
+              inArray(pages.slug, [coursePageSlugs.list, ...addresses]),
+              isNotNull(pages.publishedAt),
+            ),
           ),
-        );
+        // Courses have a page while their default design is live (PRD
+        // 156, part C2): `courses/course` stands for it.
+        designs.defaultLive(),
+        publicCourses(rows),
+      ]);
       const slugs = new Set(found.map((row) => row.slug));
+      const live = new Set<string>();
+      if (slugs.has(coursePageSlugs.list)) live.add(coursePageSlugs.list);
+      if (designed) live.add(coursePageSlugs.course);
       return {
-        courses: await publicCourses(rows),
-        live: new Set(system.filter((slug) => slugs.has(slug))),
+        courses: shown,
+        live,
         hidden: new Set(
           addresses.filter((slug) => slugs.has(slug)).map(pagePath),
         ),

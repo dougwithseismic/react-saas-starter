@@ -77,9 +77,16 @@ export const courses = pgTable(
     // Where it came from (part C2): `kajabi:<course>` or
     // `teachable:<course>`, so importing the same file again finds it.
     origin: text("origin"),
+    // PRD 156, part C2: the design its page is drawn with (a course
+    // design's page). Null is the default, whichever that is; deleting the
+    // design moves it to the default.
+    designId: text("design_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
   },
   (t) => [
     index("courses_status_idx").on(t.status, t.updatedAt),
+    index("courses_design_idx").on(t.designId),
     uniqueIndex("courses_origin_idx")
       .on(t.origin)
       .where(sql`${t.origin} is not null`),

@@ -2800,7 +2800,10 @@ and so on, in groups), never in a CMS collection. A field is written into the pr
   `/products/…` or `/shop/…` for the address and the store's Previewing bar; their previews
   are filled in with the product or category given, else the sample. `designSourceOf` in
   `packages/contracts/src/designs.ts` says which source's design a page is. See
-  [Store](store#several-designs-prd-156-part-a2).
+  [Store](store#several-designs-prd-156-part-a2). Courses too (part C2): `courses/course/<name>`,
+  made in Admin → Courses → Designs, under a **Course design** badge, with the course's
+  Previewing bar and previews filled in with the course given, else the sample. See
+  [Courses](courses#several-designs-prd-156-part-c2).
 
 **Blocks that show one event (PRD 155, part B).** The event blocks (Register, Add to calendar,
 Hosts, Agenda, Venue, Questions, Event text, Event countdown, in

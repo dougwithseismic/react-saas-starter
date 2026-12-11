@@ -2,6 +2,23 @@
 
 ## 2026-12-11
 
+### A design per course (PRD 156, part C2) · New
+- Your courses can have several course page designs, and each course picks one: a big cover
+  for one course, a long sales letter for another. Courses without a design of their own use
+  the default.
+- **Admin → Courses → Designs** shows every design drawn with your newest course, how many
+  courses use it, and which is the default or still a draft. Make a new one (it starts as a
+  copy of the default), duplicate, rename or set one as the default. Deleting a design names
+  the courses using it, and they move to the default.
+- A course's **Details** tab has a **Page design** card: choose its design, open it in the
+  editor showing this course, preview its page, or see all designs. A choice saves straight
+  away, apart from the rest of the details.
+- A design that's still a draft isn't shown to visitors: its courses show the default until
+  you publish it.
+- Agents can list the course designs and choose one for a course, once you turn those tools
+  on in Admin → Agent tools.
+- Try it: Admin → Courses → Designs, then New design.
+
 ### Design your booking pages like any page (PRD 156, part D) · New
 - Each booking type's page at `/book/<slug>` is now a page you design in the editor: open
   **Booking type** in Admin → Pages. Its words can show the type's name, description, length,

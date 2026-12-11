@@ -82,8 +82,17 @@ export const coursePageSlugs = {
   list: "courses/list",
 } as const;
 export type CoursePageKind = keyof typeof coursePageSlugs;
+/**
+ * The Course and Course list pages, and the course designs under the
+ * Course page (`courses/course/<name>`, PRD 156 part C2), which have no
+ * address either.
+ */
 export function isCoursePageSlug(slug: string) {
-  return slug === coursePageSlugs.course || slug === coursePageSlugs.list;
+  return (
+    slug === coursePageSlugs.course ||
+    slug === coursePageSlugs.list ||
+    slug.startsWith(`${coursePageSlugs.course}/`)
+  );
 }
 /** Where a system page shows, for the pages list. */
 export function coursePageAddress(slug: string) {
@@ -150,7 +159,11 @@ export function lessonAddress(
   slug: string,
 ): { course: string; lesson: string } | null {
   const match = /^courses\/([^/]+)\/([^/]+)$/.exec(slug);
-  return match?.[1] && match[2] ? { course: match[1], lesson: match[2] } : null;
+  // No course has a reserved address, so `courses/course/<name>` is a
+  // course design (PRD 156, part C2), not a lesson.
+  return match?.[1] && match[2] && !reservedCourseSlugs.includes(match[1])
+    ? { course: match[1], lesson: match[2] }
+    : null;
 }
 
 /* Who gets in ---------------------------------------------------------- */
@@ -526,6 +539,11 @@ export const adminCourseSchema = courseDetailsSchema.extend({
   // Sample content the template installed (`sample_`), until edited.
   sample: z.boolean(),
   enrolments: z.number().int().nonnegative(),
+  /**
+   * The design its page is drawn with (PRD 156, part C2), or null (or
+   * none) for the default. Chosen on its own, not saved with the details.
+   */
+  designId: z.string().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   publishedAt: z.string().nullable(),
@@ -546,6 +564,8 @@ export const adminCourseSummarySchema = z.object({
   // Of the people enrolled, the share who finished every lesson (0 to 1).
   completion: z.number(),
   sample: z.boolean(),
+  // Its page's design (PRD 156, part C2); null is the default.
+  designId: z.string().nullable().optional(),
   updatedAt: z.string(),
 });
 export type AdminCourseSummary = z.infer<typeof adminCourseSummarySchema>;

@@ -1,6 +1,6 @@
 ---
 title: Courses
-summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open, or that haven't opened on their timer, are sealed on the server like a paywalled page, the player keeps each learner's enrolment, progress and place in a video, quizzes complete lessons, cohorts start together, the course emails its students, finishers get a certificate with a public link, and the Analytics tab shows the completion funnel and what the course brought in, the course page and player speak the site's other languages, courses and their students come over from Kajabi and Teachable, and a lesson's video has speed, 15-second skips, chapters, audio that keeps playing with the screen off, and a place that follows the learner to another device, and a student can save a course or a module on their phone to take offline, their ticks and quiz answers sent when they're back online.
+summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open, or that haven't opened on their timer, are sealed on the server like a paywalled page, the player keeps each learner's enrolment, progress and place in a video, quizzes complete lessons, cohorts start together, the course emails its students, finishers get a certificate with a public link, each course's page is drawn with the design it chose or the courses' default (PRD 156 part C2), and the Analytics tab shows the completion funnel and what the course brought in, the course page and player speak the site's other languages, courses and their students come over from Kajabi and Teachable, and a lesson's video has speed, 15-second skips, chapters, audio that keeps playing with the screen off, and a place that follows the learner to another device, and a student can save a course or a module on their phone to take offline, their ticks and quiz answers sent when they're back online.
 area: Product
 order: 40
 ---
@@ -58,6 +58,8 @@ Admins can, in Admin → Courses (`/admin/courses`):
 - on **Details**, turn **Comments on its lessons** off or on (on by default; PRD 101 part B).
   Off hides the Comments section under its lessons from members and deletes nothing. Who
   comments, holds and the queue are in [Members' home](members-home) and Admin → Comments;
+- on **Details**, choose the course's **Page design** (PRD 156, part C2; see Several designs
+  below), and make and manage the designs in Admin → Courses → **Designs**;
 - on **Access**, choose who can open it: anyone with an account, people on the email list,
   members of the plans picked, or plans with a feature. The tab says it back in a sentence
   ("Included with Pro.");
@@ -686,8 +688,53 @@ and its lessons fill in only for an admin, and a free course's page carries no s
 Courses are in the sitemap, llms files and site search (`sources.ts`); a locked lesson is
 noindex, and a draft course's lessons are kept out of site search and the public
 `list_site_pages` agent tool too. The Course page can be A/B tested (part B2): a test on it runs
-on every course's page; see [Experiments](experiments). "certificates" is a reserved first
+on the pages of the courses drawn with it (since part C2 of PRD 156, see Several designs); see
+[Experiments](experiments). "certificates" is a reserved first
 segment, for `/certificates/<id>`.
+
+### Several designs (PRD 156, part C2)
+
+A site can have several Course page designs, and each course picks one: a big cover for one, a
+long sales letter for another. It's the store's mechanism (part A2, see
+[Store](store#several-designs-prd-156-part-a2)) with `course` added as a source, not a copy: a
+**design is a page** with no address of its own, edited in the page editor with the course's
+fields and the Previewing bar. The Course page (`courses/course`) is the first design; the
+others live under it (`courses/course/<name>`). `isCoursePageSlug` covers them, so
+`pageHasAddress` gives none an address, and `lessonAddress` never reads one as a lesson
+(`course` and `list` are reserved course addresses). The editor's fields and Previewing bar
+follow `designSourceOf`.
+
+- **Which design a page shows.** `courses.design_id` (null for Default, ON DELETE SET NULL,
+  migration `0179_course-designs.sql`) and `site_settings.design_defaults.course`. The pages
+  API's hook (`coursePages`) answers `/courses/<slug>` with `courses.designs.pageFor(slug)`:
+  the course's own design while it's published, else the courses' default while it's
+  published, else the Course page, in one query alongside the course's sale, so the page is
+  server-rendered with it. `/courses` and the lessons never read designs. The sitemap and
+  search list course pages while the default design is live (`defaultLive`). A split test of
+  the Course page runs on the courses drawn with it; unlike a product, a course isn't held to
+  the Course page during one.
+- **Admin → Courses → Designs** (`/admin/courses?tab=designs`, the **Courses** / **Designs**
+  switch on the list): the same Designs tab as the store and events, each design drawn live
+  with the newest course (`GET /api/admin/course-pages/preview`; the demo viewer gets the
+  sample), Default and Draft badges, how many use it, **New design**, **Duplicate**,
+  **Rename**, **Set as default** and **Delete**, which names the courses moving to the default
+  (a draft course's status beside it). The default and the Course page can't be deleted.
+- **The Page design card** on a course's Details tab: the design drawn with this course, a
+  select with **Default (<the default's name>)** first, **Edit design** (`?course=<slug>`),
+  **Preview** and **All designs**. A choice saves at once, on its own, not with the details,
+  and doesn't change the course's `updatedAt`.
+- **Locks, copies and deletes** are the store's (`modules/pages/designs.ts`): the courses, then
+  the design's page, then `site_settings`. Admin → Pages won't delete or duplicate a design,
+  and says to use Courses → Designs; it still won't delete the Course or Course list page.
+
+Routes, for admins; the demo viewer reads them, with the courses' titles masked, and changes
+nothing; content editors have none of them: `GET` and `POST /api/admin/course-designs`, `POST
+…/{designId}/duplicate`, `PATCH …/{designId}` `{ title }`, `PUT …/{designId}/default`, `DELETE
+…/{designId}` (`{ moved }`), and `PUT /api/admin/courses/{courseId}/design` `{ designId |
+null }`. Each is audited (`course.design_created`, `…_duplicated`, `…_renamed`,
+`…_default_set`, `…_deleted`, `course.design_chosen`). The agent tools `list_course_designs`
+(read) and `choose_course_design` (write, by the course's id or address and the design's id or
+name, or `default`; off until an admin turns it on) do what the card does.
 
 **The player** (`apps/web/src/features/courses/player.tsx`) wraps a lesson's page:
 

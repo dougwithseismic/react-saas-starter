@@ -12,6 +12,8 @@ import {
   courseAddress,
   courseCatalogueSchema,
   courseCreateSchema,
+  courseDesignDeletedSchema,
+  courseDesignListSchema,
   courseFunnelQuerySchema,
   courseFunnelSchema,
   courseInputSchema,
@@ -63,6 +65,8 @@ import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { fixedWindow, rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import { designRoutes, maskedTitles } from "../pages/design-routes.js";
+import type { DesignPages } from "../pages/designs.js";
 import type { Pages } from "../pages/service.js";
 import type { Viewers } from "../paywalls/access.js";
 import { createCertificateFiles } from "./certificates.js";
@@ -137,7 +141,7 @@ export type CourseSaleOf = (
  * no one; anyone else gets a 404.
  */
 export function coursePages(
-  courses: Pick<Courses, "site" | "lessonContext">,
+  courses: Pick<Courses, "site" | "lessonContext" | "designs">,
   auth: Auth,
   // The site's other languages (part C2): a course's address under one
   // shows its published translation, a lesson's course its words in it.
@@ -192,18 +196,21 @@ export function coursePages(
       staff: at.kind === "course" && (await seesDrafts(c, auth)),
     });
     const sold = found.course.course;
-    // The course's sale (none for a free course, which nobody buys), and
-    // its languages for hreflang and the switcher.
-    const [sale, others] = await Promise.all([
+    // The course's sale (none for a free course, which nobody buys), its
+    // languages for hreflang and the switcher, and the design it's drawn
+    // with (PRD 156, part C2): its own, the default, or the Course page.
+    const [sale, others, design] = await Promise.all([
       sold && saleOf ? (sold.access.free ? null : saleOf(sold.id)) : undefined,
       localised && site && sold
         ? localised.translations.publishedLanguages(sold.id)
         : ([] as string[]),
+      at.kind === "course" ? courses.designs.pageFor(at.slug) : found.slug,
     ]);
-    const shown =
-      sale === undefined
-        ? found
-        : { ...found, course: { ...found.course, sale } };
+    const shown = {
+      ...found,
+      slug: design,
+      ...(sale === undefined ? {} : { course: { ...found.course, sale } }),
+    };
     const own = at.kind === "list" ? coursesPath : coursePath(at.slug);
     const alternates: PageAlternate[] | undefined =
       site && others.length
@@ -256,7 +263,7 @@ export function courseOpens(courses: Pick<Courses, "hidden">, auth: Auth) {
 export function courseRoutes(
   auth: Auth,
   courses: Courses,
-  pages: Pick<Pages, "installTemplate">,
+  pages: Pick<Pages, "installTemplate"> & DesignPages,
   viewers: Viewers,
   /** Checks the reminders' one-click links (BETTER_AUTH_SECRET). */
   secret: string,
@@ -274,6 +281,8 @@ export function courseRoutes(
   app.use("/admin/courses", requireAdmin(auth));
   app.use("/admin/courses/*", requireAdmin(auth));
   app.use("/admin/course-pages", requireAdmin(auth));
+  app.use("/admin/course-designs", requireAdmin(auth));
+  app.use("/admin/course-designs/*", requireAdmin(auth));
   app.use("/admin/course-pages/*", requireAdmin(auth));
   app.use("/admin/lesson-pages/*", requireAdmin(auth));
   // Each one may send a confirmation email.
@@ -1308,6 +1317,27 @@ export function courseRoutes(
           c.set("auditDetails", { moved: moved.moved });
           return c.json(moved, 200);
         },
+      )
+      // Course designs (PRD 156, part C2): Admin → Courses → Designs, and
+      // each course's. The demo viewer reads them, with real titles
+      // hidden; only an admin changes them.
+      .route(
+        "/",
+        designRoutes({
+          source: "course",
+          path: "/admin/course-designs",
+          tags,
+          designs: courses.designs,
+          pages,
+          listSchema: courseDesignListSchema,
+          deletedSchema: courseDesignDeletedSchema,
+          titleOf: maskedTitles,
+          choice: {
+            path: "/admin/courses/{courseId}/design",
+            param: "courseId",
+            choose: courses.designs.choose,
+          },
+        }),
       )
   );
 }

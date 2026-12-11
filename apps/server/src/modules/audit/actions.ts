@@ -38,6 +38,63 @@ export type AuditRule = {
 };
 
 /**
+ * A Designs tab's writes (PRD 156): `designs` is its routes' path, `action`
+ * what its actions start with (`store.product_`, `course.`), and `chosen`
+ * an item's own route for choosing its design.
+ */
+type DesignWrite =
+  | "created"
+  | "duplicated"
+  | "renamed"
+  | "default_set"
+  | "deleted"
+  | "chosen";
+function designRules<P extends string>(
+  designs: string,
+  // The actions' prefix: each `${action}design_<write>` is an audit action.
+  action: `${P}design_${DesignWrite}` extends AuditAction ? P : never,
+  chosen: { path: string; type: AuditTargetType; param: string },
+): AuditRule[] {
+  const made = { type: "page", response: "id" } as const;
+  const design = { type: "page", param: "designId" } as const;
+  const named = (what: DesignWrite) =>
+    `${action}design_${what}` as `${P}design_${DesignWrite}` & AuditAction;
+  return [
+    { method: "POST", path: designs, action: named("created"), target: made },
+    {
+      method: "POST",
+      path: `${designs}/{designId}/duplicate`,
+      action: named("duplicated"),
+      target: made,
+    },
+    {
+      method: "PATCH",
+      path: `${designs}/{designId}`,
+      action: named("renamed"),
+      target: design,
+    },
+    {
+      method: "PUT",
+      path: `${designs}/{designId}/default`,
+      action: named("default_set"),
+      target: design,
+    },
+    {
+      method: "DELETE",
+      path: `${designs}/{designId}`,
+      action: named("deleted"),
+      target: design,
+    },
+    {
+      method: "PUT",
+      path: chosen.path,
+      action: named("chosen"),
+      target: { type: chosen.type, param: chosen.param },
+    },
+  ];
+}
+
+/**
  * Every admin write and the action it records. A route under /api/admin that
  * isn't here is still recorded, as "admin.request"; the route test in
  * tests/unit/audit.test.ts fails until it's added.
@@ -2982,86 +3039,29 @@ export const auditRules: AuditRule[] = [
     target: { type: "community_event", param: "eventId" },
   },
   // PRD 155, part C: event designs (their pages), and each event's.
-  {
-    method: "POST",
-    path: "/api/admin/event-designs",
-    action: "events.design_created",
-    target: { type: "page", response: "id" },
-  },
-  {
-    method: "POST",
-    path: "/api/admin/event-designs/{designId}/duplicate",
-    action: "events.design_duplicated",
-    target: { type: "page", response: "id" },
-  },
-  {
-    method: "PATCH",
-    path: "/api/admin/event-designs/{designId}",
-    action: "events.design_renamed",
-    target: { type: "page", param: "designId" },
-  },
-  {
-    method: "PUT",
-    path: "/api/admin/event-designs/{designId}/default",
-    action: "events.design_default_set",
-    target: { type: "page", param: "designId" },
-  },
-  {
-    method: "DELETE",
-    path: "/api/admin/event-designs/{designId}",
-    action: "events.design_deleted",
-    target: { type: "page", param: "designId" },
-  },
-  {
-    method: "PUT",
+  ...designRules("/api/admin/event-designs", "events.", {
     path: "/api/admin/events/{eventId}/design",
-    action: "events.design_chosen",
-    target: { type: "community_event", param: "eventId" },
-  },
+    type: "community_event",
+    param: "eventId",
+  }),
   // PRD 156, part A2: product and category designs (their pages), and
-  // each product's and category's.
-  ...(["product", "category"] as const).flatMap((source): AuditRule[] => {
-    const designs = `/api/admin/store/${source}-designs`;
-    const made = { type: "page", response: "id" } as const;
-    const design = { type: "page", param: "designId" } as const;
-    return [
+  // each product's and category's; part C2: course designs and each
+  // course's.
+  ...(["product", "category"] as const).flatMap((source) =>
+    designRules(
+      `/api/admin/store/${source}-designs`,
+      `store.${source}_` as const,
       {
-        method: "POST",
-        path: designs,
-        action: `store.${source}_design_created`,
-        target: made,
-      },
-      {
-        method: "POST",
-        path: `${designs}/{designId}/duplicate`,
-        action: `store.${source}_design_duplicated`,
-        target: made,
-      },
-      {
-        method: "PATCH",
-        path: `${designs}/{designId}`,
-        action: `store.${source}_design_renamed`,
-        target: design,
-      },
-      {
-        method: "PUT",
-        path: `${designs}/{designId}/default`,
-        action: `store.${source}_design_default_set`,
-        target: design,
-      },
-      {
-        method: "DELETE",
-        path: `${designs}/{designId}`,
-        action: `store.${source}_design_deleted`,
-        target: design,
-      },
-      {
-        method: "PUT",
         path: `/api/admin/store/${designSources[source].many}/{${source}Id}/design`,
-        action: `store.${source}_design_chosen`,
-        target: { type: source, param: `${source}Id` },
+        type: source,
+        param: `${source}Id`,
       },
-    ];
+    ),
+  ),
+  ...designRules("/api/admin/course-designs", "course.", {
+    path: "/api/admin/courses/{courseId}/design",
+    type: "course",
+    param: "courseId",
   }),
   // Part C: levels, points and reaction rings.
   {

@@ -1956,6 +1956,13 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       review: (id) =>
         `/admin/store/categories?category=${encodeURIComponent(id)}`,
     }),
+    // Course designs (PRD 156, part C2).
+    ...itemDesignTools({
+      source: "course",
+      designs: services.courses?.designs,
+      chosen: { action: "course.design_chosen", targetType: "course" },
+      review: (id) => `/admin/courses/${encodeURIComponent(id)}?tab=details`,
+    }),
     // The design map (PRD 107).
     ...designTools({ design: services.design }),
     // MCP usage (PRD 113).

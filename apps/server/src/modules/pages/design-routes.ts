@@ -22,6 +22,7 @@ import {
 import type { Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -31,6 +32,17 @@ import {
 import type { DesignPages, Designs, TitleOf } from "./designs.js";
 
 const designParams = z.object({ designId: z.string().min(1).max(100) });
+
+/**
+ * An item's title as the caller reads it: a read-only account's hidden.
+ * The `titleOf` of a source whose admin lists show titles as they are (a
+ * product, a category, a course).
+ */
+export function maskedTitles(c: Context<AppEnv>) {
+  const privacy = privacyOf(c);
+  return (row: { id: string; title: string }) =>
+    privacy.text(row.title, row.id);
+}
 
 export function designRoutes<
   Row extends { id: string; title: string; designId: string | null },

@@ -12,6 +12,8 @@ import {
   type CohortInput,
   type CohortUpdate,
   type CourseCreate,
+  type CourseDesign,
+  type CourseDesignUser,
   type CourseFunnelQuery,
   type CourseImportInput,
   type CourseInput,
@@ -23,6 +25,8 @@ import {
   type CourseTranslationSave,
   cohortlessMovedSchema,
   cohortSchema,
+  courseDesignDeletedSchema,
+  courseDesignListSchema,
   courseFunnelSchema,
   courseImportCheckSchema,
   courseImportListSchema,
@@ -36,6 +40,7 @@ import {
   courseTranslationListSchema,
   courseTranslationSchema,
   courseWordsSchema,
+  designChosenSchema,
   type LessonCreate,
   type LessonProgressInput,
   type LessonUpdate,
@@ -49,6 +54,8 @@ import { useCallback, useMemo } from "react";
 import { z } from "zod";
 import { api, post, remove } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
+import { queryClient } from "../../lib/query-client";
+import { designsApi } from "../designs/queries";
 import { isNetworkFailure, withWaiting } from "../offline/queue";
 import {
   enqueue,
@@ -280,6 +287,42 @@ export const coursePagePreviewOptions = (slug?: string) =>
     staleTime: 30_000,
     placeholderData: (previous) => previous,
   });
+
+/* Designs (PRD 156, part C2) ---------------------------------------------- */
+
+export const courseDesigns = designsApi<CourseDesign, CourseDesignUser>(
+  "/api/admin/course-designs",
+  ["admin", "course-designs"],
+  { list: courseDesignListSchema, deleted: courseDesignDeletedSchema },
+);
+
+/**
+ * After a design change: what reads a course's design (each course, and
+ * the list when next shown; not its students or analytics), and the pages
+ * drawn with them. The designs' list is the caller's.
+ */
+export function refreshCourseDesigns() {
+  const list = adminCoursesOptions.queryKey;
+  void queryClient.invalidateQueries({
+    queryKey: list,
+    exact: true,
+    refetchType: "none",
+  });
+  void queryClient.invalidateQueries({
+    queryKey: list,
+    predicate: (query) => query.queryKey.length === list.length + 1,
+  });
+  void queryClient.invalidateQueries({ queryKey: ["site-page"] });
+}
+
+/** A course's design, or null for the default. */
+export const chooseCourseDesign = (id: string, designId: string | null) =>
+  post(
+    `/api/admin/courses/${encodeURIComponent(id)}/design`,
+    designChosenSchema,
+    { designId },
+    "PUT",
+  );
 
 /** The lesson a page is, for the editor's lesson settings; null when it isn't one. */
 export const lessonPageOptions = (pageId: string) =>

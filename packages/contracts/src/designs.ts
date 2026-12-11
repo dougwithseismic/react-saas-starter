@@ -1,16 +1,18 @@
 /*
- * Designs (PRD 155, part C; PRD 156, part A2): the pages a site draws the
- * pages its own data makes with. Each source (an event, a product, a
- * category) has several designs and each of its items picks one. A design
- * is a system page like the source's first page (the Event page, the
- * Product page, the Category page), edited in the page editor, with no
- * address of its own: the first is at the source's base slug and the
- * others under it (`events/event/<name>`, `store/product/<name>`). An item
+ * Designs (PRD 155, part C; PRD 156, parts A2 and C2): the pages a site
+ * draws the pages its own data makes with. Each source (an event, a
+ * product, a category, a course) has several designs and each of its
+ * items picks one. A design is a system page like the source's first page
+ * (the Event page, the Product page, the Category page, the Course page),
+ * edited in the page editor, with no address of its own: the first is at
+ * the source's base slug and the others under it (`events/event/<name>`,
+ * `store/product/<name>`, `courses/course/<name>`). An item
  * with no design of its own follows the source's default, whichever that
  * is later; one whose design is gone or a draft does too.
  */
 import { z } from "zod";
 import { slugFrom } from "./answers.js";
+import { coursePageSlugs, courseStatusSchema } from "./courses.js";
 import type { DataSourceId } from "./data-fields.js";
 import { eventPageSlugs } from "./events.js";
 import { inFolder, type PageContent, pageLimits } from "./pages.js";
@@ -24,6 +26,7 @@ export const designSourceIds = [
   "event",
   "product",
   "category",
+  "course",
 ] as const satisfies readonly DataSourceId[];
 export type DesignSourceId = (typeof designSourceIds)[number];
 
@@ -59,6 +62,15 @@ export const designSources = {
     many: "categories",
     area: "Store",
     addresses: "/shop/…",
+  },
+  course: {
+    base: coursePageSlugs.course,
+    page: "Course page",
+    one: "course",
+    a: "a course",
+    many: "courses",
+    area: "Courses",
+    addresses: "/courses/…",
   },
 } as const satisfies Record<
   DesignSourceId,
@@ -215,3 +227,20 @@ export type CategoryDesign = z.infer<typeof categoryDesignSchema>;
 export const categoryDesignListSchema = categoryDesigns.list;
 export type CategoryDesignList = z.infer<typeof categoryDesignListSchema>;
 export const categoryDesignDeletedSchema = categoryDesigns.deleted;
+
+/* Courses' (PRD 156, part C2) ------------------------------------------- */
+
+/** A course an admin chose a design for, as Designs names it. */
+export const courseDesignUserSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  status: courseStatusSchema,
+});
+export type CourseDesignUser = z.infer<typeof courseDesignUserSchema>;
+
+const courseDesigns = designListSchemaFor("courses", courseDesignUserSchema);
+export const courseDesignSchema = courseDesigns.design;
+export type CourseDesign = z.infer<typeof courseDesignSchema>;
+export const courseDesignListSchema = courseDesigns.list;
+export type CourseDesignList = z.infer<typeof courseDesignListSchema>;
+export const courseDesignDeletedSchema = courseDesigns.deleted;

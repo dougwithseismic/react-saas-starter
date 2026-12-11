@@ -421,6 +421,7 @@ import { Optional } from "../components/optional";
 import { PageLoading } from "../components/query-state";
 import { AdminGate } from "../features/admin/gate";
 import {
+  adminCoursesSearch,
   adminEventSearch,
   adminEventsSearch,
   adminListSearch,
@@ -1858,7 +1859,7 @@ const adminCourses = createRoute({
   getParentRoute: () => adminRoute,
   path: "courses",
   component: AdminCoursesPage,
-  validateSearch: (search) => adminListSearch.parse(search),
+  validateSearch: (search) => adminCoursesSearch.parse(search),
 });
 const adminCourse = createRoute({
   getParentRoute: () => adminRoute,
