@@ -52,7 +52,7 @@ listed-domains sign-up guard, a Monday job posting last week's sign-ups to Slack
 `GET /api/app/hello` route for plans with API access (`hello`), and a read-only admin tool
 listing who signed up in the last 7 days, or `days` (`recentSignUps`, `app_recent_sign_ups`).
 
-Admins and viewers open Admin → Developers (`/admin/developers`, in the Settings group):
+Admins and viewers open Admin → Developers (`/admin/developers`, in the Settings group), organized into URL-driven tabs (`?tab=hooks|jobs|delivery|guards|extensions`, auto-selecting the right tab when deep-linked by `?job=`, `?jobStatus=`, `?outbox=` or `?log=`), with paginated `DataTable` logs showing 10 rows per page by default:
 
 - **Hooks**: each event with hooks, its label, name and "sent when"; each hook's time limit, its
   last run and its failures in the last 7 days (a link to the failed runs). Admins get **Send a
@@ -550,8 +550,11 @@ step-up like every admin write.
   `hook_runs`, `list_jobs`, `job_runs`; `app-tools.ts`: the buyer's tools as registry tools.
 - `packages/contracts/src/app-events.ts` also has `appToolNameSchema` and
   `appToolSummarySchema`.
-- `apps/web/src/features/admin/developers.tsx`, `developers-jobs.tsx`,
-  `developers-tools.tsx` and `developers-blocks.tsx`: the page.
+- `apps/web/src/features/admin/developers.tsx` (tabbed shell and dialogs), `developers-shared.tsx`
+  (badges and replay controls), `developers-hooks.tsx` (hooks and paginated runs table),
+  `developers-jobs.tsx` (jobs and paginated job runs table), `developers-delivery.tsx` (paginated
+  delivery log and event detail), `developers-guards.tsx`, `developers-tools.tsx` and
+  `developers-blocks.tsx`: the page.
 - Blocks (part C2): `packages/contracts/src/app/blocks.ts` (the buyer's blocks, with the
   example), `app-block-define.ts` (`defineAppBlock`, the field types, `describeAppBlocks`),
   `app-blocks.ts` (the checked list, `appBlockOf`, `appBlockFields`, `appBlockInitial`,

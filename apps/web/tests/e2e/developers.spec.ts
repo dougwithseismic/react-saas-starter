@@ -500,16 +500,39 @@ async function stub(
 }
 
 /** Nothing inside the element reaches past the viewport's right edge. */
-const overflowing = (page: Page, list: string) =>
+const overflowing = (
+  page: Page,
+  name: string,
+  role: "list" | "table" = "list",
+) =>
   page
-    .getByRole("list", { name: list, exact: true })
-    .evaluate((element) =>
-      [element, ...element.querySelectorAll("*")]
+    .getByRole(role, { name, exact: true })
+    .evaluate((element, currentRole) => {
+      const root =
+        currentRole === "table"
+          ? (element.closest('[data-slot="table-container"]') ?? element)
+          : element;
+      const targets =
+        currentRole === "table"
+          ? [root]
+          : [root, ...root.querySelectorAll("*")];
+      return targets
         .filter(
           (each) => each.getBoundingClientRect().right > window.innerWidth + 1,
         )
-        .map((each) => each.outerHTML.slice(0, 80)),
-    );
+        .map((each) => each.outerHTML.slice(0, 80));
+    }, role);
+
+/** Clicks one of the top-level tabs on Admin → Developers. */
+const openTab = (page: Page, name: RegExp | string) =>
+  page.getByRole("tab", { name }).click();
+
+/** Finds a delivery log table row by its event link label (`name id`). */
+const deliveryRow = (page: Page, label: string) =>
+  page
+    .getByRole("table", { name: "Delivery log" })
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name: label }) });
 
 test("with no hooks, it shows how to write one and the events", async ({
   page,
@@ -529,7 +552,8 @@ test("with no hooks, it shows how to write one and the events", async ({
     page.getByRole("list", { name: "Events" }).getByText("payment.first"),
   ).toBeVisible();
   await expect(page.getByText("No runs yet")).toBeVisible();
-  // Guards: the one registered, with its refusals.
+  // Guards: open the Guards tab to see the one registered, with its refusals.
+  await openTab(page, /^Guards/);
   const guard = page.getByRole("listitem", { name: "Before sign-up" });
   await expect(guard).toContainText("On");
   await expect(guard).toContainText("2 refused");
@@ -552,7 +576,7 @@ test("an admin opens a failed run, reads why and retries it", async ({
   await expect(hook).toContainText("times out after 30 s");
   await expect(hook).toContainText("1 failed in 7 days");
   await page
-    .getByRole("list", { name: "Runs", exact: true })
+    .getByRole("table", { name: "Runs", exact: true })
     .getByRole("link", { name: "welcomeEmail on user.signed_up" })
     .click();
   await expect(page).toHaveURL(/run=hkr_failed/);
@@ -580,7 +604,7 @@ test("an admin opens a failed run, reads why and retries it", async ({
   await page.keyboard.press("Escape");
   await expect(page).not.toHaveURL(/run=/);
   await expect(
-    page.getByRole("list", { name: "Runs", exact: true }).getByText("Test"),
+    page.getByRole("table", { name: "Runs", exact: true }).getByText("Test"),
   ).toBeVisible();
 });
 
@@ -608,11 +632,12 @@ test("a viewer reads runs, but no payloads, and changes nothing", async ({
 
 test("with no jobs, it shows how to write one", async ({ page }) => {
   await stub(page);
-  await page.goto("/admin/developers");
+  await page.goto("/admin/developers?tab=jobs");
   await expect(page.getByText("No jobs yet")).toBeVisible();
   await expect(page.getByText('cron: "0 3 * * *"')).toBeVisible();
   await expect(page.getByText("pnpm jobs:run nightlyCleanup")).toBeVisible();
-  await expect(page.getByRole("list", { name: "Job runs" })).toHaveCount(0);
+  await expect(page.getByText("No runs yet")).toBeVisible();
+  await openTab(page, "Delivery log");
   await expect(page.getByText("No events yet")).toBeVisible();
 });
 
@@ -620,7 +645,7 @@ test("with no agent tools of its own, it shows how to write one", async ({
   page,
 }) => {
   await stub(page);
-  await page.goto("/admin/developers");
+  await page.goto("/admin/developers?tab=extensions");
   await expect(page.getByText("No tools of your own yet")).toBeVisible();
   await expect(page.getByText('name: "app_whoami"')).toBeVisible();
   await expect(page.getByRole("list", { name: "Agent tools" })).toHaveCount(0);
@@ -658,7 +683,7 @@ test("it lists the agent tools in the app's code: who may call each, whether it 
       tool("app_whoami", "user", false, "on"),
     ],
   });
-  await page.goto("/admin/developers");
+  await page.goto("/admin/developers?tab=extensions");
   const list = page.getByRole("list", { name: "Agent tools" });
   const recent = list.getByRole("listitem", { name: "app_recent_sign_ups" });
   await expect(recent).toContainText("recent sign ups");
@@ -687,7 +712,7 @@ test("with no page-editor blocks of its own, it shows how to write one", async (
   page,
 }) => {
   await stub(page);
-  await page.goto("/admin/developers");
+  await page.goto("/admin/developers?tab=extensions");
   await expect(page.getByText("No blocks of your own yet")).toBeVisible();
   await expect(page.getByText('name: "app_banner"')).toBeVisible();
   await expect(
@@ -741,7 +766,7 @@ test("it lists the page-editor blocks in the app's code, their props and the pag
       },
     ],
   });
-  await page.goto("/admin/developers");
+  await page.goto("/admin/developers?tab=extensions");
   const list = page.getByRole("list", { name: "Page-editor blocks" });
   const quote = list.getByRole("listitem", { name: "app_quote" });
   await expect(quote).toContainText("Quote");
@@ -773,7 +798,7 @@ test("an admin reads a job's schedule and failure, and runs it now", async ({
   page,
 }) => {
   const { ranNow } = await stub(page, { jobs: [nightly] });
-  await page.goto("/admin/developers");
+  await page.goto("/admin/developers?tab=jobs");
   const job = page
     .getByRole("list", { name: "Jobs", exact: true })
     .getByRole("listitem", { name: "nightlyCleanup" });
@@ -782,13 +807,13 @@ test("an admin reads a job's schedule and failure, and runs it now", async ({
   await expect(job).toContainText("times out after 30 s");
   await expect(job).toContainText("1 failed in 7 days");
   await expect(job).toContainText("Last run");
-  const log = page.getByRole("list", { name: "Job runs" });
+  const log = page.getByRole("table", { name: "Job runs" });
   await expect(log).toContainText("The archive bucket answered 403");
   await expect(log).toContainText("812 ms");
   await log.getByText("Stack trace").click();
   await expect(log).toContainText("at nightlyCleanup");
   expect(await overflowing(page, "Jobs")).toEqual([]);
-  expect(await overflowing(page, "Job runs")).toEqual([]);
+  expect(await overflowing(page, "Job runs", "table")).toEqual([]);
 
   await job.getByRole("button", { name: "Run now" }).click();
   await expect.poll(() => ranNow).toEqual(["nightlyCleanup"]);
@@ -803,6 +828,38 @@ test("an admin reads a job's schedule and failure, and runs it now", async ({
   await expect(page).toHaveURL(/jobStatus=failed/);
   await expect(log.getByText("Manual")).toHaveCount(0);
   await expect(log).toContainText("The archive bucket answered 403");
+});
+
+test("job runs paginate 10 per page, search live, and sort", async ({
+  page,
+}) => {
+  const manyRuns: JobRun[] = Array.from({ length: 15 }, (_, index) => ({
+    id: `jbr_${index + 1}`,
+    job: index === 12 ? "weeklyDigest" : "nightlyCleanup",
+    status: index === 0 ? "failed" : "succeeded",
+    manual: index === 1,
+    dueAt: `2026-12-01T03:${String(15 - index).padStart(2, "0")}:00.000Z`,
+    startedAt: `2026-12-01T03:${String(15 - index).padStart(2, "0")}:04.000Z`,
+    finishedAt: `2026-12-01T03:${String(15 - index).padStart(2, "0")}:05.000Z`,
+    durationMs: 100 + index * 25,
+    error: index === 0 ? "Disk full" : null,
+    stack: null,
+    stillGoing: false,
+  }));
+  await stub(page, { jobs: [nightly], jobRuns: manyRuns });
+  await page.goto("/admin/developers?tab=jobs");
+
+  await expect(page.getByText("Showing 1–10 of 15")).toBeVisible();
+  await expect(page.getByText("Page 1 of 2")).toBeVisible();
+  await expect(page.getByText("weeklyDigest")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByText("Showing 11–15 of 15")).toBeVisible();
+  await expect(page.getByText("weeklyDigest")).toBeVisible();
+
+  await page.getByPlaceholder("Search job runs…").fill("weeklyDigest");
+  await expect(page.getByText("Showing 1–1 of 1")).toBeVisible();
+  await expect(page.getByText("weeklyDigest")).toBeVisible();
 });
 
 test("a job on another server's schedule, and a run past its limit still going", async ({
@@ -829,7 +886,7 @@ test("a job on another server's schedule, and a run past its limit still going",
     ],
     jobRuns: [late],
   });
-  await page.goto("/admin/developers");
+  await page.goto("/admin/developers?tab=jobs");
   const job = page
     .getByRole("list", { name: "Jobs", exact: true })
     .getByRole("listitem", { name: "nightlyCleanup" });
@@ -840,12 +897,12 @@ test("a job on another server's schedule, and a run past its limit still going",
   );
   await expect(job).not.toContainText("Next");
   await expect(job.getByRole("button", { name: "Run now" })).toBeDisabled();
-  const log = page.getByRole("list", { name: "Job runs" });
+  const log = page.getByRole("table", { name: "Job runs" });
   await expect(log.getByText("Still going", { exact: true })).toBeVisible();
   await expect(log.getByText("Timed out", { exact: true })).toBeVisible();
   await expect(log).toContainText("nothing starts a second copy");
   expect(await overflowing(page, "Jobs")).toEqual([]);
-  expect(await overflowing(page, "Job runs")).toEqual([]);
+  expect(await overflowing(page, "Job runs", "table")).toEqual([]);
 });
 
 test("an admin replays an event from the outbox", async ({ page }) => {
@@ -853,14 +910,11 @@ test("an admin replays an event from the outbox", async ({ page }) => {
     hooks: { "user.signed_up": ["welcomeEmail"] },
     events: outbox,
   });
-  await page.goto("/admin/developers");
-  const list = page.getByRole("list", { name: "Delivery log" });
-  const signedUp = list.getByRole("listitem", {
-    name: "user.signed_up aev_1",
-  });
+  await page.goto("/admin/developers?tab=delivery");
+  const signedUp = deliveryRow(page, "user.signed_up aev_1");
   await expect(signedUp).toContainText("1 failed");
   // No hook runs on a first payment, so there's nothing to replay it to.
-  const paid = list.getByRole("listitem", { name: "payment.first aev_2" });
+  const paid = deliveryRow(page, "payment.first aev_2");
   await expect(paid).toContainText("No hook, webhook or automation ran on it");
   await expect(paid.getByRole("button", { name: "Replay" })).toHaveCount(0);
 
@@ -885,8 +939,9 @@ test("an admin replays an event from the outbox", async ({ page }) => {
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page).not.toHaveURL(/run=/);
+  await openTab(page, /^Hooks/);
   await expect(
-    page.getByRole("list", { name: "Runs", exact: true }).getByText("Replay"),
+    page.getByRole("table", { name: "Runs", exact: true }).getByText("Replay"),
   ).toBeVisible();
 
   // From a run's dialog too.
@@ -909,10 +964,8 @@ test("replaying an event raised once says plainly its hooks run again", async ({
     hooks: { "payment.first": ["thankYouEmail", "crmDeal"] },
     events: outbox,
   });
-  await page.goto("/admin/developers");
-  const paid = page
-    .getByRole("list", { name: "Delivery log" })
-    .getByRole("listitem", { name: "payment.first aev_2" });
+  await page.goto("/admin/developers?tab=delivery");
+  const paid = deliveryRow(page, "payment.first aev_2");
   await paid.getByRole("button", { name: "Replay" }).click();
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("thankYouEmail and crmDeal");
@@ -937,15 +990,16 @@ test("a viewer reads jobs and the outbox, but no errors, and runs nothing", asyn
     jobs: [nightly],
     events: outbox,
   });
-  await page.goto("/admin/developers");
+  await page.goto("/admin/developers?tab=jobs");
   await expect(
     page.getByRole("list", { name: "Jobs", exact: true }),
   ).toContainText("At 03:00 (UTC)");
-  const log = page.getByRole("list", { name: "Job runs" });
+  const log = page.getByRole("table", { name: "Job runs" });
   await expect(log).toContainText("Errors are shown to admins only.");
   await expect(log).not.toContainText("archive bucket");
   await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Delivery log" })).toContainText(
+  await openTab(page, "Delivery log");
+  await expect(page.getByRole("table", { name: "Delivery log" })).toContainText(
     "Hooks: 1 failed",
   );
   await expect(page.getByRole("button", { name: "Replay" })).toHaveCount(0);
@@ -997,18 +1051,15 @@ test("the delivery log shows what read an event, and replays it to hooks and int
   page,
 }) => {
   const { replayed, confirmed } = await stub(page, logged);
-  await page.goto("/admin/developers");
-  const list = page.getByRole("list", { name: "Delivery log" });
-  const signedUp = list.getByRole("listitem", {
-    name: "user.signed_up aev_1",
-  });
+  await page.goto("/admin/developers?tab=delivery");
+  const signedUp = deliveryRow(page, "user.signed_up aev_1");
   await expect(signedUp).toContainText(
     "Hooks: 1 failed · Webhooks: 1 delivered, 1 failed",
   );
-  await expect(
-    list.getByRole("listitem", { name: "page.published aev_3" }),
-  ).toContainText("1 automation");
-  expect(await overflowing(page, "Delivery log")).toEqual([]);
+  await expect(deliveryRow(page, "page.published aev_3")).toContainText(
+    "1 automation",
+  );
+  expect(await overflowing(page, "Delivery log", "table")).toEqual([]);
 
   // One event: its hook's run, each delivery with its attempts, and the
   // payload.
@@ -1115,10 +1166,8 @@ test("an event only integrations got offers Replay in the list and on the event,
     hooks: {},
     integrations,
   });
-  await page.goto("/admin/developers");
-  const signedUp = page
-    .getByRole("list", { name: "Delivery log" })
-    .getByRole("listitem", { name: "user.signed_up aev_1" });
+  await page.goto("/admin/developers?tab=delivery");
+  const signedUp = deliveryRow(page, "user.signed_up aev_1");
   await signedUp.getByRole("button", { name: "Replay" }).click();
   const confirm = page.getByRole("alertdialog");
   await expect(
@@ -1174,10 +1223,8 @@ test("Replay says why it can't, and a viewer reads the log without payloads", as
         "This event's last replay is still running or retrying; replay it again once that's done",
     },
   });
-  await page.goto("/admin/developers");
-  await page
-    .getByRole("list", { name: "Delivery log" })
-    .getByRole("listitem", { name: "user.signed_up aev_1" })
+  await page.goto("/admin/developers?tab=delivery");
+  await deliveryRow(page, "user.signed_up aev_1")
     .getByRole("button", { name: "Replay" })
     .click();
   const confirm = page.getByRole("alertdialog");

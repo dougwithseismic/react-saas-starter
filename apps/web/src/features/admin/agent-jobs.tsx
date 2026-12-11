@@ -32,17 +32,18 @@ import {
   Badge,
   Button,
   CheckboxField,
+  createDataTableColumnHelper,
+  DataTable,
   Feedback,
   Field,
   Input,
   PanelSection,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Textarea,
 } from "@repo/ui";
 import {
@@ -53,7 +54,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Play, Plus } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import {
@@ -65,7 +66,7 @@ import {
 import { CheckInRoutine, ReadyMadeJobs } from "./agent-job-templates";
 import { AgentsTabs, when } from "./agents-shared";
 import { useReadOnly } from "./export-link";
-import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
+import { Fact, Inspector, ListToolbar } from "./list";
 
 const statusVariant: Record<
   AgentJobStatus,
@@ -519,12 +520,17 @@ function JobInspector({
   );
 }
 
+const agentJobHelper = createDataTableColumnHelper<AgentJob>();
+
 export default function AdminAgentJobsPage() {
   const search = useSearch({ from: "/admin/agents/jobs" });
   const navigate = useNavigate({ from: "/admin/agents/jobs" });
   const readOnly = useReadOnly();
   const list = useInfiniteQuery(agentJobsOptions(search.status));
-  const jobs = list.data?.pages.flatMap((page) => page.jobs) ?? [];
+  const jobs = useMemo(
+    () => list.data?.pages.flatMap((page) => page.jobs) ?? [],
+    [list.data],
+  );
   const counts = list.data?.pages[0]?.counts;
   const total = counts
     ? Object.values(counts).reduce((sum, n) => sum + n, 0)
@@ -539,7 +545,59 @@ export default function AdminAgentJobsPage() {
   const selected = listed ?? (search.job ? single.data : undefined);
   const select = (job: string | undefined) =>
     void navigate({ search: (prev) => ({ ...prev, job }) });
-  const statusId = useId();
+
+  const columns = useMemo(
+    () => [
+      agentJobHelper.accessor("createdAt", {
+        header: "Left",
+        cell: (info) => (
+          <span className="tabular-nums">{when(info.getValue())}</span>
+        ),
+      }),
+      agentJobHelper.accessor("title", {
+        header: "Job",
+        cell: (info) => {
+          const job = info.row.original;
+          return (
+            <span className="grid min-w-0 max-w-[320px]">
+              <span className="truncate text-foreground">{job.title}</span>
+              <span className="truncate text-(--fr-text-muted)">
+                {job.source === "automation" ? "Automation" : "Schedule"}
+                {" · "}
+                {job.instructions}
+              </span>
+            </span>
+          );
+        },
+      }),
+      agentJobHelper.display({
+        id: "about",
+        header: "About",
+        enableSorting: false,
+        cell: (info) => (
+          <span className="block max-w-[220px] truncate">
+            {aboutText(info.row.original)}
+          </span>
+        ),
+      }),
+      agentJobHelper.accessor("status", {
+        header: "Status",
+        cell: (info) => <StatusBadge status={info.getValue()} />,
+      }),
+      agentJobHelper.display({
+        id: "claimedBy",
+        header: "Claimed by",
+        enableSorting: false,
+        cell: (info) => (
+          <span className="block max-w-[200px] truncate">
+            {info.row.original.claimedBy?.name ?? "—"}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
+
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -555,113 +613,80 @@ export default function AdminAgentJobsPage() {
                 : undefined
             }
           />
-          <section aria-label="Jobs" className="border-border border-t">
-            <div className="flex flex-wrap items-center gap-2.5 px-5 py-2.5">
+          <section
+            aria-label="Jobs"
+            className="border-border border-t px-5 py-4"
+          >
+            <div className="mb-3 flex flex-wrap items-center gap-2.5">
               <h2 className="font-[550] text-foreground">Jobs</h2>
               <span className="flex-1 text-(--fr-text-muted)">
                 Your agent claims them over MCP when it checks in; the server
                 runs no model.
               </span>
-              <label htmlFor={statusId} className="sr-only">
-                Status
-              </label>
-              <select
-                id={statusId}
-                value={search.status ?? ""}
-                onChange={(event) =>
-                  void navigate({
-                    search: (prev) => ({
-                      ...prev,
-                      status:
-                        (event.target.value as AgentJobStatus) || undefined,
-                    }),
-                  })
-                }
-              >
-                <option value="">
-                  All jobs{total !== undefined ? ` (${total})` : ""}
-                </option>
-                {agentJobStatuses.map((status) => (
-                  <option key={status} value={status}>
-                    {agentJobStatusLabels[status]}
-                    {counts ? ` (${counts[status]})` : ""}
-                  </option>
-                ))}
-              </select>
             </div>
             {list.isError ? (
-              <div className="px-5 pb-5">
-                <QueryError error={list.error} retry={() => list.refetch()} />
-              </div>
+              <QueryError error={list.error} retry={() => list.refetch()} />
             ) : !list.data ? (
-              <div className="px-5 pb-5">
-                <Loading />
-              </div>
+              <Loading />
             ) : (
               <>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Left</TableHead>
-                      <TableHead>Job</TableHead>
-                      <TableHead className="max-md:hidden">About</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="max-lg:hidden">
-                        Claimed by
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {jobs.length === 0 && (
-                      <EmptyRow columns={5}>
-                        {search.status
-                          ? `No ${agentJobStatusLabels[search.status].toLowerCase()} jobs.`
-                          : "No jobs yet. A schedule or an automation's Ask your agent step leaves them here."}
-                      </EmptyRow>
-                    )}
-                    {jobs.map((job) => (
-                      <SelectableRow
-                        key={job.id}
-                        selected={search.job === job.id}
-                        onSelect={() => select(job.id)}
+                <DataTable
+                  data={jobs}
+                  columns={columns}
+                  getRowId={(job) => job.id}
+                  pageSize={10}
+                  ariaLabel="Agent jobs"
+                  searchPlaceholder="Search jobs…"
+                  globalFilterFn={(job, query) =>
+                    job.title.toLowerCase().includes(query) ||
+                    job.instructions.toLowerCase().includes(query) ||
+                    aboutText(job).toLowerCase().includes(query) ||
+                    job.status.toLowerCase().includes(query)
+                  }
+                  onRowClick={(job) => select(job.id)}
+                  isRowSelected={(job) => search.job === job.id}
+                  toolbar={
+                    <Select
+                      value={search.status ?? "all"}
+                      onValueChange={(value) =>
+                        void navigate({
+                          search: (prev) => ({
+                            ...prev,
+                            status:
+                              value === "all"
+                                ? undefined
+                                : (value as AgentJobStatus),
+                          }),
+                        })
+                      }
+                    >
+                      <SelectTrigger
+                        aria-label="Status"
+                        className="w-auto min-w-36"
                       >
-                        <TableCell className="tabular-nums">
-                          {when(job.createdAt)}
-                        </TableCell>
-                        <TableCell className="max-w-[320px]">
-                          <span className="grid min-w-0">
-                            <span className="truncate text-foreground">
-                              {job.title}
-                            </span>
-                            <span className="truncate text-(--fr-text-muted)">
-                              {job.source === "automation"
-                                ? "Automation"
-                                : "Schedule"}
-                              {" · "}
-                              {job.instructions}
-                            </span>
-                            {job.person && (
-                              <span className="truncate text-(--fr-text-muted) md:hidden">
-                                {aboutText(job)}
-                              </span>
-                            )}
-                          </span>
-                        </TableCell>
-                        <TableCell className="max-w-[220px] truncate max-md:hidden">
-                          {aboutText(job)}
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge status={job.status} />
-                        </TableCell>
-                        <TableCell className="max-w-[200px] truncate max-lg:hidden">
-                          {job.claimedBy?.name ?? "—"}
-                        </TableCell>
-                      </SelectableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">
+                          All jobs{total !== undefined ? ` (${total})` : ""}
+                        </SelectItem>
+                        {agentJobStatuses.map((status) => (
+                          <SelectItem key={status} value={status}>
+                            {agentJobStatusLabels[status]}
+                            {counts ? ` (${counts[status]})` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  }
+                  emptyState={
+                    search.status
+                      ? `No ${agentJobStatusLabels[search.status].toLowerCase()} jobs.`
+                      : "No jobs yet. A schedule or an automation's Ask your agent step leaves them here."
+                  }
+                />
                 {list.hasNextPage && (
-                  <div className="px-5 py-3">
+                  <div className="pt-3">
                     <Button
                       variant="secondary"
                       disabled={list.isFetchingNextPage}

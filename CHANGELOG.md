@@ -2,6 +2,15 @@
 
 ## 2026-12-11
 
+### Tabbed Admin → Developers and paginated Job runs tables (PRD 157, part B) · Improved
+- **Admin → Developers** is now organized into tabs (**Hooks**, **Jobs**, **Delivery log**,
+  **Guards**, and **Tools & blocks**) with live counts so you don't have to scroll past every
+  section to reach what you need; deep links open the right tab automatically.
+- **Job runs**, **Hook runs**, **Delivery log**, and **Admin → Agents → Jobs** now render in
+  paginated, sortable, searchable tables showing **10 rows per page** by default with Previous /
+  Next controls and a rows-per-page selector (10 / 25 / 50).
+- Try it: Admin → Developers → Jobs, or Admin → Agents → Jobs.
+
 ### Design pages' search, password and sitemap settings apply to their items · Fixed
 - An event on its own published design is now listed in the sitemap and found by site search even
   while the default Event page is unpublished, matching products, categories and courses.

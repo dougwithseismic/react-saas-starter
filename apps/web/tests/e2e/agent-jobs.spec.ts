@@ -332,7 +332,8 @@ test("an admin adds a schedule, runs it now, reads a job and cancels one", async
   expect(writes[2]).toMatchObject({ method: "POST", path: "sched_new/run" });
 
   // The log filters by status in the URL.
-  await log.getByLabel("Status").selectOption({ label: "Done (1)" });
+  await log.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Done (1)" }).click();
   await expect(page).toHaveURL(/status=done/);
   await expect(log.getByText("Weekly digest", { exact: true })).toBeHidden();
   expect(statuses).toContain("done");

@@ -300,9 +300,19 @@ export const integrationsSearch = z.object({
   endpoint: z.string().max(200).optional().catch(undefined),
 });
 
-// Admin → Developers (PRD 105): the hook run that's open, and the runs'
-// filters; the job runs' filters and the outbox's (part B).
+export const developerTabs = [
+  "hooks",
+  "jobs",
+  "delivery",
+  "guards",
+  "extensions",
+] as const;
+export type DeveloperTab = (typeof developerTabs)[number];
+
+// Admin → Developers (PRD 105, PRD 157): active tab, the hook run that's
+// open, and the runs' filters; the job runs' filters and the outbox's.
 export const developersSearch = z.object({
+  tab: z.enum(developerTabs).optional().catch(undefined),
   run: z.string().max(200).optional().catch(undefined),
   event: appEventNameSchema.optional().catch(undefined),
   status: z.enum(hookRunStatuses).optional().catch(undefined),
