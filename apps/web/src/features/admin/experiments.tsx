@@ -10,6 +10,8 @@ import {
   Button,
   ChanceMeter,
   cn,
+  createDataTableColumnHelper,
+  DataTable,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -19,20 +21,20 @@ import {
   Feedback,
   Segmented,
   SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SeriesSwatch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowUp,
-  ChevronsUpDown,
+  ChevronLeft,
+  ChevronRight,
   Columns2,
   Copy,
   ExternalLink,
@@ -49,7 +51,9 @@ import {
 import {
   type KeyboardEvent,
   type MouseEvent,
+  useCallback,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
@@ -82,7 +86,7 @@ import {
   statusCopy,
 } from "../experiments/queries";
 import { useTestPath } from "../experiments/test-path";
-import { EmptyRow, ListToolbar, SelectableRow } from "./list";
+import { ListToolbar } from "./list";
 import type { ExperimentSortKey } from "./search";
 
 export function ExperimentStatusBadge({
@@ -100,9 +104,6 @@ export function ExperimentStatusBadge({
           : "neutral";
   return <Badge variant={variant}>{statusCopy[status]}</Badge>;
 }
-
-export const selectClass =
-  "h-7.5 w-full min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active)";
 
 function NewExperimentButton() {
   return (
@@ -122,6 +123,8 @@ const tabs: { value: ExperimentStatus | "all"; label: string }[] = [
   { value: "paused", label: "Paused" },
   { value: "completed", label: "Completed" },
 ];
+
+const MOBILE_PAGE_SIZE = 10;
 
 function EmptyState() {
   return (
@@ -300,50 +303,6 @@ export function sortExperiments(
     // Ties: the most recently changed first.
     return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
   });
-}
-
-function SortHead({
-  label,
-  column,
-  sort,
-  dir,
-  onSort,
-  className,
-}: {
-  label: string;
-  column: ExperimentSortKey;
-  sort: ExperimentSortKey;
-  dir: SortDir;
-  onSort: (column: ExperimentSortKey) => void;
-  className?: string;
-}) {
-  const active = sort === column;
-  const Icon = !active ? ChevronsUpDown : dir === "asc" ? ArrowUp : ArrowDown;
-  const right = className?.includes("text-right");
-  return (
-    <TableHead
-      aria-sort={
-        active ? (dir === "asc" ? "ascending" : "descending") : undefined
-      }
-      className={className}
-    >
-      <button
-        type="button"
-        onClick={() => onSort(column)}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-          right && "flex-row-reverse",
-          active && "text-foreground",
-        )}
-      >
-        {label}
-        <Icon
-          aria-hidden
-          className={cn("size-3 shrink-0", !active && "opacity-40")}
-        />
-      </button>
-    </TableHead>
-  );
 }
 
 type RowAction = {
@@ -600,6 +559,8 @@ function TestCard({
   );
 }
 
+const columnHelper = createDataTableColumnHelper<ExperimentInsight>();
+
 export default function AdminExperimentsPage() {
   const search = useSearch({ from: "/admin/experiments" });
   const navigate = useNavigate({ from: "/admin/experiments" });
@@ -610,17 +571,44 @@ export default function AdminExperimentsPage() {
   const status = search.status ?? "all";
   const sort = search.sort ?? "updated";
   const dir = search.dir ?? firstDir[sort];
-  const experiments = sortExperiments(
-    all.filter(
-      (experiment) =>
-        (status === "all" || experiment.status === status) &&
-        (!term ||
-          experiment.name.toLowerCase().includes(term) ||
-          experiment.pageTitle.toLowerCase().includes(term)),
-    ),
-    sort,
-    dir,
+  const filtered = useMemo(
+    () =>
+      all.filter(
+        (experiment) =>
+          (status === "all" || experiment.status === status) &&
+          (!term ||
+            experiment.name.toLowerCase().includes(term) ||
+            experiment.pageTitle.toLowerCase().includes(term) ||
+            experiment.pageSlug.toLowerCase().includes(term)),
+      ),
+    [all, status, term],
   );
+  const experiments = useMemo(
+    () => sortExperiments(filtered, sort, dir),
+    [filtered, sort, dir],
+  );
+  const mobileFilterKey = `${status}:${term}:${sort}:${dir}`;
+  const [mobilePaging, setMobilePaging] = useState({
+    key: mobileFilterKey,
+    page: 0,
+  });
+  const mobilePage =
+    mobilePaging.key === mobileFilterKey ? mobilePaging.page : 0;
+  const setMobilePage = (updater: (page: number) => number) =>
+    setMobilePaging((prev) => ({
+      key: mobileFilterKey,
+      page: updater(prev.key === mobileFilterKey ? prev.page : 0),
+    }));
+  const mobilePageCount = Math.max(
+    1,
+    Math.ceil(experiments.length / MOBILE_PAGE_SIZE),
+  );
+  const safeMobilePage = Math.min(mobilePage, mobilePageCount - 1);
+  const mobileSlice = experiments.slice(
+    safeMobilePage * MOBILE_PAGE_SIZE,
+    (safeMobilePage + 1) * MOBILE_PAGE_SIZE,
+  );
+
   const onSort = (column: ExperimentSortKey) => {
     const next: SortDir =
       column === sort ? (dir === "asc" ? "desc" : "asc") : firstDir[column];
@@ -637,11 +625,14 @@ export default function AdminExperimentsPage() {
   const emptyCopy = term
     ? "No experiments match."
     : `No ${tabs.find((tab) => tab.value === status)?.label.toLowerCase()} experiments.`;
-  const open = (id: string) =>
-    void navigate({
-      to: "/admin/experiments/$experimentId",
-      params: { experimentId: id },
-    });
+  const open = useCallback(
+    (id: string) =>
+      void navigate({
+        to: "/admin/experiments/$experimentId",
+        params: { experimentId: id },
+      }),
+    [navigate],
+  );
   const { act, apply, duplicate, destroy, error } = useExperimentMutations({
     onDuplicated: (copy) => open(copy.id),
   });
@@ -653,25 +644,183 @@ export default function AdminExperimentsPage() {
     enabled: dialog?.type === "complete" || dialog?.type === "start",
   });
   const close = () => setDialog(null);
-  const onAction = (action: RowAction) => {
-    const { id } = action.test;
-    switch (action.type) {
-      case "pause":
-      case "resume":
-        return act.mutate({ id, action: { action: action.type } });
-      case "apply":
-        return apply.mutate(id);
-      case "duplicate":
-        return duplicate.mutate(id);
-      case "start":
-        // Only a page test can have a variant that is still the page.
-        if (action.test.kind !== "page")
-          return act.mutate({ id, action: { action: "start" } });
-        return setDialog(action);
-      default:
-        setDialog(action);
-    }
-  };
+  const onAction = useCallback(
+    (action: RowAction) => {
+      const { id } = action.test;
+      switch (action.type) {
+        case "pause":
+        case "resume":
+          return act.mutate({ id, action: { action: action.type } });
+        case "apply":
+          return apply.mutate(id);
+        case "duplicate":
+          return duplicate.mutate(id);
+        case "start":
+          // Only a page test can have a variant that is still the page.
+          if (action.test.kind !== "page")
+            return act.mutate({ id, action: { action: "start" } });
+          return setDialog(action);
+        default:
+          setDialog(action);
+      }
+    },
+    [act, apply, duplicate],
+  );
+
+  const columns = useMemo(
+    () => [
+      columnHelper.accessor((row) => row.name, {
+        id: "name",
+        header: "Name",
+        sortDescFirst: false,
+        cell: ({ row }) => {
+          const experiment = row.original;
+          return (
+            <span className="flex items-center gap-2">
+              <Link
+                to="/admin/experiments/$experimentId"
+                params={{ experimentId: experiment.id }}
+                onClick={stop}
+                className="truncate text-inherit no-underline hover:underline"
+              >
+                {experiment.name}
+              </Link>
+              {isSampleData(experiment.id) && <SampleDataBadge />}
+              {experiment.allocation === "bandit" && (
+                <Badge variant="label">Bandit</Badge>
+              )}
+              <FlagBadge test={experiment} />
+            </span>
+          );
+        },
+      }),
+      columnHelper.accessor((row) => row.pageTitle, {
+        id: "page",
+        header: "Page",
+        sortDescFirst: false,
+        cell: ({ row }) => {
+          const experiment = row.original;
+          return (
+            <span>
+              {experiment.pageTitle}
+              <span className="ml-1.5 text-(--fr-text-muted)">
+                {experiment.kind === "block" ? "section" : "page"}
+              </span>
+            </span>
+          );
+        },
+      }),
+      columnHelper.accessor((row) => statusOrder[row.status], {
+        id: "status",
+        header: "Status",
+        sortDescFirst: false,
+        cell: ({ row }) => (
+          <ExperimentStatusBadge status={row.original.status} />
+        ),
+      }),
+      columnHelper.display({
+        id: "leader",
+        header: "Leader",
+        enableSorting: false,
+        cell: ({ row }) => <LeaderCell test={row.original} />,
+      }),
+      columnHelper.accessor(
+        (row) =>
+          row.leader && row.status !== "draft" ? row.leader.best : undefined,
+        {
+          id: "best",
+          header: "Chance best",
+          sortDescFirst: true,
+          sortUndefined: "last",
+          cell: ({ row }) => <ChanceCell test={row.original} />,
+        },
+      ),
+      columnHelper.accessor((row) => row.visitors, {
+        id: "visitors",
+        header: "Visitors",
+        sortDescFirst: true,
+        cell: ({ row }) => {
+          const experiment = row.original;
+          return (
+            <div className="text-right tabular-nums">
+              {count(experiment.visitors)}
+              {sampling(experiment) && (
+                <SampleMeter test={experiment} className="mt-1 ml-auto w-14" />
+              )}
+            </div>
+          );
+        },
+      }),
+      columnHelper.accessor(
+        (row) => (row.visitors ? row.conversions / row.visitors : undefined),
+        {
+          id: "rate",
+          header: "Conversion",
+          sortDescFirst: true,
+          sortUndefined: "last",
+          cell: ({ row }) => {
+            const experiment = row.original;
+            return (
+              <div className="text-right tabular-nums">
+                {experiment.visitors
+                  ? percent(experiment.conversions / experiment.visitors)
+                  : "—"}
+              </div>
+            );
+          },
+        },
+      ),
+      columnHelper.accessor((row) => elapsed(row) ?? undefined, {
+        id: "duration",
+        header: "Duration",
+        sortDescFirst: true,
+        sortUndefined: "last",
+        cell: ({ row }) => {
+          const experiment = row.original;
+          return (
+            <div className="text-right tabular-nums">
+              {experiment.status === "draft" && experiment.startsAt
+                ? scheduleCopy(experiment)
+                : durationCopy(experiment.startedAt, experiment.endedAt)}
+              {experiment.status === "running" && experiment.endsAt && (
+                <span className="block text-(--fr-text-muted)">
+                  {scheduleCopy(experiment)}
+                </span>
+              )}
+            </div>
+          );
+        },
+      }),
+      columnHelper.accessor((row) => Date.parse(row.updatedAt), {
+        id: "updated",
+        header: "Updated",
+        sortDescFirst: true,
+        cell: ({ row }) => {
+          const experiment = row.original;
+          return (
+            <div
+              className="text-right text-muted-foreground"
+              title={new Date(experiment.updatedAt).toLocaleString("en-GB")}
+            >
+              {relativeTime(experiment.updatedAt)}
+            </div>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "actions",
+        header: () => <span className="sr-only">Actions</span>,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className="flex justify-end">
+            <RowActions test={row.original} onAction={onAction} />
+          </div>
+        ),
+      }),
+    ],
+    [onAction],
+  );
+
   // A page test starts at once unless a variant is still the page or shows
   // an old copy of it; then the dialog asks first. If the variants can't be
   // read, the server's own checks still apply.
@@ -688,6 +837,12 @@ export default function AdminExperimentsPage() {
     setDialog(null);
     startTest({ id: dialog.test.id, action: { action: "start" } });
   }, [checked, dialog, startTest]);
+
+  const initialSorting = useMemo(
+    () => [{ id: sort, desc: dir === "desc" }],
+    [sort, dir],
+  );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar
@@ -769,28 +924,27 @@ export default function AdminExperimentsPage() {
                 </Segmented>
               </div>
               <div className="flex items-center gap-1.5 px-5 pb-2.5 md:hidden">
-                <label
-                  htmlFor="experiments-sort"
-                  className="text-muted-foreground"
-                >
-                  Sort by
-                </label>
-                <select
-                  id="experiments-sort"
+                <span className="text-muted-foreground">Sort by</span>
+                <Select
                   value={sort}
-                  onChange={(event) =>
-                    onSort(event.target.value as ExperimentSortKey)
-                  }
-                  className={cn(selectClass, "w-auto")}
+                  onValueChange={(value) => onSort(value as ExperimentSortKey)}
                 >
-                  {(Object.keys(sortLabel) as ExperimentSortKey[]).map(
-                    (key) => (
-                      <option key={key} value={key}>
-                        {sortLabel[key]}
-                      </option>
-                    ),
-                  )}
-                </select>
+                  <SelectTrigger
+                    aria-label="Sort by"
+                    className="w-auto min-w-28"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(sortLabel) as ExperimentSortKey[]).map(
+                      (key) => (
+                        <SelectItem key={key} value={key}>
+                          {sortLabel[key]}
+                        </SelectItem>
+                      ),
+                    )}
+                  </SelectContent>
+                </Select>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -816,181 +970,74 @@ export default function AdminExperimentsPage() {
                   />
                 </div>
               )}
-              <ul
-                aria-label="Tests"
-                className="border-border border-t md:hidden"
-              >
-                {experiments.length === 0 && (
-                  <li className="px-5 py-8 text-center text-muted-foreground">
-                    {emptyCopy}
-                  </li>
-                )}
-                {experiments.map((experiment) => (
-                  <TestCard
-                    key={experiment.id}
-                    test={experiment}
-                    onAction={onAction}
-                  />
-                ))}
-              </ul>
-              <Table className="max-md:hidden">
-                <TableHeader>
-                  <TableRow>
-                    <SortHead
-                      label={sortLabel.name}
-                      column="name"
-                      sort={sort}
-                      dir={dir}
-                      onSort={onSort}
-                    />
-                    <SortHead
-                      label={sortLabel.page}
-                      column="page"
-                      sort={sort}
-                      dir={dir}
-                      onSort={onSort}
-                      className="max-md:hidden"
-                    />
-                    <SortHead
-                      label={sortLabel.status}
-                      column="status"
-                      sort={sort}
-                      dir={dir}
-                      onSort={onSort}
-                    />
-                    <TableHead className="max-lg:hidden">Leader</TableHead>
-                    <SortHead
-                      label={sortLabel.best}
-                      column="best"
-                      sort={sort}
-                      dir={dir}
-                      onSort={onSort}
-                      className="w-36 max-xl:hidden"
-                    />
-                    <SortHead
-                      label={sortLabel.visitors}
-                      column="visitors"
-                      sort={sort}
-                      dir={dir}
-                      onSort={onSort}
-                      className="text-right"
-                    />
-                    <SortHead
-                      label={sortLabel.rate}
-                      column="rate"
-                      sort={sort}
-                      dir={dir}
-                      onSort={onSort}
-                      className="text-right max-md:hidden"
-                    />
-                    <SortHead
-                      label={sortLabel.duration}
-                      column="duration"
-                      sort={sort}
-                      dir={dir}
-                      onSort={onSort}
-                      className="text-right max-xl:hidden"
-                    />
-                    <SortHead
-                      label={sortLabel.updated}
-                      column="updated"
-                      sort={sort}
-                      dir={dir}
-                      onSort={onSort}
-                      className="text-right max-lg:hidden"
-                    />
-                    <TableHead className="w-12">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {experiments.length === 0 && (
-                    <EmptyRow columns={10}>{emptyCopy}</EmptyRow>
+              <div className="md:hidden">
+                <ul aria-label="Tests" className="border-border border-t">
+                  {mobileSlice.length === 0 && (
+                    <li className="px-5 py-8 text-center text-muted-foreground">
+                      {emptyCopy}
+                    </li>
                   )}
-                  {experiments.map((experiment) => (
-                    <SelectableRow
+                  {mobileSlice.map((experiment) => (
+                    <TestCard
                       key={experiment.id}
-                      selected={false}
-                      onSelect={() => open(experiment.id)}
-                    >
-                      <TableCell>
-                        <span className="flex items-center gap-2">
-                          <Link
-                            to="/admin/experiments/$experimentId"
-                            params={{ experimentId: experiment.id }}
-                            onClick={stop}
-                            className="truncate text-inherit no-underline hover:underline"
-                          >
-                            {experiment.name}
-                          </Link>
-                          {isSampleData(experiment.id) && <SampleDataBadge />}
-                          {experiment.allocation === "bandit" && (
-                            <Badge variant="label">Bandit</Badge>
-                          )}
-                          <FlagBadge test={experiment} />
-                        </span>
-                      </TableCell>
-                      <TableCell className="max-md:hidden">
-                        {experiment.pageTitle}
-                        <span className="ml-1.5 text-(--fr-text-muted)">
-                          {experiment.kind === "block" ? "section" : "page"}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <ExperimentStatusBadge status={experiment.status} />
-                      </TableCell>
-                      <TableCell className="max-lg:hidden">
-                        <LeaderCell test={experiment} />
-                      </TableCell>
-                      <TableCell className="max-xl:hidden">
-                        <ChanceCell test={experiment} />
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {count(experiment.visitors)}
-                        {sampling(experiment) && (
-                          <SampleMeter
-                            test={experiment}
-                            className="mt-1 ml-auto w-14"
-                          />
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums max-md:hidden">
-                        {experiment.visitors
-                          ? percent(
-                              experiment.conversions / experiment.visitors,
-                            )
-                          : "—"}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums max-xl:hidden">
-                        {experiment.status === "draft" && experiment.startsAt
-                          ? scheduleCopy(experiment)
-                          : durationCopy(
-                              experiment.startedAt,
-                              experiment.endedAt,
-                            )}
-                        {experiment.status === "running" &&
-                          experiment.endsAt && (
-                            <span className="block text-(--fr-text-muted)">
-                              {scheduleCopy(experiment)}
-                            </span>
-                          )}
-                      </TableCell>
-                      <TableCell
-                        className="text-right text-muted-foreground max-lg:hidden"
-                        title={new Date(experiment.updatedAt).toLocaleString(
-                          "en-GB",
-                        )}
-                      >
-                        {relativeTime(experiment.updatedAt)}
-                      </TableCell>
-                      <TableCell className="p-1 text-center">
-                        <RowActions test={experiment} onAction={onAction} />
-                      </TableCell>
-                    </SelectableRow>
+                      test={experiment}
+                      onAction={onAction}
+                    />
                   ))}
-                </TableBody>
-              </Table>
+                </ul>
+                {mobilePageCount > 1 && (
+                  <div className="flex items-center justify-between gap-2 px-5 py-3 text-(--fr-text-muted) text-[12px]">
+                    <span className="tabular-nums">
+                      Page {safeMobilePage + 1} of {mobilePageCount}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={safeMobilePage === 0}
+                        onClick={() =>
+                          setMobilePage((page) => Math.max(0, page - 1))
+                        }
+                      >
+                        <ChevronLeft /> Previous
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={safeMobilePage >= mobilePageCount - 1}
+                        onClick={() =>
+                          setMobilePage((page) =>
+                            Math.min(mobilePageCount - 1, page + 1),
+                          )
+                        }
+                      >
+                        Next <ChevronRight />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="px-5 pb-5 max-md:hidden">
+                <DataTable
+                  ariaLabel="Experiments"
+                  data={filtered}
+                  columns={columns}
+                  getRowId={(row) => row.id}
+                  pageSize={10}
+                  initialSorting={initialSorting}
+                  searchPlaceholder="Filter tests or pages…"
+                  searchLabel="Filter tests"
+                  globalFilterFn={(row, query) =>
+                    row.name.toLowerCase().includes(query) ||
+                    row.pageTitle.toLowerCase().includes(query) ||
+                    row.pageSlug.toLowerCase().includes(query)
+                  }
+                  emptyState={emptyCopy}
+                  onRowClick={(row) => open(row.id)}
+                />
+              </div>
             </section>
           </>
         )}

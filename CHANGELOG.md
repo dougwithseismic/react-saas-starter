@@ -2,6 +2,21 @@
 
 ## 2026-12-11
 
+### Better Experiments workflow, searchable page pickers and multi-page drafts (PRD 158, part A) · Improved
+- **New experiment** replaces the long unsearchable page dropdown with a searchable, grouped
+  **Combobox** showing every page's title and `/slug` path across Marketing, page folders and
+  System & templates.
+- Blank experiments can now target **Multiple pages** with a multi-select combobox, creating one
+  clean draft experiment per selected page (`"<Name> — <Page title>"`) so each page keeps honest
+  conversion metrics.
+- Templates are now visual selectable cards instead of a bare dropdown, and single-page whole-page
+  tests offer **Create & edit variant** to jump straight into editing Variant B in the page editor.
+- **Goal builder** and **Compare variants** now use the UI kit's searchable `Combobox` and
+  `Select` pickers, and Compare previews product and header/footer tests on their real page paths.
+- **Admin → Experiments** upgrades the tests table to the paginated, sortable and searchable
+  **DataTable** (10 rows per page by default).
+- Try it: Admin → Experiments → New experiment.
+
 ### Tabbed Admin → Developers and paginated Job runs tables (PRD 157, part B) · Improved
 - **Admin → Developers** is now organized into tabs (**Hooks**, **Jobs**, **Delivery log**,
   **Guards**, and **Tools & blocks**) with live counts so you don't have to scroll past every
