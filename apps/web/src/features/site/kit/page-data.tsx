@@ -8,6 +8,7 @@ import {
   newsletterPageData,
   type PageData,
   type PageProduct,
+  type SiteBooking,
   type SiteCourse,
   type SiteEvents,
   type SiteNewsletter,
@@ -22,9 +23,10 @@ const PageDataContext = createContext<PageData | undefined>(undefined);
  * The items this page shows, for the fields in its layers (PRD 155): the
  * event on an event's page, the product or category on a store page (PRD
  * 156), the post and its first author on a post's page (PRD 156, part B),
- * the course on a course's page (part C1), or the one the editor previews.
- * Its own context, set once per item, so layers don't redraw with the
- * rest of the site's. Inside another (a
+ * the course on a course's page (part C1), the booking type at
+ * /book/<slug> (part D), or the one the editor previews. Its own context,
+ * set once per item, so layers don't redraw with the rest of the site's.
+ * Inside another (a
  * block showing an item picked in its panel: `product`), the items it
  * doesn't set stay the page's.
  */
@@ -34,6 +36,7 @@ export function PageDataProvider({
   product,
   newsletter,
   course,
+  booking,
   children,
 }: {
   events?: SiteEvents | undefined;
@@ -41,6 +44,8 @@ export function PageDataProvider({
   product?: PageProduct | undefined;
   newsletter?: SiteNewsletter | undefined;
   course?: SiteCourse | undefined;
+  /** A booking type's page's type (PRD 156, part D). */
+  booking?: SiteBooking | undefined;
   children: ReactNode;
 }) {
   const outer = useContext(PageDataContext);
@@ -52,10 +57,11 @@ export function PageDataProvider({
       ...(product ? { product } : {}),
       ...newsletterPageData(newsletter),
       ...coursePageData(course),
+      ...(booking ? { booking } : {}),
     };
     if (!outer) return Object.keys(own).length ? own : undefined;
     return Object.keys(own).length ? { ...outer, ...own } : outer;
-  }, [outer, event, store, product, newsletter, course]);
+  }, [outer, event, store, product, newsletter, course, booking]);
   return (
     <PageDataContext.Provider value={data}>{children}</PageDataContext.Provider>
   );

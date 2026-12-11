@@ -7,6 +7,7 @@ import {
   useEditor,
 } from "@craftjs/core";
 import {
+  bookingPageSlugs,
   componentIdsIn,
   componentInstanceBlock,
   coursePageSlugs,
@@ -159,6 +160,7 @@ import {
   workspaceOpen,
 } from "./autosave";
 import { insertables, insertGroups } from "./blocks";
+import { BookingPreviewBar, useBookingPreview } from "./booking-preview";
 import {
   CanvasTools,
   contentEditorHandlers,
@@ -2434,6 +2436,8 @@ function EditorChrome({
                     <PostPreviewBar page={page} />
                   ) : page.slug === coursePageSlugs.course ? (
                     <CoursePreviewBar page={page} />
+                  ) : page.slug === bookingPageSlugs.type ? (
+                    <BookingPreviewBar />
                   ) : (
                     <EventPreviewBar page={page} />
                   )
@@ -2957,6 +2961,8 @@ export function EditorShell({
   const store = useStorePreview(page);
   const newsletter = usePostPreview(page);
   const course = useCoursePreview(page);
+  // The Booking type page with a booking type (part D).
+  const booking = useBookingPreview(page);
   if (components.isPending && holdsInstances) return <Loading page />;
   return (
     <TooltipProvider delayDuration={400}>
@@ -2978,6 +2984,7 @@ export function EditorShell({
             store={store}
             newsletter={newsletter}
             course={course}
+            booking={booking}
           >
             <PageFieldSuggest />
             <EditorMedia>

@@ -248,6 +248,12 @@ bound to the post's fields in place of the one Newsletter post block, with a New
 between the post and its comments;
 the home page, `/features` and `customers/this-site` again with it. An edited Post page keeps
 its design, Newsletter post included; `--replace newsletter/post` takes the new one.
+Template point 91 (PRD 156, part D) adds the Booking type page (`bookings/type`), which draws
+every `/book/<slug>` once it's there: All sessions, the type's name and the Times block, the
+booking page as it was, so visitors see no change until someone edits it. The patch adds it
+where a site has none (a site that deleted it gets the app's own booking page, as before), and
+updates the home page, `/features` and `customers/this-site` where unedited, as they count the
+site's blocks.
 Sample content comes the same way, each only once and only where there's none: the sample
 course, the store's sample products, the community's sample spaces and events, the newsletter's first issue and two sample issues (on the web only, never
 emailed), the sample polls, a sample chat space (Lounge, beside the sample spaces), the sample

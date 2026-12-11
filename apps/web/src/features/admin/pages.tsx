@@ -4,6 +4,7 @@ import {
   designSourceOf,
   designSources,
   foldersOver,
+  isBookingPageSlug,
   isCommunityPageSlug,
   isContentEditor,
   isGlossaryAddress,
@@ -400,13 +401,15 @@ function PageInspector({
                 ? `Each ${designSources[design].one} that uses it, at ${designSources[design].addresses}`
                 : page.slug === newsletterPageSlugs.post
                   ? `Every post, at ${newsletterPath}/…`
-                  : page.slug === newsletterPageSlugs.archive
-                    ? newsletterPath
-                    : members
-                      ? `${membersPath}, for each signed-in member`
-                      : profile
-                        ? `${profilesBase}/…, for each member's profile`
-                        : pagePath(page.slug)}
+                  : isBookingPageSlug(page.slug)
+                    ? "Each open booking type, at /book/…"
+                    : page.slug === newsletterPageSlugs.archive
+                      ? newsletterPath
+                      : members
+                        ? `${membersPath}, for each signed-in member`
+                        : profile
+                          ? `${profilesBase}/…, for each member's profile`
+                          : pagePath(page.slug)}
         </Fact>
         <Fact label="Status">
           <PageStatus page={page} />
@@ -473,12 +476,13 @@ function PageInspector({
                   </Link>
                 </Button>
               )}
-              {/* The newsletter's post page and the member's page have no
-                  address of their own. */}
+              {/* The newsletter's post page, the booking type page and the
+                  member's page have no address of their own. */}
               {!sitePartSlugs.includes(page.slug) &&
                 !isModePageSlug(page.slug) &&
                 !profile &&
                 !design &&
+                !isBookingPageSlug(page.slug) &&
                 page.slug !== newsletterPageSlugs.post && (
                   <Button asChild variant="secondary">
                     <a
@@ -1435,5 +1439,6 @@ function PageAddress({ slug }: { slug: string }) {
   if (isMembersPageSlug(slug)) return <Badge variant="label">Members</Badge>;
   if (isCommunityPageSlug(slug))
     return <Badge variant="label">Community</Badge>;
+  if (isBookingPageSlug(slug)) return <Badge variant="label">Bookings</Badge>;
   return <>{pagePath(slug)}</>;
 }

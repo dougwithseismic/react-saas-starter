@@ -28,6 +28,7 @@ import { Clock, CreditCard, X } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
+import { useHydrated } from "../../lib/ssr";
 import { sessionOptions } from "../auth/queries";
 import { StoreFrame } from "../store/cart/frame";
 import { EmbeddedStripe } from "../store/cart/stripe-form";
@@ -105,6 +106,7 @@ function DetailsForm({
   zone,
   onTaken,
   onPay,
+  editing,
 }: {
   slug: string;
   page: BookingPageData;
@@ -112,6 +114,8 @@ function DetailsForm({
   zone: string;
   onTaken: (message: string) => void;
   onPay: (pay: Pay) => void;
+  /** In the page editor: the form shows, and books nothing. */
+  editing?: boolean;
 }) {
   const ids = {
     name: useId(),
@@ -166,6 +170,7 @@ function DetailsForm({
   });
   const submit = (submitted: FormEvent) => {
     submitted.preventDefault();
+    if (editing) return;
     const checked = bookingCreateInputSchema.safeParse({
       startsAt: slot,
       name,
@@ -299,7 +304,7 @@ function DetailsForm({
       <button
         type="submit"
         className="site-btn"
-        disabled={book.isPending || (paid && !page.payable)}
+        disabled={editing || book.isPending || (paid && !page.payable)}
       >
         {paid && <CreditCard size={16} aria-hidden="true" />}
         {book.isPending
@@ -323,7 +328,18 @@ function DetailsForm({
   );
 }
 
-function Booking({ slug, page }: { slug: string; page: BookingPageData }) {
+function Booking({
+  slug,
+  page,
+  about = true,
+  editing,
+}: {
+  slug: string;
+  page: BookingPageData;
+  /** The length, price and description beside the times. */
+  about?: boolean;
+  editing?: boolean;
+}) {
   const [zone, setZone] = useState(browserZone);
   const [slot, setSlot] = useState<string | null>(null);
   const [taken, setTaken] = useState<string | null>(null);
@@ -343,16 +359,22 @@ function Booking({ slug, page }: { slug: string; page: BookingPageData }) {
     });
   };
   return (
-    <div className="bk-layout">
+    <div className="bk-layout" data-bare={about ? undefined : ""}>
       <div className="bk-about">
-        <p className="bk-type-facts">
-          <Clock size={16} aria-hidden="true" />
-          {bookingLengthWords(type.minutes)}
-          <span aria-hidden="true">·</span>
-          {paid ? formatPrice(type.price, page.currency) : "Free"}
-        </p>
-        {type.description && (
-          <p className="bk-type-text whitespace-pre-line">{type.description}</p>
+        {about && (
+          <>
+            <p className="bk-type-facts">
+              <Clock size={16} aria-hidden="true" />
+              {bookingLengthWords(type.minutes)}
+              <span aria-hidden="true">·</span>
+              {paid ? formatPrice(type.price, page.currency) : "Free"}
+            </p>
+            {type.description && (
+              <p className="bk-type-text whitespace-pre-line">
+                {type.description}
+              </p>
+            )}
+          </>
         )}
         <ZoneSelect zone={zone} onZone={setZone} />
         {zone !== page.hostTimeZone && (
@@ -436,6 +458,7 @@ function Booking({ slug, page }: { slug: string; page: BookingPageData }) {
                   setPay(next);
                   setPaying(true);
                 }}
+                editing={editing}
               />
             )}
           </>
@@ -453,14 +476,72 @@ function Booking({ slug, page }: { slug: string; page: BookingPageData }) {
   );
 }
 
+/** A type's open times, fresh when the tab comes back as others book. */
+const timesQuery = (slug: string) => ({
+  ...bookingPageOptions(slug),
+  enabled: !!slug,
+  refetchOnWindowFocus: true,
+});
+
+/**
+ * A type's open times and the form to book one, or why there are none:
+ * what /book/<slug> has always drawn under the type's name, and the Times
+ * block draws on the page designed in the editor (PRD 156, part D). In
+ * the editor it's `sample`, which books nothing.
+ */
+export function TypeTimes({
+  slug,
+  about,
+  sample,
+}: {
+  slug: string;
+  about?: boolean;
+  sample?: BookingPageData;
+}) {
+  const page = useQuery({
+    ...timesQuery(slug),
+    enabled: !!slug && !sample,
+  });
+  // The times are never in the server's HTML (a designed page is rendered
+  // there), so hydration draws what the server did.
+  const hydrated = useHydrated();
+  // Each type's form is its own: another type's link starts it afresh.
+  if (sample)
+    return (
+      <Booking key={slug} slug={slug} page={sample} about={about} editing />
+    );
+  return (page.isPending || !hydrated) && slug ? (
+    <div className="ck-state" role="status">
+      <span className="ck-spinner" aria-hidden="true" />
+      <p className="t-lg">Finding open times…</p>
+    </div>
+  ) : page.error instanceof ApiError && page.error.status === 404 ? (
+    <div className="ck-state" role="alert">
+      <p className="t-lg">This session isn't open for booking.</p>
+      <Link to="/book" className="site-btn" data-variant="outline-dark">
+        See the sessions
+      </Link>
+    </div>
+  ) : !page.data ? (
+    <div className="ck-state" role="alert">
+      <p className="t-lg">The times didn't load.</p>
+      <button
+        type="button"
+        className="site-btn"
+        data-variant="outline-dark"
+        onClick={() => page.refetch()}
+      >
+        Try again
+      </button>
+    </div>
+  ) : (
+    <Booking key={slug} slug={slug} page={page.data} about={about} />
+  );
+}
+
 export default function BookPage() {
   const { slug } = useParams({ strict: false }) as { slug?: string };
-  const page = useQuery({
-    ...bookingPageOptions(slug ?? ""),
-    enabled: !!slug,
-    // The times change as others book: fresh when the tab comes back.
-    refetchOnWindowFocus: true,
-  });
+  const page = useQuery(timesQuery(slug ?? ""));
   return (
     <StoreFrame>
       <div className="ck-page bk-page">
@@ -470,33 +551,7 @@ export default function BookPage() {
         <h1 className="ck-title">
           {page.data ? page.data.type.title : "Book a session"}
         </h1>
-        {page.isPending && slug ? (
-          <div className="ck-state" role="status">
-            <span className="ck-spinner" aria-hidden="true" />
-            <p className="t-lg">Finding open times…</p>
-          </div>
-        ) : page.error instanceof ApiError && page.error.status === 404 ? (
-          <div className="ck-state" role="alert">
-            <p className="t-lg">This session isn't open for booking.</p>
-            <Link to="/book" className="site-btn" data-variant="outline-dark">
-              See the sessions
-            </Link>
-          </div>
-        ) : !page.data ? (
-          <div className="ck-state" role="alert">
-            <p className="t-lg">The times didn't load.</p>
-            <button
-              type="button"
-              className="site-btn"
-              data-variant="outline-dark"
-              onClick={() => page.refetch()}
-            >
-              Try again
-            </button>
-          </div>
-        ) : (
-          <Booking slug={slug ?? ""} page={page.data} />
-        )}
+        <TypeTimes slug={slug ?? ""} />
       </div>
     </StoreFrame>
   );

@@ -6,6 +6,7 @@
  */
 import {
   absoluteUrl,
+  bookingPageHead,
   changelogFeedPath,
   courseHead,
   courseSiteStructuredData,
@@ -47,6 +48,8 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
   const newsletter = stand ? undefined : data.newsletter;
   // An event or /events (PRD 147) too.
   const events = stand ? undefined : data.events;
+  // And a booking type's page (PRD 156, part D), never indexed.
+  const booking = stand ? undefined : data.booking;
   const shown = store
     ? storeHead(store)
     : course
@@ -55,7 +58,9 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
         ? newsletterHead(newsletter)
         : events
           ? eventsHead(events)
-          : null;
+          : booking
+            ? bookingPageHead(booking)
+            : null;
   const post = newsletter?.kind === "post" ? newsletter : null;
   const head = headFor({
     origin,
@@ -78,50 +83,53 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
       // The community is members' own (PRD 102), and profiles are kept
       // out of search engines (PRD 101, part A2).
       !!data.community ||
-      !!data.memberProfile,
+      !!data.memberProfile ||
+      // /book is in robots.txt's Disallow, as it always was.
+      !!booking,
     siteName: site?.name,
     // The page's own share image, else the site's, else a generated card.
     image: shown?.image || page.shareImage || site?.shareImage || undefined,
     googleVerification: site?.googleVerification || undefined,
-    structuredData: stand
-      ? []
-      : store
-        ? storeStructuredData({ origin, store })
-        : course
-          ? courseSiteStructuredData({
-              origin,
-              siteName: site?.name || "",
-              site: course,
-            })
-          : newsletter
-            ? newsletterStructuredData({
+    structuredData:
+      stand || booking
+        ? []
+        : store
+          ? storeStructuredData({ origin, store })
+          : course
+            ? courseSiteStructuredData({
                 origin,
-                siteName: site?.name || siteDefaults.name,
-                site: newsletter,
+                siteName: site?.name || "",
+                site: course,
               })
-            : events
-              ? eventsSiteStructuredData({
+            : newsletter
+              ? newsletterStructuredData({
                   origin,
                   siteName: site?.name || siteDefaults.name,
-                  site: events,
+                  site: newsletter,
                 })
-              : sitePageStructuredData({
-                  origin,
-                  slug: page.slug,
-                  siteName: site?.name,
-                  title: page.title,
-                  description: page.description,
-                  content: page.content,
-                  media: data.media,
-                  paywalled: data.paywalled,
-                  path: data.path,
-                  publishedAt: page.publishedAt,
-                  // A lesson's video carries its chapters (PRD 128).
-                  lesson:
-                    data.course?.kind === "lesson"
-                      ? { chapters: data.course.lesson?.chapters ?? [] }
-                      : undefined,
-                }),
+              : events
+                ? eventsSiteStructuredData({
+                    origin,
+                    siteName: site?.name || siteDefaults.name,
+                    site: events,
+                  })
+                : sitePageStructuredData({
+                    origin,
+                    slug: page.slug,
+                    siteName: site?.name,
+                    title: page.title,
+                    description: page.description,
+                    content: page.content,
+                    media: data.media,
+                    paywalled: data.paywalled,
+                    path: data.path,
+                    publishedAt: page.publishedAt,
+                    // A lesson's video carries its chapters (PRD 128).
+                    lesson:
+                      data.course?.kind === "lesson"
+                        ? { chapters: data.course.lesson?.chapters ?? [] }
+                        : undefined,
+                  }),
   });
   // The changelog page points feed readers at its RSS (PRD 41).
   if (!data.missing && page.slug === "changelog")

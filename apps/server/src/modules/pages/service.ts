@@ -2203,6 +2203,18 @@ export function createPages(
       return row ? { slug: kept.data, language: at.language } : null;
     },
     /**
+     * Whether the page with this slug is published, a system page without
+     * an address of its own included (the Booking type page, PRD 156 D).
+     */
+    async isPublished(slug: string) {
+      const [row] = await db
+        .select({ id: pages.id })
+        .from(pages)
+        .where(and(eq(pages.slug, slug), isNotNull(pages.publishedAt)))
+        .limit(1);
+      return !!row;
+    },
+    /**
      * What the published page with this slug asks for, if anything (PRD 80,
      * parts C and H).
      */

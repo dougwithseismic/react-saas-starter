@@ -11,10 +11,11 @@ import { pageHistorySearch } from "../admin/search";
 // "none" for a plain canvas) and, with `?screen=teaser`, its teaser's
 // screen (PRD 88, part C). `?component=<id>` opens a reusable component's
 // main over the page (PRD 78), at `?variant=<id>` when it's a variant.
-// `?event=<slug>` previews the Event page with that event (PRD 155), and
+// `?event=<slug>` previews the Event page with that event (PRD 155),
 // `?product=<slug>` or `?category=<slug>` the store's pages (PRD 156),
-// `?post=<slug>` the newsletter's Post page (PRD 156, part B) and
-// `?course=<slug>` the Course page (part C1).
+// `?post=<slug>` the newsletter's Post page (part B), `?course=<slug>`
+// the Course page (part C1) and `?type=<slug>` the Booking type page
+// (part D).
 export const pageEditorSearch = pageHistorySearch.extend({
   language: siteLanguageCodeSchema.optional().catch(undefined),
   // The comment thread open on the canvas (PRD 83).
@@ -40,6 +41,9 @@ export const pageEditorSearch = pageHistorySearch.extend({
   // The course the Course page is previewed with (part C1); `_sample`
   // for the sample course.
   course: z.string().max(200).optional().catch(undefined),
+  // The booking type the Booking type page is previewed with (PRD 156,
+  // part D), or `_sample` for the made-up one.
+  type: z.string().max(200).optional().catch(undefined),
 });
 export type PageEditorSearch = z.infer<typeof pageEditorSearch>;
 

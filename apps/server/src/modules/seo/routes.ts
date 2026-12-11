@@ -67,6 +67,13 @@ type Deps = {
    */
   opened?: (path: string, c: Context<AppEnv>) => Promise<boolean>;
   /**
+   * Whether an address the app keeps (`appPaths`) is drawn from a published
+   * system page instead, and renders like any page rather than getting the
+   * shell: an open booking type's /book/<slug> once the site has its
+   * Booking type page (PRD 156, part D).
+   */
+  drawn?: (path: string) => Promise<boolean>;
+  /**
    * Whether the page at this address is members-only and the visitor is
    * signed in (PRD 94): it's rendered for them alone, with their cookie.
    * `coded` asks for a coded page whose shared render asked about a
@@ -348,7 +355,7 @@ export function seoRoutes(deps: Deps) {
       // The HTML names hashed asset files that change on deploy.
       "Cache-Control": "public, max-age=0, must-revalidate",
     };
-    if (appPath.test(path)) {
+    if (appPath.test(path) && !(await deps.drawn?.(clean))) {
       const shell = await deps.renderer.shell(true);
       return shell ? c.body(shell, 200, headers) : off();
     }

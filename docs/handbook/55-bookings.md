@@ -59,6 +59,13 @@ sessions left, until when, and **Book a session**. A package opens to its buyers
 (`?tab=packages&package=<id>`), each with sessions used and left, where an admin adds or takes
 off one.
 
+Since PRD 156, part D, a type's page is **designed in the site editor**: the system page
+Booking type (`bookings/type`, in Admin → Pages) draws every `/book/<slug>`, with the type's
+fields (`{booking.title}`, `{booking.price}`, `{booking.host}`…) and Insert → Booking's
+**Times** (the open times and the form, as above) and **Host** blocks. The template's page is
+the booking page as it was, so nothing changes for a visitor until someone edits it. See
+[Site editor](site-editor) for the fields, the blocks and the Previewing bar.
+
 The public guide is `docs/public/74-bookings.md`.
 
 ## How it works
@@ -411,6 +418,18 @@ Packages tab's buttons are off with the read-only message as their title.
 `reservedPaths` in `site.ts`) served as the noindex app shell. They render inside
 `StoreFrame`, so they take the site's header, footer and type.
 
+Once the Booking type page is published, `/book/<slug>` for an open type is that page
+instead (PRD 156, part D): the pages API answers it through the `bookings` hook
+(`bookingPages`, with the type as `SiteBooking`: its words, the store's currency, how it meets
+from `bookingMeetingWords`, never the link, and the host from `host()`), and the server renders
+it (`seoRoutes`' `drawn` is `bookingDrawn`: the page published and the type open), still
+noindex. Until the page is published the hook answers 404 before any work on the type. A
+hidden type is an admin's preview (the session is looked up only for one), an unknown one
+404. The open times are never in the first HTML: `TypeTimes` asks `GET /api/book/<slug>` in
+the browser, so slots, holds, the rate limit and the booking path are the ones above.
+`GET /api/admin/bookings/page-preview` lists the types for the editor's Previewing bar: every
+type for an admin, the open ones only for a content editor or the demo viewer.
+
 ## Where it lives
 
 - `apps/server/src/modules/bookings/`: `service.ts` (slots, booking, holds, moves, cancels,
@@ -425,7 +444,10 @@ Packages tab's buttons are off with the read-only message as their title.
 - `apps/server/src/modules/store/orders.ts` (the `bookings` dep in `pay()`), `store/bundles.ts`
   (`revokeGrants`), `store/cart.ts` and `store/service.ts` (the kind refused).
 - `packages/emails/src/templates/booking.tsx` and `booking-reminder.tsx`.
+- `packages/contracts/src/site-template/pages/bookings.ts` (the Booking type page) and
+  `bookingFields` in `data-fields.ts`.
 - `apps/web/src/features/bookings/`: `book-list.tsx`, `book-page.tsx`, `booking-page.tsx`,
+  `blocks/` (Times and Host, and the sample type),
   `slot-picker.tsx`, `admin/` (the list, types with their reminders, `packages.tsx`, hours,
   and `calendar.tsx`), `queries.ts`, `routes.ts`; `apps/web/src/features/account/orders.tsx`
   (the buyer's packages).
@@ -446,7 +468,10 @@ Packages tab's buttons are off with the read-only message as their title.
   webhook, booked from, the race for the last session, given back and kept, adjusted and
   audited, refunded, lapsed, run out, a settling payment, a free type, a type whose address is
   `packages`, the agent tools, the viewer, the guards), the demo sweep
-  in `demo-privacy.test.ts`, and `apps/web/tests/e2e/bookings.spec.ts`.
+  in `demo-privacy.test.ts`, and `apps/web/tests/e2e/bookings.spec.ts`. The designed page:
+  `apps/server/tests/unit/booking-page.test.ts` (fields, address, meeting words),
+  `apps/server/tests/integration/booking-page.test.ts` (drawn, hidden, the host, the preview,
+  the viewer) and `apps/web/tests/e2e/booking-page.spec.ts`.
 
 ## Change it
 
@@ -509,13 +534,16 @@ personal.
   the last one can't be spent twice.
 - A refund cancels a package's unused sessions and never cancels a booked one by itself.
 - An admin's change to a buyer's sessions is audited without the buyer's name or email.
+- A type's meeting link never reaches its page; only how it meets does.
+- The open times and the form are never rendered on the server; a designed page books through
+  the same path as before.
 
 ## Check it
 
 ```bash
 cd apps/server
-pnpm -s tsx --test tests/unit/bookings.test.ts tests/unit/booking-paths.test.ts tests/unit/booking-calendar.test.ts
-TEST_DATABASE_URL=… pnpm -s tsx --test --test-concurrency=1 tests/integration/bookings.test.ts tests/integration/bookings-calendar.test.ts tests/integration/bookings-packages.test.ts tests/integration/demo-privacy.test.ts
+pnpm -s tsx --test tests/unit/bookings.test.ts tests/unit/booking-paths.test.ts tests/unit/booking-calendar.test.ts tests/unit/booking-page.test.ts
+TEST_DATABASE_URL=… pnpm -s tsx --test --test-concurrency=1 tests/integration/bookings.test.ts tests/integration/bookings-calendar.test.ts tests/integration/bookings-packages.test.ts tests/integration/booking-page.test.ts tests/integration/demo-privacy.test.ts
 cd ../web
-pnpm exec playwright test tests/e2e/bookings.spec.ts
+pnpm exec playwright test tests/e2e/bookings.spec.ts tests/e2e/booking-page.spec.ts
 ```

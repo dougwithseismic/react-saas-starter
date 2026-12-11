@@ -3018,6 +3018,49 @@ works as the Product page does, with the same tokens, pickers, chips and hidden-
   older Course hero, Syllabus, Teacher and Offer blocks stay in Insert and keep working. The
   site patch replaces an unedited Course page (template point 90) and leaves an edited one.
 
+**Booking type fields, and the booking blocks (PRD 156, part D).** A booking type's page at
+/book/<slug> works as the Product page does, from the system page `bookings/type` (Booking
+type, no address of its own; `bookingPageSlugs` in `bookings.ts`).
+
+- **Fields.** `bookingFields` in `data-fields.ts`, source `booking`: the type's name,
+  description, length ("1 hour 30 minutes"), price ("Free", or the store's currency as booking
+  charges it), where it happens ("Zoom", "Google Meet", "Microsoft Teams", "Whereby", "Video
+  call", read from the meeting link's host by `bookingMeetingWords`; the link itself never
+  reaches the page), the host's name, photo and profile link, the link to its times (`#times`)
+  and its page. `bookingFieldValue` formats them; a type with no description, meeting link or
+  host leaves those fields empty, so a layer using one is left out. `PageDataProvider` takes
+  `booking` beside `events` and `store`.
+- **The host.** The account whose email is the notify address in Admin → Bookings → Hours,
+  else whoever last saved the hours, named and pictured as their member profile shows them to
+  anyone (`profiles.cards`); no account, no host.
+- **Drawn.** The pages API's `bookings` hook (`bookingPages` in `modules/bookings/routes.ts`)
+  answers /book/<slug> with the Booking type page and the type (`SiteBooking`), only once the
+  page is published (`pages.isPublished`, asked before any work on the type); a hidden type
+  only for an admin (`preview: true`, kept by no one), an unknown one 404. Booking pages are
+  never indexed, as before. The web route (`bookRoute`, `loadBookingType`) draws the site
+  page when the pages API has one, else the app's own booking page as before; it asks with
+  `ensureSiteOrNull`, so a 404 goes straight to the app's page with no not-found page fetched.
+  Each type's form is keyed by its slug, so another type's link starts it afresh. The server renders the drawn page (`drawn` in `seoRoutes` checks the
+  page is published and the type open); the open times are never in the first HTML and load
+  in the browser, so slots, holds and the rate limit are unchanged.
+- **Previewing.** `BookingPreviewBar` (`features/editor/booking-preview.tsx`) over the
+  page's canvas: the open types, then (for an admin only) the hidden ones, and a made-up
+  **Sample booking type** (`_sample`). The choice is `?type=<slug>`. It reads
+  `GET /api/admin/bookings/page-preview?type=` (admins; content editors, who get only the open
+  types and never a hidden one, even asked for; and the demo viewer, whose answer lists the
+  open types by id without their names or addresses and shows the sample). A design's live preview uses the sample.
+- **Blocks.** Insert → **Booking** has Times and Host (`BookingTimes`, `BookingHost` in
+  `features/bookings/blocks`, listed in `bookingPieceBlockNames`). Times is the booking page's
+  own times and form (`TypeTimes` in `book-page.tsx`), the type's length, price and
+  description beside them unless switched off in its panel; it takes `#times`. In the editor
+  its times are made up and its form books nothing. Host is the host's photo and name, linked
+  to their profile when it's public; with no host it's left out on the site and faded in the
+  editor with why. Each shows the page's type, or in the editor elsewhere the sample with a
+  note.
+- **Template.** The template's Booking type page (`site-template/pages/bookings.ts`) is the
+  booking page as it was: All sessions, the type's name, and Times. The site patch adds it
+  (see [Deployment](deployment)), so visitors see the same page until someone edits it.
+
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,
 so a figure written into a page's props would stay as it was the day it was installed. Pages
 name plan facts instead, and `packages/contracts/src/plan-facts.ts` fills them in from `plans`

@@ -16,6 +16,7 @@ import {
   type NavMode,
   type Page,
   pageSchema,
+  type SiteBooking,
   type SiteCourse,
   type SiteEvents,
   type SiteNewsletter,
@@ -144,6 +145,7 @@ export default function LiveSite({
                 course={data.course}
                 newsletter={data.newsletter}
                 events={data.events}
+                booking={data.booking}
                 onDone={() => onEditing(false)}
               />
             </CanvasEditorsProvider>
@@ -199,6 +201,7 @@ function EditSession({
   course,
   newsletter,
   events,
+  booking,
   onDone,
 }: {
   /** The page as visitors see it, kept up while the drafts load. */
@@ -213,6 +216,8 @@ function EditSession({
   newsletter?: SiteNewsletter;
   /** On an events address (PRD 147), the event or the list. */
   events?: SiteEvents;
+  /** At /book/<slug> (PRD 156, part D), the booking type. */
+  booking?: SiteBooking;
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -359,6 +364,7 @@ function EditSession({
                 course={region.part ? undefined : course}
                 newsletter={region.part ? undefined : newsletter}
                 events={region.part ? undefined : events}
+                booking={region.part ? undefined : booking}
                 active={active === region.key}
                 onActivate={setActive}
                 onState={onState}
@@ -463,6 +469,7 @@ function EditableRegion({
   course,
   newsletter,
   events,
+  booking,
   ...rest
 }: {
   region: Region;
@@ -476,6 +483,8 @@ function EditableRegion({
   newsletter?: SiteNewsletter;
   /** On an events address (PRD 147), the event or the list. */
   events?: SiteEvents;
+  /** At /book/<slug> (PRD 156, part D), the booking type. */
+  booking?: SiteBooking;
   active: boolean;
   onActivate: (key: RegionKey) => void;
   onState: (key: RegionKey, state: SaveState) => void;
@@ -500,6 +509,7 @@ function EditableRegion({
         store={store}
         newsletter={newsletter}
         course={course}
+        booking={booking}
       >
         <PageFieldSuggest />
         {/* Any edit may mention any term. */}

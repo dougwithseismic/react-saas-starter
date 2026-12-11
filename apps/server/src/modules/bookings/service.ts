@@ -40,6 +40,7 @@ import {
   type BookingCalendar,
   type BookingCreated,
   type BookingCreditState,
+  type BookingHost,
   type BookingPackageCheckout,
   type BookingPackageStatus,
   type BookingPageCredit,
@@ -55,6 +56,7 @@ import {
   bookingCreditsLeftWords,
   bookingDayWords,
   bookingLimits,
+  bookingMeetingWords,
   bookingMoveInputSchema,
   bookingPackageInputSchema,
   bookingPackageWords,
@@ -72,6 +74,7 @@ import {
   type PublicBooking,
   type PublicBookingPackage,
   readBookingWeekly,
+  type SiteBooking,
   storeCheckoutBranding,
 } from "@repo/contracts";
 import {
@@ -99,6 +102,7 @@ import type {
   BillingTransaction,
 } from "../billing/hooks.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
+import type { Profiles } from "../members/profiles.js";
 import { revokeGrants } from "../store/bundles.js";
 import { readStoreSettings } from "../store/service.js";
 import {
@@ -167,6 +171,11 @@ export type BookingsDeps = {
    * seconds (calendar.ts), unless a test passes its own.
    */
   parseCalendar?: CalendarParser;
+  /**
+   * Member profiles (PRD 101), for the host's name, photo and link on a
+   * type's page (PRD 156, part D). Unset, the host is their account's name.
+   */
+  profiles?: Pick<Profiles, "cards">;
 };
 
 /**
@@ -1658,6 +1667,107 @@ export function createBookings(db: Database, deps: BookingsDeps) {
       payable,
       credits: mine,
     };
+  }
+
+  /* A type's page, designed in the editor (PRD 156, part D) ---------------- */
+
+  /**
+   * The host as visitors see them: the account with Hours' notify address,
+   * else the one that last saved Hours, named as its member profile shows
+   * it to anyone (photo and link only where that's public); null with
+   * neither.
+   */
+  async function host(): Promise<BookingHost | null> {
+    const [settings] = await db
+      .select({
+        notifyEmail: settingsTable.notifyEmail,
+        updatedBy: settingsTable.updatedBy,
+      })
+      .from(settingsTable)
+      .where(eq(settingsTable.id, settingsId));
+    // Each by its own index: lower(email), then the id.
+    const account = async (where: SQL) =>
+      (
+        await db
+          .select({ id: users.id, name: users.name })
+          .from(users)
+          .where(where)
+          .limit(1)
+      )[0];
+    const row =
+      (settings?.notifyEmail
+        ? await account(
+            sql`lower(${users.email}) = lower(${settings.notifyEmail})`,
+          )
+        : undefined) ??
+      (settings?.updatedBy
+        ? await account(eq(users.id, settings.updatedBy))
+        : undefined);
+    if (!row) return null;
+    const card = (await deps.profiles?.cards([row.id], null))?.get(row.id);
+    return {
+      name: card?.name || row.name,
+      photo: card?.avatar ?? null,
+      href: card?.path ?? null,
+    };
+  }
+
+  /** A type as its page shows it, with how it meets and its host. */
+  async function siteOf(row: TypeRow): Promise<SiteBooking> {
+    const [store, hosting] = await Promise.all([readStoreSettings(db), host()]);
+    return {
+      type: publicType(row),
+      currency: store.currency,
+      meeting: bookingMeetingWords(row.meetingUrl),
+      host: hosting,
+      ...(row.status === "active" ? {} : { preview: true }),
+    };
+  }
+
+  /**
+   * What /book/<slug> fills its page's fields with: an active type, and a
+   * hidden one only when `seesHidden` (an admin: a preview, kept by no
+   * one), asked only for a hidden one; null for any other. Its open times
+   * are `page`'s, asked for apart as ever.
+   */
+  async function siteType(
+    slug: string,
+    { seesHidden }: { seesHidden?: () => Promise<boolean> } = {},
+  ) {
+    const [row] = await db.select().from(types).where(eq(types.slug, slug));
+    if (!row) return null;
+    if (row.status !== "active" && !(await seesHidden?.())) return null;
+    return siteOf(row);
+  }
+
+  /**
+   * The page editor's Previewing list: the open types, and the hidden
+   * ones too with `hidden` (an admin's), and the one asked for among them
+   * as its page shows it (none asked: the first open one, else the first).
+   */
+  async function pagePreview(slug?: string, { hidden = false } = {}) {
+    const rows = await db
+      .select()
+      .from(types)
+      .where(hidden ? undefined : eq(types.status, "active"))
+      .orderBy(asc(types.position), asc(types.createdAt));
+    const shown = slug
+      ? rows.find((row) => row.slug === slug)
+      : (rows.find((row) => row.status === "active") ?? rows[0]);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        slug: row.slug,
+        title: row.title,
+        status: row.status as BookingTypeStatus,
+      })),
+      shown: shown ? await siteOf(shown) : null,
+    };
+  }
+
+  /** Whether an active type has this address, for the server renderer. */
+  async function isOpen(slug: string) {
+    return !!(await activeType(db, slug));
   }
 
   /**
@@ -3282,6 +3392,9 @@ export function createBookings(db: Database, deps: BookingsDeps) {
   return {
     list,
     page,
+    siteType,
+    isOpen,
+    pagePreview,
     book,
     view,
     moveSlots,

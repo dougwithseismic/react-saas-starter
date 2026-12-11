@@ -9,6 +9,7 @@ import {
   adminBookingTypeListSchema,
   adminBookingTypeSchema,
   type BookingCalendar,
+  bookingAddress,
   bookingAvailabilityInputSchema,
   bookingAvailabilitySchema,
   bookingCalendarInputSchema,
@@ -21,13 +22,18 @@ import {
   bookingMoveSlotsSchema,
   bookingPackageCheckoutSchema,
   bookingPackageInputSchema,
+  bookingPagePreviewSchema,
   bookingPageSchema,
+  bookingPageSlugs,
   bookingTimeOffInputSchema,
   bookingTypeInputSchema,
   bookingTypeListSchema,
+  bookTypePath,
   publicBookingSchema,
+  type SiteBooking,
 } from "@repo/contracts";
 import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import { privacyOf } from "../../lib/demo-privacy.js";
@@ -42,6 +48,7 @@ import { requireAdmin } from "../../middleware/admin.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import type { Pages } from "../pages/service.js";
 import { bookingShown, creditShown } from "./privacy.js";
 import type { Bookings } from "./service.js";
 
@@ -67,6 +74,68 @@ const adminErrors = {
 async function viewerOf(c: Context<AppEnv>, auth: Auth) {
   const session = c.req.header("cookie") ? await requestSession(c, auth) : null;
   return session ? { id: session.user.id } : null;
+}
+
+/**
+ * The pages API's hook (PRD 156, part D): what /book/<slug> shows when the
+ * site draws it from its Booking type page, or null for any other address.
+ * Throws 404 until that page is published (before any work on the type),
+ * and for a type visitors can't book; an admin sees a hidden one, marked
+ * as a preview and kept by no one.
+ */
+export function bookingPages(
+  bookings: Pick<Bookings, "siteType">,
+  pages: Pick<Pages, "isPublished">,
+  auth: Auth,
+) {
+  return async (
+    path: string,
+    c: Context<AppEnv>,
+  ): Promise<{
+    slug: string;
+    path: string;
+    private: boolean;
+    booking: SiteBooking;
+  } | null> => {
+    const at = bookingAddress(path);
+    if (!at) return null;
+    const missing = () =>
+      new HTTPException(404, { message: "That page doesn't exist" });
+    if (!(await pages.isPublished(bookingPageSlugs.type))) throw missing();
+    const booking = await bookings.siteType(at.slug, {
+      // A visitor without a cookie can't be an admin: no lookup.
+      seesHidden: async () =>
+        !!c.req.header("cookie") &&
+        (await requestSession(c, auth))?.user.role === "admin",
+    });
+    if (!booking) throw missing();
+    return {
+      slug: bookingPageSlugs.type,
+      path: bookTypePath(at.slug),
+      private: !!booking.preview,
+      booking,
+    };
+  };
+}
+
+/**
+ * The server renderer's `drawn` (PRD 156, part D): whether /book/<slug> is
+ * the site's Booking type page, published, for an open type. Else it's the
+ * app's own page, sent as the shell.
+ */
+export function bookingDrawn(
+  bookings: Pick<Bookings, "isOpen">,
+  pages: Pick<Pages, "isPublished">,
+) {
+  return async (path: string) => {
+    const at = bookingAddress(path);
+    if (!at) return false;
+    const [published, open] = await Promise.all([
+      pages.isPublished(bookingPageSlugs.type),
+      bookings.isOpen(at.slug),
+    ]);
+    return published && open;
+  };
 }
 
 /**
@@ -432,6 +501,63 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
           },
         }),
         async (c) => c.json(await bookings.admin.types(), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/bookings/page-preview",
+          tags,
+          security: signedIn,
+          request: {
+            query: z.object({
+              type: z.string().max(100).optional().openapi({
+                description:
+                  "The type's address (its slug); left out, the first open type.",
+              }),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "What the page editor previews the Booking type page with (PRD 156, part D): the open types (hidden ones too for an admin), and the one shown as its page shows it (null: none, so the sample). Read-only.",
+              content: json(bookingPagePreviewSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          // Hidden types only for an admin: a content editor designs with
+          // the open ones, as visitors can book them.
+          const preview = await bookings.pagePreview(
+            c.req.valid("query").type,
+            {
+              hidden: c.get("session").user.role === "admin",
+            },
+          );
+          const privacy = privacyOf(c);
+          if (!privacy.masks) return c.json(preview, 200);
+          // A read-only account designs with the sample: a real type's
+          // words and address stay hidden, as A1's products do. Its picks
+          // go by id, which finds nothing to show.
+          const shownId = preview.items.find(
+            (item) => item.slug === preview.shown?.type.slug,
+          )?.id;
+          return c.json(
+            {
+              items: preview.items.map((item) =>
+                privacy.shows(item.id)
+                  ? item
+                  : {
+                      ...item,
+                      slug: item.id,
+                      title: privacy.text(item.title, item.id),
+                    },
+              ),
+              shown: shownId && privacy.shows(shownId) ? preview.shown : null,
+            },
+            200,
+          );
+        },
       )
       .openapi(
         createRoute({
