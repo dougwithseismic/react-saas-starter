@@ -6,6 +6,8 @@
  * (forgetThisDevice).
  */
 
+import { isEmbeddedFrame } from "../../lib/embed-frame";
+
 /** Where the offline page finds the member's last lesson. */
 export const offlineLessonKey = "offline-lesson";
 /** The lesson's text kept for offline reading, at most. */
@@ -43,7 +45,7 @@ export async function acceptInstallOffer() {
  * browser's offer to install. Not in a frame.
  */
 export function registerServiceWorker() {
-  if (typeof window === "undefined" || window.self !== window.top) return;
+  if (typeof window === "undefined" || isEmbeddedFrame()) return;
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     heldInstall = event as InstallEvent;

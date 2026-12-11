@@ -1277,6 +1277,12 @@ test("a variant copied from an older page offers to catch up", async ({
 
 test("compare shows two variants side by side", async ({ page }) => {
   await adminApi(page, "running");
+  const installPromptRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("install-prompt")) {
+      installPromptRequests.push(request.url());
+    }
+  });
   // The previews are the live page, asked to show a given variant.
   await page.route(
     (url) => url.pathname === "/api/pages",
@@ -1352,6 +1358,41 @@ test("compare shows two variants side by side", async ({ page }) => {
   await expect(
     page.getByRole("region", { name: "Variant B preview" }).locator("iframe"),
   ).toHaveCSS("width", "390px");
+  // Preview iframes stay isolated (named preview frame, no error screen after viewport swaps).
+  await expect(
+    page.getByRole("region", { name: "Variant B preview" }).locator("iframe"),
+  ).toHaveAttribute("name", "experiment-preview");
+  await expect(
+    page
+      .getByRole("region", { name: "Variant B preview" })
+      .frameLocator("iframe")
+      .getByRole("heading", { level: 1 }),
+  ).toHaveText("Pricing, simply", framed);
+  await expect(
+    page
+      .getByRole("region", { name: "Control preview" })
+      .frameLocator("iframe")
+      .getByText("Something went wrong"),
+  ).toHaveCount(0);
+
+  // Quick Swap sides button swaps both panes without leaving the view.
+  await page.getByRole("button", { name: "Swap sides" }).click();
+  await expect(
+    page.getByRole("combobox", { name: "Left variant" }),
+  ).toContainText("Control");
+  await expect(
+    page.getByRole("combobox", { name: "Right variant" }),
+  ).toContainText("Variant B");
+
+  // Reload preview cleanly reloads that pane without leaving the page.
+  await page.getByRole("button", { name: "Reload Control preview" }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "Control preview" })
+      .frameLocator("iframe")
+      .getByRole("heading", { level: 1 }),
+  ).toHaveText("Pricing", framed);
+
   // An older link names a device; it opens at that device's width.
   await page.goto("/admin/experiments/exp_1/compare?device=mobile");
   await expect(page.getByRole("radio", { name: "390" })).toBeChecked();
@@ -1363,6 +1404,7 @@ test("compare shows two variants side by side", async ({ page }) => {
 
   await page.getByRole("link", { name: "Back to the experiment" }).click();
   await expect(page).toHaveURL(/\/admin\/experiments\/exp_1$/);
+  expect(installPromptRequests).toEqual([]);
 });
 
 test("the list sorts by any column and acts on a test from its menu", async ({

@@ -635,7 +635,7 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/web/src/features/admin/experiments.tsx`, `experiment.tsx`: the `DataTable` list (sorting, pagination, row actions, flags, mobile cards) and detail screen shell; `apps/web/src/features/experiments/draft-panel.tsx`, `results-panel.tsx`, `setup-panel.tsx`: the split detail panels; `apps/web/src/features/experiments/page-options.ts`: grouped page combobox options.
 - `apps/web/src/features/experiments/actions.tsx`: `useExperimentMutations`, `useRebase`, `unchangedVariants`, `staleVariants`, `startNeedsCheck`, and the start-anyway, start-over, delete and complete dialogs.
 - `apps/web/src/features/experiments/changes.tsx`: `changeCopy`, `ChangeSummary`, `VariantChanges`.
-- `apps/web/src/features/experiments/compare.tsx`: the compare view.
+- `apps/web/src/features/experiments/compare.tsx`, `compare-state.ts`, and `compare-pane.tsx`: the compare view, pure URL/variant/host state and synchronized scroll controller (`useSyncedFrames`), and reusable variant preview pane backed by `apps/web/src/features/preview/scaled-frame.tsx` (`ScaledPreviewFrame`, isolated via `apps/web/src/lib/embed-frame.ts` so preview iframes never mount top-level PWA/install/support chrome or record analytics).
 - `apps/web/src/features/experiments/preview-bar.tsx`: the live site's preview bar; `apps/web/src/features/site/kit/preview-marks.ts` and `preview-marks.css`: `PreviewMarks`, `markBlock` and the outlines.
 - `apps/web/src/features/admin/search.ts`: `experimentListSearch`, `experimentSortKeys` and `compareSearch`.
 - `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate, seeded from the measured baseline; `estimateDays` feeds the suggested stop.

@@ -13,7 +13,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { withReadableOverlays } from "../src/features/site/queries";
 import { api } from "../src/lib/api";
-import { ResponseShapeError, reloadOntoNewBuild } from "../src/lib/stale-build";
+import {
+  isChunkLoadError,
+  isStaleBuildError,
+  ResponseShapeError,
+  reloadOntoNewBuild,
+} from "../src/lib/stale-build";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -79,5 +84,57 @@ describe("overlays on a site page", () => {
   it("leaves a page without overlays as it is", () => {
     const page = { page: { slug: "home" } };
     expect(withReadableOverlays(page)).toBe(page);
+  });
+});
+
+describe("chunk-load and stale-build detection (PRD 161)", () => {
+  it("recognizes cross-browser dynamic import failures", () => {
+    expect(
+      isChunkLoadError(
+        new TypeError(
+          "Failed to fetch dynamically imported module: https://starter.withseismic.com/assets/install-prompt-CIaRUqNg.js",
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isChunkLoadError(
+        new TypeError(
+          "error loading dynamically imported module: https://example.com/assets/foo.js",
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isChunkLoadError(new TypeError("Importing a module script failed.")),
+    ).toBe(true);
+    const named = new Error("Loading chunk 42 failed.");
+    named.name = "ChunkLoadError";
+    expect(isChunkLoadError(named)).toBe(true);
+    expect(
+      isChunkLoadError(
+        new Error("Wrapper", {
+          cause: new TypeError(
+            "Failed to fetch dynamically imported module: /assets/bar.js",
+          ),
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores ordinary application errors", () => {
+    expect(isChunkLoadError(new Error("Something else broke"))).toBe(false);
+    expect(isChunkLoadError(null)).toBe(false);
+    expect(isChunkLoadError("string error")).toBe(false);
+  });
+
+  it("treats both ResponseShapeError and chunk errors as stale builds", () => {
+    expect(isStaleBuildError(new ResponseShapeError("/api/pages"))).toBe(true);
+    expect(
+      isStaleBuildError(
+        new TypeError(
+          "Failed to fetch dynamically imported module: /assets/install-prompt.js",
+        ),
+      ),
+    ).toBe(true);
+    expect(isStaleBuildError(new Error("Validation failed"))).toBe(false);
   });
 });

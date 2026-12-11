@@ -677,16 +677,20 @@ import {
 } from "../lib/auth-client";
 import { onRemoteAuthChange } from "../lib/auth-events";
 import { useConsent } from "../lib/consent";
+import { isEmbeddedPreview } from "../lib/embed-frame";
 import { routeHead } from "../lib/head";
 import { watchPresence } from "../lib/presence";
 import { queryClient } from "../lib/query-client";
 import { isBrowser, siteOrigin, useHydrated } from "../lib/ssr";
-import { ResponseShapeError, reloadOntoNewBuild } from "../lib/stale-build";
+import { isStaleBuildError, reloadOntoNewBuild } from "../lib/stale-build";
 import { useUiStore } from "../stores/ui-store";
 
 function Root() {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
+  });
+  const searchStr = useRouterState({
+    select: (state) => state.location.searchStr,
   });
   const lastPage = useRef<string | null>(null);
   const session = useQuery(sessionOptions);
@@ -703,12 +707,14 @@ function Root() {
     pathname === uiKitFramePath ||
     pathname === compareFramePath ||
     isCompareShareFrame(pathname);
-  // An app screen's live preview in Admin → Design (PRD 107, part B) is the
-  // route as the admin sees it: untracked, and its overlays go once it's
-  // hydrated (the server drew it as a page).
+  // An embedded preview frame (Admin → Design screen preview, A/B compare
+  // preview pane, or embedded variant/overlay preview, PRD 161) renders the
+  // route untracked and hides top-level app chrome once hydrated so SSR HTML
+  // still matches cleanly.
   const hydrated = useHydrated();
-  const screen = inScreenFrame && hydrated;
-  const untracked = impersonating || previewing || framed || inScreenFrame;
+  const embeddedPreview = inScreenFrame || isEmbeddedPreview(searchStr);
+  const screen = embeddedPreview && hydrated;
+  const untracked = impersonating || previewing || framed || embeddedPreview;
   useEffect(() => analytics.pause(untracked), [untracked]);
   useEffect(() => {
     if (session.isSuccess) analytics.identify(session.data?.user.id ?? null);
@@ -810,12 +816,22 @@ function Root() {
           <Toaster theme={theme} />
           <StepUpDialog admin={opensAdmin(session.data?.user.role)} />
           <AgentToolsHost />
-          <TourHost />
-          <CartHost />
-          <InstallHost />
-          <OfflineHost />
+          <Optional>
+            <TourHost />
+          </Optional>
+          <Optional>
+            <CartHost />
+          </Optional>
+          <Optional>
+            <InstallHost />
+          </Optional>
+          <Optional>
+            <OfflineHost />
+          </Optional>
           <LiveUpdatesHost />
-          <SupportLauncher />
+          <Optional>
+            <SupportLauncher />
+          </Optional>
         </>
       )}
     </>
@@ -880,7 +896,7 @@ const root = createRootRoute({
 // A tab on the build before a deploy reloads onto the new one; anything
 // else says what went wrong in words, never a validator's raw output.
 function RootError({ error, reset }: { error: unknown; reset: () => void }) {
-  const stale = error instanceof ResponseShapeError;
+  const stale = isStaleBuildError(error);
   const [reloading, setReloading] = useState(stale);
   useEffect(() => {
     if (stale && !reloadOntoNewBuild()) setReloading(false);
