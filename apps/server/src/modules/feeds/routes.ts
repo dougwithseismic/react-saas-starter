@@ -21,6 +21,7 @@ import {
   metaStatusSchema,
   metaTrackSchema,
   opensAdmin,
+  type TrackingProxyStatus,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -57,7 +58,10 @@ const reveal = (c: Context<AppEnv>) => ({
 });
 
 /** Who sent a browser event, as the platforms' events need them. */
-async function visitorOf(c: Context<AppEnv>, auth: Auth): Promise<MetaVisitor> {
+export async function visitorOf(
+  c: Context<AppEnv>,
+  auth: Auth,
+): Promise<MetaVisitor> {
   const userAgent = c.req.header("user-agent") ?? null;
   const session = c.req.header("cookie") ? await requestSession(c, auth) : null;
   const staff =
@@ -86,7 +90,12 @@ async function visitorOf(c: Context<AppEnv>, auth: Auth): Promise<MetaVisitor> {
  * settings for Meta, Pinterest and TikTok. Plus the browser's side of the
  * events: Meta's pixel id, and what the browser saw.
  */
-export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
+export function feedRoutes(
+  auth: Auth,
+  feeds: Feeds,
+  meta: MetaEventsService,
+  options: { proxy?: TrackingProxyStatus } = {},
+) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
@@ -435,7 +444,11 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
       }),
       async (c) => {
         c.header("Cache-Control", noStore);
-        return c.json(await meta.list(), 200);
+        const list = await meta.list();
+        return c.json(
+          options.proxy ? { ...list, proxy: options.proxy } : list,
+          200,
+        );
       },
     )
     .openapi(

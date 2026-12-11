@@ -105,9 +105,15 @@ function optIn(client: import("posthog-js").PostHog) {
 function load(key: string) {
   return import("posthog-js")
     .then(({ default: posthog }) => {
+      const uiHost =
+        import.meta.env.VITE_POSTHOG_HOST || "https://us.i.posthog.com";
+      // Route through the first-party reverse proxy (/api/t/ph) by default so
+      // browser capture survives ad blockers; set VITE_POSTHOG_PROXY=false to
+      // send directly to PostHog.
+      const useProxy = import.meta.env.VITE_POSTHOG_PROXY !== "false";
       posthog.init(key, {
-        api_host:
-          import.meta.env.VITE_POSTHOG_HOST || "https://us.i.posthog.com",
+        api_host: useProxy ? "/api/t/ph" : uiHost,
+        ui_host: uiHost,
         autocapture: false,
         capture_pageview: false,
         capture_pageleave: false,

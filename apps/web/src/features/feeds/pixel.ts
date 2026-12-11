@@ -143,11 +143,7 @@ function fire(event: NonNullable<MetaPixelEvent>) {
 export async function trackMeta(input: MetaTrack) {
   try {
     if (!(await ready())) return;
-    const event = await post(
-      "/api/store/meta/events",
-      metaPixelEventSchema,
-      input,
-    );
+    const event = await post("/api/t/collect", metaPixelEventSchema, input);
     if (event) fire(event);
   } catch {
     /* Tracking never stops a sale. */
@@ -225,7 +221,7 @@ export function useMetaPixel({
       if (!pixel || gone) return;
       if (pixel.pixelId) (window as MetaWindow).fbq?.("track", "PageView");
       if (pixel.serverEvents) {
-        void post("/api/store/meta/events", metaPixelEventSchema, {
+        void post("/api/t/collect", metaPixelEventSchema, {
           name: "PageView",
           eventId: metaEventId(),
           pageUrl: window.location.href,

@@ -476,10 +476,15 @@ check.
 ## Check it
 
 ```sh
-pnpm --filter @repo/server exec tsx --test tests/unit/feeds.test.ts tests/unit/ad-platforms.test.ts tests/unit/agent-tools.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/feeds.test.ts tests/unit/ad-platforms.test.ts tests/unit/ad-platforms-ga4-sgtm.test.ts tests/unit/tracking-proxy.test.ts tests/unit/agent-tools.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test --test-concurrency=1 tests/integration/feeds.test.ts tests/integration/feed-presets.test.ts tests/integration/ad-platforms.test.ts tests/integration/store-checkout.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/meta-feeds.spec.ts
 ```
+
+- `apps/server/tests/unit/tracking-proxy.test.ts`: strict PostHog path allowlist & traversal
+  blocking, US/EU asset CDN resolution, GTM / sGTM / gtag script proxy headers & clean 502s,
+  cookie & Authorization stripping, server-side consent blocking on PostHog ingest, and
+  `POST /api/t/collect` validation.
 
 - `apps/server/tests/unit/feeds.test.ts`: rows per variant with every field, templates and
   dropped separators ("Default alive tee, Bone, M"), labels, rules, hold-back reasons, duplicate

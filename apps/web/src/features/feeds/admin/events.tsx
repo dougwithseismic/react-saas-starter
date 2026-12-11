@@ -9,6 +9,7 @@
 import {
   type AdPlatform,
   adPlatformLabels,
+  adPlatforms,
   type EventPlatform,
   type EventPlatformStatus,
   eventPlatformSettingsInputSchema,
@@ -18,27 +19,29 @@ import {
   type MetaStatus,
   metaSettingsInputSchema,
   metaStatusSchema,
+  type TrackingProxyStatus,
 } from "@repo/contracts";
 import {
   Alert,
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Field,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsCard,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Check, Minus } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { z } from "zod";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
@@ -512,48 +515,234 @@ function SettingsForm({
   );
 }
 
-function EventRow({ event }: { event: MetaEventRow }) {
+function FirstPartyTrackingCard({ proxy }: { proxy?: TrackingProxyStatus }) {
+  const posthogOn = proxy?.posthog ?? false;
+  const gtmOn = proxy?.gtm ?? false;
+  const ga4On = proxy?.ga4 ?? false;
+  const scriptsOn = gtmOn || ga4On;
   return (
-    <TableRow>
-      <TableCell className="text-muted-foreground">
-        {adPlatformLabels[event.platform]}
-      </TableCell>
-      <TableCell className="font-[550] text-foreground">
-        {event.eventName}
-        {event.test && (
-          <Badge variant="outline" className="ml-2">
-            Test
-          </Badge>
-        )}
-      </TableCell>
-      <TableCell>
-        <Badge variant={statusBadge[event.status]}>
-          {statusLabel[event.status]}
-        </Badge>
-        {event.lastError && (
-          <span
-            className="mt-0.5 block max-w-72 truncate text-muted-foreground"
-            title={event.lastError}
-          >
-            {event.lastError}
+    <SettingsCard
+      find="tracking.proxy"
+      title="First-party tracking & proxy"
+      description="Browser and server events run through your own domain so GTM, GA4, PostHog and ad conversions stay reliable and respect cookie consent."
+    >
+      <ul className="grid gap-3">
+        <li className="flex items-start gap-2.5">
+          <StatusDot on />
+          <span className="grid gap-0.5">
+            <span className="font-[550] text-foreground">
+              window.dataLayer &amp; Google Consent Mode v2: on
+            </span>
+            <span className="text-muted-foreground">
+              Every browser event, store ecommerce milestone and consent update
+              pushes cleanly to{" "}
+              <code className="font-mono text-[11px] text-foreground">
+                window.dataLayer
+              </code>{" "}
+              with a shared{" "}
+              <code className="font-mono text-[11px] text-foreground">
+                event_id
+              </code>{" "}
+              for deduplication.
+            </span>
           </span>
-        )}
-      </TableCell>
-      <TableCell
-        className="max-w-48 truncate font-mono text-[11px] max-md:hidden"
-        title={event.contentIds.join(", ")}
-      >
-        {event.contentIds.join(", ")}
-      </TableCell>
-      <TableCell className="text-right tabular-nums max-sm:hidden">
-        {event.value !== null && event.currency
-          ? `${event.value.toFixed(2)} ${event.currency}`
-          : ""}
-      </TableCell>
-      <TableCell className="text-muted-foreground tabular-nums">
-        {when(event.sentAt ?? event.createdAt)}
-      </TableCell>
-    </TableRow>
+        </li>
+        <li className="flex items-start gap-2.5">
+          <StatusDot on />
+          <span className="grid gap-0.5">
+            <span className="font-[550] text-foreground">
+              First-party conversion collector: on
+            </span>
+            <span className="text-muted-foreground">
+              Browser conversions post to{" "}
+              <code className="font-mono text-[11px] text-foreground">
+                {proxy?.collectPath ?? "/api/t/collect"}
+              </code>{" "}
+              on your own origin, queueing copies for every connected platform
+              without third-party ad-tracker URLs.
+            </span>
+          </span>
+        </li>
+        <li className="flex items-start gap-2.5">
+          <StatusDot on={posthogOn} />
+          <span className="grid gap-0.5">
+            <span className="font-[550] text-foreground">
+              PostHog reverse proxy: {posthogOn ? "on" : "off"}
+            </span>
+            <span className="text-muted-foreground">
+              Allowlisted proxy at{" "}
+              <code className="font-mono text-[11px] text-foreground">
+                /api/t/ph/*
+              </code>{" "}
+              (strips session cookies and enforces cookie consent server-side)
+              {proxy?.posthogHost
+                ? ` forwarding to ${proxy.posthogHost}.`
+                : "."}
+            </span>
+            {!posthogOn && <Missing names={["POSTHOG_PROJECT_KEY"]} />}
+          </span>
+        </li>
+        <li className="flex items-start gap-2.5">
+          <StatusDot on={scriptsOn} />
+          <span className="grid gap-0.5">
+            <span className="font-[550] text-foreground">
+              First-party GTM / GA4 script proxy: {scriptsOn ? "on" : "off"}
+            </span>
+            <span className="text-muted-foreground">
+              Serves{" "}
+              <code className="font-mono text-[11px] text-foreground">
+                /api/t/gtm.js
+              </code>{" "}
+              {proxy?.sgtmScriptProxy ? "(via your Server-Side GTM host) " : ""}
+              and{" "}
+              <code className="font-mono text-[11px] text-foreground">
+                /api/t/gtag.js
+              </code>{" "}
+              first-party once tracking is allowed.
+            </span>
+            {!scriptsOn && (
+              <Missing names={["GTM_CONTAINER_ID", "GA4_MEASUREMENT_ID"]} />
+            )}
+          </span>
+        </li>
+      </ul>
+    </SettingsCard>
+  );
+}
+
+const eventColumn = createDataTableColumnHelper<MetaEventRow>();
+
+const eventColumns = [
+  eventColumn.accessor("platform", {
+    header: "Platform",
+    cell: (info) => (
+      <span className="text-muted-foreground">
+        {adPlatformLabels[info.getValue()]}
+      </span>
+    ),
+  }),
+  eventColumn.accessor("eventName", {
+    header: "Event",
+    cell: (info) => {
+      const event = info.row.original;
+      return (
+        <span className="font-[550] text-foreground">
+          {event.eventName}
+          {event.test && (
+            <Badge variant="outline" className="ml-2">
+              Test
+            </Badge>
+          )}
+        </span>
+      );
+    },
+  }),
+  eventColumn.accessor("status", {
+    header: "Status",
+    cell: (info) => {
+      const event = info.row.original;
+      return (
+        <>
+          <Badge variant={statusBadge[event.status]}>
+            {statusLabel[event.status]}
+          </Badge>
+          {event.lastError && (
+            <span
+              className="mt-0.5 block max-w-72 truncate text-muted-foreground"
+              title={event.lastError}
+            >
+              {event.lastError}
+            </span>
+          )}
+        </>
+      );
+    },
+  }),
+  eventColumn.accessor((row) => row.contentIds.join(", "), {
+    id: "contentIds",
+    header: "content_ids",
+    cell: (info) => {
+      const joined = info.getValue();
+      return (
+        <span
+          className="block max-w-44 truncate font-mono text-[11px]"
+          title={joined}
+        >
+          {joined}
+        </span>
+      );
+    },
+  }),
+  eventColumn.accessor((row) => row.value ?? -1, {
+    id: "value",
+    header: "Value",
+    cell: (info) => {
+      const event = info.row.original;
+      return (
+        <span className="block text-right tabular-nums">
+          {event.value !== null && event.currency
+            ? `${event.value.toFixed(2)} ${event.currency}`
+            : ""}
+        </span>
+      );
+    },
+  }),
+  eventColumn.accessor((row) => row.sentAt ?? row.createdAt, {
+    id: "when",
+    header: "When",
+    cell: (info) => (
+      <span className="text-muted-foreground tabular-nums">
+        {when(info.getValue())}
+      </span>
+    ),
+  }),
+];
+
+function RecentEventsTable({ events }: { events: MetaEventRow[] }) {
+  const [platformFilter, setPlatformFilter] = useState<string>("all");
+  const filtered = useMemo(
+    () =>
+      platformFilter === "all"
+        ? events
+        : events.filter((event) => event.platform === platformFilter),
+    [events, platformFilter],
+  );
+  return (
+    <DataTable
+      data={filtered}
+      columns={eventColumns}
+      getRowId={(row) => row.id}
+      pageSize={10}
+      dense
+      ariaLabel="Recent server conversion events"
+      searchPlaceholder="Filter events, IDs, errors..."
+      globalFilterFn={(row, query) =>
+        adPlatformLabels[row.platform].toLowerCase().includes(query) ||
+        row.eventName.toLowerCase().includes(query) ||
+        row.status.toLowerCase().includes(query) ||
+        row.eventId.toLowerCase().includes(query) ||
+        row.contentIds.some((id) => id.toLowerCase().includes(query)) ||
+        (row.lastError?.toLowerCase().includes(query) ?? false)
+      }
+      toolbar={
+        <Select value={platformFilter} onValueChange={setPlatformFilter}>
+          <SelectTrigger
+            aria-label="Filter by platform"
+            className="h-8 w-40 text-[12px]"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All platforms</SelectItem>
+            {adPlatforms.map((platform) => (
+              <SelectItem key={platform} value={platform}>
+                {adPlatformLabels[platform]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    />
   );
 }
 
@@ -614,6 +803,7 @@ export default function AdminMetaEventsPage() {
                 <Tile label="Waiting" value={totals.queued} />
                 <Tile label="Failed" value={totals.failed} />
               </div>
+              <FirstPartyTrackingCard proxy={data.proxy} />
               <Connection status={data.status} />
               <SettingsForm
                 key={`${data.status.testEventCode}-${data.status.limitedDataUse}`}
@@ -629,7 +819,7 @@ export default function AdminMetaEventsPage() {
               ))}
               <SettingsCard
                 title="Recent events"
-                description="The last 50 the server sent or tried to, every platform's, newest first. Meta's pixel sends the same events with the same ids from the browser, and Meta counts each once."
+                description="The last 50 the server sent or tried to, every platform's, newest first. Browser tags and window.dataLayer share the same event_id so platforms count each conversion once."
               >
                 {data.events.length === 0 ? (
                   <p className="text-muted-foreground">
@@ -638,32 +828,10 @@ export default function AdminMetaEventsPage() {
                       ? "None: the server sends events once a platform's variables are set."
                       : data.status.consentMode !== "opt-in"
                         ? "None: the platforms wait for the cookie banner to ask for consent."
-                        : "None yet. They start when a visitor who said yes views a product."}
+                        : "None yet. They start when a visitor who said yes interacts with the site or store."}
                   </p>
                 ) : (
-                  <div className="-mx-3.25 overflow-x-auto">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Platform</TableHead>
-                          <TableHead>Event</TableHead>
-                          <TableHead>Status</TableHead>
-                          <TableHead className="max-md:hidden">
-                            content_ids
-                          </TableHead>
-                          <TableHead className="text-right max-sm:hidden">
-                            Value
-                          </TableHead>
-                          <TableHead>When</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {data.events.map((event) => (
-                          <EventRow key={event.id} event={event} />
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
+                  <RecentEventsTable events={data.events} />
                 )}
               </SettingsCard>
             </>

@@ -413,6 +413,8 @@ import {
   supportSettingsOf,
 } from "../modules/support/service.js";
 import { supportTeamRoutes } from "../modules/support/team-routes.js";
+import { trackingProxyStatus } from "../modules/tracking-proxy/proxy.js";
+import { trackingProxyRoutes } from "../modules/tracking-proxy/routes.js";
 import { videoRoutes } from "../modules/videos/routes.js";
 import { createVideos, type Videos } from "../modules/videos/service.js";
 import { webhookRoutes } from "../modules/webhooks/routes.js";
@@ -1561,7 +1563,19 @@ export function apiRoutes(
     )
     .route("/api", podcastRoutes(auth, podcast))
     .route("/", newsletterTrackingRoutes(newsletter.sending))
-    .route("/api", feedRoutes(auth, feeds, meta))
+    .route(
+      "/api",
+      feedRoutes(auth, feeds, meta, { proxy: trackingProxyStatus(env) }),
+    )
+    .route(
+      "/api",
+      trackingProxyRoutes({
+        env,
+        auth,
+        meta,
+        logger: createLogger(env),
+      }),
+    )
     .route("/api", adsRoutes(auth, ads))
     .route("/", feedFileRoutes(feeds))
     .route(
