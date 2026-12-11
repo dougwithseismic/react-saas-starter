@@ -38,4 +38,5 @@ Give the starter two rock-solid, reusable admin UI primitives in `@repo/ui` — 
 
 ## Implementation Notes
 
-_(Filled after shipping)_
+- **Part A (LIVE 2026-12-11, PR #357, `cabe440f5`):** Added `@tanstack/react-table` v9 to `@repo/ui`; implemented `DataTable` (`packages/ui/src/components/data-table.tsx`, defaulting to 10 rows/page with 10/25/50 selector, sorting, search, custom toolbar, clickable rows, sub-rows) and `Combobox` / `MultiCombobox` (`packages/ui/src/components/combobox.tsx`) with workshops and unit tests (`apps/web/tests/data-table-combobox.test.tsx`). Verified live on `starter.withseismic.com`: `/ui-kit` renders 72 live component cards including `DataTable` (`Showing 1–10 of 14`), `Combobox`, and `MultiCombobox`, and `/changelog` lists the release entry with 0 console/network errors.
+- **Part B:** Building on `autopilot/157b-developers-tables`.

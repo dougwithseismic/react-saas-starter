@@ -19,4 +19,5 @@ Make this codebase something we are proud to hand to clients and developers to b
 
 ## Implementation Notes
 
-_(Filled after shipping)_
+- **Part A (LIVE 2026-12-11, PR #358, `8dd71a3f6`):** Split `apps/server/src/modules/community/service.ts` from **4,904 → 255 lines** across 14 cohesive sub-modules (`admin.ts`, `chat.ts`, `digests.ts`, `feeds.ts`, `helpers.ts`, `join.ts`, `moderation.ts`, `notifications.ts`, `polls.ts`, `posts.ts`, `preferences.ts`, `queue.ts`, `scope.ts`, `shared.ts`), all under 680 lines, strict acyclic DAG, 100% backwards-compatible exports, updated `docs/handbook/45-community.md`. Verified live on `starter.withseismic.com`: `/healthz` 200, `/community` 200, `/api/community` 200 with sample spaces, `/api/admin/community/spaces` 401 signed out.
+- **Part B:** Building on `autopilot/160b-tickets-media-refactor` (`events/tickets.ts` & `media/service.ts`).
