@@ -7,6 +7,7 @@
  * `modules/community/service.js`.
  */
 import type { Database } from "@repo/db";
+import type { AnalyticsSink } from "../analytics/analytics.js";
 import type { Profiles } from "../members/profiles.js";
 import { createPolls, type Polls } from "../polls/service.js";
 import type { Realtime } from "../realtime/hub.js";
@@ -55,6 +56,7 @@ export function createCommunity(
     mailReady: givenMailReady,
     membersHomePath,
     polls: givenPolls,
+    analytics,
   }: {
     preview?: LinkPreviewer;
     now?: () => Date;
@@ -66,6 +68,7 @@ export function createCommunity(
     membersHomePath?: () => Promise<string>;
     /** Polls' votes (PRD 120). */
     polls?: Polls;
+    analytics?: AnalyticsSink;
   } = {},
 ) {
   const polls = givenPolls ?? createPolls(db, { now });
@@ -84,6 +87,7 @@ export function createCommunity(
     membersHomePath,
     getMailReady: () => mailReady,
     getLiveChannel: () => liveChannel,
+    analytics,
   };
 
   const scope = createCommunityScope(runtime);

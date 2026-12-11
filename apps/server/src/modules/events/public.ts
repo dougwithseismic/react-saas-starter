@@ -7,6 +7,7 @@
  */
 import type { Database } from "@repo/db";
 import type { Environment } from "../../config/env.js";
+import type { AnalyticsSink } from "../analytics/analytics.js";
 import { createEmailSender, emailConfigured } from "../auth/email.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import { type Community, readsSpaceNow } from "../community/service.js";
@@ -38,6 +39,7 @@ export function createPublicEvents(
       transport: () => Transport | null;
       block: () => Promise<string | null>;
     };
+    analytics?: AnalyticsSink;
   },
 ) {
   return createEvents(db, {
@@ -53,5 +55,6 @@ export function createPublicEvents(
     siteTitle: deps.siteTitle,
     opensSpace: readsSpaceNow(deps.community),
     newsletter: deps.newsletter,
+    analytics: deps.analytics,
   });
 }

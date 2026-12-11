@@ -47,6 +47,7 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import type { AnalyticsSink } from "../analytics/analytics.js";
 import { coverOf, statusOf } from "../community/events.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
 import { readStoreSettings } from "../store/service.js";
@@ -110,6 +111,7 @@ export type DoorDeps = {
   now?: () => Date;
   /** Emails a door sale's tickets to the address given (tickets.ts). */
   mailTickets?: (filter: { ids: string[] }) => Promise<unknown>;
+  analytics?: AnalyticsSink;
 };
 
 /** Who's at the door: an admin (their id and name) or door staff. */
@@ -374,6 +376,11 @@ export function createDoor(db: Database, deps: DoorDeps) {
             )
             .returning();
           if (admitted) {
+            deps.analytics?.capture(
+              "event.checked_in",
+              admitted.buyerUserId ?? `ticket:${admitted.id}`,
+              { event: eventId },
+            );
             answer(scan, "admitted", admitted);
             continue;
           }

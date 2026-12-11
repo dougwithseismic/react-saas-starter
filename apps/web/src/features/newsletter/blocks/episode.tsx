@@ -27,6 +27,7 @@ import {
   RotateCw,
 } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { analytics } from "../../../lib/analytics";
 import { api, post, problemOf } from "../../../lib/api";
 import { sessionOptions } from "../../auth/queries";
 import { signInHref } from "../../site/paywall/actions";
@@ -55,6 +56,7 @@ function Player({
   duration: number;
 }) {
   const element = useRef<HTMLAudioElement | null>(null);
+  const trackedPlay = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [at, setAt] = useState(0);
   const [length, setLength] = useState(duration);
@@ -91,6 +93,12 @@ function Player({
         onPlay={() => {
           setPlaying(true);
           setFailed(false);
+          if (!trackedPlay.current) {
+            trackedPlay.current = true;
+            analytics.track("newsletter_podcast_played", {
+              post: title.slice(0, 120),
+            });
+          }
         }}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}

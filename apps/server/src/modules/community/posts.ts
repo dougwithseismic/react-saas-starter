@@ -123,6 +123,11 @@ export function createCommunityPosts(
     if (!held) await announce(scope, space, post, post, readers);
     // Held, it still shows to its author and the moderators.
     await chatChanged(space, post.id);
+    if (!held) {
+      runtime.analytics?.capture("community.post_created", me.id, {
+        space: space.row.slug,
+      });
+    }
     return { id: post.id, space: space.row.slug, held };
   }
 
@@ -283,6 +288,11 @@ export function createCommunityPosts(
     await markRead(me.id, post.id);
     if (!held) await announce(scope, into, created, post, readers);
     await chatChanged(into, post.id);
+    if (!held) {
+      runtime.analytics?.capture("community.reply_created", me.id, {
+        space: into.row.slug,
+      });
+    }
     return { id: created.id, postId: post.id, held };
   }
 

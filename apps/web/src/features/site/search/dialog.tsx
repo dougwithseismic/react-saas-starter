@@ -23,6 +23,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { analytics } from "../../../lib/analytics";
 import { useEditing, useSite } from "../kit/editable";
 import { wrapTab } from "../kit/focus";
 import { useScrollLock } from "../scroll-lock";
@@ -67,6 +68,16 @@ function SearchDialog({ language }: { language?: string }) {
   const search = useQuery(siteSearchOptions(sent, language));
   const shown = sent ? search.data : undefined;
   const results = shown?.results ?? [];
+  // Track each settled site search once (PRD 162).
+  const lastTrackedQuery = useRef("");
+  useEffect(() => {
+    if (!shown?.query || shown.query === lastTrackedQuery.current) return;
+    lastTrackedQuery.current = shown.query;
+    analytics.track("site_searched", {
+      q: shown.query,
+      results: shown.results.length,
+    });
+  }, [shown]);
   // The highlighted result, reset to the first whenever the results change.
   const [pick, setPick] = useState({ query: "", index: 0 });
   const active =

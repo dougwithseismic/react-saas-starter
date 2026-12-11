@@ -252,6 +252,11 @@ export function createCommunityJoin(
       .where(and(eq(r.id, id), eq(r.status, "pending")))
       .returning({ id: r.id });
     if (!done) throw fail(409, "Someone decided that request a moment ago");
+    if (status === "approved") {
+      runtime.analytics?.capture("community.joined", row.userId, {
+        how: row.spaceId ? "space_approved" : "approved",
+      });
+    }
     return { userId: row.userId, spaceId: row.spaceId };
   }
 

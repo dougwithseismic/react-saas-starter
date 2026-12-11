@@ -4,8 +4,9 @@ import {
   liveLimits,
 } from "@repo/contracts";
 import { analyticsPath, createClientAnalytics } from "./analytics-core";
+import { dataLayerPlugin, pushConsentMode } from "./analytics-datalayer";
 import { firstPartyPlugin } from "./analytics-first-party";
-import { allowed, onAllowed, onRevoked } from "./consent";
+import { allowed, marketingAllowed, onAllowed, onRevoked } from "./consent";
 
 // Event names come from the registry in @repo/contracts (PRD 31): an
 // unregistered name is a type error here and dropped by the server. With
@@ -13,10 +14,33 @@ import { allowed, onAllowed, onRevoked } from "./consent";
 export const analytics = createClientAnalytics<ClientEventName>([], () =>
   allowed(),
 );
-// Every event goes to our own table; PostHog, below, only when it is set up.
+// Every event goes to our own table and to window.dataLayer (GTM/GA4);
+// PostHog, below, only when it is set up.
 analytics.use(firstPartyPlugin());
-// After a yes, PostHog learns who's signed in (the page view is the router's).
-onAllowed(() => analytics.allowed());
+analytics.use(dataLayerPlugin());
+// Google Consent Mode v2 (PRD 162): push default state on boot, then update
+// whenever the visitor grants or revokes cookie consent.
+if (typeof window !== "undefined") {
+  pushConsentMode("default", {
+    analytics: allowed(),
+    marketing: marketingAllowed(),
+  });
+}
+// After a yes, PostHog learns who's signed in and Consent Mode updates.
+onAllowed(() => {
+  pushConsentMode("update", {
+    analytics: allowed(),
+    marketing: marketingAllowed(),
+  });
+  analytics.allowed();
+});
+onRevoked(() => {
+  pushConsentMode("update", {
+    analytics: false,
+    marketing: false,
+  });
+  return false;
+});
 const key = import.meta.env.VITE_POSTHOG_PROJECT_KEY;
 if (key) {
   // Loaded on the first event, so PostHog sets nothing before tracking is

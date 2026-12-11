@@ -25,6 +25,7 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import type { AnalyticsSink } from "../analytics/analytics.js";
 import type { SendEmail } from "../auth/email.js";
 import type {
   BillingHookContext,
@@ -440,6 +441,7 @@ export type TicketsDeps = {
   followUp?: Pick<FollowUp, "email">;
   /** An event's fields for its emails (PRD 155, part E). */
   emailFields?: (event: EventRow) => Promise<Record<string, string>>;
+  analytics?: AnalyticsSink;
 };
 
 /**

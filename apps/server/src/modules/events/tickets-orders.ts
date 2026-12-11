@@ -289,9 +289,20 @@ export function createTicketOrders(
           })
           .where(inArray(tickets.id, ids));
         await noteOverLimit(tx, order, at);
-        context.afterCommit(
-          () => void emails.mailTickets({ ids }).catch(() => undefined),
-        );
+        context.afterCommit(() => {
+          runtime.deps.analytics?.capture(
+            "event.ticket_purchased",
+            order.userId ?? `event:${event.id}`,
+            {
+              event: event.id,
+              order: order.id,
+              amount: order.total,
+              currency: order.currency,
+              quantity: ids.length,
+            },
+          );
+          void emails.mailTickets({ ids }).catch(() => undefined);
+        });
         return;
       }
       await tx

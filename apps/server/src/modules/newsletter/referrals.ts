@@ -27,6 +27,7 @@ import { and, asc, count, type Database, eq, lte, schema, sql } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
+import type { AnalyticsSink } from "../analytics/analytics.js";
 import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
 import { newsletterActor, readSettings, settingsId } from "./service.js";
@@ -57,6 +58,7 @@ export type ReferralsDeps = {
   origin: string;
   audience: Pick<Audience, "byUnsubscribeToken">;
   audit?: Pick<Audit, "record">;
+  analytics?: AnalyticsSink;
   logger: Pick<Logger, "warn">;
   now?: () => Date;
 };
@@ -419,7 +421,14 @@ export function createReferrals(db: Database, deps: ReferralsDeps) {
             ),
           )
           .returning({ referrerId: referrals.referrerId });
-        if (counted) await grantDue(counted.referrerId);
+        if (counted) {
+          deps.analytics?.capture(
+            "newsletter.referral_converted",
+            `referral:${subscriber.id}`,
+            { referrer: counted.referrerId },
+          );
+          await grantDue(counted.referrerId);
+        }
       } catch (error) {
         logger.warn(
           { errorName: error instanceof Error ? error.name : "Error" },

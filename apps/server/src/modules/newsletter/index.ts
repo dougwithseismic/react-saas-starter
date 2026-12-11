@@ -6,6 +6,7 @@
 import type { Database } from "@repo/db";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
+import type { AnalyticsSink } from "../analytics/analytics.js";
 import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
 import { currentEmailDesign } from "../email/brand.js";
@@ -27,6 +28,7 @@ export type NewsletterOptions = {
     "unsubscribeToken" | "unsubscribe" | "byUnsubscribeToken"
   >;
   audit?: Pick<Audit, "record">;
+  analytics?: AnalyticsSink;
   /** The provider; without one, the environment's (tests pass a fake). */
   provider?: ProviderInfo;
   resolver?: DnsResolver;
@@ -101,6 +103,7 @@ export function createNewsletter(
     origin: env.APP_ORIGIN,
     audience: options.audience,
     audit: options.audit,
+    analytics: options.analytics,
     logger: options.logger,
     now: options.now,
   });

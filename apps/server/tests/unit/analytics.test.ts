@@ -7,7 +7,9 @@ import {
   eventProperties,
   goalStepSchema,
   stepMatches,
+  toConversionEvent,
 } from "@repo/contracts";
+import { posthogServerListener } from "../../src/modules/analytics/analytics.js";
 import {
   cleanHref,
   cleanPath,
@@ -147,4 +149,77 @@ test("goal steps match events by name, path and address", () => {
     describeGoal({ match: "any", events: [signUp] }),
     "Clicked a link to anything under /sign-up",
   );
+});
+
+test("posthogServerListener forwards all server events and ignores client events (PRD 162A)", () => {
+  const sent: Array<{
+    event: string;
+    distinctId: string;
+    properties?: Record<string, unknown>;
+  }> = [];
+  const listener = posthogServerListener({
+    capture: (payload) => sent.push(payload),
+  });
+  const at = new Date("2026-12-11T18:00:00Z");
+
+  // Client events are captured by the browser plugin, never re-sent by the server listener.
+  listener({
+    name: "page_viewed",
+    source: "client",
+    visitorId: "vis_1",
+    userId: null,
+    sessionId: "sess_1",
+    path: "/pricing",
+    referrer: null,
+    properties: {},
+    occurredAt: at,
+  });
+  assert.equal(sent.length, 0);
+
+  // Server events written directly to eventStore (store.*, booking.*, event.*, etc.) flow to PostHog.
+  listener({
+    name: "store.purchased",
+    source: "server",
+    visitorId: "vis_2",
+    userId: null,
+    sessionId: null,
+    path: "/checkout",
+    referrer: null,
+    properties: { order: "ord_1", amount: 2900, currency: "gbp", items: 1 },
+    occurredAt: at,
+  });
+  listener({
+    name: "billing.subscribed",
+    source: "server",
+    visitorId: null,
+    userId: null,
+    sessionId: null,
+    path: null,
+    referrer: null,
+    properties: {
+      organizationId: "org_1",
+      plan: "pro",
+      amount: 1500,
+      currency: "gbp",
+    },
+    occurredAt: at,
+  });
+
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0]?.event, "store.purchased");
+  assert.equal(sent[0]?.distinctId, "vis_2");
+  assert.equal(sent[0]?.properties?.source, "server");
+  assert.equal(sent[1]?.event, "billing.subscribed");
+  assert.equal(sent[1]?.distinctId, "organization:org_1");
+});
+
+test("new module events map cleanly to canonical conversion events (PRD 162A)", () => {
+  assert.equal(toConversionEvent("booking.booked"), "Schedule");
+  assert.equal(toConversionEvent("booking.package_purchased"), "Purchase");
+  assert.equal(toConversionEvent("event.registered"), "CompleteRegistration");
+  assert.equal(toConversionEvent("event.ticket_purchased"), "Purchase");
+  assert.equal(toConversionEvent("gift.purchased"), "Purchase");
+  assert.equal(toConversionEvent("community.joined"), "CompleteRegistration");
+  assert.equal(toConversionEvent("site_searched"), "Search");
+  assert.equal(toConversionEvent("support_started"), "Lead");
 });

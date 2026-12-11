@@ -12,6 +12,7 @@ import {
   cartSchema,
   checkoutInfoSchema,
   checkoutSessionSchema,
+  minorToMajor,
   publicOrderSchema,
 } from "@repo/contracts";
 import {
@@ -21,6 +22,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
+import { analytics } from "../../../lib/analytics";
+import { pushDataLayerEvent } from "../../../lib/analytics-datalayer";
 import { api, post, remove } from "../../../lib/api";
 import { metaEventId, trackMeta } from "../../feeds/pixel";
 import { onCartHint, readCartHint, writeCartHint } from "./hints";
@@ -64,15 +67,62 @@ export function useCartActions() {
     }) => post("/api/store/cart/items", cartChangeSchema, input),
     onSuccess: (change: CartChange, input) => {
       settle(change.cart);
-      // Meta's AddToCart (PRD 103), when it went in.
-      if (change.cart.lines.some((each) => each.variantId === input.variantId))
+      // Meta's AddToCart (PRD 103) + GTM dataLayer with shared event_id (PRD 162).
+      const added = change.cart.lines.find(
+        (each) => each.variantId === input.variantId,
+      );
+      if (added) {
+        const eventId = metaEventId();
+        const quantity = Math.min(Math.max(input.quantity, 1), 99);
+        const value = minorToMajor(
+          added.unitPrice * quantity,
+          change.cart.currency,
+        );
+        pushDataLayerEvent(
+          "store.added_to_cart",
+          {
+            product: added.productId,
+            variant: added.variantId,
+            quantity,
+            amount: added.unitPrice * quantity,
+            currency: change.cart.currency,
+          },
+          {
+            eventId,
+            allowed: analytics.sending(),
+            ecommerce: {
+              currency: change.cart.currency.toUpperCase(),
+              ...(value !== undefined ? { value } : {}),
+              items: [
+                {
+                  item_id: added.variantId,
+                  item_name: added.title,
+                  ...(added.variantTitle
+                    ? { item_variant: added.variantTitle }
+                    : {}),
+                  ...(minorToMajor(added.unitPrice, change.cart.currency) !==
+                  undefined
+                    ? {
+                        price: minorToMajor(
+                          added.unitPrice,
+                          change.cart.currency,
+                        ),
+                      }
+                    : {}),
+                  quantity,
+                },
+              ],
+            },
+          },
+        );
         void trackMeta({
           name: "AddToCart",
-          eventId: metaEventId(),
+          eventId,
           variantId: input.variantId,
-          quantity: Math.min(Math.max(input.quantity, 1), 99),
+          quantity,
           pageUrl: window.location.href,
         });
+      }
     },
   });
   const setQuantity = useMutation({

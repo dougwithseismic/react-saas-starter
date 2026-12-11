@@ -2,6 +2,24 @@
 
 ## 2026-12-11
 
+### Complete analytics event registry, PostHog server parity & GTM `window.dataLayer` (PRD 162, part A) · New
+- Expanded the canonical `analyticsEvents` registry across all modules with first-party revenue and
+  soft events for **Bookings** (`booking.booked`, `booking.cancelled`, `booking.rescheduled`,
+  `booking.package_purchased`), **Events & Tickets** (`event_viewed`, `event.registered`,
+  `event.ticket_purchased`, `event.checked_in`), **Newsletter** (`newsletter_post_viewed`,
+  `newsletter_poll_voted`, `newsletter_podcast_played`, `newsletter.referral_converted`),
+  **Community** (`community.joined`, `community.post_created`, `community.reply_created`),
+  **Site Search** (`site_searched`), **Support** (`support_started`, `support_rated`), and
+  **Gifts** (`gift.purchased`, `gift.redeemed`) — all selectable in Admin → Analytics and A/B test
+  goals.
+- Fixed server-side PostHog parity by forwarding every stored server event via `eventStore.onRecorded`
+  so `store.*`, `form.submitted`, `course.*`, `booking.*`, `event.*`, `community.*`, and `gift.*`
+  reach PostHog automatically without duplicates.
+- Added a first-class **`window.dataLayer`** plugin (`analytics-datalayer.ts`) and **Google Consent
+  Mode v2** (`default` on boot, `update` on cookie banner accept/reject), pushing GA4/GTM-standard
+  event names, `{ ecommerce: null }` resets before ecommerce events, and shared `event_id`s for
+  browser ↔ server deduplication while staying suppressed in preview frames.
+
 ### Resilient A/B comparison viewports, preview-frame isolation & chunk-load recovery (PRD 161) · Fixed
 - Fixed a crash in **A/B Comparison** (`/admin/experiments/$experimentId/compare`) where switching
   from desktop to mobile (`390px`) could trigger a lazy `install-prompt` chunk load inside the

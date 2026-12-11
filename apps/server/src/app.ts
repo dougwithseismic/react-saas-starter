@@ -377,6 +377,7 @@ export function createApp(
     gateway: (): StoreCheckoutGateway | null | undefined =>
       billing.storeGateway,
     logger,
+    analytics: events.sink,
   });
   const billing =
     givenBilling ??
@@ -753,7 +754,13 @@ export function createApp(
   // The newsletter (PRD 100): an unsubscribe from any email stops the next
   // send, and a scheduled post going live changes the site.
   const newsletter =
-    givenNewsletter ?? createNewsletter(db, env, { logger, audience, audit });
+    givenNewsletter ??
+    createNewsletter(db, env, {
+      logger,
+      audience,
+      audit,
+      analytics: events.sink,
+    });
   // Posts in the site's other languages (PRD 100, part C2), in the
   // sitemap and search as well as at their own addresses.
   const postTranslations = createPostTranslations(db, {
@@ -868,6 +875,7 @@ export function createApp(
     profiles,
     membersHomePath: () =>
       siteSettings.current().then((saved) => saved.membersHome.path),
+    analytics: events.sink,
   });
   // Events for anyone (PRD 147): /events, registration and its emails.
   const publicEvents =
@@ -887,6 +895,7 @@ export function createApp(
         transport: () => newsletter.provider.transport,
         block: () => newsletter.sending.block(),
       },
+      analytics: events.sink,
     });
   const openEvent = eventOpens(publicEvents, auth);
   // Every public address, which an admin's redirect never shadows.

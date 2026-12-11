@@ -247,6 +247,15 @@ export function createBookingActions(
       });
     const href = bookingHref(secret, placed.id);
     if (!placed.orderId) {
+      deps.analytics?.capture(
+        "booking.booked",
+        viewer?.id ?? `booking:${placed.id}`,
+        {
+          type: placed.row.slug,
+          amount: 0,
+          currency: store.currency,
+        },
+      );
       await emails.mailDue([placed.id]).catch(() => undefined);
       return { kind: "booked", href };
     }
@@ -478,8 +487,12 @@ export function createBookingActions(
         throw error;
       });
     const id = bookingIdOf(secret, token) ?? "";
+    const moved = await view(token);
+    deps.analytics?.capture("booking.rescheduled", `booking:${id}`, {
+      type: moved.title,
+    });
     await emails.mailDue([id]).catch(() => undefined);
-    return view(token);
+    return moved;
   }
 
   /**
@@ -560,6 +573,11 @@ export function createBookingActions(
     // Should this fail, the ticker asks again in 10 minutes.
     if (done.refundKey)
       await bookingOrders.settleRefund(done.row.id).catch(() => undefined);
+    deps.analytics?.capture(
+      "booking.cancelled",
+      done.row.userId ?? `booking:${done.row.id}`,
+      done.row.typeId ? { type: done.row.typeId } : undefined,
+    );
     await emails.mailDue([done.row.id]).catch(() => undefined);
   }
 
