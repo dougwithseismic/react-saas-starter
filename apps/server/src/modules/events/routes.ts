@@ -192,8 +192,8 @@ export function eventRoutes(
   const pagesStatus = async () => {
     const live = await events.livePages();
     return {
-      event: live.has(eventPageSlugs.event),
-      list: live.has(eventPageSlugs.list),
+      event: live.defaultEvent,
+      list: live.list !== null,
     };
   };
   // Registrations per address in ten minutes: plenty for a household, not
@@ -907,15 +907,23 @@ export function eventRoutes(
           },
         }),
         async (c) => {
+          const asked = c.req.valid("query").event;
           // Drafts only for an admin: a content editor designs with the
           // published events, as with posts and courses.
-          const preview = await events.preview(c.req.valid("query").event, {
+          const preview = await events.preview(asked, {
             drafts: await seesDrafts(c, auth),
           });
           const privacy = privacyOf(c);
           if (!privacy.masks) return c.json(preview, 200);
           // A read-only account designs with the sample event: a real
-          // one's words stay hidden, as Admin → Events hides them.
+          // one's words stay hidden, as Admin → Events hides them. Mark the
+          // asked-for event hidden when it's a draft or a masked real event,
+          // so a block pinned to it doesn't say it's gone.
+          const maskedAsked =
+            Boolean(asked) &&
+            preview.shown !== null &&
+            preview.shown.event.slug === asked &&
+            !privacy.shows(preview.shown.event.id);
           return c.json(
             {
               events: preview.events.map((event) => ({
@@ -926,6 +934,7 @@ export function eventRoutes(
                 preview.shown && privacy.shows(preview.shown.event.id)
                   ? preview.shown
                   : null,
+              ...(preview.hidden || maskedAsked ? { hidden: true } : {}),
             },
             200,
           );

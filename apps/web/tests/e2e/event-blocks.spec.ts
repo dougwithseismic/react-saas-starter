@@ -613,3 +613,66 @@ test("on an event's design a picked event says it's on every event's page", asyn
   await expect(canvas.getByText("Can't show this event here.")).toBeVisible();
   await expect(canvas.getByText(/any more/)).toHaveCount(0);
 });
+
+test("a block pinned to a hidden draft event says it can't be shown, not that it's gone", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The editor's panels need a wide screen",
+  );
+  const pinned = {
+    ...draft,
+    id: "page_pinned_draft",
+    content: {
+      ROOT: node("Page", {}, null, ["hosts"]),
+      hosts: {
+        ...node(
+          "EventHosts",
+          { event: draftEvent.slug, heading: "Who's speaking" },
+          "ROOT",
+        ),
+        custom: { displayName: "Hosts" },
+      },
+    } as unknown as PageContent,
+  };
+  await admin(page, pinned);
+  // Demo viewer / content editor preview: drafts aren't listed, and the
+  // asked-for draft comes back marked `hidden: true` without leaking it.
+  await page.route("**/api/admin/event-pages/preview*", (route) => {
+    const slug = new URL(route.request().url()).searchParams.get("event");
+    const preview: EventPreview = {
+      events: [
+        {
+          slug: meetup.slug,
+          title: "Hidden in the demo",
+          startsAt: meetup.startsAt,
+          timeZone: meetup.timeZone,
+          published: true,
+          cancelled: false,
+          past: false,
+        },
+      ],
+      shown: null,
+      ...(slug === draftEvent.slug ? { hidden: true } : {}),
+    };
+    return route.fulfill({ json: preview });
+  });
+  await page.goto(`/admin/pages/${pinned.id}/edit`);
+  await expect(page.getByRole("status")).toHaveText("Saved", {
+    timeout: 15_000,
+  });
+  const canvas = page.locator(".page-editor-frame");
+  await expect(canvas.getByText("Can't show this event here.")).toBeVisible();
+  await expect(canvas.getByText(/any more/)).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "Layers" }).click();
+  await page
+    .getByRole("navigation", { name: "Layers" })
+    .getByRole("button", { name: /^Hosts/ })
+    .click();
+  const panel = page.getByRole("complementary", { name: "Style" });
+  await expect(
+    panel.getByRole("combobox", { name: "Event", exact: true }),
+  ).toContainText(`/events/${draftEvent.slug}: hidden`);
+});

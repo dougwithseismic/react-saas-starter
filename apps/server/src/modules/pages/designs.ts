@@ -23,6 +23,8 @@
  * delete waits for a choice, or the choice finds the design gone.
  */
 import {
+  courseAddress,
+  coursePageSlugs,
   type DesignCreate,
   type DesignSourceId,
   type DesignStarter,
@@ -33,8 +35,12 @@ import {
   designSlugFor,
   designSourceOf,
   designSources,
+  eventPageSlugs,
+  eventsAddress,
   type PageContent,
   pageLimits,
+  splitLanguage,
+  storeAddress,
 } from "@repo/contracts";
 import {
   type AnyPgColumn,
@@ -130,6 +136,38 @@ const goneDesign = () =>
     message: "That design doesn't exist any more. Refresh the list.",
   });
 
+/**
+ * Visibility flags from the live design page that draws an item (or /shop):
+ * matches `SeoEntry` (`noindex`, `private`, `unsearched`), derived from the
+ * winning design's published snapshot and password.
+ */
+export type DesignPageFlags = {
+  noindex?: true;
+  private?: true;
+  unsearched?: true;
+};
+
+/**
+ * The sitemap, search and share-card flags a published page carries: a
+ * password-protected page is always `noindex` and `private` (stays out of
+ * the sitemap, llms files, site search and share cards); `noindex` keeps it
+ * out of the sitemap and llms files; `inSiteSearch: false` keeps it out of
+ * site search.
+ */
+export function pageSeoFlags(row: {
+  published: { noindex?: boolean; inSiteSearch?: false } | null;
+  passwordHash: string | null;
+}): DesignPageFlags {
+  const isPrivate = row.passwordHash !== null;
+  return {
+    ...(row.published?.noindex || isPrivate ? { noindex: true as const } : {}),
+    ...(isPrivate ? { private: true as const } : {}),
+    ...(row.published?.inSiteSearch === false
+      ? { unsearched: true as const }
+      : {}),
+  };
+}
+
 export function createDesigns<Row extends UserRow, User>(
   db: Database,
   source: DesignSource<Row, User>,
@@ -141,7 +179,11 @@ export function createDesigns<Row extends UserRow, User>(
   /** The page Site settings names as the default, in a query. */
   const namedDefault = sql`(select ${siteSettings.designDefaults}->>${sourceId}::text from ${siteSettings} where ${siteSettings.id} = 'site')`;
   /** A design page that's published, so visitors can be shown it. */
-  const liveDesign = and(isNotNull(pages.publishedAt), designPages);
+  const liveDesign = and(
+    isNotNull(pages.publishedAt),
+    isNotNull(pages.published),
+    designPages,
+  );
   /** An item's own design or the named default: what `pageFor` tries first. */
   const ownOrDefault = or(
     eq(pages.id, item.designId),
@@ -297,6 +339,25 @@ export function createDesigns<Row extends UserRow, User>(
     return page.slug === base ? none : { designId, design: page.title };
   }
 
+  /**
+   * The default design's visibility flags when live (the named default if
+   * it's live, else the first design if it is), or null when neither is.
+   */
+  async function defaultPage(): Promise<DesignPageFlags | null> {
+    const [row] = await db
+      .select({
+        published: pages.published,
+        passwordHash: pages.passwordHash,
+      })
+      .from(pages)
+      .where(
+        and(liveDesign, or(eq(pages.id, namedDefault), eq(pages.slug, base))),
+      )
+      .orderBy(desc(sql`${pages.id} is not distinct from ${namedDefault}`))
+      .limit(1);
+    return row ? pageSeoFlags(row) : null;
+  }
+
   return {
     /**
      * The designs for the source's Designs tab: the default first, each
@@ -399,31 +460,45 @@ export function createDesigns<Row extends UserRow, User>(
       return row && !row.pinned ? row.slug : base;
     },
 
+    defaultPage,
+
     /**
      * Whether the default design is live, so items have a page to show:
      * the one named if it's live, else the first design if it is.
      */
     async defaultLive() {
-      const [live] = await db
-        .select({ id: pages.id })
-        .from(pages)
-        .where(
-          and(liveDesign, or(eq(pages.slug, base), eq(pages.id, namedDefault))),
-        )
-        .limit(1);
-      return Boolean(live);
+      return (await defaultPage()) !== null;
     },
 
     /**
-     * The ids of the items with a live page to show, as `pageFor` draws
-     * them: every item while the first design is live; else one whose own
-     * design or the named default is live (an item pinned to the first
-     * design needs that one). For the sitemap and search, so an item on
-     * its own published design is listed while the default isn't live.
+     * The items with a live page to show, keyed by id, with the winning
+     * design page's SEO and access flags (as `pageFor` picks it: the item's
+     * own design if live, else the named default if live, else the first
+     * design; an item pinned to the first design always uses that one). For
+     * the sitemap, llms files, share cards and site search, so an item on
+     * its own published design is listed while the default isn't live, and
+     * inherits its design page's noindex, password and leave-out-of-search
+     * settings.
      */
-    async withLivePage(): Promise<Set<string>> {
+    async withLivePage(): Promise<Map<string, DesignPageFlags>> {
+      const priority = source.pinned
+        ? sql<number>`case
+            when ${source.pinned} then case when ${pages.slug} = ${base} then 0 else 3 end
+            when ${pages.id} is not distinct from ${item.designId} then 0
+            when ${pages.id} is not distinct from ${namedDefault} then 1
+            else 2
+          end`
+        : sql<number>`case
+            when ${pages.id} is not distinct from ${item.designId} then 0
+            when ${pages.id} is not distinct from ${namedDefault} then 1
+            else 2
+          end`;
       const rows = await db
-        .selectDistinct({ id: item.id })
+        .selectDistinctOn([item.id], {
+          id: item.id,
+          published: pages.published,
+          passwordHash: pages.passwordHash,
+        })
         .from(items)
         .innerJoin(
           pages,
@@ -435,8 +510,9 @@ export function createDesigns<Row extends UserRow, User>(
             ),
           ),
         )
-        .where(withPage);
-      return new Set(rows.map((row) => row.id as string));
+        .where(withPage)
+        .orderBy(asc(item.id), asc(priority));
+      return new Map(rows.map((row) => [row.id as string, pageSeoFlags(row)]));
     },
 
     /**
@@ -673,3 +749,36 @@ export function createDesigns<Row extends UserRow, User>(
 export type Designs<Row extends UserRow, User> = ReturnType<
   typeof createDesigns<Row, User>
 >;
+
+/**
+ * The design (or list) page slug that draws a store, event or course
+ * address, or null for any other address. Used to unlock password-protected
+ * design pages and recognise unlocked cookies on server render.
+ */
+export async function designPageSlugFor(
+  path: string,
+  deps: {
+    store: {
+      product: { pageFor: (slug: string | null) => Promise<string> };
+      category: { pageFor: (slug: string | null) => Promise<string> };
+    };
+    events: { pageFor: (slug: string | null) => Promise<string> };
+    courses: { pageFor: (slug: string | null) => Promise<string> };
+    languages: () => Promise<readonly string[]>;
+  },
+): Promise<string | null> {
+  const shopAt = storeAddress(path);
+  if (shopAt) return deps.store[shopAt.kind].pageFor(shopAt.slug);
+  const eventAt = eventsAddress(path);
+  if (eventAt)
+    return eventAt.kind === "event"
+      ? deps.events.pageFor(eventAt.slug)
+      : eventPageSlugs.list;
+  const split = splitLanguage(path, await deps.languages());
+  const courseAt = courseAddress(split.path);
+  if (courseAt)
+    return courseAt.kind === "course"
+      ? deps.courses.pageFor(courseAt.slug)
+      : coursePageSlugs.list;
+  return null;
+}

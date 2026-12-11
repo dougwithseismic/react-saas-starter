@@ -2824,8 +2824,10 @@ column it's a box (`Placed` in `piece.tsx`).
   ones marked; a slug that's no longer there stays listed as gone. On the site a picked event
   is fetched as visitors see it (`GET /api/events/<slug>`, prefetched for the server render
   by `prefetchEvents`); in the editor it's read through the Previewing endpoint so drafts show,
-  with a note that it's a draft, and the demo viewer, whose Previewing answer lists real
-  events but shows none, gets "Can't show this event here". Picking the page's own event draws
+  events, with a note that it's a draft; the demo viewer (whose Previewing answer lists real
+  events without showing them, and marks a hidden or draft pick `hidden: true`) and a content
+  editor on a block pinned to a draft event get "Can't show this event here" (and `: hidden` in
+  the picker) rather than being told it's gone. Picking the page's own event draws
   as not picking does, but on a page with its own event (a design) any pick gets the note
   "Always shows <event>, on every event's page", since it pins that event there. The
   prop is read as Event card reads its own (`eventCardSlug`): a slug, `/events/<slug>` or a

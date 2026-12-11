@@ -2,6 +2,18 @@
 
 ## 2026-12-11
 
+### Design pages' search, password and sitemap settings apply to their items · Fixed
+- An event on its own published design is now listed in the sitemap and found by site search even
+  while the default Event page is unpublished, matching products, categories and courses.
+- A design page's own **noindex**, **leave out of site search** and **password** settings now
+  carry over to every event, product, category, course and `/shop` page drawn with it: locked
+  design pages stay sealed until unlocked from the item's address, and leave-out-of-search or
+  noindex designs keep their items out of site search or the sitemap.
+- In the page editor, a block pinned to a draft event now tells the read-only demo and content
+  editors it can't be shown here instead of saying the event is gone.
+- On a course's **Page design** card, choosing a draft design while a split test is running or
+  paused now shows both the draft-design hint and the split-test note together.
+
 ### Paginated data tables and searchable comboboxes in the UI kit (PRD 157, part A) · New
 - The shared UI kit now includes a paginated, sortable and searchable **DataTable** (showing 10
   rows per page by default with page controls and row-count switching) and searchable single- and

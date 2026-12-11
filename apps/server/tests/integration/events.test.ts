@@ -642,7 +642,11 @@ test("events for anyone: listing, free registration, waitlist and emails", {
 
     const [source] = eventSources({
       ...events,
-      livePages: async () => new Set(["events", "events/event", "events/list"]),
+      livePages: async () => ({
+        list: {},
+        events: new Map(eventIds.map((id) => [id, {}])),
+        defaultEvent: true,
+      }),
     });
     const entries = (await source?.entries()) ?? [];
     assert.ok(entries.some((entry) => entry.path === "/events"));
@@ -656,7 +660,11 @@ test("events for anyone: listing, free registration, waitlist and emails", {
     );
     const [none] = eventSources({
       ...events,
-      livePages: async () => new Set(),
+      livePages: async () => ({
+        list: null,
+        events: new Map(),
+        defaultEvent: false,
+      }),
     });
     assert.deepEqual(await none?.entries(), []);
   } finally {

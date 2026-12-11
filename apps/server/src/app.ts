@@ -178,6 +178,7 @@ import {
   createPageComments,
   type PageComments,
 } from "./modules/pages/comments.js";
+import { designPageSlugFor } from "./modules/pages/designs.js";
 import { pageAccess } from "./modules/pages/gate.js";
 import {
   createPageSchedules,
@@ -1189,9 +1190,21 @@ export function createApp(
         if (await openEvent(path, c)) return true;
         if (!access.mayAllow(c)) return false;
         // Most pages ask for nothing: the cached list says so without a
-        // query, and only a protected one reads its password's hash.
+        // query, and only a protected one reads its password's hash. For an
+        // item drawn with a design page, check that design's password too.
         const listed = await publishedAt(path);
-        const gate = listed?.asksForPassword && (await pages.gate(listed.slug));
+        const slug = listed
+          ? listed.asksForPassword
+            ? listed.slug
+            : null
+          : await designPageSlugFor(path, {
+              store: store.designs,
+              events: publicEvents.designs,
+              courses: courses.designs,
+              languages: () =>
+                siteSettings.current().then((saved) => saved.languages),
+            });
+        const gate = slug && (await pages.gate(slug));
         return gate ? access.allows(c, gate) : false;
       },
       // A members-only page (PRD 94) for a signed-in visitor: rendered with

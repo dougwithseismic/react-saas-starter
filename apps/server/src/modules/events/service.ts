@@ -87,6 +87,7 @@ import {
 } from "../community/events.js";
 import { signatureMatches, signatureOf } from "../community/signature.js";
 import type { Transport } from "../email/transport.js";
+import { pageSeoFlags } from "../pages/designs.js";
 import { createEventDesigns } from "./designs.js";
 import { createDoor } from "./door.js";
 import { createFollowUp } from "./follow-up.js";
@@ -275,6 +276,17 @@ export function createEvents(
   }
 
   /* Reading --------------------------------------------------------------- */
+
+  /** Whether a draft is at this address (an admin's preview, not kept). */
+  async function hidden(slug: string) {
+    const [row] = await db
+      .select({ publishedAt: events.publishedAt })
+      .from(events)
+      .where(
+        and(eq(events.slug, slug), inArray(events.audience, publicAudiences)),
+      );
+    return !!row && !row.publishedAt;
+  }
 
   /** An event for anyone (or unlisted) by its address; a draft for an admin. */
   async function publicRow(slug: string, { admin = false } = {}) {
@@ -786,6 +798,11 @@ export function createEvents(
         // Any event with a page, past the lists' 100s too.
         slug ? publicRow(slug, { admin: drafts }).catch(() => null) : null,
       ]);
+      // When the asked-for event exists as a draft that this caller can't
+      // read, mark it hidden so a block pinned to it says it can't be shown
+      // here instead of claiming it's gone (without leaking any draft field).
+      const hiddenDraft =
+        !drafts && slug && !asked ? await hidden(slug) : false;
       const item = (past: boolean) => (row: (typeof ahead)[number]) => ({
         slug: row.slug ?? "",
         title: row.title,
@@ -809,19 +826,11 @@ export function createEvents(
         shown: row
           ? { event: await viewOf(row), preview: !row.publishedAt }
           : null,
+        ...(hiddenDraft ? { hidden: true } : {}),
       };
     },
 
-    /** Whether a draft is at this address (an admin's preview, not kept). */
-    async hidden(slug: string) {
-      const [row] = await db
-        .select({ publishedAt: events.publishedAt })
-        .from(events)
-        .where(
-          and(eq(events.slug, slug), inArray(events.audience, publicAudiences)),
-        );
-      return !!row && !row.publishedAt;
-    },
+    hidden,
 
     /**
      * Registers someone. Their place is worked out where the event's row is
@@ -1048,26 +1057,35 @@ export function createEvents(
     },
 
     /**
-     * The system pages that are published, for the sitemap and search.
-     * Events have a page while the default design (part C) or the Event
-     * page is live: `events/event` stands for either.
+     * What has a live page, for the sitemap, search and admin status: the
+     * Events list page (`/events`) with its visibility flags (or null when
+     * unpublished), each event with a live design (by id, with its winning
+     * design's flags), and whether the default Event design is live.
      */
     async livePages() {
-      const [rows, designed] = await Promise.all([
+      const [[listRow], liveEvents, defaultEvent] = await Promise.all([
         db
-          .select({ slug: pages.slug })
+          .select({
+            published: pages.published,
+            passwordHash: pages.passwordHash,
+          })
           .from(pages)
           .where(
             and(
               eq(pages.slug, eventPageSlugs.list),
               isNotNull(pages.publishedAt),
+              isNotNull(pages.published),
             ),
-          ),
+          )
+          .limit(1),
+        designs.withLivePage(),
         designs.defaultLive(),
       ]);
-      const live = new Set(rows.map((row) => row.slug));
-      if (designed) live.add(eventPageSlugs.event);
-      return live;
+      return {
+        list: listRow ? pageSeoFlags(listRow) : null,
+        events: liveEvents,
+        defaultEvent,
+      };
     },
 
     /** Every published event for anyone, for the sitemap and search. */

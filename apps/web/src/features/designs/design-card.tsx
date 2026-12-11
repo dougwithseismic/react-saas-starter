@@ -44,9 +44,10 @@ type Props<D extends Design, U extends DesignUser, Extra> = {
   /** What a choice takes besides the design: a date's which dates. */
   extra: Extra;
   /**
-   * A line about a split test, in place of the hint while one is on: a
-   * product in a test of its own page shows the Product page whatever it
-   * chose; a course whose page is in a test leaves it with another design.
+   * A line about a split test, shown beside the draft-design hint when both
+   * apply, or in place of the default hint while a test is on: a product in
+   * a test of its own page shows the Product page whatever it chose; a
+   * course whose page is in a test leaves it with another design.
    */
   note?: string;
   /**
@@ -125,6 +126,26 @@ export function PageDesign<D extends Design, U extends DesignUser, Extra>({
     else choose.mutate({ designId, extra });
   };
 
+  const draftHint =
+    item && picked && !picked.published
+      ? `${picked.title} is a draft: this ${words.one} shows ${fallback?.title ?? "the default"} until it's published.`
+      : null;
+  const defaultHint = !item
+    ? `Save the ${words.one} first, then choose its design. It starts on the default.`
+    : picked
+      ? `Editing a design changes the page of every ${words.one} that uses it.`
+      : "Follows the default, whichever design that is later.";
+  const hint = !item ? (
+    defaultHint
+  ) : draftHint && note ? (
+    <span className="grid gap-1">
+      <span>{draftHint}</span>
+      <span>{note}</span>
+    </span>
+  ) : (
+    note || draftHint || defaultHint
+  );
+
   return (
     <div
       {...{ [`data-${kind.source}-design-card`]: "" }}
@@ -145,20 +166,7 @@ export function PageDesign<D extends Design, U extends DesignUser, Extra>({
         )}
       </div>
       <div className="grid min-w-0 gap-3">
-        <Field
-          label="Design"
-          htmlFor={id}
-          hint={
-            !item
-              ? `Save the ${words.one} first, then choose its design. It starts on the default.`
-              : note ||
-                (picked && !picked.published
-                  ? `${picked.title} is a draft: this ${words.one} shows ${fallback?.title ?? "the default"} until it's published.`
-                  : picked
-                    ? `Editing a design changes the page of every ${words.one} that uses it.`
-                    : "Follows the default, whichever design that is later.")
-          }
-        >
+        <Field label="Design" htmlFor={id} hint={hint}>
           <select
             id={id}
             className={selectClass}

@@ -50,28 +50,30 @@ export function storeSources(
       name: "products",
       async entries(): Promise<SeoEntry[]> {
         const { products, live, hidden } = await read();
-        return products
-          .filter(
-            ({ row }) =>
-              live.products.has(row.id) && !hidden.has(productPath(row.slug)),
-          )
-          .map(({ row, skus }) => ({
-            path: productPath(row.slug),
-            title: row.seoTitle || row.title,
-            description:
-              row.seoDescription ||
-              plainText(row.description).slice(0, 160) ||
-              row.title,
-            lastmod: row.updatedAt.toISOString(),
-            text: [
-              plainText(row.description),
-              row.tags.join(" "),
-              row.options.flatMap((option) => option.values).join(" "),
-              skus.join(" "),
-            ]
-              .filter(Boolean)
-              .join("\n"),
-          }));
+        return products.flatMap(({ row, skus }) => {
+          const flags = live.products.get(row.id);
+          if (!flags || hidden.has(productPath(row.slug))) return [];
+          return [
+            {
+              path: productPath(row.slug),
+              title: row.seoTitle || row.title,
+              description:
+                row.seoDescription ||
+                plainText(row.description).slice(0, 160) ||
+                row.title,
+              lastmod: row.updatedAt.toISOString(),
+              text: [
+                plainText(row.description),
+                row.tags.join(" "),
+                row.options.flatMap((option) => option.values).join(" "),
+                skus.join(" "),
+              ]
+                .filter(Boolean)
+                .join("\n"),
+              ...flags,
+            },
+          ];
+        });
       },
     },
     {
@@ -92,21 +94,29 @@ export function storeSources(
                   description: "Every product in the shop.",
                   lastmod: newest.toISOString(),
                   hub: true,
+                  ...live.shop,
                 },
               ]
             : []),
-          ...categories.map((row) => ({
-            path: categoryPath(row.slug),
-            title: row.seoTitle || row.title,
-            description:
-              row.seoDescription ||
-              plainText(row.description).slice(0, 160) ||
-              row.title,
-            lastmod: row.updatedAt.toISOString(),
-            text: plainText(row.description),
-            // It lists products: found by its name, not theirs.
-            hub: true,
-          })),
+          ...categories.flatMap((row) => {
+            const flags = live.categories.get(row.id);
+            if (!flags) return [];
+            return [
+              {
+                path: categoryPath(row.slug),
+                title: row.seoTitle || row.title,
+                description:
+                  row.seoDescription ||
+                  plainText(row.description).slice(0, 160) ||
+                  row.title,
+                lastmod: row.updatedAt.toISOString(),
+                text: plainText(row.description),
+                // It lists products: found by its name, not theirs.
+                hub: true,
+                ...flags,
+              },
+            ];
+          }),
         ];
         return entries.filter((entry) => !hidden.has(entry.path));
       },

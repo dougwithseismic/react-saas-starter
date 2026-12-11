@@ -258,8 +258,10 @@ The head (`eventsHead`) uses the event's title, summary and cover as the share i
 `eventsSiteStructuredData` writes schema.org `Event` (attendance mode, status, place or
 virtual location, organiser, performers, a free offer with availability) and breadcrumbs, or
 an `ItemList` on `/events`. `events/sources.ts` puts `/events` and every published event for
-anyone in the sitemap, llms files and the site's search, only while its system page is
-published.
+anyone in the sitemap, llms files and the site's search while the design page that shows it is
+published (`livePages`, using `withLivePage` in `pages/designs.ts`), so an event on its own
+published design stays listed even when the base Event page is unpublished, and inherits its
+winning design's `noindex`, password and leave-out-of-search settings.
 
 ## Free registration
 

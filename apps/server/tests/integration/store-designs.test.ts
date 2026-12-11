@@ -448,6 +448,103 @@ test("product and category designs: made, chosen, default, deleted", {
         );
     }
 
+    /* Design page SEO and access flags ------------------------------------ */
+
+    const foundPaths = async (q: string) =>
+      (
+        await ok(
+          await call("GET", `/api/site/search?q=${encodeURIComponent(q)}`),
+        )
+      ).results.map((result: Json) => result.path) as string[];
+    const sitemapText = async () => (await call("GET", "/sitemap.xml")).text();
+    const saveDesign = async (pageId: string, body: Json) => {
+      await ok(
+        await call("PATCH", `/api/admin/pages/${pageId}`, admin.cookie, body),
+      );
+      await ok(
+        await call("POST", `/api/admin/pages/${pageId}/publish`, admin.cookie),
+      );
+    };
+    await saveDesign(big.id, { noindex: true });
+    await saveDesign(grid.id, { inSiteSearch: false });
+    try {
+      const xml = await sitemapText();
+      assert.doesNotMatch(xml, new RegExp(`/products/${tee.slug}<`));
+      assert.match(xml, new RegExp(`/products/${cap.slug}<`));
+      const servedTee = await ok(
+        await call("GET", `/api/pages?path=/products/${tee.slug}`),
+      );
+      assert.equal(servedTee.page.noindex, true);
+      assert.ok(
+        !(await foundPaths(`prints ${suffix}`)).includes(
+          `/shop/${category.slug}`,
+        ),
+        "category on leave-out-of-search design stays out of site search",
+      );
+      assert.match(xml, new RegExp(`/shop/${category.slug}<`));
+
+      await saveDesign(big.id, { noindex: false, inSiteSearch: false });
+      assert.ok(
+        !(await foundPaths(`tee ${suffix}`)).includes(`/products/${tee.slug}`),
+        "product on leave-out-of-search design stays out of site search",
+      );
+      assert.ok(
+        (await foundPaths(`cap ${suffix}`)).includes(`/products/${cap.slug}`),
+      );
+
+      await saveDesign(big.id, { noindex: false, inSiteSearch: true });
+      const password = `store-pass-${suffix}`;
+      await ok(
+        await call("PUT", `/api/admin/pages/${big.id}/password`, admin.cookie, {
+          password,
+        }),
+      );
+      try {
+        assert.doesNotMatch(
+          await sitemapText(),
+          new RegExp(`/products/${tee.slug}<`),
+        );
+        assert.ok(
+          !(await foundPaths(`tee ${suffix}`)).includes(
+            `/products/${tee.slug}`,
+          ),
+        );
+        const locked = await ok(
+          await call("GET", `/api/pages?path=/products/${tee.slug}`),
+        );
+        assert.equal(locked.locked, true);
+        assert.equal(locked.store, undefined);
+        const unlocked = await call("POST", "/api/pages/unlock", undefined, {
+          path: `/products/${tee.slug}`,
+          password,
+        });
+        assert.equal(unlocked.status, 204);
+        const passCookie = unlocked.headers.get("set-cookie")?.split(";")[0];
+        assert.ok(passCookie);
+        const opened = await ok(
+          await call(
+            "GET",
+            `/api/pages?path=/products/${tee.slug}`,
+            passCookie,
+          ),
+        );
+        assert.equal(opened.locked, undefined);
+        assert.equal(opened.store?.product?.slug, tee.slug);
+      } finally {
+        await ok(
+          await call(
+            "PUT",
+            `/api/admin/pages/${big.id}/password`,
+            admin.cookie,
+            { password: null },
+          ),
+        );
+      }
+    } finally {
+      await saveDesign(big.id, { noindex: false, inSiteSearch: true });
+      await saveDesign(grid.id, { noindex: false, inSiteSearch: true });
+    }
+
     /* A draft falls back -------------------------------------------------- */
 
     await ok(
@@ -503,6 +600,15 @@ test("product and category designs: made, chosen, default, deleted", {
       await call("PUT", `${categoryDesigns}/${grid.id}/default`, admin.cookie),
     );
     assert.equal(await drawnWith("/shop"), grid.slug, "/shop follows it");
+    // /shop inherits the category default design's noindex flag.
+    await saveDesign(grid.id, { noindex: true });
+    try {
+      assert.doesNotMatch(await sitemapText(), /\/shop</);
+      const shopServed = await ok(await call("GET", "/api/pages?path=/shop"));
+      assert.equal(shopServed.page.noindex, true);
+    } finally {
+      await saveDesign(grid.id, { noindex: false });
+    }
 
     /* Deleting ------------------------------------------------------------ */
 

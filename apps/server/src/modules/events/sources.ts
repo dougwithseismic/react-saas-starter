@@ -1,11 +1,12 @@
 /*
  * Events in the sitemap, llms files and the site's own search (PRD 147):
- * /events and every published event for anyone, only while the system page
- * that shows them is published. Unlisted events and a space's events are
+ * /events and every published event for anyone, only while the design page
+ * that shows them is published (its own, else the default, else the Event
+ * page, PRD 155 part C), carrying that page's noindex, password and
+ * leave-out-of-search settings. Unlisted events and a space's events are
  * never here.
  */
 import {
-  eventPageSlugs,
   eventPath,
   eventsPath,
   eventWhenWords,
@@ -26,7 +27,7 @@ export function eventSources(
           events.catalogue(),
         ]);
         const entries: SeoEntry[] = [];
-        if (live.has(eventPageSlugs.list))
+        if (live.list)
           entries.push({
             path: eventsPath,
             title: "Events",
@@ -34,10 +35,11 @@ export function eventSources(
               "What's coming up: meetups, workshops and talks, online and in person.",
             lastmod: (catalogue[0]?.updatedAt ?? new Date(0)).toISOString(),
             hub: true,
+            ...live.list,
           });
-        if (!live.has(eventPageSlugs.event)) return entries;
         for (const row of catalogue) {
-          if (!row.slug) continue;
+          const flags = live.events.get(row.id);
+          if (!flags || !row.slug) continue;
           const when = eventWhenWords(row);
           entries.push({
             path: eventPath(row.slug),
@@ -56,6 +58,7 @@ export function eventSources(
             ]
               .filter(Boolean)
               .join("\n"),
+            ...flags,
           });
         }
         return entries;
