@@ -30,6 +30,8 @@ import {
   Badge,
   Button,
   CheckboxField,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -60,7 +62,7 @@ import {
   Webhook,
   X,
 } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { relativeTime } from "../account/shared";
@@ -549,6 +551,8 @@ function AttemptLine({
   );
 }
 
+const deliveryHelper = createDataTableColumnHelper<WebhookDelivery>();
+
 function Deliveries({
   endpoint,
   readOnly,
@@ -574,10 +578,77 @@ function Deliveries({
     },
     onError: (error) => toast.error(error.message),
   });
+
+  const columns = useMemo(
+    () => [
+      deliveryHelper.accessor("eventType", {
+        header: "Event",
+        cell: (info) => {
+          const delivery = info.row.original;
+          return (
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="font-[550] text-foreground">
+                {eventLabel(delivery.eventType)}
+              </span>
+              {delivery.replay && <Badge variant="outline">Replay</Badge>}
+            </span>
+          );
+        },
+      }),
+      deliveryHelper.accessor("status", {
+        header: "Status",
+        cell: (info) => {
+          const badge = statusBadge[info.getValue()];
+          return <Badge variant={badge.variant}>{badge.label}</Badge>;
+        },
+      }),
+      deliveryHelper.accessor("createdAt", {
+        header: "Sent",
+        cell: (info) => {
+          const delivery = info.row.original;
+          return (
+            <span className="tabular-nums text-(--fr-text-muted)">
+              {relativeTime(delivery.createdAt)} · {delivery.attempts.length}{" "}
+              {delivery.attempts.length === 1 ? "attempt" : "attempts"}
+              {delivery.nextAttemptAt
+                ? ` · next ${relativeTime(delivery.nextAttemptAt)}`
+                : ""}
+            </span>
+          );
+        },
+      }),
+      ...(readOnly
+        ? []
+        : [
+            deliveryHelper.display({
+              id: "actions",
+              header: "",
+              enableSorting: false,
+              cell: (info) => {
+                const delivery = info.row.original;
+                return (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={
+                      redeliver.isPending && redeliver.variables === delivery.id
+                    }
+                    onClick={() => redeliver.mutate(delivery.id)}
+                  >
+                    <RotateCcw /> Redeliver
+                  </Button>
+                );
+              },
+            }),
+          ]),
+    ],
+    [readOnly, redeliver],
+  );
+
   return (
     <SettingsCard
       title={`Deliveries to ${nameOf(endpoint)}`}
-      description="The latest 50, newest first. A failed delivery is tried 8 times over about a day. An event replayed from Admin → Developers shows again, marked Replay."
+      description="The latest 50, newest first, showing 10 per page. A failed delivery is tried 8 times over about a day. An event replayed from Admin → Developers shows again, marked Replay."
     >
       <div className="flex justify-end">
         <Button size="sm" variant="ghost" asChild>
@@ -603,69 +674,41 @@ function Deliveries({
           </p>
         </div>
       ) : (
-        <ul aria-label="Deliveries" className="grid">
-          {deliveries.data.deliveries.map((delivery) => {
-            const badge = statusBadge[delivery.status];
-            return (
-              <li
-                key={delivery.id}
-                aria-label={`${eventLabel(delivery.eventType)} delivery`}
-                className="grid gap-1.5 border-(--fr-card-border) border-b py-2.5 first:pt-0.5 last:border-b-0 last:pb-0.5"
+        <DataTable
+          data={deliveries.data.deliveries}
+          columns={columns}
+          getRowId={(row) => row.id}
+          pageSize={10}
+          dense
+          ariaLabel="Deliveries"
+          searchPlaceholder="Search deliveries…"
+          globalFilterFn={(delivery, query) =>
+            eventLabel(delivery.eventType).toLowerCase().includes(query) ||
+            delivery.eventType.toLowerCase().includes(query) ||
+            delivery.status.toLowerCase().includes(query)
+          }
+          renderSubRow={(delivery) => (
+            <details
+              data-delivery-details={eventLabel(delivery.eventType)}
+              className="group pt-1"
+            >
+              <summary className="cursor-pointer text-(--fr-text-muted) hover:text-foreground">
+                Attempts and payload
+              </summary>
+              <ol
+                aria-label="Attempts"
+                className="mt-1 grid divide-y divide-(--fr-card-border)"
               >
-                <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 sm:flex-nowrap">
-                  <div className="grid min-w-0 flex-1 gap-0.5">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-[550] text-foreground">
-                        {eventLabel(delivery.eventType)}
-                      </span>
-                      <Badge variant={badge.variant}>{badge.label}</Badge>
-                      {delivery.replay && (
-                        <Badge variant="outline">Replay</Badge>
-                      )}
-                    </span>
-                    <span className="text-(--fr-text-muted)">
-                      {relativeTime(delivery.createdAt)} ·{" "}
-                      {delivery.attempts.length}{" "}
-                      {delivery.attempts.length === 1 ? "attempt" : "attempts"}
-                      {delivery.nextAttemptAt
-                        ? ` · next ${relativeTime(delivery.nextAttemptAt)}`
-                        : ""}
-                    </span>
-                  </div>
-                  {!readOnly && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      loading={
-                        redeliver.isPending &&
-                        redeliver.variables === delivery.id
-                      }
-                      onClick={() => redeliver.mutate(delivery.id)}
-                    >
-                      <RotateCcw /> Redeliver
-                    </Button>
-                  )}
-                </div>
-                <details className="group">
-                  <summary className="cursor-pointer text-(--fr-text-muted) hover:text-foreground">
-                    Attempts and payload
-                  </summary>
-                  <ol
-                    aria-label="Attempts"
-                    className="mt-1 grid divide-y divide-(--fr-card-border)"
-                  >
-                    {delivery.attempts.map((attempt) => (
-                      <AttemptLine key={attempt.id} attempt={attempt} />
-                    ))}
-                  </ol>
-                  <pre className="mt-2 max-h-60 overflow-auto rounded-lg border border-(--fr-card-border) bg-(--fr-input) p-2.5 font-mono text-[12px] text-foreground leading-[1.6]">
-                    {JSON.stringify(delivery.payload, null, 2)}
-                  </pre>
-                </details>
-              </li>
-            );
-          })}
-        </ul>
+                {delivery.attempts.map((attempt) => (
+                  <AttemptLine key={attempt.id} attempt={attempt} />
+                ))}
+              </ol>
+              <pre className="mt-2 max-h-60 overflow-auto rounded-lg border border-(--fr-card-border) bg-(--fr-input) p-2.5 font-mono text-[12px] text-foreground leading-[1.6]">
+                {JSON.stringify(delivery.payload, null, 2)}
+              </pre>
+            </details>
+          )}
+        />
       )}
     </SettingsCard>
   );

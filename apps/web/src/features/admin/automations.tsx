@@ -34,6 +34,8 @@ import {
   Badge,
   Button,
   CheckboxField,
+  createDataTableColumnHelper,
+  DataTable,
   ListRow,
   SettingsCard,
   SettingsPage,
@@ -58,7 +60,7 @@ import {
   Send,
   Webhook,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useCallback, useId, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
@@ -895,93 +897,139 @@ function runBadge(run: AutomationRun) {
   return runBadges[run.status];
 }
 
-function RunRow({ run }: { run: AutomationRun }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const badge = runBadge(run);
+const automationRunHelper = createDataTableColumnHelper<AutomationRun>();
+
+function RunDetailPanel({ run }: { run: AutomationRun }) {
   return (
-    <li className="grid gap-2 border-(--fr-card-border) border-b py-2.5 first:pt-0.5 last:border-b-0 last:pb-0.5">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-start gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className="flex flex-wrap items-center gap-2">
-            <Badge variant={badge.variant}>{badge.label}</Badge>
-            <span className="text-foreground">{triggerText(run)}</span>
-            <time
-              dateTime={run.createdAt}
-              title={new Date(run.createdAt).toLocaleString()}
-              className="text-(--fr-text-muted)"
-            >
-              {relativeTime(run.createdAt)}
-            </time>
-          </span>
-          <span className="line-clamp-2 text-(--fr-text-muted) leading-[1.5]">
-            {run.summary}
-          </span>
-        </span>
-        <ChevronDown
-          aria-hidden
-          className={`mt-0.5 size-4 shrink-0 text-(--fr-text-muted) transition-transform ${open ? "rotate-180" : ""}`}
-        />
-        <span className="sr-only">
-          {open ? "Hide details" : "Show details"}
-        </span>
-      </button>
-      {open && (
-        <div id={id} className="grid gap-3 rounded-lg bg-(--fr-input)/60 p-3">
-          {run.output.error ? (
-            <p className="text-destructive">{run.output.error}</p>
-          ) : (
-            <ChannelResults results={run.channels} />
-          )}
-          {run.output.audit && (
-            <p className="text-(--fr-text-muted) leading-[1.5]">
-              {siteAuditSummaryText(run.output.audit)}.{" "}
-              {staleDaysText(run.output.audit.staleDays)} for pages to refresh.
-            </p>
-          )}
-          {run.output.report && <ReportFigures report={run.output.report} />}
-          {run.output.published && (
-            <ul aria-label="Published" className="grid gap-1">
-              {run.output.published.map((item) => (
-                <li key={item.pageId} className="min-w-0">
-                  <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-foreground underline"
-                  >
-                    {publishedName(item)}
-                  </a>
-                  <span className="text-(--fr-text-muted)">
-                    {item.times > 1 ? ` (${item.times} times)` : ""} by{" "}
-                    {item.by.name || item.by.email}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+    <div className="grid gap-3 rounded-lg bg-(--fr-input)/60 p-3">
+      {run.output.error ? (
+        <p className="text-destructive">{run.output.error}</p>
+      ) : (
+        <ChannelResults results={run.channels} />
       )}
-    </li>
+      {run.output.audit && (
+        <p className="text-(--fr-text-muted) leading-[1.5]">
+          {siteAuditSummaryText(run.output.audit)}.{" "}
+          {staleDaysText(run.output.audit.staleDays)} for pages to refresh.
+        </p>
+      )}
+      {run.output.report && <ReportFigures report={run.output.report} />}
+      {run.output.published && (
+        <ul aria-label="Published" className="grid gap-1">
+          {run.output.published.map((item) => (
+            <li key={item.pageId} className="min-w-0">
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-foreground underline"
+              >
+                {publishedName(item)}
+              </a>
+              <span className="text-(--fr-text-muted)">
+                {item.times > 1 ? ` (${item.times} times)` : ""} by{" "}
+                {item.by.name || item.by.email}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
 function RunLog({ recipe }: { recipe: AutomationRecipe }) {
   const [limit, setLimit] = useState<number>(automationLimits.runsListed);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const runs = useQuery({
     ...automationRunsOptions(recipe, limit),
     placeholderData: keepPreviousData,
   });
+
+  const toggle = useCallback(
+    (id: string) =>
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    [],
+  );
+
+  const columns = useMemo(
+    () => [
+      automationRunHelper.accessor("status", {
+        header: "Status",
+        cell: (info) => {
+          const badge = runBadge(info.row.original);
+          return <Badge variant={badge.variant}>{badge.label}</Badge>;
+        },
+      }),
+      automationRunHelper.accessor("trigger", {
+        header: "Trigger",
+        cell: (info) => (
+          <span className="text-foreground">
+            {triggerText(info.row.original)}
+          </span>
+        ),
+      }),
+      automationRunHelper.accessor("summary", {
+        header: "Summary",
+        cell: (info) => (
+          <span className="block max-w-80 truncate text-(--fr-text-muted)">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      automationRunHelper.accessor("createdAt", {
+        header: "When",
+        cell: (info) => {
+          const at = info.getValue();
+          return (
+            <time
+              dateTime={at}
+              title={new Date(at).toLocaleString()}
+              className="tabular-nums text-(--fr-text-muted)"
+            >
+              {relativeTime(at)}
+            </time>
+          );
+        },
+      }),
+      automationRunHelper.display({
+        id: "expand",
+        header: "",
+        enableSorting: false,
+        cell: (info) => {
+          const isOpen = expanded.has(info.row.original.id);
+          return (
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              aria-label={isOpen ? "Hide details" : "Show details"}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggle(info.row.original.id);
+              }}
+              className="flex size-6 items-center justify-center rounded-sm text-(--fr-text-muted) hover:bg-button hover:text-foreground"
+            >
+              <ChevronDown
+                aria-hidden
+                className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+          );
+        },
+      }),
+    ],
+    [expanded, toggle],
+  );
+
   return (
     <SettingsCard
       title="Run log"
-      description={`Every run, newest first, with what each channel did. The last ${automationLimits.runsKept} are kept.`}
+      description={`Every run, newest first, showing 10 per page with what each channel did. The last ${automationLimits.runsKept} are kept.`}
     >
       {runs.isPending ? (
         <Loading />
@@ -1001,11 +1049,24 @@ function RunLog({ recipe }: { recipe: AutomationRecipe }) {
         </div>
       ) : (
         <>
-          <ul aria-label="Runs" className="grid">
-            {runs.data.runs.map((run) => (
-              <RunRow key={run.id} run={run} />
-            ))}
-          </ul>
+          <DataTable
+            data={runs.data.runs}
+            columns={columns}
+            getRowId={(row) => row.id}
+            pageSize={10}
+            dense
+            ariaLabel="Runs"
+            searchPlaceholder="Search runs…"
+            globalFilterFn={(run, query) =>
+              run.summary.toLowerCase().includes(query) ||
+              triggerText(run).toLowerCase().includes(query) ||
+              runBadge(run).label.toLowerCase().includes(query)
+            }
+            onRowClick={(run) => toggle(run.id)}
+            renderSubRow={(run) =>
+              expanded.has(run.id) ? <RunDetailPanel run={run} /> : null
+            }
+          />
           {runs.data.total > runs.data.runs.length && (
             <div className="flex justify-center">
               <Button

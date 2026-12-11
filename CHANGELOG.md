@@ -2,6 +2,13 @@
 
 ## 2026-12-11
 
+### Paginated logs and searchable action filter across Audit, Integrations and Automations (PRD 158, part B) · Improved
+- **Admin → Audit** now filters actions through a searchable, grouped combobox instead of a long
+  scroll menu, so you can find any audit action by name or code in a couple of keystrokes.
+- **Admin → Integrations** webhook deliveries and **Admin → Automations** run logs now render in
+  paginated, sortable, searchable tables showing **10 rows per page** by default.
+- Try it: Admin → Audit, Admin → Integrations → Deliveries, or Admin → Automations.
+
 ### Top-bar Compare variants, homepage scroll-reveal Intro statement, and sample experiment refresh · Improved
 - **Compare variants** now sits directly in the top bar of every experiment detail page (no longer
   tucked inside the overflow `⋯` menu), so you can jump straight into the side-by-side comparison

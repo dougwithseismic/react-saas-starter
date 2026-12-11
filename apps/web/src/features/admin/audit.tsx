@@ -8,13 +8,8 @@ import {
 import {
   Badge,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  Combobox,
+  type ComboboxOption,
   PanelSection,
   Table,
   TableBody,
@@ -25,7 +20,7 @@ import {
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronDown, X } from "lucide-react";
+import { X } from "lucide-react";
 import { QueryError } from "../../components/query-state";
 import { sessionOptions } from "../auth/queries";
 import {
@@ -57,6 +52,21 @@ const groups: { label: string; prefix: string[] }[] = [
   { label: "Other", prefix: ["admin."] },
 ];
 const actionIds = Object.keys(auditActions) as AuditAction[];
+
+const actionOptions: ComboboxOption[] = [
+  { value: "", label: "All actions" },
+  ...groups.flatMap((group) =>
+    actionIds
+      .filter((id) => group.prefix.some((prefix) => id.startsWith(prefix)))
+      .map((id) => ({
+        value: id,
+        label: auditActionLabel(id),
+        description: id,
+        group: group.label,
+        keywords: [id, group.label],
+      })),
+  ),
+];
 
 function detailValue(value: unknown) {
   if (value === null || value === undefined) return "—";
@@ -218,46 +228,21 @@ export default function AdminAuditPage() {
               onClear={() => filter({ actorId: undefined })}
             />
           )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="secondary" className="gap-1 px-2">
-                {search.action
-                  ? auditActionLabel(search.action)
-                  : "All actions"}
-                <ChevronDown className="size-2! text-muted-foreground" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="max-h-[min(480px,70dvh)] w-64 overflow-y-auto"
-            >
-              <DropdownMenuRadioGroup
-                value={search.action ?? ""}
-                onValueChange={(value) =>
-                  filter({ action: (value || undefined) as AuditAction })
-                }
-              >
-                <DropdownMenuRadioItem value="">
-                  All actions
-                </DropdownMenuRadioItem>
-                {groups.map((group) => (
-                  <div key={group.label}>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
-                    {actionIds
-                      .filter((id) =>
-                        group.prefix.some((prefix) => id.startsWith(prefix)),
-                      )
-                      .map((id) => (
-                        <DropdownMenuRadioItem key={id} value={id}>
-                          {auditActionLabel(id)}
-                        </DropdownMenuRadioItem>
-                      ))}
-                  </div>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Combobox
+            options={actionOptions}
+            value={search.action ?? ""}
+            onValueChange={(value) =>
+              filter({ action: (value || undefined) as AuditAction })
+            }
+            placeholder="All actions"
+            searchPlaceholder="Search actions…"
+            emptyText="No actions match."
+            ariaLabel="Filter by action"
+            clearable
+            align="end"
+            className="w-56"
+            contentClassName="w-72"
+          />
         </ListToolbar>
         <div className="min-h-0 flex-1 overflow-auto">
           {audit.isError ? (

@@ -603,12 +603,14 @@ test("an admin turns on the weekly report, picks channels, sends a test and read
   await expect(result).toBeVisible();
   await expect(result).toContainText("Slack answered 404: no_service");
 
-  const log = page.getByRole("list", { name: "Runs" });
-  await expect(log.getByRole("listitem")).toHaveCount(1);
+  const log = page.getByRole("table", { name: "Runs" });
+  await expect(log.locator("tbody tr")).toHaveCount(1);
   await expect(log).toContainText("Test by admin@example.com");
-  const details = log.getByRole("button", { expanded: false });
+  const details = log.getByRole("button", { name: "Show details" });
   await details.click();
-  await expect(log.getByRole("button", { expanded: true })).toBeVisible();
+  await expect(
+    log.getByRole("button", { name: "Hide details", expanded: true }),
+  ).toBeVisible();
   await expect(
     log.getByRole("list", { name: "Channel results" }),
   ).toContainText("Zapier");
@@ -661,16 +663,16 @@ test("the run log shows more on request, and viewers can't change anything", asy
     page.getByRole("button", { name: "Send a test now" }),
   ).toHaveCount(0);
 
-  const log = page.getByRole("list", { name: "Runs" });
-  await expect(log.getByRole("listitem")).toHaveCount(20);
-  await log.getByRole("button").first().click();
+  const log = page.getByRole("table", { name: "Runs" });
+  await expect(page.getByText("Showing 1–10 of 20")).toBeVisible();
+  await expect(page.getByText("Page 1 of 2")).toBeVisible();
+  await log.getByRole("button", { name: "Show details" }).first().click();
   await expect(
     log.getByRole("link", { name: "“Page 0” (/page-0)" }),
   ).toBeVisible();
   await page.getByRole("button", { name: /Show more/ }).click();
-  await expect(
-    log.getByRole("listitem").filter({ hasText: "Published" }),
-  ).toHaveCount(25);
+  await expect(page.getByText("Showing 1–10 of 25")).toBeVisible();
+  await expect(page.getByText("Page 1 of 3")).toBeVisible();
   await expect(page.getByRole("button", { name: /Show more/ })).toHaveCount(0);
 });
 
@@ -809,8 +811,8 @@ test("an admin runs the site audit, watches it go, and opens each problem in the
   ).toHaveValue("365");
 
   // The run is logged, with nothing sent while no channel is on.
-  const log = page.getByRole("list", { name: "Runs" });
-  await expect(log.getByRole("listitem")).toHaveCount(1);
+  const log = page.getByRole("table", { name: "Runs" });
+  await expect(log.locator("tbody tr")).toHaveCount(1);
   await expect(log).toContainText("Run now by admin@example.com");
   await expect(log).toContainText("Not sent");
 
@@ -938,7 +940,7 @@ test("Run now during someone else's audit says who started it, and a run that st
     page.getByRole("button", { name: "Run now", exact: true }),
   ).toBeEnabled();
   // The run log keeps it, as stopped.
-  await expect(page.getByRole("list", { name: "Runs" })).toContainText(
+  await expect(page.getByRole("table", { name: "Runs" })).toContainText(
     "Run now by ada@example.com",
   );
 });

@@ -280,10 +280,10 @@ test("an admin adds a webhook, copies its secret once and sends a test", async (
   await expect(page.getByText("Test delivered (200)")).toBeVisible();
   await expect(row).toContainText("Delivered · 200 · Test");
   await expect(page).toHaveURL(/endpoint=wh_new/);
-  const log = page.getByRole("list", { name: "Deliveries" });
-  await expect(
-    log.getByRole("listitem", { name: "Test delivery" }),
-  ).toContainText("Delivered");
+  const log = page.getByRole("table", { name: "Deliveries" });
+  await expect(log.getByRole("row", { name: /Test/ })).toContainText(
+    "Delivered",
+  );
 });
 
 test("the deliveries log shows each attempt and redelivers", async ({
@@ -308,32 +308,36 @@ test("the deliveries log shows each attempt and redelivers", async ({
   await row.getByRole("link", { name: "Deliveries" }).click();
   await expect(page).toHaveURL(/endpoint=wh_1/);
 
-  const delivery = page.getByRole("listitem", {
-    name: "A customer paid for the first time delivery",
+  const log = page.getByRole("table", { name: "Deliveries" });
+  const delivery = log.getByRole("row", {
+    name: /A customer paid for the first time/,
   });
+  const details = log.locator(
+    'details[data-delivery-details="A customer paid for the first time"]',
+  );
   await expect(delivery).toContainText("Failed");
   await expect(delivery).toContainText("3 attempts");
-  await delivery.getByText("Attempts and payload").click();
-  await expect(delivery.getByRole("list", { name: "Attempts" })).toContainText(
+  await details.getByText("Attempts and payload").click();
+  await expect(details.getByRole("list", { name: "Attempts" })).toContainText(
     "Attempt 3",
   );
-  await expect(delivery).toContainText("The endpoint answered 500");
-  await expect(delivery).toContainText('"type": "payment.first"');
+  await expect(details).toContainText("The endpoint answered 500");
+  await expect(details).toContainText('"type": "payment.first"');
 
   await delivery.getByRole("button", { name: "Redeliver" }).click();
   await expect(delivery).toContainText("Delivered");
-  await expect(delivery).toContainText("Attempt 4 (redelivered)");
+  await expect(details).toContainText("Attempt 4 (redelivered)");
 
   // An event replayed from Developers is a delivery of its own, marked so.
-  const replay = page.getByRole("listitem", {
-    name: "Someone signed up delivery",
+  const replay = log.getByRole("row", {
+    name: /Someone signed up/,
   });
   await expect(replay).toContainText("Delivered");
   await expect(replay.getByText("Replay", { exact: true })).toBeVisible();
   await expect(delivery.getByText("Replay", { exact: true })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Close" }).click();
-  await expect(page.getByRole("list", { name: "Deliveries" })).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Deliveries" })).toHaveCount(0);
 });
 
 test("an admin turns a webhook off, rolls its secret and deletes it", async ({
@@ -392,9 +396,11 @@ test("a viewer sees masked addresses and the log, but changes nothing", async ({
     0,
   );
   await row.getByRole("link", { name: "Deliveries" }).click();
-  const delivery = page.getByRole("listitem", {
-    name: "A customer paid for the first time delivery",
-  });
+  const delivery = page
+    .getByRole("table", { name: "Deliveries" })
+    .getByRole("row", {
+      name: /A customer paid for the first time/,
+    });
   await expect(delivery).toContainText("3 attempts");
   await expect(delivery.getByRole("button", { name: "Redeliver" })).toHaveCount(
     0,
