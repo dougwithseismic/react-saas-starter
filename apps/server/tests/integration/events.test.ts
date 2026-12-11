@@ -318,7 +318,8 @@ test("events for anyone: listing, free registration, waitlist and emails", {
     assert.equal(preview.headers.get("cache-control"), "private, no-store");
 
     // The page editor previews the Event page's design with any event that
-    // has a page, drafts too (PRD 155), and only admins can ask.
+    // has a page (PRD 155), drafts too for an admin; only the admin side
+    // can ask.
     const previewPath = "/api/admin/event-pages/preview";
     assert.ok([401, 403].includes((await call("GET", previewPath)).status));
     const drafted = await ok(

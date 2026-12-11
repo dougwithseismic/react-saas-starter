@@ -47,6 +47,7 @@ import {
   inArray,
   isNotNull,
   like,
+  not,
   notInArray,
   or,
   type PgTable,
@@ -139,6 +140,13 @@ export function createDesigns<Row extends UserRow, User>(
   const designPages = or(eq(pages.slug, base), like(pages.slug, `${base}/%`));
   /** The page Site settings names as the default, in a query. */
   const namedDefault = sql`(select ${siteSettings.designDefaults}->>${sourceId}::text from ${siteSettings} where ${siteSettings.id} = 'site')`;
+  /** A design page that's published, so visitors can be shown it. */
+  const liveDesign = and(isNotNull(pages.publishedAt), designPages);
+  /** An item's own design or the named default: what `pageFor` tries first. */
+  const ownOrDefault = or(
+    eq(pages.id, item.designId),
+    eq(pages.id, namedDefault),
+  );
 
   /** The page Site settings names as the default, if any. */
   async function chosenDefault() {
@@ -370,26 +378,19 @@ export function createDesigns<Row extends UserRow, User>(
     async pageFor(slug: string | null): Promise<string> {
       // One round trip on every item's page: the live designs among the
       // item's own and the default, its own first.
-      const live = and(isNotNull(pages.publishedAt), designPages);
       const [row] =
         slug === null
           ? await db
               .select({ slug: pages.slug, pinned: sql<boolean>`false` })
               .from(pages)
-              .where(and(eq(pages.id, namedDefault), live))
+              .where(and(eq(pages.id, namedDefault), liveDesign))
           : await db
               .select({
                 slug: pages.slug,
                 pinned: source.pinned ?? sql<boolean>`false`,
               })
               .from(items)
-              .innerJoin(
-                pages,
-                and(
-                  or(eq(pages.id, item.designId), eq(pages.id, namedDefault)),
-                  live,
-                ),
-              )
+              .innerJoin(pages, and(ownOrDefault, liveDesign))
               .where(eq(item.slug, slug))
               .orderBy(
                 desc(sql`${pages.id} is not distinct from ${item.designId}`),
@@ -407,14 +408,35 @@ export function createDesigns<Row extends UserRow, User>(
         .select({ id: pages.id })
         .from(pages)
         .where(
-          and(
-            designPages,
-            isNotNull(pages.publishedAt),
-            or(eq(pages.slug, base), eq(pages.id, namedDefault)),
-          ),
+          and(liveDesign, or(eq(pages.slug, base), eq(pages.id, namedDefault))),
         )
         .limit(1);
       return Boolean(live);
+    },
+
+    /**
+     * The ids of the items with a live page to show, as `pageFor` draws
+     * them: every item while the first design is live; else one whose own
+     * design or the named default is live (an item pinned to the first
+     * design needs that one). For the sitemap and search, so an item on
+     * its own published design is listed while the default isn't live.
+     */
+    async withLivePage(): Promise<Set<string>> {
+      const rows = await db
+        .selectDistinct({ id: item.id })
+        .from(items)
+        .innerJoin(
+          pages,
+          and(
+            liveDesign,
+            or(
+              eq(pages.slug, base),
+              and(source.pinned ? not(source.pinned) : undefined, ownOrDefault),
+            ),
+          ),
+        )
+        .where(withPage);
+      return new Set(rows.map((row) => row.id as string));
     },
 
     /**

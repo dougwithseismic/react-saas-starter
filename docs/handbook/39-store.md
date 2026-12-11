@@ -111,7 +111,7 @@ payments."
 
 Draft and archived products, and draft categories, answer 404. An admin who opens one at its
 address sees it with a "This product is a draft." note, never indexed; the demo viewer gets the
-404, as visitors do (`seesDrafts` in `modules/store/routes.ts`).
+404, as visitors do (`seesDrafts` in `lib/request-session.ts`).
 
 **Sample products (PRD 98, part A).** A store with nothing in it gets the site template's
 sample store: twelve products in five categories (Guides, Templates and tools, Merch, and
@@ -360,8 +360,9 @@ layer from the product's or category's fields (`{product.price}`, `{category.cou
 leave out a layer whose field is empty, as an event's page does; the
 [site editor](site-editor) has the tokens, pickers and rules. The editor draws them with the
 product or category in the **Previewing** bar (`?product=`, `?category=`, read from `GET
-/api/admin/store/page-preview`, drafts and archived products included, with a made-up sample
-product to design with, which an empty store and the demo viewer get). On the site the fields
+/api/admin/store/page-preview`, drafts and archived products for an admin only, products on
+sale for a content editor, with a made-up sample product to design with, which an empty store
+and the demo viewer get). On the site the fields
 are filled in on the server, and a draft or archived product's page reaches only admins.
 
 The product blocks (`blocks/pieces.tsx`, `piece.tsx`, `parts.tsx`, `choice.ts`) show the page's
@@ -420,10 +421,12 @@ as its kind's page, and `pageHasAddress` gives none of them an address.
   store's lists never read designs: a design is only looked up for the one page being drawn.
   Products sold from a page of their own (`unlistedKinds`: a page's, a ticket, a booking) have
   no product page, so no design and no card (choosing one for them is a 404). The sitemap
-  and search list products and categories while their kind's default design is live
-  (`livePages`, `defaultLive`), so one with its own live design is left out while the
-  default isn't live. Store's "Publish the store's pages" notice asks the same: whether each
-  kind's default design is live.
+  and search list each product and category whose page is live as it's drawn: its own
+  design, else its kind's default, else the Product or Category page (`livePages`, the
+  shared `withLivePage` in `pages/designs.ts`; a product held in its own page test needs the
+  Product page), so one on its own published design is listed while the default isn't.
+  `/shop` is listed while the category default is live. Store's "Publish the store's pages"
+  notice asks whether each kind's default design is live.
 - **Admin → Store → Designs** (`/admin/store/designs`, `features/store/admin/designs.tsx`): a
   **Product pages** / **Category pages** switch under the tabs (`?kind=category`), and below
   it the same Designs tab as events (`features/designs/designs-tab.tsx`): each design drawn

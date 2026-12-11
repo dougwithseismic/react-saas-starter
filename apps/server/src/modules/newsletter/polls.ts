@@ -1,10 +1,13 @@
 /*
  * A newsletter post's poll (PRD 120): voting on the post's page, and from
  * the email, where each answer is a link signed for that subscriber. The
- * team (admins, and the read-only demo) sees the counts whatever the poll
- * says; no one sees who voted for what in a newsletter's poll.
+ * team (admins, and the read-only demo) sees a published post's counts
+ * whatever the poll says; no one sees who voted for what in a newsletter's
+ * poll. A draft's poll is an admin's preview only, as its page is (the
+ * drafts rule, `fillsDrafts`): the demo viewer gets the visitors' 404.
  */
 import {
+  fillsDrafts,
   isReadOnly,
   opensAdmin,
   type PollEmailVote,
@@ -54,10 +57,10 @@ export function createNewsletterPolls(
     };
   }
 
-  /** The post's poll; a post that isn't on the site is the team's preview. */
+  /** The post's poll; a post that isn't on the site is an admin's preview. */
   async function pollAt(postId: string, account: PollAccount) {
     const found = await postOf(postId);
-    if (!found?.poll || (!found.live && !opensAdmin(account?.role)))
+    if (!found?.poll || (!found.live && !fillsDrafts(account?.role)))
       throw noPoll();
     return { poll: found.poll, live: found.live };
   }

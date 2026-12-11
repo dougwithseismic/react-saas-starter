@@ -61,7 +61,7 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
-import { requestSession } from "../../lib/request-session.js";
+import { requestSession, seesDrafts } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { fixedWindow, rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
@@ -116,18 +116,6 @@ const funnelQuery = z.object({
   days: z.string().optional().openapi({ example: "30" }),
 });
 const learnerParams = z.object({ lessonId: z.string().min(1).max(200) });
-
-/**
- * Whether the request may see a draft course, its page (fields filled in)
- * and its lessons' pages: an admin (PRD 156, part C1). The demo viewer and
- * content editors get the visitors' 404, as for a draft product's page, so
- * no draft's words reach a shared account.
- */
-async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
-  if (!c.req.header("cookie")) return false;
-  const session = await requestSession(c, auth);
-  return session?.user.role === "admin";
-}
 
 /** How the store sells a course alone (PRD 99, part C1), or null. */
 export type CourseSaleOf = (
@@ -967,11 +955,9 @@ export function courseRoutes(
           const asked = c.req.valid("query").course;
           // Drafts only for an admin: a content editor designs with the
           // published courses, as with posts (PRD 156, part B).
-          const drafts = c.get("session").user.role === "admin";
+          const drafts = await seesDrafts(c, auth);
           const privacy = privacyOf(c);
-          const items = (await courses.pageItems()).filter(
-            (item) => drafts || item.status === "published",
-          );
+          const items = await courses.pageItems({ drafts });
           const slug =
             asked ??
             items.find(

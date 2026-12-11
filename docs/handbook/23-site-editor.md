@@ -2782,7 +2782,9 @@ and so on, in groups), never in a CMS collection. A field is written into the pr
   cover) or any event with a page, upcoming then past. Beside it, links open that event's page
   and its admin page in a new tab. The choice is the address's `?event=<slug>` (`_sample` for
   the sample) and saves nothing; it reads `GET /api/admin/event-pages/preview`, which admins,
-  the demo viewer and content editors can read. With no events, the sample is used.
+  the demo viewer and content editors can read: drafts are listed for an admin only (the
+  drafts rule, `seesDrafts` in `lib/request-session.ts`), so a content editor picks from the
+  published events and the demo viewer gets the sample. With no events, the sample is used.
 - **Several designs (PRD 155, part C).** Every event design is a page like this one: the
   Event page and the system pages under it (`events/event/<name>`, `isEventDesignSlug`), made
   in Admin → Events → Designs, with the fields and the Previewing bar on each. Having no
@@ -2871,16 +2873,17 @@ work as the Event page does, with the same tokens, pickers, chips and hidden-whe
 - **Previewing.** `StorePreviewBar` (`features/editor/store-preview.tsx`) over the Product or
   Category page's canvas, drawn by the shared `PreviewingBar` (`previewing-bar.tsx`, which the
   event bar's shape set): the product shown (picture, name, price, On sale, Draft or
-  Archived) with every product that has a page, on sale first then drafts and archived, and a
+  Archived) with every product that has a page, on sale first then (for an admin) drafts and
+  archived, and a
   made-up **Sample product** to design with; or the category, with **Shop** (/shop) and every
   category. The choice is `?product=<slug>` or `?category=<slug>` (`_sample`, `_shop`) and
   saves nothing. It reads `GET /api/admin/store/page-preview?kind=&slug=` (admins, the demo
   viewer and content editors), which answers the items and the one shown as its page shows
   it, reviews included; with no products, or for the demo viewer (whose answer lists real
   products by id, without their names, addresses or pictures, and shows none), the sample
-  product is used, in the store's currency. Content editors get drafts and archived products
-  unmasked, as the event pages' preview gives them events. A design's live preview uses the
-  sample product, or /shop.
+  product is used, in the store's currency. Content editors get the products on sale
+  unmasked, and only an admin gets drafts and archived ones, as with events, posts and
+  courses (`seesDrafts`). A design's live preview uses the sample product, or /shop.
 - **Drafts.** The pages API fills a draft or archived product's page only for an admin
   (`preview: true`); everyone else gets 404, so a draft's words never reach a visitor.
 - **Blocks.** Insert → **Product** has Gallery, Buy box, Price, Stock, Product reviews and

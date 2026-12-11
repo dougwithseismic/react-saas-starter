@@ -133,6 +133,7 @@ const {
   pageRedirects,
   storeOrders,
   storeOrderItems,
+  experiments,
 } = schema;
 
 type CourseRow = typeof courses.$inferSelect;
@@ -659,21 +660,44 @@ export function createCourses(
     } as const;
   }
 
-  async function adminCourse(row: CourseRow): Promise<AdminCourse> {
-    const [modules, enrolments, cohorts, [cohortless]] = await Promise.all([
-      adminModules(row.id),
-      enrolmentCount(row.id),
-      cohortsOf(row.id),
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(courseEnrolments)
-        .where(
-          and(
-            eq(courseEnrolments.courseId, row.id),
-            isNull(courseEnrolments.cohortId),
-          ),
+  /**
+   * Whether a split test of the page this course is drawn with is running
+   * or paused (PRD 156, part C2): another design, or another default,
+   * takes the course out of it, so its Page design card says so.
+   */
+  async function inPageTest(slug: string) {
+    const [test] = await db
+      .select({ id: experiments.id })
+      .from(experiments)
+      .innerJoin(pages, eq(pages.id, experiments.pageId))
+      .where(
+        and(
+          eq(pages.slug, await designs.pageFor(slug)),
+          eq(experiments.kind, "page"),
+          inArray(experiments.status, ["running", "paused"]),
         ),
-    ]);
+      )
+      .limit(1);
+    return Boolean(test);
+  }
+
+  async function adminCourse(row: CourseRow): Promise<AdminCourse> {
+    const [modules, enrolments, cohorts, [cohortless], tested] =
+      await Promise.all([
+        adminModules(row.id),
+        enrolmentCount(row.id),
+        cohortsOf(row.id),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(courseEnrolments)
+          .where(
+            and(
+              eq(courseEnrolments.courseId, row.id),
+              isNull(courseEnrolments.cohortId),
+            ),
+          ),
+        inPageTest(row.slug),
+      ]);
     return {
       ...details(row),
       modules,
@@ -682,6 +706,7 @@ export function createCourses(
       sample: row.id.startsWith("sample_"),
       enrolments,
       designId: row.designId,
+      inPageTest: tested,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       publishedAt: iso(row.publishedAt),
@@ -2223,9 +2248,14 @@ export function createCourses(
 
     /**
      * What the page editor can preview the Course page with (PRD 156, part
-     * C1): every course, drafts too, newest change first. Read only.
+     * C1): every course, newest change first; only published ones unless
+     * `drafts`. Read only.
      */
-    async pageItems(): Promise<CoursePagePreview["items"]> {
+    async pageItems({
+      drafts,
+    }: {
+      drafts: boolean;
+    }): Promise<CoursePagePreview["items"]> {
       const rows = await db
         .select({
           id: courses.id,
@@ -2235,6 +2265,7 @@ export function createCourses(
           cover: sql<string | null>`${courses.cover}->>'src'`,
         })
         .from(courses)
+        .where(drafts ? undefined : eq(courses.status, "published"))
         .orderBy(desc(courses.updatedAt), asc(courses.id))
         .limit(200);
       return rows.map((row) => ({
@@ -2250,10 +2281,16 @@ export function createCourses(
       return !!row && row.status !== "published";
     },
 
+    /** Published courses as the site shows them: members home's list. */
+    async published() {
+      return publicCourses(await publishedRows());
+    },
+
     /**
-     * Published courses, the system pages that show them, and course
-     * addresses a page made before courses shows instead: for the sitemap,
-     * llms files and search.
+     * Published courses, the courses with a live page (`paged`, by id),
+     * whether the Course list page is live, and course addresses a page
+     * made before courses shows instead: for the sitemap, llms files and
+     * search.
      */
     async catalogue() {
       const rows = await publishedRows();
@@ -2261,7 +2298,7 @@ export function createCourses(
         coursesFolder,
         ...rows.map((row) => coursePath(row.slug).slice(1)),
       ];
-      const [found, designed, shown] = await Promise.all([
+      const [found, paged, shown] = await Promise.all([
         db
           .select({ slug: pages.slug })
           .from(pages)
@@ -2271,18 +2308,16 @@ export function createCourses(
               isNotNull(pages.publishedAt),
             ),
           ),
-        // Courses have a page while their default design is live (PRD
-        // 156, part C2): `courses/course` stands for it.
-        designs.defaultLive(),
+        // A course has a page while its design is live (PRD 156, part
+        // C2): its own, else the default, else the Course page.
+        designs.withLivePage(),
         publicCourses(rows),
       ]);
       const slugs = new Set(found.map((row) => row.slug));
-      const live = new Set<string>();
-      if (slugs.has(coursePageSlugs.list)) live.add(coursePageSlugs.list);
-      if (designed) live.add(coursePageSlugs.course);
       return {
         courses: shown,
-        live,
+        listLive: slugs.has(coursePageSlugs.list),
+        paged,
         hidden: new Set(
           addresses.filter((slug) => slugs.has(slug)).map(pagePath),
         ),

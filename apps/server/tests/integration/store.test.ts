@@ -858,8 +858,9 @@ test("the store's catalogue: admin, audit, variants and what visitors see", {
     );
 
     // The page editor previews the Product page with any product that has
-    // a page, drafts too, and the Category page with any category (PRD
-    // 156, part A1). Only the admin side can ask.
+    // a page, and the Category page with any category (PRD 156, part A1):
+    // drafts and archived ones for an admin only. Only the admin side can
+    // ask.
     const previewPath = "/api/admin/store/page-preview";
     for (const cookie of [undefined, member.cookie])
       assert.ok(
@@ -886,7 +887,8 @@ test("the store's catalogue: admin, audit, variants and what visitors see", {
       await call("GET", `${previewPath}?kind=product`, admin.cookie),
     );
     assert.equal(newest.shown?.product?.status, "active");
-    // The demo viewer designs with the sample: no real draft, nor its name.
+    // The demo viewer designs with the sample: no real draft, nor its name
+    // or address; the products on sale listed by id, their names masked.
     const masked = await ok(
       await call(
         "GET",
@@ -896,11 +898,14 @@ test("the store's catalogue: admin, audit, variants and what visitors see", {
     );
     assert.equal(masked.shown, null);
     assert.ok(!JSON.stringify(masked).includes("Draft mug"));
-    // Nor its address, which would name it.
     assert.ok(!JSON.stringify(masked).includes(draftSlug));
-    assert.equal(
-      masked.items.find((item: { id: string }) => item.id === draft.id)?.slug,
-      draft.id,
+    assert.ok(
+      !masked.items.some((item: { id: string }) => item.id === draft.id),
+    );
+    assert.ok(
+      masked.items.every(
+        (item: { status: string }) => item.status === "active",
+      ),
     );
     const tops = await ok(
       await call(

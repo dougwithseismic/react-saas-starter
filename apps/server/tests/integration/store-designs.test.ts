@@ -18,8 +18,10 @@ import { testIp } from "./client-ip.js";
  * default (never a draft), deleting (never the default or the first,
  * naming what moves), a delete waiting for a choice in progress, a design
  * of one kind refused for the other, Admin → Pages sending you to
- * Designs; the demo viewer reading with titles hidden, a content editor
- * and a member not at all; and each change in the audit log.
+ * Designs; the sitemap listing what's on its own published design while
+ * the default isn't live; the demo viewer reading with titles hidden, a
+ * content editor and a member not at all; and each change in the audit
+ * log.
  */
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's loose read of JSON
@@ -423,6 +425,28 @@ test("product and category designs: made, chosen, default, deleted", {
       listed(viewed, big.id).products.map((each: Json) => each.title),
       [hiddenInDemo],
     );
+
+    /* The sitemap, by the design each is drawn with ----------------------- */
+
+    // The Product and Category pages unpublished, and no named defaults:
+    // what's on its own published design still has a page, so it's
+    // listed; what's on a default, and /shop, answer 404 and aren't.
+    for (const id of [productPage.id, categoryPage.id])
+      await ok(
+        await call("POST", `/api/admin/pages/${id}/unpublish`, admin.cookie),
+      );
+    try {
+      const sitemap = await (await call("GET", "/sitemap.xml")).text();
+      assert.match(sitemap, new RegExp(`/products/${tee.slug}<`));
+      assert.doesNotMatch(sitemap, new RegExp(`/products/${cap.slug}<`));
+      assert.match(sitemap, new RegExp(`/shop/${category.slug}<`));
+      assert.doesNotMatch(sitemap, /\/shop</);
+    } finally {
+      for (const id of [productPage.id, categoryPage.id])
+        await ok(
+          await call("POST", `/api/admin/pages/${id}/publish`, admin.cookie),
+        );
+    }
 
     /* A draft falls back -------------------------------------------------- */
 

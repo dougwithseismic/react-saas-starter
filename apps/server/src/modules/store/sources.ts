@@ -1,8 +1,9 @@
 /*
  * The store in the sitemap, llms files, the site's own search and the
  * addresses redirects never shadow (PRD 93, part A): every active product
- * and category, and /shop. Only while the system page that shows them is
- * published (without it their addresses answer 404), and never one a page
+ * and category, and /shop. Each only while the design that shows it is
+ * published (its own, else its kind's default, else the store's page, PRD
+ * 156 part A2; without one its address answers 404), and never one a page
  * made there before the store hides: the page is listed instead.
  */
 import {
@@ -11,13 +12,12 @@ import {
   plainText,
   productPath,
   shopPath,
-  storePageSlugs,
 } from "@repo/contracts";
 import type { SeoEntry, SeoSource } from "../seo/files.js";
 import type { Store } from "./service.js";
 
 type Snapshot = Awaited<ReturnType<Store["catalogue"]>> & {
-  live: Set<string>;
+  live: Awaited<ReturnType<Store["livePages"]>>;
   /** Store addresses a page made there first shows at instead. */
   hidden: Set<string>;
 };
@@ -50,9 +50,11 @@ export function storeSources(
       name: "products",
       async entries(): Promise<SeoEntry[]> {
         const { products, live, hidden } = await read();
-        if (!live.has(storePageSlugs.product)) return [];
         return products
-          .filter(({ row }) => !hidden.has(productPath(row.slug)))
+          .filter(
+            ({ row }) =>
+              live.products.has(row.id) && !hidden.has(productPath(row.slug)),
+          )
           .map(({ row, skus }) => ({
             path: productPath(row.slug),
             title: row.seoTitle || row.title,
@@ -75,20 +77,24 @@ export function storeSources(
     {
       name: "categories",
       async entries(): Promise<SeoEntry[]> {
-        const { categories, live, hidden } = await read();
-        if (!live.has(storePageSlugs.category)) return [];
+        const { categories: all, live, hidden } = await read();
+        const categories = all.filter((row) => live.categories.has(row.id));
         const newest = categories.reduce(
           (latest, row) => (row.updatedAt > latest ? row.updatedAt : latest),
           new Date(0),
         );
         const entries: SeoEntry[] = [
-          {
-            path: shopPath,
-            title: "Shop",
-            description: "Every product in the shop.",
-            lastmod: newest.toISOString(),
-            hub: true,
-          },
+          ...(live.shop
+            ? [
+                {
+                  path: shopPath,
+                  title: "Shop",
+                  description: "Every product in the shop.",
+                  lastmod: newest.toISOString(),
+                  hub: true,
+                },
+              ]
+            : []),
           ...categories.map((row) => ({
             path: categoryPath(row.slug),
             title: row.seoTitle || row.title,

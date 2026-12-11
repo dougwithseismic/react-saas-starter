@@ -203,7 +203,8 @@ Admin → Newsletter adds them from the template when they're missing, and they 
 Since PRD 156 (part B) the Post page is designed with the post's fields (`{post.title}`,
 `{post.cover}`, `{author.name}` and the rest) and the Post blocks (Authors, Topics, Post body,
 Comments);
-the editor previews it with any post that has a page, drafts too, or a sample (**Previewing**
+the editor previews it with any post that has a page, drafts too for an admin (a content editor
+gets the published ones, the demo viewer the sample), or a sample (**Previewing**
 over the canvas, `?post=`), always without the paid part. No field carries the paid part: the
 excerpt is from the free part. The fields, the bar and the blocks are in
 [The site editor](site-editor).
@@ -410,7 +411,8 @@ community's polls (`modules/polls/service.ts`), and counts are counted from them
   a visitor in 10 minutes).
   Someone signed out reads "Sign in to vote, or vote from the email." with a sign-in link (a
   vote is a 401). The read-only demo can't vote (403). A post that isn't on the site answers
-  404, except to the team, who see "Votes open once the post is published." (a vote is a 403).
+  404, except to an admin, who sees "Votes open once the post is published." (a vote is a 403):
+  drafts are an admin's alone, so the demo viewer and content editors get the 404 too.
   A closed poll's vote is a 409.
 - **In the email.** Each answer is a link, `%%VOTE_<n>%%` in the rendered email, filled per
   delivery with `/email/poll?token=<delivery>.<answer>.<signature>` (signed over

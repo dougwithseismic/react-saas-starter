@@ -44,10 +44,11 @@ type Props<D extends Design, U extends DesignUser, Extra> = {
   /** What a choice takes besides the design: a date's which dates. */
   extra: Extra;
   /**
-   * Why the item shows the source's own page whatever it chose, while it
-   * does: a product in a split test of its own page.
+   * A line about a split test, in place of the hint while one is on: a
+   * product in a test of its own page shows the Product page whatever it
+   * chose; a course whose page is in a test leaves it with another design.
    */
-  held?: string;
+  note?: string;
   /**
    * Given, a choice asks first, with this in the dialog: the choice's extra
    * and a way to change it.
@@ -75,7 +76,7 @@ export function PageDesign<D extends Design, U extends DesignUser, Extra>({
   kind,
   item,
   extra,
-  held,
+  note,
   ask,
 }: Props<D, U, Extra>) {
   const id = useId();
@@ -150,13 +151,12 @@ export function PageDesign<D extends Design, U extends DesignUser, Extra>({
           hint={
             !item
               ? `Save the ${words.one} first, then choose its design. It starts on the default.`
-              : held
-                ? held
-                : picked && !picked.published
+              : note ||
+                (picked && !picked.published
                   ? `${picked.title} is a draft: this ${words.one} shows ${fallback?.title ?? "the default"} until it's published.`
                   : picked
                     ? `Editing a design changes the page of every ${words.one} that uses it.`
-                    : "Follows the default, whichever design that is later."
+                    : "Follows the default, whichever design that is later.")
           }
         >
           <select

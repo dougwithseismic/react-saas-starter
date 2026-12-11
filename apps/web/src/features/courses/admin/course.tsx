@@ -1395,6 +1395,11 @@ function Details({
           kind={courseDesignKind}
           item={course}
           extra={undefined}
+          note={
+            course.inPageTest
+              ? "A split test of this course's page is running or paused, so another design, or another default, takes the course out of it."
+              : undefined
+          }
         />
 
         <SettingsCard

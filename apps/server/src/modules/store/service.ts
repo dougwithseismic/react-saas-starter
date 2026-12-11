@@ -1945,10 +1945,14 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
 
     /**
      * What the page editor can preview the Product or Category page with
-     * (PRD 156, part A1): every product with a page, drafts too, newest
-     * change first; or every category, in the admins' order. Read only.
+     * (PRD 156, part A1): every product with a page, newest change first;
+     * or every category, in the admins' order. Only the ones on sale
+     * unless `drafts` (draft and archived ones too). Read only.
      */
-    async pageItems(kind: StorePageKind): Promise<StorePagePreview["items"]> {
+    async pageItems(
+      kind: StorePageKind,
+      { drafts }: { drafts: boolean },
+    ): Promise<StorePagePreview["items"]> {
       if (kind === "category") {
         const rows = await db
           .select({
@@ -1959,6 +1963,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
             image: categories.image,
           })
           .from(categories)
+          .where(drafts ? undefined : eq(categories.status, "active"))
           .orderBy(asc(categories.position), asc(categories.title))
           .limit(200);
         return rows.map((row) => ({
@@ -1977,7 +1982,11 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           image: sql<string | null>`${products.media}->0->>'src'`,
         })
         .from(products)
-        .where(notInArray(products.kind, [...unlistedKinds]))
+        .where(
+          drafts
+            ? notInArray(products.kind, [...unlistedKinds])
+            : listedProduct,
+        )
         .orderBy(desc(products.updatedAt), asc(products.id))
         .limit(200);
       return rows.map((row) => ({
@@ -2188,18 +2197,18 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
     shadowingPages,
 
     /**
-     * The store's system pages that are published, for the sitemap and
-     * search. Products and categories have a page while their default
-     * design (PRD 156, part A2) is live: `store/product` and
-     * `store/category` stand for either.
+     * What has a live page, for the sitemap and search: the products and
+     * categories (by id) whose design is live (PRD 156, part A2: their
+     * own, else their kind's default, else the store's page), and /shop,
+     * drawn with the category default.
      */
     async livePages() {
-      const live = await Promise.all(
-        (["product", "category"] as const).map(async (kind) =>
-          (await designs[kind].defaultLive()) ? [storePageSlugs[kind]] : [],
-        ),
-      );
-      return new Set(live.flat());
+      const [products, categories, shop] = await Promise.all([
+        designs.product.withLivePage(),
+        designs.category.withLivePage(),
+        designs.category.defaultLive(),
+      ]);
+      return { products, categories, shop };
     },
 
     /** Active products and categories, for the sitemap, llms files and search. */

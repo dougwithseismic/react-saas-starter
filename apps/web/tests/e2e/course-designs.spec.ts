@@ -177,11 +177,15 @@ function draftOf(id: string, title: string, slug: string) {
 
 type Call = { method: string; path: string; body: unknown };
 
-async function stubCourses(page: Page, role: "admin" | "viewer") {
+async function stubCourses(
+  page: Page,
+  role: "admin" | "viewer",
+  more: Partial<AdminCourse> = {},
+) {
   await signedIn(page, role);
   const calls: Call[] = [];
   let designs = designList();
-  let current = { ...course };
+  let current = { ...course, ...more };
   const record = (route: Parameters<Parameters<Page["route"]>[1]>[0]) => {
     const request = route.request();
     calls.push({
@@ -446,6 +450,16 @@ test("a course's Page design card chooses its design and opens it previewing thi
     page.getByText("This course uses the default now", { exact: true }),
   ).toBeVisible();
   expect(calls.at(-1)?.body).toEqual({ designId: null });
+});
+
+test("a course whose page is in a split test says so on its Page design card", async ({
+  page,
+}) => {
+  await stubCourses(page, "admin", { inPageTest: true });
+  await page.goto(`/admin/courses/${course.id}?tab=details`);
+  await expect(page.locator("[data-course-design-card]")).toContainText(
+    "A split test of this course's page is running or paused, so another design, or another default, takes the course out of it.",
+  );
 });
 
 test("the demo viewer sees the course designs and a course's design, and changes neither", async ({

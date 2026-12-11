@@ -544,6 +544,11 @@ export const adminCourseSchema = courseDetailsSchema.extend({
    * none) for the default. Chosen on its own, not saved with the details.
    */
   designId: z.string().nullable().optional(),
+  /**
+   * A split test of the page it's drawn with is running or paused: another
+   * design, or another default, takes it out of the test.
+   */
+  inPageTest: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   publishedAt: z.string().nullable(),

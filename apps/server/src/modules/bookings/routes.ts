@@ -43,7 +43,7 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
-import { requestSession } from "../../lib/request-session.js";
+import { requestSession, seesDrafts } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
@@ -103,10 +103,8 @@ export function bookingPages(
       new HTTPException(404, { message: "That page doesn't exist" });
     if (!(await pages.isPublished(bookingPageSlugs.type))) throw missing();
     const booking = await bookings.siteType(at.slug, {
-      // A visitor without a cookie can't be an admin: no lookup.
-      seesHidden: async () =>
-        !!c.req.header("cookie") &&
-        (await requestSession(c, auth))?.user.role === "admin",
+      // Hidden types fill for an admin only, as drafts do.
+      seesHidden: () => seesDrafts(c, auth),
     });
     if (!booking) throw missing();
     return {
@@ -530,9 +528,7 @@ export function bookingRoutes(auth: Auth, bookings: Bookings) {
           // the open ones, as visitors can book them.
           const preview = await bookings.pagePreview(
             c.req.valid("query").type,
-            {
-              hidden: c.get("session").user.role === "admin",
-            },
+            { hidden: await seesDrafts(c, auth) },
           );
           const privacy = privacyOf(c);
           if (!privacy.masks) return c.json(preview, 200);
