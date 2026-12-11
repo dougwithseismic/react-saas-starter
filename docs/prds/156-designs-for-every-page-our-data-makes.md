@@ -201,3 +201,30 @@ Pieces:
 - Open: a page with two Post body blocks draws the paywall twice; `{post.paid}` says Paid for a
   free-account lock too (matches the archive badge); one shared wrapper for the item blocks of
   events, products and posts.
+
+### Part A2 (LIVE 2026-12-11, 3367f218f, #351, migration 0178_item-designs)
+
+- Built: PRD 155 C's event designs made general over sources (`designs.ts`: event, product,
+  category, each with its page-key prefix, fallback page and items table); nullable
+  `design_id` on products and categories (ON DELETE SET NULL) and their defaults in
+  `site_settings.design_defaults`; serving falls back design → default → template page,
+  server-rendered, with no query per list row; Admin → Store → Designs (Product pages,
+  Category pages) drawn live with use counts, Default and Draft badges, New, Duplicate,
+  Rename, Set default and Delete; a Page design card in the product and category editors;
+  agent tools for product and category designs.
+- Review (fresh agent): fixed an unbounded designs list (each design now carries a count and
+  only the first 20 names; the choose tools read ids and names only), the card naming a
+  product in a running page test, the "publish the store's pages" notice asking whether each
+  default design is live, an extra query on a 404, and choosing the base page now stores
+  Default (for events too).
+- Gates: full e2e 2241 passed (rich-text:764, a known load flake), integration 332/332, server
+  unit 1497, web unit 1692; the rebase onto part B re-ran types, units, the designs and
+  newsletter integration tests and the designs and post specs.
+- Production: deploys 00:11Z with the migration. The site patch had nothing to do (163 up to
+  date). Store → Designs shows the Product design drawn live with "14 products on Default";
+  the tee's editor shows Page design: Default (Product), Edit design, Preview, All designs;
+  `/products/default-alive-tee`, `/shop/apparel` and `/events/launch-workshop` serve 200.
+  Found while checking: the Products tab stayed highlighted on every store tab (and Posts on
+  the newsletter's); fixed in f3eec1545.
+- Open: with another design as the default, an item can't be put on the base page itself
+  (duplicate it and choose the copy).
