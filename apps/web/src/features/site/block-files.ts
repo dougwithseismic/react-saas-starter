@@ -6,6 +6,7 @@
  */
 import type { UserComponent } from "@craftjs/core";
 import {
+  coursePieceBlockNames,
   eventPieceBlockNames,
   postPieceBlockNames,
   productPieceBlockNames,
@@ -138,6 +139,10 @@ export const blockFiles: [names: string[], load: () => Promise<Loaded>][] = [
       "CourseList",
     ],
     () => import("../courses/blocks").then((module) => module.courseBlocks),
+  ],
+  [
+    [...coursePieceBlockNames],
+    () => import("../courses/pieces").then((module) => module.coursePieces),
   ],
   [
     [

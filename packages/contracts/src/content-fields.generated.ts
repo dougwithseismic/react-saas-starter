@@ -206,6 +206,8 @@ export const siteBlockContent: Readonly<Record<string, readonly string[]>> = {
   CourseFaq: ["heading"],
   CourseHero: ["kicker"],
   CourseIncluded: ["heading"],
+  CourseInstructor: ["heading"],
+  CourseLessons: ["heading"],
   CourseList: ["kicker", "heading", "intro"],
   CourseOffer: ["heading", "text"],
   CourseOutcomes: ["heading"],

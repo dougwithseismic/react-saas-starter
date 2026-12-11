@@ -18,6 +18,7 @@ import {
   courseJoinInputSchema,
   courseJoinSchema,
   courseOutlineSchema,
+  coursePagePreviewSchema,
   coursePageSlugs,
   coursePath,
   courseProgressSchema,
@@ -36,9 +37,9 @@ import {
   lessonUpdateSchema,
   offlinePlanQuerySchema,
   offlinePlanSchema,
-  opensAdmin,
   ownCertificateSchema,
   type PageAlternate,
+  type PublicCourseSale,
   pageLessonSchema,
   publicCertificateSchema,
   type SiteCourse,
@@ -112,18 +113,28 @@ const funnelQuery = z.object({
 });
 const learnerParams = z.object({ lessonId: z.string().min(1).max(200) });
 
-/** Whether the request comes from someone who may see drafts: an admin or viewer. */
+/**
+ * Whether the request may see a draft course, its page (fields filled in)
+ * and its lessons' pages: an admin (PRD 156, part C1). The demo viewer and
+ * content editors get the visitors' 404, as for a draft product's page, so
+ * no draft's words reach a shared account.
+ */
 async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
   if (!c.req.header("cookie")) return false;
   const session = await requestSession(c, auth);
-  return opensAdmin(session?.user.role);
+  return session?.user.role === "admin";
 }
+
+/** How the store sells a course alone (PRD 99, part C1), or null. */
+export type CourseSaleOf = (
+  courseId: string,
+) => Promise<PublicCourseSale | null>;
 
 /**
  * The pages API's hook (PRD 99): what a course address shows (the list at
  * /courses, or a course), or the course a lesson page is in. Null for any
- * other address. A draft course is a preview for staff only, kept by no
- * one; anyone else gets a 404.
+ * other address. A draft course is a preview for an admin only, kept by
+ * no one; anyone else gets a 404.
  */
 export function coursePages(
   courses: Pick<Courses, "site" | "lessonContext">,
@@ -137,6 +148,9 @@ export function coursePages(
       languages: readonly string[];
     }>;
   },
+  // A course's page carries its sale (PRD 156, part C1), for the price
+  // fields the server fills in.
+  saleOf?: CourseSaleOf,
 ) {
   return async (
     path: string,
@@ -174,17 +188,23 @@ export function coursePages(
       : { language: null, path };
     const at = courseAddress(split.path);
     if (!at) return null;
-    const shown = await courses.site(at, {
+    const found = await courses.site(at, {
       staff: at.kind === "course" && (await seesDrafts(c, auth)),
     });
+    const sold = found.course.course;
+    // The course's sale (none for a free course, which nobody buys), and
+    // its languages for hreflang and the switcher.
+    const [sale, others] = await Promise.all([
+      sold && saleOf ? (sold.access.free ? null : saleOf(sold.id)) : undefined,
+      localised && site && sold
+        ? localised.translations.publishedLanguages(sold.id)
+        : ([] as string[]),
+    ]);
+    const shown =
+      sale === undefined
+        ? found
+        : { ...found, course: { ...found.course, sale } };
     const own = at.kind === "list" ? coursesPath : coursePath(at.slug);
-    // The course's languages, for hreflang and the switcher.
-    const others =
-      localised && site && at.kind === "course" && shown.course.course
-        ? await localised.translations.publishedLanguages(
-            shown.course.course.id,
-          )
-        : [];
     const alternates: PageAlternate[] | undefined =
       site && others.length
         ? [
@@ -216,8 +236,8 @@ export function coursePages(
 }
 
 /**
- * The server renderer's hook: staff opening a draft course, or a lesson of
- * one, get the shell, which loads it with their cookies.
+ * The server renderer's hook: an admin opening a draft course, or a lesson
+ * of one, gets the shell, which loads it with their cookies.
  */
 export function courseOpens(courses: Pick<Courses, "hidden">, auth: Auth) {
   return async (path: string, c: Context<AppEnv>) => {
@@ -245,6 +265,8 @@ export function courseRoutes(
    * (APP_ORIGIN) and its name, the saved one when `name` isn't given.
    */
   site: { origin: string; name?: () => Promise<string> },
+  /** A previewed course's sale (PRD 156, part C1), for its price fields. */
+  saleOf: CourseSaleOf,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -252,6 +274,7 @@ export function courseRoutes(
   app.use("/admin/courses", requireAdmin(auth));
   app.use("/admin/courses/*", requireAdmin(auth));
   app.use("/admin/course-pages", requireAdmin(auth));
+  app.use("/admin/course-pages/*", requireAdmin(auth));
   app.use("/admin/lesson-pages/*", requireAdmin(auth));
   // Each one may send a confirmation email.
   app.use(
@@ -907,6 +930,88 @@ export function courseRoutes(
         }),
         async (c) =>
           c.json(await courses.pageLesson(c.req.valid("param").pageId), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/course-pages/preview",
+          tags,
+          security: signedIn,
+          request: {
+            query: z.object({
+              course: z.string().max(200).optional().openapi({
+                description:
+                  "The course's address (its slug); left out, the newest published course.",
+              }),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "What the page editor previews the Course page with (PRD 156, part C1): the courses (drafts too for an admin; published ones for a content editor and the demo viewer, whose names are masked) and the one shown as its page shows it, with its sale. Only the published outline: no lesson's content.",
+              content: json(coursePagePreviewSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const asked = c.req.valid("query").course;
+          // Drafts only for an admin: a content editor designs with the
+          // published courses, as with posts (PRD 156, part B).
+          const drafts = c.get("session").user.role === "admin";
+          const privacy = privacyOf(c);
+          const items = (await courses.pageItems()).filter(
+            (item) => drafts || item.status === "published",
+          );
+          const slug =
+            asked ??
+            items.find(
+              (item) =>
+                item.status === "published" &&
+                (!privacy.masks || privacy.shows(item.id)),
+            )?.slug ??
+            items[0]?.slug;
+          // A course that's gone, or a draft for anyone but an admin: the
+          // sample, rather than an error.
+          const page = slug
+            ? await courses
+                .site({ kind: "course", slug }, { staff: drafts })
+                .catch((error) => {
+                  if (error instanceof HTTPException && error.status === 404)
+                    return null;
+                  throw error;
+                })
+            : null;
+          const course = page?.course.course;
+          const shown =
+            page && course
+              ? {
+                  ...page.course,
+                  // Nobody buys a free course.
+                  sale: course.access.free ? null : await saleOf(course.id),
+                }
+              : null;
+          if (!privacy.masks) return c.json({ items, shown }, 200);
+          // A read-only account designs with the sample course: a real
+          // one's words, address and cover stay hidden, as Admin → Courses
+          // hides them.
+          return c.json(
+            {
+              items: items.map((item) =>
+                privacy.shows(item.id)
+                  ? item
+                  : {
+                      ...item,
+                      slug: item.id,
+                      title: privacy.text(item.title, item.id),
+                      cover: null,
+                    },
+              ),
+              shown: course && privacy.shows(course.id) ? shown : null,
+            },
+            200,
+          );
+        },
       )
       .openapi(
         createRoute({

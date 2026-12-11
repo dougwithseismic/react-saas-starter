@@ -14,12 +14,15 @@ import {
   countWord,
   courseAccessSentence,
   courseCatalogueSchema,
+  courseEnrolAnchor,
+  courseFacts,
   coursePath,
-  courseWords,
   fillWord,
   formatMinutes,
   type PublicCourse,
+  previewWord,
   type SiteCourse,
+  teacherNames,
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -42,7 +45,7 @@ import { MediaImg } from "../site/kit/media";
 import { defineBlock, Kicker } from "../site/kit/ui";
 import { CourseOfferBox, useCourseProgress } from "./offer";
 import { opensLabel } from "./release";
-import { editorSampleCourse, editorSampleSite } from "./sample";
+import { editorSampleCourse, editorSampleSite, isEditorSample } from "./sample";
 import { useCourseWords } from "./words";
 import "./courses.css";
 
@@ -55,8 +58,15 @@ function useShownCourse(): {
 } | null {
   const { course: site } = useSite();
   const editing = useEditing();
+  // The Course page in the editor previews a course (PRD 156, part C1),
+  // or the sample.
   if (site?.course)
-    return { course: site.course, site, sample: false, editing };
+    return {
+      course: site.course,
+      site,
+      sample: isEditorSample(site.course),
+      editing,
+    };
   if (editing)
     return {
       course: editorSampleCourse,
@@ -65,6 +75,15 @@ function useShownCourse(): {
       editing,
     };
   return null;
+}
+
+/** On a draft course's page, which only admins can open. */
+export function DraftNote() {
+  return (
+    <p className="co-note" role="note">
+      A draft course: only admins see this page until it's published.
+    </p>
+  );
 }
 
 function SampleNote() {
@@ -76,23 +95,9 @@ function SampleNote() {
   );
 }
 
-/** "3 modules · 11 lessons · 1 h 25 min". */
-export function courseFacts(
-  course: Pick<PublicCourse, "totals">,
-  words: CourseWords = courseWords(),
-) {
-  const { totals } = course;
-  return [
-    totals.modules > 1 ? countWord(words, totals.modules, "module") : null,
-    countWord(words, totals.lessons, "lesson"),
-    formatMinutes(totals.minutes) || null,
-  ].filter(Boolean) as string[];
-}
-
 function Teachers({ course }: { course: PublicCourse }) {
   const words = useCourseWords();
   if (!course.teachers.length) return null;
-  const names = course.teachers.map((teacher) => teacher.name);
   return (
     <p className="co-hero-teacher">
       <Avatar
@@ -100,14 +105,7 @@ function Teachers({ course }: { course: PublicCourse }) {
         src={course.teachers[0]?.photoUrl ?? ""}
         size="s"
       />
-      <span>
-        {fillWord(words.with, {
-          names:
-            names.length === 1
-              ? (names[0] ?? "")
-              : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`,
-        })}
-      </span>
+      <span>{fillWord(words.with, { names: teacherNames(course) })}</span>
     </p>
   );
 }
@@ -153,11 +151,7 @@ function CourseHeroView({ showTeacher = true, showCover = true }: HeroProps) {
     <Section className="co-section co-hero-section">
       <div className={cx(WRAP, "co-hero-pad")}>
         {sample && <SampleNote />}
-        {site.preview && (
-          <p className="co-note" role="note">
-            A draft course: only admins see this page until it's published.
-          </p>
-        )}
+        {site.preview && <DraftNote />}
         <div
           className="co-hero"
           data-cover={(showCover && !!course.cover) || undefined}
@@ -248,19 +242,140 @@ export const CourseOutcomes = defineBlock(CourseOutcomesView, {
 
 type SyllabusProps = HeadingProps & { open?: "first" | "all" | "none" };
 
-function CourseSyllabusView({ open = "first" }: SyllabusProps) {
-  const shown = useShownCourse();
-  const progress = useCourseProgress(shown?.course, {
-    enabled: !!shown && !shown.sample && !shown.editing,
-  });
+/**
+ * A course's modules and lessons, as the one looking sees them: their own
+ * progress, what's open to them, the free previews (PRD 99). Course
+ * syllabus and the Lessons piece (PRD 156, part C1) both draw it. Only
+ * the published outline: titles, lengths, addresses.
+ */
+export function CourseOutline({
+  course,
+  live,
+  editing,
+  open = "first",
+}: {
+  course: PublicCourse;
+  /** A real course on its page: the learner's own progress. */
+  live: boolean;
+  editing: boolean;
+  open?: "first" | "all" | "none";
+}) {
+  const progress = useCourseProgress(course, { enabled: live });
   const words = useCourseWords();
-  if (!shown) return null;
-  const { course, editing } = shown;
   const done = new Set(progress.data?.completed ?? []);
   const opens = progress.data?.state === "open";
   // Lessons on a timer not open to them yet (part B1), with when.
   const opensAt = progress.data?.opensAt ?? {};
   let number = 0;
+  return course.modules.length === 0 ? (
+    <p className="co-note">
+      {editing
+        ? "No published lessons yet. Add them in Admin → Courses → Outline and publish them in the editor."
+        : words.comingSoon}
+    </p>
+  ) : (
+    <ol className="co-modules">
+      {course.modules.map((module, index) => {
+        const minutes = module.lessons.reduce(
+          (sum, lesson) => sum + (lesson.minutes ?? 0),
+          0,
+        );
+        const finished = module.lessons.filter((lesson) =>
+          done.has(lesson.id),
+        ).length;
+        return (
+          <li key={module.id}>
+            <details
+              className="co-module"
+              open={open === "all" || (open === "first" && index === 0)}
+            >
+              <summary>
+                <span className="co-module-index">{index + 1}</span>
+                <span className="co-module-title">{module.title}</span>
+                <span className="co-module-meta">
+                  {progress.data?.enrolled
+                    ? fillWord(words.moduleProgress, {
+                        done: finished,
+                        total: module.lessons.length,
+                      })
+                    : [
+                        countWord(words, module.lessons.length, "lesson"),
+                        formatMinutes(minutes),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                </span>
+                <ChevronDown aria-hidden="true" className="co-module-chevron" />
+              </summary>
+              <ol className="co-lessons">
+                {module.lessons.map((lesson) => {
+                  number += 1;
+                  const complete = done.has(lesson.id);
+                  const waiting = lesson.id in opensAt;
+                  const playable = (opens || lesson.preview) && !waiting;
+                  const body = (
+                    <>
+                      <span
+                        className="co-lesson-mark"
+                        data-done={complete || undefined}
+                      >
+                        {complete ? (
+                          <CircleCheck aria-label={words.done} />
+                        ) : waiting ? (
+                          <Clock aria-label={words.notOpenYet} />
+                        ) : playable ? (
+                          <PlayCircle aria-hidden="true" />
+                        ) : (
+                          <Lock aria-label={words.locked} />
+                        )}
+                      </span>
+                      <span className="co-lesson-title">
+                        <span className="co-muted">{number}.</span>{" "}
+                        {lesson.title}
+                      </span>
+                      {lesson.preview && !opens && (
+                        <span className="co-chip">{words.freePreview}</span>
+                      )}
+                      {waiting && (
+                        <span className="co-lesson-opens">
+                          {opensLabel(opensAt[lesson.id] ?? null)}
+                        </span>
+                      )}
+                      {lesson.minutes ? (
+                        <span className="co-lesson-minutes">
+                          {formatMinutes(lesson.minutes)}
+                        </span>
+                      ) : null}
+                    </>
+                  );
+                  return (
+                    <li key={lesson.id}>
+                      {playable ? (
+                        <SiteLink href={lesson.path} className="co-lesson-row">
+                          {body}
+                        </SiteLink>
+                      ) : (
+                        <span className="co-lesson-row" data-locked="">
+                          {body}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </details>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function CourseSyllabusView({ open = "first" }: SyllabusProps) {
+  const shown = useShownCourse();
+  const words = useCourseWords();
+  if (!shown) return null;
+  const { course, editing, sample } = shown;
   return (
     <Section className="co-section" id="syllabus">
       <div className={cx(WRAP, PAD_Y)}>
@@ -275,116 +390,12 @@ function CourseSyllabusView({ open = "first" }: SyllabusProps) {
             {courseFacts(course, words).join(" · ")}
           </p>
         </div>
-        {course.modules.length === 0 ? (
-          <p className="co-note">
-            {editing
-              ? "No published lessons yet. Add them in Admin → Courses → Outline and publish them in the editor."
-              : words.comingSoon}
-          </p>
-        ) : (
-          <ol className="co-modules">
-            {course.modules.map((module, index) => {
-              const minutes = module.lessons.reduce(
-                (sum, lesson) => sum + (lesson.minutes ?? 0),
-                0,
-              );
-              const finished = module.lessons.filter((lesson) =>
-                done.has(lesson.id),
-              ).length;
-              return (
-                <li key={module.id}>
-                  <details
-                    className="co-module"
-                    open={open === "all" || (open === "first" && index === 0)}
-                  >
-                    <summary>
-                      <span className="co-module-index">{index + 1}</span>
-                      <span className="co-module-title">{module.title}</span>
-                      <span className="co-module-meta">
-                        {progress.data?.enrolled
-                          ? fillWord(words.moduleProgress, {
-                              done: finished,
-                              total: module.lessons.length,
-                            })
-                          : [
-                              countWord(words, module.lessons.length, "lesson"),
-                              formatMinutes(minutes),
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                      </span>
-                      <ChevronDown
-                        aria-hidden="true"
-                        className="co-module-chevron"
-                      />
-                    </summary>
-                    <ol className="co-lessons">
-                      {module.lessons.map((lesson) => {
-                        number += 1;
-                        const complete = done.has(lesson.id);
-                        const waiting = lesson.id in opensAt;
-                        const playable = (opens || lesson.preview) && !waiting;
-                        const body = (
-                          <>
-                            <span
-                              className="co-lesson-mark"
-                              data-done={complete || undefined}
-                            >
-                              {complete ? (
-                                <CircleCheck aria-label={words.done} />
-                              ) : waiting ? (
-                                <Clock aria-label={words.notOpenYet} />
-                              ) : playable ? (
-                                <PlayCircle aria-hidden="true" />
-                              ) : (
-                                <Lock aria-label={words.locked} />
-                              )}
-                            </span>
-                            <span className="co-lesson-title">
-                              <span className="co-muted">{number}.</span>{" "}
-                              {lesson.title}
-                            </span>
-                            {lesson.preview && !opens && (
-                              <span className="co-chip">
-                                {words.freePreview}
-                              </span>
-                            )}
-                            {waiting && (
-                              <span className="co-lesson-opens">
-                                {opensLabel(opensAt[lesson.id] ?? null)}
-                              </span>
-                            )}
-                            {lesson.minutes ? (
-                              <span className="co-lesson-minutes">
-                                {formatMinutes(lesson.minutes)}
-                              </span>
-                            ) : null}
-                          </>
-                        );
-                        return (
-                          <li key={lesson.id}>
-                            {playable ? (
-                              <SiteLink
-                                href={lesson.path}
-                                className="co-lesson-row"
-                              >
-                                {body}
-                              </SiteLink>
-                            ) : (
-                              <span className="co-lesson-row" data-locked="">
-                                {body}
-                              </span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </details>
-                </li>
-              );
-            })}
-          </ol>
-        )}
+        <CourseOutline
+          course={course}
+          live={!sample && !editing}
+          editing={editing}
+          open={open}
+        />
       </div>
     </Section>
   );
@@ -438,12 +449,7 @@ function CourseIncludedView(_: HeadingProps) {
     totals.previews
       ? {
           icon: Unlock,
-          text: fillWord(
-            totals.previews === 1
-              ? words.includedPreviewOne
-              : words.includedPreviewMany,
-            { count: totals.previews },
-          ),
+          text: previewWord(words, totals.previews),
         }
       : null,
     { icon: Lock, text: courseAccessSentence(course.access) },
@@ -503,38 +509,48 @@ function CourseTeacherView(_: HeadingProps) {
         ) : (
           <div className="co-teachers">
             {course.teachers.map((teacher) => (
-              <article key={teacher.slug} className="co-teacher">
-                <Avatar name={teacher.name} src={teacher.photoUrl} />
-                <div className="grid gap-2">
-                  <h3 className="t-h5">
-                    <SiteLink href={authorPath(teacher.slug)}>
-                      {teacher.name}
-                    </SiteLink>
-                  </h3>
-                  {teacher.role && (
-                    <p className="t-sm co-muted">{teacher.role}</p>
-                  )}
-                  {teacher.bio && <p className="t-body">{teacher.bio}</p>}
-                  {teacher.courses.length > 0 && (
-                    <p className="t-sm co-muted">
-                      Also teaches:{" "}
-                      {teacher.courses.map((other, index) => (
-                        <span key={other.slug}>
-                          {index > 0 && ", "}
-                          <SiteLink href={coursePath(other.slug)}>
-                            {other.title}
-                          </SiteLink>
-                        </span>
-                      ))}
-                    </p>
-                  )}
-                </div>
-              </article>
+              <TeacherCard key={teacher.slug} teacher={teacher} />
             ))}
           </div>
         )}
       </div>
     </Section>
+  );
+}
+
+/**
+ * A teacher: photo, name linked to their author page, role, bio and their
+ * other courses. The Teacher block's and the Instructor piece's.
+ */
+export function TeacherCard({
+  teacher,
+  bio = true,
+}: {
+  teacher: PublicCourse["teachers"][number];
+  bio?: boolean;
+}) {
+  return (
+    <article className="co-teacher">
+      <Avatar name={teacher.name} src={teacher.photoUrl} />
+      <div className="grid gap-2">
+        <h3 className="t-h5">
+          <SiteLink href={authorPath(teacher.slug)}>{teacher.name}</SiteLink>
+        </h3>
+        {teacher.role && <p className="t-sm co-muted">{teacher.role}</p>}
+        {bio && teacher.bio && <p className="t-body">{teacher.bio}</p>}
+        {teacher.courses.length > 0 && (
+          <p className="t-sm co-muted">
+            Also teaches:{" "}
+            {teacher.courses.map((other, index) => (
+              <span key={other.slug}>
+                {index > 0 && ", "}
+                <SiteLink href={coursePath(other.slug)}>{other.title}</SiteLink>
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
+    </article>
   );
 }
 
@@ -597,7 +613,7 @@ function CourseOfferView(_: OfferProps) {
   if (!shown) return null;
   const { course, sample, editing } = shown;
   return (
-    <Section className="co-section co-offer-section" id="enrol">
+    <Section className="co-section co-offer-section" id={courseEnrolAnchor}>
       <div className={cx(WRAP, PAD_Y)}>
         <div className="co-offer-band">
           <EText

@@ -1,5 +1,6 @@
 import {
   boundField,
+  coursePageData,
   type FieldUse,
   fieldValue,
   hiddenNote,
@@ -7,6 +8,7 @@ import {
   newsletterPageData,
   type PageData,
   type PageProduct,
+  type SiteCourse,
   type SiteEvents,
   type SiteNewsletter,
   type SiteStore,
@@ -20,8 +22,9 @@ const PageDataContext = createContext<PageData | undefined>(undefined);
  * The items this page shows, for the fields in its layers (PRD 155): the
  * event on an event's page, the product or category on a store page (PRD
  * 156), the post and its first author on a post's page (PRD 156, part B),
- * or the one the editor previews. Its own context, set once per item,
- * so layers don't redraw with the rest of the site's. Inside another (a
+ * the course on a course's page (part C1), or the one the editor previews.
+ * Its own context, set once per item, so layers don't redraw with the
+ * rest of the site's. Inside another (a
  * block showing an item picked in its panel: `product`), the items it
  * doesn't set stay the page's.
  */
@@ -30,12 +33,14 @@ export function PageDataProvider({
   store,
   product,
   newsletter,
+  course,
   children,
 }: {
   events?: SiteEvents | undefined;
   store?: SiteStore | undefined;
   product?: PageProduct | undefined;
   newsletter?: SiteNewsletter | undefined;
+  course?: SiteCourse | undefined;
   children: ReactNode;
 }) {
   const outer = useContext(PageDataContext);
@@ -46,10 +51,11 @@ export function PageDataProvider({
       ...storePageData(store),
       ...(product ? { product } : {}),
       ...newsletterPageData(newsletter),
+      ...coursePageData(course),
     };
     if (!outer) return Object.keys(own).length ? own : undefined;
     return Object.keys(own).length ? { ...outer, ...own } : outer;
-  }, [outer, event, store, product, newsletter]);
+  }, [outer, event, store, product, newsletter, course]);
   return (
     <PageDataContext.Provider value={data}>{children}</PageDataContext.Provider>
   );

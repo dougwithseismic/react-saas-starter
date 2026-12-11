@@ -9,6 +9,7 @@ import {
 import {
   componentIdsIn,
   componentInstanceBlock,
+  coursePageSlugs,
   defaultOverlaySettings,
   designSourceOf,
   designSources,
@@ -192,6 +193,7 @@ import {
   useContentOnly,
 } from "./content-mode";
 import { ContentPanel } from "./content-panel";
+import { CoursePreviewBar, useCoursePreview } from "./course-preview";
 import { EventPreviewBar, useEventPreview } from "./event-preview";
 import { givenName, iconFor } from "./icons";
 import { useImageDrop } from "./image-drop";
@@ -2430,6 +2432,8 @@ function EditorChrome({
                     <StorePreviewBar page={page} />
                   ) : page.slug === newsletterPageSlugs.post ? (
                     <PostPreviewBar page={page} />
+                  ) : page.slug === coursePageSlugs.course ? (
+                    <CoursePreviewBar page={page} />
                   ) : (
                     <EventPreviewBar page={page} />
                   )
@@ -2948,10 +2952,11 @@ export function EditorShell({
   );
   // The Event page's design is drawn with an event (PRD 155), the store's
   // pages with a product or a category (PRD 156), the Post page with a
-  // post (PRD 156, part B).
+  // post (PRD 156, part B), the Course page with a course (part C1).
   const events = useEventPreview(page);
   const store = useStorePreview(page);
   const newsletter = usePostPreview(page);
+  const course = useCoursePreview(page);
   if (components.isPending && holdsInstances) return <Loading page />;
   return (
     <TooltipProvider delayDuration={400}>
@@ -2965,12 +2970,14 @@ export function EditorShell({
             events,
             store,
             newsletter,
+            course,
           }}
         >
           <PageDataProvider
             events={events}
             store={store}
             newsletter={newsletter}
+            course={course}
           >
             <PageFieldSuggest />
             <EditorMedia>

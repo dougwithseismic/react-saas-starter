@@ -482,6 +482,57 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* --- A course's page in pieces (PRD 156, part C1) ------------------------ */
+  /* As a product's: no margins of their own in a column, the layout spaces
+     them; the Enrol box keeps to a sensible width on a band of its own. */
+  .co-piece-box {
+    min-width: 0;
+  }
+  .co-piece,
+  .co-piece > [data-field-hidden] {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+  .co-piece[data-top][data-narrow] {
+    max-width: 480px;
+  }
+  .co-piece .co-note,
+  .co-piece .co-offer {
+    margin: 0;
+  }
+  .co-piece-heading {
+    margin: 0;
+    color: var(--ink);
+  }
+  .co-piece-price {
+    display: grid;
+    gap: 6px;
+  }
+  .co-piece-price p {
+    margin: 0;
+  }
+  .co-piece-price .t-h3,
+  .co-piece-price .t-lg {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .co-piece-price [data-sale] {
+    color: var(--primary-2, var(--primary));
+  }
+  .co-piece-price s {
+    color: var(--muted);
+    font-size: 0.6em;
+  }
+  #enrol,
+  #syllabus {
+    scroll-margin-top: calc(var(--nav-space, 96px) + 16px);
+  }
+
   /* --- The list at /courses ------------------------------------------------ */
   .co-list-pad {
     padding-top: 56px;

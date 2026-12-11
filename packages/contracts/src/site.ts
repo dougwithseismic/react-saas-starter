@@ -124,6 +124,12 @@ export const siteBlockNames = [
   "CourseFaq",
   "CourseOffer",
   "CourseList",
+  // A course's page in pieces (PRD 156, part C1): each reads the page's
+  // course, or the one the editor previews.
+  "CourseLessons",
+  "CourseEnrol",
+  "CoursePrice",
+  "CourseInstructor",
   // The newsletter (PRD 100, part A)
   "NewsletterPost",
   "NewsletterArchive",
@@ -253,11 +259,27 @@ export const postPieceBlockNames = [
 export const isPostPieceBlock = (name: string | undefined) =>
   (postPieceBlockNames as readonly (string | undefined)[]).includes(name);
 
-/** Whether a block (by name) is one of an event's, a product's or a post's pieces. */
+/**
+ * The pieces of a course's page (PRD 156, part C1), inserted as an
+ * event's are.
+ */
+export const coursePieceBlockNames = [
+  "CourseLessons",
+  "CourseEnrol",
+  "CoursePrice",
+  "CourseInstructor",
+] as const satisfies readonly SiteBlockName[];
+
+/** Whether a block (by name) is one of a course's pieces. */
+export const isCoursePieceBlock = (name: string | undefined) =>
+  (coursePieceBlockNames as readonly (string | undefined)[]).includes(name);
+
+/** Whether a block (by name) is one of an event's, a product's, a post's or a course's pieces. */
 export const isPieceBlock = (name: string | undefined) =>
   isEventPieceBlock(name) ||
   isProductPieceBlock(name) ||
-  isPostPieceBlock(name);
+  isPostPieceBlock(name) ||
+  isCoursePieceBlock(name);
 
 /**
  * How many items a block's lists hold: the editor's "Add" stops here and

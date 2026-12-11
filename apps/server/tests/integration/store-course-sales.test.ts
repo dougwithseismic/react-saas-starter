@@ -11,10 +11,13 @@ import {
   type AffiliateFlag,
   type CartChange,
   type CheckoutSession,
+  type CoursePagePreview,
   type CourseProgress,
+  coursePageSlugs,
   coursePath,
   type OrderChange,
   type PublicCourseSale,
+  type SiteCourse,
 } from "@repo/contracts";
 import { and, createDatabase, eq, inArray, or, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
@@ -188,6 +191,8 @@ test("store course sales: on sale, paid, refunded, and its commission", {
   const secondCode = `crs2${suffix}`;
   const thirdId = `aff-courses-3-${suffix}`;
   const affiliateIds = [affiliateId, secondId, thirdId];
+  // The Course page, when this test installs it.
+  const systemPages: string[] = [];
   const [settingsBefore] = await db.select().from(schema.storeSettings);
 
   async function call(
@@ -624,6 +629,75 @@ test("store course sales: on sale, paid, refunded, and its commission", {
     assert.equal(sale?.currency, "GBP");
     assert.equal(await publicSale(draftId), null);
     const variantId = sale?.variantId ?? "";
+
+    // Its page carries the sale for the price fields the server fills in
+    // (PRD 156, part C1), and so does the editor's preview of the Course
+    // page; the draft's has none.
+    const had = new Set(
+      (
+        await db
+          .select({ slug: schema.pages.slug })
+          .from(schema.pages)
+          .where(inArray(schema.pages.slug, Object.values(coursePageSlugs)))
+      ).map((row) => row.slug),
+    );
+    await ok(await call("POST", "/api/admin/course-pages", admin.cookie));
+    for (const slug of Object.values(coursePageSlugs))
+      if (!had.has(slug)) systemPages.push(slug);
+    const coursePage = await ok<{ course: SiteCourse }>(
+      await call("GET", `/api/pages?path=${coursePath(courseId)}`),
+    );
+    assert.equal(coursePage.course.sale?.price, 4900);
+    assert.equal(coursePage.course.sale?.currency, "GBP");
+    const designed = await ok<CoursePagePreview>(
+      await call(
+        "GET",
+        `/api/admin/course-pages/preview?course=${courseId}`,
+        admin.cookie,
+      ),
+    );
+    assert.equal(designed.shown?.sale?.price, 4900);
+    const designedDraft = await ok<CoursePagePreview>(
+      await call(
+        "GET",
+        `/api/admin/course-pages/preview?course=${draftId}`,
+        admin.cookie,
+      ),
+    );
+    assert.equal(designedDraft.shown?.preview, true);
+    assert.equal(designedDraft.shown?.sale, null);
+    // Made free on its Access tab while its product is still on sale: its
+    // page and the preview carry no sale, so no price field or Buy uses it.
+    const sellsAt = {
+      free: false,
+      email: false,
+      plans: ["pro"],
+      feature: null,
+    };
+    const accessOf = (free: boolean) =>
+      db
+        .update(schema.courses)
+        .set({ access: { ...sellsAt, free, plans: free ? [] : sellsAt.plans } })
+        .where(eq(schema.courses.id, courseId));
+    await accessOf(true);
+    try {
+      const freePage = await ok<{ course: SiteCourse }>(
+        await call("GET", `/api/pages?path=${coursePath(courseId)}`),
+      );
+      assert.equal(freePage.course.course?.access.free, true);
+      assert.equal(freePage.course.sale, null);
+      const designedFree = await ok<CoursePagePreview>(
+        await call(
+          "GET",
+          `/api/admin/course-pages/preview?course=${courseId}`,
+          admin.cookie,
+        ),
+      );
+      assert.equal(designedFree.shown?.course?.access.free, true);
+      assert.equal(designedFree.shown?.sale, null);
+    } finally {
+      await accessOf(false);
+    }
 
     // Admin → Store shows the course, and edits the one price there is.
     const productPath = `/api/admin/store/products/${productId}`;
@@ -1341,6 +1415,10 @@ test("store course sales: on sale, paid, refunded, and its commission", {
     await db
       .delete(schema.courses)
       .where(inArray(schema.courses.id, courseIds));
+    if (systemPages.length)
+      await db
+        .delete(schema.pages)
+        .where(inArray(schema.pages.slug, systemPages));
     await db
       .delete(schema.affiliates)
       .where(inArray(schema.affiliates.id, affiliateIds));

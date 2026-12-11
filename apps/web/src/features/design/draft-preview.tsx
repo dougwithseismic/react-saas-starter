@@ -11,6 +11,7 @@
  * keeps the canvas re-layering its drafts on every frame of a pan.
  */
 import {
+  coursePageSlugs,
   isEventDesignSlug,
   type NavMode,
   newsletterPageSlugs,
@@ -32,6 +33,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { editorSampleSite } from "../courses/sample";
 import { sampleSiteEvents } from "../events/queries";
 import { ExperimentContext } from "../experiments/split-test";
 import { sampleSiteNewsletter } from "../newsletter/blocks/sample";
@@ -190,6 +192,9 @@ export default function DraftPreview({
     data.page.slug === newsletterPageSlugs.post
       ? sampleSiteNewsletter
       : undefined;
+  // The Course page with the sample course (PRD 156, part C1).
+  const course =
+    data.page.slug === coursePageSlugs.course ? editorSampleSite : undefined;
   const drawn = (key: string, content: PageContent, asPart: boolean) => (
     <SiteContext.Provider
       value={{
@@ -199,6 +204,7 @@ export default function DraftPreview({
         ...(events && !asPart ? { events } : {}),
         ...(store && !asPart ? { store } : {}),
         ...(newsletter && !asPart ? { newsletter } : {}),
+        ...(course && !asPart ? { course } : {}),
       }}
     >
       <Content key={key} content={content} />
@@ -217,6 +223,7 @@ export default function DraftPreview({
             events={events}
             store={store}
             newsletter={newsletter}
+            course={course}
           >
             {/* Split tests show their first variant; no one is assigned. */}
             <ExperimentContext.Provider value={noTests}>
