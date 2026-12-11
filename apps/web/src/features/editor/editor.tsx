@@ -7,6 +7,7 @@ import {
   useEditor,
 } from "@craftjs/core";
 import {
+  answerPageSlugs,
   bookingPageSlugs,
   componentIdsIn,
   componentInstanceBlock,
@@ -14,6 +15,7 @@ import {
   designSourceOf,
   designSources,
   effectiveStyle,
+  glossaryPageSlugs,
   isContentEditor,
   isModePageSlug,
   isOverlaySlug,
@@ -145,6 +147,7 @@ import { PageDataProvider } from "../site/kit/page-data";
 import { primitives, upgradeContent } from "../site/primitives";
 import { DraftSiteStyles } from "../site-styles/draft";
 import { StylesTab } from "../site-styles/styles-tab";
+import { AnswerPreviewBar, useAnswerPreview } from "./answer-preview";
 import {
   type Changes,
   inOverlay,
@@ -249,6 +252,7 @@ import { shortcutFor, shortcutText, zoomShortcuts } from "./shortcuts";
 import { ShortcutsSheet } from "./shortcuts-sheet";
 import { StorePreviewBar, useStorePreview } from "./store-preview";
 import { StyleStateProvider } from "./style-state";
+import { TermPreviewBar, useTermPreview } from "./term-preview";
 import { TranslateWithAgent } from "./translate";
 import {
   isNewerDraft,
@@ -2437,6 +2441,10 @@ function EditorChrome({
                     <CoursePreviewBar page={page} />
                   ) : page.slug === bookingPageSlugs.type ? (
                     <BookingPreviewBar />
+                  ) : page.slug === answerPageSlugs.answer ? (
+                    <AnswerPreviewBar />
+                  ) : page.slug === glossaryPageSlugs.term ? (
+                    <TermPreviewBar />
                   ) : (
                     <EventPreviewBar page={page} />
                   )
@@ -2962,6 +2970,9 @@ export function EditorShell({
   const course = useCoursePreview(page);
   // The Booking type page with a booking type (part D).
   const booking = useBookingPreview(page);
+  // The Answer and Glossary term pages with their items (PRD 159, part A).
+  const answer = useAnswerPreview(page);
+  const term = useTermPreview(page);
   if (components.isPending && holdsInstances) return <Loading page />;
   return (
     <TooltipProvider delayDuration={400}>
@@ -2984,6 +2995,8 @@ export function EditorShell({
             newsletter={newsletter}
             course={course}
             booking={booking}
+            answer={answer}
+            term={term}
           >
             <PageFieldSuggest />
             <EditorMedia>

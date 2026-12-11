@@ -4,7 +4,7 @@
  */
 import { workshop } from "@repo/ui/workshop";
 import { onSite } from "../design/feature-frames";
-import { AnswersHero, HeroCrumbs } from "./ui";
+import { AnswerList, AnswersHero, Avatar, HeroCrumbs } from "./ui";
 
 const trail = [
   { name: "Home", to: "/" },
@@ -50,6 +50,44 @@ export default {
       default: { trail, current: "How do refunds work?" },
       links: { trail },
       top: { trail: [], current: "Answers" },
+    },
+  }),
+  Avatar: workshop(Avatar, {
+    frame: onSite,
+    states: {
+      default: {
+        author: { name: "Sam Rivera", photoUrl: "" },
+        size: 48,
+      },
+      large: {
+        author: { name: "Ada Lovelace", photoUrl: "" },
+        size: 64,
+      },
+    },
+  }),
+  AnswerList: workshop(AnswerList, {
+    frame: onSite,
+    states: {
+      default: {
+        answers: [
+          {
+            slug: "how-long-should-an-ab-test-run",
+            question: "How long should an A/B test run?",
+            shortAnswer:
+              "Run an A/B test for at least one full week until each variant reaches its target sample size.",
+            topics: [{ slug: "experiments", name: "Experiments" }],
+            author: {
+              slug: "sam-rivera",
+              name: "Sam Rivera",
+              role: "Product Lead",
+              photoUrl: "",
+            },
+            publishedAt: "2026-11-12T10:00:00.000Z",
+            updatedAt: "2026-11-12T10:00:00.000Z",
+            readingMinutes: 3,
+          },
+        ],
+      },
     },
   }),
 };

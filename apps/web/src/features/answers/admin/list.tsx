@@ -7,6 +7,7 @@ import {
   type AdminAnswerSummary,
   adminAnswerSchema,
   answerCreateSchema,
+  answerPageSlugs,
   answerPath,
   slugFrom,
 } from "@repo/contracts";
@@ -36,7 +37,7 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ExternalLink, Pencil, Plus } from "lucide-react";
+import { ExternalLink, Paintbrush, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
@@ -47,6 +48,7 @@ import {
   ListToolbar,
   SelectableRow,
 } from "../../admin/list";
+import { pagesOptions } from "../../admin/queries";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
 import { formatDay } from "../format";
 import { AnswerStatus } from "./fields";
@@ -455,6 +457,10 @@ export default function AdminAnswersPage() {
   const search = useSearch({ from: "/admin/answers" });
   const navigate = useNavigate({ from: "/admin/answers" });
   const tab = search.tab ?? "answers";
+  const pages = useQuery(pagesOptions);
+  const designPage = pages.data?.pages.find(
+    (page) => page.slug === answerPageSlugs.answer,
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ListToolbar
@@ -486,6 +492,17 @@ export default function AdminAnswersPage() {
         </nav>
         {tab === "answers" && (
           <>
+            {designPage && (
+              <Button asChild variant="secondary" className="shrink-0">
+                <Link
+                  to="/admin/pages/$pageId/edit"
+                  params={{ pageId: designPage.id }}
+                >
+                  <Paintbrush />
+                  <span className="max-md:sr-only">Design page</span>
+                </Link>
+              </Button>
+            )}
             <DraftWithAgentDialog />
             <NewAnswerDialog />
           </>

@@ -18,6 +18,7 @@ import {
   type GlossaryIndex,
   type GlossaryIndexQuery,
   type GlossaryMissing,
+  type GlossaryPagePreview,
   type GlossaryResults,
   type GlossaryStatus,
   type GlossaryTermPage,
@@ -44,6 +45,7 @@ import {
   pageText,
   readingMinutes,
   type SiteLanguagesInput,
+  type SiteTerm,
   searchGlossary,
   slugFrom,
   slugFromPath,
@@ -802,11 +804,16 @@ export function createGlossary(
     async term(
       slug: string,
       language: string | null = null,
+      { allowDraft = false }: { allowDraft?: boolean } = {},
     ): Promise<GlossaryTermPage> {
       const [row] = await db
         .select()
         .from(glossaryTerms)
-        .where(and(published, eq(glossaryTerms.slug, slug)));
+        .where(
+          allowDraft
+            ? eq(glossaryTerms.slug, slug)
+            : and(published, eq(glossaryTerms.slug, slug)),
+        );
       if (!row) throw notFound();
       // A translation (part B): its words over the original's, its links
       // and related terms within its language, a 404 when there's none.
@@ -1008,6 +1015,48 @@ export function createGlossary(
         ...(language ? { language } : {}),
         ...(alternates.length ? { alternates } : {}),
       };
+    },
+
+    /**
+     * What the page editor previews the Glossary term page with (PRD 159,
+     * part A): published terms (plus drafts for admins) A–Z and the chosen
+     * one as its page shows it. Never returns a draft when `drafts` is false.
+     */
+    async pagePreview(
+      slug?: string,
+      { drafts = false }: { drafts?: boolean } = {},
+    ): Promise<GlossaryPagePreview> {
+      const rows = (
+        await db
+          .select({
+            id: glossaryTerms.id,
+            slug: glossaryTerms.slug,
+            name: glossaryTerms.name,
+            status: glossaryTerms.status,
+          })
+          .from(glossaryTerms)
+          .where(drafts ? undefined : published)
+      ).sort(byTermName);
+      const items = rows.map((row) => ({
+        id: row.id,
+        slug: row.slug,
+        name: row.name,
+        status: row.status as GlossaryStatus,
+      }));
+      const picked =
+        (slug ? items.find((item) => item.slug === slug) : undefined) ??
+        items.find((item) => item.status === "published") ??
+        items[0];
+      if (!picked) return { items, shown: null };
+      const page = await this.term(picked.slug, null, {
+        allowDraft: drafts,
+      }).catch(() => null);
+      if (!page) return { items, shown: null };
+      const shown: SiteTerm = {
+        ...page,
+        ...(picked.status !== "published" ? { preview: true } : {}),
+      };
+      return { items, shown };
     },
 
     /** Old term addresses and where each term lives now. */

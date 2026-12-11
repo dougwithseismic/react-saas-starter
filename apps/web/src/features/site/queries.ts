@@ -172,7 +172,9 @@ export const preloadParts = (data: SiteResult | undefined) =>
 
 /** A copy of a page sealed for a lock a free read could open, unasked. */
 const uncountedPage = (data: SiteResult) =>
-  !!data && !data.meter && hasMeteredSeal(data.page.content);
+  !!data &&
+  !data.meter &&
+  (hasMeteredSeal(data.page.content) || !!data.answer?.sealed?.meter);
 
 /**
  * The page at an address, or null where none answers, with no not-found

@@ -58,6 +58,10 @@ const routes: [methods: string[], path: RegExp][] = [
   // The booking type the Booking type page is previewed with (PRD 156,
   // part D).
   [["GET"], /^\/api\/admin\/bookings\/page-preview$/],
+  // The answer and glossary term their pages are previewed with (PRD 159,
+  // part A).
+  [["GET"], /^\/api\/admin\/answers\/page-preview$/],
+  [["GET"], /^\/api\/admin\/glossary\/page-preview$/],
 ];
 
 /** Whether a content editor may make this request to an admin route. */

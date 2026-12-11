@@ -6,6 +6,7 @@
 import {
   glossaryIndexSchema,
   glossaryLinksSchema,
+  glossaryPagePreviewSchema,
   glossaryTermPageSchema,
   glossaryTodaySchema,
 } from "@repo/contracts";
@@ -50,6 +51,21 @@ export const glossaryTermOptions = (slug: string, language?: string | null) =>
       );
     },
     staleTime: 60_000,
+  });
+
+/** What the page editor previews the Glossary term page with (PRD 159, part A). */
+export const glossaryPagePreviewOptions = (slug?: string) =>
+  queryOptions({
+    queryKey: [...glossaryKey, "page-preview", slug ?? ""],
+    queryFn: ({ signal }) => {
+      const query = slug ? `?${new URLSearchParams({ term: slug })}` : "";
+      return api(
+        `/api/admin/glossary/page-preview${query}`,
+        glossaryPagePreviewSchema,
+        signal,
+      );
+    },
+    staleTime: 30_000,
   });
 
 /**

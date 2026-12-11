@@ -1,6 +1,6 @@
 {
-  "commits": 415,
-  "point": 92,
+  "commits": 417,
+  "point": 93,
   "earlier": [
     "about",
     "account/member-profile",
@@ -199,6 +199,7 @@
     "alternatives/webflow": 83,
     "alternatives/wix": 83,
     "alternatives/wordpress": 83,
+    "answers/answer": 93,
     "blog": 1,
     "blog/affiliate-program-built-in": 1,
     "blog/one-admin-panel": 1,
@@ -293,6 +294,7 @@
     "features/support": 79,
     "features/webhooks": 38,
     "get-started": 47,
+    "glossary/term": 93,
     "guides": 1,
     "guides/add-a-page-block": 1,
     "guides/add-a-plan": 1,
@@ -494,6 +496,7 @@
     "alternatives/webflow": ["d650895bdcb70135"],
     "alternatives/wix": ["78a9b9f254f22a6d"],
     "alternatives/wordpress": ["bf287bbe56072412"],
+    "answers/answer": ["afa1cb0938685307"],
     "blog": [
       "0318ed20953f1b0c",
       "0ac8b4c73d27a4bf",
@@ -792,9 +795,11 @@
       "59bc25b2c57e1d28",
       "5c8d3d5cef915573",
       "5ece4aa0dfb0d376",
+      "5ee7c50d92a3616c",
       "6b0b70495e208f29",
       "6f5ab83ce587575c",
       "745f9e85c11b2378",
+      "7525759952091265",
       "78135f59db1837e2",
       "78c959a454ebf018",
       "79818a6177785adb",
@@ -911,6 +916,7 @@
       "e2febb6a49c0fd73",
       "e3e6e475aef3cb0b",
       "e4854c1efb503e4c",
+      "e4f0479720238173",
       "ea81b95909a90750",
       "ed8975cb98748928",
       "f9d9385c58f544b1"
@@ -1444,6 +1450,7 @@
       "f1a3153e1442469a"
     ],
     "get-started": ["64d8289e57a594c6", "ff057bfb44684b8f"],
+    "glossary/term": ["3cc657b3b7bf3978"],
     "guides": [
       "0407caa229dd7e1d",
       "0783d5fb1bfa8f6c",
@@ -1543,6 +1550,7 @@
       "0c9daab5aa098a9f",
       "0eec42145a7042c7",
       "0ff86ca6fe1e4c1a",
+      "11279051b43caed0",
       "11c4762d15c04c01",
       "121f778c42d440e1",
       "144845b40de44d72",
@@ -2105,6 +2113,9 @@
     "alternatives/wordpress": {
       "bf287bbe56072412": 83
     },
+    "answers/answer": {
+      "afa1cb0938685307": 93
+    },
     "blog": {
       "0318ed20953f1b0c": 72,
       "0ac8b4c73d27a4bf": 19,
@@ -2425,9 +2436,11 @@
       "59bc25b2c57e1d28": 24,
       "5c8d3d5cef915573": 16,
       "5ece4aa0dfb0d376": 30,
+      "5ee7c50d92a3616c": 93,
       "6b0b70495e208f29": 61,
       "6f5ab83ce587575c": 10,
       "745f9e85c11b2378": 91,
+      "7525759952091265": 93,
       "78c959a454ebf018": 18,
       "79818a6177785adb": 13,
       "79ca585e3b41250a": 78,
@@ -2535,6 +2548,7 @@
       "e2febb6a49c0fd73": 42,
       "e3e6e475aef3cb0b": 73,
       "e4854c1efb503e4c": 15,
+      "e4f0479720238173": 93,
       "ed8975cb98748928": 53,
       "f9d9385c58f544b1": 67
     },
@@ -2976,6 +2990,9 @@
       "64d8289e57a594c6": 75,
       "ff057bfb44684b8f": 47
     },
+    "glossary/term": {
+      "3cc657b3b7bf3978": 93
+    },
     "guides": {
       "0407caa229dd7e1d": 2,
       "0783d5fb1bfa8f6c": 55,
@@ -3076,6 +3093,7 @@
       "0c1f457cadfb9b4e": 43,
       "0c9daab5aa098a9f": 26,
       "0ff86ca6fe1e4c1a": 31,
+      "11279051b43caed0": 93,
       "11c4762d15c04c01": 37,
       "121f778c42d440e1": 7,
       "144845b40de44d72": 76,

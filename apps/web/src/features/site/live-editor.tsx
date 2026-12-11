@@ -16,11 +16,13 @@ import {
   type NavMode,
   type Page,
   pageSchema,
+  type SiteAnswer,
   type SiteBooking,
   type SiteCourse,
   type SiteEvents,
   type SiteNewsletter,
   type SiteStore,
+  type SiteTerm,
 } from "@repo/contracts";
 import {
   Badge,
@@ -146,6 +148,8 @@ export default function LiveSite({
                 newsletter={data.newsletter}
                 events={data.events}
                 booking={data.booking}
+                answer={data.answer}
+                term={data.term}
                 onDone={() => onEditing(false)}
               />
             </CanvasEditorsProvider>
@@ -202,6 +206,8 @@ function EditSession({
   newsletter,
   events,
   booking,
+  answer,
+  term,
   onDone,
 }: {
   /** The page as visitors see it, kept up while the drafts load. */
@@ -218,6 +224,10 @@ function EditSession({
   events?: SiteEvents;
   /** At /book/<slug> (PRD 156, part D), the booking type. */
   booking?: SiteBooking;
+  /** At /answers/<slug> (PRD 159, part A), the answer. */
+  answer?: SiteAnswer;
+  /** At /glossary/<slug> (PRD 159, part A), the glossary term. */
+  term?: SiteTerm;
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -365,6 +375,8 @@ function EditSession({
                 newsletter={region.part ? undefined : newsletter}
                 events={region.part ? undefined : events}
                 booking={region.part ? undefined : booking}
+                answer={region.part ? undefined : answer}
+                term={region.part ? undefined : term}
                 active={active === region.key}
                 onActivate={setActive}
                 onState={onState}
@@ -470,6 +482,8 @@ function EditableRegion({
   newsletter,
   events,
   booking,
+  answer,
+  term,
   ...rest
 }: {
   region: Region;
@@ -485,6 +499,10 @@ function EditableRegion({
   events?: SiteEvents;
   /** At /book/<slug> (PRD 156, part D), the booking type. */
   booking?: SiteBooking;
+  /** At /answers/<slug> (PRD 159, part A), the answer. */
+  answer?: SiteAnswer;
+  /** At /glossary/<slug> (PRD 159, part A), the glossary term. */
+  term?: SiteTerm;
   active: boolean;
   onActivate: (key: RegionKey) => void;
   onState: (key: RegionKey, state: SaveState) => void;
@@ -510,6 +528,8 @@ function EditableRegion({
         newsletter={newsletter}
         course={course}
         booking={booking}
+        answer={answer}
+        term={term}
       >
         <PageFieldSuggest />
         {/* Any edit may mention any term. */}

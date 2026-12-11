@@ -5,12 +5,14 @@
  */
 import type { UserComponent } from "@craftjs/core";
 import { AnswerCards } from "../answers/block";
+import { answerPieceBlocks } from "../answers/blocks";
 import { bookingBlocks } from "../bookings/blocks";
 import { communityBlocks } from "../community";
 import { courseBlocks } from "../courses/blocks";
 import { coursePieces } from "../courses/pieces";
 import { eventBlocks } from "../events/blocks";
 import { GlossaryBlock } from "../glossary/block";
+import { glossaryPieceBlocks } from "../glossary/blocks";
 import { TermOfTheDay } from "../glossary/today-block";
 import { membersBlocks } from "../members";
 import { newsletterBlocks } from "../newsletter/blocks";
@@ -99,6 +101,9 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   ...eventBlocks,
   // A booking type's page in pieces (PRD 156, part D)
   ...bookingBlocks,
+  // An answer's and a glossary term's pages in pieces (PRD 159, part A)
+  ...answerPieceBlocks,
+  ...glossaryPieceBlocks,
   // "Built with Overlays →" (PRD 106)
   BuiltWith: BuiltWith as UserComponent<never>,
   // The starter against named platforms (PRD 115, part A)

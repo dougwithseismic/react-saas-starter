@@ -23,6 +23,7 @@ import {
   pageSchema,
   pageUnlockSchema,
   pageUpdateSchema,
+  type SiteAnswer,
   type SiteBooking,
   type SiteCommunity,
   type SiteCourse,
@@ -31,6 +32,7 @@ import {
   type SitePage,
   type SitePaywall,
   type SiteStore,
+  type SiteTerm,
   sitePageSchema,
   templateInstallSchema,
 } from "@repo/contracts";
@@ -105,6 +107,8 @@ export function pageRoutes(
     newsletter,
     events,
     bookings,
+    answers,
+    glossary,
     members,
     profile,
     community,
@@ -232,6 +236,35 @@ export function pageRoutes(
       slug: string;
       booking: SiteBooking;
       path: string;
+      private: boolean;
+    } | null>;
+    // An answer's page (PRD 159, part A): /answers/<slug> (and
+    // /<lang>/answers/<slug>) drawn from the published Answer system page.
+    answers?: (
+      path: string,
+      c: Context<AppEnv>,
+    ) => Promise<{
+      slug: string;
+      answer: SiteAnswer;
+      path: string;
+      language: string | null;
+      alternates?: PageAlternate[];
+      private: boolean;
+      paywalled?: boolean;
+      signedIn?: boolean;
+      paywalls?: SitePaywall[];
+      meter?: PageMeter;
+      media?: MediaManifest;
+    } | null>;
+    // A glossary term's page (PRD 159, part A): /glossary/<slug> (and
+    // /<lang>/glossary/<slug>) drawn from the published Glossary term
+    // system page.
+    glossary?: (path: string) => Promise<{
+      slug: string;
+      term: SiteTerm;
+      path: string;
+      language: string | null;
+      alternates?: PageAlternate[];
       private: boolean;
     } | null>;
     // Who's looking, for members-only content (PRD 94), with whether a
@@ -368,6 +401,33 @@ export function pageRoutes(
             address || home || shop || learn || letter || talk || happening
               ? null
               : ((await bookings?.(path, c)) ?? null);
+          // An answer's page (PRD 159, part A): /answers/ is reserved, so
+          // no page has the address.
+          const answered =
+            address ||
+            home ||
+            shop ||
+            learn ||
+            letter ||
+            talk ||
+            happening ||
+            bookable
+              ? null
+              : ((await answers?.(path, c)) ?? null);
+          // A glossary term's page (PRD 159, part A): /glossary/ is
+          // reserved, so no page has the address.
+          const termed =
+            address ||
+            home ||
+            shop ||
+            learn ||
+            letter ||
+            talk ||
+            happening ||
+            bookable ||
+            answered
+              ? null
+              : ((await glossary?.(path)) ?? null);
           // A member's profile (PRD 101, part A2): /members/ is the app's,
           // so no page or other system page has the address.
           const member = address ? null : (profile?.(path) ?? null);
@@ -379,18 +439,24 @@ export function pageRoutes(
             talk ??
             happening ??
             bookable ??
+            answered ??
+            termed ??
             member;
           // No page can have this address (the coming soon and maintenance
           // pages among them: no address reaches site-status/).
-          // A course's or a newsletter post's address in another language
-          // (PRD 99 and 100, part C2) shows its system page in that
+          // A course's, newsletter post's, answer's or glossary term's
+          // address in another language shows its system page in that
           // language, or the default's where the page isn't translated.
           const systemLanguage =
             system && system === learn
               ? (learn.language ?? null)
               : system && system === letter
                 ? (letter.language ?? null)
-                : null;
+                : system && system === answered
+                  ? (answered.language ?? null)
+                  : system && system === termed
+                    ? (termed.language ?? null)
+                    : null;
           const at = system
             ? { slug: system.slug, language: systemLanguage }
             : address;
@@ -408,6 +474,8 @@ export function pageRoutes(
             !!letter?.private ||
             !!happening?.private ||
             !!bookable?.private ||
+            !!answered?.private ||
+            !!termed?.private ||
             !!talk;
           const [shown, info] = await Promise.all([
             pages.site(at.slug, {
@@ -482,25 +550,73 @@ export function pageRoutes(
                               booking: bookable.booking,
                               path: bookable.path,
                             }
-                          : member
+                          : answered
                             ? {
                                 ...shown,
-                                memberProfile: { handle: member.handle },
-                                path: member.path,
+                                answer: answered.answer,
+                                path: answered.path,
+                                ...(answered.language
+                                  ? { language: answered.language }
+                                  : {}),
+                                ...(answered.alternates
+                                  ? { alternates: answered.alternates }
+                                  : {}),
+                                ...(answered.paywalled
+                                  ? {
+                                      paywalled: true,
+                                      signedIn:
+                                        answered.signedIn ?? shown.signedIn,
+                                      ...(answered.meter
+                                        ? { meter: answered.meter }
+                                        : {}),
+                                      paywalls: [
+                                        ...(shown.paywalls ?? []),
+                                        ...(answered.paywalls ?? []).filter(
+                                          (paywall) =>
+                                            !shown.paywalls?.some(
+                                              (known) =>
+                                                known.id === paywall.id,
+                                            ),
+                                        ),
+                                      ],
+                                    }
+                                  : {}),
                               }
-                            : shown;
+                            : termed
+                              ? {
+                                  ...shown,
+                                  term: termed.term,
+                                  path: termed.path,
+                                  ...(termed.language
+                                    ? { language: termed.language }
+                                    : {}),
+                                  ...(termed.alternates
+                                    ? { alternates: termed.alternates }
+                                    : {}),
+                                }
+                              : member
+                                ? {
+                                    ...shown,
+                                    memberProfile: { handle: member.handle },
+                                    path: member.path,
+                                  }
+                                : shown;
           // A product's or a course's rating (PRD 129), when a block shows it.
           const rated =
             !shown.locked && reviews && (shop || learn)
               ? await reviews(composed, c)
               : null;
           const page = rated?.page ?? composed;
-          const [assets, mentioned] = await Promise.all([
+          const [pageAssets, mentioned] = await Promise.all([
             media ? media(page) : {},
             // A translation links the terms translated into its language
             // (PRD 96, part B).
             terms && !page.locked ? terms(page, at.language) : undefined,
           ]);
+          const assets =
+            !shown.locked && answered?.media
+              ? { ...answered.media, ...pageAssets }
+              : pageAssets;
           // Members-only content (PRD 94): a signed-in visitor's answer is
           // theirs alone, as is one with a free read or an address given
           // (part B); a signed-out one's is the locked page everyone gets,

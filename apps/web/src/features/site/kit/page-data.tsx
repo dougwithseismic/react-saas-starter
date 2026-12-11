@@ -8,11 +8,13 @@ import {
   newsletterPageData,
   type PageData,
   type PageProduct,
+  type SiteAnswer,
   type SiteBooking,
   type SiteCourse,
   type SiteEvents,
   type SiteNewsletter,
   type SiteStore,
+  type SiteTerm,
   storePageData,
 } from "@repo/contracts";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
@@ -37,6 +39,8 @@ export function PageDataProvider({
   newsletter,
   course,
   booking,
+  answer,
+  term,
   children,
 }: {
   events?: SiteEvents | undefined;
@@ -46,6 +50,10 @@ export function PageDataProvider({
   course?: SiteCourse | undefined;
   /** A booking type's page's type (PRD 156, part D). */
   booking?: SiteBooking | undefined;
+  /** An answer's page's answer (PRD 159, part A). */
+  answer?: SiteAnswer | undefined;
+  /** A glossary term's page's term (PRD 159, part A). */
+  term?: SiteTerm | undefined;
   children: ReactNode;
 }) {
   const outer = useContext(PageDataContext);
@@ -58,10 +66,12 @@ export function PageDataProvider({
       ...newsletterPageData(newsletter),
       ...coursePageData(course),
       ...(booking ? { booking } : {}),
+      ...(answer ? { answer } : {}),
+      ...(term ? { term } : {}),
     };
     if (!outer) return Object.keys(own).length ? own : undefined;
     return Object.keys(own).length ? { ...outer, ...own } : outer;
-  }, [outer, event, store, product, newsletter, course, booking]);
+  }, [outer, event, store, product, newsletter, course, booking, answer, term]);
   return (
     <PageDataContext.Provider value={data}>{children}</PageDataContext.Provider>
   );

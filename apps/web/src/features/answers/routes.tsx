@@ -4,6 +4,7 @@
  * through the API, and `head` describes the page from the loaded data.
  */
 import {
+  type AnswerPage,
   answerPath,
   answerStructuredData,
   answersPath,
@@ -11,6 +12,7 @@ import {
   authorStructuredData,
   hreflangLinks,
   libraryStructuredData,
+  localisedAnswerPath,
   ogLocale,
   shortTextPlain,
   snippetOf,
@@ -19,6 +21,8 @@ import {
 } from "@repo/contracts";
 import { queryClient } from "../../lib/query-client";
 import { siteOrigin } from "../../lib/ssr";
+import { siteHead } from "../site/head";
+import { ensureSiteOrNull, loadSite, type SiteResult } from "../site/queries";
 import { answersHead } from "./head";
 import { libraryCopy } from "./library-copy";
 import {
@@ -56,36 +60,55 @@ export function libraryHead(data?: Awaited<ReturnType<typeof loadLibrary>>) {
   });
 }
 
+export type AnswerRouteData =
+  | { kind: "site"; site: NonNullable<SiteResult>; pathname: string }
+  | { kind: "answer"; page: AnswerPage };
+
 /**
- * An answer, or with a language its published translation (PRD 60): a 404
- * when there's none.
+ * An answer, or with a language its published translation (PRD 60): drawn
+ * from the published Answer system page (`answers/answer`, PRD 159 part A)
+ * when live, falling back cleanly to `AnswerView` when unpublished. A 404
+ * when no published answer (or translation) exists.
  */
-export const loadAnswer = (
+export async function loadAnswer(
   slug: string,
   language: string | null = null,
+  location?: { pathname: string; searchStr: string },
   preload = false,
-) =>
-  loadAnswers(
+): Promise<AnswerRouteData> {
+  const pathname = location?.pathname ?? localisedAnswerPath(language, slug);
+  const site = await ensureSiteOrNull(pathname, preload).catch(() => null);
+  if (site?.answer) {
+    const drawn = preload
+      ? site
+      : await loadSite(pathname, location?.searchStr ?? "");
+    if (drawn?.answer) return { kind: "site", site: drawn, pathname };
+  }
+  const page = await loadAnswers(
     preload
       ? preloadAnswer(slug, language)
       : queryClient.ensureQueryData(answerOptions(slug, language)),
     language,
     answerPath(slug),
   );
-export function answerHead(data?: Awaited<ReturnType<typeof loadAnswer>>) {
+  return { kind: "answer", page };
+}
+export function answerHead(data?: AnswerRouteData) {
   if (!data) return {};
+  if (data.kind === "site") return siteHead(data.site, data.pathname);
+  const { page } = data;
   const origin = siteOrigin();
-  const { answer } = data;
+  const { answer } = page;
   return answersHead({
     origin,
-    path: data.path ?? answerPath(answer.slug),
+    path: page.path ?? answerPath(answer.slug),
     // Every language the answer is published in (PRD 60).
-    alternates: hreflangLinks(data.alternates ?? []),
-    locale: data.language ? ogLocale(data.language) : undefined,
+    alternates: hreflangLinks(page.alternates ?? []),
+    locale: page.language ? ogLocale(page.language) : undefined,
     title: answer.question,
     description: snippetOf(answer.shortAnswer),
     type: "article",
-    structuredData: answerStructuredData(origin, data),
+    structuredData: answerStructuredData(origin, page),
   });
 }
 

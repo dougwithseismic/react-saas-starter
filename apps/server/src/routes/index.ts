@@ -40,7 +40,7 @@ import {
   type Annotations,
   createAnnotations,
 } from "../modules/annotations/service.js";
-import { answerRoutes } from "../modules/answers/routes.js";
+import { answerPages, answerRoutes } from "../modules/answers/routes.js";
 import { answersFeedRoutes } from "../modules/answers/rss.js";
 import { answersSource } from "../modules/answers/seo.js";
 import { type Answers, createAnswers } from "../modules/answers/service.js";
@@ -197,7 +197,7 @@ import {
 import { glossaryEmbedRoutes } from "../modules/glossary/embed.js";
 import { glossaryImportRoutes } from "../modules/glossary/import-routes.js";
 import { createGlossaryImports } from "../modules/glossary/imports.js";
-import { glossaryRoutes } from "../modules/glossary/routes.js";
+import { glossaryPages, glossaryRoutes } from "../modules/glossary/routes.js";
 import { glossarySource } from "../modules/glossary/seo.js";
 import { createGlossary, type Glossary } from "../modules/glossary/service.js";
 import { glossaryLinkSources } from "../modules/glossary/sources.js";
@@ -1367,6 +1367,14 @@ export function apiRoutes(
         community: communityPages(community),
         events: eventPages(publicEvents, auth),
         bookings: bookingPages(siteBookings, pages, auth),
+        answers: answerPages(answers, pages, {
+          reader: (c) => ({
+            viewer: (needs) => viewers.of(c, needs),
+            meter: (id) => readers.meter(c, answerTarget(id), { use: true }),
+            paywall: (id, rule) => paywalls.paywallFor(id, rule),
+          }),
+        }),
+        glossary: glossaryPages(glossary, pages),
         unlockSlug: (path) =>
           designPageSlugFor(path, {
             store: store.designs,
@@ -1392,15 +1400,20 @@ export function apiRoutes(
                     )
                   : []),
               ],
-              // A newsletter post's words (PRD 100): the part this visitor
-              // gets.
-              markdown:
-                shown.newsletter?.kind === "post"
+              // A newsletter post's, answer's or glossary term's words:
+              // the part this visitor gets.
+              markdown: [
+                ...(shown.newsletter?.kind === "post"
                   ? [
                       shown.newsletter.post.body,
                       shown.newsletter.post.paidBody ?? "",
                     ]
-                  : [],
+                  : []),
+                ...(shown.answer?.answer.body
+                  ? [shown.answer.answer.body]
+                  : []),
+                ...(shown.term?.term.body ? [shown.term.term.body] : []),
+              ],
             },
             // A translation links the terms translated into its language
             // (part B).

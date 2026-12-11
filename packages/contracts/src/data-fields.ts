@@ -25,7 +25,13 @@
  * The functions read the event's helpers only when called, so this file can
  * sit anywhere in the contracts' import graph.
  */
-import { authorPath, markdownText } from "./answers.js";
+import { answerPath, authorPath, markdownText, topicPath } from "./answers.js";
+import {
+  glossarySiteIndexPath,
+  glossarySiteTermPath,
+  type SiteAnswer,
+  type SiteTerm,
+} from "./answers-site.js";
 import {
   bookingLengthWords,
   bookTypePath,
@@ -66,6 +72,7 @@ import {
   type SiteNewsletter,
 } from "./newsletter-site.js";
 import { type PageReviews, ratingText, reviewCountText } from "./reviews.js";
+import { shortTextPlain } from "./short-text.js";
 import {
   categoryPath,
   formatPrice,
@@ -112,6 +119,8 @@ export const dataSourceIds = [
   "author",
   "course",
   "booking",
+  "answer",
+  "term",
 ] as const;
 export type DataSourceId = (typeof dataSourceIds)[number];
 
@@ -157,6 +166,10 @@ export type PageData = {
   course?: PageCourse | null;
   /** A booking type's page's type (PRD 156, part D). */
   booking?: SiteBooking | null;
+  /** An answer's page's answer (PRD 159, part A). */
+  answer?: SiteAnswer | null;
+  /** A glossary term's page's term (PRD 159, part A). */
+  term?: SiteTerm | null;
 };
 
 /** What a store page's data fills fields from: its product or category. */
@@ -914,6 +927,187 @@ export const bookingFields: readonly DataField[] = [
   field("url", "The session's page", "Links", "link"),
 ];
 
+/** An answer's fields (PRD 159, part A), in the pickers' order. */
+export const answerFields: readonly DataField[] = [
+  field("question", "Question", "Answer"),
+  field(
+    "shortAnswer",
+    "Short answer",
+    "Answer",
+    "text",
+    "The 40 to 60 word direct answer",
+  ),
+  field("slug", "Slug", "Answer"),
+  field("readingTime", "Reading time", "Answer", "text", "3 min read"),
+  field("updatedAt", "Updated", "Answer", "text", "14 Jan 2027"),
+  field("publishedAt", "Published", "Answer", "text", "14 Jan 2027"),
+  field(
+    "topics",
+    "Topics",
+    "Topics",
+    "text",
+    "Joined with commas",
+    "has no topics",
+  ),
+  field("topic", "First topic", "Topics", "text", undefined, "has no topics"),
+  field(
+    "author",
+    "Author's name",
+    "Author",
+    "text",
+    undefined,
+    "has no author",
+  ),
+  field(
+    "authorRole",
+    "Author's role",
+    "Author",
+    "text",
+    undefined,
+    "has no role for its author",
+  ),
+  field(
+    "authorBio",
+    "Author's bio",
+    "Author",
+    "text",
+    undefined,
+    "has no bio for its author",
+  ),
+  {
+    ...field(
+      "authorPhoto",
+      "Author's photo",
+      "Author",
+      "image",
+      undefined,
+      "has no photo of its author",
+    ),
+    alt: "author",
+  },
+  field("nextStepLabel", "Next step button", "Next step"),
+  field(
+    "nextStepText",
+    "Next step text",
+    "Next step",
+    "text",
+    undefined,
+    "has no next step text",
+  ),
+  field("url", "The answer's page", "Links", "link"),
+  field(
+    "topicUrl",
+    "First topic's page",
+    "Links",
+    "link",
+    undefined,
+    "has no topics",
+  ),
+  field(
+    "authorUrl",
+    "Author's page",
+    "Links",
+    "link",
+    undefined,
+    "has no author",
+  ),
+  field("nextStepUrl", "Next step link", "Links", "link"),
+];
+
+/** A glossary term's fields (PRD 159, part A), in the pickers' order. */
+export const termFields: readonly DataField[] = [
+  field("name", "Name", "Term"),
+  field(
+    "shortDefinition",
+    "Short definition",
+    "Term",
+    "text",
+    "The 15 to 45 word direct definition",
+  ),
+  field(
+    "aliases",
+    "Also called",
+    "Term",
+    "text",
+    "Joined with commas",
+    "has no aliases",
+  ),
+  field("slug", "Slug", "Term"),
+  field("updatedAt", "Updated", "Term", "text", "14 Jan 2027"),
+  field("publishedAt", "Published", "Term", "text", "14 Jan 2027"),
+  field(
+    "topics",
+    "Topics",
+    "Topics",
+    "text",
+    "Joined with commas",
+    "has no topics",
+  ),
+  field("topic", "First topic", "Topics", "text", undefined, "has no topics"),
+  field(
+    "author",
+    "Author's name",
+    "Author",
+    "text",
+    undefined,
+    "has no author",
+  ),
+  field(
+    "authorRole",
+    "Author's role",
+    "Author",
+    "text",
+    undefined,
+    "has no role for its author",
+  ),
+  field(
+    "authorBio",
+    "Author's bio",
+    "Author",
+    "text",
+    undefined,
+    "has no bio for its author",
+  ),
+  {
+    ...field(
+      "authorPhoto",
+      "Author's photo",
+      "Author",
+      "image",
+      undefined,
+      "has no photo of its author",
+    ),
+    alt: "author",
+  },
+  field("nextStepLabel", "Next step button", "Next step"),
+  field(
+    "nextStepText",
+    "Next step text",
+    "Next step",
+    "text",
+    undefined,
+    "has no next step text",
+  ),
+  field("url", "The term's page", "Links", "link"),
+  field(
+    "topicUrl",
+    "First topic's page",
+    "Links",
+    "link",
+    undefined,
+    "has no topics",
+  ),
+  field(
+    "authorUrl",
+    "Author's page",
+    "Links",
+    "link",
+    undefined,
+    "has no author",
+  ),
+  field("nextStepUrl", "Next step link", "Links", "link"),
+];
+
 export const dataSources: Record<
   DataSourceId,
   {
@@ -934,6 +1128,8 @@ export const dataSources: Record<
     fields: bookingFields,
     item: "a booking type",
   },
+  answer: { label: "Answer", fields: answerFields, item: "an answer" },
+  term: { label: "Glossary term", fields: termFields, item: "a glossary term" },
 };
 
 /** The token a field is written as: `{event.title}`. */
@@ -1586,6 +1782,116 @@ export function bookingFieldValue(
 }
 
 /**
+ * An answer's value for a field (PRD 159, part A): "" when it has none
+ * (no author, no topics), undefined with no such field. The body and
+ * sources are never fields, so a locked answer stays sealed.
+ */
+export function answerFieldValue(
+  item: SiteAnswer,
+  key: string,
+): string | undefined {
+  const { answer } = item;
+  const topic = answer.topics[0];
+  const author = answer.author;
+  switch (key) {
+    case "question":
+      return answer.question;
+    case "shortAnswer":
+      return answer.shortAnswer;
+    case "slug":
+      return answer.slug;
+    case "readingTime":
+      return `${answer.readingMinutes} min read`;
+    case "updatedAt":
+      return postDay(answer.updatedAt);
+    case "publishedAt":
+      return postDay(answer.publishedAt);
+    case "topics":
+      return answer.topics.map((each) => each.name).join(", ");
+    case "topic":
+      return topic?.name ?? "";
+    case "author":
+      return author?.name ?? "";
+    case "authorRole":
+      return author?.role ?? "";
+    case "authorBio":
+      return author ? shortTextPlain(author.bio, author.bioFormat) : "";
+    case "authorPhoto":
+      return author?.photoUrl ?? "";
+    case "nextStepLabel":
+      return answer.nextStep.label;
+    case "nextStepText":
+      return answer.nextStep.text;
+    case "url":
+      return item.path ?? answerPath(answer.slug);
+    case "topicUrl":
+      return topic ? topicPath(topic.slug) : "";
+    case "authorUrl":
+      return author ? authorPath(author.slug) : "";
+    case "nextStepUrl":
+      return answer.nextStep.href;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * A glossary term's value for a field (PRD 159, part A): "" when it has
+ * none (no aliases, no author, no topics), undefined with no such field.
+ */
+export function termFieldValue(
+  item: SiteTerm,
+  key: string,
+): string | undefined {
+  const { term } = item;
+  const topic = term.topics[0];
+  const author = term.author;
+  const language = item.language ?? null;
+  switch (key) {
+    case "name":
+      return term.name;
+    case "shortDefinition":
+      return term.shortDefinition;
+    case "aliases":
+      return term.aliases.join(", ");
+    case "slug":
+      return term.slug;
+    case "updatedAt":
+      return postDay(term.updatedAt);
+    case "publishedAt":
+      return postDay(term.publishedAt);
+    case "topics":
+      return term.topics.map((each) => each.name).join(", ");
+    case "topic":
+      return topic?.name ?? "";
+    case "author":
+      return author?.name ?? "";
+    case "authorRole":
+      return author?.role ?? "";
+    case "authorBio":
+      return author ? shortTextPlain(author.bio, author.bioFormat) : "";
+    case "authorPhoto":
+      return author?.photoUrl ?? "";
+    case "nextStepLabel":
+      return term.nextStep.label;
+    case "nextStepText":
+      return term.nextStep.text;
+    case "url":
+      return glossarySiteTermPath(term.slug, language);
+    case "topicUrl":
+      return topic
+        ? `${glossarySiteIndexPath(language)}?topic=${encodeURIComponent(topic.slug)}`
+        : "";
+    case "authorUrl":
+      return author ? authorPath(author.slug) : "";
+    case "nextStepUrl":
+      return term.nextStep.href;
+    default:
+      return undefined;
+  }
+}
+
+/**
  * The product fields its reviews fill: a page using one carries the
  * product's reviews, as a page with a Reviews block does.
  */
@@ -1635,6 +1941,8 @@ function sourceValue(
   if (source === "author") return authorFieldValue(item as PageAuthor, key);
   if (source === "course") return courseFieldValue(item as PageCourse, key);
   if (source === "booking") return bookingFieldValue(item as SiteBooking, key);
+  if (source === "answer") return answerFieldValue(item as SiteAnswer, key);
+  if (source === "term") return termFieldValue(item as SiteTerm, key);
   return eventFieldValue(item as PublicEvent, key);
 }
 

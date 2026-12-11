@@ -5,6 +5,7 @@
  * template's content.
  */
 import {
+  answerPieceBlockNames,
   appBlockLayer,
   appBlockName,
   appBlocks,
@@ -13,6 +14,7 @@ import {
   coursePieceBlockNames,
   eventPieceBlockNames,
   expand,
+  glossaryPieceBlockNames,
   growthBlockNames,
   isPieceBlock,
   postPieceBlockNames,
@@ -295,6 +297,10 @@ export const insertGroups: [string, string[]][] = [
   ["Course", [...coursePieceBlockNames]],
   // A booking type's page in pieces (PRD 156, part D), as an event's.
   ["Booking", [...bookingPieceBlockNames]],
+  // An answer's page in pieces (PRD 159, part A).
+  ["Answers", [...answerPieceBlockNames]],
+  // A glossary term's page in pieces (PRD 159, part A).
+  ["Glossary", [...glossaryPieceBlockNames]],
   // Social proof, What's new and the plan quiz (PRD 95, part B): small
   // enough for an overlay's corner.
   ["Marketing", [...growthBlockNames]],

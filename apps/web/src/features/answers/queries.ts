@@ -1,5 +1,6 @@
 import {
   answerLibrarySchema,
+  answerPagePreviewSchema,
   answerPageSchema,
   authorPageSchema,
   topicPageSchema,
@@ -72,6 +73,21 @@ export const preloadAnswer = (slug: string, language?: string | null) =>
       ),
     uncounted: (data) => !!data.sealed?.meter && !data.meter,
     staleTime: 60_000,
+  });
+
+/** What the page editor previews the Answer page with (PRD 159, part A). */
+export const answerPagePreviewOptions = (slug?: string) =>
+  queryOptions({
+    queryKey: [...answersKey, "page-preview", slug ?? ""],
+    queryFn: ({ signal }) => {
+      const query = slug ? `?${new URLSearchParams({ answer: slug })}` : "";
+      return api(
+        `/api/admin/answers/page-preview${query}`,
+        answerPagePreviewSchema,
+        signal,
+      );
+    },
+    staleTime: 30_000,
   });
 
 export const topicOptions = (slug: string) =>
