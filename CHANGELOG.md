@@ -2,6 +2,13 @@
 
 ## 2026-12-11
 
+### Paginated data tables and searchable comboboxes in the UI kit (PRD 157, part A) · New
+- The shared UI kit now includes a paginated, sortable and searchable **DataTable** (showing 10
+  rows per page by default with page controls and row-count switching) and searchable single- and
+  multi-select **Combobox** pickers with grouped options.
+- Both appear with live interactive states in the public component showcase and Admin → Design.
+- Try it: `/ui-kit` or Admin → Design → Components.
+
 ### A design per course (PRD 156, part C2) · New
 - Your courses can have several course page designs, and each course picks one: a big cover
   for one course, a long sales letter for another. Courses without a design of their own use
