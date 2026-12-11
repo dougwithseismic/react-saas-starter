@@ -50,4 +50,9 @@ Fix the viewport-swap crash permanently at every layer, make dynamic chunk loadi
 
 ## Implementation Notes
 
-_(Filled after shipping)_
+- **LIVE 2026-12-11 (PR #372, `c46e7ea8e`, no migration):**
+  - Added unified embedded preview-frame isolation (`apps/web/src/lib/embed-frame.ts`) wired into `router.tsx`, `install/host.tsx`, `install/device.ts`, `support/surface.ts`, and `design/search.ts`.
+  - Added cross-browser chunk-load detection (`isChunkLoadError`, `isStaleBuildError` in `apps/web/src/lib/stale-build.ts`) and resilient optional lazy loading (`lazyOptional` in `apps/web/src/lib/lazy.ts`), wrapped root ambient overlay hosts in `<Optional>`, and updated `RootError` to recover cleanly from dynamic-import chunk errors.
+  - Extracted reusable `<ScaledPreviewFrame />` (`apps/web/src/features/preview/scaled-frame.tsx`) and split `apps/web/src/features/experiments/compare.tsx` (453 → 242 lines) into `compare-state.ts` (205 lines), `compare-pane.tsx` (127 lines), and `compare.tsx`, adding deterministic scroll-listener cleanup, **Swap sides**, and per-pane **Reload preview** controls.
+  - **Verification:** `pnpm lint` (0 errors), `pnpm check-types` (7/7), web unit tests (`stale-build.test.ts`, `embed-frame.test.ts`, `compare-state.test.ts`, `support-widget.test.tsx`, `design.test.ts`, plus all 140 existing suites), client + SSR web build, `check:site-styles`, `docs:coverage --check`, Playwright `experiments.spec.ts` compare suite (6/6 desktop + mobile verifying 0 `install-prompt` requests across viewport swaps), `install.spec.ts`, and `design-compare.spec.ts`.
+  - **Live production check (`https://starter.withseismic.com`):** Verified `/admin/experiments/sample_tour_headline_test/compare` across `1280 → 390 → 768 → 390` viewport swaps, **Swap sides**, and **Reload preview** — both iframes stamped `name="experiment-preview"`, both mobile panes rendered cleanly side by side with 0 `install-prompt` or dynamic-import errors and 0 HTTP `>= 400` responses.
