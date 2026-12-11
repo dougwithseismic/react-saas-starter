@@ -228,3 +228,34 @@ Pieces:
   the newsletter's); fixed in f3eec1545.
 - Open: with another design as the default, an item can't be put on the base page itself
   (duplicate it and choose the copy).
+
+### Part C1 (LIVE 2026-12-11, f815e1f69, #353, no migration, site patch replaced the Course page)
+
+- Built: the `course` source (name, summary, facts, lessons, length, free previews, access,
+  price as checkout charges it, was price, saving, instalments, instructor, cover, and the
+  enrol, buy, free-lesson and instructor links), Previewing a course (`?course=`; drafts for
+  admins, published courses for content editors, the sample and published courses for the
+  demo viewer), server-rendered filling, Insert → Course (Lessons, Enrol box, Price,
+  Instructor), and the template Course page rebuilt from them (template point 90). The Enrol
+  box's Buy reuses the sale the page already carries.
+- Review (fresh agent): no must-fix. Fixed, confirmed by running: a course made free while its
+  product was on sale showed "Buy for £49" (TanStack returns `initialData` for a disabled
+  query; the server now attaches no sale to a free course and the hook ignores one); the demo
+  viewer could read a draft course through its lesson pages (`seesDrafts` is admin-only now,
+  for the course page, its lessons and the render shell); content editors got every draft
+  through the preview (published only now, as posts).
+- Gates: full e2e passed apart from three rich-text failures (548, 733: known load flakes, in
+  files C1 doesn't touch), integration 331/331, server unit 1507; the two rebases (onto B, then
+  A2) re-ran types, units, the courses, designs and site-patch integration tests and the course
+  and designs specs.
+- Production: deploys 00:47Z. The site patch replaced `/courses/course` and the three pages
+  that count blocks; a second dry run found 163 up to date.
+  `/courses/zero-to-one-growth` renders server-side: trail, title, summary, "3 modules · 11
+  lessons · 1 h 33 min", "With Sam Rivera", £29.00, "Included with Pro.", the free lesson,
+  the syllabus with four free previews, the instructor and the questions, with one `#enrol`
+  anchor and no `{course.…}` in visible text; after hydration the Enrol box offers "Buy for
+  £29.00" and Pro at £15 a month. The editor shows **Previewing** with the published course for
+  the demo viewer, and its list holds the sample and that course only.
+- Open: two `#enrol` anchors when Course offer and the Enrol box share a page; no tax note on
+  course prices; "Save" and "monthly payments" are English only; the live site treats the demo
+  viewer as signed out on course pages (as before).
