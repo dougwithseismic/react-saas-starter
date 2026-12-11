@@ -14,15 +14,20 @@ conversions, conversion rate, uplift against the control and each variant's chan
 day by day. It suggests a winner once the evidence is strong. Applying the winner writes it into
 the page's draft, ready to publish.
 
-New experiment is a full page (`/admin/experiments/new`). It can start from a template, the
-three tests worth running first: a new hero headline, a new label on the main button, or the
-pricing page's middle plan highlighted ("Most popular"). The template writes Variant B, so the
-test is ready to start. The goal is built from the event registry (see
-[Analytics](analytics)): one to five events, counted when any or all of them happen, each
-narrowed to a page or link address where the event allows it. The page also estimates how many
-visitors the test needs, and how many days that takes, starting from the page's conversion rate
-for that goal as measured over the last 28 days. Help on "What changes", the goal and both
-traffic options explains each choice.
+New experiment is a full page (`/admin/experiments/new`). It starts from selectable cards for a
+blank test or one of the three templates worth running first: a new hero headline, a new label on
+the main button, or the pricing page's middle plan highlighted ("Most popular"). The template
+writes Variant B, so the test is ready to start. The page picker is a searchable, grouped combobox
+showing each page's title and `/slug` path across Marketing, folders and System & templates. Blank
+tests can also switch to **Multiple pages** to create one draft per selected page (`"<Name> — <Page>"`)
+so each page keeps its own clean assignment and conversion metrics. Single-page whole-page tests
+offer **Create & edit variant** beside **Create draft** to jump straight into editing Variant B.
+The goal is built from the event registry (see [Analytics](analytics)) using a searchable event
+combobox: one to five events, counted when any or all of them happen, each narrowed to a page,
+link, form or overlay where the event allows it. The page also estimates how many visitors the
+test needs, and how many days that takes, starting from the page's conversion rate for that goal
+as measured over the last 28 days. Help on "What changes", the goal and both traffic options
+explains each choice.
 
 A connected agent can also draft a one-section test: it rewrites a section's text and
 `propose_section_test` creates the draft block test with the section wrapped in its arms (PRD 57;
@@ -506,23 +511,25 @@ Nothing counted is copied. A block test's copy needs its own Split test block on
 since a block names one experiment.
 
 **Admin screens.** `/admin/experiments` (`features/admin/experiments.tsx`) shows the dashboard
-(`features/experiments/dashboard.tsx`) with Opportunities after "Needs a decision", then the list with status tabs and a New experiment link
-to `/admin/experiments/new` (`features/admin/experiment-new.tsx`, `?template=` and `?pageId=`
-preselect, `newExperimentSearch`). The list keeps its tab, sort column and direction in the URL
-(`?status=`, `?sort=`, `?dir=`, `experimentListSearch`). Every column but Actions sorts
-(`sortExperiments`): text columns start A–Z, numbers and dates highest first, empty values always
-last, ties by most recently changed. No `sort` means most recently changed first, and that
-default isn't written to the URL. Each row's Actions menu (`RowActions`) offers what the test can
+(`features/experiments/dashboard.tsx`) with Opportunities after "Needs a decision", then the list
+with status tabs and a New experiment link to `/admin/experiments/new`
+(`features/admin/experiment-new.tsx`, `?template=` and `?pageId=` preselect, `newExperimentSearch`).
+The desktop list renders in `@repo/ui`'s `DataTable` (10 rows per page by default, sortable by
+column and live-filterable by test name, page title or slug), keeping its status tab in the URL
+(`?status=`, `experimentListSearch`) and reading `?sort=` / `?dir=` for initial sort. Each row's
+Actions menu (`RowActions`) offers what the test can
 do from its status: edit each page variant (marked "Not changed" while it still matches the page,
 "Page changed" while it is stale; the variants load when the menu opens), start, pause, resume,
 complete, apply the winner, view the page, compare variants, duplicate, and delete when it isn't
 running or paused. A row names its most urgent flag ("Traffic split is off", "Ready to call",
 "No clear winner", "Idle draft", by `experimentFlagOrder` from contracts), and a started test short
 of its sample shows a bar under its visitors (`progress` toward `minVisitors` in every
-variant). Below the `md` breakpoint the table becomes cards (`TestCard`) with a "Sort by" menu
-and a direction button, writing the same `?sort=` and `?dir=`.
+variant). Below the `md` breakpoint the table becomes paginated cards (`TestCard`, 10 per page)
+with a "Sort by" menu and a direction button, writing `?sort=` and `?dir=`.
 
-`/admin/experiments/$experimentId` (`features/admin/experiment.tsx`) shows a draft's
+`/admin/experiments/$experimentId` (`features/admin/experiment.tsx`) delegates its three main
+sections to cohesive components in `features/experiments/`: `DraftPanel` (`draft-panel.tsx`),
+`ResultsPanel` (`results-panel.tsx`), and `SetupPanel` (`setup-panel.tsx`). A draft shows the
 "Get the test ready" checklist (`DraftPanel`): make the change in each variant, publish the page,
 start. Below it, Variants is where a draft's variants are edited: each row has its name and
 traffic in place, a badge ("Not changed yet", "N changes", "Page changed"), an **Edit page**
@@ -545,6 +552,9 @@ Results refetch every 30 seconds while running.
 `compareSearch`). Two variants side by side as live previews of the published page
 (`?experiment=<id>&variant=<key>`), laid out at 1280 px or 390 px (`?device=mobile`) and scaled to
 fit. `?left=` and `?right=` pick the variants; choosing the other side's variant swaps them.
+Single-product tests preview on that product's `/products/<slug>` page, and header/footer section
+tests preview on a real published page (Home by default, with a page switcher when several pages
+are published).
 "Scroll together" keeps both frames at the same scroll position. Below `md` the panes stack. It
 needs the page published, like any preview; admins are never assigned or counted, so comparing
 records nothing. A variant preview (`?experiment=&variant=`) leaves out the admin editing
@@ -620,7 +630,7 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/web/src/features/experiments/variant-editor.tsx`: the full editor over one page variant.
 - `apps/web/src/features/experiments/dashboard.tsx`: tiles, "Needs a decision", live cards.
 - `apps/web/src/features/experiments/queries.ts`: query options, `goalCopy`, formatting helpers.
-- `apps/web/src/features/admin/experiments.tsx`, `experiment.tsx`: the list (sorting, row actions, flags, cards) and detail screens (draft checklist and variants, results).
+- `apps/web/src/features/admin/experiments.tsx`, `experiment.tsx`: the `DataTable` list (sorting, pagination, row actions, flags, mobile cards) and detail screen shell; `apps/web/src/features/experiments/draft-panel.tsx`, `results-panel.tsx`, `setup-panel.tsx`: the split detail panels; `apps/web/src/features/experiments/page-options.ts`: grouped page combobox options.
 - `apps/web/src/features/experiments/actions.tsx`: `useExperimentMutations`, `useRebase`, `unchangedVariants`, `staleVariants`, `startNeedsCheck`, and the start-anyway, start-over, delete and complete dialogs.
 - `apps/web/src/features/experiments/changes.tsx`: `changeCopy`, `ChangeSummary`, `VariantChanges`.
 - `apps/web/src/features/experiments/compare.tsx`: the compare view.

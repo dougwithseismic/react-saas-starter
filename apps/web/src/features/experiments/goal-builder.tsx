@@ -1,7 +1,8 @@
 /*
- * An experiment's goal as registered events (PRD 32): one to five steps,
- * each an event from the registry, narrowed by page or link address where
- * the event allows it, counted when any or all of them happen.
+ * An experiment's goal as registered events (PRD 32, 158): one to five steps,
+ * each an event from the registry picked via searchable Combobox, narrowed by
+ * page, link, form or overlay where the event allows it, counted when any or
+ * all of them happen.
  */
 import {
   type AnalyticsCategory,
@@ -15,19 +16,45 @@ import {
   type GoalStep,
   goalNames,
 } from "@repo/contracts";
-import { Button, Input, Segmented, SegmentedItem } from "@repo/ui";
+import {
+  Button,
+  Combobox,
+  type ComboboxOption,
+  Input,
+  Segmented,
+  SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { useMemo } from "react";
 import { overlaysOptions } from "../admin/queries";
 import { formsOptions, useFormNames } from "../forms/api";
 
-const selectClass =
-  "h-7.5 w-full min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active) disabled:opacity-60";
+const ANY_FILTER = "__any__";
 
 const goalEvents = (
   Object.keys(analyticsEvents) as AnalyticsEventName[]
 ).filter((name) => analyticsEvents[name].goal);
+
+const goalEventOptions: ComboboxOption[] = (
+  Object.keys(analyticsCategories) as AnalyticsCategory[]
+).flatMap((category) => {
+  const group = analyticsCategories[category];
+  return goalEvents
+    .filter((name) => analyticsEvents[name].category === category)
+    .map((name) => ({
+      value: name,
+      label: analyticsEvents[name].label,
+      description: name,
+      group,
+      keywords: [analyticsEvents[name].description, name, category],
+    }));
+});
 
 /** A new step for an event, with a starting filter where it takes one. */
 function stepFor(name: AnalyticsEventName): GoalStep {
@@ -74,35 +101,21 @@ function StepRow({
 }) {
   const definition = analyticsEventDefinition(step.name);
   const field = definition?.goalFilter;
-  const categories = Object.keys(analyticsCategories) as AnalyticsCategory[];
   return (
     <div className="grid gap-2 rounded-(--fr-radius) bg-(--fr-input) p-2.5">
       <div className="flex items-center gap-2">
-        <select
-          aria-label={`Event ${index + 1}`}
-          className={`${selectClass} bg-background`}
+        <Combobox
+          ariaLabel={`Event ${index + 1}`}
+          options={goalEventOptions}
           value={step.name}
           disabled={disabled}
-          onChange={(event) =>
-            onChange(stepFor(event.target.value as AnalyticsEventName))
-          }
-        >
-          {categories.map((category) => {
-            const names = goalEvents.filter(
-              (name) => analyticsEvents[name].category === category,
-            );
-            if (!names.length) return null;
-            return (
-              <optgroup key={category} label={analyticsCategories[category]}>
-                {names.map((name) => (
-                  <option key={name} value={name}>
-                    {analyticsEvents[name].label}
-                  </option>
-                ))}
-              </optgroup>
-            );
-          })}
-        </select>
+          searchPlaceholder="Search events…"
+          emptyText="No matching events."
+          className="[&_button[role=combobox]]:bg-background"
+          onValueChange={(value) => {
+            if (value) onChange(stepFor(value as AnalyticsEventName));
+          }}
+        />
         {onRemove && (
           <Button
             variant="ghost"
@@ -128,13 +141,10 @@ function StepRow({
       )}
       {(field === "path" || field === "href") && (
         <div className="grid grid-cols-[auto_1fr] items-center gap-2">
-          <select
-            aria-label={field === "path" ? "Which pages" : "Which links"}
-            className={`${selectClass} w-auto bg-background`}
+          <Select
             value={step.filter ? step.filter.op : "any"}
             disabled={disabled}
-            onChange={(event) => {
-              const op = event.target.value;
+            onValueChange={(op) => {
               if (op === "any") return onChange({ name: step.name });
               onChange({
                 name: step.name,
@@ -147,16 +157,24 @@ function StepRow({
               });
             }}
           >
-            <option value="any">
-              {field === "path" ? "Any page" : "Any link"}
-            </option>
-            <option value="equals">
-              {field === "path" ? "Page is" : "Link goes to"}
-            </option>
-            <option value="starts_with">
-              {field === "path" ? "Page starts with" : "Link starts with"}
-            </option>
-          </select>
+            <SelectTrigger
+              aria-label={field === "path" ? "Which pages" : "Which links"}
+              className="w-auto min-w-36 bg-background"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">
+                {field === "path" ? "Any page" : "Any link"}
+              </SelectItem>
+              <SelectItem value="equals">
+                {field === "path" ? "Page is" : "Link goes to"}
+              </SelectItem>
+              <SelectItem value="starts_with">
+                {field === "path" ? "Page starts with" : "Link starts with"}
+              </SelectItem>
+            </SelectContent>
+          </Select>
           {step.filter && (
             <Input
               aria-label={field === "path" ? "Page address" : "Link address"}
@@ -206,32 +224,35 @@ function PickFilter({
 }) {
   const value = step.filter?.value ?? "";
   return (
-    <select
-      aria-label={label}
-      className={`${selectClass} bg-background`}
-      value={value}
+    <Select
+      value={value || ANY_FILTER}
       disabled={disabled || pending}
-      onChange={(event) =>
+      onValueChange={(next) =>
         onChange(
-          event.target.value
+          next !== ANY_FILTER
             ? {
                 name: step.name,
-                filter: { op: "equals", value: event.target.value },
+                filter: { op: "equals", value: next },
               }
             : { name: step.name },
         )
       }
     >
-      <option value="">{any}</option>
-      {value && !items.some((item) => item.id === value) && !pending && (
-        <option value={value}>{gone}</option>
-      )}
-      {items.map((item) => (
-        <option key={item.id} value={item.id}>
-          {item.name}
-        </option>
-      ))}
-    </select>
+      <SelectTrigger aria-label={label} className="bg-background">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ANY_FILTER}>{any}</SelectItem>
+        {value && !items.some((item) => item.id === value) && !pending && (
+          <SelectItem value={value}>{gone}</SelectItem>
+        )}
+        {items.map((item) => (
+          <SelectItem key={item.id} value={item.id}>
+            {item.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

@@ -1,9 +1,25 @@
 import {
   type Experiment,
   type ExperimentVariant,
+  homeSlug,
+  pageHasAddress,
+  pagePath,
+  productPath,
+  runsOnEveryPage,
   variantSide,
 } from "@repo/contracts";
-import { Badge, Button, SeriesSwatch, Switch, TopBar } from "@repo/ui";
+import {
+  Badge,
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  SeriesSwatch,
+  Switch,
+  TopBar,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -14,10 +30,11 @@ import {
 import { ArrowLeft, ExternalLink, GitCompareArrows } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { pageOptions } from "../admin/queries";
+import { pageOptions, pagesOptions } from "../admin/queries";
 import { comparePath, compareWidths } from "../design/compare/search";
 import { WidthControls } from "../design/compare/stage";
 import { scrollLink } from "../design/compare/state";
+import { adminProductOptions } from "../store/queries";
 import { ChangeSummary, changeCountCopy } from "./changes";
 import { experimentOptions, keyIndex } from "./queries";
 import { useTestPath } from "./test-path";
@@ -29,10 +46,7 @@ const [phoneWidth, , desktopWidth] = compareWidths;
 const deviceWidth = (device: "mobile" | undefined) =>
   device === "mobile" ? phoneWidth : undefined;
 
-const selectClass =
-  "h-7 min-w-0 max-w-48 rounded-md border border-transparent bg-input px-[5px] font-[550] text-foreground outline-none focus:border-(--fr-input-border-active)";
-
-/** A variant on its page; `path` is where the page shows (useTestPath). */
+/** A variant on its page; `path` is where the page shows. */
 const previewSrc = (path: string, experiment: Experiment, key: string) =>
   `${path}?experiment=${encodeURIComponent(experiment.id)}&variant=${key}`;
 
@@ -92,6 +106,7 @@ function PreviewFrame({
 function Pane({
   experiment,
   variant,
+  path,
   side,
   width,
   onPick,
@@ -99,13 +114,13 @@ function Pane({
 }: {
   experiment: Experiment;
   variant: ExperimentVariant;
+  path: string;
   side: "left" | "right";
   width: number;
   onPick: (key: string) => void;
   onFrame: (frame: HTMLIFrameElement | null) => void;
 }) {
   const control = variant.key === experiment.variants[0]?.key;
-  const shown = useTestPath([experiment.pageSlug]);
   return (
     <section
       aria-label={`${variant.name} preview`}
@@ -113,18 +128,21 @@ function Pane({
     >
       <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-border border-b px-3 py-1.5">
         <SeriesSwatch index={keyIndex(variant.key)} />
-        <select
-          aria-label={side === "left" ? "Left variant" : "Right variant"}
-          value={variant.key}
-          onChange={(event) => onPick(event.target.value)}
-          className={selectClass}
-        >
-          {experiment.variants.map((option) => (
-            <option key={option.id} value={option.key}>
-              {option.name}
-            </option>
-          ))}
-        </select>
+        <Select value={variant.key} onValueChange={onPick}>
+          <SelectTrigger
+            aria-label={side === "left" ? "Left variant" : "Right variant"}
+            className="h-7 w-auto min-w-32 max-w-48 font-[550] text-foreground"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {experiment.variants.map((option) => (
+              <SelectItem key={option.id} value={option.key}>
+                {option.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {control && experiment.kind === "page" ? (
           <span className="text-(--fr-text-muted)">
             The page as visitors see it now
@@ -137,11 +155,7 @@ function Pane({
         <span className="flex-1" />
         <Button asChild variant="ghost" size="icon" title="Open in a new tab">
           <a
-            href={previewSrc(
-              shown.path(experiment.pageSlug),
-              experiment,
-              variant.key,
-            )}
+            href={previewSrc(path, experiment, variant.key)}
             target="_blank"
             rel="noreferrer"
             aria-label={`Open ${variant.name} in a new tab`}
@@ -156,11 +170,7 @@ function Pane({
         </div>
       )}
       <PreviewFrame
-        src={previewSrc(
-          shown.path(experiment.pageSlug),
-          experiment,
-          variant.key,
-        )}
+        src={previewSrc(path, experiment, variant.key)}
         width={width}
         title={`${variant.name} preview`}
         onFrame={onFrame}
@@ -172,7 +182,9 @@ function Pane({
 /**
  * Two variants side by side, live, at any width. Scrolling
  * one scrolls the other to the same place, so the same part of the page is
- * always compared.
+ * always compared. Header/footer section tests preview on a real published
+ * page (Home first), and single-product tests preview on that product's page
+ * (closing PRD 110 C's open UX note).
  */
 export default function CompareVariants() {
   const { experimentId } = useParams({ from: route });
@@ -183,6 +195,32 @@ export default function CompareVariants() {
     ...pageOptions(experiment.data?.pageId ?? ""),
     enabled: !!experiment.data,
   });
+  const everywhere = Boolean(
+    experiment.data && runsOnEveryPage(experiment.data),
+  );
+  const pageList = useQuery({ ...pagesOptions, enabled: everywhere });
+  const product = useQuery({
+    ...adminProductOptions(experiment.data?.productId ?? ""),
+    enabled: Boolean(experiment.data?.productId),
+  });
+  const hosts = useMemo(
+    () =>
+      (pageList.data?.pages ?? [])
+        .filter(
+          (each) => each.status === "published" && pageHasAddress(each.slug),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.slug === homeSlug) - Number(a.slug === homeSlug) ||
+            a.title.localeCompare(b.title),
+        ),
+    [pageList.data],
+  );
+  const [chosenHostId, setChosenHostId] = useState<string>("");
+  const activeHost =
+    hosts.find((host) => host.id === chosenHostId) ?? hosts[0] ?? null;
+  const shown = useTestPath([experiment.data?.pageSlug]);
+
   const [synced, setSynced] = useState(true);
   const syncedRef = useRef(synced);
   syncedRef.current = synced;
@@ -244,6 +282,17 @@ export default function CompareVariants() {
     ) ?? variants.find((variant) => variant.key !== first?.key);
   const width = search.width ?? deviceWidth(search.device) ?? desktopWidth;
   const published = page.data?.status === "published";
+  const resolvingPath =
+    page.isPending ||
+    (everywhere && pageList.isPending) ||
+    (Boolean(data.productId) && product.isPending);
+  const previewPath =
+    data.productId && product.data
+      ? productPath(product.data.slug)
+      : everywhere && activeHost
+        ? pagePath(activeHost.slug)
+        : shown.path(data.pageSlug);
+  const comparePageId = everywhere && activeHost ? activeHost.id : data.pageId;
   const set = (patch: { left?: string; right?: string; width?: number }) =>
     void navigate({
       search: ({ device, ...prev }) => ({
@@ -316,7 +365,7 @@ export default function CompareVariants() {
                 <Link
                   to={comparePath}
                   search={{
-                    page: data.pageId,
+                    page: comparePageId,
                     before: variantSide(data.id, first.key),
                     after: variantSide(data.id, second.key),
                     width,
@@ -330,7 +379,27 @@ export default function CompareVariants() {
           </div>
         }
       />
-      {page.isPending ? (
+      {everywhere && hosts.length > 1 && activeHost && (
+        <div className="flex shrink-0 items-center gap-2 border-border border-b bg-panel px-3 py-1.5 text-[12px]">
+          <span className="text-muted-foreground">Page it's drawn on</span>
+          <Select value={activeHost.id} onValueChange={setChosenHostId}>
+            <SelectTrigger
+              aria-label="Page it's drawn on"
+              className="h-7 w-auto min-w-28 max-w-52 text-[12px]"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {hosts.map((host) => (
+                <SelectItem key={host.id} value={host.id}>
+                  {host.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {resolvingPath ? (
         <Loading />
       ) : !published ? (
         <main
@@ -358,6 +427,7 @@ export default function CompareVariants() {
           <Pane
             experiment={data}
             variant={first}
+            path={previewPath}
             side="left"
             width={width}
             onPick={(key) => pick("left", key)}
@@ -366,6 +436,7 @@ export default function CompareVariants() {
           <Pane
             experiment={data}
             variant={second}
+            path={previewPath}
             side="right"
             width={width}
             onPick={(key) => pick("right", key)}

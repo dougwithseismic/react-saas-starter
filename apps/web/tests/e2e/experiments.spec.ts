@@ -425,7 +425,9 @@ test("an admin creates a page experiment and starts it", async ({ page }) => {
   await page.getByLabel("Name", { exact: true }).fill("Shorter headline");
   // The goal is built from registered events: a sign-up and a pricing view.
   await page.getByRole("button", { name: "Add an event" }).click();
-  await page.getByLabel("Event 2", { exact: true }).selectOption("page_viewed");
+  await page.getByRole("combobox", { name: "Event 2", exact: true }).click();
+  await page.getByPlaceholder("Search events…").fill("page_viewed");
+  await page.getByRole("option", { name: /Viewed a page/ }).click();
   await page.getByRole("radio", { name: "All of these happen" }).click();
   await expect(
     page.getByText(
@@ -1335,10 +1337,15 @@ test("compare shows two variants side by side", async ({ page }) => {
   ).toBeChecked();
 
   // Picking the other side's variant swaps the two.
-  await page.getByLabel("Left variant").selectOption({ label: "Variant B" });
+  await page.getByRole("combobox", { name: "Left variant" }).click();
+  await page.getByRole("option", { name: "Variant B" }).click();
   await expect(page).toHaveURL(/left=b&right=a|right=a&left=b/);
-  await expect(page.getByLabel("Left variant")).toHaveValue("b");
-  await expect(page.getByLabel("Right variant")).toHaveValue("a");
+  await expect(
+    page.getByRole("combobox", { name: "Left variant" }),
+  ).toContainText("Variant B");
+  await expect(
+    page.getByRole("combobox", { name: "Right variant" }),
+  ).toContainText("Control");
 
   await page.getByRole("radio", { name: "390" }).click();
   await expect(page).toHaveURL(/width=390/);
@@ -1442,45 +1449,55 @@ test("the list sorts by any column and acts on a test from its menu", async ({
   const sortBy = async (label: string) => {
     if (!isMobile)
       return table.getByRole("button", { name: label, exact: true }).click();
-    const select = table.getByLabel("Sort by");
-    const current = await select.evaluate(
-      (element: HTMLSelectElement) => element.selectedOptions[0]?.text,
-    );
+    const select = table.getByRole("combobox", { name: "Sort by" });
+    const current = (await select.textContent())?.trim();
     if (current === label)
       return table.getByRole("button", { name: /; sort / }).click();
-    return select.selectOption({ label });
+    await select.click();
+    return page.getByRole("option", { name: label, exact: true }).click();
   };
   // Most recently changed first by default.
   await expect(names().nth(0)).toContainText("Annual toggle");
   await expect(names().nth(2)).toContainText("Checkout button");
 
   await sortBy("Name");
-  await expect(page).toHaveURL(/sort=name/);
-  if (isMobile)
+  if (isMobile) {
+    await expect(page).toHaveURL(/sort=name/);
     await expect(
       table.getByRole("button", { name: "Ascending; sort descending" }),
     ).toBeVisible();
-  else
+  } else {
     await expect(
       table.getByRole("columnheader", { name: "Name" }),
     ).toHaveAttribute("aria-sort", "ascending");
+  }
   await expect(names().nth(0)).toContainText("Annual toggle");
   await expect(names().nth(1)).toContainText("Banner copy");
   await sortBy("Name");
-  await expect(page).toHaveURL(/dir=desc/);
+  if (isMobile) await expect(page).toHaveURL(/dir=desc/);
+  else
+    await expect(
+      table.getByRole("columnheader", { name: "Name" }),
+    ).toHaveAttribute("aria-sort", "descending");
   await expect(names().nth(0)).toContainText("Checkout button");
 
   // Numbers sort biggest first; a draft with no visitors goes last.
   await sortBy("Visitors");
   await expect(names().nth(0)).toContainText("Banner copy");
   await expect(names().nth(1)).toContainText("Checkout button");
-  await page.reload();
-  await expect(names().nth(0)).toContainText("Banner copy");
+  if (isMobile) {
+    await page.reload();
+    await expect(names().nth(0)).toContainText("Banner copy");
+  } else {
+    // Initial URL sort is respected on load.
+    await page.goto("/admin/experiments?sort=visitors");
+    await expect(names().nth(0)).toContainText("Banner copy");
+  }
 
   // The row menu acts without opening the test.
   await page.getByRole("button", { name: "Actions for Banner copy" }).click();
   await page.getByRole("menuitem", { name: "Pause" }).click();
-  await expect(page).toHaveURL(/\/admin\/experiments\?/);
+  await expect(page).toHaveURL(/\/admin\/experiments(\?|$)/);
   await expect
     .poll(() => calls)
     .toEqual([
@@ -2842,4 +2859,331 @@ test("A prompt that can't be copied is shown, selected, to copy by hand", async 
     .poll(() => page.evaluate(() => window.getSelection()?.toString()))
     .toBe(prompt);
   await expect(row.getByRole("button", { name: "Copy prompt" })).toBeVisible();
+});
+
+test("New experiment searches grouped pages, shows template cards, and jumps straight to editing Variant B", async ({
+  page,
+}) => {
+  await adminApi(page, "draft");
+  const home = { ...pricing, id: "page_home", slug: "home", title: "Home" };
+  const blogPost = {
+    ...pricing,
+    id: "page_blog",
+    slug: "blog/launch",
+    title: "Launch announcement",
+  };
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [home, pricing, blogPost] } }),
+  );
+  await page.route("**/api/admin/pages/page_blog", (route) =>
+    route.fulfill({
+      json: {
+        ...blogPost,
+        description: "",
+        content: starterPageContent("Launch announcement"),
+      },
+    }),
+  );
+  const posted: unknown[] = [];
+  const createdBlog = {
+    ...experiment("draft"),
+    id: "exp_blog",
+    name: "Blog hero test",
+    pageId: blogPost.id,
+    pageSlug: blogPost.slug,
+    pageTitle: blogPost.title,
+  };
+  await page.route("**/api/admin/experiments", (route) => {
+    if (route.request().method() === "POST") {
+      posted.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: createdBlog });
+    }
+    return route.fulfill({ json: { experiments: [createdBlog] } });
+  });
+  await page.route("**/api/admin/experiments/exp_blog", (route) =>
+    route.fulfill({ json: createdBlog }),
+  );
+
+  await page.goto("/admin/experiments/new");
+  // Template cards are visual radio choices.
+  const templates = page.getByRole("radiogroup", { name: "Start from" });
+  await expect(
+    templates.getByRole("radio", { name: /A blank test/ }),
+  ).toBeChecked();
+  await expect(
+    templates.getByRole("radio", { name: /Hero headline/ }),
+  ).toBeVisible();
+  await expect(
+    templates.getByRole("radio", { name: /Pricing layout/ }),
+  ).toBeVisible();
+
+  // Searchable grouped page combobox matches by slug.
+  await page.getByRole("combobox", { name: "Page", exact: true }).click();
+  await page.getByPlaceholder("Search pages by title or /slug…").fill("/blog/");
+  await page.getByRole("option", { name: /Launch announcement/ }).click();
+  await expect(
+    page.getByRole("combobox", { name: "Page", exact: true }),
+  ).toContainText("Launch announcement");
+
+  await page.getByLabel("Name", { exact: true }).fill("Blog hero test");
+  await page.getByRole("button", { name: "Create & edit variant" }).click();
+  await expect(page).toHaveURL(
+    /\/admin\/experiments\/exp_blog\/variants\/var_b\/edit$/,
+  );
+  expect(posted).toEqual([
+    expect.objectContaining({
+      name: "Blog hero test",
+      pageId: "page_blog",
+      kind: "page",
+    }),
+  ]);
+});
+
+test("New experiment creates one draft per selected page in multi-page mode", async ({
+  page,
+}) => {
+  await adminApi(page, "draft");
+  const home = { ...pricing, id: "page_home", slug: "home", title: "Home" };
+  const blogPost = {
+    ...pricing,
+    id: "page_blog",
+    slug: "blog/launch",
+    title: "Launch announcement",
+  };
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [home, pricing, blogPost] } }),
+  );
+  const posted: Array<{ name: string; pageId: string }> = [];
+  await page.route("**/api/admin/experiments", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as {
+        name: string;
+        pageId: string;
+      };
+      posted.push(body);
+      return route.fulfill({
+        status: 201,
+        json: {
+          ...experiment("draft"),
+          id: `exp_${posted.length}`,
+          name: body.name,
+          pageId: body.pageId,
+        },
+      });
+    }
+    return route.fallback();
+  });
+
+  await page.goto("/admin/experiments/new");
+  await page.getByLabel("Name", { exact: true }).fill("Summer offer");
+  await page
+    .getByRole("radiogroup", { name: "Target pages" })
+    .getByRole("radio", { name: "Multiple pages" })
+    .click();
+  // Switching to Multiple pages pre-populates with Home; add Pricing and Launch announcement.
+  const multiTrigger = page.getByRole("combobox", {
+    name: "Pages",
+    exact: true,
+  });
+  await multiTrigger.click();
+  await page
+    .getByPlaceholder("Search pages by title or /slug…")
+    .fill("Pricing");
+  await page.getByRole("option", { name: /Pricing/ }).click();
+  await page.keyboard.press("Escape");
+
+  await expect(
+    page.getByText(
+      /Creates 2 drafts.*Summer offer — Home.*Summer offer — Pricing/,
+    ),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Create 2 drafts" }).click();
+  await expect(page).toHaveURL(/\/admin\/experiments\?status=draft/);
+  expect(posted).toEqual([
+    expect.objectContaining({
+      name: "Summer offer — Home",
+      pageId: "page_home",
+    }),
+    expect.objectContaining({
+      name: "Summer offer — Pricing",
+      pageId: "page_pricing",
+    }),
+  ]);
+});
+
+test("Experiments list paginates at 10 rows per page and filters live", async ({
+  page,
+  isMobile,
+}) => {
+  await signedIn(page, "admin");
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({ json: overview }),
+  );
+  const many = Array.from({ length: 12 }, (_, index) =>
+    insight({
+      ...experiment("draft"),
+      id: `exp_${index + 1}`,
+      name: `Experiment ${String(index + 1).padStart(2, "0")}`,
+      updatedAt: new Date(Date.UTC(2026, 10, 20 - index)).toISOString(),
+    }),
+  );
+  await page.route("**/api/admin/experiments/dashboard", (route) =>
+    route.fulfill({ json: dashboard(many) }),
+  );
+
+  await page.goto("/admin/experiments");
+  const region = page.getByRole("region", { name: "All tests" });
+  const entries = testEntries(page, isMobile);
+  await expect(entries).toHaveCount(10);
+  if (!isMobile) {
+    await expect(region.getByText("Showing 1–10 of 12")).toBeVisible();
+    await region.getByRole("button", { name: "Next page" }).click();
+    await expect(entries).toHaveCount(2);
+    await expect(region.getByText("Showing 11–12 of 12")).toBeVisible();
+    // Live filter narrows across all 12 rows.
+    await region.getByLabel("Filter tests").fill("Experiment 12");
+    await expect(entries).toHaveCount(1);
+    await expect(entries.first()).toContainText("Experiment 12");
+  }
+});
+
+test("Compare previews a product experiment on that product's page path", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const productPage = {
+    ...pricing,
+    id: "page_product",
+    slug: "store/product",
+    title: "Product",
+  };
+  const productTest = {
+    ...experiment("draft"),
+    id: "exp_prod",
+    name: "Starter kit pitch",
+    pageId: productPage.id,
+    pageSlug: productPage.slug,
+    pageTitle: productPage.title,
+    productId: "prod_1",
+  };
+  await page.route("**/api/admin/experiments/exp_prod", (route) =>
+    route.fulfill({ json: productTest }),
+  );
+  await page.route("**/api/admin/pages/page_product", (route) =>
+    route.fulfill({
+      json: {
+        ...productPage,
+        description: "",
+        content: starterPageContent("Product"),
+      },
+    }),
+  );
+  await page.route("**/api/admin/store/products/prod_1", (route) =>
+    route.fulfill({
+      json: {
+        id: "prod_1",
+        slug: "starter-kit",
+        title: "Starter kit",
+        description: "",
+        status: "active",
+        kind: "digital",
+        media: [],
+        price: 4900,
+        compareAtPrice: null,
+        seoTitle: "",
+        seoDescription: "",
+        shareImage: "",
+        tags: [],
+        options: [],
+        variants: [],
+        trackStock: false,
+        sellWhenOut: true,
+        categoryIds: [],
+        download: "",
+        suggestion: null,
+        createdAt: now,
+        updatedAt: now,
+        publishedAt: now,
+      },
+    }),
+  );
+  await page.route(
+    (url) => url.pathname === "/products/starter-kit",
+    (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><html><body><h1>Starter kit</h1></body></html>",
+      }),
+  );
+
+  await page.goto("/admin/experiments/exp_prod/compare");
+  const leftFrame = page
+    .getByRole("region", { name: "Control preview" })
+    .locator("iframe");
+  await expect(leftFrame).toHaveAttribute(
+    "src",
+    "/products/starter-kit?experiment=exp_prod&variant=a",
+  );
+});
+
+test("Compare previews a header section experiment on a real published page", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const headerPage = {
+    ...pricing,
+    id: "page_header",
+    slug: "site-header",
+    title: "Header",
+  };
+  const home = { ...pricing, id: "page_home", slug: "home", title: "Home" };
+  const headerTest = {
+    ...experiment("draft"),
+    id: "exp_head",
+    name: "Header CTA",
+    kind: "block",
+    pageId: headerPage.id,
+    pageSlug: headerPage.slug,
+    pageTitle: headerPage.title,
+  };
+  await page.route("**/api/admin/experiments/exp_head", (route) =>
+    route.fulfill({ json: headerTest }),
+  );
+  await page.route("**/api/admin/pages/page_header", (route) =>
+    route.fulfill({
+      json: {
+        ...headerPage,
+        description: "",
+        content: starterPageContent("Header"),
+      },
+    }),
+  );
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [headerPage, pricing, home] } }),
+  );
+  await page.route(
+    (url) => url.pathname === "/" || url.pathname === "/pricing",
+    (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html><body><h1>${route.request().url()}</h1></body></html>`,
+      }),
+  );
+
+  await page.goto("/admin/experiments/exp_head/compare");
+  const leftFrame = page
+    .getByRole("region", { name: "Control preview" })
+    .locator("iframe");
+  // Defaults to the published Home page rather than /site/header.
+  await expect(leftFrame).toHaveAttribute(
+    "src",
+    "/?experiment=exp_head&variant=a",
+  );
+  // Switching the host page updates the live preview path.
+  await page.getByRole("combobox", { name: "Page it's drawn on" }).click();
+  await page.getByRole("option", { name: "Pricing" }).click();
+  await expect(leftFrame).toHaveAttribute(
+    "src",
+    "/pricing?experiment=exp_head&variant=a",
+  );
 });
