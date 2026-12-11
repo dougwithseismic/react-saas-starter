@@ -13,6 +13,8 @@ import card from "./components/card.workshop";
 import chart from "./components/chart.workshop";
 import chrome from "./components/chrome.workshop";
 import coachmark from "./components/coachmark.workshop";
+import combobox from "./components/combobox.workshop";
+import dataTable from "./components/data-table.workshop";
 import dialog from "./components/dialog.workshop";
 import feedback from "./components/feedback.workshop";
 import form from "./components/form.workshop";
@@ -37,6 +39,8 @@ export const uiWorkshopFiles: Record<string, Record<string, Workshop>> = {
   chart,
   chrome,
   coachmark,
+  combobox,
+  "data-table": dataTable,
   dialog,
   feedback,
   form,

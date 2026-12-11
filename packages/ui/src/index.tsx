@@ -19,6 +19,8 @@ export * from "./components/card";
 export * from "./components/chart";
 export * from "./components/chrome";
 export * from "./components/coachmark";
+export * from "./components/combobox";
+export * from "./components/data-table";
 export * from "./components/dialog";
 export * from "./components/feedback";
 export * from "./components/form";
