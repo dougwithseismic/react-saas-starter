@@ -47,4 +47,19 @@ Make analytics and conversion tracking genuinely complete, client-ready, and ad-
 
 ## Implementation Notes
 
-_(Filled as each part ships)_
+- **Part A (PR #373, `5efd91d22`, live 2026-12-11, zero migrations):**
+  - Expanded `packages/contracts/src/analytics.ts` with 6 categories (`booking`, `event`, `newsletter`, `community`, `support`, `gift`) and 20 new first-party events; added `packages/contracts/src/tracking.ts` (`canonicalConversionEvents`, `toDataLayerEvent`, `toConversionEvent`, `consentModePayload`, `minorToMajor`).
+  - Wired server emitters across Billing Gifts, Bookings, Events & Tickets, Community, and Newsletter; wired client emitters across Site Pages, Site Search, Newsletter Polls/Podcasts, and Support.
+  - Added `posthogServerListener` on `eventStore.onRecorded` in `apps/server/src/modules/analytics/analytics.ts` for zero-duplicate server-side PostHog parity.
+  - Added `apps/web/src/lib/analytics-datalayer.ts` (`dataLayerPlugin`, `pushConsentMode`, `pushDataLayerEvent`) with Google Consent Mode v2 and ecommerce `dataLayer` pushes sharing `event_id`.
+  - Verified: lint, check-types, build, server unit `analytics.test.ts` (7/7), integration `analytics.test.ts` (1/1), web unit `datalayer.test.ts` (6/6), Railway `web` + `server` `SUCCESS`.
+- **Part B (PR #374, `0b36eb2e2`, live 2026-12-11, zero migrations):**
+  - Expanded `packages/contracts/src/feeds.ts` to 11 canonical events (`PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `Purchase`, `Subscribe`, `StartTrial`, `Lead`, `CompleteRegistration`, `Schedule`, `Search`) and 5 server platforms (`meta`, `pinterest`, `tiktok`, `ga4`, `sgtm`).
+  - Added `apps/server/src/modules/feeds/ga4.ts` (GA4 Measurement Protocol `/mp/collect` + `/debug/mp/collect`) and `apps/server/src/modules/feeds/sgtm.ts` (Server-Side GTM collector + `X-Gtm-Server-Preview`), wired `events.onRecorded(meta.recordServerEvent)` in `app.ts`, and added `_gclid`/`_ga` capture + `adPlatformPlugin()` sharing `eventId` with `window.dataLayer`.
+  - Added GA4 and Server-Side GTM cards to Admin → Store → Feeds → Events.
+  - Verified: lint, check-types, build, server unit (23/23), integration `ad-platforms.test.ts` & `feeds.test.ts` (2/2), Playwright `meta-feeds.spec.ts` (28/28), Railway `web` + `server` `SUCCESS`.
+- **Part C (PR #375, `f4e5f883f`, live 2026-12-11, zero migrations):**
+  - Built allowlisted, SSRF-proof first-party tracking reverse proxy in `apps/server/src/modules/tracking-proxy/{proxy,routes}.ts` mounted at `/api/t/*`: `GET /api/t/config`, `POST /api/t/collect`, `GET /api/t/gtm.js`, `GET /api/t/gtag.js`, and `ALL /api/t/ph/*` (strips session cookies & `Authorization`, enforces server-side consent gate on PostHog ingest).
+  - Routed browser `posthog-js` through `/api/t/ph` by default (`VITE_POSTHOG_PROXY !== "false"`), switched browser conversion posts to `/api/t/collect`, and added `apps/web/src/lib/analytics-tags.ts` (`useFirstPartyTags`) to auto-load `/api/t/gtm.js` or `/api/t/gtag.js` once consent is granted.
+  - Upgraded Admin → Store → Feeds → Events with the **First-party tracking & proxy** status card and a sortable, searchable, platform-filterable 10/page `@repo/ui` `DataTable`.
+  - Verified: lint, check-types (7/7), build, server unit `tracking-proxy.test.ts` + `ad-platforms*.test.ts` + `analytics.test.ts` (32/32), web unit `datalayer.test.ts` (6/6), integration `ad-platforms.test.ts` & `feeds.test.ts` (2/2), Playwright `meta-feeds.spec.ts` (28/28 desktop + mobile), `check:site-styles`, `docs:coverage --check`, Railway `web` + `server` `SUCCESS`, live HTTP verification of `/api/t/*` and `/api/admin/store/meta`.
