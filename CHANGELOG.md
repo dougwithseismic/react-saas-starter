@@ -2,6 +2,21 @@
 
 ## 2026-12-11
 
+### First-party tracking reverse proxy (`/api/t/*`) & Admin Events upgrade (PRD 162, part C) · New
+- Added an allowlisted, SSRF-proof **first-party tracking reverse proxy** mounted at `/api/t/*` on
+  the app's own origin:
+  - `POST /api/t/collect`: first-party, non-adblockable server conversion collector wired to Meta
+    CAPI, Pinterest CAPI, TikTok Events API, GA4 Measurement Protocol, and Server-Side GTM.
+  - `ALL /api/t/ph/*`: strict allowlisted PostHog reverse proxy (routes `posthog-js` capture and
+    flags first-party by default, strips session cookies and `Authorization` headers, and enforces
+    cookie consent server-side).
+  - `GET /api/t/gtm.js`, `GET /api/t/gtag.js`, and `GET /api/t/config`: first-party GTM (or sGTM)
+    and GA4 script proxies with automatic browser tag bootstrapping once consent is granted.
+- Upgraded **Admin → Store → Feeds → Events** with a **First-party tracking & proxy** status card
+  (`window.dataLayer`, Consent Mode v2, `/api/t/collect`, PostHog proxy, GTM/GA4 script proxy) and
+  converted the recent server events log to a sortable, searchable, platform-filterable 10/page
+  `DataTable`.
+
 ### Multi-platform server conversion dispatcher: GA4 Measurement Protocol, Server-Side GTM & full revenue/soft events (PRD 162, part B) · New
 - Added **Google Analytics 4 Measurement Protocol** (`GA4_MEASUREMENT_ID`, `GA4_API_SECRET`) and
   **Server-Side GTM** (`SGTM_ENDPOINT`, `SGTM_PREVIEW_HEADER`) alongside Meta CAPI, Pinterest CAPI,

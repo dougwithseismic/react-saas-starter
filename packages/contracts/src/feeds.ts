@@ -586,14 +586,38 @@ export const metaEventRowSchema = z.object({
 });
 export type MetaEventRow = z.infer<typeof metaEventRowSchema>;
 
+/** Public first-party tracking proxy configuration read by the browser tag loader (PRD 162C). */
+export const trackingConfigSchema = z.object({
+  gtm: z.boolean(),
+  ga4: z.boolean(),
+  ga4Id: z.string().nullable(),
+  gtmScriptUrl: z.string().nullable(),
+  gtagScriptUrl: z.string().nullable(),
+  posthogProxy: z.boolean(),
+});
+export type TrackingConfig = z.infer<typeof trackingConfigSchema>;
+
+/** Server-side status of the first-party tracking proxies shown in Admin → Store → Feeds → Events. */
+export const trackingProxyStatusSchema = z.object({
+  collectPath: z.string(),
+  posthog: z.boolean(),
+  posthogHost: z.string().nullable(),
+  gtm: z.boolean(),
+  ga4: z.boolean(),
+  sgtmScriptProxy: z.boolean(),
+});
+export type TrackingProxyStatus = z.infer<typeof trackingProxyStatusSchema>;
+
 export const metaEventsSchema = z.object({
   status: metaStatusSchema,
   /** Meta's events. */
   counts: eventCountsSchema,
-  /** Pinterest and TikTok. */
+  /** Pinterest, TikTok, GA4 and Server-Side GTM. */
   platforms: z.array(eventPlatformStatusSchema),
   /** The last 50, every platform's. */
   events: z.array(metaEventRowSchema),
+  /** First-party proxy endpoints status (PRD 162C). */
+  proxy: trackingProxyStatusSchema.optional(),
 });
 export type MetaEvents = z.infer<typeof metaEventsSchema>;
 

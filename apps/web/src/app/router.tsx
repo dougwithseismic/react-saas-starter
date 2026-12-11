@@ -669,6 +669,7 @@ import {
   watchEngagement,
   watchLinkClicks,
 } from "../lib/analytics";
+import { useFirstPartyTags } from "../lib/analytics-tags";
 import { watchArrivals } from "../lib/arrival";
 import {
   ApiError,
@@ -734,6 +735,12 @@ function Root() {
   useMetaPixel({
     pathname,
     tracked: consent.marketing,
+    untracked,
+    sessionReady: session.isSuccess,
+  });
+  // First-party GTM / GA4 script proxy loader (PRD 162, part C).
+  useFirstPartyTags({
+    tracked,
     untracked,
     sessionReady: session.isSuccess,
   });

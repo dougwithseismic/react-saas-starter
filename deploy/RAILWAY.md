@@ -105,7 +105,10 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `META_ADS_ACCESS_TOKEN` | Optional. A system user token with `ads_read` on that ad account (Business settings → System users → Generate new token). Server only. Unset, `META_CAPI_ACCESS_TOKEN` is tried. |
 | `META_GRAPH_VERSION` | Optional. The Graph API version Meta's calls use, like `v27.0` (the default). |
 | `PINTEREST_AD_ACCOUNT_ID`, `PINTEREST_CONVERSIONS_TOKEN` | Optional. Pinterest's Conversions API: the ad account's id (digits, in Ads Manager's address) and a Conversions API token (Ads Manager → Conversions → Conversions API). With both, the store's events go to Pinterest from the server, behind the same consent as Meta's. Server only. |
-| `TIKTOK_PIXEL_CODE`, `TIKTOK_EVENTS_ACCESS_TOKEN` | Optional. TikTok's Events API: the pixel's code and an Events API access token, both from TikTok Events Manager → the pixel → Settings. With both, the store's events go to TikTok from the server, behind the same consent. Server only. |
+| `TIKTOK_PIXEL_CODE`, `TIKTOK_EVENTS_ACCESS_TOKEN` | Optional. TikTok's Events API: the pixel's code and an Events API access token, both from TikTok Events Manager → the pixel → Settings. With both, ecommerce, SaaS, and soft/lead events go to TikTok from the server, behind the same consent. Server only. |
+| `GA4_MEASUREMENT_ID`, `GA4_API_SECRET` | Optional. Google Analytics 4 Measurement Protocol (`G-…` Measurement ID + API secret from Data Streams). Enables server-side GA4 conversion forwarding (deduplicated with `window.dataLayer` via shared `event_id`) and the first-party `/api/t/gtag.js` script proxy. Server only. |
+| `GTM_CONTAINER_ID` | Optional. Google Tag Manager container ID (`GTM-…`). Enables the first-party `/api/t/gtm.js` script proxy (proxying via `SGTM_ENDPOINT`'s origin when set) and auto-loads GTM for consented visitors. |
+| `SGTM_ENDPOINT`, `SGTM_PREVIEW_HEADER` | Optional. Server-Side GTM collector URL (e.g. `https://metrics.example.com/g/collect`) and optional `X-Gtm-Server-Preview` header for GTM Preview debugging. Forwards enriched server-side events with hashed user data and click IDs. Server only. |
 | `GOOGLE_MERCHANT_ACCOUNT_ID`, `GOOGLE_MERCHANT_DATA_SOURCE_ID`, `GOOGLE_MERCHANT_SERVICE_ACCOUNT`, `GOOGLE_MERCHANT_FEED_LABEL`, `GOOGLE_MERCHANT_LANGUAGE` | Optional. Google's Merchant API, for the Google feed set to send changes: the Merchant Center account id, an API data source's id, the service account's JSON key (as downloaded, or base64 of it), and the data source's feed label (like `GB`) and language (`en`, the default). See Google's Merchant API below. Server only. |
 | `AFFILIATES_READ_TOKEN` | Optional bearer token, at least 32 characters, for the read-only affiliate reports. Unset, the reports accept admin sessions only. |
 | `DEMO_EMAIL`, `DEMO_PASSWORD` | Optional shared demo login the sign-in page shows, with a button that signs in. Offered only while that account's role is `viewer`, which can open everything and change nothing. Sign the account up, set its role, then set both. |
@@ -164,6 +167,7 @@ Optional, added after deploying. Both are compiled into the SPA, so redeploy `we
 | --- | --- |
 | `VITE_POSTHOG_PROJECT_KEY` | Public PostHog project key for browser events. |
 | `VITE_POSTHOG_HOST` | PostHog ingestion host. Defaults to `https://us.i.posthog.com`. |
+| `VITE_POSTHOG_PROXY` | Optional. Defaults to `true` (routes browser PostHog traffic through `/api/t/ph/*` first-party). Set `false` to send directly to `VITE_POSTHOG_HOST`. |
 
 ## Uploads
 

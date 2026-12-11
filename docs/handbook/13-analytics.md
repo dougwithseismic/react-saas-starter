@@ -125,11 +125,21 @@ background, so analytics never holds up a request, then calls each listener regi
   `purchase`), and emits Google Consent Mode v2 `default` and `update` signals as cookie consent
   changes. Suppressed automatically in preview frames and impersonated sessions.
 - **PostHog**, when `VITE_POSTHOG_PROJECT_KEY` is set. `page_viewed` is sent as `$pageview`
-  with `$current_url`. Autocapture, recording and automatic page views stay off. On the server,
-  when `POSTHOG_PROJECT_KEY` is set, `posthogServerListener` listens to `eventStore.onRecorded`
+  with `$current_url`. Autocapture, recording and automatic page views stay off. By default,
+  browser requests route through the site's first-party reverse proxy (`/api/t/ph/*`, set
+  `VITE_POSTHOG_PROXY=false` to bypass it) so capture survives ad blockers while stripping
+  session cookies and enforcing cookie consent server-side. On the server, when
+  `POSTHOG_PROJECT_KEY` is set, `posthogServerListener` listens to `eventStore.onRecorded`
   so every stored server event (`store.*`, `billing.*`, `form.submitted`, `course.*`,
   `booking.*`, `event.*`, `community.*`, `gift.*`, `newsletter.*`) reaches PostHog cleanly
   without duplicating browser events.
+- **First-party GTM / GA4 tag loader & reverse proxy** (`lib/analytics-tags.ts`,
+  `modules/tracking-proxy/routes.ts`): when `GTM_CONTAINER_ID` or `GA4_MEASUREMENT_ID` is
+  configured on the server, `useFirstPartyTags` loads `/api/t/gtm.js` (proxying from
+  `SGTM_ENDPOINT`'s origin when set, else `www.googletagmanager.com`) or `/api/t/gtag.js`
+  from the site's own origin once tracking is allowed. Browser conversion pings post to
+  `POST /api/t/collect` (first-party, non-adblockable) and share `event_id` with
+  `window.dataLayer` and all server conversion platforms.
 
 `Root` in `app/router.tsx` tracks `page_viewed` on each new pathname and starts
 `watchEngagement` for it, which sends `page_engaged` after 10 visible seconds on the page and an
