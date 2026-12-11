@@ -753,8 +753,17 @@ Like every writer, the writers can be set to wait for approval in Admin → Agen
 - `apps/web/src/features/community/admin/events.tsx`: Admin → Community's pointer card.
 - Tickets: `packages/db/src/schema/tickets.ts` and `packages/db/drizzle/0162_tickets.sql`
   (`event_ticket_tiers`, `event_tickets`, `store_products.event_id`),
-  `packages/contracts/src/tickets.ts`, `apps/server/src/modules/events/tickets.ts` (tiers,
-  checkout, the webhook's side, emails, the ticket page and the tick), `ticket-links.ts`,
+  `packages/contracts/src/tickets.ts`, `apps/server/src/modules/events/tickets.ts` (the tickets
+  service coordinator and public re-export barrel composing focused sub-modules inside
+  `apps/server/src/modules/events/`: `tickets-shared.ts` for types, constants, SQL predicates,
+  counts and refund helpers, `tickets-access.ts` for membership gates, discount redemptions and
+  waitlist tokens, `tickets-tiers.ts` for visitor/admin views and tier saves,
+  `tickets-checkout.ts` for free/paid checkout and Stripe sessions, `tickets-orders.ts` for
+  Stripe webhook issuance, authorisation and hold expiry, `tickets-approvals.ts` for host
+  yes/no decisions and hold capture/release, `tickets-waitlist.ts` for waitlist join/leave and
+  offers, `tickets-cancellations.ts` for cancelled events and Refund everyone,
+  `tickets-emails.ts` for ticket, reminder, approval and waitlist emails, and `tickets-holder.ts`
+  for the ticket page, QR GIF, edits, transfers and self-serve cancellation), `ticket-links.ts`,
   `ticket-qr.ts` (a ticket's QR code as SVG and GIF, also drawn for the email editor's sample),
   `packages/emails/src/templates/ticket.tsx`, `apps/web/src/features/events/admin/tickets.tsx`,
   `apps/web/src/features/events/blocks/tickets.tsx`, `ticket-page.tsx`, `ticket-route.ts`,
@@ -778,7 +787,7 @@ Like every writer, the writers can be set to wait for approval in Admin → Agen
   (`event_messages`, `event_message_deliveries`, `event_message_stops`, `event_feedback`,
   `event_ticket_notices`, `event_tickets.issued_at`, `check_in_recorded_at`),
   `packages/contracts/src/event-messages.ts`, `apps/server/src/modules/events/messages.ts`,
-  `message-routes.ts`, `follow-up.ts`, the notices in `tickets.ts`,
+  `message-routes.ts`, `follow-up.ts`, the notices in `tickets-emails.ts` (wired through `tickets.ts`),
   `packages/emails/src/templates/event-follow-up.tsx`,
   `apps/web/src/features/email-editor/event-message-kind.tsx` (the canvas),
   `apps/web/src/features/events/admin/messages.tsx` (People's cards),

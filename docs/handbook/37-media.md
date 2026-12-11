@@ -744,17 +744,20 @@ Used on, so it can't be deleted.
 - `apps/server/src/modules/media/storage.ts`: the disk and S3 stores (`put`, `get`, `head`,
   `remove`, `list`, `listLibrary`) and the key and folder patterns.
 - `apps/server/src/modules/media/metadata.ts`: `stripSvgMetadata` and `blankMp4Metadata`.
-- `apps/server/src/modules/media/service.ts`: upload, list, update, replace, delete, usage
-  (`usagesFrom`, `coreUsages`), the kept index (`knownUses`), the Used filter, `selection`,
-  `checkMany`, `removeMany` (to the bin), `restoreMany`, `purgeBin`, `emptyBin`,
-  `removeUnused`, `replacePlan`, `replaceUses` (with `stamps`, `pageParts` and
-  `replaceLock`), `awaitReplaces`, `restoredWith`, `standing` and `unbin` for a restored
-  version (`RestoringMedia`), and `moveMany`,
-  manifests, the sweep of replaced revisions (`sweep`, scheduled in `index.ts`), signed links for private files (`dailyImagePaths`: one that stays the same for a
-  day, for profile photos; a browser keeps a private file opened by a signed link while the
-  link works, a day at most), reading a file for serving, and `adopt` for the
-  demo publisher. `prepareMediaFile`, `mediaFileColumns`, `mediaFilesOf` and `mediaKeysOf` are
-  exported so the publisher makes exactly the files and keys an upload would.
+- `apps/server/src/modules/media/service.ts`: the media service coordinator and public
+  re-export barrel (`prepareMediaFile`, `mediaFileColumns`, `mediaFilesOf`, `mediaKeysOf`,
+  `createMedia`, `Media`, `RestoringMedia`), composing focused sub-modules inside
+  `apps/server/src/modules/media/`: `shared.ts` (types, constants, file preparation, key helpers,
+  signed-link signing and asset/manifest mappers), `usage-core.ts` (`coreUsages` across pages,
+  answers, forms, products, components, podcasts and docs), `usage.ts` (usage index cache,
+  `knownUses`, `usagesFrom`, `warmUses`, `usageChanged`), `files.ts` (storage writes, deferred
+  retirement of replaced revisions, `media_removals` queue/drain, `deleteRow` and `sweep`),
+  `bin.ts` (`remove`, `checkMany`, `removeMany`, `restoreMany`, `purgeBin`, `emptyBin`, `unbin`),
+  `replace.ts` (Replace everywhere: `replacePlan` and `replaceUses` with `stamps`, `pageParts`
+  and `replaceLock`), `restore.ts` (version restore rewriting: `awaitReplaces`, `restoredWith`
+  and `standing`), `library.ts` (`list`, `selection`, `get`, `upload`, `replace`, `update`,
+  `adopt` for the demo publisher and `moveMany`), and `delivery.ts` (`manifestOf`,
+  `siteManifest`, `open`, `original`, `dailyImagePaths` and `read`).
 - `apps/server/src/modules/media/usage-sources.ts`: every table that can keep a file's address
   (`mediaSources`) and every table with text or JSON that can't, with why (`unsearched`).
   Each source also says what Replace everywhere needs of it: `manual` or `blocks`,
