@@ -1,6 +1,6 @@
 {
   "commits": 417,
-  "point": 93,
+  "point": 94,
   "earlier": [
     "about",
     "account/member-profile",
@@ -33,6 +33,7 @@
     "alternatives/webflow",
     "alternatives/wix",
     "alternatives/wordpress",
+    "answers/answer",
     "blog",
     "blog/affiliate-program-built-in",
     "blog/one-admin-panel",
@@ -127,6 +128,7 @@
     "features/support",
     "features/webhooks",
     "get-started",
+    "glossary/term",
     "guides",
     "guides/add-a-page-block",
     "guides/add-a-plan",
@@ -496,7 +498,7 @@
     "alternatives/webflow": ["d650895bdcb70135"],
     "alternatives/wix": ["78a9b9f254f22a6d"],
     "alternatives/wordpress": ["bf287bbe56072412"],
-    "answers/answer": ["afa1cb0938685307"],
+    "answers/answer": ["afa1cb0938685307", "dd888b13925cea44"],
     "blog": [
       "0318ed20953f1b0c",
       "0ac8b4c73d27a4bf",
@@ -1450,7 +1452,7 @@
       "f1a3153e1442469a"
     ],
     "get-started": ["64d8289e57a594c6", "ff057bfb44684b8f"],
-    "glossary/term": ["3cc657b3b7bf3978"],
+    "glossary/term": ["3cc657b3b7bf3978", "c7a4c573e549d339"],
     "guides": [
       "0407caa229dd7e1d",
       "0783d5fb1bfa8f6c",
@@ -2114,7 +2116,8 @@
       "bf287bbe56072412": 83
     },
     "answers/answer": {
-      "afa1cb0938685307": 93
+      "afa1cb0938685307": 93,
+      "dd888b13925cea44": 94
     },
     "blog": {
       "0318ed20953f1b0c": 72,
@@ -2991,7 +2994,8 @@
       "ff057bfb44684b8f": 47
     },
     "glossary/term": {
-      "3cc657b3b7bf3978": 93
+      "3cc657b3b7bf3978": 93,
+      "c7a4c573e549d339": 94
     },
     "guides": {
       "0407caa229dd7e1d": 2,

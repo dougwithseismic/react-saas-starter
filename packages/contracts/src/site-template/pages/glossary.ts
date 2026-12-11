@@ -17,7 +17,7 @@ function glossaryTermSections(): BlockSpec[] {
         style: sx(
           {
             ...wrap,
-            background: "var(--dark)",
+            background: "var(--neutral)",
             color: "#ffffff",
             alignItems: "center",
             paddingTop: 120,
