@@ -620,7 +620,7 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `packages/contracts/src/experiments.ts`: `experimentLimits`, `dashboardLimits`, goal, variant, action, results, assignment and dashboard schemas.
 - `packages/db/src/schema/experiments.ts`: `experiments`, `experiment_variants`, `experiment_assignments` and their indexes.
 - `packages/db/drizzle/0006_experiments.sql`: the migration; `0013_variant-base.sql` adds and fills `experiment_variants.base`.
-- `apps/server/src/modules/experiments/service.ts`: CRUD, `duplicate`, `act`, `results`, `dashboard`, `apply`, `assign`, `convert`, `recordSignup`, the `invoicePaid` hook.
+- `apps/server/src/modules/experiments/service.ts`: the experiments service coordinator and public re-export barrel (`createExperiments`, `Experiments`, `ExperimentsOptions`, `ExperimentCreateInput`, `OrderRevenue`, `linkGoal`, `copyName`, `runningExperimentIds`), composing focused sub-modules inside `apps/server/src/modules/experiments/`: `service-shared.ts` (types, mappers, constants, shared DB/runtime helpers and event-goal cache), `service-admin.ts` (`list`, `onPage`, `create`, `update`, `duplicate`, `remove`, `act`, `runSchedule`, `onFinished`), `service-variants.ts` (`setVariantContent`, `rebase`, `apply`), `service-assign.ts` (`assign`, `convert`, `convertUsers`, `linkVisitor`, `recordSignup`, `recordEvent`), `service-revenue.ts` (subscription/order revenue attribution, refunds and billing `hooks`), and `service-results.ts` (`results`, `linkResults`, `segments`, `dashboard`).
 - `apps/server/src/modules/experiments/stats.ts`: Wilson, uplift, Beta sampling, `chances`, `chooseArm`, `armResults`, `sampleRatioPValue`.
 - `apps/server/src/modules/experiments/visitor.ts`: the `exp_vid` cookie and `isBot`.
 - `apps/server/src/modules/experiments/tree.ts`: finding `SplitTest` blocks, applying a block winner, `sameTree` for unchanged variants, `treeChanges` and `fieldLabel` for a variant's edits, and `mergeTrees` for catching a variant up.
@@ -657,7 +657,7 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `packages/db/drizzle/0033_refunds-in-tests.sql`: `experiment_payments` and
   `experiment_assignments.revenue_invoice_id` (PRD 62).
 - `apps/server/src/modules/experiments/refunds.ts`: `afterRefund` and `netAfterRefunds`; the
-  listener (`refundRevenue`) and `refundsOf` are in `service.ts`.
+  listener (`refundRevenue`) is in `service-revenue.ts` and `refundsOf` is in `service-results.ts` (wired through `service.ts`).
 - `apps/web/src/features/experiments/schedule.tsx`: `ScheduleFields` (start and stop, length chips) and the datetime-local helpers.
 - `packages/db/drizzle/0021_scheduled-experiments.sql`: `experiments.starts_at` and `ends_at`.
 - `apps/web/src/features/admin/experiment-new.tsx`: the New experiment page.
