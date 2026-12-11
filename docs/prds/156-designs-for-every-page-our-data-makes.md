@@ -259,3 +259,32 @@ Pieces:
 - Open: two `#enrol` anchors when Course offer and the Enrol box share a page; no tax note on
   course prices; "Save" and "monthly payments" are English only; the live site treats the demo
   viewer as signed out on course pages (as before).
+
+### Part D (LIVE 2026-12-11, b9cc97993, #354, no migration, site patch added the Booking type page)
+
+- Built: the `booking` source (name, description, length, price as booking charges it, where it
+  happens, host name, photo and profile link), Previewing a booking type (admins see hidden and
+  inactive types, content editors open types only, the demo viewer the masked sample),
+  `/book/<slug>` served from the published **Booking type** system page (`bookings/type`, left
+  out of the sitemap and search, noindex), server-rendered filling with a spinner where the
+  times go (no `/api/book` call on the server, so no holds or rate-limit use), Insert →
+  Booking (Times, Host), template point 91.
+- Review (fresh agent): one must-fix and three should-fix, all fixed and re-gated. Content
+  editors could list and open hidden types through the preview (now open types only, as the
+  newsletter and courses); the booking form kept one type's time, name and pay state when a
+  visitor followed a link to another type (`key={slug}`); each `/book/<slug>` visit made two
+  extra requests in a row before the patch and for hidden or unknown types (the server checks
+  the page is published first, the web loader no longer falls back to `/not-found`); point 90
+  clashed with C1 (regenerated to 91). `host()` is now two indexed lookups.
+- Gates: full e2e passed apart from rich-text:733 on mobile (known load flake), integration
+  333/333, server unit 1511, web vitest 1694.
+- Production: deploys 01:56Z. The site patch added `/bookings/type` and replaced the three pages
+  that count blocks; a second dry run found 164 up to date. Production has no open booking
+  types, so the visitor check covered an unknown type: `/book/no-such-type` asks `/api/pages`
+  once (404, no `/not-found` fetch) and shows "This session isn't open for booking." with a
+  link to the sessions. In the editor the demo viewer sees **Previewing** "Sample booking type,
+  30 minutes · Free", and the canvas shows "Intro call", "30 minutes · Free", its description
+  and the Times block.
+- Open: no `bookings/list` page; the announcement overlay now shows on `/book`; the tab title is
+  the type's name; an unknown type's `/api/book` is asked twice (the query retries once on an
+  error); a real type's page has not been seen in production, since none is open there.
