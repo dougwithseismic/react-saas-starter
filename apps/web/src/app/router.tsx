@@ -159,6 +159,10 @@ const AdminStoreCategoriesPage = lazy(
 const AdminStoreSettingsPage = lazy(
   () => import("../features/store/admin/settings"),
 );
+// Product and category designs (PRD 156, part A2)
+const AdminStoreDesignsPage = lazy(
+  () => import("../features/store/admin/designs"),
+);
 const AdminStoreDiscountsPage = lazy(
   () => import("../features/store/admin/discounts"),
 );
@@ -582,6 +586,7 @@ import {
 } from "../features/store/cart/routes";
 import {
   storeCategoriesSearch,
+  storeDesignsSearch,
   storeOrdersSearch,
   storeProductsSearch,
 } from "../features/store/search";
@@ -1776,6 +1781,12 @@ const adminStoreCategories = createRoute({
   component: AdminStoreCategoriesPage,
   validateSearch: (search) => storeCategoriesSearch.parse(search),
 });
+const adminStoreDesigns = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/designs",
+  component: AdminStoreDesignsPage,
+  validateSearch: (search) => storeDesignsSearch.parse(search),
+});
 const adminStoreSettings = createRoute({
   getParentRoute: () => adminRoute,
   path: "store/settings",
@@ -2755,6 +2766,7 @@ const routeTree = root.addChildren([
     adminNewForm,
     adminStore,
     adminStoreCategories,
+    adminStoreDesigns,
     adminStoreSettings,
     adminStoreDiscounts,
     adminStoreProduct,

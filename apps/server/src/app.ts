@@ -3,6 +3,7 @@ import {
   answersFeedPath,
   atMembersHome,
   changelogFeedPath,
+  designSourceIds,
   docsChangesFeedPath,
   isLicenseApiPath,
   latestChangelogDate,
@@ -784,9 +785,12 @@ export function createApp(
   app.use("/api/agent/tools/set_page_access", clearRendered);
   app.use("/api/agent/tools/set_answer_access", clearRendered);
   app.use("/api/agent/tools/set_free_reads", clearRendered);
-  // An agent changing a published post's design changes its page.
+  // An agent changing a published post's design changes its page, as does
+  // choosing an event's, a product's or a category's (PRD 155, 156).
   for (const tool of ["insert", "update", "remove"])
     app.use(`/api/agent/tools/${tool}_email_block`, clearRendered);
+  for (const source of designSourceIds)
+    app.use(`/api/agent/tools/choose_${source}_design`, clearRendered);
   // The RSS feeds are the site's while it isn't live (PRD 92), not the API's.
   app.use(answersFeedPath, gate.feed);
   app.use(changelogFeedPath, gate.feed);

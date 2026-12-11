@@ -11,6 +11,8 @@ import {
   bundleCandidatesQuerySchema,
   bundleCandidatesSchema,
   bundleOwnedSchema,
+  categoryDesignDeletedSchema,
+  categoryDesignListSchema,
   categoryInputSchema,
   categoryListQuerySchema,
   categoryListSchema,
@@ -19,6 +21,8 @@ import {
   lockOffersQuerySchema,
   lockOffersSchema,
   productCreateSchema,
+  productDesignDeletedSchema,
+  productDesignListSchema,
   productInputSchema,
   productListQuerySchema,
   productListSchema,
@@ -50,6 +54,8 @@ import {
 import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
+import { designRoutes } from "../pages/design-routes.js";
+import type { DesignPages } from "../pages/designs.js";
 import type { Pages } from "../pages/service.js";
 import { reviewsView } from "../reviews/privacy.js";
 import type { Reviews } from "../reviews/service.js";
@@ -81,7 +87,7 @@ async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
  * visitors can't see; an admin sees a draft, marked as a preview and kept
  * by no one.
  */
-export function storePages(store: Pick<Store, "page">, auth: Auth) {
+export function storePages(store: Pick<Store, "page" | "designs">, auth: Auth) {
   return async (
     path: string,
     c: Context<AppEnv>,
@@ -96,8 +102,13 @@ export function storePages(store: Pick<Store, "page">, auth: Auth) {
     // A visitor without a cookie can't be an admin: no lookup.
     const admin = c.req.header("cookie") ? await seesDrafts(c, auth) : false;
     const shown = await store.page(at, { admin });
+    // Drawn with its own design, its kind's default, or the store's page
+    // (PRD 156, part A2): /shop with the category default. Asked once the
+    // product or category is known to be there to show.
+    const slug = await store.designs[at.kind].pageFor(at.slug);
     return {
       ...shown,
+      slug,
       path: storePagePath(shown.store),
       private: !!shown.store.preview,
     };
@@ -121,7 +132,7 @@ export function storeOpens(store: Pick<Store, "hidden">, auth: Auth) {
 export function storeRoutes(
   auth: Auth,
   store: Store,
-  pages: Pick<Pages, "installTemplate">,
+  pages: Pick<Pages, "installTemplate"> & DesignPages,
   {
     stockAlerts,
     reviews,
@@ -855,5 +866,51 @@ export function storeRoutes(
           return c.json({ categories: await store.categories() }, 200);
         },
       )
+      // Product and category designs (PRD 156, part A2): Admin → Store →
+      // Designs, and each product's and category's. The demo viewer reads
+      // them, with real titles hidden; only an admin changes them.
+      .route(
+        "/",
+        designRoutes({
+          source: "product",
+          path: "/admin/store/product-designs",
+          tags,
+          designs: store.designs.product,
+          pages,
+          listSchema: productDesignListSchema,
+          deletedSchema: productDesignDeletedSchema,
+          titleOf: storeTitles,
+          choice: {
+            path: "/admin/store/products/{productId}/design",
+            param: "productId",
+            choose: store.designs.product.choose,
+          },
+        }),
+      )
+      .route(
+        "/",
+        designRoutes({
+          source: "category",
+          path: "/admin/store/category-designs",
+          tags,
+          designs: store.designs.category,
+          pages,
+          listSchema: categoryDesignListSchema,
+          deletedSchema: categoryDesignDeletedSchema,
+          titleOf: storeTitles,
+          choice: {
+            path: "/admin/store/categories/{categoryId}/design",
+            param: "categoryId",
+            choose: store.designs.category.choose,
+          },
+        }),
+      )
   );
+}
+
+/** A product's or category's title as a read-only account reads it. */
+function storeTitles(c: Context<AppEnv>) {
+  const privacy = privacyOf(c);
+  return (row: { id: string; title: string }) =>
+    privacy.text(row.title, row.id);
 }

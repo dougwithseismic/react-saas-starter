@@ -14,11 +14,8 @@ import {
   adminEventTicketsSchema,
   eventDesignChoiceSchema,
   eventDesignChosenSchema,
-  eventDesignCreateSchema,
   eventDesignDeletedSchema,
   eventDesignListSchema,
-  eventDesignMadeSchema,
-  eventDesignRenameSchema,
   eventPageSlugList,
   eventPageSlugs,
   eventPagesStatusSchema,
@@ -65,12 +62,13 @@ import { requireAdmin } from "../../middleware/admin.js";
 import { fixedWindow, rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import { communityEventsView } from "../community/privacy.js";
+import { designRoutes } from "../pages/design-routes.js";
+import type { DesignPages } from "../pages/designs.js";
 import type { Pages } from "../pages/service.js";
 import {
   checkoutVisitorOf,
   pageWithoutQuery,
 } from "../store/checkout-visitor.js";
-import type { DesignPages } from "./designs.js";
 import type { Events } from "./service.js";
 
 const tags = ["Events"];
@@ -83,7 +81,6 @@ const slugParams = z.object({
 });
 const tokenParams = z.object({ token: z.string().min(20).max(200) });
 const eventParams = z.object({ eventId: z.string().min(1).max(100) });
-const designParams = z.object({ designId: z.string().min(1).max(100) });
 const notFound = errorResponse("No such event, or it isn't published");
 const noRegistration = errorResponse(
   "That link isn't a registration, or it's gone",
@@ -961,189 +958,20 @@ export function eventRoutes(
       )
       // Designs (PRD 155, part C): Admin → Events → Designs, and each
       // event's. The demo viewer reads them; only an admin changes them.
-      .openapi(
-        createRoute({
-          method: "get",
+      .route(
+        "/",
+        designRoutes({
+          source: "event",
           path: "/admin/event-designs",
           tags,
-          security: signedIn,
-          responses: {
-            200: {
-              description:
-                "Every event design (a system page an event's page is drawn with), the default first, with the events that chose each; how many follow the default; and the starting designs New design offers.",
-              content: json(eventDesignListSchema),
-            },
-            401: errorResponse("Sign in to continue"),
-            403: errorResponse("Admins only"),
-          },
+          designs: events.designs,
+          pages,
+          listSchema: eventDesignListSchema,
+          deletedSchema: eventDesignDeletedSchema,
+          // The events' titles as Admin → Events shows them.
+          titleOf: (c) => communityEventsView(privacyOf(c)).title,
+          adders: "the series adding dates with it",
         }),
-        async (c) =>
-          // The events' titles as Admin → Events shows them: a read-only
-          // account's hidden.
-          c.json(
-            await events.designs.list({
-              titleOf: communityEventsView(privacyOf(c)).title,
-            }),
-            200,
-          ),
-      )
-      .openapi(
-        createRoute({
-          method: "post",
-          path: "/admin/event-designs",
-          tags,
-          security: signedIn,
-          request: {
-            body: { content: json(eventDesignCreateSchema), required: true },
-          },
-          responses: {
-            200: {
-              description:
-                "Adds a design, published: a copy of the default's draft, or a starting design. No event uses it until one chooses it.",
-              content: json(eventDesignMadeSchema),
-            },
-            400: errorResponse("A starting design that isn't offered"),
-            401: errorResponse("Sign in to continue"),
-            403: errorResponse("Admins only"),
-            409: errorResponse("The site has no Event page to start from"),
-          },
-        }),
-        async (c) => {
-          const input = c.req.valid("json");
-          const made = await events.designs.create(
-            pages,
-            c.get("session").user.id,
-            input,
-          );
-          c.set("auditDetails", {
-            title: made.title,
-            starter: input.starter ?? "default",
-          });
-          return c.json(made, 200);
-        },
-      )
-      .openapi(
-        createRoute({
-          method: "post",
-          path: "/admin/event-designs/{designId}/duplicate",
-          tags,
-          security: signedIn,
-          request: { params: designParams },
-          responses: {
-            200: {
-              description:
-                'Adds a copy of a design\'s draft as a design of its own, published, under the name with "(copy)".',
-              content: json(eventDesignMadeSchema),
-            },
-            401: errorResponse("Sign in to continue"),
-            403: errorResponse("Admins only"),
-            404: errorResponse("That design isn't here any more"),
-          },
-        }),
-        async (c) => {
-          const { designId } = c.req.valid("param");
-          const made = await events.designs.duplicate(
-            pages,
-            c.get("session").user.id,
-            designId,
-          );
-          c.set("auditDetails", { from: designId, title: made.title });
-          return c.json(made, 200);
-        },
-      )
-      .openapi(
-        createRoute({
-          method: "patch",
-          path: "/admin/event-designs/{designId}",
-          tags,
-          security: signedIn,
-          request: {
-            params: designParams,
-            body: { content: json(eventDesignRenameSchema), required: true },
-          },
-          responses: {
-            200: {
-              description:
-                "Renames a design. Only admins see a design's name, so it changes at once.",
-              content: json(eventDesignListSchema),
-            },
-            400: errorResponse("No name"),
-            401: errorResponse("Sign in to continue"),
-            403: errorResponse("Admins only"),
-            404: errorResponse("That design isn't here any more"),
-          },
-        }),
-        async (c) => {
-          const { designId } = c.req.valid("param");
-          const renamed = await events.designs.rename(
-            designId,
-            c.req.valid("json"),
-            c.get("session").user.id,
-          );
-          c.set("auditDetails", { from: renamed.before, to: renamed.title });
-          return c.json(await events.designs.list(), 200);
-        },
-      )
-      .openapi(
-        createRoute({
-          method: "put",
-          path: "/admin/event-designs/{designId}/default",
-          tags,
-          security: signedIn,
-          request: { params: designParams },
-          responses: {
-            200: {
-              description:
-                "Makes a published design the default: every event without a design of its own is drawn with it from now on.",
-              content: json(eventDesignListSchema),
-            },
-            400: errorResponse("A draft can't be the default"),
-            401: errorResponse("Sign in to continue"),
-            403: errorResponse("Admins only"),
-            404: errorResponse("That design isn't here any more"),
-          },
-        }),
-        async (c) => {
-          const { designId } = c.req.valid("param");
-          const set = await events.designs.setDefault(designId);
-          c.set("auditDetails", { title: set.title, before: set.before });
-          return c.json(await events.designs.list(), 200);
-        },
-      )
-      .openapi(
-        createRoute({
-          method: "delete",
-          path: "/admin/event-designs/{designId}",
-          tags,
-          security: signedIn,
-          request: { params: designParams },
-          responses: {
-            200: {
-              description:
-                "Deletes a design that isn't the default or the Event page. The events that chose it, and the series adding dates with it, move to the default; the events with a page are listed.",
-              content: json(eventDesignDeletedSchema),
-            },
-            400: errorResponse(
-              "The default and the Event page can't be deleted",
-            ),
-            401: errorResponse("Sign in to continue"),
-            403: errorResponse("Admins only"),
-            404: errorResponse("That design isn't here any more"),
-            409: errorResponse(
-              "A series chose it while it was being deleted: try again",
-            ),
-          },
-        }),
-        async (c) => {
-          const { designId } = c.req.valid("param");
-          const { moved, title } = await events.designs.remove(pages, designId);
-          c.set("auditDetails", {
-            title,
-            moved: moved.length,
-            events: moved.slice(0, 50).map((event) => event.id),
-          });
-          return c.json({ moved }, 200);
-        },
       )
       .openapi(
         createRoute({

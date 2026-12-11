@@ -391,8 +391,9 @@ export const siteSettings = pgTable("site_settings", {
   // Empty is none, which falls back to the first paywall.
   defaultPaywall: text("default_paywall").default("").notNull(),
   // The design (PRD 155, part C) each source's items without one of their
-  // own are drawn with: a page id by source ("event"). None, or one gone,
-  // is the source's first design (the Event page).
+  // own are drawn with: a page id by source ("event", and "product" and
+  // "category", PRD 156). None, or one gone, is the source's first design
+  // (the Event page, the Product page, the Category page).
   designDefaults: jsonb("design_defaults")
     .$type<Partial<Record<string, string>>>()
     .default({})

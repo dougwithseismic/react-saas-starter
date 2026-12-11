@@ -123,6 +123,7 @@ function designList(): EventDesignList {
         published: true,
         updatedAt: now,
         isDefault: true,
+        uses: 0,
         events: [],
       },
       {
@@ -132,6 +133,7 @@ function designList(): EventDesignList {
         published: true,
         updatedAt: now,
         isDefault: false,
+        uses: 2,
         events: [
           user("ev_pricing", "Pricing workshop"),
           user("ev_copy", "Copy clinic"),
@@ -144,6 +146,7 @@ function designList(): EventDesignList {
         published: false,
         updatedAt: now,
         isDefault: false,
+        uses: 0,
         events: [],
       },
     ],
@@ -430,9 +433,9 @@ test("an event's Page design card chooses its design and opens it previewing thi
   await expect(select.locator("option").first()).toHaveText(
     "Default (Event page)",
   );
+  // The Event page isn't offered by name: Default offers it.
   await expect(select.locator("option")).toHaveText([
     "Default (Event page)",
-    "Event page",
     "Workshop",
     "Conference (draft)",
   ]);

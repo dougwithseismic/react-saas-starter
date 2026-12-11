@@ -25,6 +25,11 @@ import { communityEventsView } from "../community/privacy.js";
 import type { Community } from "../community/service.js";
 import type { EventDesigns } from "../events/designs.js";
 import type { EventReports } from "../events/reports.js";
+import {
+  designField,
+  designListTool,
+  designNamed,
+} from "./item-design-tools.js";
 import { type AgentTool, AgentToolFailure, defineTool } from "./registry.js";
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -67,13 +72,7 @@ const reportInputSchema = z
 const chooseDesignInputSchema = z
   .object({
     event: eventField,
-    design: z
-      .string()
-      .min(1)
-      .max(200)
-      .describe(
-        'The design\'s id or name, from list_event_designs, or "default" for whichever design is the default',
-      ),
+    design: designField("event"),
     applyTo: z
       .enum(eventChangeScopes)
       .default("this")
@@ -126,7 +125,7 @@ export function eventTools({
   community?: Pick<Community, "scopeFor">;
   events?: Pick<CommunityEventsService, "create" | "update" | "attendees">;
   reports?: Pick<EventReports, "report" | "across">;
-  designs?: Pick<EventDesigns, "list" | "choose">;
+  designs?: Pick<EventDesigns, "list" | "names" | "choose">;
 }): AgentTool[] {
   const designService = () => {
     if (!designs)
@@ -271,29 +270,7 @@ export function eventTools({
         return report;
       },
     }),
-    defineTool({
-      name: "list_event_designs",
-      title: "List the event page designs",
-      description:
-        "The designs events' pages are drawn with, as Admin → Events → Designs lists them: each one's id, name, whether it's the default (every event without a design of its own uses it) or a draft (its events show the default until it's published), and how many events chose it. Designs are pages, edited in the page editor with the event's fields; choose one for an event with choose_event_design.",
-      audience: "admin",
-      input: z.object({}).strict(),
-      annotations: readOnly,
-      async handler() {
-        const list = await designService().list();
-        return {
-          designs: list.designs.map((design) => ({
-            id: design.id,
-            name: design.title,
-            isDefault: design.isDefault,
-            draft: !design.published,
-            events: design.events.length,
-            edit: `/admin/pages/${design.id}/edit`,
-          })),
-          onDefault: list.following,
-        };
-      },
-    }),
+    designListTool("event", designs && (() => designs.list())),
     defineTool({
       name: "choose_event_design",
       title: "Choose an event's page design",
@@ -308,30 +285,11 @@ export function eventTools({
       },
       async handler(input, { auditAlso }) {
         const service = designService();
-        const wanted = input.design.trim();
-        let designId: string | null = null;
-        if (wanted.toLowerCase() !== "default") {
-          const { designs: all } = await service.list();
-          const named = all.filter(
-            (design) =>
-              design.id === wanted ||
-              design.title.toLowerCase() === wanted.toLowerCase(),
-          );
-          const [one, ...more] = named;
-          if (!one)
-            throw new AgentToolFailure(
-              "NOT_FOUND",
-              `There's no event design called ${wanted}: list_event_designs has their names`,
-              404,
-            );
-          if (more.length)
-            throw new AgentToolFailure(
-              "CONFLICT",
-              `${named.length} designs are called ${wanted}: give the id`,
-              409,
-            );
-          designId = one.id;
-        }
+        const designId = await designNamed(
+          "event",
+          service.names,
+          input.design,
+        );
         const chosen = await asTool(() =>
           service.choose(input.event, {
             designId,

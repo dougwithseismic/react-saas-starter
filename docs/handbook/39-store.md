@@ -1,6 +1,6 @@
 ---
 title: Store
-summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads, courses and a plan (months of it, or its subscription started at checkout) as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel, with an optional fair upgrade price for buyers who own some of it; a course sells alone as a product of kind course, put on sale from its page in Admin → Courses, opened on the paid webhook, closed by a full refund, and earning an affiliate a commission; a product can offer an order bump, one more download or course ticked in at checkout and paid in the same payment; a digital product or a course can be paid for in monthly instalments, a Stripe subscription a schedule ends after the last payment, open from the first payment, paused when a payment's retries all fail until it's paid, and refunded newest payment first with the payments still to come cancelled; a checkout that ends unpaid can be won back by an automation (Stripe's promotional-email consent at checkout, the checkout_abandoned trigger, a single-use 30-day resume link that refills the cart at today's prices, an optional single-use code), with Recovered orders and revenue on Admin → Store → Orders.
+summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed in the editor (several designs of each, one chosen per product or category, PRD 156 part A2), with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads, courses and a plan (months of it, or its subscription started at checkout) as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel, with an optional fair upgrade price for buyers who own some of it; a course sells alone as a product of kind course, put on sale from its page in Admin → Courses, opened on the paid webhook, closed by a full refund, and earning an affiliate a commission; a product can offer an order bump, one more download or course ticked in at checkout and paid in the same payment; a digital product or a course can be paid for in monthly instalments, a Stripe subscription a schedule ends after the last payment, open from the first payment, paused when a payment's retries all fail until it's paid, and refunded newest payment first with the payments still to come cancelled; a checkout that ends unpaid can be won back by an automation (Stripe's promotional-email consent at checkout, the checkout_abandoned trigger, a single-use 30-day resume link that refills the cart at today's prices, an optional single-use code), with Recovered orders and revenue on Admin → Store → Orders.
 area: Product
 order: 39
 ---
@@ -17,7 +17,8 @@ Analytics, agent tools and demo orders (see Orders below). Part D1 adds bundles:
 that sells several products, variants, downloads and courses at its own price (see Bundles
 below). PRD 156 part A1 lets the Product and Category pages be designed like any page, with the
 product's or category's fields in any layer and the product's blocks (see Designing the
-store's pages below).
+store's pages below); part A2 gives the store several designs of each, one per product or
+category (see Several designs below).
 
 Admins can, in Admin → Store (`/admin/store`):
 
@@ -275,8 +276,9 @@ nothing can be renamed to it; moving a published page off a reserved address lea
 behind, so the store gets the address), and the store leaves their addresses out of the sitemap, llms files and
 search (`hidden` in `sources.ts`; `store.hidden()` does the same for the renderer). The system
 pages have no address of their own (`pageHasAddress`), can't be
-deleted (400), and show in Admin → Pages with a "Store" badge and "Every product, at
-/products/…". When a site is missing either, Admin → Store says so with an "Add it" (or "Add them")
+deleted (400), and show in Admin → Pages with a "Product design" or "Category design" badge
+and "Each product that uses it, at /products/…" (they're each kind's first design, PRD 156
+part A2). When a site is missing either, Admin → Store says so with an "Add it" (or "Add them")
 button (`POST …/pages`), and Settings links to each page's editor ("Design it").
 
 **A store address in the pages API.** `/api/pages?path=` first asks the pages module for a page
@@ -391,6 +393,77 @@ description's first paragraph, which then shows twice (left as is). Product deta
 working. The site patch replaces an unedited Product page and
 leaves an edited one, which `--replace store/product` takes (template point 88, see
 [Deployment](deployment)).
+
+### Several designs (PRD 156, part A2)
+
+A site can have several product page designs and several category page designs, and each
+product or category picks one: a big photo for prints, a course layout for courses, a lookbook
+for one category. It's the same mechanism as an event's designs (PRD 155 part C, see
+[Events](events#several-designs-prd-155-part-c)), made general over sources rather than
+copied: a **design is a page**, a system page with no address of its own, edited in the page
+editor with the product's or category's fields and the Previewing bar. The Product page
+(`store/product`) and the Category page (`store/category`) are each kind's first design; the
+others live under them (`store/product/<name>`, `store/category/<name>`). `storePageKindOf`
+covers them, so the editor's fields, the Previewing bar and the drafts' previews treat a design
+as its kind's page, and `pageHasAddress` gives none of them an address.
+
+- **Which design a page shows.** `store_products.design_id` and `store_categories.design_id`
+  (null for Default, ON DELETE SET NULL, migration `0178_item-designs.sql`), and
+  `site_settings.design_defaults.product` and `.category`. The pages API's hook (`storePages`)
+  answers `/products/<slug>` and `/shop/<slug>` with `designs[kind].pageFor(slug)`: the item's
+  own design while it's published, else the kind's default while it's published, else the
+  Product or Category page, in one query once the store's own read has found the product or
+  category, so the page is server-rendered with it. A product in a split test of the Product page's own (PRD 93 part
+  D2) is drawn with the Product page while the test runs or is paused, whatever it chose, so
+  the test keeps the page it's of, and its Page design card says so (`inPageTest` on the admin
+  product); a test of the Product page for every product covers the products drawn with it. `/shop` (no category) is drawn with the category default. The
+  store's lists never read designs: a design is only looked up for the one page being drawn.
+  Products sold from a page of their own (`unlistedKinds`: a page's, a ticket, a booking) have
+  no product page, so no design and no card (choosing one for them is a 404). The sitemap
+  and search list products and categories while their kind's default design is live
+  (`livePages`, `defaultLive`), so one with its own live design is left out while the
+  default isn't live. Store's "Publish the store's pages" notice asks the same: whether each
+  kind's default design is live.
+- **Admin → Store → Designs** (`/admin/store/designs`, `features/store/admin/designs.tsx`): a
+  **Product pages** / **Category pages** switch under the tabs (`?kind=category`), and below
+  it the same Designs tab as events (`features/designs/designs-tab.tsx`): each design drawn
+  live with the latest changed product or the first category (`GET
+  /api/admin/store/page-preview`), Default and
+  Draft badges, how many use it (the default's includes those on Default; the list counts
+  each design's products and names only the first 20, `designSample`), and **New design**
+  (a copy of the default's draft and page settings), **Duplicate**, **Rename**, **Set as
+  default** and **Delete**, which names the products or categories moving to the default
+  (with a draft's or archived one's status beside it). The default and the first design
+  can't be deleted.
+- **The Page design card** in the product editor (a listed kind) and in a category's dialog
+  (`features/designs/design-card.tsx`): the design drawn with this product or category, a
+  select with **Default (<the default's name>)** first, **Edit design** (the page editor on
+  the design, previewing this item: `?product=<slug>` or `?category=<slug>`), **Preview** (its
+  page, in a new tab) and **All designs**. A choice saves at once, on its own, not with the
+  form; a new category chooses once it's saved. The Product or Category page isn't offered by
+  name: chosen (by an agent, say), it's stored as Default, so a template reset that puts the
+  page back as a new one has no choice of it to clear.
+- **Locks, copies and deletes** follow events' (`modules/pages/designs.ts`): the items, then
+  the design's page, then `site_settings`. A choice holds the item and shares the page, and a
+  delete holds the items using the design and then the page, so a delete waits for a choice or
+  the choice finds the design gone. Deleting moves the items to the default in the delete's
+  own transaction and lists them. A copy keeps its source's page settings and leaves out split
+  tests. Admin → Pages won't delete or duplicate a design, and says to use Store → Designs.
+
+Routes, for admins; the demo viewer reads them, with the products' and categories' titles
+masked, and changes nothing; content editors have none of them:
+
+- `GET` and `POST /api/admin/store/product-designs` (and `category-designs`), `POST
+  …/{designId}/duplicate`, `PATCH …/{designId}` `{ title }`, `PUT …/{designId}/default`,
+  `DELETE …/{designId}` (`{ moved }`).
+- `PUT /api/admin/store/products/{productId}/design` and `PUT
+  /api/admin/store/categories/{categoryId}/design` `{ designId | null }`.
+
+Each is audited (`store.product_design_created`, `…_duplicated`, `…_renamed`,
+`…_default_set`, `…_deleted`, `…_chosen`, and the same for `store.category_design_…`). The
+agent tools `list_product_designs`, `list_category_designs` (reads) and
+`choose_product_design`, `choose_category_design` (writes, by the design's id or name, or
+`default`; off until an admin turns them on) do what the card does.
 
 **Sitemap, llms files and search** (`modules/store/sources.ts`, `storeSources`): one source for
 active products (title, description, last change, and the description, tags, option values and
@@ -1720,6 +1793,13 @@ checkout #…".
   of `storeSettingsSchema`.
 - `packages/db/src/schema/store.ts`, `packages/db/drizzle/0067_store.sql`,
   `0071_store-checkout.sql`, `0082_store-checkout-preview.sql` and `0084_store-bundles.sql`.
+- Designs (PRD 156, part A2): `packages/contracts/src/designs.ts` (`designSources`,
+  `designSourceOf`, the list, choice and made schemas, `productDesignListSchema`,
+  `categoryDesignListSchema`); migration `0178_item-designs.sql`;
+  `apps/server/src/modules/pages/designs.ts` (`createDesigns`, every source's) and
+  `design-routes.ts` (`designRoutes`); `modules/store/designs.ts` (`createStoreDesigns`);
+  `agent-tools/item-design-tools.ts`; `apps/web/src/features/designs/` (the Designs tab, the
+  Page design card, `DesignKind`) and `features/store/admin/designs.tsx`.
 - `apps/server/src/modules/store/service.ts`: `createStore` (settings, overview, adding the
   pages, products, variants, categories, the pages API's `page` and `hidden`, the public
   lists, `catalogue` and `livePages` for the sources).
@@ -1841,7 +1921,7 @@ checkout #…".
   `RecoveryStrip` in `features/store/admin/orders.tsx` and the Recovered row in `order.tsx`.
 - `apps/web/src/features/store/queries.ts` (public and admin query options, `prefetchStore`,
   `gridQuery`), `search.ts`, `pick-field.tsx` and `store.css`.
-- `apps/web/src/app/router.tsx` (`/admin/store`, `/admin/store/categories`,
+- `apps/web/src/app/router.tsx` (`/admin/store`, `/admin/store/categories`, `/admin/store/designs`,
   `/admin/store/discounts`, `/admin/store/settings`, `/admin/store/products/$productId`,
   `/admin/store/orders`, `/admin/store/orders/$orderId`, `/cart`, `/checkout`,
   `/checkout/complete`, `/checkout/resume/$token`) and `features/admin/nav.ts`.

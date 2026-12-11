@@ -12,6 +12,8 @@ import {
   contentIssue,
   defaultCommunitySettings,
   defaultSiteLanguages,
+  designSourceOf,
+  designSources,
   everyoneViewer,
   type FolderAccess,
   foldersOver,
@@ -23,12 +25,10 @@ import {
   inFolder,
   isCommunityPageSlug,
   isCoursePageSlug,
-  isEventDesignSlug,
   isMembersPageSlug,
   isModePageSlug,
   isNewsletterPageSlug,
   isOverlaySlug,
-  isStorePageSlug,
   lessonAddress,
   localisedPath,
   nextLockLift,
@@ -63,6 +63,7 @@ import {
   slugInRenamedFolder,
   splitLanguage,
   starterPageContent,
+  storePageSlugs,
   storiesAwaitingApproval,
   withMeterNote,
   withoutEditorKeys,
@@ -1027,8 +1028,8 @@ export function createPages(
   }
 
   /**
-   * `design`: Admin → Events → Designs deleting an event design (PRD 155,
-   * part C), which checks it may go and names the events moving to the
+   * `design`: a Designs tab deleting a design (PRD 155, part C; PRD 156,
+   * part A2), which checks it may go and names the items moving to the
    * default in the delete's own transaction, with the page locked.
    */
   async function remove(
@@ -1048,7 +1049,12 @@ export function createPages(
             "The coming soon and maintenance pages can't be deleted. Edit them instead.",
         });
       // The store's pages show every product and category (PRD 93).
-      if (found && isStorePageSlug(found.slug))
+      // Designs says so itself (they're each kind's first design).
+      if (
+        found &&
+        !design &&
+        (Object.values(storePageSlugs) as string[]).includes(found.slug)
+      )
         throw new HTTPException(400, {
           message:
             "The store's Product and Category pages can't be deleted. Edit them instead.",
@@ -1077,13 +1083,16 @@ export function createPages(
         throw new HTTPException(400, {
           message: "The community's page can't be deleted. Edit it instead.",
         });
-      // An event design's events move to the default when it goes, and
-      // Designs says which (PRD 155, part C).
-      if (found && !design && isEventDesignSlug(found.slug))
+      // A design's events, products or categories move to the default
+      // when it goes, and its Designs tab says which (PRD 155, part C;
+      // PRD 156, part A2).
+      const source = found && designSourceOf(found.slug);
+      if (source && !design) {
+        const { one, many, area } = designSources[source];
         throw new HTTPException(400, {
-          message:
-            "Delete event designs in Admin → Events → Designs, which says which events move to the default.",
+          message: `Delete ${one} designs in Admin → ${area} → Designs, which says which ${many} move to the default.`,
         });
+      }
       if (found && design) await design(tx);
       await lockForDelete(tx, id);
       const [row] = await tx
@@ -1590,11 +1599,13 @@ export function createPages(
         throw new HTTPException(400, {
           message: "Add a lesson to its course in Admin → Courses instead.",
         });
-      if (isEventDesignSlug(source.slug))
+      const designSource = designSourceOf(source.slug);
+      if (designSource) {
+        const { one, area } = designSources[designSource];
         throw new HTTPException(400, {
-          message:
-            "Duplicate event designs in Admin → Events → Designs, so the copy is a design too.",
+          message: `Duplicate ${one} designs in Admin → ${area} → Designs, so the copy is a design too.`,
         });
+      }
       if (!pageHasAddress(source.slug))
         throw new HTTPException(400, {
           message: "The header, footer and not-found page can't be copied.",

@@ -1,9 +1,11 @@
 import {
   comingSoonSlug,
+  type DesignSourceId,
+  designSourceOf,
+  designSources,
   foldersOver,
   isCommunityPageSlug,
   isContentEditor,
-  isEventDesignSlug,
   isGlossaryAddress,
   isMemberProfilePageSlug,
   isMembersHomePageSlug,
@@ -12,7 +14,6 @@ import {
   isNewsletterPageSlug,
   isPreviewablePage,
   isReadOnly,
-  isStorePageSlug,
   newsletterPageSlugs,
   newsletterPath,
   type PageBulk,
@@ -31,7 +32,6 @@ import {
   pageSummarySchema,
   profilesBase,
   sitePartSlugs,
-  storePageAddress,
   templateInstallSchema,
 } from "@repo/contracts";
 import {
@@ -97,6 +97,7 @@ import { sessionOptions } from "../auth/queries";
 import { formatDate } from "../billing/copy";
 import { FrameRoot } from "../design/frames";
 import { PagePreview } from "../design/preview";
+import { designsLink } from "../designs/link";
 import { PageOpenBy } from "../editor/comments/presence";
 import { PageAudiences } from "../experiments/audience-rules";
 import { count, plural } from "../experiments/queries";
@@ -344,9 +345,9 @@ function PageInspector({
   const membersPath = membersHome.data?.path ?? "/home";
   // A member's page shows at each member's address (PRD 101, part A2).
   const profile = isMemberProfilePageSlug(page.slug);
-  // An event design (PRD 155, part C) is drawn at each of its events'
-  // addresses, and managed in Admin → Events → Designs.
-  const design = isEventDesignSlug(page.slug);
+  // A design (PRD 155, part C; PRD 156, part A2) is drawn at each of its
+  // events', products' or categories' addresses, and managed in Designs.
+  const design = designSourceOf(page.slug);
   const publish = useMutation({
     mutationFn: (action: "publish" | "unpublish") =>
       post(`${path}/${action}`, pageSchema),
@@ -395,19 +396,17 @@ function PageInspector({
             ? "Shared by every page"
             : isModePageSlug(page.slug)
               ? `Every address, in ${page.slug === comingSoonSlug ? "coming soon" : "maintenance"} mode`
-              : isStorePageSlug(page.slug)
-                ? storePageAddress(page.slug)
-                : design
-                  ? "Each event that uses it, at /events/…"
-                  : page.slug === newsletterPageSlugs.post
-                    ? `Every post, at ${newsletterPath}/…`
-                    : page.slug === newsletterPageSlugs.archive
-                      ? newsletterPath
-                      : members
-                        ? `${membersPath}, for each signed-in member`
-                        : profile
-                          ? `${profilesBase}/…, for each member's profile`
-                          : pagePath(page.slug)}
+              : design
+                ? `Each ${designSources[design].one} that uses it, at ${designSources[design].addresses}`
+                : page.slug === newsletterPageSlugs.post
+                  ? `Every post, at ${newsletterPath}/…`
+                  : page.slug === newsletterPageSlugs.archive
+                    ? newsletterPath
+                    : members
+                      ? `${membersPath}, for each signed-in member`
+                      : profile
+                        ? `${profilesBase}/…, for each member's profile`
+                        : pagePath(page.slug)}
         </Fact>
         <Fact label="Status">
           <PageStatus page={page} />
@@ -541,14 +540,18 @@ function PageInspector({
           {/* The coming soon and maintenance pages (PRD 92), the
               newsletter's (PRD 100), members' home and the member's page
               (PRD 101) and the community's (PRD 102) are edited, never
-              deleted. An event design is deleted in Designs, which names
-              the events that move to the default (PRD 155, part C). */}
+              deleted. A design is deleted in its Designs, which names the
+              events, products or categories that move to the default (PRD
+              155, part C; PRD 156, part A2). */}
           {design && (
             <Button asChild variant="secondary">
-              <Link to="/admin/events" search={{ tab: "designs" }}>
-                <LayoutTemplate />
-                Manage in Events → Designs
-              </Link>
+              {designsLink(
+                design,
+                <>
+                  <LayoutTemplate />
+                  Manage in {designSources[design].area} → Designs
+                </>,
+              )}
             </Button>
           )}
           {!isModePageSlug(page.slug) &&
@@ -1414,14 +1417,19 @@ function FolderMenu({
   );
 }
 
+const designBadges = {
+  event: "Event design",
+  product: "Product design",
+  category: "Category design",
+} as const satisfies Record<DesignSourceId, string>;
+
 /** Where a page lives: its path, or what kind of page it is. */
 function PageAddress({ slug }: { slug: string }) {
   if (sitePartSlugs.includes(slug))
     return <Badge variant="component">Shared</Badge>;
   if (isModePageSlug(slug)) return <Badge variant="label">Site status</Badge>;
-  if (isStorePageSlug(slug)) return <Badge variant="label">Store</Badge>;
-  if (isEventDesignSlug(slug))
-    return <Badge variant="label">Event design</Badge>;
+  const design = designSourceOf(slug);
+  if (design) return <Badge variant="label">{designBadges[design]}</Badge>;
   if (isNewsletterPageSlug(slug))
     return <Badge variant="label">Newsletter</Badge>;
   if (isMembersPageSlug(slug)) return <Badge variant="label">Members</Badge>;

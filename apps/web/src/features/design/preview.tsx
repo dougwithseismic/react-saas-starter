@@ -16,7 +16,7 @@
  * One that can't be drawn says so, with the page's name and why, and tries
  * again when it's next brought to the screen.
  */
-import type { SiteEvents } from "@repo/contracts";
+import type { SiteEvents, SiteStore } from "@repo/contracts";
 import { cn } from "@repo/ui";
 import {
   lazy,
@@ -28,6 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   frameLoads,
   lendsSession,
@@ -72,9 +73,15 @@ export function PreviewFrame({
   src: string;
   /**
    * A page's draft (or one block of it) to draw in this page instead, and
-   * the event its fields are filled in with (PRD 155).
+   * the event, product or category its fields are filled in with (PRD
+   * 155, 156).
    */
-  draft?: { page: string; node?: string; events?: SiteEvents };
+  draft?: {
+    page: string;
+    node?: string;
+    events?: SiteEvents;
+    store?: SiteStore;
+  };
   /** What it shows: the placeholder and any error name it. */
   title: string;
   /** The frame's size in CSS pixels, before scaling. */
@@ -99,6 +106,7 @@ export function PreviewFrame({
   );
   const error = failed?.src === src ? failed.why : null;
   const settle = useRef<(() => void) | null>(null);
+  const [draftHost, setDraftHost] = useState<HTMLDivElement | null>(null);
   const [fit, setFit] = useState(0);
   const shownScale = scale ?? fit;
   const sized = shownScale > 0;
@@ -197,7 +205,9 @@ export function PreviewFrame({
     >
       {mounted && draft && (
         <div
+          ref={setDraftHost}
           aria-hidden
+          inert
           data-draft-preview=""
           className={cn(
             "pointer-events-none absolute top-0 left-0 origin-top-left select-none overflow-hidden bg-background",
@@ -205,16 +215,27 @@ export function PreviewFrame({
           )}
           style={{ width, height, transform: `scale(${shownScale})` }}
         >
-          <Suspense fallback={null}>
-            <DraftPreview
-              page={draft.page}
-              node={draft.node}
-              events={draft.events}
-              height={height}
-              onDrawn={() => drawnHere.current?.drawn()}
-              onError={(why) => drawnHere.current?.fail(why)}
-            />
-          </Suspense>
+          {/* Drawn into this element through a portal: a Page design
+              card sits in an editor's form, and the page's own forms (Add
+              to cart, Register) would be forms in a form, which React
+              warns of for HTML that's parsed. Drawn by script they're
+              forms of their own; inert, nothing in the picture can be
+              focused, clicked or sent. */}
+          {draftHost &&
+            createPortal(
+              <Suspense fallback={null}>
+                <DraftPreview
+                  page={draft.page}
+                  node={draft.node}
+                  events={draft.events}
+                  store={draft.store}
+                  height={height}
+                  onDrawn={() => drawnHere.current?.drawn()}
+                  onError={(why) => drawnHere.current?.fail(why)}
+                />
+              </Suspense>,
+              draftHost,
+            )}
         </div>
       )}
       {mounted && !draft && (
@@ -289,6 +310,7 @@ export function PagePreview({
   title,
   width,
   events,
+  store,
   className,
 }: {
   pageId: string;
@@ -296,12 +318,14 @@ export function PagePreview({
   width?: number;
   /** An event design's event (PRD 155); the sample event when left out. */
   events?: SiteEvents;
+  /** A store design's product or category (PRD 156); a sample when left out. */
+  store?: SiteStore;
   className?: string;
 }) {
   return (
     <PreviewFrame
       src={draftFrameSrc(pageId)}
-      draft={{ page: pageId, events }}
+      draft={{ page: pageId, events, store }}
       title={title}
       scale={width === undefined ? undefined : width / previewViewport.width}
       className={className}

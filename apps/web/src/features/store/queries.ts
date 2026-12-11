@@ -12,16 +12,26 @@ import {
   bumpCandidatesSchema,
   bundleCandidatesSchema,
   bundleOwnedSchema,
+  type CategoryDesign,
   type CourseSaleInput,
+  categoryDesignDeletedSchema,
+  categoryDesignListSchema,
   categoryListSchema,
+  designChosenSchema,
+  designSources,
   discountListSchema,
   isProductPieceBlock,
   lockOffersSchema,
+  type ProductDesign,
   type ProductListQuery,
+  productDesignDeletedSchema,
+  productDesignListSchema,
   productListSchema,
   productResponseSchema,
   publicCourseSaleResponseSchema,
   type SiteStore,
+  type StoreDesignUser,
+  type StorePageKind,
   type StoreSort,
   stockAlertCountSchema,
   storeOverviewSchema,
@@ -31,6 +41,7 @@ import {
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { api, post } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
+import { designsApi } from "../designs/queries";
 
 /** A query string from the set values only; a list repeats its key. */
 export function queryString(query: Record<string, unknown>) {
@@ -480,3 +491,43 @@ export const storePagePreviewOptions = (
     staleTime: 30_000,
     placeholderData: (previous) => previous,
   });
+
+/* Designs (PRD 156, part A2) ---------------------------------------------- */
+
+// Under "admin-store", so a store write reads the use counts again.
+export const productDesigns = designsApi<ProductDesign, StoreDesignUser>(
+  "/api/admin/store/product-designs",
+  ["admin-store", "product-designs"],
+  { list: productDesignListSchema, deleted: productDesignDeletedSchema },
+);
+export const categoryDesigns = designsApi<CategoryDesign, StoreDesignUser>(
+  "/api/admin/store/category-designs",
+  ["admin-store", "category-designs"],
+  { list: categoryDesignListSchema, deleted: categoryDesignDeletedSchema },
+);
+
+/**
+ * After a design change: what reads a product's or category's design, and
+ * the pages drawn with them. The designs' list is the caller's.
+ */
+export function refreshStoreDesigns() {
+  for (const key of [
+    "admin-store-product",
+    "admin-store-categories",
+    "site-page",
+  ])
+    void queryClient.invalidateQueries({ queryKey: [key] });
+}
+
+/** A product's or a category's design, or null for the default. */
+export const chooseStoreDesign = (
+  kind: StorePageKind,
+  id: string,
+  designId: string | null,
+) =>
+  post(
+    `/api/admin/store/${designSources[kind].many}/${encodeURIComponent(id)}/design`,
+    designChosenSchema,
+    { designId },
+    "PUT",
+  );

@@ -18,8 +18,9 @@ import {
   doorSaleSchema,
   doorScansSchema,
   doorStateSchema,
+  type EventDesign,
   type EventDesignChoice,
-  type EventDesignCreate,
+  type EventDesignUser,
   type EventPreview,
   type EventRegistrationInput,
   type EventsQuery,
@@ -27,7 +28,6 @@ import {
   eventDesignChosenSchema,
   eventDesignDeletedSchema,
   eventDesignListSchema,
-  eventDesignMadeSchema,
   eventPagesStatusSchema,
   eventPreviewSchema,
   eventRegisteredSchema,
@@ -54,6 +54,7 @@ import { z } from "zod";
 import { api, post, remove } from "../../lib/api";
 import { checkoutVisit } from "../../lib/visit";
 import { adminKey } from "../admin/queries";
+import { designsApi } from "../designs/queries";
 import { sampleEvent } from "./blocks/sample";
 
 export const eventsKey = ["events"] as const;
@@ -174,34 +175,20 @@ export function shownEvents(
 /* Designs (PRD 155, part C) ------------------------------------------------ */
 
 /** Every event design, the default first, with the events that chose each. */
-export const eventDesignsOptions = queryOptions({
-  queryKey: [...adminKey, "event-designs"],
-  queryFn: ({ signal }) =>
-    api("/api/admin/event-designs", eventDesignListSchema, signal),
-});
+export const eventDesigns = designsApi<EventDesign, EventDesignUser>(
+  "/api/admin/event-designs",
+  [...adminKey, "event-designs"],
+  { list: eventDesignListSchema, deleted: eventDesignDeletedSchema },
+);
 
-const designPath = (id: string) =>
-  `/api/admin/event-designs/${encodeURIComponent(id)}`;
-
-export const eventDesigns = {
-  create: (input: EventDesignCreate) =>
-    post("/api/admin/event-designs", eventDesignMadeSchema, input),
-  duplicate: (id: string) =>
-    post(`${designPath(id)}/duplicate`, eventDesignMadeSchema),
-  rename: (id: string, title: string) =>
-    post(designPath(id), eventDesignListSchema, { title }, "PATCH"),
-  setDefault: (id: string) =>
-    post(`${designPath(id)}/default`, eventDesignListSchema, {}, "PUT"),
-  remove: (id: string) => remove(designPath(id), eventDesignDeletedSchema),
-  /** An event's design, or null for the default. */
-  choose: (eventId: string, choice: EventDesignChoice) =>
-    post(
-      `/api/admin/events/${encodeURIComponent(eventId)}/design`,
-      eventDesignChosenSchema,
-      choice,
-      "PUT",
-    ),
-};
+/** An event's design, or null for the default; a date's later dates too. */
+export const chooseEventDesign = (eventId: string, choice: EventDesignChoice) =>
+  post(
+    `/api/admin/events/${encodeURIComponent(eventId)}/design`,
+    eventDesignChosenSchema,
+    choice,
+    "PUT",
+  );
 
 /* Tickets (part B) --------------------------------------------------------- */
 
