@@ -32,7 +32,25 @@ export default {
       default: { body },
       short: { body: "Yes. Every plan includes **unlimited** projects." },
       code: {
-        body: "Set the address in your environment:\n\n```sh\nexport SITE_URL=https://example.com\n```\n\nThen restart the server.",
+        body: `Register a typed hook in \`apps/server/src/app/index.ts\`:
+
+\`\`\`ts title="apps/server/src/app/index.ts"
+import { defineApp, type Hook } from "../modules/hooks/index.js";
+
+export const welcomeEmail: Hook<"user.signed_up"> = async ({ user }, ctx) => {
+  await ctx.notify({
+    userId: user.id,
+    category: "system",
+    title: "Welcome aboard",
+  });
+};
+
+export default defineApp({
+  hooks: { "user.signed_up": [welcomeEmail] },
+});
+\`\`\`
+
+Then test it locally with \`pnpm hooks:fire user.signed_up\`.`,
       },
     },
   }),

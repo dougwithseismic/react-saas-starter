@@ -28,6 +28,7 @@ import {
   MarkdownTermLink,
   type MarkdownTermLinks,
 } from "../glossary/links";
+import { MarkdownPre, rehypeCodeMeta } from "../markdown/code-block";
 import { useMediaImage } from "../site/kit/media";
 
 type HastNode = {
@@ -108,6 +109,7 @@ const components: Components = {
   img: ({ src, alt }) => (
     <MarkdownImage src={typeof src === "string" ? src : ""} alt={alt ?? ""} />
   ),
+  pre: ({ children }) => <MarkdownPre>{children}</MarkdownPre>,
   table: ({ children }) => (
     <div className="answer-table">
       <table>{children}</table>
@@ -117,7 +119,7 @@ const components: Components = {
 
 type Plugins = NonNullable<Options["remarkPlugins"]>;
 const remarkPlugins: Plugins = [remarkGfm];
-const rehypePlugins = [rehypeAnswerHeadings];
+const rehypePlugins = [rehypeAnswerHeadings, rehypeCodeMeta];
 
 type MarkdownTree = Parameters<typeof linkTermsInMarkdown>[0];
 
@@ -372,7 +374,7 @@ const MarkdownSection = memo(function MarkdownSection({
         const [id = "", count = "0"] = line.split(" ");
         return [id, Number(count)];
       });
-    return [[rehypeAnswerHeadings, { seen: new Map(counts) }]];
+    return [[rehypeAnswerHeadings, { seen: new Map(counts) }], rehypeCodeMeta];
   }, [seen]);
   const remark = useMemo<Plugins>(
     () => [

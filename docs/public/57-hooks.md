@@ -16,7 +16,7 @@ Hooks are for the code only your business needs: a welcome email on sign-up, a r
 
 Your code lives in `apps/server/src/app/`. Starter updates never change that folder beyond its example file, so you can pull new releases without conflicts in your code. Open `apps/server/src/app/index.ts`:
 
-```ts
+```ts title="apps/server/src/app/index.ts"
 import { defineApp, type Hook } from "../modules/hooks/index.js";
 
 export const welcomeEmail: Hook<"user.signed_up"> = async ({ user }, ctx) => {
@@ -24,6 +24,13 @@ export const welcomeEmail: Hook<"user.signed_up"> = async ({ user }, ctx) => {
     name: user.name,
     subject: "Welcome aboard",
     body: "Thanks for signing up. Your account is ready whenever you are.",
+  });
+  await ctx.notify({
+    userId: user.id,
+    category: "system",
+    title: "Welcome aboard",
+    body: "Your workspace is ready whenever you are.",
+    href: "/dashboard",
   });
 };
 
@@ -49,6 +56,7 @@ The payload is the event's, and the second argument has what most hooks need:
 | `ctx.db` | The app's database (Drizzle), to read or write your own tables |
 | `ctx.logger` | A logger tagged with the hook and the event |
 | `ctx.email.send(template, to, data)` | One of the app's emails, by its template's name (`"notice"`, `"order"` and the rest, checked as you type), with the fields it shows: `subject`, `body`, `url`, `name` and so on. Sent once even if the hook is retried. Throws while email isn't set up, so the run is retried |
+| `ctx.notify(input)` | Sends an in-app bell notification (pushed live over SSE) and an optional email fallback, respecting the recipient's per-category preferences at `/account?tab=notifications` |
 | `ctx.track(event, properties, userId)` | An event in the app's own analytics |
 | `ctx.entitlements(organizationId)` | An organisation's plan's features and limits |
 | `ctx.event` | `id`, `name`, `occurredAt`, `attempt`, `test` for a test event, and `replay` for a replayed one |
@@ -125,7 +133,7 @@ A guard runs before something is saved and can turn it away. There are two:
 
 Return `{ allow: true }`, or `{ allow: false, message }` to refuse. The person sees your message as it is. Someone signing up with Google, GitHub or single sign-on is sent back to the sign-in page, which says that account can't sign up here.
 
-```ts
+```ts title="apps/server/src/app/index.ts"
 import { defineApp, type Guard } from "../modules/hooks/index.js";
 
 const workEmailsOnly: Guard<"beforeSignUp"> = ({ email }) =>
@@ -142,7 +150,7 @@ A guard has 5 seconds. If it throws or takes longer, the answer is no, with "Sig
 
 A job runs on a cron schedule: a nightly clean-up, a weekly report, a sync every few minutes. Add it under `jobs`:
 
-```ts
+```ts title="apps/server/src/app/index.ts"
 import { defineApp, type Job } from "../modules/hooks/index.js";
 
 export const nightlyCleanup: Job = {
@@ -155,7 +163,7 @@ export const nightlyCleanup: Job = {
 export default defineApp({ jobs: { nightlyCleanup } });
 ```
 
-The schedule has five fields (minute, hour, day of month, month, day of week) and runs in UTC unless you set `timeZone: "Europe/London"` or another time zone. A job gets the same `ctx.db`, `ctx.logger`, `ctx.email.send`, `ctx.track`, `ctx.entitlements` and `ctx.signal` as a hook, and `ctx.job` with its `name`, `runId`, `dueAt` (the time it was due) and `manual`.
+The schedule has five fields (minute, hour, day of month, month, day of week) and runs in UTC unless you set `timeZone: "Europe/London"` or another time zone. A job gets the same `ctx.db`, `ctx.logger`, `ctx.email.send`, `ctx.notify`, `ctx.track`, `ctx.entitlements` and `ctx.signal` as a hook, and `ctx.job` with its `name`, `runId`, `dueAt` (the time it was due) and `manual`.
 
 - **Once, however many servers.** With more than one server running, each due time runs on one of them only.
 - **Failures wait for the next time.** A job that throws or runs past its time limit (30 seconds unless you set `timeoutMs`, up to 5 minutes) is logged with its error and runs again at its next due time, not sooner.
@@ -175,16 +183,28 @@ In production the list also holds one job the starter adds itself, **media.purge
 
 Add your own API endpoints under `/api/app`. They're listed in the [API reference](/docs/api) under **App**, and their input is checked before your code runs:
 
-```ts
+```ts title="apps/server/src/app/index.ts"
 import { z } from "zod";
-import { type AppRoutes, appRoute, json, requireEntitlement } from "../modules/hooks/index.js";
+import {
+  type AppRoutes,
+  appRoute,
+  defineApp,
+  json,
+  meterUsage,
+  requireEntitlement,
+  requireFlag,
+} from "../modules/hooks/index.js";
 
 export const notes: AppRoutes = (routes) =>
   routes.openapi(
     appRoute({
       method: "post",
       path: "/notes",
-      middleware: [requireEntitlement("apiAccess")] as const,
+      middleware: [
+        requireEntitlement("apiAccess"),
+        meterUsage("apiCalls"),
+        requireFlag("notes_api"),
+      ] as const,
       request: { body: { required: true, content: json(z.object({ title: z.string().max(80) })) } },
       responses: {
         200: { description: "The note", content: json(z.object({ title: z.string() })) },
@@ -196,17 +216,19 @@ export const notes: AppRoutes = (routes) =>
 export default defineApp({ routes: [notes] });
 ```
 
-Routes take the signed-in person's session cookie, so call them from your own web app. Personal access tokens are for [MCP](/docs/agents-and-the-api) only: a request with one counts as signed out. That includes `requireEntitlement("apiAccess")` above, which checks the plan of whoever is signed in.
+Routes accept either the signed-in member's session cookie (from your web app) or an **organisation API key** (`Authorization: Bearer org_live_…` / `org_test_…`) created under **Organisation → API & Webhooks**. Personal access tokens stay [MCP](/docs/agents-and-the-api)-only: a request with one counts as signed out.
 
-Three helpers decide who may call a route, all checked on the server:
+Five helpers decide who may call a route, meter usage, and gate rollouts — all checked on the server:
 
 | | |
 | --- | --- |
 | `requireUser` | Signed in. `c.var.user` is who |
 | `requireAdmin` | Someone who opens the admin panel, by their role; viewers only for reads. Changes follow the admin panel's rules: they need a passkey sign-in in the last 15 minutes (unless `ADMIN_PASSKEY_STEP_UP=off`), and each one is in the audit log |
-| `requireEntitlement(feature)` | A member of their active organisation, whose plan includes the feature (`apiAccess`, `prioritySupport`, `auditLog`). `c.var.organizationId` and `c.var.entitlements` say which and what |
+| `requireEntitlement(feature)` | A member of their active organisation (or a valid organisation API key), whose plan includes the feature (`apiAccess`, `prioritySupport`, `auditLog`). `c.var.organizationId` and `c.var.entitlements` say which and what |
+| `meterUsage("apiCalls")` | Counts each request against the organisation's monthly API allowance shown on Billing, answering 402 past the cap on fixed plans or metering overage to Stripe on Team |
+| `requireFlag(key)` | Evaluates a runtime feature flag from **Admin → Flags** for the active user, organisation and plan tier, answering 404 when disabled. Use `isFlagEnabled(c, key)` to branch inline |
 
-Someone signed out gets 401; someone without the role, the organisation or the plan gets 403 (`UPGRADE_REQUIRED` for the plan, `PASSKEY_REQUIRED` or `PASSKEY_SETUP_REQUIRED` for an admin's change without a recent passkey). Every route can use `c.var.db` and `c.var.logger`.
+Someone signed out gets 401; someone without the role, the organisation or the plan gets 403 (`UPGRADE_REQUIRED` for the plan, `PASSKEY_REQUIRED` or `PASSKEY_SETUP_REQUIRED` for an admin's change without a recent passkey). Every route can use `c.var.db`, `c.var.logger`, and `notify(c, input)` to send in-app notifications.
 
 For a route anyone can call, `rateLimit({ limit: 20, windowMs: 60_000 })` in `middleware` caps how often one address may call it, and answers 429 past that. Each server keeps its own count.
 
@@ -214,7 +236,7 @@ For a route anyone can call, `rateLimit({ limit: 20, windowMs: 60_000 })` in `mi
 
 Give the agents you connect (Claude, Cursor, or the browser's own agent) tools of your own, beside the app's. An agent connected over [MCP](/docs/agents-and-the-api) with a personal access token, or using WebMCP in the browser, sees them in its list and calls them like any other:
 
-```ts
+```ts title="apps/server/src/app/index.ts"
 import { z } from "zod";
 import { defineApp, defineTool, ToolError } from "../modules/hooks/index.js";
 
@@ -257,7 +279,7 @@ export default defineApp({ tools: [openTickets] });
 
 Add a block of your own to the page editor: a React component and a zod schema of its props. It shows up in the editor's **Insert** tab under **Your blocks**, gets a Style panel made from the schema, and renders on the server like ours, so search engines see it. Define it in `packages/contracts/src/app/blocks.ts`:
 
-```ts
+```ts title="packages/contracts/src/app/blocks.ts"
 export const banner = defineAppBlock({
   name: "app_banner",
   title: "Banner",
@@ -275,7 +297,7 @@ export const appBlocks = [quote, banner] as const;
 
 And draw it in `apps/web/src/app/blocks.tsx`, under the same name:
 
-```tsx
+```tsx title="apps/web/src/app/blocks.tsx"
 export const appBlockViews: AppBlockViews = {
   app_quote: Quote,
   app_banner: ({ text, href, tone }) => <Banner href={href} dark={tone === "dark"} text={text} />,

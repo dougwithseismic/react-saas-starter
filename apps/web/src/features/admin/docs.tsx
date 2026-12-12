@@ -20,9 +20,7 @@ import {
 } from "@tanstack/react-router";
 import { Bot, Check, Copy, FileText, Search } from "lucide-react";
 import {
-  Children,
   type ComponentProps,
-  isValidElement,
   type ReactNode,
   useEffect,
   useState,
@@ -30,6 +28,7 @@ import {
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Loading, QueryError } from "../../components/query-state";
+import { MarkdownPre, rehypeCodeMeta } from "../markdown/code-block";
 import { DocsTabs } from "./docs-tabs";
 import { ListToolbar } from "./list";
 import {
@@ -45,14 +44,6 @@ const areaLabels: Record<HandbookArea, string> = {
   Operate: "Operate",
   Reference: "Reference",
 };
-
-function textOf(node: ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(textOf).join("");
-  if (isValidElement<{ children?: ReactNode }>(node))
-    return textOf(node.props.children);
-  return "";
-}
 
 // A link inside the handbook: `billing`, `./billing`, `20-billing.md` or
 // `billing#rules` open another page; `#rules` stays on this one; anything
@@ -205,7 +196,7 @@ function components(): Components {
           {children}
         </code>
       ),
-    pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+    pre: ({ children }) => <MarkdownPre compact>{children}</MarkdownPre>,
     table: ({ children }) => (
       <div className="my-3 overflow-x-auto rounded-(--fr-radius) border border-border">
         <table className="w-full border-collapse text-left">{children}</table>
@@ -222,27 +213,6 @@ function components(): Components {
       </td>
     ),
   };
-}
-
-function CodeBlock({ children }: { children?: ReactNode }) {
-  const { copied, copy } = useCopy();
-  const code = Children.toArray(children).map(textOf).join("");
-  return (
-    <div className="group relative my-3">
-      <pre className="overflow-x-auto rounded-(--fr-radius) bg-(--fr-input) px-3 py-2.5 font-mono text-[11.5px] text-foreground leading-[1.6]">
-        {children}
-      </pre>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={copied ? "Copied" : "Copy code"}
-        className="absolute top-1.5 right-1.5 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-        onClick={() => copy("code", code.replace(/\n$/, ""))}
-      >
-        {copied ? <Check /> : <Copy />}
-      </Button>
-    </div>
-  );
 }
 
 function Sidebar({
@@ -426,7 +396,7 @@ function Article({ slug }: { slug: string }) {
         </header>
         <Markdown
           remarkPlugins={[remarkGfm]}
-          rehypePlugins={[rehypeHeadingIds]}
+          rehypePlugins={[rehypeHeadingIds, rehypeCodeMeta]}
           components={components()}
         >
           {page.markdown}

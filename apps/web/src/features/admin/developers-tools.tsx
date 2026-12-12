@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
 import { adminAgentToolsOptions } from "../agent-tools/queries";
+import { CodeBlock } from "../markdown/code-block";
 
 const seconds = (ms: number) => `${Math.round(ms / 1000)} s`;
 
@@ -57,9 +58,12 @@ function FirstTool() {
           so it never clashes with the starter's.
         </p>
       </div>
-      <pre className="overflow-x-auto rounded-lg border border-(--fr-card-border) bg-(--fr-input) p-2.5 font-mono text-[12px] text-foreground leading-[1.6]">
-        {example}
-      </pre>
+      <CodeBlock
+        code={example}
+        language="ts"
+        title="apps/server/src/app/index.ts"
+        compact
+      />
       <p className="text-(--fr-text-muted) leading-[1.6]">
         The file ships with an example for admins (who signed up lately)
         switched off.
