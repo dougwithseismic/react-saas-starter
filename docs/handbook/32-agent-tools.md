@@ -1512,7 +1512,10 @@ add their props and where they're used. See [Design workspace](design-workspace)
   `0101_sample-calls.sql`).
 - `apps/server/src/modules/agent-tools/registry.ts`: `defineTool`, `noInput`, `audienceOf`,
   `canUse`, `AgentToolFailure`, `createRegistry`, JSON Schema output.
-- `apps/server/src/modules/agent-tools/tools.ts`: `AgentToolServices` and `startingTools`.
+- `apps/server/src/modules/agent-tools/tools.ts`: `AgentToolServices` and `startingTools`,
+  composing the domain tool modules (`account-tools.ts`, `page-tools.ts`, `answer-tools.ts`,
+  `experiment-tools.ts`, `media-form-tools.ts`, `handbook-site-tools.ts`, plus the feature-specific
+  `*-tools.ts` modules).
 - `apps/server/src/modules/agent-tools/app-tools.ts`: the tools in
   `apps/server/src/app/index.ts` as registry tools, and the start-up clash check. `defineTool`
   for the buyer, `ToolError` and `callAppTool` are in `modules/hooks/` (`define.ts`,

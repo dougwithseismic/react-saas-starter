@@ -40,3 +40,4 @@ Make the `apiAccess` plan entitlement and `apiCalls` metered usage real for B2B 
 - Keep `orgApiKeys` and `orgWebhookEndpoints` secrets excluded from data exports (already matched by `isSecretColumn` via `key_hash` and `secret`).
 - `orgWebhooks.kick()` is registered on `scheduler` every 30 seconds with `overlap: "allow"` alongside `webhooks.kick`.
 - Event hooks (`member.joined`, `member.removed`, `billing.plan_changed`, `api_key.created`, `api_key.revoked`) never throw into the primary write path.
+- Live verification (2026-12-12, PR #380, `6f0b7bbf3`, migration `0182_org-api.sql`): Railway `server` + `web` `SUCCESS`, `/health/ready` 200, `/api/organizations/demo/api-keys` & `/webhooks` 401 signed out, `/organisation/api` verified in browser with active `API & Webhooks` tab & upgrade nudge, `/admin/developers?tab=workers` shows **51 active workers · All healthy** including `org-webhooks.kick`, 0 console errors, 0 failed network requests.
