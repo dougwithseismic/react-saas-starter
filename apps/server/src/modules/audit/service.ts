@@ -686,6 +686,26 @@ export function createAudit(
             }
           : null;
       }
+      case "feature_flag": {
+        const [row] = await db
+          .select({
+            key: schema.featureFlags.key,
+            name: schema.featureFlags.name,
+            enabled: schema.featureFlags.enabled,
+            rolloutPercent: schema.featureFlags.rolloutPercent,
+          })
+          .from(schema.featureFlags)
+          .where(eq(schema.featureFlags.key, id));
+        return row
+          ? {
+              label: `${row.name} (${row.key})`,
+              state: {
+                enabled: row.enabled,
+                rolloutPercent: row.rolloutPercent,
+              },
+            }
+          : null;
+      }
       // A booking (PRD 153), by its type's title and start, never the
       // booker.
       case "booking": {

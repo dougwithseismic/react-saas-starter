@@ -13,6 +13,7 @@ import {
   CodeXml,
   CreditCard,
   FileText,
+  Flag,
   FlaskConical,
   Gift,
   Globe,
@@ -233,6 +234,13 @@ export const adminGroups = [
         to: "/admin/developers",
         label: "Developers",
         icon: CodeXml,
+        count: null,
+      },
+      // Runtime feature flags & gradual rollouts (PRD 166)
+      {
+        to: "/admin/flags",
+        label: "Flags",
+        icon: Flag,
         count: null,
       },
       // Admin alerts (PRD 48)

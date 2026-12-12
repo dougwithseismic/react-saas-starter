@@ -17,6 +17,7 @@ import {
   type Entitlements,
   type Feature,
   featureIds,
+  flagKeySchema,
   hasFeature,
   type MeterId,
   meterIds,
@@ -37,6 +38,11 @@ import { stepUpRefusal } from "../../middleware/admin-security.js";
 import { rateLimit as limitPerAddress } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Usage } from "../billing/usage.js";
+import {
+  isFlagEnabled as evaluateRequestFlag,
+  type RequireFlagOptions,
+} from "../flags/middleware.js";
+import type { Flags } from "../flags/service.js";
 import type { App, HookLogger } from "./define.js";
 
 /** What every route under /api/app can read: `c.var.db`, `c.var.logger`. */
@@ -53,6 +59,8 @@ type Kit = {
   entitlements: (organizationId: string) => Promise<Entitlements>;
   // Billing's usage counter (PRD 70): 402 on a hard-capped meter used up.
   recordUsage: Usage["record"];
+  // Runtime feature flags (PRD 166): gate buyer routes with `requireFlag`.
+  flags?: Pick<Flags, "isEnabled">;
 };
 type KitEnv = { Variables: { appKit: Kit } };
 const readMethods = new Set(["GET", "HEAD"]);
@@ -67,6 +75,7 @@ function guard<M extends MiddlewareHandler>(middleware: M) {
 }
 const limited = new WeakSet<MiddlewareHandler>();
 const metered = new WeakSet<MiddlewareHandler>();
+const flagged = new WeakMap<MiddlewareHandler, 403 | 404>();
 
 function kitOf(c: Context) {
   const kit = (c as unknown as Context<KitEnv>).get("appKit");
@@ -268,6 +277,44 @@ export function meterUsage(meter: MeterId, quantity = 1) {
 }
 
 /**
+ * Checks whether a runtime feature flag is enabled for the current caller's
+ * session, active organisation, and billing plan (PRD 166).
+ */
+export async function isFlagEnabled(c: Context, key: string): Promise<boolean> {
+  const kit = kitOf(c);
+  if (!kit.flags) return false;
+  return evaluateRequestFlag(c, kit.flags, kit.auth, kit.db, key);
+}
+
+/**
+ * Gates a buyer `/api/app/*` route behind a runtime feature flag (PRD 166).
+ * Evaluates the flag for the caller's session, active organisation, and plan,
+ * returning 404 (default) or 403 (`FEATURE_DISABLED`) when off.
+ */
+export function requireFlag(key: string, options: RequireFlagOptions = {}) {
+  const parsed = flagKeySchema.safeParse(key);
+  if (!parsed.success) {
+    throw new Error(
+      `requireFlag: "${key}" is not a valid flag key (${parsed.error.issues[0]?.message ?? "invalid format"})`,
+    );
+  }
+  const status = options.status ?? 404;
+  const message = options.message ?? "This feature is not enabled";
+  const middleware = createMiddleware(async (c, next) => {
+    const enabled = await isFlagEnabled(c, parsed.data);
+    if (!enabled) {
+      throw new HTTPException(status, {
+        message,
+        cause: { code: "FEATURE_DISABLED" },
+      });
+    }
+    await next();
+  });
+  flagged.set(middleware, status);
+  return middleware;
+}
+
+/**
  * `createRoute` for a route under /api/app: tagged "App" in the OpenAPI
  * document, and, when one of the helpers guards it, marked as needing a
  * session with its 401 and 403 answers listed (and 402 when `meterUsage`
@@ -278,6 +325,11 @@ export function appRoute<R extends RouteConfig>(config: R): R {
   const guarded = middleware.some((each) => guards.has(each));
   const throttled = middleware.some((each) => limited.has(each));
   const counted = middleware.some((each) => metered.has(each));
+  const flagStatuses = new Set(
+    middleware
+      .map((each) => flagged.get(each))
+      .filter((code): code is 403 | 404 => code !== undefined),
+  );
   return createRoute({
     ...config,
     tags,
@@ -290,6 +342,12 @@ export function appRoute<R extends RouteConfig>(config: R): R {
               "Not allowed: the route needs a role, an organisation or a plan feature",
             ),
           }
+        : {}),
+      ...(flagStatuses.has(403)
+        ? { 403: errorResponse("This feature flag is not enabled") }
+        : {}),
+      ...(flagStatuses.has(404)
+        ? { 404: errorResponse("This feature flag is not enabled") }
         : {}),
       ...(counted
         ? {

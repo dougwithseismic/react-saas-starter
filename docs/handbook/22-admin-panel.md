@@ -24,6 +24,10 @@ place an admin can:
   payload, retry a failed run, send a test event, read the delivery log of what each event
   reached (hooks, webhooks, automations), replay an event to its hooks and integrations and run
   a job now (Admin → Developers, see [Hooks and guards](hooks));
+- manage runtime feature flags and gradual rollouts — kill switches, deterministic percentage
+  rollouts, plan-tier targeting, and explicit organisation or user allow/deny lists — evaluated
+  at runtime by `useFlag()` on the web and `isFlagEnabled()`/`requireFlag()` on the server
+  (Admin → Flags, `/admin/flags`, PRD 166);
 - see every app route, site block and UI kit component on one canvas, every page drawn live, and
   a map of any page with what it renders, and open any component alone at three widths in all
   its states (Admin → Design, see [Design workspace](design-workspace));
@@ -1406,6 +1410,16 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 - `apps/server/tests/unit/audit.test.ts` needs no database: every admin write in the OpenAPI
   document has an audit rule and needs the step-up, and rule matching, the step-up window and
   `summarizeBody` behave.
+- Runtime feature flags (PRD 166): `packages/contracts/src/flags.ts` (`evaluateFlag`,
+  `evaluateFlags`, `flagRolloutBucket`), `packages/db/src/schema/flags.ts` (`feature_flags`),
+  `apps/server/src/modules/flags/` (`GET /api/flags`, `GET|POST /api/admin/flags`,
+  `PATCH|DELETE /api/admin/flags/{key}`, 15-second in-memory TTL cache invalidated immediately on
+  writes, audited as `flag.created`, `flag.updated` and `flag.deleted`),
+  `requireFlag(key)` / `isFlagEnabled(c, key)` in `apps/server/src/modules/hooks/app-routes.ts`,
+  `apps/web/src/features/flags/queries.ts` (`useFlag()`, `useFlags()`) and
+  `apps/web/src/features/flags/admin/page.tsx` (Admin → Flags, read-only for viewers). Tested in
+  `apps/server/tests/unit/flags.test.ts`, `apps/server/tests/integration/flags.test.ts`, and
+  `apps/web/tests/e2e/flags.spec.ts`.
 - `apps/server/tests/integration/demo-privacy.test.ts` seeds one real-looking person into every
   table that holds people. Much of it goes through the real writers: their workspace created
   and renamed through Better Auth, a personal token, an admin's suppression with a note, a ban

@@ -81,6 +81,8 @@ const PeopleSegmentsPage = lazy(
 const PeopleSegmentPage = lazy(() => import("../features/automations/segment"));
 const AdminMediaPage = lazy(() => import("../features/media/library"));
 const AdminDevelopersPage = lazy(() => import("../features/admin/developers"));
+// Runtime feature flags & gradual rollouts (PRD 166)
+const AdminFlagsPage = lazy(() => import("../features/flags/admin/page"));
 const AdminDesignPage = lazy(() => import("../features/design/page"));
 const WorkshopComponentPage = lazy(
   () => import("../features/design/component-view"),
@@ -1720,6 +1722,12 @@ const adminDevelopers = createRoute({
   component: AdminDevelopersPage,
   validateSearch: (search) => developersSearch.parse(search),
 });
+// Runtime feature flags & gradual rollouts (PRD 166)
+const adminFlags = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "flags",
+  component: AdminFlagsPage,
+});
 // The design workspace (PRD 107): every page and component on a canvas.
 const adminDesign = createRoute({
   getParentRoute: () => adminRoute,
@@ -2804,6 +2812,7 @@ const routeTree = root.addChildren([
     adminPeopleSegment,
     adminIntegrations,
     adminDevelopers,
+    adminFlags,
     adminDesign,
     adminDesignComponent,
     adminDesignBoard,

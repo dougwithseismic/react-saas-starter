@@ -666,6 +666,10 @@ export const auditActions = {
   "link.domain_checked": "Checked the short links' own domain",
   "link.domain_removed": "Stopped using the short links' own domain",
   "link.import_fetched": "Read links from another link tool to import",
+  // Runtime feature flags (PRD 166).
+  "flag.created": "Created a feature flag",
+  "flag.updated": "Updated a feature flag",
+  "flag.deleted": "Deleted a feature flag",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -792,6 +796,8 @@ export const auditTargetTypes = [
   // A package of sessions and one buyer's sessions from it (part B2).
   "booking_package",
   "booking_credit",
+  // A runtime feature flag (PRD 166).
+  "feature_flag",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

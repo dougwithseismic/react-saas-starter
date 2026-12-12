@@ -21,6 +21,7 @@ export * from "./email-templates.js";
 export * from "./events.js";
 export * from "./experiments.js";
 export * from "./feeds.js";
+export * from "./flags.js";
 export * from "./forms.js";
 export * from "./glossary.js";
 export * from "./hooks.js";

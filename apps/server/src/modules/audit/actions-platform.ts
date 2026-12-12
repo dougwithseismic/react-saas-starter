@@ -627,4 +627,23 @@ export const platformAuditRules: AuditRule[] = [
     action: "experiment.winner_applied",
     target: { type: "experiment", param: "experimentId" },
   },
+  // Runtime feature flags (PRD 166).
+  {
+    method: "POST",
+    path: "/api/admin/flags",
+    action: "flag.created",
+    target: { type: "feature_flag", response: "key" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/flags/{key}",
+    action: "flag.updated",
+    target: { type: "feature_flag", param: "key" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/flags/{key}",
+    action: "flag.deleted",
+    target: { type: "feature_flag", param: "key" },
+  },
 ];

@@ -1678,6 +1678,19 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
 
       [schema.sitePreviewLinks, ["token_hash"]],
       [schema.siteStatus, ["mode"]],
+      [
+        schema.featureFlags,
+        [
+          "key",
+          "name",
+          "description",
+          "plans",
+          "allow_organizations",
+          "deny_organizations",
+          "allow_users",
+          "deny_users",
+        ],
+      ],
     ],
   },
   {

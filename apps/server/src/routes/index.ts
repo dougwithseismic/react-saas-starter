@@ -183,6 +183,8 @@ import type { MetaEventsService } from "../modules/feeds/events.js";
 import { feedsFor, metaEventsFromEnv } from "../modules/feeds/index.js";
 import { feedFileRoutes, feedRoutes } from "../modules/feeds/routes.js";
 import type { Feeds } from "../modules/feeds/service.js";
+import { flagRoutes } from "../modules/flags/routes.js";
+import { createFlags, type Flags } from "../modules/flags/service.js";
 import { formDestinationRoutes } from "../modules/forms/destination-routes.js";
 import {
   createDestinations,
@@ -641,6 +643,9 @@ export function apiRoutes(
     siteFacts,
     onSiteChange,
     scheduler,
+    flags = createFlags(db, {
+      cacheMs: env.NODE_ENV === "test" ? 0 : 15_000,
+    }),
   }: {
     // Shared logger for every module mounted below (one Pino instance per app).
     logger?: Logger;
@@ -769,6 +774,8 @@ export function apiRoutes(
     onSiteChange?: (clear: () => void) => void;
     // Periodic server background task scheduler, for live health inspection (PRD 163).
     scheduler?: Pick<TaskScheduler, "snapshot">;
+    // Runtime feature flags & gradual rollouts (PRD 166).
+    flags?: Flags;
   } = {},
 ) {
   const gate =
@@ -1751,5 +1758,6 @@ export function apiRoutes(
     .route("/api", shipRoutes(auth, ship))
     .route("/api", agentJobRoutes(auth, agentJobs))
     .route("/api", agentToolRoutes(auth, agentTools, env))
+    .route("/api", flagRoutes(auth, flags, db))
     .route("/", healthRoutes(db));
 }
