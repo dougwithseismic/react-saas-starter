@@ -181,13 +181,13 @@ export const productTaxCategoryInfo: Record<
   },
   course: {
     label: "Online course (self-paced)",
-    stripeTaxCode: "txcd_10501000",
+    stripeTaxCode: "txcd_20060357",
     managedPaymentsEligible: true,
     description: "Pre-recorded courses and digital educational content.",
   },
   digital_download: {
     label: "Digital download / template",
-    stripeTaxCode: "txcd_10502000",
+    stripeTaxCode: "txcd_10000000",
     managedPaymentsEligible: true,
     description: "Downloadable files, templates, audio, or video.",
   },
@@ -212,7 +212,7 @@ export const productTaxCategoryInfo: Record<
   },
   coaching: {
     label: "Live coaching / 1:1 booking",
-    stripeTaxCode: "txcd_20030000",
+    stripeTaxCode: "txcd_20060045",
     managedPaymentsEligible: false,
     description:
       "Human-delivered services and live bookings — uses standard Stripe Checkout.",
@@ -248,11 +248,24 @@ const eligibleTaxCodes = new Set(
     .map((item) => item.stripeTaxCode),
 );
 
+const eligibleDigitalKinds = new Set([
+  "digital",
+  "course",
+  "page",
+  "saas",
+  "digital_download",
+  "ebook",
+  "software_license",
+  "plan",
+  "bundle",
+]);
+
 /**
  * Pure mixed-cart eligibility check for Stripe Managed Payments (PRD 154).
  * Returns `{ eligible: true }` only when every item in the cart is an eligible
  * digital good without instalments. Physical goods, bookings/coaching,
- * in-person event tickets, or mixed carts cleanly fall back to standard Stripe.
+ * in-person event tickets, unknown kinds, or mixed carts cleanly fall back to
+ * standard Stripe.
  */
 export function checkManagedPaymentsEligibility(
   items: readonly ManagedPaymentsCartItem[],
@@ -275,10 +288,23 @@ export function checkManagedPaymentsEligibility(
           "Physical goods are excluded from Managed Payments; using standard Stripe Checkout.",
       };
     }
-    if (item.kind === "ticket") {
+    if (item.kind === "ticket" || item.kind === "event_ticket") {
       return {
         eligible: false,
         reason: "Event tickets fall back to standard Stripe Checkout.",
+      };
+    }
+    if (item.kind === "booking" || item.kind === "coaching") {
+      return {
+        eligible: false,
+        reason:
+          "Live bookings and coaching services fall back to standard Stripe Checkout.",
+      };
+    }
+    if (!eligibleDigitalKinds.has(item.kind)) {
+      return {
+        eligible: false,
+        reason: `Item kind "${item.kind}" is not eligible for Managed Payments; using standard Stripe Checkout.`,
       };
     }
     if (item.taxCode && !eligibleTaxCodes.has(item.taxCode)) {
@@ -335,6 +361,7 @@ export const normalizedBillingEventSchema = z.object({
   endedAt: z.string().nullable().optional(),
   invoiceId: z.string().nullable().optional(),
   creditPackId: z.string().nullable().optional(),
+  fullyRefunded: z.boolean().optional(),
   metadata: z.record(z.string(), z.string()).optional(),
   summary: z.string().default(""),
 });

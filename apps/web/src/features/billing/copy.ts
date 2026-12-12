@@ -118,6 +118,7 @@ export function yearlyCopy(summary: BillingSummary) {
     subscription?.status === "trialing" && subscription.trialEnd
       ? formatDate(subscription.trialEnd)
       : null;
+  const providerName = summary.providerName ?? "Your payment provider";
   return {
     heading: offer
       ? `${plan} renews on ${formatDate(offer.renewsAt)}. ${pay}.`
@@ -125,7 +126,7 @@ export function yearlyCopy(summary: BillingSummary) {
     detail: `${year}, against ${twelve} for twelve months paid monthly.`,
     confirm: trialEnd
       ? `${organization.name}'s ${plan} moves to ${year}. The free trial carries on, and the first yearly payment is taken when it ends on ${trialEnd}.`
-      : `${organization.name}'s ${plan} moves to ${year}, starting today. Stripe takes the unused part of this month off the first payment and charges the rest to the card on file now.`,
+      : `${organization.name}'s ${plan} moves to ${year}, starting today. ${providerName} credits the unused part of this month toward the first payment and charges the rest to your payment method on file.`,
   };
 }
 // What went wrong with a payment and what an owner or admin can do about it.
@@ -175,16 +176,17 @@ export function seatStatus(summary: BillingSummary) {
     lines.push(
       `${name} includes ${seatCount(seats.limit)}. Members and open invitations each take one.`,
     );
+  const providerName = summary.providerName ?? "your billing provider";
   const change = seats.lastChange;
   // A failed change can be a per-seat count or a flat plan going back to one
   // seat, so it's shown on any plan.
   if (seats.gaveUp)
     lines.push(
-      "We couldn't update your seats in Stripe after several tries, so your bill may not match your team. Check Manage billing or contact support.",
+      `We couldn't update your seats with ${providerName} after several tries, so your bill may not match your team. Check Manage billing or contact support.`,
     );
   else if (change?.state === "failed")
     lines.push(
-      `Stripe didn't take the change to ${seatCount(change.seats)}. It's sent again shortly.`,
+      `${providerName} didn't take the change to ${seatCount(change.seats)}. It's sent again shortly.`,
     );
   else if (
     perSeat &&
@@ -193,11 +195,11 @@ export function seatStatus(summary: BillingSummary) {
     change.seats !== seats.paid
   )
     lines.push(
-      `A change to ${seatCount(change.seats)} has gone to Stripe and shows here once Stripe confirms it.`,
+      `A change to ${seatCount(change.seats)} has gone to ${providerName} and shows here once confirmed.`,
     );
   if (!seats.enforced)
     lines.push(
-      "Billing is off, so invitations aren't limited. Member changes are recorded and reach Stripe once billing is on.",
+      `Billing is off, so invitations aren't limited. Member changes are recorded and sync with ${providerName} once billing is on.`,
     );
   const full =
     seats.enforced &&

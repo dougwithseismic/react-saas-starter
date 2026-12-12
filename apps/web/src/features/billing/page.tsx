@@ -48,6 +48,7 @@ import { sessionOptions } from "../auth/queries";
 import { CreditsBillingCard } from "../credits/billing-card";
 import { WorkspaceLicensePanel } from "../licenses/workspace-key";
 import { useOrganisation } from "../organisations/context";
+import { isSafeCheckoutUrl } from "../store/cart/stripe-form";
 import { CancelSaveDialog } from "./cancel-save-dialog";
 import {
   entitlementLines,
@@ -113,7 +114,11 @@ export default function BillingPage() {
     ...invoicesOptions(organisationId),
     enabled: !!data?.enabled && data.canManage && data.hasBillingAccount,
   });
-  const redirect = ({ url }: { url: string }) => window.location.assign(url);
+  const redirect = ({ url }: { url: string }) => {
+    if (isSafeCheckoutUrl(url)) {
+      window.location.assign(url);
+    }
+  };
   const siteLanguage = useUiStore((state) => state.siteLanguage);
   const startCheckout = useMutation({
     mutationFn: ({
@@ -353,6 +358,8 @@ export default function BillingPage() {
                 <TaxProfilePanel
                   organizationId={organisationId}
                   readOnly={readOnly}
+                  provider={data.provider}
+                  providerName={data.providerName}
                 />
               ) : null
             }

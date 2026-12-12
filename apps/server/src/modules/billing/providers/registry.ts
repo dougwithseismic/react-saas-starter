@@ -1,6 +1,7 @@
 import {
   type AdminPaymentProvidersOverview,
   type MorWebhookProviderId,
+  normalizedBillingEventSchema,
   type PaymentProviderEventItem,
   type PaymentProviderId,
   type PaymentProviderStatus,
@@ -35,26 +36,18 @@ export type PaymentProviderRegistry = ReturnType<
   typeof createPaymentProviderRegistry
 >;
 
-function missingForEnv(
-  provider: PaymentProviderId,
+function missingForStripeEnv(
+  provider: "stripe" | "stripe_managed",
   env: Environment,
 ): string[] {
-  if (provider === "stripe") {
-    return missingBillingSettings(env);
+  const missing: string[] = [...missingBillingSettings(env)];
+  if (env.STRIPE_PRICE_PRO.length === 0) {
+    missing.push("STRIPE_PRICE_PRO");
   }
-  if (provider === "stripe_managed") {
-    const missing: string[] = [...missingBillingSettings(env)];
-    if (!isStripeManagedPaymentsEnabled(env)) {
-      missing.push("STRIPE_MANAGED_PAYMENTS");
-    }
-    return missing;
+  if (provider === "stripe_managed" && !isStripeManagedPaymentsEnabled(env)) {
+    missing.push("STRIPE_MANAGED_PAYMENTS");
   }
-  const meta = paymentProviderMeta[provider];
-  const record = env as unknown as Record<string, unknown>;
-  return meta.requiredEnvVars.filter((key) => {
-    const val = record[key];
-    return val === undefined || val === null || val === "" || val === false;
-  });
+  return missing;
 }
 
 /**
@@ -74,10 +67,15 @@ export function createPaymentProviderRegistry(
       : env.PAYMENT_PROVIDER;
 
   const adapters: Record<MorWebhookProviderId, PaymentProviderAdapter> = {
-    paddle: options.adapters?.paddle ?? createPaddleAdapter(env, { now }),
+    paddle:
+      options.adapters?.paddle ??
+      createPaddleAdapter(env, { now, logger: options.logger }),
     lemonsqueezy:
-      options.adapters?.lemonsqueezy ?? createLemonSqueezyAdapter(env, { now }),
-    whop: options.adapters?.whop ?? createWhopAdapter(env, { now }),
+      options.adapters?.lemonsqueezy ??
+      createLemonSqueezyAdapter(env, { now, logger: options.logger }),
+    whop:
+      options.adapters?.whop ??
+      createWhopAdapter(env, { now, logger: options.logger }),
   };
 
   function getAdapter(provider: MorWebhookProviderId): PaymentProviderAdapter {
@@ -117,7 +115,21 @@ export function createPaymentProviderRegistry(
         ignoredReason: verified.ignoredReason ?? "Unmapped event type",
       };
     }
-    const outcome = await applyNormalizedBillingEvent(db, verified.event, {
+    const parsedEvent = normalizedBillingEventSchema.safeParse(verified.event);
+    if (!parsedEvent.success) {
+      options.logger?.warn(
+        {
+          provider,
+          issue: parsedEvent.error.issues[0]?.message,
+        },
+        "Normalized webhook event failed schema validation",
+      );
+      throw new HTTPException(400, {
+        message: "Invalid payment provider webhook payload",
+        cause: { code: "INVALID_PAYLOAD" },
+      });
+    }
+    const outcome = await applyNormalizedBillingEvent(db, parsedEvent.data, {
       hooks: hooks ?? options.hooks,
       logger: options.logger,
       now,
@@ -133,41 +145,56 @@ export function createPaymentProviderRegistry(
   async function adminOverview(): Promise<AdminPaymentProvidersOverview> {
     const since24h = new Date(now().getTime() - DAY_MS);
 
-    const [subRows, eventCounts24h, recentRows] = await Promise.all([
-      db
-        .select({
-          provider: schema.subscriptions.provider,
-          total: count(),
-        })
-        .from(schema.subscriptions)
-        .where(inArray(schema.subscriptions.status, activeSubStatuses))
-        .groupBy(schema.subscriptions.provider),
-      db
-        .select({
-          provider: schema.paymentProviderEvents.provider,
-          total: count(),
-        })
-        .from(schema.paymentProviderEvents)
-        .where(gte(schema.paymentProviderEvents.receivedAt, since24h))
-        .groupBy(schema.paymentProviderEvents.provider),
-      db
-        .select()
-        .from(schema.paymentProviderEvents)
-        .orderBy(desc(schema.paymentProviderEvents.receivedAt))
-        .limit(25),
-    ]);
+    const [subRows, eventCounts24h, stripeEvents24h, recentRows] =
+      await Promise.all([
+        db
+          .select({
+            provider: schema.subscriptions.provider,
+            total: count(),
+          })
+          .from(schema.subscriptions)
+          .where(inArray(schema.subscriptions.status, activeSubStatuses))
+          .groupBy(schema.subscriptions.provider),
+        db
+          .select({
+            provider: schema.paymentProviderEvents.provider,
+            total: count(),
+          })
+          .from(schema.paymentProviderEvents)
+          .where(gte(schema.paymentProviderEvents.receivedAt, since24h))
+          .groupBy(schema.paymentProviderEvents.provider),
+        db
+          .select({ total: count() })
+          .from(schema.billingEvents)
+          .where(gte(schema.billingEvents.processedAt, since24h)),
+        db
+          .select()
+          .from(schema.paymentProviderEvents)
+          .orderBy(desc(schema.paymentProviderEvents.receivedAt))
+          .limit(25),
+      ]);
 
     const subsByProvider = new Map(subRows.map((r) => [r.provider, r.total]));
     const eventsByProvider = new Map(
       eventCounts24h.map((r) => [r.provider, r.total]),
     );
+    const stripeCount24h = Number(stripeEvents24h[0]?.total ?? 0);
+    if (stripeCount24h > 0) {
+      const stripeBucket: PaymentProviderId = managedPaymentsEnabled
+        ? "stripe_managed"
+        : "stripe";
+      eventsByProvider.set(
+        stripeBucket,
+        (eventsByProvider.get(stripeBucket) ?? 0) + stripeCount24h,
+      );
+    }
 
     const providers: PaymentProviderStatus[] = paymentProviderIds.map((id) => {
       const meta = paymentProviderMeta[id];
       const missingEnvVars =
         id === "paddle" || id === "lemonsqueezy" || id === "whop"
           ? adapters[id].missingEnvVars()
-          : missingForEnv(id, env);
+          : missingForStripeEnv(id, env);
       const configured =
         id === "paddle" || id === "lemonsqueezy" || id === "whop"
           ? adapters[id].isConfigured()
@@ -203,12 +230,15 @@ export function createPaymentProviderRegistry(
         row.status === "ignored" ||
         row.status === "failed"
           ? row.status
-          : "applied",
+          : "ignored",
       summary: row.summary,
       receivedAt: row.receivedAt.toISOString(),
     }));
 
-    const totalEvents24h = eventCounts24h.reduce((sum, r) => sum + r.total, 0);
+    const totalEvents24h = [...eventsByProvider.values()].reduce(
+      (sum, n) => sum + n,
+      0,
+    );
 
     return {
       activeProvider,

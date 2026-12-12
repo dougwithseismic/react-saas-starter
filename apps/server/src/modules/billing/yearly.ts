@@ -10,9 +10,11 @@ import {
   formatPrice,
   isPaymentFailing,
   isPerSeat,
+  labelAmount,
   paidPlanIdSchema,
   paidPlanIds,
   periodCost,
+  planCurrency,
   plans,
   sampleDataPrefix,
   yearlyOfferDays,
@@ -49,6 +51,7 @@ import { type BillingGateway, billsEvery, type PlanPrice } from "./stripe.js";
 type Options = {
   enabled: boolean;
   gateway: BillingGateway | null;
+  morSwitchSupported?: boolean;
   prices: PlanPrices;
   logger: Pick<Logger, "warn">;
   sendEmail: SendEmail | null;
@@ -104,11 +107,40 @@ export function createYearly(db: Database, options: Options) {
   const now = options.now ?? (() => new Date());
   let pricesFailedAt = 0;
 
-  // Both prices from Stripe, when they're a month and a year in one
+  // Both prices from Stripe (or from plan labels when running on an MoR that
+  // supports switching intervals), when they're a month and a year in one
   // currency; null otherwise, or when Stripe can't say right now.
-  async function pricesOf(monthlyPriceId: string, yearlyPriceId: string) {
+  async function pricesOf(
+    plan: keyof typeof plans,
+    monthlyPriceId: string,
+    yearlyPriceId: string,
+  ) {
     const lookup = options.gateway?.planPrice?.bind(options.gateway);
-    if (!lookup || Date.now() - pricesFailedAt < pricesBackoff) return null;
+    if (!lookup) {
+      if (!options.morSwitchSupported) return null;
+      const spec = plans[plan];
+      const monthlyAmount = labelAmount(spec.price);
+      const yearlyAmount = spec.yearlyPrice
+        ? labelAmount(spec.yearlyPrice)
+        : null;
+      if (!monthlyAmount || !yearlyAmount) return null;
+      const currency = planCurrency.toLowerCase();
+      return {
+        monthly: {
+          unitAmount: monthlyAmount,
+          currency,
+          interval: "month" as const,
+          count: 1,
+        },
+        yearly: {
+          unitAmount: yearlyAmount,
+          currency,
+          interval: "year" as const,
+          count: 1,
+        },
+      };
+    }
+    if (Date.now() - pricesFailedAt < pricesBackoff) return null;
     let monthly: PlanPrice;
     let yearly: PlanPrice;
     try {
@@ -143,7 +175,7 @@ export function createYearly(db: Database, options: Options) {
       const can = switchable(prices, current);
       if (!can || !current) return null;
       const [found, [offer]] = await Promise.all([
-        pricesOf(can.monthlyPriceId, can.yearlyPriceId),
+        pricesOf(can.plan, can.monthlyPriceId, can.yearlyPriceId),
         db
           .select({ id: offers.id, renewsAt: offers.renewsAt })
           .from(offers)
@@ -273,7 +305,11 @@ export function createYearly(db: Database, options: Options) {
   ) {
     const send = options.sendEmail;
     if (!send) return;
-    const found = await pricesOf(can.monthlyPriceId, can.yearlyPriceId);
+    const found = await pricesOf(
+      can.plan,
+      can.monthlyPriceId,
+      can.yearlyPriceId,
+    );
     if (!found) return;
     const [[organization], owners] = await Promise.all([
       db

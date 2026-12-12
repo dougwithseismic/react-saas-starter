@@ -67,12 +67,12 @@ Each store product carries a tax category in **Admin → Store** that maps to a 
 | Tax category | Stripe tax code | Managed Payments eligible |
 | --- | --- | --- |
 | `saas` | `txcd_10103001` | Yes |
-| `course` | `txcd_10501000` | Yes |
-| `digital_download` | `txcd_10502000` | Yes |
+| `course` | `txcd_20060357` | Yes |
+| `digital_download` | `txcd_10000000` | Yes |
 | `ebook` | `txcd_10302000` | Yes |
 | `software_license` | `txcd_10202000` | Yes |
 | `physical` | `txcd_99999999` | No — falls back to standard Stripe |
-| `coaching` | `txcd_20030000` | No — falls back to standard Stripe |
+| `coaching` | `txcd_20060045` | No — falls back to standard Stripe |
 | `event_ticket` | `txcd_20060000` | No — falls back to standard Stripe |
 | `other` | `txcd_99999999` | No — falls back to standard Stripe |
 
@@ -153,4 +153,4 @@ You do **not** need a Stripe account to run any part of WithSeismic Starter. Whe
 - **Setup & status checks** (`Admin → Setup`, `/status`, and Automations) recognize your active provider as ready without asking for Stripe credentials.
 - **Subscriptions & self-serve controls** route plan checkout, customer portal links, past invoices, 30-day cancel-save pauses, per-seat updates, and monthly-to-yearly upgrades through your active provider.
 - **One-time payments** — prepaid credit top-up packs, gift memberships, paid 1:1 coaching sessions, and session packages — open hosted checkouts on your active provider and fulfill automatically on verified webhooks.
-- **Full store checkout** — digital downloads, courses, bundles, physical products, event tickets, server-applied discount codes, and admin-issued refunds — runs in hosted checkout mode without loading `Stripe.js`. For Lemon Squeezy one-time checkouts, set `LEMONSQUEEZY_ONETIME_VARIANT_ID` (optional; falls back to `LEMONSQUEEZY_VARIANT_PRO` with `custom_price` when omitted).
+- **Full store checkout** — digital downloads, courses, bundles, physical products, event tickets, server-applied discount codes, and admin-issued refunds — runs in hosted checkout mode without loading `Stripe.js`. For Lemon Squeezy one-time checkouts (store orders, credit top-ups, gifts, paid bookings, and tickets), set `LEMONSQUEEZY_ONETIME_VARIANT_ID` to a dedicated one-time variant so one-time orders never bill as recurring subscriptions.

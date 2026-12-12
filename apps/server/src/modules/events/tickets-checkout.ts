@@ -19,6 +19,7 @@ import {
 } from "@repo/contracts";
 import { and, eq, inArray, schema } from "@repo/db";
 import { coverOf, goneMessage, statusOf } from "../community/events.js";
+import { applyHostedDiscount } from "../store/checkout.js";
 import { readStoreSettings } from "../store/service.js";
 import { ticketHref } from "./ticket-links.js";
 import {
@@ -455,19 +456,26 @@ export function createTicketCheckout(
       };
     }
     const stripe = gateway();
-    if (!stripe || !deps.publishableKey) {
+    if (!stripe || (!deps.publishableKey && !deps.hostedCheckout)) {
       await db.delete(orders).where(eq(orders.id, placed.orderId));
       throw fail(
         503,
         "Paid tickets can't be bought here yet. Try again later.",
       );
     }
-    let session: { id: string; clientSecret: string };
+    if (placed.approval && deps.hostedCheckout) {
+      await db.delete(orders).where(eq(orders.id, placed.orderId));
+      throw fail(
+        409,
+        "Approval-gated paid tickets require Stripe card authorization holds and aren't supported on hosted Merchant of Record checkouts.",
+      );
+    }
+    let session: { id: string; clientSecret: string; checkoutUrl?: string };
     try {
       // The discount, a coupon made for this order alone: a code for some
       // tiers, or the group discount, comes off exactly what was shown.
       const coupon =
-        placed.charges.discount > 0
+        !deps.hostedCheckout && placed.charges.discount > 0
           ? (
               await stripe.createDiscount({
                 discountId: `ticket-order-${placed.orderId}`,
@@ -479,23 +487,31 @@ export function createTicketCheckout(
               })
             ).couponId
           : null;
+      const rawLines = placed.lines.map((line, index) => {
+        const fee = placed.charges.lines[index]?.fee ?? 0;
+        const when = eventWhenWords(placed.event);
+        return {
+          name: `${line.tier.name}: ${placed.event.title}`,
+          description: fee
+            ? `${when}. Includes a ${formatPrice(fee, settings.currency)} booking fee each.`
+            : when,
+          image: null,
+          unitAmount: line.amount + fee,
+          quantity: line.quantity,
+        };
+      });
+      const checkoutLines =
+        deps.hostedCheckout && placed.charges.discount > 0
+          ? applyHostedDiscount(rawLines, {
+              percentOff: null,
+              amountOff: placed.charges.discount,
+            })
+          : rawLines;
       session = await stripe.createSession({
         orderId: placed.orderId,
         orderNumber: placed.number,
         currency: settings.currency,
-        lines: placed.lines.map((line, index) => {
-          const fee = placed.charges.lines[index]?.fee ?? 0;
-          const when = eventWhenWords(placed.event);
-          return {
-            name: `${line.tier.name}: ${placed.event.title}`,
-            description: fee
-              ? `${when}. Includes a ${formatPrice(fee, settings.currency)} booking fee each.`
-              : when,
-            image: null,
-            unitAmount: line.amount + fee,
-            quantity: line.quantity,
-          };
-        }),
+        lines: checkoutLines,
         email: placed.made[0]?.buyerEmail ?? null,
         returnUrl: `${origin}/checkout/complete?session={CHECKOUT_SESSION_ID}`,
         expiresAt: new Date(Date.now() + sessionFor),
@@ -503,6 +519,12 @@ export function createTicketCheckout(
         automaticTax: settings.taxMode === "stripe",
         pricesIncludeTax: settings.pricesIncludeTax,
         coupon,
+        ...(deps.hostedCheckout && placed.charges.discount > 0
+          ? {
+              discountCode: placed.usedCode ?? null,
+              discountAmount: placed.charges.discount,
+            }
+          : {}),
         phone: false,
         taxIds: settings.collectTaxIds,
         // Needs the host's yes: the card is only authorised for now.
@@ -519,7 +541,10 @@ export function createTicketCheckout(
         { errorName: error instanceof Error ? error.name : "Error" },
         "Opening a ticket checkout failed",
       );
-      throw fail(503, "Stripe didn't answer. Try again in a moment.");
+      throw fail(
+        503,
+        "The payment provider didn't answer. Try again in a moment.",
+      );
     }
     await db
       .update(orders)
@@ -529,7 +554,8 @@ export function createTicketCheckout(
       kind: "pay",
       orderId: placed.orderId,
       clientSecret: session.clientSecret,
-      publishableKey: deps.publishableKey,
+      publishableKey: deps.publishableKey ?? "",
+      ...(session.checkoutUrl ? { checkoutUrl: session.checkoutUrl } : {}),
       reservedUntil: placed.reservedUntil.toISOString(),
       total: placed.total,
       currency: settings.currency,

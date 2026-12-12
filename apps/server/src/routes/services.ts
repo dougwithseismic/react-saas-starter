@@ -594,7 +594,8 @@ export function resolveApiContext(
     secret: env.BETTER_AUTH_SECRET,
     managedPaymentsEnabled: billing.providers.managedPaymentsEnabled,
     hostedCheckout: Boolean(
-      billing.providers.activeMorAdapter()?.isConfigured(),
+      billing.providers.activeMorAdapter()?.isConfigured() &&
+        billing.storeGateway,
     ),
     provider: billing.providers.activeProvider,
   });

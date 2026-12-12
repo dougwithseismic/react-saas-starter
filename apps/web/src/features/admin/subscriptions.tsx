@@ -246,13 +246,13 @@ function RetentionPanel() {
 
       <SettingsCard
         title="Failed-payment dunning sequence"
-        description="Automated Day 0, Day 3 and Day 7 payment reminders scheduled on invoice.payment_failed and cancelled automatically on recovery."
+        description="Automated Day 0, Day 3 and Day 7 payment reminders scheduled on failed renewal payments and cancelled automatically on recovery."
       >
         {data.recentDunning.length === 0 ? (
           <EmptyState
             icon={<MailWarning aria-hidden className="size-5" />}
             title="No dunning notices yet"
-            description="When Stripe reports a failed renewal invoice, its three reminder steps are queued here."
+            description="When your payment provider reports a failed renewal, its three reminder steps are queued here."
           />
         ) : (
           <DataTable
@@ -435,7 +435,7 @@ export default function AdminSubscriptionsPage() {
                     description={
                       search.q
                         ? `No subscriptions matched “${search.q}”.`
-                        : "Workspace subscriptions appear here automatically via Stripe webhooks."
+                        : "Workspace subscriptions appear here automatically via payment provider webhooks."
                     }
                   />
                 }

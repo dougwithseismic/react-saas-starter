@@ -26,6 +26,23 @@ export function stripeFor(key: string) {
   return stripe;
 }
 
+/** Validates that an external checkout redirect URL uses HTTPS (or localhost HTTP in dev). */
+export function isSafeCheckoutUrl(
+  rawUrl: string | null | undefined,
+): rawUrl is string {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === "https:") return true;
+    return (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function EmbeddedStripe({
   clientSecret,
   publishableKey,
@@ -39,10 +56,15 @@ export function EmbeddedStripe({
   const host = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const safeCheckoutUrl = isSafeCheckoutUrl(checkoutUrl) ? checkoutUrl : null;
   useEffect(() => {
     if (checkoutUrl) {
       setLoading(false);
-      window.location.assign(checkoutUrl);
+      if (!safeCheckoutUrl) {
+        setFailed(true);
+        return;
+      }
+      window.location.assign(safeCheckoutUrl);
       return;
     }
     if (!publishableKey || !clientSecret) {
@@ -70,16 +92,17 @@ export function EmbeddedStripe({
       gone = true;
       destroy?.();
     };
-  }, [clientSecret, publishableKey, checkoutUrl]);
-  if (checkoutUrl) {
+  }, [clientSecret, publishableKey, checkoutUrl, safeCheckoutUrl]);
+  if (safeCheckoutUrl) {
     return (
-      <div className="ck-form" style={{ padding: "24px", textAlign: "center" }}>
-        <p style={{ marginBottom: "12px" }}>
+      <div className="ck-card ck-step">
+        <p>
           Redirecting you to our secure payment provider to finish checkout…
         </p>
         <a
-          href={checkoutUrl}
-          className="site-btn site-btn--primary"
+          href={safeCheckoutUrl}
+          className="site-btn"
+          data-variant="dark"
           rel="noopener noreferrer"
         >
           Continue to payment

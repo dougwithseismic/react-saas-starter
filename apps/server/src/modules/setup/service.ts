@@ -341,7 +341,8 @@ export function createSetup(db: Database, env: SetupEnv) {
           handbook: guide("How it works", "billing"),
         });
       }
-      // The store's checkout (PRD 93): the billing keys and the browser's.
+      // The store's checkout (PRD 93, PRD 181): Stripe keys + publishable key
+      // on Stripe, or hosted MoR checkout on Paddle / Lemon Squeezy / Whop.
       const publishable = env.STRIPE_PUBLISHABLE_KEY ?? "";
       const checkoutMissing = missingStoreCheckoutSettings(env);
       const checkoutOn = checkoutMissing.length === 0;
@@ -355,10 +356,16 @@ export function createSetup(db: Database, env: SetupEnv) {
           ? (storeSettings[0]?.checkoutPreview ?? true)
             ? "Off: visitors see a checkout preview and can't pay"
             : "Off: Add to cart and Buy now are hidden"
-          : `On, ${/^pk_live_/.test(publishable) ? "live" : "test"} mode${emailOn ? "" : " · no confirmation email"}`,
-        unlocks: "Visitors buy from the store with Stripe's form on /checkout.",
+          : isMor
+            ? `On, hosted via ${providerMeta.shortName}${emailOn ? "" : " · no confirmation email"}`
+            : `On, ${/^pk_live_/.test(publishable) ? "live" : "test"} mode${emailOn ? "" : " · no confirmation email"}`,
+        unlocks: isMor
+          ? `Visitors buy from the store via ${providerMeta.shortName} hosted checkout.`
+          : "Visitors buy from the store with Stripe's form on /checkout.",
         step: !checkoutOn
-          ? stripeStep(`Set ${checkoutMissing.join(", ")} (test mode first).`)
+          ? isMor
+            ? providerStep(`Set ${checkoutMissing.join(", ")} on the server.`)
+            : stripeStep(`Set ${checkoutMissing.join(", ")} (test mode first).`)
           : emailOn
             ? null
             : "Set up account email (below) to send order confirmations.",

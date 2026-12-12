@@ -189,8 +189,8 @@ export default function AdminOrganisationsPage() {
               )}
             </Fact>
             <p className="pt-1.25 pl-2.5 text-muted-foreground leading-[1.6]">
-              Plans change through Stripe. Its webhook updates what you see
-              here.
+              Plans change through your payment provider. Its webhooks update
+              what you see here.
             </p>
           </PanelSection>
           <FirstTouchSection subject={{ organizationId: selected.id }} />

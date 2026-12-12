@@ -21,7 +21,7 @@ import { Clock, CreditCard, Package, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { sessionOptions } from "../auth/queries";
 import { StoreFrame } from "../store/cart/frame";
-import { EmbeddedStripe } from "../store/cart/stripe-form";
+import { EmbeddedStripe, isSafeCheckoutUrl } from "../store/cart/stripe-form";
 import { bookingTypesOptions, buyBookingPackage } from "./queries";
 import { failureWords } from "./shared";
 import "./bookings.css";
@@ -104,6 +104,10 @@ function Packages({
       buyBookingPackage(pkg.id),
     onSuccess: (pay, pkg) => {
       setProblem(null);
+      if (pay.checkoutUrl && isSafeCheckoutUrl(pay.checkoutUrl)) {
+        window.location.assign(pay.checkoutUrl);
+        return;
+      }
       setPaying({ title: pkg.title, pay });
     },
     onError: (failure, pkg) =>

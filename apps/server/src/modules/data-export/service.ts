@@ -395,7 +395,7 @@ export function createDataExports(
       );
     if (invoices === null)
       notes.push(
-        "Invoices aren't included: they're kept by Stripe, which couldn't be read (billing may be off).",
+        "Invoices aren't included: they're kept by your payment provider, which couldn't be read (billing may be off).",
       );
     const tables = support
       ? await collectSupport(db)

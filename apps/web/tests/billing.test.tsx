@@ -161,7 +161,7 @@ describe("billing page", () => {
     );
     expect(screen.getByText("4 seats used · 3 paid")).toBeVisible();
     expect(
-      screen.getByText(/A change to 4 seats has gone to Stripe/),
+      screen.getByText(/A change to 4 seats has gone to your billing provider/),
     ).toBeVisible();
     expect(screen.queryByText(/Every seat is taken/)).toBeNull();
   });
@@ -188,14 +188,12 @@ describe("billing page", () => {
         onPortal={vi.fn()}
       />,
     );
-    expect(
-      screen.getByText(/Stripe didn't take the change to 1 seat/),
-    ).toBeVisible();
+    expect(screen.getByText(/didn't take the change to 1 seat/)).toBeVisible();
     unmount();
     details(pro({ seats: { ...flat, gaveUp: true } }));
     expect(
       screen.getByText(
-        /couldn't update your seats in Stripe after several tries/,
+        /couldn't update your seats with your billing provider after several tries/,
       ),
     ).toBeVisible();
     expect(screen.queryByText(/It's sent again shortly/)).toBeNull();
@@ -340,10 +338,10 @@ describe("billing page", () => {
     expect(screen.getByText(subscriptionStatus(ended))).toBeVisible();
     expect(screen.getByRole("button", { name: "Choose Pro" })).toBeVisible();
   });
-  it("says billing is switched off and offers nothing to buy without Stripe keys", () => {
+  it("says billing is switched off and offers nothing to buy without payment provider keys", () => {
     details(summary({ enabled: false, purchasable: [] }));
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Billing is switched off because the server has no Stripe keys.",
+      "Billing is switched off because the server has no payment provider keys configured.",
     );
     expect(screen.queryAllByRole("button")).toHaveLength(0);
   });
@@ -446,7 +444,7 @@ describe("monthly or yearly", () => {
     const dialog = screen.getByRole("alertdialog");
     expect(
       within(dialog).getByText(
-        /^Acme's Pro moves to £150(\.00)? a year, starting today\. Stripe takes the unused part of this month off/,
+        /^Acme's Pro moves to £150(\.00)? a year, starting today\. Your payment provider credits the unused part of this month/,
       ),
     ).toBeVisible();
     expect(onYearly).not.toHaveBeenCalled();

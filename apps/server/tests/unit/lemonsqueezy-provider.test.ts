@@ -36,6 +36,7 @@ describe("PRD 177: Lemon Squeezy adapter", () => {
     assert.deepEqual(adapter.missingEnvVars(), []);
     assert.deepEqual(adapter.soldPlans(), {
       sold: ["pro", "team"],
+      monthly: ["pro", "team"],
       yearly: ["pro", "team"],
     });
 
@@ -48,7 +49,11 @@ describe("PRD 177: Lemon Squeezy adapter", () => {
       "LEMONSQUEEZY_STORE_ID",
       "LEMONSQUEEZY_WEBHOOK_SECRET",
     ]);
-    assert.deepEqual(partial.soldPlans(), { sold: ["pro"], yearly: [] });
+    assert.deepEqual(partial.soldPlans(), {
+      sold: ["pro"],
+      monthly: ["pro"],
+      yearly: [],
+    });
   });
 
   it("returns 503 PROVIDER_NOT_CONFIGURED when webhook secret is missing", async () => {
@@ -141,7 +146,10 @@ describe("PRD 177: Lemon Squeezy adapter", () => {
     assert.equal(trialRes.ok, true);
     if (trialRes.ok) {
       assert.equal(trialRes.event?.provider, "lemonsqueezy");
-      assert.equal(trialRes.event?.externalEventId, "wh_ls_trial_1");
+      assert.match(
+        trialRes.event?.externalEventId ?? "",
+        /^subscription_created:sub_ls_101:[0-9a-f]{24}$/,
+      );
       assert.equal(trialRes.event?.type, "subscription.upserted");
       assert.equal(trialRes.event?.status, "trialing");
       assert.equal(trialRes.event?.organizationId, "org_trial");
@@ -176,9 +184,9 @@ describe("PRD 177: Lemon Squeezy adapter", () => {
     );
     assert.equal(activeRes.ok, true);
     if (activeRes.ok) {
-      assert.equal(
-        activeRes.event?.externalEventId,
-        "subscription_updated:sub_ls_102:2026-06-15T12:05:00.000Z",
+      assert.match(
+        activeRes.event?.externalEventId ?? "",
+        /^subscription_updated:sub_ls_102:[0-9a-f]{24}$/,
       );
       assert.equal(activeRes.event?.type, "subscription.upserted");
       assert.equal(activeRes.event?.status, "active");
@@ -212,9 +220,15 @@ describe("PRD 177: Lemon Squeezy adapter", () => {
     );
     assert.equal(cancelledRes.ok, true);
     if (cancelledRes.ok) {
-      assert.equal(cancelledRes.event?.type, "subscription.canceled");
-      assert.equal(cancelledRes.event?.status, "canceled");
-      assert.equal(cancelledRes.event?.endedAt, "2027-06-15T12:00:00.000Z");
+      // Grace period until ends_at in the future keeps access active with cancelAtPeriodEnd
+      assert.equal(cancelledRes.event?.type, "subscription.upserted");
+      assert.equal(cancelledRes.event?.status, "active");
+      assert.equal(cancelledRes.event?.cancelAtPeriodEnd, true);
+      assert.equal(
+        cancelledRes.event?.currentPeriodEnd,
+        "2027-06-15T12:00:00.000Z",
+      );
+      assert.equal(cancelledRes.event?.endedAt, null);
     }
 
     const expiredRaw = JSON.stringify({

@@ -32,17 +32,24 @@ export type ActivePaymentEnv = Partial<
     | "PADDLE_API_KEY"
     | "PADDLE_WEBHOOK_SECRET"
     | "PADDLE_PRICE_PRO"
+    | "PADDLE_PRICE_PRO_YEARLY"
     | "PADDLE_PRICE_TEAM"
+    | "PADDLE_PRICE_TEAM_YEARLY"
     | "LEMONSQUEEZY_API_KEY"
     | "LEMONSQUEEZY_STORE_ID"
     | "LEMONSQUEEZY_WEBHOOK_SECRET"
     | "LEMONSQUEEZY_VARIANT_PRO"
+    | "LEMONSQUEEZY_VARIANT_PRO_YEARLY"
     | "LEMONSQUEEZY_VARIANT_TEAM"
+    | "LEMONSQUEEZY_VARIANT_TEAM_YEARLY"
+    | "LEMONSQUEEZY_ONETIME_VARIANT_ID"
     | "WHOP_API_KEY"
     | "WHOP_COMPANY_ID"
     | "WHOP_WEBHOOK_SECRET"
     | "WHOP_PLAN_PRO"
+    | "WHOP_PLAN_PRO_YEARLY"
     | "WHOP_PLAN_TEAM"
+    | "WHOP_PLAN_TEAM_YEARLY"
   >
 >;
 
@@ -101,8 +108,18 @@ export function hasAnyActivePaymentSetting(env: ActivePaymentEnv): boolean {
 
 // The store's checkout (PRD 93, PRD 181): uses Stripe's keys + publishable key
 // when on Stripe, or the active MoR provider's credentials when on Paddle/LS/Whop.
+// Lemon Squeezy also requires a dedicated one-time variant so one-time purchases
+// never fall back to a recurring subscription variant.
 export function missingStoreCheckoutSettings(env: ActivePaymentEnv): string[] {
   const provider = activePaymentProvider(env);
+  if (provider === "lemonsqueezy") {
+    return [
+      ...missingActivePaymentSettings(env),
+      ...(env.LEMONSQUEEZY_ONETIME_VARIANT_ID?.trim()
+        ? []
+        : ["LEMONSQUEEZY_ONETIME_VARIANT_ID"]),
+    ];
+  }
   if (provider !== "stripe" && provider !== "stripe_managed") {
     return missingActivePaymentSettings(env);
   }
@@ -110,6 +127,63 @@ export function missingStoreCheckoutSettings(env: ActivePaymentEnv): string[] {
     ...missingActivePaymentSettings(env),
     ...(env.STRIPE_PUBLISHABLE_KEY ? [] : ["STRIPE_PUBLISHABLE_KEY"]),
   ];
+}
+
+function asPriceList(
+  value: string | readonly string[] | undefined,
+): readonly string[] {
+  if (!value) return [];
+  if (Array.isArray(value)) return value;
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return trimmed.length > 0 ? [trimmed] : [];
+}
+
+/**
+ * Plan price/variant/plan IDs for the currently active payment provider so
+ * per-seat billing (`seats.ts`) and yearly switching (`yearly.ts`) work
+ * identically with zero Stripe keys (PRD 179).
+ */
+export function activePlanPrices(
+  env: PlanPriceEnv & ActivePaymentEnv,
+): PlanPrices {
+  const provider = activePaymentProvider(env);
+  if (provider === "paddle") {
+    return {
+      pro: {
+        month: asPriceList(env.PADDLE_PRICE_PRO),
+        year: asPriceList(env.PADDLE_PRICE_PRO_YEARLY),
+      },
+      team: {
+        month: asPriceList(env.PADDLE_PRICE_TEAM),
+        year: asPriceList(env.PADDLE_PRICE_TEAM_YEARLY),
+      },
+    };
+  }
+  if (provider === "lemonsqueezy") {
+    return {
+      pro: {
+        month: asPriceList(env.LEMONSQUEEZY_VARIANT_PRO),
+        year: asPriceList(env.LEMONSQUEEZY_VARIANT_PRO_YEARLY),
+      },
+      team: {
+        month: asPriceList(env.LEMONSQUEEZY_VARIANT_TEAM),
+        year: asPriceList(env.LEMONSQUEEZY_VARIANT_TEAM_YEARLY),
+      },
+    };
+  }
+  if (provider === "whop") {
+    return {
+      pro: {
+        month: asPriceList(env.WHOP_PLAN_PRO),
+        year: asPriceList(env.WHOP_PLAN_PRO_YEARLY),
+      },
+      team: {
+        month: asPriceList(env.WHOP_PLAN_TEAM),
+        year: asPriceList(env.WHOP_PLAN_TEAM_YEARLY),
+      },
+    };
+  }
+  return planPrices(env);
 }
 
 // The Stripe prices behind each paid plan, monthly and yearly (PRD 125).

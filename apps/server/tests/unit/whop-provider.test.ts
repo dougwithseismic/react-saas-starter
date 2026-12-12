@@ -34,6 +34,7 @@ describe("PRD 178: Whop Payments Adapter", () => {
     assert.deepEqual(configured.missingEnvVars(), []);
     assert.deepEqual(configured.soldPlans(), {
       sold: ["pro", "team"],
+      monthly: ["pro", "team"],
       yearly: ["pro", "team"],
     });
 
@@ -50,6 +51,7 @@ describe("PRD 178: Whop Payments Adapter", () => {
     assert.deepEqual(partial.missingEnvVars(), ["WHOP_API_KEY"]);
     assert.deepEqual(partial.soldPlans(), {
       sold: ["pro"],
+      monthly: ["pro"],
       yearly: [],
     });
   });
@@ -241,15 +243,18 @@ describe("PRD 178: Whop Payments Adapter", () => {
         assert.equal(expiredTs.code, "SIGNATURE_EXPIRED");
       }
 
-      // Valid bare hex HMAC-SHA256 over rawBody
+      // Timestamp-less bare hex HMAC-SHA256 is rejected (prevents replay attacks)
       const bareHex = createHmac("sha256", RAW_SECRET)
         .update(rawBody)
         .digest("hex");
-      const okBare = await adapter.verifyAndNormalizeWebhook(
+      const rejectedBare = await adapter.verifyAndNormalizeWebhook(
         rawBody,
         new Headers({ "x-whop-signature": bareHex }),
       );
-      assert.equal(okBare.ok, true);
+      assert.equal(rejectedBare.ok, false);
+      if (!rejectedBare.ok) {
+        assert.equal(rejectedBare.status, 401);
+      }
 
       // Invalid bare hex
       const badBare = await adapter.verifyAndNormalizeWebhook(
@@ -551,7 +556,7 @@ describe("PRD 178: Whop Payments Adapter", () => {
       assert.equal(calls.length, 1);
       assert.equal(
         calls[0]?.url,
-        "https://api.whop.com/api/v2/checkout_configurations",
+        "https://api.whop.com/api/v1/checkout_configurations",
       );
       assert.equal(calls[0]?.init?.method, "POST");
       const reqHeaders = new Headers(calls[0]?.init?.headers);
@@ -564,7 +569,6 @@ describe("PRD 178: Whop Payments Adapter", () => {
       const sentBody = JSON.parse(String(calls[0]?.init?.body));
       assert.deepEqual(sentBody, {
         plan_id: "plan_whop_pro_yearly",
-        company_id: "biz_test_company",
         redirect_url:
           "https://app.example.com/organisation/billing?checkout=success",
         metadata: {
@@ -641,7 +645,7 @@ describe("PRD 178: Whop Payments Adapter", () => {
       });
       assert.equal(portalManaged.url, "https://whop.com/orders/mem_abc/manage");
       assert.deepEqual(calls, [
-        "https://api.whop.com/api/v2/memberships/mem_abc",
+        "https://api.whop.com/api/v1/memberships/mem_abc",
       ]);
 
       // 2. Fallback to https://whop.com/hub/{id} when API returns 404 or no manage_url

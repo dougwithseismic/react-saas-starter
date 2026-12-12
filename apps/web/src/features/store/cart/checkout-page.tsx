@@ -176,13 +176,18 @@ export default function CheckoutPage() {
   };
 
   const ready = Boolean(data && details?.enabled && cartReady(data));
-  // With no country to ask for, the form opens on its own.
+  const isHosted = details?.mode === "hosted";
+  const startRef = useRef(start);
+  startRef.current = start;
+  // With embedded checkout and no country to ask for, open the form on its own.
+  // Hosted MoR checkouts wait for the shopper to click "Continue to payment" so
+  // they can review their order, apply discount codes, and avoid a Back-button trap.
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!ready || needsCountry || autoStarted.current) return;
+    if (!ready || needsCountry || isHosted || autoStarted.current) return;
     autoStarted.current = true;
-    void start(null);
-  });
+    void startRef.current(null);
+  }, [ready, needsCountry, isHosted]);
 
   const body = () => {
     if (cart.isPending || info.isPending)
@@ -273,6 +278,25 @@ export default function CheckoutPage() {
           </button>
         </form>
       );
+    if (isHosted && !needsCountry)
+      return (
+        <div className="ck-card ck-step">
+          <p className="st-label block">Ready to pay?</p>
+          <p className="ct-fine">
+            Review your order and apply any discount codes on the right, then
+            continue to our secure hosted checkout.
+          </p>
+          <button
+            type="button"
+            className="site-btn"
+            data-variant="dark"
+            disabled={starting}
+            onClick={() => void start(null)}
+          >
+            {starting ? "Starting…" : "Continue to payment"}
+          </button>
+        </div>
+      );
     return <div className="ck-form" data-loading="" aria-busy="true" />;
   };
 
@@ -288,7 +312,9 @@ export default function CheckoutPage() {
         {(notice || missing.length > 0) && (
           <div className="ck-preview-top">
             {notice && <PreviewNotice labelId={`${id}-preview`} />}
-            {missing.length > 0 && <ConnectStripe missing={missing} />}
+            {missing.length > 0 && (
+              <ConnectStripe missing={missing} provider={details?.provider} />
+            )}
           </div>
         )}
         {error && (

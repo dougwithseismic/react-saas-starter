@@ -456,7 +456,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
     if (!gateway || !order.stripePaymentIntentId)
       throw new HTTPException(503, {
         message:
-          "Stripe isn't connected here, so refunds can't be made. Refund it in Stripe's dashboard: the order updates when Stripe says so.",
+          "Your payment provider isn't connected here, so refunds can't be made. Refund it in your payment provider's dashboard: the order updates when the webhook arrives.",
       });
     if (!order.instalments)
       return refundPayment(gateway, order, {
@@ -522,6 +522,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
       made = await gateway.refund({
         paymentIntentId: input.paymentIntentId,
         amount: input.amount,
+        currency: order.currency,
         orderId: order.id,
         reason: input.reason,
         idempotencyKey: input.key,
@@ -710,7 +711,9 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
                 amount: each.amount,
                 paidAt: iso(each.paidAt),
                 failedAt: iso(each.failedAt),
-                stripeUrl: `${stripeSide}invoices/${encodeURIComponent(each.invoiceId)}`,
+                stripeUrl: each.invoiceId.startsWith("in_")
+                  ? `${stripeSide}invoices/${encodeURIComponent(each.invoiceId)}`
+                  : null,
               })),
             },
           }
@@ -735,7 +738,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
       note: order.note,
       payment: {
         paymentIntent: intent,
-        stripeUrl: intent
+        stripeUrl: intent?.startsWith("pi_")
           ? `${stripeSide}payments/${encodeURIComponent(intent)}`
           : null,
         door: isDoorPayment(order.doorPayment) ? order.doorPayment : null,

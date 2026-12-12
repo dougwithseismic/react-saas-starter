@@ -31,7 +31,7 @@ import { queryClient } from "../../lib/query-client";
 import { useHydrated } from "../../lib/ssr";
 import { sessionOptions } from "../auth/queries";
 import { StoreFrame } from "../store/cart/frame";
-import { EmbeddedStripe } from "../store/cart/stripe-form";
+import { EmbeddedStripe, isSafeCheckoutUrl } from "../store/cart/stripe-form";
 import { bookingPageOptions, createBooking } from "./queries";
 import { failureWords, tokenOf } from "./shared";
 import { browserZone, SlotPicker, ZoneSelect } from "./slot-picker";
@@ -456,6 +456,11 @@ function Booking({
                 zone={zone}
                 onTaken={onTaken}
                 onPay={(next) => {
+                  if (next.checkoutUrl && isSafeCheckoutUrl(next.checkoutUrl)) {
+                    setPay(next);
+                    window.location.assign(next.checkoutUrl);
+                    return;
+                  }
                   setPay(next);
                   setPaying(true);
                 }}

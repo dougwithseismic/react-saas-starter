@@ -45,6 +45,7 @@ export type ProviderOneTimeCheckoutInput = {
 export type ProviderRefundInput = {
   providerPaymentId: string;
   amountMinor?: number;
+  currency?: string;
   reason?: string;
   idempotencyKey?: string;
 };
@@ -87,7 +88,11 @@ export interface PaymentProviderAdapter {
   isConfigured(): boolean;
   missingEnvVars(): string[];
   /** Returns which paid plans have a configured monthly/yearly price ID. */
-  soldPlans(): { sold: PaidPlanId[]; yearly: PaidPlanId[] };
+  soldPlans(): {
+    sold: PaidPlanId[];
+    monthly?: PaidPlanId[];
+    yearly: PaidPlanId[];
+  };
   createPlanCheckout(
     input: ProviderCheckoutInput,
   ): Promise<ProviderCheckoutResult>;

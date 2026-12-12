@@ -8,7 +8,6 @@ import {
   type BillingInterval,
   billingIntervalSchema,
   type Invoice,
-  type NormalizedBillingEvent,
   normalizedBillingEventSchema,
   type PaidPlanId,
   paidPlanIdSchema,
@@ -18,6 +17,7 @@ import {
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../../config/env.js";
+import type { Logger } from "../../../lib/logger.js";
 import type {
   PaymentProviderAdapter,
   ProviderCheckoutInput,
@@ -30,8 +30,11 @@ import type {
   WebhookVerificationResult,
 } from "./types.js";
 
-const WHOP_API_BASE = "https://api.whop.com/api/v2";
+const WHOP_API_BASE = "https://api.whop.com/api/v1";
 const WEBHOOK_TOLERANCE_SECONDS = 300;
+const REQUEST_TIMEOUT_MS = 15_000;
+const MAX_SIGNATURE_CANDIDATES = 10;
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const ZERO_DECIMAL_CURRENCIES = new Set([
   "bif",
   "clp",
@@ -65,6 +68,7 @@ export type WhopAdapterEnv = Pick<
 export type WhopAdapterOptions = {
   fetchImpl?: typeof fetch;
   now?: () => Date;
+  logger?: Pick<Logger, "warn">;
 };
 
 type JsonRecord = Record<string, unknown>;
@@ -110,6 +114,30 @@ function asIsoDate(value: unknown): string | null {
   return null;
 }
 
+function minorToMajorAmount(
+  amountMinor: number,
+  currency?: string | null,
+): number {
+  const isZeroDecimal =
+    currency != null && ZERO_DECIMAL_CURRENCIES.has(currency.toLowerCase());
+  if (isZeroDecimal) {
+    return Math.round(amountMinor);
+  }
+  return Number((amountMinor / 100).toFixed(2));
+}
+
+function isSafeWhopUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    return (
+      parsed.hostname === "whop.com" || parsed.hostname.endsWith(".whop.com")
+    );
+  } catch {
+    return false;
+  }
+}
+
 function asMinorUnits(
   data: JsonRecord,
   currency: string | null,
@@ -123,13 +151,24 @@ function asMinorUnits(
         "subtotal_cents",
       ]
     : ["amount_cents", "final_amount_cents", "subtotal_cents"];
+  let zeroFallback: number | null = null;
   for (const key of minorKeys) {
     const raw = data[key];
+    let parsed: number | null = null;
     if (typeof raw === "number" && Number.isFinite(raw)) {
-      return Math.max(0, Math.round(raw));
+      parsed = Math.max(0, Math.round(raw));
+    } else if (
+      typeof raw === "string" &&
+      /^-?\d+(?:\.\d+)?$/.test(raw.trim())
+    ) {
+      parsed = Math.max(0, Math.round(Number(raw.trim())));
     }
-    if (typeof raw === "string" && /^-?\d+(?:\.\d+)?$/.test(raw.trim())) {
-      return Math.max(0, Math.round(Number(raw.trim())));
+    if (parsed !== null) {
+      if (preferRefund && key === "refunded_amount_cents" && parsed === 0) {
+        zeroFallback = 0;
+        continue;
+      }
+      return parsed;
     }
   }
 
@@ -140,22 +179,35 @@ function asMinorUnits(
     currency && ZERO_DECIMAL_CURRENCIES.has(currency.toLowerCase()) ? 1 : 100;
   for (const key of majorKeys) {
     const raw = data[key];
+    let parsed: number | null = null;
     if (typeof raw === "number" && Number.isFinite(raw)) {
-      return Math.max(0, Math.round(raw * multiplier));
+      parsed = Math.max(0, Math.round(raw * multiplier));
+    } else if (
+      typeof raw === "string" &&
+      /^-?\d+(?:\.\d+)?$/.test(raw.trim())
+    ) {
+      parsed = Math.max(0, Math.round(Number(raw.trim()) * multiplier));
     }
-    if (typeof raw === "string" && /^-?\d+(?:\.\d+)?$/.test(raw.trim())) {
-      return Math.max(0, Math.round(Number(raw.trim()) * multiplier));
+    if (parsed !== null) {
+      if (preferRefund && key === "refunded_amount" && parsed === 0) {
+        zeroFallback = 0;
+        continue;
+      }
+      return parsed;
     }
   }
 
-  return null;
+  return zeroFallback;
 }
 
 function standardWebhookKey(secret: string): Buffer {
   if (secret.startsWith("whsec_")) {
-    const decoded = Buffer.from(secret.slice("whsec_".length), "base64");
-    if (decoded.length > 0) {
-      return decoded;
+    const encoded = secret.slice("whsec_".length);
+    if (encoded.length > 0 && BASE64_RE.test(encoded)) {
+      const decoded = Buffer.from(encoded, "base64");
+      if (decoded.length > 0) {
+        return decoded;
+      }
     }
   }
   return Buffer.from(secret, "utf8");
@@ -229,7 +281,8 @@ function verifyStandardHeaders(
     .split(/\s+/)
     .map((part) => part.trim())
     .filter((part) => part.startsWith("v1,"))
-    .map((part) => part.slice(3));
+    .map((part) => part.slice(3))
+    .slice(0, MAX_SIGNATURE_CANDIDATES);
 
   if (candidates.length === 0) {
     return {
@@ -260,22 +313,8 @@ function verifyLegacySignature(
 ): { ok: true } | { ok: false; code: string; message: string } {
   const trimmed = headerValue.trim();
 
-  // Bare 64-char hex HMAC-SHA256 over rawBody
-  if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
-    const expected = createHmac("sha256", Buffer.from(secret, "utf8"))
-      .update(rawBody)
-      .digest("hex");
-    if (safeEqualText(trimmed.toLowerCase(), expected.toLowerCase())) {
-      return { ok: true };
-    }
-    return {
-      ok: false,
-      code: "INVALID_SIGNATURE",
-      message: "Invalid Whop legacy webhook signature.",
-    };
-  }
-
-  // Structured format: t=<unix>,v1=<hex>
+  // Require timestamped structured format `t=<unix>,v1=<hex>` so every
+  // webhook enforces the 5-minute replay window (no timestamp-less bypass).
   const parts = trimmed.split(",").map((part) => part.trim());
   let timestamp: string | null = null;
   const signatures: string[] = [];
@@ -284,8 +323,23 @@ function verifyLegacySignature(
     if (eq === -1) continue;
     const key = part.slice(0, eq).trim();
     const val = part.slice(eq + 1).trim();
-    if (key === "t") timestamp = val;
-    if (key === "v1" && val.length > 0) signatures.push(val);
+    if (key === "t") {
+      if (timestamp !== null) {
+        return {
+          ok: false,
+          code: "INVALID_SIGNATURE",
+          message: "Duplicate timestamp in x-whop-signature header.",
+        };
+      }
+      timestamp = val;
+    }
+    if (
+      key === "v1" &&
+      val.length > 0 &&
+      signatures.length < MAX_SIGNATURE_CANDIDATES
+    ) {
+      signatures.push(val);
+    }
   }
 
   if (!timestamp || !/^\d+$/.test(timestamp) || signatures.length === 0) {
@@ -339,6 +393,10 @@ function normalizeEventAction(raw: string): string {
     payment_succeeded: "payment.succeeded",
     payment_failed: "payment.failed",
     payment_refunded: "payment.refunded",
+    refund_created: "payment.refunded",
+    "refund.created": "payment.refunded",
+    refund_updated: "payment.refunded",
+    "refund.updated": "payment.refunded",
   };
   return aliasMap[cleaned] ?? cleaned;
 }
@@ -373,11 +431,11 @@ function mapWhopStatus(
 /**
  * Whop Payments Merchant of Record adapter (PRD 178).
  *
- * Uses Whop's v2 REST API (`https://api.whop.com/api/v2`) for checkout
- * configurations and membership portal links, and verifies both Standard
- * Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`) and
- * legacy `x-whop-signature` payloads with `crypto.timingSafeEqual` and a
- * strict 5-minute replay window.
+ * Uses Whop's v1 REST API (`https://api.whop.com/api/v1`) for checkout
+ * configurations, memberships, payments, and refunds, and verifies both
+ * Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`)
+ * and timestamped `x-whop-signature` (`t=<unix>,v1=<hex>`) payloads with
+ * `crypto.timingSafeEqual` and a strict 5-minute replay window.
  */
 export function createWhopAdapter(
   env: WhopAdapterEnv,
@@ -389,8 +447,7 @@ export function createWhopAdapter(
   function missingEnvVars(): string[] {
     const record = env as unknown as Record<string, unknown>;
     return paymentProviderMeta.whop.requiredEnvVars.filter((key) => {
-      const val = record[key];
-      return val === undefined || val === null || val === "";
+      return asString(record[key]) === null;
     });
   }
 
@@ -407,49 +464,119 @@ export function createWhopAdapter(
     }
     if (plan === "pro") {
       return interval === "year"
-        ? (env.WHOP_PLAN_PRO_YEARLY ?? null)
-        : (env.WHOP_PLAN_PRO ?? null);
+        ? asString(env.WHOP_PLAN_PRO_YEARLY)
+        : asString(env.WHOP_PLAN_PRO);
     }
     return interval === "year"
-      ? (env.WHOP_PLAN_TEAM_YEARLY ?? null)
-      : (env.WHOP_PLAN_TEAM ?? null);
+      ? asString(env.WHOP_PLAN_TEAM_YEARLY)
+      : asString(env.WHOP_PLAN_TEAM);
   }
 
   function reverseLookupPlan(
     whopPlanId: string | null,
   ): { plan: PaidPlanId; interval: BillingInterval } | null {
     if (!whopPlanId) return null;
-    if (env.WHOP_PLAN_PRO && whopPlanId === env.WHOP_PLAN_PRO) {
+    const proMonth = asString(env.WHOP_PLAN_PRO);
+    const proYear = asString(env.WHOP_PLAN_PRO_YEARLY);
+    const teamMonth = asString(env.WHOP_PLAN_TEAM);
+    const teamYear = asString(env.WHOP_PLAN_TEAM_YEARLY);
+    if (proMonth && whopPlanId === proMonth) {
       return { plan: "pro", interval: "month" };
     }
-    if (env.WHOP_PLAN_PRO_YEARLY && whopPlanId === env.WHOP_PLAN_PRO_YEARLY) {
+    if (proYear && whopPlanId === proYear) {
       return { plan: "pro", interval: "year" };
     }
-    if (env.WHOP_PLAN_TEAM && whopPlanId === env.WHOP_PLAN_TEAM) {
+    if (teamMonth && whopPlanId === teamMonth) {
       return { plan: "team", interval: "month" };
     }
-    if (env.WHOP_PLAN_TEAM_YEARLY && whopPlanId === env.WHOP_PLAN_TEAM_YEARLY) {
+    if (teamYear && whopPlanId === teamYear) {
       return { plan: "team", interval: "year" };
     }
     return null;
   }
 
-  function soldPlans(): { sold: PaidPlanId[]; yearly: PaidPlanId[] } {
+  function soldPlans(): {
+    sold: PaidPlanId[];
+    monthly: PaidPlanId[];
+    yearly: PaidPlanId[];
+  } {
     const sold: PaidPlanId[] = [];
+    const monthly: PaidPlanId[] = [];
     const yearly: PaidPlanId[] = [];
     for (const plan of ["pro", "team"] as const) {
       const hasMonthly = planIdFor(plan, "month") !== null;
       const hasYearly = planIdFor(plan, "year") !== null;
       if (hasMonthly || hasYearly) sold.push(plan);
+      if (hasMonthly) monthly.push(plan);
       if (hasYearly) yearly.push(plan);
     }
-    return { sold, yearly };
+    return { sold, monthly, yearly };
+  }
+
+  async function whopFetch(
+    path: string,
+    init: {
+      method: "GET" | "POST" | "PATCH";
+      body?: Record<string, unknown>;
+      idempotencyKey?: string;
+    },
+  ): Promise<unknown> {
+    const apiKey = asString(env.WHOP_API_KEY);
+    if (!apiKey) {
+      throw new HTTPException(503, {
+        message: "Whop Payments is not configured.",
+      });
+    }
+    let response: Response;
+    try {
+      response = await fetchImpl(`${WHOP_API_BASE}${path}`, {
+        method: init.method,
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          Accept: "application/json",
+          ...(init.body ? { "Content-Type": "application/json" } : {}),
+          ...(init.idempotencyKey
+            ? { "Idempotency-Key": init.idempotencyKey }
+            : {}),
+        },
+        ...(init.body ? { body: JSON.stringify(init.body) } : {}),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch {
+      throw new HTTPException(502, {
+        message: "Unable to reach Whop Payments API.",
+      });
+    }
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      options.logger?.warn(
+        {
+          provider: "whop",
+          path,
+          status: response.status,
+          detail: detail.slice(0, 200),
+        },
+        "Whop Payments API request failed",
+      );
+      throw new HTTPException(502, {
+        message: `Whop Payments API returned HTTP ${response.status}.`,
+      });
+    }
+
+    try {
+      return (await response.json()) as unknown;
+    } catch {
+      return {};
+    }
   }
 
   async function createPlanCheckout(
     input: ProviderCheckoutInput,
   ): Promise<ProviderCheckoutResult> {
-    if (!env.WHOP_API_KEY || !env.WHOP_COMPANY_ID) {
+    const apiKey = asString(env.WHOP_API_KEY);
+    const companyId = asString(env.WHOP_COMPANY_ID);
+    if (!apiKey || !companyId) {
       throw new HTTPException(503, {
         message: "Whop Payments is not configured.",
       });
@@ -461,38 +588,21 @@ export function createWhopAdapter(
       });
     }
 
-    const response = await fetchImpl(
-      `${WHOP_API_BASE}/checkout_configurations`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${env.WHOP_API_KEY}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
+    const body = await whopFetch("/checkout_configurations", {
+      method: "POST",
+      body: {
+        plan_id: planId,
+        redirect_url: input.successUrl,
+        metadata: {
+          ...input.metadata,
+          organizationId: input.organizationId,
+          userId: input.userId,
+          plan: input.plan,
+          interval: input.interval,
+          ...(input.quantity > 1 ? { quantity: String(input.quantity) } : {}),
         },
-        body: JSON.stringify({
-          plan_id: planId,
-          company_id: env.WHOP_COMPANY_ID,
-          redirect_url: input.successUrl,
-          metadata: {
-            ...input.metadata,
-            organizationId: input.organizationId,
-            userId: input.userId,
-            plan: input.plan,
-            interval: input.interval,
-          },
-        }),
       },
-    );
-
-    if (!response.ok) {
-      const detail = await response.text().catch(() => "");
-      throw new HTTPException(502, {
-        message: `Whop checkout creation failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : "."}`,
-      });
-    }
-
-    const body = (await response.json()) as unknown;
+    });
     const record = isRecord(body) ? body : {};
     const purchaseUrl =
       asString(record.purchase_url) ??
@@ -519,27 +629,18 @@ export function createWhopAdapter(
       return { url: "https://whop.com/orders/" };
     }
 
-    if (env.WHOP_API_KEY) {
+    if (asString(env.WHOP_API_KEY)) {
       try {
-        const response = await fetchImpl(
-          `${WHOP_API_BASE}/memberships/${encodeURIComponent(membershipId)}`,
-          {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${env.WHOP_API_KEY}`,
-              Accept: "application/json",
-            },
-          },
+        const body = await whopFetch(
+          `/memberships/${encodeURIComponent(membershipId)}`,
+          { method: "GET" },
         );
-        if (response.ok) {
-          const body = (await response.json()) as unknown;
-          const manageUrl = isRecord(body) ? asString(body.manage_url) : null;
-          if (manageUrl?.startsWith("https://")) {
-            return { url: manageUrl };
-          }
+        const manageUrl = isRecord(body) ? asString(body.manage_url) : null;
+        if (manageUrl && isSafeWhopUrl(manageUrl)) {
+          return { url: manageUrl };
         }
       } catch {
-        // Fall through to deterministic Whop hub URL.
+        // Fall through to deterministic Whop orders/hub URL.
       }
     }
 
@@ -669,20 +770,19 @@ export function createWhopAdapter(
     const mappedPlan = reverseLookupPlan(whopPlanId);
 
     const metadataPlan = paidPlanIdSchema.safeParse(metadata.plan);
-    const plan: PaidPlanId | null = metadataPlan.success
-      ? metadataPlan.data
-      : (mappedPlan?.plan ?? null);
+    const plan: PaidPlanId | null =
+      mappedPlan?.plan ?? (metadataPlan.success ? metadataPlan.data : null);
 
     const metadataInterval = billingIntervalSchema.safeParse(metadata.interval);
     const billingPeriodDays = asPositiveInt(planObj?.billing_period);
-    const interval: BillingInterval | null = metadataInterval.success
-      ? metadataInterval.data
-      : (mappedPlan?.interval ??
-        (billingPeriodDays !== null
-          ? billingPeriodDays >= 360
-            ? "year"
-            : "month"
-          : null));
+    const interval: BillingInterval | null =
+      mappedPlan?.interval ??
+      (billingPeriodDays !== null
+        ? billingPeriodDays >= 360
+          ? "year"
+          : "month"
+        : null) ??
+      (metadataInterval.success ? metadataInterval.data : null);
 
     const providerCustomerId =
       asString(data.user_id) ??
@@ -709,7 +809,7 @@ export function createWhopAdapter(
 
     const currency = asString(data.currency)?.toLowerCase() ?? null;
 
-    let normalized: NormalizedBillingEvent;
+    let candidate: Record<string, unknown>;
 
     if (
       action === "membership.went_valid" ||
@@ -723,7 +823,7 @@ export function createWhopAdapter(
         asPositiveInt(data.quantity) ?? asPositiveInt(metadata.quantity) ?? 1;
       const amountMinor = asMinorUnits(data, currency);
 
-      normalized = normalizedBillingEventSchema.parse({
+      candidate = {
         provider: "whop",
         externalEventId,
         type: "subscription.upserted",
@@ -747,7 +847,7 @@ export function createWhopAdapter(
         canceledAt: asIsoDate(data.canceled_at),
         endedAt: asIsoDate(data.expires_at),
         summary: `Whop ${action} (${status}${plan ? `, ${plan}` : ""})`,
-      });
+      };
     } else if (
       action === "membership.went_invalid" ||
       action === "membership.deactivated" ||
@@ -756,7 +856,7 @@ export function createWhopAdapter(
       const membershipId =
         asString(data.id) ?? asString(data.membership_id) ?? null;
 
-      normalized = normalizedBillingEventSchema.parse({
+      candidate = {
         provider: "whop",
         externalEventId,
         type: "subscription.canceled",
@@ -775,7 +875,7 @@ export function createWhopAdapter(
         canceledAt: asIsoDate(data.canceled_at) ?? occurredAt,
         endedAt: asIsoDate(data.expires_at) ?? occurredAt,
         summary: `Whop ${action}`,
-      });
+      };
     } else if (action === "payment.succeeded") {
       const paymentId = asString(data.id) ?? externalEventId;
       const membershipId =
@@ -791,7 +891,7 @@ export function createWhopAdapter(
           )
         : undefined;
 
-      normalized = normalizedBillingEventSchema.parse({
+      candidate = {
         provider: "whop",
         externalEventId,
         type: "payment.succeeded",
@@ -808,7 +908,7 @@ export function createWhopAdapter(
         creditPackId: whopMeta?.packId ?? null,
         metadata: whopMeta,
         summary: `Whop payment succeeded (${paymentId})`,
-      });
+      };
     } else if (action === "payment.failed") {
       const paymentId = asString(data.id) ?? externalEventId;
       const membershipId =
@@ -816,7 +916,7 @@ export function createWhopAdapter(
       const paymentCurrency = currency ?? "usd";
       const amountMinor = asMinorUnits(data, paymentCurrency);
 
-      normalized = normalizedBillingEventSchema.parse({
+      candidate = {
         provider: "whop",
         externalEventId,
         type: "payment.failed",
@@ -831,7 +931,7 @@ export function createWhopAdapter(
         currency: paymentCurrency,
         invoiceId: paymentId,
         summary: `Whop payment failed (${paymentId})`,
-      });
+      };
     } else if (action === "payment.refunded") {
       const invoiceId =
         asString(data.payment_id) ?? asString(data.id) ?? externalEventId;
@@ -839,6 +939,18 @@ export function createWhopAdapter(
         asString(data.membership_id) ?? asString(membershipObj?.id) ?? null;
       const paymentCurrency = currency ?? "usd";
       const amountMinor = asMinorUnits(data, paymentCurrency, true);
+      const originalTotal = asMinorUnits(data, paymentCurrency, false);
+      const rawStatus = asString(data.status)?.toLowerCase();
+      const fullyRefunded =
+        rawStatus === "partially_refunded"
+          ? false
+          : rawStatus === "refunded"
+            ? true
+            : amountMinor !== null &&
+                originalTotal !== null &&
+                originalTotal > 0
+              ? amountMinor >= originalTotal
+              : true;
 
       const whopRefundMeta = metadata
         ? Object.fromEntries(
@@ -848,7 +960,7 @@ export function createWhopAdapter(
           )
         : undefined;
 
-      normalized = normalizedBillingEventSchema.parse({
+      candidate = {
         provider: "whop",
         externalEventId,
         type: "payment.refunded",
@@ -862,9 +974,10 @@ export function createWhopAdapter(
         amountMinor,
         currency: paymentCurrency,
         invoiceId,
+        fullyRefunded,
         metadata: whopRefundMeta,
         summary: `Whop payment refunded (${invoiceId})`,
-      });
+      };
     } else {
       return {
         ok: true,
@@ -873,37 +986,37 @@ export function createWhopAdapter(
       };
     }
 
-    return { ok: true, event: normalized };
+    const validated = normalizedBillingEventSchema.safeParse(candidate);
+    if (!validated.success) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_PAYLOAD",
+        message: "Malformed Whop webhook event payload.",
+      };
+    }
+
+    return { ok: true, event: validated.data };
   }
 
   async function listInvoices(input: {
     providerCustomerId: string;
     providerSubscriptionId?: string | null;
   }): Promise<Invoice[]> {
-    if (!env.WHOP_API_KEY) return [];
+    if (!asString(env.WHOP_API_KEY)) return [];
     const membershipId =
       input.providerSubscriptionId?.replace(/^whop:/, "").trim() || null;
     if (!membershipId) return [];
 
-    let response: Response;
-    try {
-      response = await fetchImpl(
-        `${WHOP_API_BASE}/payments?membership_id=${encodeURIComponent(membershipId)}&per=24`,
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${env.WHOP_API_KEY}`,
-            Accept: "application/json",
-          },
-        },
-      );
-    } catch {
-      throw new HTTPException(502, {
-        message: "Unable to reach Whop Payments API.",
-      });
-    }
-    if (!response.ok) return [];
-    const json = (await response.json().catch(() => null)) as unknown;
+    const companyId = asString(env.WHOP_COMPANY_ID);
+    const query = new URLSearchParams({
+      membership_id: membershipId,
+      first: "24",
+      ...(companyId ? { company_id: companyId } : {}),
+    });
+    const json = await whopFetch(`/payments?${query.toString()}`, {
+      method: "GET",
+    });
     const data = isRecord(json) && Array.isArray(json.data) ? json.data : [];
     const invoices: Invoice[] = [];
     for (const entry of data) {
@@ -935,7 +1048,7 @@ export function createWhopAdapter(
     providerSubscriptionId: string;
     resumesAt: Date;
   }): Promise<void> {
-    if (!env.WHOP_API_KEY) {
+    if (!asString(env.WHOP_API_KEY)) {
       throw new HTTPException(503, {
         message: "Whop Payments is not configured.",
       });
@@ -943,69 +1056,65 @@ export function createWhopAdapter(
     const membershipId = input.providerSubscriptionId
       .replace(/^whop:/, "")
       .trim();
-    const response = await fetchImpl(
-      `${WHOP_API_BASE}/memberships/${encodeURIComponent(membershipId)}/pause`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${env.WHOP_API_KEY}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          void_payments: true,
-          resume_at: Math.floor(input.resumesAt.getTime() / 1000),
-        }),
-      },
-    );
-    if (!response.ok) {
-      const detail = await response.text().catch(() => "");
-      throw new HTTPException(502, {
-        message: `Whop membership pause failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : "."}`,
+    if (!membershipId) {
+      throw new HTTPException(400, {
+        message: "Missing Whop membership ID.",
       });
     }
+    if (Number.isNaN(input.resumesAt.getTime())) {
+      throw new HTTPException(400, {
+        message: "Invalid resume date for membership pause.",
+      });
+    }
+    await whopFetch(`/memberships/${encodeURIComponent(membershipId)}/pause`, {
+      method: "POST",
+      body: {
+        void_payments: true,
+        resumes_at: input.resumesAt.toISOString(),
+      },
+    });
   }
 
   async function createOneTimeCheckout(
     input: ProviderOneTimeCheckoutInput,
   ): Promise<ProviderCheckoutResult> {
-    if (!env.WHOP_API_KEY || !env.WHOP_COMPANY_ID) {
+    const apiKey = asString(env.WHOP_API_KEY);
+    const companyId = asString(env.WHOP_COMPANY_ID);
+    if (!apiKey || !companyId) {
       throw new HTTPException(503, {
         message: "Whop Payments is not configured.",
       });
     }
-    const currency = input.currency.toLowerCase();
-    const initialPrice = Number((input.amountMinor / 100).toFixed(2));
-    const response = await fetchImpl(
-      `${WHOP_API_BASE}/checkout_configurations`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${env.WHOP_API_KEY}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          company_id: env.WHOP_COMPANY_ID,
-          redirect_url: input.successUrl,
-          plan: {
-            plan_type: "one_time",
-            currency,
-            initial_price: initialPrice,
+    if (
+      !Number.isFinite(input.amountMinor) ||
+      Math.round(input.amountMinor) <= 0
+    ) {
+      throw new HTTPException(400, {
+        message: "Whop one-time checkout requires a positive amount.",
+      });
+    }
+    const currency = input.currency.trim().toLowerCase();
+    const initialPrice = minorToMajorAmount(input.amountMinor, currency);
+    const body = await whopFetch("/checkout_configurations", {
+      method: "POST",
+      body: {
+        mode: "payment",
+        redirect_url: input.successUrl,
+        plan: {
+          company_id: companyId,
+          plan_type: "one_time",
+          currency,
+          initial_price: initialPrice,
+          title: input.title,
+          product: {
             title: input.title,
             ...(input.description ? { description: input.description } : {}),
           },
-          metadata: input.metadata,
-        }),
+          ...(input.description ? { description: input.description } : {}),
+        },
+        metadata: input.metadata,
       },
-    );
-    if (!response.ok) {
-      const detail = await response.text().catch(() => "");
-      throw new HTTPException(502, {
-        message: `Whop one-time checkout creation failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : "."}`,
-      });
-    }
-    const body = (await response.json()) as unknown;
+    });
     const record = isRecord(body) ? body : {};
     const purchaseUrl =
       asString(record.purchase_url) ??
@@ -1025,40 +1134,55 @@ export function createWhopAdapter(
   async function refundPayment(
     input: ProviderRefundInput,
   ): Promise<ProviderRefundResult> {
-    if (!env.WHOP_API_KEY) {
+    if (!asString(env.WHOP_API_KEY)) {
       throw new HTTPException(503, {
         message: "Whop Payments is not configured.",
       });
     }
     const paymentId = input.providerPaymentId.replace(/^whop:/, "").trim();
-    const response = await fetchImpl(
-      `${WHOP_API_BASE}/payments/${encodeURIComponent(paymentId)}/refund`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${env.WHOP_API_KEY}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify(
-          input.amountMinor !== undefined
-            ? { partial_amount: Number((input.amountMinor / 100).toFixed(2)) }
-            : {},
-        ),
-      },
-    );
-    if (!response.ok) {
-      const detail = await response.text().catch(() => "");
-      throw new HTTPException(502, {
-        message: `Whop refund failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : "."}`,
+    if (!paymentId) {
+      throw new HTTPException(400, {
+        message: "Missing Whop payment ID for refund.",
       });
     }
-    const body = (await response.json().catch(() => ({}))) as unknown;
+    if (
+      input.amountMinor !== undefined &&
+      (!Number.isFinite(input.amountMinor) ||
+        Math.round(input.amountMinor) <= 0)
+    ) {
+      throw new HTTPException(400, {
+        message: "Partial refund amount must be greater than zero.",
+      });
+    }
+    const body = await whopFetch(
+      `/payments/${encodeURIComponent(paymentId)}/refund`,
+      {
+        method: "POST",
+        idempotencyKey: input.idempotencyKey,
+        body:
+          input.amountMinor !== undefined
+            ? {
+                partial_amount: minorToMajorAmount(
+                  input.amountMinor,
+                  input.currency,
+                ),
+              }
+            : {},
+      },
+    );
     const record = isRecord(body) ? body : {};
+    const responseCurrency =
+      asString(record.currency)?.toLowerCase() ??
+      input.currency?.toLowerCase() ??
+      "usd";
+    const resolvedAmount =
+      input.amountMinor !== undefined
+        ? Math.max(0, Math.round(input.amountMinor))
+        : (asMinorUnits(record, responseCurrency, true) ?? 0);
     return {
       id: asString(record.id) ?? paymentId,
       status: asString(record.status) ?? "refunded",
-      amount: Math.max(0, Math.round(input.amountMinor ?? 0)),
+      amount: resolvedAmount,
     };
   }
 

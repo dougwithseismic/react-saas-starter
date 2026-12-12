@@ -43,6 +43,19 @@ describe("PRD 180: Provider-agnostic one-time checkout, refunds & metadata webho
           { status: 200 },
         );
       }
+      if (url.endsWith("/transactions/txn_one_1")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              id: "txn_one_1",
+              details: {
+                line_items: [{ id: "txnitm_1", totals: { total: "4000" } }],
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
       if (url.endsWith("/adjustments")) {
         return new Response(
           JSON.stringify({
@@ -274,7 +287,7 @@ describe("PRD 180: Provider-agnostic one-time checkout, refunds & metadata webho
         fontFamily: "inter",
       },
     });
-    assert.equal(session.id, "whop:chk_whop_9");
+    assert.equal(session.id, "whop:ord_ord_booking_1");
     assert.equal(session.checkoutUrl, "https://whop.com/checkout/chk_whop_9");
     assert.equal(session.clientSecret, "");
 

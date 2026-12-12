@@ -397,7 +397,7 @@ export function createAlerts(db: Database, options: Options) {
             void alerts.enqueue("payment.failed", {
               key: `payment.failed:${failed.invoiceId}`,
               title: "A customer's payment failed",
-              body: `${failed.organizationName ?? "An organisation"} owes ${money(failed.amountDue, failed.currency)}. Stripe is retrying the card.`,
+              body: `${failed.organizationName ?? "An organisation"} owes ${money(failed.amountDue, failed.currency)}. Your payment provider is retrying the payment.`,
               url: "/admin/subscriptions",
             });
           });

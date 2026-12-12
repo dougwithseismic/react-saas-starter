@@ -877,6 +877,9 @@ export type StoreSessionInput = {
    * Checkout takes no code typed into Stripe's form.
    */
   coupon: string | null;
+  /** Discount code and minor-unit amount for hosted MoR metadata/receipts. */
+  discountCode?: string | null;
+  discountAmount?: number;
   phone: boolean;
   /**
    * Ask a business buyer for its name and tax ID (PRD 147, part C3): a
@@ -972,6 +975,7 @@ export interface StoreCheckoutGateway {
   refund(input: {
     paymentIntentId: string;
     amount: number;
+    currency?: string;
     orderId: string;
     reason: "requested_by_customer" | "duplicate" | "fraudulent";
     idempotencyKey: string;

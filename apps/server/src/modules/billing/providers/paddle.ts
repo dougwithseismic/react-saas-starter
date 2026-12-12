@@ -11,6 +11,7 @@ import {
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../../config/env.js";
+import type { Logger } from "../../../lib/logger.js";
 import type {
   PaymentProviderAdapter,
   ProviderCheckoutInput,
@@ -26,7 +27,10 @@ import type {
 const PADDLE_SANDBOX_BASE_URL = "https://sandbox-api.paddle.com";
 const PADDLE_PRODUCTION_BASE_URL = "https://api.paddle.com";
 const REPLAY_WINDOW_SECONDS = 300;
+const REQUEST_TIMEOUT_MS = 15_000;
+const MAX_SIGNATURE_CANDIDATES = 10;
 const HEX_RE = /^[0-9a-fA-F]+$/;
+const ISO_CURRENCY_RE = /^[A-Z]{3}$/;
 
 export type PaddleAdapterEnv = Partial<
   Pick<
@@ -39,13 +43,12 @@ export type PaddleAdapterEnv = Partial<
     | "PADDLE_PRICE_TEAM"
     | "PADDLE_PRICE_TEAM_YEARLY"
   >
-> & {
-  PADDLE_ENV?: "sandbox" | "production";
-};
+>;
 
 export type PaddleAdapterOptions = {
   fetchImpl?: typeof fetch;
   now?: () => Date;
+  logger?: Pick<Logger, "warn">;
 };
 
 type JsonRecord = Record<string, unknown>;
@@ -73,12 +76,25 @@ function asPositiveInt(value: unknown): number | null {
   return null;
 }
 
-function parseMinorAmount(value: unknown): number | null {
+function parseNonNegativeMinorAmount(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const rounded = Math.round(value);
+    return rounded >= 0 ? rounded : null;
+  }
+  if (typeof value === "string" && /^-?\d+$/.test(value.trim())) {
+    const parsed = Number.parseInt(value.trim(), 10);
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+  }
+  return null;
+}
+
+function parseAbsMinorAmount(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) {
     return Math.abs(Math.round(value));
   }
   if (typeof value === "string" && /^-?\d+$/.test(value.trim())) {
-    return Math.abs(Number.parseInt(value.trim(), 10));
+    const parsed = Number.parseInt(value.trim(), 10);
+    return Number.isSafeInteger(parsed) ? Math.abs(parsed) : null;
   }
   return null;
 }
@@ -120,8 +136,9 @@ export function signPaddleWebhook(
 
 function parsePaddleSignatureHeader(
   headerValue: string,
-): { ts: number; signatures: string[] } | null {
+): { ts: number; tsRaw: string; signatures: string[] } | null {
   let ts: number | null = null;
+  let tsRaw: string | null = null;
   const signatures: string[] = [];
 
   for (const part of headerValue.split(";")) {
@@ -132,17 +149,22 @@ function parsePaddleSignatureHeader(
     const key = trimmed.slice(0, eqIndex).trim();
     const val = trimmed.slice(eqIndex + 1).trim();
     if (key === "ts") {
-      if (!/^\d+$/.test(val)) return null;
-      ts = Number.parseInt(val, 10);
+      if (ts !== null || !/^\d+$/.test(val)) return null;
+      const parsed = Number.parseInt(val, 10);
+      if (!Number.isSafeInteger(parsed)) return null;
+      ts = parsed;
+      tsRaw = val;
     } else if (key === "h1" && val.length > 0) {
-      signatures.push(val);
+      if (signatures.length < MAX_SIGNATURE_CANDIDATES) {
+        signatures.push(val);
+      }
     }
   }
 
-  if (ts === null || signatures.length === 0) {
+  if (ts === null || tsRaw === null || signatures.length === 0) {
     return null;
   }
-  return { ts, signatures };
+  return { ts, tsRaw, signatures };
 }
 
 function mapPaddleStatus(
@@ -169,8 +191,12 @@ function mapPaddleStatus(
   }
 }
 
-function mapPaddleInterval(rawInterval: unknown): BillingInterval | null {
-  const interval = asString(rawInterval)?.toLowerCase();
+function mapPaddleInterval(cycle: JsonRecord | null): BillingInterval | null {
+  if (!cycle) return null;
+  const frequency =
+    cycle.frequency !== undefined ? asPositiveInt(cycle.frequency) : 1;
+  if (frequency !== 1) return null;
+  const interval = asString(cycle.interval)?.toLowerCase();
   if (interval === "month") return "month";
   if (interval === "year") return "year";
   return null;
@@ -204,7 +230,7 @@ export function createPaddleAdapter(
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? (() => new Date());
 
-  const paddleEnv = env.PADDLE_ENV ?? env.PADDLE_ENVIRONMENT ?? "sandbox";
+  const paddleEnv = env.PADDLE_ENVIRONMENT ?? "sandbox";
   const baseUrl =
     paddleEnv === "production"
       ? PADDLE_PRODUCTION_BASE_URL
@@ -213,8 +239,7 @@ export function createPaddleAdapter(
   function missingEnvVars(): string[] {
     const record = env as Record<string, unknown>;
     return paymentProviderMeta.paddle.requiredEnvVars.filter((key) => {
-      const value = record[key];
-      return value === undefined || value === null || value === "";
+      return asString(record[key]) === null;
     });
   }
 
@@ -240,43 +265,44 @@ export function createPaddleAdapter(
     priceId: string | null,
   ): { plan: PaidPlanId; interval: BillingInterval } | null {
     if (!priceId) return null;
-    if (env.PADDLE_PRICE_PRO && priceId === env.PADDLE_PRICE_PRO) {
+    const proMonth = asString(env.PADDLE_PRICE_PRO);
+    const proYear = asString(env.PADDLE_PRICE_PRO_YEARLY);
+    const teamMonth = asString(env.PADDLE_PRICE_TEAM);
+    const teamYear = asString(env.PADDLE_PRICE_TEAM_YEARLY);
+    if (proMonth && priceId === proMonth) {
       return { plan: "pro", interval: "month" };
     }
-    if (
-      env.PADDLE_PRICE_PRO_YEARLY &&
-      priceId === env.PADDLE_PRICE_PRO_YEARLY
-    ) {
+    if (proYear && priceId === proYear) {
       return { plan: "pro", interval: "year" };
     }
-    if (env.PADDLE_PRICE_TEAM && priceId === env.PADDLE_PRICE_TEAM) {
+    if (teamMonth && priceId === teamMonth) {
       return { plan: "team", interval: "month" };
     }
-    if (
-      env.PADDLE_PRICE_TEAM_YEARLY &&
-      priceId === env.PADDLE_PRICE_TEAM_YEARLY
-    ) {
+    if (teamYear && priceId === teamYear) {
       return { plan: "team", interval: "year" };
     }
     return null;
   }
 
-  function soldPlans(): { sold: PaidPlanId[]; yearly: PaidPlanId[] } {
+  function soldPlans(): {
+    sold: PaidPlanId[];
+    monthly: PaidPlanId[];
+    yearly: PaidPlanId[];
+  } {
     const sold: PaidPlanId[] = [];
+    const monthly: PaidPlanId[] = [];
     const yearly: PaidPlanId[] = [];
-    if (env.PADDLE_PRICE_PRO || env.PADDLE_PRICE_PRO_YEARLY) {
-      sold.push("pro");
-    }
-    if (env.PADDLE_PRICE_TEAM || env.PADDLE_PRICE_TEAM_YEARLY) {
-      sold.push("team");
-    }
-    if (env.PADDLE_PRICE_PRO_YEARLY) {
-      yearly.push("pro");
-    }
-    if (env.PADDLE_PRICE_TEAM_YEARLY) {
-      yearly.push("team");
-    }
-    return { sold, yearly };
+    const proMonth = asString(env.PADDLE_PRICE_PRO);
+    const proYear = asString(env.PADDLE_PRICE_PRO_YEARLY);
+    const teamMonth = asString(env.PADDLE_PRICE_TEAM);
+    const teamYear = asString(env.PADDLE_PRICE_TEAM_YEARLY);
+    if (proMonth || proYear) sold.push("pro");
+    if (teamMonth || teamYear) sold.push("team");
+    if (proMonth) monthly.push("pro");
+    if (teamMonth) monthly.push("team");
+    if (proYear) yearly.push("pro");
+    if (teamYear) yearly.push("team");
+    return { sold, monthly, yearly };
   }
 
   async function paddleRawRequest(
@@ -297,10 +323,12 @@ export function createPaddleAdapter(
         method,
         headers: {
           Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
           Accept: "application/json",
+          "Paddle-Version": "1",
+          ...(payload ? { "Content-Type": "application/json" } : {}),
         },
         ...(payload ? { body: JSON.stringify(payload) } : {}),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch {
       throw new HTTPException(502, {
@@ -316,11 +344,21 @@ export function createPaddleAdapter(
     }
 
     if (!response.ok) {
+      const upstreamDetail = extractErrorMessage(
+        json,
+        `Paddle Billing API returned HTTP ${response.status}.`,
+      );
+      options.logger?.warn(
+        {
+          provider: "paddle",
+          path,
+          status: response.status,
+          detail: upstreamDetail,
+        },
+        "Paddle Billing API request failed",
+      );
       throw new HTTPException(502, {
-        message: extractErrorMessage(
-          json,
-          `Paddle Billing API returned HTTP ${response.status}.`,
-        ),
+        message: `Paddle Billing API returned HTTP ${response.status}.`,
       });
     }
 
@@ -362,11 +400,15 @@ export function createPaddleAdapter(
       });
     }
 
+    const quantity =
+      Number.isInteger(input.quantity) && input.quantity > 0
+        ? input.quantity
+        : 1;
     const body: Record<string, unknown> = {
       items: [
         {
           price_id: priceId,
-          quantity: Math.max(1, input.quantity),
+          quantity,
         },
       ],
       custom_data: {
@@ -375,16 +417,16 @@ export function createPaddleAdapter(
         userId: input.userId,
         plan: input.plan,
         interval: input.interval,
-      },
-      checkout: {
-        url: input.successUrl,
+        ...(input.userEmail ? { email: input.userEmail } : {}),
+        successUrl: input.successUrl,
       },
     };
 
     if (input.customerId) {
-      body.customer_id = stripPaddlePrefix(input.customerId);
-    } else if (input.userEmail) {
-      body.customer_email = input.userEmail;
+      const cleanCustomerId = stripPaddlePrefix(input.customerId);
+      if (cleanCustomerId) {
+        body.customer_id = cleanCustomerId;
+      }
     }
 
     const data = await paddleRequest("/transactions", body);
@@ -487,7 +529,7 @@ export function createPaddleAdapter(
     }
 
     const expectedHex = createHmac("sha256", secret)
-      .update(`${parsedSig.ts}:${rawBody}`)
+      .update(`${parsedSig.tsRaw}:${rawBody}`)
       .digest("hex");
     const matched = parsedSig.signatures.some((sig) =>
       safeCompareHex(sig, expectedHex),
@@ -560,22 +602,20 @@ export function createPaddleAdapter(
       asString(itemPrice?.id) ?? asString(firstItem?.price_id);
     const fromPrice = resolvePlanFromPriceId(providerPriceId);
     const planFromCustom = paidPlanIdSchema.safeParse(customData.plan);
-    const plan: PaidPlanId | null = planFromCustom.success
-      ? planFromCustom.data
-      : (fromPrice?.plan ?? null);
+    const plan: PaidPlanId | null =
+      fromPrice?.plan ?? (planFromCustom.success ? planFromCustom.data : null);
 
     const intervalFromCustom = billingIntervalSchema.safeParse(
       customData.interval,
     );
-    const interval: BillingInterval | null = intervalFromCustom.success
-      ? intervalFromCustom.data
-      : (mapPaddleInterval(itemBillingCycle?.interval) ??
-        mapPaddleInterval(dataBillingCycle?.interval) ??
-        fromPrice?.interval ??
-        null);
+    const interval: BillingInterval | null =
+      fromPrice?.interval ??
+      mapPaddleInterval(itemBillingCycle) ??
+      mapPaddleInterval(dataBillingCycle) ??
+      (intervalFromCustom.success ? intervalFromCustom.data : null);
 
     const quantity = asPositiveInt(firstItem?.quantity);
-    const itemAmount = parseMinorAmount(itemUnitPrice?.amount);
+    const itemAmount = parseNonNegativeMinorAmount(itemUnitPrice?.amount);
     const currency =
       asString(data.currency_code)?.toLowerCase() ??
       asString(itemUnitPrice?.currency_code)?.toLowerCase() ??
@@ -635,9 +675,19 @@ export function createPaddleAdapter(
       return { ok: true, event };
     }
 
+    if (eventType === "transaction.paid") {
+      // Paddle emits both transaction.paid and transaction.completed for every
+      // settled payment; fulfill exclusively on transaction.completed to avoid
+      // duplicate order fulfillment, credits, or affiliate commissions.
+      return {
+        ok: true,
+        event: null,
+        ignoredReason: "Awaiting transaction.completed",
+      };
+    }
+
     if (
       eventType === "transaction.completed" ||
-      eventType === "transaction.paid" ||
       eventType === "transaction.payment_failed"
     ) {
       const details = isRecord(data.details) ? data.details : null;
@@ -647,14 +697,16 @@ export function createPaddleAdapter(
       const firstPayment =
         payments.length > 0 && isRecord(payments[0]) ? payments[0] : null;
       const amountMinor =
-        parseMinorAmount(totals?.total) ??
-        parseMinorAmount(firstPayment?.amount) ??
+        parseNonNegativeMinorAmount(totals?.total) ??
+        parseNonNegativeMinorAmount(firstPayment?.amount) ??
         itemAmount;
       const txCurrency =
         asString(data.currency_code)?.toLowerCase() ??
         asString(totals?.currency_code)?.toLowerCase() ??
         currency;
-      const invoiceId = asString(data.invoice_id) ?? asString(data.id);
+      // Always key by Paddle's txn_... ID so checkout, refunds (/adjustments),
+      // and adjustment webhooks share one consistent identifier.
+      const invoiceId = asString(data.id) ?? asString(data.invoice_id);
       const isFailed = eventType === "transaction.payment_failed";
 
       const customMetadata = customData
@@ -693,21 +745,35 @@ export function createPaddleAdapter(
       eventType === "adjustment.updated"
     ) {
       const action = asString(data.action);
-      if (action !== "refund") {
+      if (action !== "refund" && action !== "chargeback") {
         return {
           ok: true,
           event: null,
           ignoredReason: `Ignored Paddle adjustment action: ${action ?? "unknown"}`,
         };
       }
+      const adjStatus = asString(data.status);
+      if (adjStatus !== "approved") {
+        return {
+          ok: true,
+          event: null,
+          ignoredReason: `Ignored Paddle adjustment with status: ${adjStatus ?? "unknown"}`,
+        };
+      }
+      const adjId = asString(data.id);
       const totals = isRecord(data.totals) ? data.totals : null;
       const payoutTotals = isRecord(data.payout_totals)
         ? data.payout_totals
         : null;
       const amountMinor =
-        parseMinorAmount(totals?.total) ??
-        parseMinorAmount(payoutTotals?.total);
-      const invoiceId = asString(data.transaction_id) ?? asString(data.id);
+        parseAbsMinorAmount(totals?.total) ??
+        parseAbsMinorAmount(payoutTotals?.total);
+      const adjCurrency =
+        asString(totals?.currency_code)?.toLowerCase() ??
+        asString(payoutTotals?.currency_code)?.toLowerCase() ??
+        currency;
+      const invoiceId = asString(data.transaction_id) ?? adjId;
+      const fullyRefunded = asString(data.type) === "full";
 
       const refundMeta = customData
         ? Object.fromEntries(
@@ -719,7 +785,9 @@ export function createPaddleAdapter(
 
       const event: NormalizedBillingEvent = {
         provider: "paddle",
-        externalEventId,
+        // Key by adjustment ID so adjustment.created(approved) and
+        // adjustment.updated(approved) deduplicate cleanly.
+        externalEventId: adjId ? `adjustment:${adjId}` : externalEventId,
         type: "payment.refunded",
         occurredAt,
         organizationId,
@@ -727,10 +795,11 @@ export function createPaddleAdapter(
         providerCustomerId,
         providerSubscriptionId: asString(data.subscription_id),
         amountMinor,
-        currency,
+        currency: adjCurrency,
         invoiceId,
+        fullyRefunded,
         metadata: refundMeta,
-        summary: `Paddle ${eventType} (refund)`,
+        summary: `Paddle ${eventType} (${action})`,
       };
       return { ok: true, event };
     }
@@ -746,7 +815,8 @@ export function createPaddleAdapter(
     providerCustomerId: string;
     providerSubscriptionId?: string | null;
   }): Promise<Invoice[]> {
-    const customerId = stripPaddlePrefix(input.providerCustomerId);
+    const customerId = stripPaddlePrefix(input.providerCustomerId).trim();
+    if (!customerId) return [];
     const data = await paddleRawRequest(
       `/transactions?customer_id=${encodeURIComponent(customerId)}&per_page=24`,
       undefined,
@@ -763,24 +833,28 @@ export function createPaddleAdapter(
       const details = isRecord(entry.details) ? entry.details : null;
       const totals =
         details && isRecord(details.totals) ? details.totals : null;
-      const total = parseMinorAmount(totals?.total) ?? 0;
+      const total = parseNonNegativeMinorAmount(totals?.total) ?? 0;
       const currency =
         asString(entry.currency_code)?.toLowerCase() ??
         asString(totals?.currency_code)?.toLowerCase() ??
         "gbp";
       const checkout = isRecord(entry.checkout) ? entry.checkout : null;
-      const url = asString(checkout?.url);
-      const paid =
-        status === "completed" || status === "billed" || status === "paid";
+      const checkoutUrl = asString(checkout?.url);
+      const paid = status === "completed" || status === "paid";
+      const normalizedStatus = paid
+        ? "paid"
+        : status === "billed"
+          ? "open"
+          : status;
       invoices.push({
         id,
         number: asString(entry.invoice_number),
-        status: paid ? "paid" : status,
+        status: normalizedStatus,
         total,
         amountPaid: paid ? total : 0,
         currency,
         createdAt: asString(entry.created_at) ?? now().toISOString(),
-        hostedInvoiceUrl: url,
+        hostedInvoiceUrl: paid ? null : checkoutUrl,
         invoicePdf: null,
       });
     }
@@ -791,37 +865,86 @@ export function createPaddleAdapter(
     providerSubscriptionId: string;
     resumesAt: Date;
   }): Promise<void> {
-    const subId = stripPaddlePrefix(input.providerSubscriptionId);
+    const subId = stripPaddlePrefix(input.providerSubscriptionId).trim();
+    if (!subId) {
+      throw new HTTPException(400, {
+        message: "Missing Paddle subscription ID.",
+      });
+    }
+    if (Number.isNaN(input.resumesAt.getTime())) {
+      throw new HTTPException(400, {
+        message: "Invalid resume date for subscription pause.",
+      });
+    }
     await paddleRequest(`/subscriptions/${encodeURIComponent(subId)}/pause`, {
       effective_from: "next_billing_period",
       resume_at: input.resumesAt.toISOString(),
     });
   }
 
+  function extractActivePaddleItems(current: JsonRecord): Array<{
+    priceId: string;
+    quantity: number;
+    isPlanItem: boolean;
+  }> {
+    const rawItems = Array.isArray(current.items) ? current.items : [];
+    const out: Array<{
+      priceId: string;
+      quantity: number;
+      isPlanItem: boolean;
+    }> = [];
+    for (const item of rawItems) {
+      if (!isRecord(item)) continue;
+      if (asString(item.status) === "inactive") continue;
+      const price = isRecord(item.price) ? item.price : null;
+      const priceId = asString(price?.id) ?? asString(item.price_id);
+      if (!priceId) continue;
+      const quantity = asPositiveInt(item.quantity) ?? 1;
+      out.push({
+        priceId,
+        quantity,
+        isPlanItem: resolvePlanFromPriceId(priceId) !== null,
+      });
+    }
+    return out;
+  }
+
   async function updateSeats(input: {
     providerSubscriptionId: string;
     quantity: number;
   }): Promise<void> {
-    const subId = stripPaddlePrefix(input.providerSubscriptionId);
+    const subId = stripPaddlePrefix(input.providerSubscriptionId).trim();
+    if (!subId) {
+      throw new HTTPException(400, {
+        message: "Missing Paddle subscription ID.",
+      });
+    }
+    if (!Number.isInteger(input.quantity) || input.quantity < 1) {
+      throw new HTTPException(400, {
+        message: "Seat quantity must be a positive integer.",
+      });
+    }
     const current = await paddleRequest(
       `/subscriptions/${encodeURIComponent(subId)}`,
       undefined,
       "GET",
     );
-    const items = Array.isArray(current.items) ? current.items : [];
-    const firstItem = items.find((item) => isRecord(item));
-    const price =
-      firstItem && isRecord(firstItem.price) ? firstItem.price : null;
-    const priceId = asString(price?.id);
-    if (!priceId) {
+    const activeItems = extractActivePaddleItems(current);
+    if (activeItems.length === 0) {
       throw new HTTPException(502, {
         message: "Paddle subscription has no active price item to resize.",
       });
     }
+    const targetIdx = activeItems.findIndex((item) => item.isPlanItem);
+    const resizeIdx = targetIdx >= 0 ? targetIdx : 0;
+    const nextItems = activeItems.map((item, idx) => ({
+      price_id: item.priceId,
+      quantity: idx === resizeIdx ? input.quantity : item.quantity,
+    }));
     await paddleRequest(
       `/subscriptions/${encodeURIComponent(subId)}`,
       {
-        items: [{ price_id: priceId, quantity: Math.max(1, input.quantity) }],
+        items: nextItems,
         proration_billing_mode: "prorated_next_billing_period",
       },
       "PATCH",
@@ -839,24 +962,31 @@ export function createPaddleAdapter(
         message: `Paddle price for ${input.plan} (${input.interval}) is not configured.`,
       });
     }
-    const subId = stripPaddlePrefix(input.providerSubscriptionId);
+    const subId = stripPaddlePrefix(input.providerSubscriptionId).trim();
+    if (!subId) {
+      throw new HTTPException(400, {
+        message: "Missing Paddle subscription ID.",
+      });
+    }
     const current = await paddleRequest(
       `/subscriptions/${encodeURIComponent(subId)}`,
       undefined,
       "GET",
     );
-    const items = Array.isArray(current.items) ? current.items : [];
-    const firstItem = items.find((item) => isRecord(item));
-    const quantity =
-      firstItem &&
-      typeof firstItem.quantity === "number" &&
-      firstItem.quantity > 0
-        ? firstItem.quantity
-        : 1;
+    const activeItems = extractActivePaddleItems(current);
+    const targetIdx = activeItems.findIndex((item) => item.isPlanItem);
+    const swapIdx = targetIdx >= 0 ? targetIdx : 0;
+    const nextItems =
+      activeItems.length > 0
+        ? activeItems.map((item, idx) => ({
+            price_id: idx === swapIdx ? priceId : item.priceId,
+            quantity: item.quantity,
+          }))
+        : [{ price_id: priceId, quantity: 1 }];
     await paddleRequest(
       `/subscriptions/${encodeURIComponent(subId)}`,
       {
-        items: [{ price_id: priceId, quantity }],
+        items: nextItems,
         proration_billing_mode: "prorated_immediately",
       },
       "PATCH",
@@ -871,7 +1001,12 @@ export function createPaddleAdapter(
         message: "Paddle Billing API key is not configured.",
       });
     }
-    const currencyCode = input.currency.toUpperCase();
+    const currencyCode = input.currency.trim().toUpperCase();
+    if (!ISO_CURRENCY_RE.test(currencyCode)) {
+      throw new HTTPException(400, {
+        message: "Invalid ISO 4217 currency code for Paddle checkout.",
+      });
+    }
     const lines =
       input.lines && input.lines.length > 0
         ? input.lines
@@ -883,33 +1018,47 @@ export function createPaddleAdapter(
               quantity: 1,
             },
           ];
-    const items = lines.map((line) => ({
-      quantity: Math.max(1, line.quantity),
-      price: {
-        description: line.description ?? line.name,
-        name: line.name,
-        unit_price: {
-          amount: String(Math.max(0, Math.round(line.unitAmount))),
-          currency_code: currencyCode,
-        },
-        product: {
+    const items = lines.map((line) => {
+      const unitAmount = Math.round(line.unitAmount);
+      if (!Number.isFinite(line.unitAmount) || unitAmount <= 0) {
+        throw new HTTPException(400, {
+          message: "Paddle one-time checkout requires positive line amounts.",
+        });
+      }
+      const quantity =
+        Number.isInteger(line.quantity) && line.quantity > 0
+          ? line.quantity
+          : 1;
+      return {
+        quantity,
+        price: {
+          description: line.description ?? line.name,
           name: line.name,
-          tax_category: "standard",
+          unit_price: {
+            amount: String(unitAmount),
+            currency_code: currencyCode,
+          },
+          product: {
+            name: line.name,
+            tax_category: "standard",
+          },
         },
-      },
-    }));
+      };
+    });
     const body: Record<string, unknown> = {
       items,
       currency_code: currencyCode,
-      custom_data: input.metadata,
-      checkout: {
-        url: input.successUrl,
+      custom_data: {
+        ...input.metadata,
+        ...(input.customerEmail ? { email: input.customerEmail } : {}),
+        successUrl: input.successUrl,
       },
     };
     if (input.customerId) {
-      body.customer_id = stripPaddlePrefix(input.customerId);
-    } else if (input.customerEmail) {
-      body.customer_email = input.customerEmail;
+      const cleanCustomerId = stripPaddlePrefix(input.customerId).trim();
+      if (cleanCustomerId) {
+        body.customer_id = cleanCustomerId;
+      }
     }
 
     const data = await paddleRequest("/transactions", body);
@@ -930,29 +1079,77 @@ export function createPaddleAdapter(
   async function refundPayment(
     input: ProviderRefundInput,
   ): Promise<ProviderRefundResult> {
-    const transactionId = stripPaddlePrefix(input.providerPaymentId);
+    const transactionId = stripPaddlePrefix(input.providerPaymentId).trim();
+    if (!transactionId) {
+      throw new HTTPException(400, {
+        message: "Missing Paddle transaction ID for refund.",
+      });
+    }
+    let partialItems:
+      | Array<{ item_id: string; type: "partial"; amount: string }>
+      | undefined;
+    if (input.amountMinor !== undefined) {
+      const wanted = Math.round(input.amountMinor);
+      if (!Number.isFinite(input.amountMinor) || wanted <= 0) {
+        throw new HTTPException(400, {
+          message: "Partial refund amount must be greater than zero.",
+        });
+      }
+      // Paddle v1 POST /adjustments requires each partial item to name its
+      // transaction line item ID (txnitm_...).
+      const tx = await paddleRequest(
+        `/transactions/${encodeURIComponent(transactionId)}`,
+        undefined,
+        "GET",
+      );
+      const details = isRecord(tx.details) ? tx.details : null;
+      const rawLineItems =
+        details && Array.isArray(details.line_items) ? details.line_items : [];
+      const allocations: Array<{
+        item_id: string;
+        type: "partial";
+        amount: string;
+      }> = [];
+      let remaining = wanted;
+      for (const line of rawLineItems) {
+        if (!isRecord(line) || remaining <= 0) continue;
+        const itemId = asString(line.id);
+        if (!itemId) continue;
+        const lineTotals = isRecord(line.totals) ? line.totals : null;
+        const lineMax =
+          parseNonNegativeMinorAmount(lineTotals?.total) ?? remaining;
+        const take = Math.min(remaining, Math.max(0, lineMax));
+        if (take > 0) {
+          allocations.push({
+            item_id: itemId,
+            type: "partial",
+            amount: String(take),
+          });
+          remaining -= take;
+        }
+      }
+      if (allocations.length === 0) {
+        throw new HTTPException(502, {
+          message:
+            "Paddle transaction has no refundable line items for a partial refund.",
+        });
+      }
+      partialItems = allocations;
+    }
+
     const data = await paddleRequest("/adjustments", {
       action: "refund",
       transaction_id: transactionId,
       reason: input.reason ?? "requested_by_customer",
-      type: input.amountMinor !== undefined ? "partial" : "full",
-      ...(input.amountMinor !== undefined
-        ? {
-            items: [
-              {
-                type: "partial",
-                amount: String(Math.max(0, Math.round(input.amountMinor))),
-              },
-            ],
-          }
-        : {}),
+      type: partialItems ? "partial" : "full",
+      ...(partialItems ? { items: partialItems } : {}),
     });
     const totals = isRecord(data.totals) ? data.totals : null;
     return {
       id: asString(data.id) ?? `adj_${transactionId}`,
       status: asString(data.status) ?? "approved",
       amount:
-        parseMinorAmount(totals?.total) ??
+        parseAbsMinorAmount(totals?.total) ??
         Math.max(0, Math.round(input.amountMinor ?? 0)),
     };
   }

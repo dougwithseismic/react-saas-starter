@@ -45,7 +45,8 @@ export function createTickets(db: Database, deps: TicketsDeps) {
   const now = deps.now ?? (() => new Date());
   const { secret, logger } = deps;
   const gateway = () => deps.gateway?.() ?? null;
-  const checkoutOn = () => !!gateway() && !!deps.publishableKey;
+  const checkoutOn = () =>
+    !!gateway() && (!!deps.publishableKey || !!deps.hostedCheckout);
   /** An event's fields, for a ticket email whose design holds one. */
   const fieldsOf = (event: EventRow) => async () =>
     (await deps.emailFields?.(event)) ?? {};

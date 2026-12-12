@@ -34,6 +34,7 @@ import {
   type PaidPlanId,
   paidPlanIdSchema,
   paywallPayerCodes,
+  planCurrency,
   plans,
   stripeLocale,
 } from "@repo/contracts";
@@ -73,7 +74,8 @@ import { type BillingGateway, billsEvery } from "./stripe.js";
 type GiftEnv = Pick<
   Environment,
   "APP_ORIGIN" | "APP_NAME" | "BETTER_AUTH_SECRET"
->;
+> &
+  Partial<Pick<Environment, "LEMONSQUEEZY_ONETIME_VARIANT_ID">>;
 type GiftRow = typeof schema.gifts.$inferSelect;
 
 const day = (value: Date) =>
@@ -250,16 +252,24 @@ export function createGifts(
         "Gifts aren't on sale yet: billing is switched off. Set your payment provider keys on the server to turn it on.",
     });
 
+  const morOneTimeReady = Boolean(
+    morAdapter?.isConfigured() &&
+      morAdapter.createOneTimeCheckout &&
+      (morAdapter.id !== "lemonsqueezy" ||
+        Boolean(env.LEMONSQUEEZY_ONETIME_VARIANT_ID?.trim())),
+  );
+
   // A plan's gift prices from its monthly Stripe price, or from the plan's
   // configured price label when running on Paddle / Lemon Squeezy / Whop (PRD 180).
   async function termsOf(plan: PaidPlanId) {
-    if (morAdapter?.isConfigured() && morAdapter.createOneTimeCheckout) {
+    if (morAdapter) {
+      if (!morOneTimeReady) return null;
       const monthly = labelAmount(plans[plan].price);
       if (!monthly || monthly <= 0) return null;
       return giftMonths.map((months) => ({
         months,
         amount: giftAmount(monthly, months),
-        currency: "gbp",
+        currency: planCurrency.toLowerCase(),
       }));
     }
     const lookup = gateway?.planPrice?.bind(gateway);
@@ -386,10 +396,9 @@ export function createGifts(
     /** What can be given and for how much; off while billing is. */
     async offers(): Promise<GiftOffers> {
       const emails = sendEmail !== null;
-      const canSell = Boolean(
-        gateway?.createGiftCheckout ||
-          (morAdapter?.isConfigured() && morAdapter.createOneTimeCheckout),
-      );
+      const canSell = morAdapter
+        ? morOneTimeReady
+        : Boolean(gateway?.createGiftCheckout);
       if (!options.enabled || !canSell)
         return { enabled: false, plans: [], emails };
       const offered: GiftOffers["plans"] = [];
@@ -421,10 +430,11 @@ export function createGifts(
     ) {
       const create = gateway?.createGiftCheckout?.bind(gateway);
       const morCreate =
-        morAdapter?.isConfigured() && morAdapter.createOneTimeCheckout
+        morOneTimeReady && morAdapter?.createOneTimeCheckout
           ? morAdapter.createOneTimeCheckout.bind(morAdapter)
           : null;
-      if (!options.enabled || (!create && !morCreate)) throw switchedOff();
+      if (!options.enabled || (morAdapter ? !morCreate : !create))
+        throw switchedOff();
       if (!isGiftPlan(input.plan))
         throw new HTTPException(400, {
           message: "That plan can't be given as a gift.",

@@ -860,6 +860,7 @@ test("the store's orders: admin actions, emails, events, downloads, Account → 
       {
         paymentIntentId: `pi_shirts_${suffix}`,
         amount: 1000,
+        currency: "GBP",
         orderId: shirts,
         reason: "requested_by_customer",
         idempotencyKey: `store-refund-${shirts}-dialog-0001-1000-requested_by_customer`,
@@ -971,6 +972,7 @@ test("the store's orders: admin actions, emails, events, downloads, Account → 
     assert.deepEqual(refunds.at(-1), {
       paymentIntentId: `pi_single_${suffix}`,
       amount: 2950,
+      currency: "GBP",
       orderId: single,
       reason: "requested_by_customer",
       idempotencyKey: `store-cancel-${single}-2950`,
