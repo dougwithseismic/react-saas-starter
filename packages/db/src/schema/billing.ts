@@ -408,3 +408,65 @@ export const subscriptionClaims = pgTable(
     index("subscription_claims_org_idx").on(t.organizationId),
   ],
 );
+
+// Automated failed-payment dunning emails (PRD 165): three steps per failed
+// invoice (Day 0, Day 3, Day 7). Created idempotently inside the Stripe
+// webhook transaction on `invoice.payment_failed`, cancelled immediately on
+// `invoice.paid` or when the organisation returns to Free.
+export const dunningNotices = pgTable(
+  "dunning_notices",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    invoiceId: text("invoice_id").notNull(),
+    // 1 = Day 0 immediate, 2 = Day 3 reminder, 3 = Day 7 final warning.
+    step: integer("step").notNull(),
+    amountDue: integer("amount_due").notNull(),
+    currency: text("currency").notNull(),
+    // "pending" | "sent" | "cancelled" | "failed"
+    status: text("status").notNull().default("pending"),
+    dueAt: at("due_at").notNull(),
+    sentAt: at("sent_at"),
+    cancelledAt: at("cancelled_at"),
+    lastError: text("last_error"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("dunning_notices_invoice_step_uidx").on(t.invoiceId, t.step),
+    index("dunning_notices_org_idx").on(t.organizationId),
+    index("dunning_notices_pending_due_idx")
+      .on(t.dueAt)
+      .where(sql`${t.status} = 'pending'`),
+  ],
+);
+
+// Cancellation exit-survey & retention outcomes (PRD 165): records why an
+// organisation considered cancelling and whether they paused, stayed, or
+// continued to Stripe's cancellation flow.
+export const cancellationFeedback = pgTable(
+  "cancellation_feedback",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    subscriptionId: text("subscription_id").notNull(),
+    plan: text("plan").notNull(),
+    // Monthly equivalent value in minor units (pence/cents) at survey time.
+    monthlyValue: integer("monthly_value").notNull().default(0),
+    currency: text("currency").notNull().default("gbp"),
+    reason: text("reason").notNull(),
+    comment: text("comment"),
+    offerShown: text("offer_shown").notNull().default("none"),
+    // "paused" | "kept" | "proceeded_to_cancel"
+    outcome: text("outcome").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("cancellation_feedback_org_idx").on(t.organizationId, t.createdAt),
+    index("cancellation_feedback_created_idx").on(t.createdAt),
+  ],
+);

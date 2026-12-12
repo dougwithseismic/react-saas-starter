@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  adminRetentionReportSchema,
   billingPlansSchema,
   billingPortalInputSchema,
   billingRedirectSchema,
@@ -7,11 +8,14 @@ import {
   checkoutInputSchema,
   errorResponseSchema,
   invoiceListSchema,
+  retentionActionInputSchema,
+  retentionActionResultSchema,
   yearlySwitchSchema,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import { emptyBodyAsJson } from "../../lib/openapi.js";
+import { requireAdmin } from "../../middleware/admin.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
@@ -54,6 +58,7 @@ export function billingRoutes(auth: Auth, billing: Billing) {
     },
   });
   routes.use("/organizations/*", authenticated(auth));
+  routes.use("/admin/subscriptions/retention", requireAdmin(auth));
   // Site pricing cards and paywalls ask which plans are sold yearly.
   routes.use("/billing/plans", rateLimit({ limit: 120, windowMs: 60_000 }));
   // Stripe calls this with a signed raw body; it is not a browser endpoint.
@@ -277,5 +282,62 @@ export function billingRoutes(auth: Auth, billing: Billing) {
           },
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/organizations/{organizationId}/billing/retention",
+        tags: ["Billing"],
+        security,
+        summary:
+          "Submit cancel-save exit survey and apply pause, keep, or cancel",
+        request: {
+          params,
+          body: { required: true, content: json(retentionActionInputSchema) },
+        },
+        responses: {
+          200: {
+            description: "Recorded exit survey and resulting retention action",
+            content: json(retentionActionResultSchema),
+          },
+          ...errors,
+          400: {
+            description: "Invalid input or sample demo subscription",
+            content: json(errorResponseSchema),
+          },
+          409: {
+            description: "No active subscription to change",
+            content: json(errorResponseSchema),
+          },
+        },
+      }),
+      async (c) =>
+        c.json(
+          await billing.retention.recordAndAct(
+            c.req.valid("param").organizationId,
+            c.get("session").user.id,
+            c.req.valid("json"),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/subscriptions/retention",
+        tags: ["Admin"],
+        security,
+        summary: "Admin retention and dunning report (PRD 165)",
+        responses: {
+          200: {
+            description:
+              "Exit survey breakdown, save rate, saved monthly value, and active/recent dunning notices",
+            content: json(adminRetentionReportSchema),
+          },
+          401: errors[401],
+          403: errors[403],
+        },
+      }),
+      async (c) => c.json(await billing.retention.adminReport(), 200),
     );
 }

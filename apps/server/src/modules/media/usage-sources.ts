@@ -1220,6 +1220,23 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "created_by",
         ],
       ],
+      [
+        schema.dunningNotices,
+        ["invoice_id", "currency", "status", "last_error"],
+      ],
+      [
+        schema.cancellationFeedback,
+        [
+          "user_id",
+          "subscription_id",
+          "plan",
+          "currency",
+          "reason",
+          "comment",
+          "offer_shown",
+          "outcome",
+        ],
+      ],
       [schema.paidInvoices, ["organization_id", "currency"]],
       [schema.planGrants, ["plan", "order_id", "order_item_id"]],
       [schema.seatChanges, ["reason", "state", "subscription_id"]],

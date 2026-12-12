@@ -47,6 +47,7 @@ import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
 import { WorkspaceLicensePanel } from "../licenses/workspace-key";
 import { useOrganisation } from "../organisations/context";
+import { CancelSaveDialog } from "./cancel-save-dialog";
 import {
   entitlementLines,
   formatDate,
@@ -149,8 +150,12 @@ export default function BillingPage() {
     onSuccess: refresh,
   });
   const openPortal = useMutation({
-    mutationFn: () =>
-      post(`${billingPath(organisationId)}/portal`, billingRedirectSchema),
+    mutationFn: (flow?: "manage" | "payment_method_update") =>
+      post(
+        `${billingPath(organisationId)}/portal`,
+        billingRedirectSchema,
+        flow ? { flow } : undefined,
+      ),
     onSuccess: redirect,
   });
   const viewed = useRef(false);
@@ -304,10 +309,26 @@ export default function BillingPage() {
             onCheckout={(plan, interval) =>
               startCheckout.mutate({ plan, interval })
             }
-            onPortal={() => openPortal.mutate()}
+            onPortal={() => openPortal.mutate(undefined)}
+            onUpdatePaymentMethod={() =>
+              openPortal.mutate("payment_method_update")
+            }
             onYearly={() => switchToYearly.mutate()}
             onDismissOffer={(offerId) => dismissOffer.mutate(offerId)}
             samples={samples}
+            cancelAction={
+              !readOnly &&
+              data.subscription &&
+              isOpen(data.subscription.status) &&
+              !data.subscription.cancelAtPeriodEnd &&
+              !data.subscription.cancelAt ? (
+                <CancelSaveDialog
+                  organizationId={organisationId}
+                  planName={plans[data.plan].name}
+                  disabled={busy}
+                />
+              ) : null
+            }
             license={
               <WorkspaceLicensePanel
                 organizationId={organisationId}
@@ -330,9 +351,11 @@ export function BillingDetails({
   switching = false,
   onCheckout,
   onPortal,
+  onUpdatePaymentMethod,
   onYearly = () => {},
   onDismissOffer = () => {},
   samples = false,
+  cancelAction = null,
   license = null,
 }: {
   summary: BillingSummary;
@@ -345,10 +368,13 @@ export function BillingDetails({
   switching?: boolean;
   onCheckout: (plan: PaidPlanId, interval: BillingInterval) => void;
   onPortal: () => void;
+  onUpdatePaymentMethod?: () => void;
   onYearly?: () => void;
   onDismissOffer?: (offerId: string) => void;
   /** The plans are the starter demo's samples (starter-demo.ts). */
   samples?: boolean;
+  /** Optional cancel-or-pause retention dialog trigger (PRD 165). */
+  cancelAction?: ReactNode;
   /** The workspace's plan key (PRD 150, part B), after the plan's panels. */
   license?: ReactNode;
 }) {
@@ -376,7 +402,10 @@ export function BillingDetails({
           <p>{paymentProblem(summary)}</p>
           {portal && (
             <div className="actions">
-              <Button disabled={busy} onClick={onPortal}>
+              <Button
+                disabled={busy}
+                onClick={onUpdatePaymentMethod ?? onPortal}
+              >
                 Update payment method
               </Button>
             </div>
@@ -434,11 +463,14 @@ export function BillingDetails({
         ) : (
           portal && (
             <div className="actions">
-              <Button variant="secondary" disabled={busy} onClick={onPortal}>
-                Manage billing
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" disabled={busy} onClick={onPortal}>
+                  Manage billing
+                </Button>
+                {cancelAction}
+              </div>
               <p className="helper">
-                Change the card, plan or billing details, or cancel.
+                Change the card, plan or billing details, or pause/cancel.
               </p>
             </div>
           )

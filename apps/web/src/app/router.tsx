@@ -444,6 +444,7 @@ import {
   adminEventSearch,
   adminEventsSearch,
   adminListSearch,
+  adminSubscriptionsSearch,
   affiliateAdminSearch,
   agentAnalyticsSearch,
   agentJobsSearch,
@@ -1483,7 +1484,7 @@ const adminSubscriptions = createRoute({
   getParentRoute: () => adminRoute,
   path: "subscriptions",
   component: AdminSubscriptionsPage,
-  validateSearch: (search) => adminListSearch.parse(search),
+  validateSearch: (search) => adminSubscriptionsSearch.parse(search),
 });
 const adminGifts = createRoute({
   getParentRoute: () => adminRoute,

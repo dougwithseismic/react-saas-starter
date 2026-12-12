@@ -2,6 +2,18 @@
 
 ## 2026-12-12
 
+### Failed-payment dunning, 1-click card updates & cancel-save pause flow (PRD 165) · New
+- Automated **failed-payment dunning emails** now schedule Day 0, Day 3 and Day 7 reminders to
+  workspace owners and admins whenever a renewal payment fails, and cancel pending reminders the
+  moment payment succeeds or the subscription ends.
+- Upgraded the app-wide **payment-failure banner** and Billing page with a direct **Update payment
+  method** button that opens Stripe's card-update step in one click.
+- Added a two-step **Cancel or pause** flow on Organisation → Billing that captures why a workspace
+  is considering leaving and offers a 1-month billing pause before opening Stripe's cancel flow.
+- Added a **Retention & dunning** tab to **Admin → Subscriptions** showing exit surveys, save rate,
+  saved monthly revenue, and active/recent dunning reminders.
+- Try it: Organisation → Billing → **Cancel or pause**, and Admin → Subscriptions → **Retention & dunning**.
+
 ### Live background workers monitor & cleaner server architecture (PRD 163, part A) · Improved
 - Added a **Workers** tab to **Admin → Developers** showing live health for every periodic server
   sweep, queue and pruner (status, interval, run count, errors, last duration and admin-only error

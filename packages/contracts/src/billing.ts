@@ -621,7 +621,7 @@ export const billingPortalInputSchema = z.strictObject({
     .max(300)
     .regex(/^\/(?!\/)[^\s\\]*$/, "Choose a page of the site")
     .optional(),
-  flow: z.enum(["manage", "cancel"]).optional(),
+  flow: z.enum(["manage", "cancel", "payment_method_update"]).optional(),
 });
 export type BillingPortalInput = z.infer<typeof billingPortalInputSchema>;
 export const billingRedirectSchema = z.object({ url: z.url() });
@@ -661,3 +661,123 @@ export const invoiceListSchema = z.object({ invoices: z.array(invoiceSchema) });
 export type BillingSubscription = z.infer<typeof billingSubscriptionSchema>;
 export type BillingSummary = z.infer<typeof billingSummarySchema>;
 export type Invoice = z.infer<typeof invoiceSchema>;
+
+// Dunning & failed-payment recovery (PRD 165): three escalating emails per
+// failed invoice (Day 0, Day 3, Day 7), auto-cancelled once paid or ended.
+export const dunningSteps = [1, 2, 3] as const;
+export type DunningStep = (typeof dunningSteps)[number];
+export const dunningDelaysDays: Record<DunningStep, number> = {
+  1: 0,
+  2: 3,
+  3: 7,
+};
+export const dunningStatuses = [
+  "pending",
+  "sent",
+  "cancelled",
+  "failed",
+] as const;
+export type DunningStatus = (typeof dunningStatuses)[number];
+
+// Cancel-save exit survey & retention offers (PRD 165).
+export const cancelReasons = [
+  "too_expensive",
+  "missing_features",
+  "not_using",
+  "switching",
+  "temporary_pause",
+  "other",
+] as const;
+export type CancelReason = (typeof cancelReasons)[number];
+export const cancelReasonSchema = z.enum(cancelReasons);
+export const cancelReasonLabels: Record<CancelReason, string> = {
+  too_expensive: "Too expensive for what we use",
+  missing_features: "Missing features we need",
+  not_using: "We aren't using it enough",
+  switching: "Switching to another tool",
+  temporary_pause: "Taking a temporary break",
+  other: "Something else",
+};
+
+export const retentionActions = ["pause", "keep", "cancel"] as const;
+export type RetentionAction = (typeof retentionActions)[number];
+export const retentionOutcomes = [
+  "paused",
+  "kept",
+  "proceeded_to_cancel",
+] as const;
+export type RetentionOutcome = (typeof retentionOutcomes)[number];
+
+export const retentionActionInputSchema = z.object({
+  reason: cancelReasonSchema,
+  comment: z.string().trim().max(1000).optional(),
+  action: z.enum(retentionActions),
+  returnPath: z
+    .string()
+    .max(300)
+    .regex(/^\/(?!\/)[^\s\\]*$/, "Choose a page of the site")
+    .optional(),
+});
+export type RetentionActionInput = z.infer<typeof retentionActionInputSchema>;
+
+export const retentionActionResultSchema = z.object({
+  outcome: z.enum(retentionOutcomes),
+  /** Set when `outcome === "paused"`: ISO timestamp when billing resumes. */
+  resumesAt: z.string().nullable(),
+  /** Set when `outcome === "proceeded_to_cancel"`: Stripe portal cancel URL. */
+  portalUrl: z.url().nullable(),
+});
+export type RetentionActionResult = z.infer<typeof retentionActionResultSchema>;
+
+export const dunningNoticeItemSchema = z.object({
+  id: z.string(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+  invoiceId: z.string(),
+  step: z.number().int().min(1).max(3),
+  amountDue: z.number().int().nonnegative(),
+  currency: z.string(),
+  status: z.enum(dunningStatuses),
+  dueAt: z.string(),
+  sentAt: z.string().nullable(),
+  cancelledAt: z.string().nullable(),
+});
+export type DunningNoticeItem = z.infer<typeof dunningNoticeItemSchema>;
+
+export const cancellationFeedbackItemSchema = z.object({
+  id: z.string(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+  plan: z.string(),
+  monthlyValue: z.number().int().nonnegative(),
+  currency: z.string(),
+  reason: cancelReasonSchema,
+  comment: z.string().nullable(),
+  outcome: z.enum(retentionOutcomes),
+  createdAt: z.string(),
+});
+export type CancellationFeedbackItem = z.infer<
+  typeof cancellationFeedbackItemSchema
+>;
+
+export const adminRetentionReportSchema = z.object({
+  surveys: z.number().int().nonnegative(),
+  saved: z.number().int().nonnegative(),
+  paused: z.number().int().nonnegative(),
+  kept: z.number().int().nonnegative(),
+  cancelled: z.number().int().nonnegative(),
+  saveRate: z.number().min(0).max(100),
+  savedMonthlyMinor: z.number().int().nonnegative(),
+  currency: z.string(),
+  activeDunning: z.number().int().nonnegative(),
+  byReason: z.array(
+    z.object({
+      reason: cancelReasonSchema,
+      count: z.number().int().nonnegative(),
+      saved: z.number().int().nonnegative(),
+    }),
+  ),
+  recentFeedback: z.array(cancellationFeedbackItemSchema),
+  recentDunning: z.array(dunningNoticeItemSchema),
+});
+export type AdminRetentionReport = z.infer<typeof adminRetentionReportSchema>;

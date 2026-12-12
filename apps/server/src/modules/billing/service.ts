@@ -42,8 +42,9 @@ import {
   planPrices,
   usagePrices,
 } from "./config.js";
+import { createDunning, type DunningEmailSender } from "./dunning.js";
 import { createGifts } from "./gifts.js";
-import type { BillingHooks } from "./hooks.js";
+import { type BillingHooks, combineHooks } from "./hooks.js";
 import { coveringGrant, type PlanGrant } from "./plan-grants.js";
 import {
   hadSubscription,
@@ -51,6 +52,7 @@ import {
   organizationSubscriptions,
   type SubscriptionRow,
 } from "./queries.js";
+import { createRetention } from "./retention.js";
 import { createSeats } from "./seats.js";
 import {
   type BillingGateway,
@@ -77,6 +79,8 @@ export type BillingOptions = {
   // on, for tests; null sends none. By default the server's email, when
   // it's set up.
   sendEmail?: SendEmail | null;
+  // Replaces the dunning notice sender (PRD 165), for tests; null sends none.
+  sendDunningNotice?: DunningEmailSender | null;
   // The clock a webhook's own rows are stamped with where Stripe's time
   // won't do: an abandoned checkout is kept when it's written (PRD 151),
   // so a late delivery isn't behind the automations' cursor. Tests share
@@ -115,7 +119,17 @@ export function createBilling(
 ) {
   const analytics = options.analytics ?? noopAnalytics;
   const logger = options.logger ?? quiet;
-  const hooks = options.hooks ?? {};
+  const dunning = createDunning(db, env, {
+    sendNotice: options.sendDunningNotice,
+    emailReady:
+      options.sendDunningNotice !== undefined
+        ? options.sendDunningNotice !== null
+        : undefined,
+    logger,
+    now: options.now,
+  });
+  // Dunning hooks run before caller/affiliate hooks so lock ordering (PRD 138) is preserved.
+  const hooks = combineHooks(dunning.hooks, options.hooks ?? {});
   const prices = planPrices(env);
   const enabled = missingBillingSettings(env).length === 0;
   // The starter's own demo, the site with the shared read-only login: its
@@ -179,6 +193,25 @@ export function createBilling(
     logger,
     sendEmail,
     billingUrl,
+  });
+  const retention = createRetention(db, {
+    now: options.now,
+    assertManager: async (organizationId, userId) => {
+      await manager(organizationId, userId);
+    },
+    pauseAtStripe: async (input) => {
+      const stripeGateway = live();
+      const pause = stripeGateway.pauseSubscription?.bind(stripeGateway);
+      if (!pause) {
+        throw new HTTPException(503, {
+          message:
+            "Pausing subscriptions isn't available on this billing gateway.",
+        });
+      }
+      await stripeCall(() => pause(input));
+    },
+    openCancelPortal: (organizationId, userId, returnPath) =>
+      openPortal(organizationId, userId, { flow: "cancel", returnPath }),
   });
 
   // A site page, back from a paywall's checkout (PRD 94).
@@ -485,6 +518,45 @@ export function createBilling(
     return quantity;
   }
 
+  async function openPortal(
+    organizationId: string,
+    userId: string,
+    // Members' home (PRD 101) and dunning banner (PRD 165): the site page
+    // to come back to, and optionally Stripe's cancel or payment-method step.
+    portalOptions: BillingPortalInput = {},
+  ) {
+    const stripeGateway = live();
+    await manager(organizationId, userId);
+    const customer = await customerId(organizationId);
+    if (!customer)
+      throw new HTTPException(409, {
+        message: "There is no billing account yet. Choose a plan first.",
+      });
+    refuseSample(customer);
+    let cancelSubscription: string | undefined;
+    if (portalOptions.flow === "cancel") {
+      const { open } = await organizationSubscriptions(db, organizationId);
+      if (!open || open.cancelAtPeriodEnd || open.cancelAt)
+        throw new HTTPException(409, {
+          message: open
+            ? "This membership is already set to end."
+            : "There's no membership to cancel.",
+        });
+      cancelSubscription = open.id;
+    }
+    return stripeCall(() =>
+      stripeGateway.createPortal({
+        customerId: customer,
+        returnUrl: portalOptions.returnPath
+          ? `${env.APP_ORIGIN}${portalOptions.returnPath}`
+          : billingUrl(organizationId),
+        ...(cancelSubscription ? { cancelSubscription } : {}),
+        ...(portalOptions.flow === "payment_method_update"
+          ? { paymentMethodUpdate: true }
+          : {}),
+      }),
+    );
+  }
   return {
     enabled,
     seats,
@@ -492,6 +564,8 @@ export function createBilling(
     claims,
     gifts,
     yearly,
+    dunning,
+    retention,
     /**
      * Counts `quantity` units of a meter for an organisation, once per
      * idempotency key; 402 (USAGE_LIMIT_REACHED) on a hard-capped meter
@@ -768,43 +842,7 @@ export function createBilling(
       await manager(organizationId, userId);
       await yearly.dismiss(organizationId, offerId, userId);
     },
-    async openPortal(
-      organizationId: string,
-      userId: string,
-      // Members' home (PRD 101): the site page to come back to, and
-      // Stripe's cancel step for the open subscription. Stripe's webhook
-      // still records whatever the member changes there.
-      options: BillingPortalInput = {},
-    ) {
-      const stripeGateway = live();
-      await manager(organizationId, userId);
-      const customer = await customerId(organizationId);
-      if (!customer)
-        throw new HTTPException(409, {
-          message: "There is no billing account yet. Choose a plan first.",
-        });
-      refuseSample(customer);
-      let cancelSubscription: string | undefined;
-      if (options.flow === "cancel") {
-        const { open } = await organizationSubscriptions(db, organizationId);
-        if (!open || open.cancelAtPeriodEnd || open.cancelAt)
-          throw new HTTPException(409, {
-            message: open
-              ? "This membership is already set to end."
-              : "There's no membership to cancel.",
-          });
-        cancelSubscription = open.id;
-      }
-      return stripeCall(() =>
-        stripeGateway.createPortal({
-          customerId: customer,
-          returnUrl: options.returnPath
-            ? `${env.APP_ORIGIN}${options.returnPath}`
-            : billingUrl(organizationId),
-          ...(cancelSubscription ? { cancelSubscription } : {}),
-        }),
-      );
-    },
+    openPortal,
     async invoices(organizationId: string, userId: string) {
       const stripeGateway = live();
       await manager(organizationId, userId);

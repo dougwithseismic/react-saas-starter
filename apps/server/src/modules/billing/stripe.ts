@@ -51,7 +51,15 @@ export interface BillingGateway {
      * it (PRD 101), and comes back to returnUrl after.
      */
     cancelSubscription?: string;
+    /** Opens directly on Stripe's payment method update step (PRD 165). */
+    paymentMethodUpdate?: boolean;
   }): Promise<string>;
+  /** Pauses billing collection until `resumesAt` (PRD 165 cancel-save offer). */
+  pauseSubscription?(input: {
+    subscriptionId: string;
+    resumesAt: Date;
+    idempotencyKey: string;
+  }): Promise<void>;
   listInvoices(customerId: string): Promise<Invoice[]>;
   // The invoice a payment intent paid, or null for a payment that wasn't
   // for an invoice. Used to match refunds to invoices.
@@ -371,24 +379,48 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
       if (!session.url) throw new Error("Checkout session has no URL");
       return { id: session.id, url: session.url };
     },
-    async createPortal({ customerId, returnUrl, cancelSubscription }) {
+    async createPortal({
+      customerId,
+      returnUrl,
+      cancelSubscription,
+      paymentMethodUpdate,
+    }) {
+      const flowData = cancelSubscription
+        ? ({
+            type: "subscription_cancel",
+            subscription_cancel: { subscription: cancelSubscription },
+            after_completion: {
+              type: "redirect",
+              redirect: { return_url: returnUrl },
+            },
+          } as const)
+        : paymentMethodUpdate
+          ? ({
+              type: "payment_method_update",
+              after_completion: {
+                type: "redirect",
+                redirect: { return_url: returnUrl },
+              },
+            } as const)
+          : undefined;
       const session = await stripe.billingPortal.sessions.create({
         customer: customerId,
         return_url: returnUrl,
-        ...(cancelSubscription
-          ? {
-              flow_data: {
-                type: "subscription_cancel",
-                subscription_cancel: { subscription: cancelSubscription },
-                after_completion: {
-                  type: "redirect",
-                  redirect: { return_url: returnUrl },
-                },
-              },
-            }
-          : {}),
+        ...(flowData ? { flow_data: flowData } : {}),
       });
       return session.url;
+    },
+    async pauseSubscription({ subscriptionId, resumesAt, idempotencyKey }) {
+      await stripe.subscriptions.update(
+        subscriptionId,
+        {
+          pause_collection: {
+            behavior: "void",
+            resumes_at: Math.floor(resumesAt.getTime() / 1000),
+          },
+        },
+        { idempotencyKey },
+      );
     },
     async listInvoices(customerId) {
       const invoices = await stripe.invoices.list({
