@@ -178,6 +178,7 @@ test("each tab has its own address and the header names the organisation", async
     "Billing",
     "Single sign-on",
     "Audit log",
+    "API & Webhooks",
   ]);
   await expect(organisationTab(page, "General")).toHaveAttribute(
     "aria-current",
@@ -559,7 +560,7 @@ test("the read-only demo sees every tab, with nothing to change", async ({
   const tabs = page
     .getByRole("navigation", { name: "Organisation settings" })
     .getByRole("link");
-  await expect(tabs).toHaveCount(5);
+  await expect(tabs).toHaveCount(6);
   await expect(page.getByLabel("Organisation name")).toBeDisabled();
   await expect(
     page.getByRole("button", { name: /Delete organisation/ }),

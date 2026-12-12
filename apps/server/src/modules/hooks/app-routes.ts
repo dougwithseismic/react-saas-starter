@@ -43,6 +43,7 @@ import {
   type RequireFlagOptions,
 } from "../flags/middleware.js";
 import type { Flags } from "../flags/service.js";
+import type { AuthenticatedOrgApiKey } from "../org-api/keys.js";
 import type { App, HookLogger } from "./define.js";
 
 /** What every route under /api/app can read: `c.var.db`, `c.var.logger`. */
@@ -61,10 +62,57 @@ type Kit = {
   recordUsage: Usage["record"];
   // Runtime feature flags (PRD 166): gate buyer routes with `requireFlag`.
   flags?: Pick<Flags, "isEnabled">;
+  // Organisation-scoped Bearer API keys (`org_live_...` / `org_test_...`, PRD 164).
+  authenticateApiKey?: (
+    token: string,
+  ) => Promise<AuthenticatedOrgApiKey | null>;
 };
-type KitEnv = { Variables: { appKit: Kit } };
-const readMethods = new Set(["GET", "HEAD"]);
+type KitEnv = {
+  Variables: { appKit: Kit; apiCallsMetered?: boolean };
+};
+const readMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 const tags = ["App"];
+const orgBearerPattern = /^Bearer\s+(org_\S+)$/i;
+
+function orgBearerToken(c: Context): string | null {
+  const header = c.req.header("authorization");
+  if (!header) return null;
+  const match = orgBearerPattern.exec(header.trim());
+  return match?.[1] ?? null;
+}
+
+function apiKeySession(apiKey: AuthenticatedOrgApiKey): Session {
+  const now = new Date();
+  const user = {
+    id: apiKey.createdBy ?? `apikey:${apiKey.id}`,
+    name: apiKey.name,
+    email: "",
+    emailVerified: false,
+    image: null,
+    createdAt: now,
+    updatedAt: now,
+    role: "user",
+    banned: false,
+    banReason: null,
+    banExpires: null,
+    twoFactorEnabled: false,
+    onboardedAt: now,
+    canPublish: false,
+  } as unknown as Session["user"];
+  const session = {
+    id: `apikey:${apiKey.id}`,
+    userId: user.id,
+    token: "",
+    expiresAt: new Date(now.getTime() + 60_000),
+    createdAt: now,
+    updatedAt: now,
+    ipAddress: null,
+    userAgent: null,
+    activeOrganizationId: apiKey.organizationId,
+    impersonatedBy: null,
+  } as unknown as Session["session"];
+  return { user, session };
+}
 
 // The helpers, so appRoute can say in the document that a route needs a
 // session, or may answer 402 or 429.
@@ -214,10 +262,57 @@ export function requireEntitlement(feature: Feature) {
       Variables: SignedIn["Variables"] & {
         organizationId: string;
         entitlements: Entitlements;
+        apiKey?: AuthenticatedOrgApiKey;
       };
     }>(async (c, next) => {
+      const kit = kitOf(c);
+      const bearer = orgBearerToken(c);
+      if (bearer) {
+        const apiKey = kit.authenticateApiKey
+          ? await kit.authenticateApiKey(bearer)
+          : null;
+        if (!apiKey)
+          throw new HTTPException(401, {
+            message: "Invalid, expired, or revoked API key",
+          });
+        const isRead = readMethods.has(c.req.method);
+        const neededScope = isRead ? "read" : "write";
+        const hasScope = isRead
+          ? apiKey.scopes.includes("read") || apiKey.scopes.includes("write")
+          : apiKey.scopes.includes("write");
+        if (!hasScope)
+          throw new HTTPException(403, {
+            message: `This API key lacks the "${neededScope}" scope`,
+            cause: { code: "INSUFFICIENT_SCOPE" },
+          });
+        const entitlements = await kit.entitlements(apiKey.organizationId);
+        if (
+          !hasFeature(entitlements, "apiAccess") ||
+          !hasFeature(entitlements, feature)
+        )
+          throw new HTTPException(403, {
+            message: `This organisation's plan doesn't include ${hasFeature(entitlements, "apiAccess") ? feature : "apiAccess"}`,
+            cause: { code: upgradeRequiredCode },
+          });
+        // Meter programmatic org API key calls against `apiCalls` (PRD 164).
+        await kit.recordUsage(
+          apiKey.organizationId,
+          "apiCalls",
+          1,
+          randomUUID(),
+        );
+        (c as unknown as Context<KitEnv>).set("apiCallsMetered", true);
+        const synthetic = apiKeySession(apiKey);
+        c.set("user", synthetic.user);
+        c.set("session", synthetic);
+        c.set("organizationId", apiKey.organizationId);
+        c.set("entitlements", entitlements);
+        c.set("apiKey", apiKey);
+        await next();
+        return;
+      }
       const session = await sessionOf(c);
-      const checked = await activeEntitlement(kitOf(c), session, feature);
+      const checked = await activeEntitlement(kit, session, feature);
       if (!checked.ok)
         throw new HTTPException(403, {
           message: checked.message,
@@ -269,7 +364,11 @@ export function meterUsage(meter: MeterId, quantity = 1) {
       `meterUsage: "${meter}" isn't one of the plans' meters (${meterIds.join(", ")})`,
     );
   const middleware = createMiddleware(async (c, next) => {
-    await recordUsage(c, meter, quantity, randomUUID());
+    const already =
+      meter === "apiCalls" &&
+      Boolean((c as unknown as Context<KitEnv>).get("apiCallsMetered"));
+    const remaining = already ? quantity - 1 : quantity;
+    if (remaining > 0) await recordUsage(c, meter, remaining, randomUUID());
     await next();
   });
   metered.add(middleware);

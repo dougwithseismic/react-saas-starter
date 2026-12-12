@@ -26,6 +26,7 @@ import type { MetaEventsService } from "../feeds/events.js";
 import type { AppEvents } from "../hooks/service.js";
 import type { Licenses } from "../licenses/service.js";
 import { paidWelcomeHooks, type Welcome } from "../newsletter/welcome.js";
+import type { OrgWebhooks } from "../org-api/webhooks.js";
 import { storeOrderHooks } from "../store/orders.js";
 import { type BillingHooks, combineHooks } from "./hooks.js";
 import { type Billing, createBilling } from "./service.js";
@@ -47,6 +48,8 @@ export type BillingWiringDeps = {
   affiliates: Affiliates;
   /** Lazy getter because newsletter may be constructed after billing. */
   welcome: () => Pick<Welcome, "hooks"> | undefined;
+  /** Organisation-level self-serve webhooks (PRD 164). */
+  orgWebhooks?: Pick<OrgWebhooks, "hooks">;
   /** Optional extra listeners appended before the affiliate lock boundary. */
   extraHooks?: readonly BillingHooks[];
 };
@@ -82,6 +85,7 @@ export function buildBillingHooks(
     meta,
     affiliates,
     welcome,
+    orgWebhooks,
     extraHooks = [],
   } = deps;
   const sendEmail = createEmailSender(env);
@@ -143,6 +147,8 @@ export function buildBillingHooks(
     meta.hooks,
     // The paid welcome emails (PRD 100, part B).
     paidWelcomeHooks(welcome),
+    // Organisation-level self-serve webhooks (PRD 164).
+    ...(orgWebhooks ? [orgWebhooks.hooks] : []),
     ...extraHooks,
     // Affiliates stay last (PRD 138 lock-ordering invariant).
     affiliates.hooks,

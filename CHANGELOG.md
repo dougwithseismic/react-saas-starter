@@ -2,6 +2,20 @@
 
 ## 2026-12-12
 
+### Organisation-scoped customer API keys & self-serve org webhooks (PRD 164) · New
+- Added **Organisation-scoped API keys** (`org_live_…` / `org_test_…`) stored as SHA-256 hashes with
+  `read` and `write` scopes, optional expiry, one-time plaintext reveal, and instant revocation.
+- Updated `/api/app/*` routes behind `requireEntitlement` to accept `Authorization: Bearer org_…`
+  alongside session cookies, enforcing scopes and the `apiAccess` entitlement, updating `lastUsedAt`,
+  and metering `apiCalls` automatically.
+- Added **self-serve organisation outbound webhooks** (`member.joined`, `member.removed`,
+  `billing.plan_changed`, `api_key.created`, `api_key.revoked`, `test.ping`) with SSRF address
+  protection, HMAC-SHA256 signing (`X-Webhook-Signature`), secret rotation, test pings, exponential
+  retry backoff on the background scheduler, delivery logs, and manual retry.
+- Added the **API & Webhooks** tab to **Organisation settings** (`/organisation/api`) with a plan
+  upgrade nudge when `apiAccess` isn't included and 10/page `@repo/ui` `DataTable` views for keys
+  and deliveries.
+
 ### Runtime feature flags & gradual rollouts (PRD 166) · New
 - Added a database-backed **runtime feature-flag system** (`feature_flags`) with instant kill
   switches, deterministic percentage rollouts (`0–100%`), plan-tier targeting (`free`, `pro`,

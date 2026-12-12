@@ -40,3 +40,4 @@ Provide a first-class, database-backed runtime feature-flag and gradual rollout 
 - Built on branch `autopilot/166-feature-flags` with Drizzle migration `0181_feature-flags.sql` (`feature_flags` table).
 - Registered `schema.featureFlags` text columns in `apps/server/src/modules/media/usage-sources.ts` so media usage invariants stay 100% green.
 - Registered `/admin/flags` in `apps/web/src/features/admin/nav.ts` (Settings group), `apps/web/src/app/router.tsx`, and `apps/web/src/features/admin-search/registry.ts` (⌘K command bar).
+- Live verification (2026-12-12, PR #379, `a28bb95f4`): Railway `server` + `web` `SUCCESS`, `/health/ready` 200, `/api/flags` 200 `private, no-store`, `/api/admin/flags` 401 signed out, `/admin/flags` verified in browser with 3 tiles (`Total flags: 0`, `Enabled: 0`, `Gradual or targeted: 0`), sidebar nav link, read-only buttons disabled, 0 console errors, 0 failed network requests across 50 requests.

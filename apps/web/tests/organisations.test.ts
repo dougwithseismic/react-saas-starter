@@ -76,6 +76,7 @@ describe("organisation tabs", () => {
     expect(tabOf("/organisation/")).toBe("general");
     expect(tabOf("/organisation/members")).toBe("members");
     expect(tabOf("/organisation/audit")).toBe("audit");
+    expect(tabOf("/organisation/api")).toBe("api");
     expect(tabOf("/dashboard")).toBeNull();
   });
 
@@ -88,9 +89,16 @@ describe("organisation tabs", () => {
       "billing",
       "sso",
       "audit",
+      "api",
     ]);
     // Single sign-on is the owners' alone.
-    expect(ids("admin")).toEqual(["general", "members", "billing", "audit"]);
+    expect(ids("admin")).toEqual([
+      "general",
+      "members",
+      "billing",
+      "audit",
+      "api",
+    ]);
     expect(ids("member")).toEqual(["general", "members"]);
     // A member who followed a link to Billing still sees where they are.
     expect(ids("member", "billing")).toEqual(["general", "members", "billing"]);

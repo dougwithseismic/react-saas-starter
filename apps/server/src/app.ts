@@ -179,6 +179,11 @@ import { isPodcastFile } from "./modules/newsletter/podcast-routes.js";
 import { newsletterOpens } from "./modules/newsletter/routes.js";
 import { newsletterSources } from "./modules/newsletter/sources.js";
 import { createPostTranslations } from "./modules/newsletter/translations.js";
+import { createOrgApiKeys, type OrgApiKeys } from "./modules/org-api/keys.js";
+import {
+  createOrgWebhooks,
+  type OrgWebhooks,
+} from "./modules/org-api/webhooks.js";
 import { commentPaths } from "./modules/pages/comment-routes.js";
 import {
   createPageComments,
@@ -263,6 +268,8 @@ export type AppOptions = {
   links?: Links;
   bookings?: Bookings;
   flags?: Flags;
+  orgApiKeys?: OrgApiKeys;
+  orgWebhooks?: OrgWebhooks;
   scheduler?: Pick<TaskScheduler, "snapshot">;
   linkAdapters?: {
     domain?: ShortDomainAdapters;
@@ -434,6 +441,22 @@ function buildApp(
       allowLocal: localWebhooksAllowed(env),
       beforeSend: signFileLinks(env),
     });
+  // Organisation-scoped API keys & self-serve org webhooks (PRD 164).
+  const orgWebhooks =
+    options.orgWebhooks ??
+    createOrgWebhooks(db, {
+      logger,
+      allowLocal: localWebhooksAllowed(env),
+    });
+  const orgApiKeys =
+    options.orgApiKeys ??
+    createOrgApiKeys(db, {
+      production: env.NODE_ENV === "production",
+      logger,
+      onEvent: (organizationId, event, data) => {
+        void orgWebhooks.dispatch(organizationId, event, data);
+      },
+    });
   // Forms (PRD 73). Submissions are stored events for experiment goals.
   const forms =
     options.forms ??
@@ -584,6 +607,7 @@ function buildApp(
       meta,
       affiliates,
       welcome: () => newsletter.welcome,
+      orgWebhooks,
     });
   const app = new OpenAPIHono<AppEnv>();
   app.use("*", requestId());
@@ -1120,6 +1144,8 @@ function buildApp(
       onSiteChange: (clear) => siteCaches.register(clear),
       scheduler: options.scheduler,
       flags,
+      orgWebhooks,
+      orgApiKeys,
     }),
   );
   // The buyer's own routes (PRD 105, part B) under /api/app, if any.
@@ -1131,6 +1157,7 @@ function buildApp(
     entitlements: (organizationId) => billing.entitlements(organizationId),
     recordUsage: billing.recordUsage,
     flags,
+    authenticateApiKey: orgApiKeys.authenticateKey,
   });
   if (buyerRoutes) app.route("/api/app", buyerRoutes);
   app.route("/api", handbookRoutes(auth, handbook));

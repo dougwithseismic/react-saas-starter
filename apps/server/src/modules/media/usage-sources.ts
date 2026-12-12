@@ -1577,6 +1577,12 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
         ],
       ],
       [schema.webhookEvents, ["type", "key", "payload"]],
+      [schema.orgApiKeys, ["name", "prefix", "key_hash", "scopes"]],
+      [schema.orgWebhookEndpoints, ["url", "description", "secret", "events"]],
+      [
+        schema.orgWebhookDeliveries,
+        ["event", "event_id", "payload", "status", "response_body", "error"],
+      ],
       [schema.formDeliveries, ["status", "last_error", "claim_token"]],
       [
         schema.dataExports,

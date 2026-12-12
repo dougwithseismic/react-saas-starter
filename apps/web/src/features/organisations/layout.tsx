@@ -28,6 +28,7 @@ import {
 } from "@tanstack/react-router";
 import {
   Building2,
+  Code2,
   CreditCard,
   KeyRound,
   Plus,
@@ -62,6 +63,7 @@ const icons: Record<OrganisationTabId, typeof Users> = {
   billing: CreditCard,
   sso: KeyRound,
   audit: ScrollText,
+  api: Code2,
 };
 
 /** "Pro", "Pro trial · 9 days left", "Free"; null while billing is off. */
