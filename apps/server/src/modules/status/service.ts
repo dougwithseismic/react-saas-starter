@@ -49,7 +49,11 @@ import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
 import { type EmailEnv, missingEmailSettings } from "../auth/email.js";
-import { missingBillingSettings } from "../billing/config.js";
+import {
+  type ActivePaymentEnv,
+  hasAnyActivePaymentSetting,
+  missingActivePaymentSettings,
+} from "../billing/config.js";
 import { attemptTask, describeError } from "../hooks/run.js";
 
 export const statusChecksJob = "status-checks";
@@ -108,14 +112,8 @@ function settings(key: string | undefined, missing: string[]): CheckResult {
 /** The real checks, from the server's own settings. */
 export function statusChecksFor(
   db: Database,
-  env: Pick<
-    Environment,
-    | "PORT"
-    | "WEB_TEMPLATE_URL"
-    | "APP_ORIGIN"
-    | "STRIPE_SECRET_KEY"
-    | "STRIPE_WEBHOOK_SECRET"
-  > &
+  env: Pick<Environment, "PORT" | "WEB_TEMPLATE_URL" | "APP_ORIGIN"> &
+    ActivePaymentEnv &
     EmailEnv,
   transport: typeof fetch = fetch,
 ): StatusChecks {
@@ -138,7 +136,10 @@ export function statusChecksFor(
         missingEmailSettings(env),
       ),
     billing: async () =>
-      settings(env.STRIPE_SECRET_KEY, missingBillingSettings(env)),
+      settings(
+        hasAnyActivePaymentSetting(env) ? "configured" : undefined,
+        missingActivePaymentSettings(env),
+      ),
   };
 }
 

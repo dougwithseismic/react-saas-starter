@@ -281,8 +281,8 @@ export default function BillingPage() {
           {paidYearly
             ? `${data.organization.name}'s ${plans[data.plan].name} is paid yearly now.`
             : switching
-              ? "Switching to yearly. Stripe is confirming it, which takes a few seconds."
-              : "Stripe hasn't confirmed the switch yet. Refresh this page in a minute."}
+              ? `Switching to yearly. ${data.providerName ?? "Your payment provider"} is confirming it, which takes a few seconds.`
+              : `${data.providerName ?? "Your payment provider"} hasn't confirmed the switch yet. Refresh this page in a minute.`}
         </p>
       )}
       <Feedback
@@ -426,7 +426,8 @@ export function BillingDetails({
     <div className="card-grid">
       {!enabled && (
         <p className="feedback wide" role="status">
-          Billing is switched off because the server has no Stripe keys. Plans
+          Billing is switched off because the server has no{" "}
+          {summary.providerName ?? "payment provider"} keys configured. Plans
           can't be bought or changed until they are set.
         </p>
       )}

@@ -739,6 +739,14 @@ Lanes:
 - [x] (shipping 2026-12-12, PR #398, no migration) PRD 177 — Paddle Billing & Lemon Squeezy Merchant of Record Adapters (HMAC-SHA256 verified webhooks, hosted checkout & customer portal REST adapters, normalized event mapping, and signed-fixture unit tests). Spec in `docs/prds/177-paddle-and-lemon-squeezy-adapters.md`. L.
 - [x] (shipping 2026-12-12, PR #399, no migration) PRD 178 — Whop Payments Adapter, Unified Multi-Provider Checkout Routing, Payment Providers Docs & PRD 154 Part B (comparison page updates + "Leaving Lemon Squeezy" guide). Spec in `docs/prds/178-whop-payments-and-mor-docs.md`. L.
 
+### Wave: 100% Stripe-optional payments & commerce (planned 2026-12-12, user's brief: "Are we also for Lemon Squeezy, Paddle, and Wop? We've got the whole: you don't need Stripe for any of it, right, or not? ... Yeah man thats what we need.")
+
+Decouples every remaining billing, commerce, and readiness surface from Stripe so a founder can run the entire platform — SaaS plans, invoices, pauses, seat sync, credit top-ups, gift memberships, paid 1:1 bookings & packages, and the full store — on **Paddle**, **Lemon Squeezy**, or **Whop** with **zero Stripe keys**, while preserving 100% backward compatibility for Stripe and Stripe Managed Payments.
+
+- [x] (shipping 2026-12-12, PR #401, no migration) PRD 179 — Provider-Agnostic Platform Readiness & Subscription Parity (`Admin → Setup`, `/status`, Automations, Organisations, `listInvoices`, `pauseSubscription`, `updateSeats`, `switchInterval`, and provider-aware Billing UI copy). Spec in `docs/prds/179-provider-agnostic-readiness-and-sub-parity.md`. L.
+- [ ] (queued after PRD 179, no migration) PRD 180 — Provider-Agnostic One-Time Checkout for Credit Top-Ups, Gift Memberships & Paid 1:1 Bookings/Packages across Paddle, Lemon Squeezy, and Whop with unified webhook fulfillment and refunds. Spec in `docs/prds/180-provider-agnostic-onetime-checkout.md`. L.
+- [ ] (queued after PRD 180, no migration) PRD 181 — Provider-Agnostic Store Checkout (Hosted MoR checkout for digital products, courses, bundles & tickets, server-applied discounts, webhook order fulfillment & refunds, `/checkout` hosted mode, and updated docs). Spec in `docs/prds/181-provider-agnostic-store-checkout.md`. L.
+
 ## UX
 - [x] (LIVE 2026-12-10 557fd94e9; seen verifying PRD 147 C2) The account-email canvas drew a button's `{{title}}` raw (the ticket and after-event emails): a button's words now show their sample ("Watch the replay"), checked in production.
 - [x] (LIVE 2026-12-10 c9ebdca31, #338; seen verifying PRD 147 C2) An account email on the canvas now draws the blocks the server builds: the after-event "How was it?" scores, the ticket's time, place and QR code (inline for the canvas only), and Images off hides them. Checked in production.

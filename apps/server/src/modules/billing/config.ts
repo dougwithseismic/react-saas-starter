@@ -3,32 +3,111 @@ import {
   billingIntervals,
   isPerSeat,
   type PaidPlanId,
+  type PaymentProviderId,
   paidPlanIds,
+  paymentProviderMeta,
   plans,
 } from "@repo/contracts";
 import type { Environment } from "../../config/env.js";
 
 const billingSettings = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"] as const;
 
-// Billing runs only with both keys. Without them checkout, the portal and the
-// webhook answer 503 and the billing page says billing is switched off.
+// Billing runs on Stripe only with both keys.
 export function missingBillingSettings(
   env: Pick<Environment, (typeof billingSettings)[number]>,
 ) {
   return billingSettings.filter((name) => !env[name]);
 }
 
-// The store's checkout (PRD 93) runs on billing's keys and needs the
-// browser's too. Named in the logs, in Admin → Setup and, for an admin,
-// in the checkout preview (PRD 104).
-export function missingStoreCheckoutSettings(
-  env: Pick<
+export type ActivePaymentEnv = Partial<
+  Pick<
     Environment,
-    (typeof billingSettings)[number] | "STRIPE_PUBLISHABLE_KEY"
-  >,
-): string[] {
+    | "PAYMENT_PROVIDER"
+    | "STRIPE_MANAGED_PAYMENTS"
+    | "STRIPE_SECRET_KEY"
+    | "STRIPE_WEBHOOK_SECRET"
+    | "STRIPE_PUBLISHABLE_KEY"
+    | "STRIPE_PRICE_PRO"
+    | "STRIPE_PRICE_TEAM"
+    | "PADDLE_API_KEY"
+    | "PADDLE_WEBHOOK_SECRET"
+    | "PADDLE_PRICE_PRO"
+    | "PADDLE_PRICE_TEAM"
+    | "LEMONSQUEEZY_API_KEY"
+    | "LEMONSQUEEZY_STORE_ID"
+    | "LEMONSQUEEZY_WEBHOOK_SECRET"
+    | "LEMONSQUEEZY_VARIANT_PRO"
+    | "LEMONSQUEEZY_VARIANT_TEAM"
+    | "WHOP_API_KEY"
+    | "WHOP_COMPANY_ID"
+    | "WHOP_WEBHOOK_SECRET"
+    | "WHOP_PLAN_PRO"
+    | "WHOP_PLAN_TEAM"
+  >
+>;
+
+/**
+ * Resolves the active payment provider from environment settings (PRD 179).
+ * Defaults to `"stripe"` (or `"stripe_managed"` when `STRIPE_MANAGED_PAYMENTS=on`).
+ */
+export function activePaymentProvider(
+  env: Pick<ActivePaymentEnv, "PAYMENT_PROVIDER" | "STRIPE_MANAGED_PAYMENTS">,
+): PaymentProviderId {
+  const configured = env.PAYMENT_PROVIDER ?? "stripe";
+  if (configured === "stripe" && env.STRIPE_MANAGED_PAYMENTS) {
+    return "stripe_managed";
+  }
+  return configured;
+}
+
+/**
+ * Missing environment variables required to run billing on the currently active
+ * payment provider (`stripe`, `stripe_managed`, `paddle`, `lemonsqueezy`, or `whop`).
+ * Zero Stripe keys are required when an MoR provider is selected (PRD 179).
+ */
+export function missingActivePaymentSettings(env: ActivePaymentEnv): string[] {
+  const provider = activePaymentProvider(env);
+  if (provider === "stripe" || provider === "stripe_managed") {
+    const missing: string[] = [];
+    if (!env.STRIPE_SECRET_KEY) missing.push("STRIPE_SECRET_KEY");
+    if (!env.STRIPE_WEBHOOK_SECRET) missing.push("STRIPE_WEBHOOK_SECRET");
+    return missing;
+  }
+  const meta = paymentProviderMeta[provider];
+  const record = env as Record<string, unknown>;
+  return meta.requiredEnvVars.filter((name) => {
+    const value = record[name];
+    return (
+      value === undefined || value === null || value === "" || value === false
+    );
+  });
+}
+
+/** True when the active payment provider has its required credentials set. */
+export function isBillingConfigured(env: ActivePaymentEnv): boolean {
+  return missingActivePaymentSettings(env).length === 0;
+}
+
+/** True when at least one credential of the active payment provider is set. */
+export function hasAnyActivePaymentSetting(env: ActivePaymentEnv): boolean {
+  const provider = activePaymentProvider(env);
+  if (provider === "stripe" || provider === "stripe_managed") {
+    return Boolean(env.STRIPE_SECRET_KEY || env.STRIPE_WEBHOOK_SECRET);
+  }
+  const meta = paymentProviderMeta[provider];
+  const record = env as Record<string, unknown>;
+  return meta.requiredEnvVars.some((name) => Boolean(record[name]));
+}
+
+// The store's checkout (PRD 93, PRD 181): uses Stripe's keys + publishable key
+// when on Stripe, or the active MoR provider's credentials when on Paddle/LS/Whop.
+export function missingStoreCheckoutSettings(env: ActivePaymentEnv): string[] {
+  const provider = activePaymentProvider(env);
+  if (provider !== "stripe" && provider !== "stripe_managed") {
+    return missingActivePaymentSettings(env);
+  }
   return [
-    ...missingBillingSettings(env),
+    ...missingActivePaymentSettings(env),
     ...(env.STRIPE_PUBLISHABLE_KEY ? [] : ["STRIPE_PUBLISHABLE_KEY"]),
   ];
 }

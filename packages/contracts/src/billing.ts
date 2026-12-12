@@ -559,8 +559,11 @@ export const billingSubscriptionSchema = z.object({
   paymentFailedAt: z.string().nullable(),
 });
 export const billingSummarySchema = z.object({
-  // false when the server has no Stripe keys; every organisation is on Free.
+  // false when the server has no active payment provider keys; every organisation is on Free.
   enabled: z.boolean(),
+  // Active payment provider id & display name (PRD 179).
+  provider: z.string().optional(),
+  providerName: z.string().optional(),
   organization: z.object({ id: z.string(), name: z.string() }),
   canManage: z.boolean(),
   plan: planIdSchema,

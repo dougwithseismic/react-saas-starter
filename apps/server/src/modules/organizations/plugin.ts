@@ -6,7 +6,7 @@ import type { Environment } from "../../config/env.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { type createEmailSender, emailConfigured } from "../auth/email.js";
 import type { Claims } from "../billing/claims.js";
-import { missingBillingSettings, planPrices } from "../billing/config.js";
+import { isBillingConfigured, planPrices } from "../billing/config.js";
 import { organizationSubscriptions } from "../billing/queries.js";
 import { createSeats, type SeatCheck, type Seats } from "../billing/seats.js";
 import type { AppEvents } from "../hooks/service.js";
@@ -41,10 +41,10 @@ export function createOrganizationPlugin(
   env: Environment,
   sendEmail: ReturnType<typeof createEmailSender>,
   analytics: AnalyticsSink = noopAnalytics,
-  // Billing's seats (PRD 63). Without them seat changes are recorded and
-  // nothing is sent to Stripe.
+  // Billing's seats (PRD 63, PRD 179). Without an active payment provider
+  // configured, seat changes are recorded locally and nothing is sent.
   seats: Seats = createSeats(db, {
-    enabled: missingBillingSettings(env).length === 0,
+    enabled: isBillingConfigured(env),
     gateway: null,
     prices: planPrices(env),
   }),

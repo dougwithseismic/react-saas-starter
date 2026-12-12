@@ -7,6 +7,7 @@ import {
 import {
   type BillingInterval,
   billingIntervalSchema,
+  type Invoice,
   type NormalizedBillingEvent,
   normalizedBillingEventSchema,
   type PaidPlanId,
@@ -853,6 +854,96 @@ export function createWhopAdapter(
     return { ok: true, event: normalized };
   }
 
+  async function listInvoices(input: {
+    providerCustomerId: string;
+    providerSubscriptionId?: string | null;
+  }): Promise<Invoice[]> {
+    if (!env.WHOP_API_KEY) return [];
+    const membershipId =
+      input.providerSubscriptionId?.replace(/^whop:/, "").trim() || null;
+    if (!membershipId) return [];
+
+    let response: Response;
+    try {
+      response = await fetchImpl(
+        `${WHOP_API_BASE}/payments?membership_id=${encodeURIComponent(membershipId)}&per=24`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${env.WHOP_API_KEY}`,
+            Accept: "application/json",
+          },
+        },
+      );
+    } catch {
+      throw new HTTPException(502, {
+        message: "Unable to reach Whop Payments API.",
+      });
+    }
+    if (!response.ok) return [];
+    const json = (await response.json().catch(() => null)) as unknown;
+    const data = isRecord(json) && Array.isArray(json.data) ? json.data : [];
+    const invoices: Invoice[] = [];
+    for (const entry of data) {
+      if (!isRecord(entry)) continue;
+      const id = asString(entry.id);
+      if (!id) continue;
+      const currency = asString(entry.currency)?.toLowerCase() ?? "usd";
+      const total = asMinorUnits(entry, currency) ?? 0;
+      const status = asString(entry.status);
+      const paid = status === "paid" || status === "succeeded";
+      const receiptUrl =
+        asString(entry.receipt_url) ?? asString(entry.invoice_url);
+      invoices.push({
+        id,
+        number: asString(entry.invoice_number) ?? id,
+        status: paid ? "paid" : status,
+        total,
+        amountPaid: paid ? total : 0,
+        currency,
+        createdAt: asIsoDate(entry.created_at) ?? now().toISOString(),
+        hostedInvoiceUrl: receiptUrl,
+        invoicePdf: null,
+      });
+    }
+    return invoices;
+  }
+
+  async function pauseSubscription(input: {
+    providerSubscriptionId: string;
+    resumesAt: Date;
+  }): Promise<void> {
+    if (!env.WHOP_API_KEY) {
+      throw new HTTPException(503, {
+        message: "Whop Payments is not configured.",
+      });
+    }
+    const membershipId = input.providerSubscriptionId
+      .replace(/^whop:/, "")
+      .trim();
+    const response = await fetchImpl(
+      `${WHOP_API_BASE}/memberships/${encodeURIComponent(membershipId)}/pause`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.WHOP_API_KEY}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          void_payments: true,
+          resume_at: Math.floor(input.resumesAt.getTime() / 1000),
+        }),
+      },
+    );
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new HTTPException(502, {
+        message: `Whop membership pause failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : "."}`,
+      });
+    }
+  }
+
   return {
     id: "whop",
     isConfigured,
@@ -861,5 +952,7 @@ export function createWhopAdapter(
     createPlanCheckout,
     createCustomerPortal,
     verifyAndNormalizeWebhook,
+    listInvoices,
+    pauseSubscription,
   };
 }

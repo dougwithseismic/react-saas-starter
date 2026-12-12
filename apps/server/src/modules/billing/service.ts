@@ -15,6 +15,7 @@ import {
   type PaidPlanId,
   paidPlanIdSchema,
   paidPlanIds,
+  paymentProviderMeta,
   paywallReturnParam,
   plans,
   prepaidCovers,
@@ -165,9 +166,29 @@ export function createBilling(
   const storeGateway = stripe
     ? (options.storeGateway ?? createStripeStoreCheckout(stripe))
     : null;
-  // Seats follow members on a per-seat plan (PRD 63). Without keys changes
-  // are recorded and nothing is sent.
-  const seats = createSeats(db, { enabled, gateway, prices, logger });
+  // Seats follow members on a per-seat plan (PRD 63, PRD 179). Without keys
+  // changes are recorded locally; with Paddle or Lemon Squeezy they sync via adapter.
+  const seatGateway =
+    gateway ??
+    (morAdapter?.updateSeats
+      ? ({
+          updateSeats: async (input: {
+            subscriptionId: string;
+            quantity: number;
+          }) => {
+            await morAdapter.updateSeats?.({
+              providerSubscriptionId: input.subscriptionId,
+              quantity: input.quantity,
+            });
+          },
+        } as unknown as BillingGateway)
+      : null);
+  const seats = createSeats(db, {
+    enabled,
+    gateway: seatGateway,
+    prices,
+    logger,
+  });
   // The organisation's Billing tab (PRD 90), which makes it the active
   // organisation first when it isn't.
   const billingUrl = (organizationId: string) =>
@@ -219,6 +240,19 @@ export function createBilling(
       await manager(organizationId, userId);
     },
     pauseAtStripe: async (input) => {
+      if (morAdapter) {
+        if (!morAdapter.isConfigured()) throw switchedOff();
+        if (!morAdapter.pauseSubscription) {
+          throw new HTTPException(503, {
+            message: `Pausing subscriptions isn't available on ${paymentProviderMeta[providers.activeProvider].shortName}. Use Manage billing instead.`,
+          });
+        }
+        await morAdapter.pauseSubscription({
+          providerSubscriptionId: input.subscriptionId,
+          resumesAt: input.resumesAt,
+        });
+        return;
+      }
       const stripeGateway = live();
       const pause = stripeGateway.pauseSubscription?.bind(stripeGateway);
       if (!pause) {
@@ -239,8 +273,7 @@ export function createBilling(
 
   const switchedOff = () =>
     new HTTPException(503, {
-      message:
-        "Billing is switched off. Set the Stripe keys on the server to turn it on.",
+      message: `Billing is switched off. Set your ${paymentProviderMeta[providers.activeProvider].shortName} keys on the server to turn it on.`,
     });
   function live() {
     if (!gateway) throw switchedOff();
@@ -665,15 +698,32 @@ export function createBilling(
           enabled && member.canManage ? yearly.standing(current) : null,
         ]);
       const checkoutPrices = enabled
-        ? paidPlanIds.flatMap((id) =>
-            planIntervals(prices, id).map((interval) => ({
-              plan: id,
-              interval,
-            })),
-          )
+        ? morAdapter
+          ? (() => {
+              const morPlans = morAdapter.soldPlans();
+              const out: Array<{
+                plan: PaidPlanId;
+                interval: BillingInterval;
+              }> = [];
+              for (const id of morPlans.sold) {
+                out.push({ plan: id, interval: "month" });
+                if (morPlans.yearly.includes(id)) {
+                  out.push({ plan: id, interval: "year" });
+                }
+              }
+              return out;
+            })()
+          : paidPlanIds.flatMap((id) =>
+              planIntervals(prices, id).map((interval) => ({
+                plan: id,
+                interval,
+              })),
+            )
         : [];
       return {
         enabled,
+        provider: providers.activeProvider,
+        providerName: paymentProviderMeta[providers.activeProvider].shortName,
         organization: { id: organizationId, name: member.name },
         canManage: member.canManage,
         plan,
@@ -935,6 +985,32 @@ export function createBilling(
      * webhook writes the change, and Billing shows it then.
      */
     async switchToYearly(organizationId: string, userId: string) {
+      if (morAdapter) {
+        if (!morAdapter.isConfigured()) throw switchedOff();
+        await manager(organizationId, userId);
+        const { open } = await organizationSubscriptions(db, organizationId);
+        refuseSample(open?.stripeCustomerId ?? null);
+        const openPlan = open?.plan
+          ? (paidPlanIdSchema.safeParse(open.plan).data ?? null)
+          : null;
+        if (!open || !openPlan || !morAdapter.switchInterval) {
+          throw new HTTPException(409, {
+            message: !open
+              ? "There's no subscription to switch. Choose a plan first."
+              : "This subscription can't be switched to yearly here. Use Manage billing.",
+          });
+        }
+        await morAdapter.switchInterval({
+          providerSubscriptionId: open.id,
+          plan: openPlan,
+          interval: "year",
+        });
+        analytics.capture("billing.yearly_switch_requested", userId, {
+          organizationId,
+          plan: openPlan,
+        });
+        return { requested: true as const };
+      }
       const stripeGateway = live();
       await manager(organizationId, userId);
       const switchPrice = stripeGateway.switchPrice?.bind(stripeGateway);
@@ -1090,6 +1166,27 @@ export function createBilling(
       };
     },
     async invoices(organizationId: string, userId: string) {
+      if (morAdapter) {
+        if (!morAdapter.isConfigured()) throw switchedOff();
+        await manager(organizationId, userId);
+        const [cust] = await db
+          .select({
+            providerCustomerId: schema.billingCustomers.providerCustomerId,
+            stripeCustomerId: schema.billingCustomers.stripeCustomerId,
+          })
+          .from(schema.billingCustomers)
+          .where(eq(schema.billingCustomers.organizationId, organizationId))
+          .limit(1);
+        const providerCustomerId =
+          cust?.providerCustomerId ?? cust?.stripeCustomerId ?? null;
+        if (!providerCustomerId || isSampleData(providerCustomerId)) return [];
+        if (!morAdapter.listInvoices) return [];
+        const { current } = await organizationSubscriptions(db, organizationId);
+        return morAdapter.listInvoices({
+          providerCustomerId,
+          providerSubscriptionId: current?.id ?? null,
+        });
+      }
       const stripeGateway = live();
       await manager(organizationId, userId);
       const customer = await customerId(organizationId);
