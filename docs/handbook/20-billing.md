@@ -618,6 +618,10 @@ meter passes 80%, a usage banner linking to Billing (`usageAlert`).
   `report` (the outbox and the warning emails) and `usagePeriod`.
 - `apps/server/src/modules/billing/yearly.ts`: `switchable` and `createYearly` (`standing`,
   `dismiss`, the offers' `sweep` and their email).
+- `apps/server/src/modules/billing/dunning.ts`: `createDunning` (PRD 165) — idempotent Day 0 / Day 3 / Day 7 failed-payment reminders queued inside the Stripe webhook transaction and auto-cancelled on `invoice.paid` or return to Free.
+- `apps/server/src/modules/billing/retention.ts`: `createRetention` (PRD 165) — cancel-save exit survey, 1-month Stripe `pause_collection` offer, cancel portal handoff, and `GET /api/admin/subscriptions/retention`.
+- `apps/server/src/modules/billing/wiring.ts`: `createWiredBilling` and `buildBillingHooks` (PRD 163), the canonical hook composition shared by `index.ts` and `app.ts`.
+- `apps/web/src/features/billing/banner.tsx` & `cancel-save-dialog.tsx`: app-wide payment banner with 1-click `payment_method_update` portal CTA and 2-step cancel-or-pause dialog.
 - `apps/server/src/modules/billing/config.ts`: `missingBillingSettings`, `planPrices`,
   `checkoutPrice`, `planIntervals`, `priceIdsOf`, `billedInterval`, `usagePrices`,
   `planForPrice`, `priceRole`, `planItem`.

@@ -669,6 +669,18 @@ scheduler.every(
   },
   { errorMessage: "Making yearly offers failed; the next run retries" },
 );
+scheduler.every(
+  "billing.dunning",
+  5 * MINUTE,
+  async () => {
+    const done = await billing.dunning.tick();
+    if (done.sent || done.failed) logger.info(done, "Dunning emails ran");
+  },
+  {
+    errorMessage:
+      "Sending failed-payment dunning emails failed; the next run retries",
+  },
+);
 
 // Analytics, retention & digests
 scheduler.every(

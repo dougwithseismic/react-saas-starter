@@ -88,6 +88,12 @@ export const adminListSearch = z.object({
 });
 export type AdminListSearch = z.infer<typeof adminListSearch>;
 
+// Admin → Subscriptions (PRD 165): list or Retention & Dunning tab.
+export const adminSubscriptionsSearch = adminListSearch.extend({
+  tab: z.enum(["subscriptions", "retention"]).optional().catch(undefined),
+});
+export type AdminSubscriptionsSearch = z.infer<typeof adminSubscriptionsSearch>;
+
 // Admin → Links (PRD 148): the search, one tag, the archived links instead
 // of the live ones, and the QR grid instead of the table.
 export const linksSearch = z.object({

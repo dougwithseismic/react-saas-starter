@@ -5,6 +5,7 @@ import {
   adminOrganisationListSchema,
   adminOverviewSchema,
   adminProfileSchema,
+  adminRetentionReportSchema,
   adminSubscriptionListSchema,
   adminUserDetailSchema,
   adminUserListSchema,
@@ -199,6 +200,16 @@ export const webhookDeliveriesOptions = (endpointId: string) =>
  * Admin → Developers (PRD 105): the hooks in code by event, and the guards.
  * Runs refresh while one is going, so a retry or test settles on screen.
  */
+export const retentionReportOptions = queryOptions({
+  queryKey: [...adminKey, "subscriptions", "retention"],
+  queryFn: ({ signal }) =>
+    api(
+      "/api/admin/subscriptions/retention",
+      adminRetentionReportSchema,
+      signal,
+    ),
+});
+
 export const workersOptions = queryOptions({
   queryKey: [...adminKey, "developers", "workers"],
   queryFn: ({ signal }) =>
