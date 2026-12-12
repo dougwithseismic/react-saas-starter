@@ -11,6 +11,7 @@ import { organizationSubscriptions } from "../billing/queries.js";
 import { createSeats, type SeatCheck, type Seats } from "../billing/seats.js";
 import type { AppEvents } from "../hooks/service.js";
 import { storageFromEnv } from "../media/storage.js";
+import type { OrgWebhooks } from "../org-api/webhooks.js";
 import {
   inServiceLogoWrite,
   isServiceLogoWrite,
@@ -52,6 +53,8 @@ export function createOrganizationPlugin(
   // Subscriptions moved from a newsletter platform (PRD 100, part C3): a
   // new workspace is somewhere to put one.
   claims?: Pick<Claims, "attachFor">,
+  // Self-serve organisation webhooks (PRD 164): member.joined / member.removed.
+  orgWebhooks?: Pick<OrgWebhooks, "dispatch">,
 ) {
   const secret = env.BETTER_AUTH_SECRET;
   const logoStorage = () => storageFromEnv(env).storage;
@@ -119,12 +122,25 @@ export function createOrganizationPlugin(
           role: member.role,
         });
         await seats.memberChanged(member.organizationId, "member_added");
+        void orgWebhooks?.dispatch(member.organizationId, "member.joined", {
+          organizationId: member.organizationId,
+          userId: user.id,
+          email: user.email,
+          name: user.name,
+          role: member.role,
+        });
       },
       afterRemoveMember: async ({ member, user }) => {
         analytics.capture("organization.member_removed", user.id, {
           organizationId: member.organizationId,
         });
         await seats.memberChanged(member.organizationId, "member_removed");
+        void orgWebhooks?.dispatch(member.organizationId, "member.removed", {
+          organizationId: member.organizationId,
+          userId: user.id,
+          email: user.email,
+          name: user.name,
+        });
       },
       afterUpdateMemberRole: async ({ member, user }) => {
         analytics.capture("organization.member_role_updated", user.id, {
@@ -154,6 +170,13 @@ export function createOrganizationPlugin(
         });
         await seats.memberChanged(invitation.organizationId, "member_added");
         void appEvents?.memberJoined(accepted);
+        void orgWebhooks?.dispatch(invitation.organizationId, "member.joined", {
+          organizationId: invitation.organizationId,
+          userId: user.id,
+          email: user.email,
+          name: user.name,
+          role: invitation.role ?? "member",
+        });
       },
       afterCancelInvitation: async ({ invitation, cancelledBy }) => {
         analytics.capture("organization.invitation_cancelled", cancelledBy.id, {
@@ -200,7 +223,7 @@ export function createOrganizationPlugin(
             context.path === "/organization/leave",
           handler: createAuthMiddleware(async (context) => {
             const left = context.context.returned as
-              | { organizationId?: unknown }
+              | { organizationId?: unknown; userId?: unknown }
               | undefined;
             if (
               !left ||
@@ -209,6 +232,10 @@ export function createOrganizationPlugin(
             )
               return;
             await seats.memberChanged(left.organizationId, "member_removed");
+            void orgWebhooks?.dispatch(left.organizationId, "member.removed", {
+              organizationId: left.organizationId,
+              userId: typeof left.userId === "string" ? left.userId : null,
+            });
           }),
         },
       ],

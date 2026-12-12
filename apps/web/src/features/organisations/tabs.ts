@@ -27,6 +27,12 @@ export const organisationTabs = [
     path: "/organisation/audit",
     managers: true,
   },
+  {
+    id: "api",
+    label: "API & Webhooks",
+    path: "/organisation/api",
+    managers: true,
+  },
 ] as const;
 export type OrganisationTab = (typeof organisationTabs)[number];
 export type OrganisationTabId = OrganisationTab["id"];
@@ -55,7 +61,7 @@ export function visibleTabs(
   });
 }
 
-const legacyTabs = new Set(["billing", "sso", "audit"]);
+const legacyTabs = new Set(["billing", "sso", "audit", "api"]);
 
 /**
  * Where an address of the old Organisations page now lives:

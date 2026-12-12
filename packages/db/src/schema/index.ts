@@ -32,6 +32,7 @@ export * from "./member-profiles.js";
 export * from "./messages.js";
 export * from "./newsletter.js";
 export * from "./newsletter-reach.js";
+export * from "./org-api.js";
 export * from "./organizations.js";
 export * from "./page-comments.js";
 export * from "./page-rules.js";

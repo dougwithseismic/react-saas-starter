@@ -38,6 +38,7 @@ import { createExperiments } from "../experiments/service.js";
 import type { AppEvents } from "../hooks/service.js";
 import { forgetMcpCaller } from "../mcp-analytics/forget.js";
 import { storageFromEnv } from "../media/storage.js";
+import type { OrgWebhooks } from "../org-api/webhooks.js";
 import { createOrganizationPlugin } from "../organizations/plugin.js";
 import {
   forgetPaywallAccount,
@@ -106,6 +107,7 @@ export function createAuth(
     appEvents?: AppEvents;
     sendEmail?: SendEmail;
     claims?: Pick<Claims, "attachFor">;
+    orgWebhooks?: Pick<OrgWebhooks, "dispatch">;
   } = {},
 ) {
   const sendEmail = options.sendEmail ?? createEmailSender(env);
@@ -367,6 +369,7 @@ export function createAuth(
         options.seats,
         options.appEvents,
         options.claims,
+        options.orgWebhooks,
       ),
       affiliatePlugin(referrals, logger),
       experimentPlugin(

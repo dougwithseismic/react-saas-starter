@@ -88,6 +88,8 @@ import { createMedia } from "./modules/media/service.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
 import { createNewsletter } from "./modules/newsletter/index.js";
 import { pruneVisits } from "./modules/newsletter/revenue.js";
+import { createOrgApiKeys } from "./modules/org-api/keys.js";
+import { createOrgWebhooks } from "./modules/org-api/webhooks.js";
 import { createPageComments } from "./modules/pages/comments.js";
 import { prunePreviewLinks } from "./modules/pages/preview-links.js";
 import { createPageSchedules } from "./modules/pages/schedules.js";
@@ -142,6 +144,18 @@ const webhooks = createWebhooks(db, {
   logger,
   allowLocal: localWebhooksAllowed(env),
   beforeSend: signFileLinks(env),
+});
+// Organisation-scoped API keys & self-serve org webhooks (PRD 164).
+const orgWebhooks = createOrgWebhooks(db, {
+  logger,
+  allowLocal: localWebhooksAllowed(env),
+});
+const orgApiKeys = createOrgApiKeys(db, {
+  production: env.NODE_ENV === "production",
+  logger,
+  onEvent: (organizationId, event, data) => {
+    void orgWebhooks.dispatch(organizationId, event, data);
+  },
 });
 const audience = createAudience(db, env, { logger });
 // Where each form answer goes (PRD 74); retried below.
@@ -319,6 +333,7 @@ const billing = createWiredBilling(db, env, {
   meta,
   affiliates,
   welcome: () => newsletter.welcome,
+  orgWebhooks,
 });
 // Product feeds (PRD 103): one for the schedule below and the admin's
 // routes, so a save's rebuild and the schedule's share one queue.
@@ -336,6 +351,7 @@ const auth = createAuth(db, env, analytics, logger, [], {
   seats: billing.seats,
   appEvents,
   claims: billing.claims,
+  orgWebhooks,
 });
 // Export your data (PRD 71): the API's requests and the sweep below share it.
 const dataExports = dataExportsFromEnv(db, env, { billing, audit, logger });
@@ -416,6 +432,8 @@ const app = createApp(db, auth, env, {
   publicEvents,
   links,
   bookings: siteBookings,
+  orgApiKeys,
+  orgWebhooks,
   scheduler,
 });
 
@@ -760,6 +778,9 @@ scheduler.every("alerts.deliver", MINUTE, () => alerts.deliver(), {
   errorMessage: "Delivering admin alerts failed; the next run retries",
 });
 scheduler.every("webhooks.kick", 30 * SECOND, () => webhooks.kick(), {
+  overlap: "allow",
+});
+scheduler.every("org-webhooks.kick", 30 * SECOND, () => orgWebhooks.kick(), {
   overlap: "allow",
 });
 scheduler.every("hooks.kick", 30 * SECOND, () => appEvents.kick(), {

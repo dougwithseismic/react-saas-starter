@@ -647,6 +647,7 @@ const OrganisationMembers = lazy(
 const OrganisationAuditPage = lazy(
   () => import("../features/organisations/audit"),
 );
+const OrganisationApiPage = lazy(() => import("../features/org-api/page"));
 
 import { analyticsSearch } from "../features/analytics/search";
 import {
@@ -1395,6 +1396,12 @@ const organisationAudit = createRoute({
   path: "/audit",
   component: OrganisationAuditPage,
   validateSearch: (search) => workspaceAuditSearch.parse(search),
+});
+// Organisation-scoped API keys & self-serve org webhooks (PRD 164).
+const organisationApi = createRoute({
+  getParentRoute: () => organisation,
+  path: "/api",
+  component: OrganisationApiPage,
 });
 // The old Organisations page's addresses, in emails and bookmarks:
 // `/organisations` and `/organisations/<id>/<billing|sso|audit>`.
@@ -2774,6 +2781,7 @@ const routeTree = root.addChildren([
       billing,
       sso,
       organisationAudit,
+      organisationApi,
     ]),
     affiliates,
     invitation,

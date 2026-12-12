@@ -513,8 +513,15 @@ The screens, in `apps/web/src/features/`:
     invitations (resend, copy link, revoke) and members (role, remove, search past ten; the
     last owner is locked, promoting to owner and changing your own role ask first). A team of
     one gets a nudge to invite. `#invite` focuses the field.
-  - Billing, Single sign-on and Audit log are the billing, SSO and workspace audit pages
-    without their own headers.
+  - Billing, Single sign-on, Audit log and **API & Webhooks** (`/organisation/api`, PRD 164) are
+    mounted under the same organisation settings header. **API & Webhooks** (owners and admins)
+    shows an upgrade nudge when the organisation lacks `apiAccess`; otherwise it lets them create
+    and revoke scoped Bearer API keys (`org_live_…` / `org_test_…`, plaintext shown once, stored as
+    a SHA-256 hash) for `/api/app/*` routes (enforcing `read`/`write` scopes, `apiAccess`, and
+    metering `apiCalls`), and manage self-serve organisation outbound webhooks (`member.joined`,
+    `member.removed`, `billing.plan_changed`, `api_key.created`, `api_key.revoked`, `test.ping`)
+    with SSRF protection, HMAC-SHA256 signing (`X-Webhook-Signature`), secret rotation, test pings,
+    recent delivery logs and retries.
   - **Old addresses** redirect (`legacyOrganisationHref`): `/organisations?organisationId=X`
     to General (Members with `#invite`), `/organisations/X/{billing,sso,audit}` to that tab,
     query and hash kept. `?organisationId=` on any tab makes that organisation the active one
@@ -553,7 +560,8 @@ the form shows.
 | `/organisation/billing` | owners and admins | plan, seats, invoices (see [Billing](billing)) |
 | `/organisation/sso` | owners | single sign-on: provider, domain proof, Require SSO (`features/sso/page.tsx`) |
 | `/organisation/audit` | owners and admins | the organisation's audit log, or the upgrade prompt without `auditLog` (`features/organisations/audit.tsx`) |
-| `/organisations`, `/organisations/$id/{billing,sso,audit}` | signed in | redirect to the matching tab |
+| `/organisation/api` | owners and admins | organisation-scoped API keys and self-serve outbound webhooks, or the upgrade prompt without `apiAccess` (`features/org-api/page.tsx`) |
+| `/organisations`, `/organisations/$id/{billing,sso,audit,api}` | signed in | redirect to the matching tab |
 | `/invitations/$invitationId` | signed in | accept or reject one invitation |
 | `PUT`, `DELETE /api/organizations/{id}/logo` | owners and admins | upload or remove the logo |
 | `GET /api/organization-logos/{asset}/{file}` | anyone | a logo |
@@ -603,6 +611,8 @@ the form shows.
   `two_factor_enabled`, `onboarded_at`), `session` (with `impersonated_by` and
   `passkey_verified_at`), `account`, `verification`, `rate_limit`, `two_factor`, `passkey`.
 - `packages/db/src/schema/organizations.ts`: `organization`, `member`, `invitation`.
+- `packages/db/src/schema/org-api.ts`: `org_api_keys`, `org_webhook_endpoints`, `org_webhook_deliveries` (migration `0180_org-api.sql`).
+- `packages/contracts/src/org-api.ts`, `apps/server/src/modules/org-api/` (`keys.ts`, `webhooks.ts`, `routes.ts`), and `apps/web/src/features/org-api/`: organisation-scoped API keys and self-serve webhooks.
 - `apps/web/src/lib/auth-client.ts`: `authClient`, `unwrap`, `ApiError`.
 - `apps/web/src/features/auth/`: `forms.tsx` (sign-in, sign-up, forgot and reset),
   `two-factor.tsx`, `errors.ts` (`friendlyAuthError`), `search.ts` and `queries.ts` (session,

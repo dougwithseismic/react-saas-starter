@@ -280,6 +280,12 @@ import {
   createPostTranslations,
   type PostTranslations,
 } from "../modules/newsletter/translations.js";
+import { createOrgApiKeys, type OrgApiKeys } from "../modules/org-api/keys.js";
+import { orgApiRoutes } from "../modules/org-api/routes.js";
+import {
+  createOrgWebhooks,
+  type OrgWebhooks,
+} from "../modules/org-api/webhooks.js";
 import { createOrganizationLogos } from "../modules/organizations/logo.js";
 import { organizationRoutes } from "../modules/organizations/routes.js";
 import { overlayRoutes } from "../modules/overlays/routes.js";
@@ -646,6 +652,8 @@ export function apiRoutes(
     flags = createFlags(db, {
       cacheMs: env.NODE_ENV === "test" ? 0 : 15_000,
     }),
+    orgWebhooks: givenOrgWebhooks,
+    orgApiKeys: givenOrgApiKeys,
   }: {
     // Shared logger for every module mounted below (one Pino instance per app).
     logger?: Logger;
@@ -776,6 +784,9 @@ export function apiRoutes(
     scheduler?: Pick<TaskScheduler, "snapshot">;
     // Runtime feature flags & gradual rollouts (PRD 166).
     flags?: Flags;
+    // Organisation-scoped API keys and self-serve org webhooks (PRD 164).
+    orgWebhooks?: OrgWebhooks;
+    orgApiKeys?: OrgApiKeys;
   } = {},
 ) {
   const gate =
@@ -804,6 +815,17 @@ export function apiRoutes(
   // Community email (PRD 102, part A2) goes by the newsletter's sending.
   const mailReady = async () =>
     !!newsletter.provider.transport && !(await newsletter.sending.block());
+  // Organisation-scoped API keys & self-serve org webhooks (PRD 164).
+  const orgWebhooks = givenOrgWebhooks ?? createOrgWebhooks(db, { logger });
+  const orgApiKeys =
+    givenOrgApiKeys ??
+    createOrgApiKeys(db, {
+      production: env.NODE_ENV === "production",
+      logger,
+      onEvent: (organizationId, event, data) => {
+        void orgWebhooks.dispatch(organizationId, event, data);
+      },
+    });
   // Chat spaces (PRD 118, part B) go live on the real-time channel.
   community.connect({ mailReady, realtime });
   // An event's live room (PRD 118, part C), on the same channel.
@@ -1282,6 +1304,7 @@ export function apiRoutes(
     )
     .route("/api", auditRoutes(auth, audit))
     .route("/api", workspaceAuditRoutes(auth, audit, billing))
+    .route("/api", orgApiRoutes(db, auth, billing, orgApiKeys, orgWebhooks))
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
     .route("/api", statusRoutes(auth, status))
