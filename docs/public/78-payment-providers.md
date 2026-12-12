@@ -145,3 +145,12 @@ Because every provider writes into the same `subscriptions` table (tagged with i
 2. **Verify readiness** in **Admin → Subscriptions → Providers** (`/admin/subscriptions`). Each provider card shows whether Merchant of Record is active, which env vars are still missing, the exact webhook URL to register, active subscriptions per provider, and the latest 25 normalized webhook events.
 3. **Flip `PAYMENT_PROVIDER`** to `stripe`, `stripe_managed`, `paddle`, `lemonsqueezy`, or `whop` and redeploy.
 4. **Keep old webhooks running.** New checkouts immediately route through the newly active provider, while existing subscribers continue renewing, cancelling, or triggering affiliate commissions through their original provider's webhook without interruption.
+
+## 100% Stripe-optional operation
+
+You do **not** need a Stripe account to run any part of WithSeismic Starter. When `PAYMENT_PROVIDER` is set to `paddle`, `lemonsqueezy`, or `whop` with zero Stripe keys configured:
+
+- **Setup & status checks** (`Admin → Setup`, `/status`, and Automations) recognize your active provider as ready without asking for Stripe credentials.
+- **Subscriptions & self-serve controls** route plan checkout, customer portal links, past invoices, 30-day cancel-save pauses, per-seat updates, and monthly-to-yearly upgrades through your active provider.
+- **One-time payments** — prepaid credit top-up packs, gift memberships, paid 1:1 coaching sessions, and session packages — open hosted checkouts on your active provider and fulfill automatically on verified webhooks.
+- **Full store checkout** — digital downloads, courses, bundles, physical products, event tickets, server-applied discount codes, and admin-issued refunds — runs in hosted checkout mode without loading `Stripe.js`. For Lemon Squeezy one-time checkouts, set `LEMONSQUEEZY_ONETIME_VARIANT_ID` (optional; falls back to `LEMONSQUEEZY_VARIANT_PRO` with `custom_price` when omitted).

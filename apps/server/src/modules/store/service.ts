@@ -204,11 +204,21 @@ export type StoreDeps = {
   checkout?: () => boolean;
 };
 
-/** Checkout is on once billing has Stripe's keys and the publishable key. */
+/** Checkout is on once Stripe has its keys + publishable key, or an MoR adapter is active (PRD 181). */
 export const checkoutOn = (
   billing: { storeGateway: unknown },
-  env: { STRIPE_PUBLISHABLE_KEY?: string | undefined },
-) => Boolean(billing.storeGateway && env.STRIPE_PUBLISHABLE_KEY);
+  env: {
+    STRIPE_PUBLISHABLE_KEY?: string | undefined;
+    PAYMENT_PROVIDER?: string | undefined;
+  },
+) => {
+  const isMor =
+    env.PAYMENT_PROVIDER === "paddle" ||
+    env.PAYMENT_PROVIDER === "lemonsqueezy" ||
+    env.PAYMENT_PROVIDER === "whop";
+  if (isMor) return Boolean(billing.storeGateway);
+  return Boolean(billing.storeGateway && env.STRIPE_PUBLISHABLE_KEY);
+};
 
 /** The store's settings, or the defaults before any are saved. */
 export async function readStoreSettings(db: Database): Promise<StoreSettings> {

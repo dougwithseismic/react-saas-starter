@@ -2,6 +2,12 @@
 
 ## 2026-12-12
 
+### Run your entire store on Paddle, Lemon Squeezy, or Whop — 100% Stripe-optional · New
+- **Zero-Stripe shop checkout:** Your store now works end to end with **Paddle**, **Lemon Squeezy**, or **Whop** — no Stripe account needed. Shoppers can buy digital downloads, physical goods, courses, bundles, and event tickets through hosted checkout with automatic stock holds, instant order fulfillment, and provider-side refunds.
+- **Built-in store discounts on every provider:** Percentage and fixed-amount discount codes are validated and applied before sending the shopper to checkout, so promo codes work identically across Stripe, Paddle, Lemon Squeezy, and Whop.
+- **Faster checkout page with zero unused scripts:** When running on Paddle, Lemon Squeezy, or Whop, `/checkout` skips loading Stripe scripts completely and redirects smoothly to your active payment provider.
+- Try it: `/shop`, `/checkout`, and `/docs/payment-providers`.
+
 ### Sell credit top-ups, gift memberships & paid 1:1 bookings on Paddle, Lemon Squeezy, or Whop · New
 - **One-time payments without Stripe:** Sell prepaid credit top-up packs, prepaid gift memberships, paid 1:1 coaching sessions, and session packages directly through **Paddle**, **Lemon Squeezy**, or **Whop** — zero Stripe account required.
 - **Automatic fulfillment & refunds:** Completed checkouts automatically top up workspace credit balances, email gift links to recipients, confirm bookings with calendar invites, and support full or partial refunds from the admin panel.

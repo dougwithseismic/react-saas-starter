@@ -161,6 +161,10 @@ export type CheckoutDeps = {
    * Mixed carts, physical goods, tickets, or instalments fall back to standard Stripe.
    */
   managedPaymentsEnabled?: boolean;
+  /** True when store checkout runs on a hosted MoR provider (Paddle, Lemon Squeezy, Whop — PRD 181). */
+  hostedCheckout?: boolean;
+  /** Active payment provider id for CheckoutInfo. */
+  provider?: string;
 };
 
 /** How long checkout holds stock: Stripe's shortest session, and a minute. */
@@ -205,7 +209,8 @@ function stripeImage(origin: string, src: string | null) {
 }
 
 export function createCheckout(db: Database, deps: CheckoutDeps) {
-  const enabled = () => !!deps.gateway && !!deps.publishableKey;
+  const enabled = () =>
+    Boolean(deps.gateway && (deps.publishableKey || deps.hostedCheckout));
   let toldOff = false;
   /** Checkout is off: visitors get a plain answer, the logs say what's missing. */
   const off = () => {
@@ -432,7 +437,10 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       const on = enabled();
       return {
         enabled: on,
-        publishableKey: on ? (deps.publishableKey ?? null) : null,
+        mode: deps.hostedCheckout ? ("hosted" as const) : ("embedded" as const),
+        ...(deps.provider ? { provider: deps.provider } : {}),
+        publishableKey:
+          on && !deps.hostedCheckout ? (deps.publishableKey ?? null) : null,
         countries,
         country:
           country &&
@@ -544,8 +552,8 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       visitor: CheckoutVisitor,
     ): Promise<CheckoutSession> {
       const gateway = deps.gateway;
-      const publishableKey = deps.publishableKey;
-      if (!gateway || !publishableKey) throw off();
+      const publishableKey = deps.publishableKey ?? "";
+      if (!gateway || (!publishableKey && !deps.hostedCheckout)) throw off();
       const { cart: row } = await deps.cart.find(owner);
       const cart = await deps.cart.read(row);
       if (!row || !cart.lines.length)
@@ -967,7 +975,26 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
           )
         : null;
       const managedPayments = Boolean(managedPaymentsEligibility?.eligible);
-      let session: { id: string; clientSecret: string };
+      // When running on a hosted MoR (Paddle, Lemon Squeezy, Whop), apply any
+      // server-checked store discount directly to the charged lines so no Stripe
+      // coupon is needed (PRD 181).
+      const rawLines = charged.map((line) => ({
+        name: line.title,
+        description: instalments
+          ? `${instalments.payments} monthly payments`
+          : bundleDescription(line, placed.sold),
+        image: stripeImage(deps.appOrigin, line.image ?? null),
+        unitAmount: instalments ? instalments.price : line.unitPrice,
+        quantity: line.quantity,
+      }));
+      const checkoutLines =
+        deps.hostedCheckout && coupon && code
+          ? applyHostedDiscount(rawLines, {
+              percentOff: code.row.percentOff,
+              amountOff: code.row.amountOff,
+            })
+          : rawLines;
+      let session: { id: string; clientSecret: string; checkoutUrl?: string };
       try {
         session = await stripeCall(async () =>
           gateway.createSession({
@@ -976,15 +1003,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             currency: settings.currency,
             // What's charged: a bundle is one line, its items named in its
             // description. On a payment plan (PRD 126), each month's payment.
-            lines: charged.map((line) => ({
-              name: line.title,
-              description: instalments
-                ? `${instalments.payments} monthly payments`
-                : bundleDescription(line, placed.sold),
-              image: stripeImage(deps.appOrigin, line.image ?? null),
-              unitAmount: instalments ? instalments.price : line.unitPrice,
-              quantity: line.quantity,
-            })),
+            lines: checkoutLines,
             ...(instalments
               ? { instalments: { payments: instalments.payments } }
               : {}),
@@ -1060,6 +1079,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       return {
         clientSecret: session.clientSecret,
         publishableKey,
+        ...(session.checkoutUrl ? { checkoutUrl: session.checkoutUrl } : {}),
         orderId,
         cart: {
           ...cart,
@@ -1237,6 +1257,40 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
   };
 }
 export type Checkout = ReturnType<typeof createCheckout>;
+
+/**
+ * Applies a server-validated store discount directly to checkout line unit
+ * amounts for hosted MoR checkouts (Paddle, Lemon Squeezy, Whop — PRD 181).
+ */
+export function applyHostedDiscount<
+  T extends { unitAmount: number; quantity: number },
+>(
+  lines: readonly T[],
+  discount: { percentOff: number | null; amountOff: number | null },
+): T[] {
+  if (discount.percentOff !== null && discount.percentOff > 0) {
+    const keepRatio = Math.max(0, 100 - discount.percentOff) / 100;
+    return lines.map((line) => ({
+      ...line,
+      unitAmount: Math.max(0, Math.round(line.unitAmount * keepRatio)),
+    }));
+  }
+  if (discount.amountOff !== null && discount.amountOff > 0) {
+    let remaining = discount.amountOff;
+    return lines.map((line) => {
+      if (remaining <= 0 || line.quantity <= 0) return line;
+      const lineTotal = line.unitAmount * line.quantity;
+      const taken = Math.min(lineTotal, remaining);
+      remaining -= taken;
+      const nextUnit = Math.max(
+        0,
+        Math.round((lineTotal - taken) / line.quantity),
+      );
+      return { ...line, unitAmount: nextUnit };
+    });
+  }
+  return [...lines];
+}
 
 /**
  * A charged line's description on Stripe's form: its options, or for a
