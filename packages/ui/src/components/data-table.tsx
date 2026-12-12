@@ -96,6 +96,19 @@ export function createDataTableColumnHelper<TData extends RowData>() {
 
 const defaultPageSizeOptions = [10, 25, 50] as const;
 
+export type DataTableManualPagination = {
+  /** 1-based current page number (matches URL `?page=1`). */
+  page: number;
+  /** Total number of matching rows across all server pages. */
+  total: number;
+  /** Number of rows requested per server page. */
+  pageSize: number;
+  /** Called with the next 1-based page number. */
+  onPageChange: (page: number) => void;
+  /** Optional callback when the user switches rows-per-page. */
+  onPageSizeChange?: (pageSize: number) => void;
+};
+
 export type DataTableProps<TData extends RowData> = {
   /** Rows to display (stable reference recommended). */
   data: TData[];
@@ -108,18 +121,30 @@ export type DataTableProps<TData extends RowData> = {
   pageSize?: number;
   /** Page sizes offered in the footer selector. Pass `[]` to hide it. */
   pageSizeOptions?: readonly number[];
+  /** Server-side pagination state; bypasses client-side slicing. */
+  manualPagination?: DataTableManualPagination;
   /** Initial sort order. */
   initialSorting?: SortingState;
   /** Show a live search input above the table with this placeholder. */
   searchPlaceholder?: string;
   /** Accessible label for the search input. */
   searchLabel?: string;
+  /** Controlled search value (for URL-backed or server-side search). */
+  searchValue?: string;
+  /** Called when the controlled search input changes. */
+  onSearchChange?: (value: string) => void;
   /** Custom row matcher for the live search input. */
   globalFilterFn?: (row: TData, query: string) => boolean;
   /** Extra filter or action controls placed alongside the search box. */
   toolbar?: ReactNode;
   /** Shown when there are no rows (or none match the search). */
   emptyState?: ReactNode;
+  /** Render shimmer skeleton rows while loading (or dim rows during refetch). */
+  loading?: boolean;
+  /** Number of skeleton rows shown when loading with no data. Defaults to 5. */
+  loadingRows?: number;
+  /** Hide the footer bar when every row fits on one page (useful in compact reports). */
+  hideFooterWhenSinglePage?: boolean;
   /** Optional handler making each row clickable and keyboard-activatable. */
   onRowClick?: (row: TData) => void;
   /** Marks the matching row with `data-state="selected"`. */
@@ -139,12 +164,18 @@ export function DataTable<TData extends RowData>({
   getRowId,
   pageSize = 10,
   pageSizeOptions = defaultPageSizeOptions,
+  manualPagination,
   initialSorting = [],
   searchPlaceholder,
   searchLabel,
+  searchValue,
+  onSearchChange,
   globalFilterFn,
   toolbar,
   emptyState,
+  loading = false,
+  loadingRows = 5,
+  hideFooterWhenSinglePage = false,
   onRowClick,
   isRowSelected,
   renderSubRow,
@@ -153,24 +184,28 @@ export function DataTable<TData extends RowData>({
   className,
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
-  const [search, setSearch] = useState("");
+  const [internalSearch, setInternalSearch] = useState("");
+  const isControlledSearch = searchValue !== undefined;
+  const search = isControlledSearch ? searchValue : internalSearch;
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize,
   });
 
-  // When a custom matcher is provided, filter before TanStack sorts & pages
-  // so nested fields, arrays, or formatted strings work cleanly.
+  // When search is controlled externally (e.g. server-side `?q=`), don't
+  // double-filter client-side. Otherwise apply custom matcher if given.
   const filteredData = useMemo(() => {
+    if (isControlledSearch) return data;
     const query = search.trim().toLowerCase();
     if (!query || !globalFilterFn) return data;
     return data.filter((row) => globalFilterFn(row, query));
-  }, [data, search, globalFilterFn]);
+  }, [data, search, globalFilterFn, isControlledSearch]);
 
-  const tableGlobalFilter = globalFilterFn ? "" : search;
+  const tableGlobalFilter = isControlledSearch || globalFilterFn ? "" : search;
 
-  // Keep pageIndex in bounds if the dataset shrinks (e.g. external filter).
+  // Keep client pageIndex in bounds if the dataset shrinks (e.g. external filter).
   useEffect(() => {
+    if (manualPagination) return;
     setPagination((prev) => {
       const maxPage = Math.max(
         0,
@@ -179,7 +214,14 @@ export function DataTable<TData extends RowData>({
       if (prev.pageIndex <= maxPage) return prev;
       return { ...prev, pageIndex: maxPage };
     });
-  }, [filteredData.length]);
+  }, [filteredData.length, manualPagination]);
+
+  const effectivePagination: PaginationState = manualPagination
+    ? {
+        pageIndex: Math.max(0, manualPagination.page - 1),
+        pageSize: Math.max(1, manualPagination.pageSize),
+      }
+    : pagination;
 
   const table = useTable({
     features: dataTableFeatures,
@@ -187,41 +229,80 @@ export function DataTable<TData extends RowData>({
     columns,
     getRowId,
     globalFilterFn: "includesString",
+    manualPagination: Boolean(manualPagination),
+    rowCount: manualPagination?.total,
     state: {
       sorting,
       globalFilter: tableGlobalFilter,
-      pagination,
+      pagination: effectivePagination,
     },
     onSortingChange: setSorting,
     onGlobalFilterChange: (updater) => {
       const next =
         typeof updater === "function" ? updater(search) : String(updater ?? "");
-      setSearch(next);
-      setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+      if (isControlledSearch) {
+        onSearchChange?.(next);
+      } else {
+        setInternalSearch(next);
+        setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+      }
     },
-    onPaginationChange: setPagination,
+    onPaginationChange: (updater) => {
+      if (manualPagination) {
+        const next =
+          typeof updater === "function"
+            ? updater(effectivePagination)
+            : updater;
+        if (next.pageSize !== effectivePagination.pageSize) {
+          manualPagination.onPageSizeChange?.(next.pageSize);
+        }
+        if (next.pageIndex !== effectivePagination.pageIndex) {
+          manualPagination.onPageChange(next.pageIndex + 1);
+        }
+        return;
+      }
+      setPagination(updater);
+    },
   });
 
-  const handleSearchChange = useCallback((next: string) => {
-    setSearch(next);
-    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-  }, []);
+  const handleSearchChange = useCallback(
+    (next: string) => {
+      if (isControlledSearch) {
+        onSearchChange?.(next);
+      } else {
+        setInternalSearch(next);
+        setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+      }
+    },
+    [isControlledSearch, onSearchChange],
+  );
 
   const rows = table.getRowModel().rows;
-  const totalFiltered = table.getFilteredRowModel().rows.length;
-  const pageCount = Math.max(1, table.getPageCount());
-  const currentPage = Math.min(pagination.pageIndex, pageCount - 1);
-  const rangeStart =
-    totalFiltered === 0 ? 0 : currentPage * pagination.pageSize + 1;
-  const rangeEnd = Math.min(
-    totalFiltered,
-    (currentPage + 1) * pagination.pageSize,
-  );
+  const totalFiltered = manualPagination
+    ? manualPagination.total
+    : table.getFilteredRowModel().rows.length;
+  const activePageSize = effectivePagination.pageSize;
+  const pageCount = Math.max(1, Math.ceil(totalFiltered / activePageSize));
+  const currentPage = Math.min(effectivePagination.pageIndex, pageCount - 1);
+  const rangeStart = totalFiltered === 0 ? 0 : currentPage * activePageSize + 1;
+  const rangeEnd = manualPagination
+    ? Math.min(totalFiltered, currentPage * activePageSize + rows.length)
+    : Math.min(totalFiltered, (currentPage + 1) * activePageSize);
+  const canPreviousPage = currentPage > 0;
+  const canNextPage = currentPage + 1 < pageCount;
   const showToolbar = Boolean(searchPlaceholder || toolbar);
   const minPageOption = pageSizeOptions[0] ?? pageSize;
+  const canChangePageSize = manualPagination
+    ? Boolean(manualPagination.onPageSizeChange)
+    : true;
   const showPageSizePicker =
-    pageSizeOptions.length > 1 && totalFiltered > minPageOption;
-  const showPaginationBar = totalFiltered > 0;
+    canChangePageSize &&
+    pageSizeOptions.length > 1 &&
+    totalFiltered > minPageOption;
+  const showPaginationBar =
+    totalFiltered > 0 && !(hideFooterWhenSinglePage && pageCount <= 1);
+  const showSkeleton = loading && rows.length === 0;
+  const leafColumns = table.getAllLeafColumns();
 
   return (
     <div data-slot="data-table" className={cn("grid gap-2.5", className)}>
@@ -311,11 +392,44 @@ export function DataTable<TData extends RowData>({
               </TableRow>
             ))}
           </TableHeader>
-          <TableBody>
-            {rows.length === 0 ? (
+          <TableBody
+            aria-busy={loading || undefined}
+            className={cn(
+              loading && rows.length > 0 && "opacity-60 transition-opacity",
+            )}
+          >
+            {showSkeleton ? (
+              Array.from(
+                { length: Math.max(1, loadingRows) },
+                (_, i) => `skeleton-${i + 1}`,
+              ).map((rowKey) => (
+                <TableRow
+                  key={rowKey}
+                  className={cn(
+                    dense && "h-10",
+                    "hover:text-(--fr-table-text)",
+                  )}
+                >
+                  {leafColumns.map((col, colIdx) => (
+                    <TableCell
+                      key={col.id}
+                      className={cn(dense && "py-1.5 text-[12px]")}
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "block h-3.5 animate-pulse rounded bg-(--fr-input)",
+                          colIdx === 0 ? "w-3/4" : "w-1/2",
+                        )}
+                      />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            ) : rows.length === 0 ? (
               <TableRow className="h-auto border-b-0 hover:text-(--fr-table-text)">
                 <TableCell
-                  colSpan={table.getAllLeafColumns().length}
+                  colSpan={leafColumns.length}
                   className="max-w-none whitespace-normal p-6 text-center text-(--fr-text-muted)"
                 >
                   {emptyState ?? "No matching rows."}
@@ -395,11 +509,16 @@ export function DataTable<TData extends RowData>({
               <div className="flex items-center gap-1.5">
                 <span className="text-(--fr-text-muted)">Rows</span>
                 <Select
-                  value={String(pagination.pageSize)}
+                  value={String(activePageSize)}
                   onValueChange={(value) => {
                     const nextSize = Number(value);
                     if (Number.isFinite(nextSize) && nextSize > 0) {
-                      setPagination({ pageIndex: 0, pageSize: nextSize });
+                      if (manualPagination) {
+                        manualPagination.onPageSizeChange?.(nextSize);
+                        manualPagination.onPageChange(1);
+                      } else {
+                        setPagination({ pageIndex: 0, pageSize: nextSize });
+                      }
                     }
                   }}
                 >
@@ -429,8 +548,14 @@ export function DataTable<TData extends RowData>({
                   size="sm"
                   variant="secondary"
                   aria-label="Previous page"
-                  disabled={!table.getCanPreviousPage()}
-                  onClick={() => table.previousPage()}
+                  disabled={!canPreviousPage}
+                  onClick={() => {
+                    if (manualPagination) {
+                      manualPagination.onPageChange(Math.max(1, currentPage));
+                    } else {
+                      table.previousPage();
+                    }
+                  }}
                 >
                   <ChevronLeft /> Previous
                 </Button>
@@ -439,8 +564,16 @@ export function DataTable<TData extends RowData>({
                   size="sm"
                   variant="secondary"
                   aria-label="Next page"
-                  disabled={!table.getCanNextPage()}
-                  onClick={() => table.nextPage()}
+                  disabled={!canNextPage}
+                  onClick={() => {
+                    if (manualPagination) {
+                      manualPagination.onPageChange(
+                        Math.min(pageCount, currentPage + 2),
+                      );
+                    } else {
+                      table.nextPage();
+                    }
+                  }}
                 >
                   Next <ChevronRight />
                 </Button>

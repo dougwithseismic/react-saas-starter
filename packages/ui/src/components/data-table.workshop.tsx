@@ -66,6 +66,13 @@ export default {
         emptyState: "No job runs yet.",
         ariaLabel: "Empty runs",
       },
+      loading: {
+        data: [],
+        columns,
+        loading: true,
+        loadingRows: 5,
+        ariaLabel: "Loading runs",
+      },
     },
   }),
 };

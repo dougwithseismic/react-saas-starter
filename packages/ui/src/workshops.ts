@@ -18,6 +18,7 @@ import dataTable from "./components/data-table.workshop";
 import dialog from "./components/dialog.workshop";
 import feedback from "./components/feedback.workshop";
 import form from "./components/form.workshop";
+import kpi from "./components/kpi.workshop";
 import menu from "./components/menu.workshop";
 import overlay from "./components/overlay.workshop";
 import separator from "./components/separator.workshop";
@@ -44,6 +45,7 @@ export const uiWorkshopFiles: Record<string, Record<string, Workshop>> = {
   dialog,
   feedback,
   form,
+  kpi,
   menu,
   overlay,
   separator,

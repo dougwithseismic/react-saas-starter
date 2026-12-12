@@ -2,6 +2,10 @@
 
 ## 2026-12-12
 
+### DataTable v2 & shared KpiGrid primitives (PRD 171, part A) · Improved
+- Extended `@repo/ui`'s `DataTable` with first-class `manualPagination` (server-side paging), controlled `searchValue`/`onSearchChange` (for URL-backed `?q=` filters), animated skeleton loading rows (`loading` / `loadingRows`), and `hideFooterWhenSinglePage` for compact multi-table report views.
+- Added shared `KpiGrid` and `KpiCard` primitives (with workshop states) in `@repo/ui` matching **Admin → Health** and **Admin → Credits** so every admin surface shares one consistent stat header strip.
+
 ### Credit wallet & prepaid top-up packs (PRD 169) · New
 - Added an atomic **organisation credit wallet** (`credit_balances` and append-only `credit_ledger`) with monthly plan allowances (`Free`: 100/mo, `Pro`: 2,500/mo, `Team`: 10,000/mo with rollover), row-locked `SELECT ... FOR UPDATE` spending that never allows negative balances, per-organisation idempotency deduplication, `402 INSUFFICIENT_CREDITS` responses, and once-per-drop low-balance in-app notifications to workspace owners.
 - Added **one-click GBP prepaid top-up packs** (`500 credits` / £10, `2,500 credits` / £40, `10,000 credits` / £120) powered by Stripe Checkout (`mode: "payment"`) and fulfilled exclusively via verified Stripe webhooks (`checkout.session.completed`), alongside automatic monthly allowance grants on `invoice.paid`.
