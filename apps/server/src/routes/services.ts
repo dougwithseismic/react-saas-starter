@@ -592,6 +592,7 @@ export function resolveApiContext(
       siteSettings.current().then((saved) => saved.name || env.APP_NAME),
     logger,
     secret: env.BETTER_AUTH_SECRET,
+    managedPaymentsEnabled: billing.providers.managedPaymentsEnabled,
   });
   const stockAlerts = createStockAlerts(db, {
     products: store,

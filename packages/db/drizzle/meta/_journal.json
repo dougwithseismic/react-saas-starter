@@ -1331,6 +1331,13 @@
       "when": 1797075500000,
       "tag": "0189_mcp-security-policies",
       "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1797076500000,
+      "tag": "0190_payment-providers",
+      "breakpoints": true
     }
   ]
 }

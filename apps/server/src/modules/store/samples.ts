@@ -227,6 +227,7 @@ export function sampleProductRow(sample: SampleProduct) {
       bumpText: input.bump?.text ?? "",
       instalments: input.instalments?.payments ?? null,
       instalmentPrice: input.instalments?.price ?? null,
+      taxCode: null as string | null,
     },
     variants: input.variants.map((variant, position) => ({
       id: variant.id ?? `${sample.id}_${position}`,

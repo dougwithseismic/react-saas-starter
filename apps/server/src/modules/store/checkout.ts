@@ -22,6 +22,7 @@ import {
   type CheckoutStart,
   cartChangedCode,
   cartReady,
+  checkManagedPaymentsEligibility,
   checkoutCompletePath,
   countryName,
   type Discount,
@@ -155,6 +156,11 @@ export type CheckoutDeps = {
    * page (BETTER_AUTH_SECRET); unset, a ticket line lists no links.
    */
   secret?: string;
+  /**
+   * Enable Stripe Managed Payments (MoR) for eligible digital carts (PRD 154).
+   * Mixed carts, physical goods, tickets, or instalments fall back to standard Stripe.
+   */
+  managedPaymentsEnabled?: boolean;
 };
 
 /** How long checkout holds stock: Stripe's shortest session, and a minute. */
@@ -952,6 +958,15 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       const reservedUntil = new Date(Date.now() + holdFor);
       const charged = placed.sold.filter((line) => !line.bundleLineId);
       const subscription = plan?.subscription;
+      const managedPaymentsEligibility = deps.managedPaymentsEnabled
+        ? checkManagedPaymentsEligibility(
+            placed.sold.map((line) => ({
+              kind: line.kind,
+              isInstalment: Boolean(instalments),
+            })),
+          )
+        : null;
+      const managedPayments = Boolean(managedPaymentsEligibility?.eligible);
       let session: { id: string; clientSecret: string };
       try {
         session = await stripeCall(async () =>
@@ -979,6 +994,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             shipping,
             automaticTax: settings.taxMode === "stripe",
             pricesIncludeTax: settings.pricesIncludeTax,
+            managedPayments,
             coupon,
             phone: settings.collectPhone,
             taxIds: settings.collectTaxIds,

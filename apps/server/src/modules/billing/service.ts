@@ -52,6 +52,10 @@ import { createGifts } from "./gifts.js";
 import { type BillingHooks, combineHooks } from "./hooks.js";
 import { coveringGrant, type PlanGrant } from "./plan-grants.js";
 import {
+  createPaymentProviderRegistry,
+  type PaymentProviderRegistryOptions,
+} from "./providers/registry.js";
+import {
   hadSubscription,
   organizationEntitlements,
   organizationSubscriptions,
@@ -91,6 +95,8 @@ export type BillingOptions = {
   // so a late delivery isn't behind the automations' cursor. Tests share
   // the automations' clock.
   now?: () => Date;
+  // Pluggable payment provider adapters (Paddle, Lemon Squeezy, Whop, PRD 176-178).
+  providerAdapters?: PaymentProviderRegistryOptions["adapters"];
 };
 export type Billing = ReturnType<typeof createBilling>;
 
@@ -135,13 +141,21 @@ export function createBilling(
   });
   // Dunning hooks run before caller/affiliate hooks so lock ordering (PRD 138) is preserved.
   const hooks = combineHooks(dunning.hooks, options.hooks ?? {});
+  const providers = createPaymentProviderRegistry(db, env, {
+    adapters: options.providerAdapters,
+    hooks,
+    logger,
+    now: options.now,
+  });
+  const morAdapter = providers.activeMorAdapter();
   const prices = planPrices(env);
-  const enabled = missingBillingSettings(env).length === 0;
+  const stripeEnabled = missingBillingSettings(env).length === 0;
+  const enabled = morAdapter ? morAdapter.isConfigured() : stripeEnabled;
   // The starter's own demo, the site with the shared read-only login: its
   // plans are samples of how a buyer's product bills (starter-demo.ts).
   const samples = !!env.DEMO_EMAIL;
   const stripe =
-    enabled && env.STRIPE_SECRET_KEY
+    stripeEnabled && env.STRIPE_SECRET_KEY
       ? createStripeClient(env.STRIPE_SECRET_KEY)
       : null;
   const gateway = stripe
@@ -530,6 +544,35 @@ export function createBilling(
     // to come back to, and optionally Stripe's cancel or payment-method step.
     portalOptions: BillingPortalInput = {},
   ) {
+    if (morAdapter) {
+      if (!morAdapter.isConfigured()) throw switchedOff();
+      await manager(organizationId, userId);
+      const [cust] = await db
+        .select({
+          providerCustomerId: schema.billingCustomers.providerCustomerId,
+          stripeCustomerId: schema.billingCustomers.stripeCustomerId,
+        })
+        .from(schema.billingCustomers)
+        .where(eq(schema.billingCustomers.organizationId, organizationId))
+        .limit(1);
+      const providerCustomerId =
+        cust?.providerCustomerId ?? cust?.stripeCustomerId ?? null;
+      if (!providerCustomerId)
+        throw new HTTPException(409, {
+          message: "There is no billing account yet. Choose a plan first.",
+        });
+      refuseSample(providerCustomerId);
+      const { open } = await organizationSubscriptions(db, organizationId);
+      const portal = await morAdapter.createCustomerPortal({
+        organizationId,
+        providerCustomerId,
+        providerSubscriptionId: open?.id ?? null,
+        returnUrl: portalOptions.returnPath
+          ? `${env.APP_ORIGIN}${portalOptions.returnPath}`
+          : billingUrl(organizationId),
+      });
+      return portal.url;
+    }
     const stripeGateway = live();
     await manager(organizationId, userId);
     const customer = await customerId(organizationId);
@@ -564,6 +607,7 @@ export function createBilling(
   }
   return {
     enabled,
+    providers,
     seats,
     usage,
     claims,
@@ -585,15 +629,25 @@ export function createBilling(
      * The plans checkout sells, and those it sells yearly; none while
      * billing is off. And whether they're the starter demo's samples.
      */
-    plans: (): BillingPlans => ({
-      samples,
-      sold: enabled
-        ? paidPlanIds.filter((id) => planIntervals(prices, id).length > 0)
-        : [],
-      yearly: enabled
-        ? paidPlanIds.filter((id) => checkoutPrice(prices, id, "year") !== null)
-        : [],
-    }),
+    plans: (): BillingPlans => {
+      if (morAdapter) {
+        const morPlans = enabled
+          ? morAdapter.soldPlans()
+          : { sold: [], yearly: [] };
+        return { samples, sold: morPlans.sold, yearly: morPlans.yearly };
+      }
+      return {
+        samples,
+        sold: enabled
+          ? paidPlanIds.filter((id) => planIntervals(prices, id).length > 0)
+          : [],
+        yearly: enabled
+          ? paidPlanIds.filter(
+              (id) => checkoutPrice(prices, id, "year") !== null,
+            )
+          : [],
+      };
+    },
     async summary(
       organizationId: string,
       userId: string,
@@ -669,6 +723,39 @@ export function createBilling(
       } = {},
     ) {
       const { language, from } = choice;
+      if (morAdapter) {
+        if (!morAdapter.isConfigured()) throw switchedOff();
+        const _member = await manager(organizationId, user.id);
+        const { open } = await organizationSubscriptions(db, organizationId);
+        if (open)
+          throw new HTTPException(409, {
+            message:
+              "This organisation already has a subscription. Change plans in the billing portal.",
+          });
+        const interval = choice.interval ?? "month";
+        const quantity = await startingSeats(organizationId, plan);
+        const checkout = await morAdapter.createPlanCheckout({
+          organizationId,
+          userId: user.id,
+          userEmail: user.email,
+          plan,
+          interval,
+          quantity,
+          successUrl: from
+            ? backTo(from.path, "done")
+            : `${billingUrl(organizationId)}&checkout=success`,
+          cancelUrl: from
+            ? backTo(from.path, "cancelled")
+            : `${billingUrl(organizationId)}&checkout=cancelled`,
+          locale: language,
+          metadata: { ...from?.metadata, organizationName: _member.name },
+        });
+        analytics.capture("billing.checkout_started", user.id, {
+          organizationId,
+          plan,
+        });
+        return checkout.url;
+      }
       const stripeGateway = live();
       const member = await manager(organizationId, user.id);
       const sold = planIntervals(prices, plan);
@@ -738,9 +825,10 @@ export function createBilling(
           ...(from ? { metadata: from.metadata } : {}),
           // The starter's demo sells sample plans: Checkout says so.
           ...(samples ? { note: samplePlanNote } : {}),
-          // B2B Stripe Tax & VAT/GST ID collection (PRD 168, Part B).
+          // B2B Stripe Tax & VAT/GST ID collection (PRD 168, Part B), or Stripe Managed Payments (MoR, PRD 154).
           automaticTax: env.STRIPE_AUTOMATIC_TAX,
           taxIdCollection: env.STRIPE_TAX_ID_COLLECTION,
+          managedPayments: providers.managedPaymentsEnabled,
         }),
       );
       analytics.capture("billing.checkout_started", user.id, {

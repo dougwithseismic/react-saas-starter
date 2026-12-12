@@ -218,6 +218,111 @@ export const environmentSchema = z.object({
       return false;
     return value;
   }, z.boolean().default(true)),
+  // Pluggable Payment Providers & Merchant of Record (PRD 154 + PRDs 176–178).
+  // Defaults to standard Stripe so existing setups work unchanged.
+  PAYMENT_PROVIDER: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .enum(["stripe", "stripe_managed", "paddle", "lemonsqueezy", "whop"])
+      .default("stripe"),
+  ),
+  STRIPE_MANAGED_PAYMENTS: z.preprocess((value) => {
+    if (value === undefined || value === "") return undefined;
+    if (typeof value === "boolean") return value;
+    const normalized = String(value).trim().toLowerCase();
+    if (normalized === "true" || normalized === "1" || normalized === "on")
+      return true;
+    if (normalized === "false" || normalized === "0" || normalized === "off")
+      return false;
+    return value;
+  }, z.boolean().default(false)),
+  // Paddle Billing (MoR, PRD 177).
+  PADDLE_API_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(10).optional(),
+  ),
+  PADDLE_WEBHOOK_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(10).optional(),
+  ),
+  PADDLE_ENVIRONMENT: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["sandbox", "production"]).default("sandbox"),
+  ),
+  PADDLE_PRICE_PRO: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(4).optional(),
+  ),
+  PADDLE_PRICE_TEAM: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(4).optional(),
+  ),
+  PADDLE_PRICE_PRO_YEARLY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(4).optional(),
+  ),
+  PADDLE_PRICE_TEAM_YEARLY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(4).optional(),
+  ),
+  // Lemon Squeezy (MoR, PRD 177).
+  LEMONSQUEEZY_API_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(10).optional(),
+  ),
+  LEMONSQUEEZY_STORE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  LEMONSQUEEZY_WEBHOOK_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(8).optional(),
+  ),
+  LEMONSQUEEZY_VARIANT_PRO: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  LEMONSQUEEZY_VARIANT_TEAM: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  LEMONSQUEEZY_VARIANT_PRO_YEARLY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  LEMONSQUEEZY_VARIANT_TEAM_YEARLY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  // Whop Payments (MoR, PRD 178).
+  WHOP_API_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(10).optional(),
+  ),
+  WHOP_COMPANY_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  WHOP_WEBHOOK_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(8).optional(),
+  ),
+  WHOP_PLAN_PRO: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  WHOP_PLAN_TEAM: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  WHOP_PLAN_PRO_YEARLY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  WHOP_PLAN_TEAM_YEARLY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   // Meta (PRD 103, part A). The dataset id is the pixel's id: it turns the
   // pixel on. With the access token, the Conversions API sends events; with
   // the catalogue id and the token, changed feed rows reach the catalogue

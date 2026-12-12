@@ -25,6 +25,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { formatDate, formatMoney } from "../billing/copy";
 import { ListToolbar } from "./list";
 import { retentionReportOptions, subscriptionsOptions } from "./queries";
+import { PaymentProvidersPanel } from "./subscriptions-providers";
 
 const statusLabels: Record<string, string> = {
   active: "Active",
@@ -369,7 +370,12 @@ export default function AdminSubscriptionsPage() {
             void navigate({
               search: (prev) => ({
                 ...prev,
-                tab: next === "subscriptions" ? undefined : "retention",
+                tab:
+                  next === "subscriptions"
+                    ? undefined
+                    : next === "providers"
+                      ? "providers"
+                      : "retention",
               }),
             })
           }
@@ -377,12 +383,17 @@ export default function AdminSubscriptionsPage() {
           <TabsList className="justify-start gap-1">
             <TabsTrigger value="subscriptions">Subscriptions</TabsTrigger>
             <TabsTrigger value="retention">Retention & dunning</TabsTrigger>
+            <TabsTrigger value="providers">Payment providers</TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
       {tab === "retention" ? (
         <div className="min-h-0 flex-1 overflow-auto">
           <RetentionPanel />
+        </div>
+      ) : tab === "providers" ? (
+        <div className="min-h-0 flex-1 overflow-auto">
+          <PaymentProvidersPanel />
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">

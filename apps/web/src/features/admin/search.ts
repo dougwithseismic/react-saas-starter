@@ -88,9 +88,12 @@ export const adminListSearch = z.object({
 });
 export type AdminListSearch = z.infer<typeof adminListSearch>;
 
-// Admin → Subscriptions (PRD 165): list or Retention & Dunning tab.
+// Admin → Subscriptions (PRD 165, PRD 176): list, Retention & Dunning, or Payment Providers tab.
 export const adminSubscriptionsSearch = adminListSearch.extend({
-  tab: z.enum(["subscriptions", "retention"]).optional().catch(undefined),
+  tab: z
+    .enum(["subscriptions", "retention", "providers"])
+    .optional()
+    .catch(undefined),
 });
 export type AdminSubscriptionsSearch = z.infer<typeof adminSubscriptionsSearch>;
 
