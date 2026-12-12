@@ -11,6 +11,10 @@ Deliver two core SaaS primitives in one cohesive release:
 
 Single Drizzle migration: `packages/db/drizzle/0184_notifications-and-b2b-tax.sql`
 
+## Live verification
+
+- Live verification (2026-12-12, PR #383, `ad35d7555`): Railway `server` + `web` `SUCCESS`, `/health/ready` 200, `/api/notifications`, `/api/notifications/unread-count`, and `/api/organizations/demo/billing/tax-profile` 401 signed out; browser verified `/dashboard` bell popover, `/account?tab=notifications` (10 In-app/Email category toggles), `/organisation/billing` Tax & VAT details card, and `/roadmap` (`lazyRouteComponent` SSR fix — 0 console errors, 0 failed network requests across all 4 pages).
+
 - `user_notifications`: `id` (`ntf_<uuid>`), `user_id` (FK `user.id` cascade), `organization_id` (FK `organization.id` set null), `category`, `title`, `body`, `href`, `actor_name`, `metadata` (jsonb), `read_at`, `created_at`. Indexed on `(user_id, created_at)` and `(user_id, read_at)`.
 - `notification_preferences`: composite PK `(user_id, category)`, `in_app` (default `true`), `email` (default `true`), `updated_at`.
 - `billing_tax_profiles`: PK `organization_id` (FK `organization.id` cascade), `legal_name`, `tax_id`, `tax_id_type`, `billing_country`, `billing_address`, `updated_at`.
