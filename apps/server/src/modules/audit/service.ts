@@ -737,6 +737,29 @@ export function createAudit(
           ? { label: row.label, state: { at: row.at, public: row.public } }
           : null;
       }
+      case "roadmap_item": {
+        const [row] = await db
+          .select({
+            title: schema.roadmapItems.title,
+            status: schema.roadmapItems.status,
+            category: schema.roadmapItems.category,
+            isPublic: schema.roadmapItems.isPublic,
+            isPinned: schema.roadmapItems.isPinned,
+          })
+          .from(schema.roadmapItems)
+          .where(eq(schema.roadmapItems.id, id));
+        return row
+          ? {
+              label: row.title,
+              state: {
+                status: row.status,
+                category: row.category,
+                isPublic: row.isPublic,
+                isPinned: row.isPinned,
+              },
+            }
+          : null;
+      }
       default:
         return null;
     }
@@ -800,6 +823,7 @@ export function createAudit(
     "community_space",
     "community_group",
     "affiliate_group",
+    "roadmap_item",
   ] satisfies AuditTargetType[]);
   // A comment on a page is what someone wrote, not the page's content.
   const commentAction = /^page\.comment_/;

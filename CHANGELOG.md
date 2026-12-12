@@ -2,6 +2,20 @@
 
 ## 2026-12-12
 
+### Public roadmap & MRR-weighted feature voting board (PRD 167) · New
+- Added a public **Product Roadmap** at `/roadmap` where visitors can filter by status (`All`,
+  `Under review`, `Planned`, `In progress`, `Shipped`), search, filter by category, sort by votes
+  or recency, and inspect item discussions.
+- Signed-in members can upvote items atomically, submit new feature requests (auto-upvoted with
+  their verified organisation recorded), and post comments (with **Official** badges on admin
+  replies).
+- Added **Admin → Roadmap** (`/admin/roadmap`) with KPI summary tiles, a searchable 10/page
+  `DataTable` displaying **Voter MRR** (automatically weighted by distinct voting organisations'
+  active/trialing Pro and per-seat Team plans), quick inline status changes with best-effort email
+  notifications to verified voters, Create/Edit/Delete controls, full audit logging, and read-only
+  viewer protection.
+- Try it: `/roadmap` and **Admin → Roadmap**.
+
 ### Organisation-scoped customer API keys & self-serve org webhooks (PRD 164) · New
 - Added **Organisation-scoped API keys** (`org_live_…` / `org_test_…`) stored as SHA-256 hashes with
   `read` and `write` scopes, optional expiry, one-time plaintext reveal, and instant revocation.

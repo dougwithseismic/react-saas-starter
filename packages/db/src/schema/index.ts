@@ -42,6 +42,7 @@ export * from "./podcasts.js";
 export * from "./polls.js";
 export * from "./review-boards.js";
 export * from "./reviews.js";
+export * from "./roadmap.js";
 export * from "./site-status.js";
 export * from "./sso.js";
 export * from "./status.js";

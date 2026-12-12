@@ -200,6 +200,10 @@ import { createReaders } from "./modules/paywalls/readers.js";
 import { socialProofRoutes } from "./modules/proof/routes.js";
 import { createSocialProof } from "./modules/proof/service.js";
 import type { Realtime } from "./modules/realtime/hub.js";
+import {
+  createRoadmap,
+  type RoadmapService,
+} from "./modules/roadmap/service.js";
 import { pathsOf } from "./modules/seo/files.js";
 import { appIconOf, siteColor, webManifest } from "./modules/seo/manifest.js";
 import { createSiteRedirects } from "./modules/seo/redirects.js";
@@ -259,6 +263,7 @@ export type AppOptions = {
   feeds?: Feeds;
   mcpAnalytics?: McpAnalytics;
   status?: StatusService;
+  roadmap?: RoadmapService;
   dataExports?: DataExports;
   ads?: Ads;
   realtime?: Realtime;
@@ -526,6 +531,7 @@ function buildApp(
   // The status page (PRD 72). The server's runs the checks every minute;
   // without one, the app makes its own, which nothing ticks.
   const status = options.status ?? createStatus(db, { logger });
+  const roadmap = options.roadmap ?? createRoadmap(db, env, { logger });
   // Export your data (PRD 71): the server's, whose queue it sweeps.
   const givenDataExports = options.dataExports;
   // Ad spend and return on ad spend (PRD 103, part B). The server's imports
@@ -1130,6 +1136,7 @@ function buildApp(
       readers,
       mcpAnalytics: givenMcpAnalytics,
       status,
+      roadmap,
       dataExports: givenDataExports,
       realtime: givenRealtime,
       automationFlows: givenAutomationFlows,

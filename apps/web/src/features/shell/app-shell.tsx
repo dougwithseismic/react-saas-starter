@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   type LucideIcon,
+  Map as MapIcon,
   Menu,
   Search,
   Shield,
@@ -212,6 +213,9 @@ export function AppShell() {
               Admin
             </NavItem>
           )}
+          <NavItem icon={MapIcon} to="/roadmap">
+            Roadmap
+          </NavItem>
           <NavItem
             icon={Sparkles}
             to="/$"

@@ -338,6 +338,11 @@ import { realtimeRoutes } from "../modules/realtime/routes.js";
 import { reviewedPages, reviewsRoutes } from "../modules/reviews/routes.js";
 import { createReviews } from "../modules/reviews/service.js";
 import { communityStanding } from "../modules/reviews/standing.js";
+import { roadmapRoutes } from "../modules/roadmap/routes.js";
+import {
+  createRoadmap,
+  type RoadmapService,
+} from "../modules/roadmap/service.js";
 import { pathsOf, type SeoSource } from "../modules/seo/files.js";
 import { redirectRoutes } from "../modules/seo/redirect-routes.js";
 import {
@@ -624,6 +629,7 @@ export function apiRoutes(
       beforeSend: appEvents.app.analytics.beforeSend,
     }),
     status = createStatus(db),
+    roadmap = createRoadmap(db, env, { logger }),
     // Short links and QR codes (PRD 148). The server's applies swaps every
     // minute and checks destinations daily; the app gives it the site's
     // pages.
@@ -774,6 +780,8 @@ export function apiRoutes(
     mcpAnalytics?: McpAnalytics;
     // The status page (PRD 72); the server's ticker runs its checks.
     status?: StatusService;
+    // Public roadmap & MRR-weighted feature voting board (PRD 167).
+    roadmap?: RoadmapService;
     // The changelog's newest date and the Social proof counts (PRD 95,
     // part B), as the pages read them, for an overlay opened by link.
     siteFacts?: SiteFacts;
@@ -1308,6 +1316,7 @@ export function apiRoutes(
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
     .route("/api", statusRoutes(auth, status))
+    .route("/api", roadmapRoutes(auth, roadmap))
     .route(
       "/api",
       automationFlowRoutes(auth, automationFlows, emailHistory(emailVersions)),

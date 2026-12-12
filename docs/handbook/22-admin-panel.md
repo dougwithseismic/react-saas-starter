@@ -42,6 +42,10 @@ place an admin can:
 - read every verified review, by thing and state, hide one with a reason or show it again, and
   set when buyers and members are asked (Admin → Reviews, PRD 129; see
   [Verified reviews](reviews));
+- manage the public roadmap and feature voting board at `/roadmap` — triage user requests,
+  prioritise by automatic paying voter MRR computed from active/trialing subscriptions, update
+  statuses with best-effort voter email notifications, pin items and moderate visibility
+  (Admin → Roadmap, `/admin/roadmap`, PRD 167);
 - create, edit, publish and delete site pages, and translate them into the site's other
   languages (Admin → Site settings → Languages, then a page's Languages section in Admin → Pages;
   see [Site editor and pages](site-editor));

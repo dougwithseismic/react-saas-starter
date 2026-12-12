@@ -1752,4 +1752,14 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       ],
     ],
   },
+  {
+    why: "Public roadmap & feature voting (PRD 167): plain-text feature titles, descriptions and discussion comments shown as text, never rendered as Markdown or library media.",
+    tables: [
+      [
+        schema.roadmapItems,
+        ["title", "slug", "description", "status", "category"],
+      ],
+      [schema.roadmapComments, ["body"]],
+    ],
+  },
 ];

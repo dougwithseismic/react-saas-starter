@@ -27,6 +27,7 @@ import {
   LockKeyhole,
   type LucideIcon,
   Mail,
+  Map as MapIcon,
   MessageCircleQuestion,
   MessageSquareText,
   MessagesSquare,
@@ -123,6 +124,8 @@ export const adminGroups = [
       },
       // Verified reviews (PRD 129)
       { to: "/admin/reviews", label: "Reviews", icon: Star, count: null },
+      // Public roadmap & MRR-weighted feature voting (PRD 167)
+      { to: "/admin/roadmap", label: "Roadmap", icon: MapIcon, count: null },
       {
         to: "/admin/experiments",
         label: "Experiments",

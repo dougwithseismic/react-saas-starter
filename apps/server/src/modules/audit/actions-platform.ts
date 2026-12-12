@@ -646,4 +646,23 @@ export const platformAuditRules: AuditRule[] = [
     action: "flag.deleted",
     target: { type: "feature_flag", param: "key" },
   },
+  // Public roadmap & feature voting (PRD 167).
+  {
+    method: "POST",
+    path: "/api/admin/roadmap",
+    action: "roadmap.created",
+    target: { type: "roadmap_item", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/roadmap/{id}",
+    action: "roadmap.updated",
+    target: { type: "roadmap_item", param: "id" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/roadmap/{id}",
+    action: "roadmap.deleted",
+    target: { type: "roadmap_item", param: "id" },
+  },
 ];

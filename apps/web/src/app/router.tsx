@@ -137,6 +137,9 @@ const AdminCommunityPage = lazy(
 const AdminCommentsPage = lazy(() => import("../features/comments/admin"));
 // Verified reviews (PRD 129)
 const AdminReviewsPage = lazy(() => import("../features/reviews/admin"));
+// Public roadmap & MRR-weighted feature voting (PRD 167)
+const PublicRoadmapPage = lazy(() => import("../features/roadmap/page"));
+const AdminRoadmapPage = lazy(() => import("../features/roadmap/admin/page"));
 // Support chat's inbox (PRD 140): the list, and a conversation beside it.
 const AdminSupportPage = lazy(() => import("../features/admin/support/inbox"));
 const AdminSupportConversation = lazy(
@@ -1981,6 +1984,27 @@ const adminReviews = createRoute({
   component: AdminReviewsPage,
   validateSearch: (search) => adminReviewsSearch.parse(search),
 });
+// Public roadmap & MRR-weighted feature voting (PRD 167).
+const roadmapRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/roadmap",
+  head: () =>
+    routeHead(
+      headFor({
+        origin: siteOrigin(),
+        path: "/roadmap",
+        title: "Product Roadmap",
+        description:
+          "See what we're building next, upvote feature requests, and share feedback.",
+      }),
+    ),
+  component: PublicRoadmapPage,
+});
+const adminRoadmap = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "roadmap",
+  component: AdminRoadmapPage,
+});
 // Support (PRD 140): the inbox, with the open conversation in the path.
 const adminSupport = createRoute({
   getParentRoute: () => adminRoute,
@@ -2727,6 +2751,7 @@ const routeTree = root.addChildren([
   sharedCompareFrame,
   toolsIndex,
   ...toolRoutes,
+  roadmapRoute,
   legacyPage,
   answersLibrary,
   answerRoute,
@@ -2878,6 +2903,7 @@ const routeTree = root.addChildren([
     adminCommunity,
     adminComments,
     adminReviews,
+    adminRoadmap,
     adminSupport.addChildren([adminSupportConversation]),
     adminSupportSettings,
     adminSupportReports,
