@@ -69,7 +69,7 @@ export function CancelSaveDialog({
       setComment("");
       if (result.outcome === "paused") {
         toast.success(
-          "Your subscription is paused for 30 days. Stripe will confirm shortly.",
+          "Your subscription is paused for 30 days. Your billing provider will confirm shortly.",
         );
       } else {
         toast.success(`Glad you're staying on ${planName}.`);
@@ -149,7 +149,7 @@ export function CancelSaveDialog({
               </DialogTitle>
               <DialogDescription>
                 Take a 30-day break without losing your workspace setup or data.
-                Stripe skips your next invoice and automatically resumes billing
+                We'll skip your next invoice and automatically resume billing
                 after 30 days.
               </DialogDescription>
             </div>
@@ -160,7 +160,7 @@ export function CancelSaveDialog({
               </p>
               <p className="mt-1">
                 If you still want to cancel completely, we'll take you straight
-                to Stripe's cancellation confirmation step. Your{" "}
+                to the billing portal's cancellation step. Your{" "}
                 {plans.pro.name === planName ? planName : planName} access stays
                 active until the end of your current period.
               </p>

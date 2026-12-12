@@ -73,7 +73,10 @@ import {
   emailConfigured,
   type SendEmail,
 } from "../auth/email.js";
-import { missingBillingSettings } from "../billing/config.js";
+import {
+  type ActivePaymentEnv,
+  isBillingConfigured,
+} from "../billing/config.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import type { Transport } from "../email/transport.js";
 import { readSettings } from "../newsletter/service.js";
@@ -113,11 +116,7 @@ const iso = (value: Date | null) => (value ? value.toISOString() : null);
 
 export function createAutomationFlows(
   db: Database,
-  env: EmailEnv &
-    Pick<
-      Environment,
-      "BETTER_AUTH_SECRET" | "STRIPE_SECRET_KEY" | "STRIPE_WEBHOOK_SECRET"
-    >,
+  env: EmailEnv & Pick<Environment, "BETTER_AUTH_SECRET"> & ActivePaymentEnv,
   deps: {
     /**
      * Whether billing is on, for what a trigger can't do without it
@@ -171,8 +170,7 @@ export function createAutomationFlows(
     now,
   });
 
-  const billingOn =
-    deps.billing ?? (() => missingBillingSettings(env).length === 0);
+  const billingOn = deps.billing ?? (() => isBillingConfigured(env));
 
   /** What the site has that a trigger may need (can-fire.ts). */
   async function siteState(): Promise<FlowSiteState> {

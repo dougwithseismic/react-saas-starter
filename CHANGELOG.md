@@ -2,6 +2,11 @@
 
 ## 2026-12-12
 
+### Run subscriptions end to end on Paddle, Lemon Squeezy, or Whop — no Stripe required · Improved
+- **Zero-Stripe setup & status checks:** Choosing Paddle, Lemon Squeezy, or Whop now marks billing ready across **Admin → Setup**, `/status`, and Automations without needing a single Stripe key.
+- **Full subscription controls across every provider:** Customers on Paddle, Lemon Squeezy, and Whop can now view past invoices, pause their subscription for 30 days in the cancel-save flow, sync team seats, and switch from monthly to yearly billing cleanly — with billing screens automatically showing your active provider's name.
+- Try it: **Admin → Setup**, **Admin → Subscriptions → Payment providers**, and **Organisation → Billing**.
+
 ### Sell globally without tax headaches: Stripe Managed Payments, Paddle, Lemon Squeezy & Whop · New
 - **Choose how you get paid worldwide:** Pick direct Stripe or switch on a built-in Merchant of Record — **Stripe Managed Payments**, **Paddle**, **Lemon Squeezy**, or **Whop** — so global VAT, sales tax, local currencies, fraud protection, and chargebacks are handled for you from day one.
 - **Smart digital-vs-physical checkout:** When Stripe Managed Payments is turned on, subscriptions, courses, and digital downloads automatically route through Stripe as Merchant of Record, while physical products, event tickets, bookings, and instalment plans fall back seamlessly to standard Stripe Checkout so mixed carts never break.

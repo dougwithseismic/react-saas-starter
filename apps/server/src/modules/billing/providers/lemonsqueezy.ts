@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   type BillingInterval,
   billingIntervalSchema,
+  type Invoice,
   type NormalizedBillingEvent,
   type PaidPlanId,
   paidPlanIdSchema,
@@ -252,10 +253,10 @@ export function createLemonSqueezyAdapter(
     return { sold, yearly };
   }
 
-  async function lemonSqueezyRequest(
+  async function lemonSqueezyRawRequest(
     path: string,
-    init: { method: "GET" | "POST"; body?: Record<string, unknown> },
-  ): Promise<JsonRecord> {
+    init: { method: "GET" | "POST" | "PATCH"; body?: Record<string, unknown> },
+  ): Promise<unknown> {
     const apiKey = asString(env.LEMONSQUEEZY_API_KEY);
     if (!apiKey) {
       throw new HTTPException(503, {
@@ -296,12 +297,25 @@ export function createLemonSqueezyAdapter(
       });
     }
 
-    if (!isRecord(json) || !isRecord(json.data)) {
+    if (!isRecord(json) || json.data === undefined) {
       throw new HTTPException(502, {
         message: "Unexpected response payload from Lemon Squeezy API.",
       });
     }
     return json.data;
+  }
+
+  async function lemonSqueezyRequest(
+    path: string,
+    init: { method: "GET" | "POST" | "PATCH"; body?: Record<string, unknown> },
+  ): Promise<JsonRecord> {
+    const data = await lemonSqueezyRawRequest(path, init);
+    if (!isRecord(data)) {
+      throw new HTTPException(502, {
+        message: "Unexpected response payload from Lemon Squeezy API.",
+      });
+    }
+    return data;
   }
 
   async function createPlanCheckout(
@@ -671,6 +685,133 @@ export function createLemonSqueezyAdapter(
     };
   }
 
+  async function listInvoices(input: {
+    providerCustomerId: string;
+    providerSubscriptionId?: string | null;
+  }): Promise<Invoice[]> {
+    const subId = input.providerSubscriptionId
+      ? stripLemonSqueezyPrefix(input.providerSubscriptionId)
+      : null;
+    if (!subId) return [];
+    const data = await lemonSqueezyRawRequest(
+      `/subscription-invoices?filter[subscription_id]=${encodeURIComponent(subId)}`,
+      { method: "GET" },
+    );
+    const items = Array.isArray(data) ? data : [];
+    const invoices: Invoice[] = [];
+    for (const entry of items) {
+      if (!isRecord(entry)) continue;
+      const id = asIdString(entry.id);
+      const attrs = isRecord(entry.attributes) ? entry.attributes : null;
+      if (!id || !attrs) continue;
+      const total = parseMinorAmount(attrs.total) ?? 0;
+      const status = asString(attrs.status);
+      const urls = isRecord(attrs.urls) ? attrs.urls : null;
+      const invoiceUrl = asString(urls?.invoice_url);
+      invoices.push({
+        id,
+        number: asString(attrs.billing_reason),
+        status,
+        total,
+        amountPaid: status === "paid" ? total : 0,
+        currency: asString(attrs.currency)?.toLowerCase() ?? "gbp",
+        createdAt: asString(attrs.created_at) ?? now().toISOString(),
+        hostedInvoiceUrl: invoiceUrl,
+        invoicePdf: invoiceUrl,
+      });
+    }
+    return invoices;
+  }
+
+  async function pauseSubscription(input: {
+    providerSubscriptionId: string;
+    resumesAt: Date;
+  }): Promise<void> {
+    const subId = stripLemonSqueezyPrefix(input.providerSubscriptionId);
+    await lemonSqueezyRequest(`/subscriptions/${encodeURIComponent(subId)}`, {
+      method: "PATCH",
+      body: {
+        data: {
+          type: "subscriptions",
+          id: subId,
+          attributes: {
+            pause: {
+              mode: "void",
+              resumes_at: input.resumesAt.toISOString(),
+            },
+          },
+        },
+      },
+    });
+  }
+
+  async function updateSeats(input: {
+    providerSubscriptionId: string;
+    quantity: number;
+  }): Promise<void> {
+    const subId = stripLemonSqueezyPrefix(input.providerSubscriptionId);
+    const sub = await lemonSqueezyRequest(
+      `/subscriptions/${encodeURIComponent(subId)}`,
+      { method: "GET" },
+    );
+    const attrs = isRecord(sub.attributes) ? sub.attributes : null;
+    const firstItem =
+      attrs && isRecord(attrs.first_subscription_item)
+        ? attrs.first_subscription_item
+        : null;
+    const itemId = asIdString(firstItem?.id);
+    if (!itemId) {
+      throw new HTTPException(502, {
+        message: "Lemon Squeezy subscription item could not be resolved.",
+      });
+    }
+    await lemonSqueezyRequest(
+      `/subscription-items/${encodeURIComponent(itemId)}`,
+      {
+        method: "PATCH",
+        body: {
+          data: {
+            type: "subscription-items",
+            id: itemId,
+            attributes: {
+              quantity: Math.max(1, input.quantity),
+            },
+          },
+        },
+      },
+    );
+  }
+
+  async function switchInterval(input: {
+    providerSubscriptionId: string;
+    plan: PaidPlanId;
+    interval: BillingInterval;
+  }): Promise<void> {
+    const variantId = resolveVariantId(input.plan, input.interval);
+    if (!variantId) {
+      throw new HTTPException(409, {
+        message: `Lemon Squeezy variant for ${input.plan} (${input.interval}) is not configured.`,
+      });
+    }
+    const subId = stripLemonSqueezyPrefix(input.providerSubscriptionId);
+    const numericVariant = Number.isNaN(Number(variantId))
+      ? variantId
+      : Number(variantId);
+    await lemonSqueezyRequest(`/subscriptions/${encodeURIComponent(subId)}`, {
+      method: "PATCH",
+      body: {
+        data: {
+          type: "subscriptions",
+          id: subId,
+          attributes: {
+            variant_id: numericVariant,
+            invoice_immediately: true,
+          },
+        },
+      },
+    });
+  }
+
   return {
     id: "lemonsqueezy",
     isConfigured,
@@ -679,5 +820,9 @@ export function createLemonSqueezyAdapter(
     createPlanCheckout,
     createCustomerPortal,
     verifyAndNormalizeWebhook,
+    listInvoices,
+    pauseSubscription,
+    updateSeats,
+    switchInterval,
   };
 }

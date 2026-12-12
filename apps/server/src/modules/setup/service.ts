@@ -7,6 +7,7 @@ import {
   headingId,
   type PaidPlanId,
   paidPlanIds,
+  paymentProviderMeta,
   plans,
   type SetupChecklist,
   type SetupItem,
@@ -19,7 +20,10 @@ import {
   missingEmailSettings,
 } from "../auth/email.js";
 import {
+  type ActivePaymentEnv,
+  activePaymentProvider,
   checkoutPrice,
+  missingActivePaymentSettings,
   missingStoreCheckoutSettings,
   type PlanPriceEnv,
   planPrices,
@@ -51,6 +55,7 @@ type SetupEnv = Pick<
   | "S3_ACCESS_KEY_ID"
   | "S3_SECRET_ACCESS_KEY"
 > &
+  ActivePaymentEnv &
   PlanPriceEnv &
   EmailEnv;
 
@@ -190,84 +195,152 @@ export function createSetup(db: Database, env: SetupEnv) {
         handbook: guide("How it works", "admin-panel"),
       });
 
-      // Payments. Stripe's settings are named to an admin only: the
-      // read-only demo account is public, and the store's checkout preview
-      // keeps them from it too (PRD 104).
+      // Payments (PRD 179: supports Stripe, Stripe Managed Payments, Paddle,
+      // Lemon Squeezy, or Whop with zero Stripe keys when an MoR is active).
+      const providerId = activePaymentProvider(env);
+      const providerMeta = paymentProviderMeta[providerId];
+      const isMor =
+        providerId === "paddle" ||
+        providerId === "lemonsqueezy" ||
+        providerId === "whop";
+      const providerStep = (step: string) =>
+        role === "admin"
+          ? step
+          : `An admin sets ${providerMeta.shortName}'s keys on the server.`;
       const stripeStep = (step: string) =>
         role === "admin" ? step : "An admin sets Stripe's keys on the server.";
-      const key = env.STRIPE_SECRET_KEY ?? "";
-      const live = /^(sk|rk)_live_/.test(key);
-      const prices = count([env.STRIPE_PRICE_PRO, env.STRIPE_PRICE_TEAM]);
-      add({
-        id: "stripe",
-        group: "Payments",
-        title: "Stripe",
-        status: set(key) && prices === 2 ? "done" : "missing",
-        detail: !set(key)
-          ? "No key: checkout is off"
-          : `${live ? "Live" : "Test"} mode · ${prices} of 2 prices`,
-        unlocks: "Plans, checkout and the customer portal.",
-        step: !set(key)
-          ? stripeStep(
-              "Set STRIPE_SECRET_KEY (test mode first) and the two price ids.",
-            )
-          : prices < 2
-            ? stripeStep("Set STRIPE_PRICE_PRO and STRIPE_PRICE_TEAM.")
-            : live
-              ? null
-              : "Switch to live keys when you're ready to take money.",
-        handbook: guide(extras),
-      });
-      // Monthly or yearly (PRD 125): a plan with a yearlyPrice label shows
-      // Yearly on the pricing page and paywalls, and checkout refuses it
-      // until the plan has a yearly price in Stripe.
-      const sold = planPrices(env);
-      const labelled = paidPlanIds.filter(
-        (plan) => plans[plan].yearlyPrice !== null,
-      );
-      const unpriced = labelled.filter(
-        (plan) => !checkoutPrice(sold, plan, "year"),
-      );
-      add({
-        id: "stripe-yearly",
-        group: "Payments",
-        title: "Yearly prices",
-        status: !unpriced.length ? "done" : set(key) ? "missing" : "optional",
-        detail: !labelled.length
-          ? "Every plan is sold monthly only"
-          : !unpriced.length
-            ? `${planNames(labelled)} sold monthly or yearly`
-            : `Yearly shows for ${planNames(unpriced)}, and checkout can't sell it`,
-        unlocks:
-          "Monthly or yearly on pricing, paywalls and checkout, and Switch to yearly in Billing.",
-        step: !unpriced.length
-          ? null
-          : stripeStep(
-              `Set ${unpriced.map((plan) => `STRIPE_PRICE_${plan.toUpperCase()}_YEARLY`).join(" and ")}, or set the plan's yearlyPrice to null in packages/contracts/src/billing.ts.`,
-            ),
-        handbook: guide("Sell a plan yearly", "billing"),
-      });
-      const webhookSet = set(env.STRIPE_WEBHOOK_SECRET);
-      add({
-        id: "stripe-webhook",
-        group: "Payments",
-        title: "Stripe webhook",
-        status: webhookSet && lastEvent.length ? "done" : "missing",
-        detail: !webhookSet
-          ? "No signing secret"
-          : lastEvent[0]
-            ? `Last event: ${lastEvent[0].type}`
-            : "Secret set, no events yet",
-        unlocks: "Subscriptions, invoices and affiliate commissions update.",
-        step: !webhookSet
-          ? stripeStep(
-              "Add the endpoint /api/billing/webhook in Stripe and set STRIPE_WEBHOOK_SECRET.",
-            )
-          : lastEvent.length
+
+      if (isMor) {
+        const missing = missingActivePaymentSettings(env);
+        const morReady = missing.length === 0;
+        const [lastMorEvent] = await db
+          .select({ eventType: schema.paymentProviderEvents.eventType })
+          .from(schema.paymentProviderEvents)
+          .where(eq(schema.paymentProviderEvents.provider, providerId))
+          .orderBy(desc(schema.paymentProviderEvents.receivedAt))
+          .limit(1);
+        const secretKeyName =
+          providerId === "paddle"
+            ? "PADDLE_WEBHOOK_SECRET"
+            : providerId === "lemonsqueezy"
+              ? "LEMONSQUEEZY_WEBHOOK_SECRET"
+              : "WHOP_WEBHOOK_SECRET";
+        const morWebhookSet = set(
+          (env as Record<string, unknown>)[secretKeyName],
+        );
+        add({
+          id: "stripe",
+          group: "Payments",
+          title: providerMeta.name,
+          status: morReady ? "done" : "missing",
+          detail: morReady
+            ? "Active Merchant of Record · Stripe not required"
+            : `Missing ${missing.length} setting${missing.length === 1 ? "" : "s"}`,
+          unlocks:
+            "Plans, checkout, global VAT/sales tax remittance and the customer portal.",
+          step: morReady
             ? null
-            : "Send a test event from Stripe, or complete a test checkout.",
-        handbook: guide("How it works", "billing"),
-      });
+            : providerStep(`Set ${missing.join(", ")} on the server.`),
+          handbook: guide(extras),
+        });
+        add({
+          id: "stripe-webhook",
+          group: "Payments",
+          title: `${providerMeta.shortName} webhook`,
+          status: morWebhookSet && lastMorEvent ? "done" : "missing",
+          detail: !morWebhookSet
+            ? "No signing secret"
+            : lastMorEvent
+              ? `Last event: ${lastMorEvent.eventType}`
+              : "Secret set, no events yet",
+          unlocks: "Subscriptions, invoices and affiliate commissions update.",
+          step: !morWebhookSet
+            ? providerStep(
+                `Add ${providerMeta.webhookPath} in ${providerMeta.shortName} and set ${secretKeyName}.`,
+              )
+            : lastMorEvent
+              ? null
+              : `Send a test event from ${providerMeta.shortName}, or complete a test checkout.`,
+          handbook: guide("How it works", "billing"),
+        });
+      } else {
+        const key = env.STRIPE_SECRET_KEY ?? "";
+        const live = /^(sk|rk)_live_/.test(key);
+        const prices = count([env.STRIPE_PRICE_PRO, env.STRIPE_PRICE_TEAM]);
+        add({
+          id: "stripe",
+          group: "Payments",
+          title:
+            providerId === "stripe_managed"
+              ? "Stripe Managed Payments (MoR)"
+              : "Stripe",
+          status: set(key) && prices === 2 ? "done" : "missing",
+          detail: !set(key)
+            ? "No key: checkout is off"
+            : `${live ? "Live" : "Test"} mode · ${prices} of 2 prices${providerId === "stripe_managed" ? " · MoR on" : ""}`,
+          unlocks: "Plans, checkout and the customer portal.",
+          step: !set(key)
+            ? stripeStep(
+                "Set STRIPE_SECRET_KEY (test mode first) and the two price ids.",
+              )
+            : prices < 2
+              ? stripeStep("Set STRIPE_PRICE_PRO and STRIPE_PRICE_TEAM.")
+              : live
+                ? null
+                : "Switch to live keys when you're ready to take money.",
+          handbook: guide(extras),
+        });
+        // Monthly or yearly (PRD 125): a plan with a yearlyPrice label shows
+        // Yearly on the pricing page and paywalls, and checkout refuses it
+        // until the plan has a yearly price in Stripe.
+        const sold = planPrices(env);
+        const labelled = paidPlanIds.filter(
+          (plan) => plans[plan].yearlyPrice !== null,
+        );
+        const unpriced = labelled.filter(
+          (plan) => !checkoutPrice(sold, plan, "year"),
+        );
+        add({
+          id: "stripe-yearly",
+          group: "Payments",
+          title: "Yearly prices",
+          status: !unpriced.length ? "done" : set(key) ? "missing" : "optional",
+          detail: !labelled.length
+            ? "Every plan is sold monthly only"
+            : !unpriced.length
+              ? `${planNames(labelled)} sold monthly or yearly`
+              : `Yearly shows for ${planNames(unpriced)}, and checkout can't sell it`,
+          unlocks:
+            "Monthly or yearly on pricing, paywalls and checkout, and Switch to yearly in Billing.",
+          step: !unpriced.length
+            ? null
+            : stripeStep(
+                `Set ${unpriced.map((plan) => `STRIPE_PRICE_${plan.toUpperCase()}_YEARLY`).join(" and ")}, or set the plan's yearlyPrice to null in packages/contracts/src/billing.ts.`,
+              ),
+          handbook: guide("Sell a plan yearly", "billing"),
+        });
+        const webhookSet = set(env.STRIPE_WEBHOOK_SECRET);
+        add({
+          id: "stripe-webhook",
+          group: "Payments",
+          title: "Stripe webhook",
+          status: webhookSet && lastEvent.length ? "done" : "missing",
+          detail: !webhookSet
+            ? "No signing secret"
+            : lastEvent[0]
+              ? `Last event: ${lastEvent[0].type}`
+              : "Secret set, no events yet",
+          unlocks: "Subscriptions, invoices and affiliate commissions update.",
+          step: !webhookSet
+            ? stripeStep(
+                "Add the endpoint /api/billing/webhook in Stripe and set STRIPE_WEBHOOK_SECRET.",
+              )
+            : lastEvent.length
+              ? null
+              : "Send a test event from Stripe, or complete a test checkout.",
+          handbook: guide("How it works", "billing"),
+        });
+      }
       // The store's checkout (PRD 93): the billing keys and the browser's.
       const publishable = env.STRIPE_PUBLISHABLE_KEY ?? "";
       const checkoutMissing = missingStoreCheckoutSettings(env);

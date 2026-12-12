@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   type BillingInterval,
   billingIntervalSchema,
+  type Invoice,
   type NormalizedBillingEvent,
   type PaidPlanId,
   paidPlanIdSchema,
@@ -275,10 +276,11 @@ export function createPaddleAdapter(
     return { sold, yearly };
   }
 
-  async function paddleRequest(
+  async function paddleRawRequest(
     path: string,
-    payload: Record<string, unknown>,
-  ): Promise<JsonRecord> {
+    payload?: Record<string, unknown>,
+    method: "GET" | "POST" | "PATCH" = "POST",
+  ): Promise<unknown> {
     const apiKey = asString(env.PADDLE_API_KEY);
     if (!apiKey) {
       throw new HTTPException(503, {
@@ -289,13 +291,13 @@ export function createPaddleAdapter(
     let response: Response;
     try {
       response = await fetchImpl(`${baseUrl}${path}`, {
-        method: "POST",
+        method,
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify(payload),
+        ...(payload ? { body: JSON.stringify(payload) } : {}),
       });
     } catch {
       throw new HTTPException(502, {
@@ -319,12 +321,26 @@ export function createPaddleAdapter(
       });
     }
 
-    if (!isRecord(json) || !isRecord(json.data)) {
+    if (!isRecord(json) || json.data === undefined) {
       throw new HTTPException(502, {
         message: "Unexpected response payload from Paddle Billing API.",
       });
     }
     return json.data;
+  }
+
+  async function paddleRequest(
+    path: string,
+    payload?: Record<string, unknown>,
+    method: "GET" | "POST" | "PATCH" = "POST",
+  ): Promise<JsonRecord> {
+    const data = await paddleRawRequest(path, payload, method);
+    if (!isRecord(data)) {
+      throw new HTTPException(502, {
+        message: "Unexpected response payload from Paddle Billing API.",
+      });
+    }
+    return data;
   }
 
   async function createPlanCheckout(
@@ -704,6 +720,127 @@ export function createPaddleAdapter(
     };
   }
 
+  async function listInvoices(input: {
+    providerCustomerId: string;
+    providerSubscriptionId?: string | null;
+  }): Promise<Invoice[]> {
+    const customerId = stripPaddlePrefix(input.providerCustomerId);
+    const data = await paddleRawRequest(
+      `/transactions?customer_id=${encodeURIComponent(customerId)}&per_page=24`,
+      undefined,
+      "GET",
+    );
+    const items = Array.isArray(data) ? data : [];
+    const invoices: Invoice[] = [];
+    for (const entry of items) {
+      if (!isRecord(entry)) continue;
+      const id = asString(entry.id);
+      if (!id) continue;
+      const status = asString(entry.status);
+      if (status === "draft") continue;
+      const details = isRecord(entry.details) ? entry.details : null;
+      const totals =
+        details && isRecord(details.totals) ? details.totals : null;
+      const total = parseMinorAmount(totals?.total) ?? 0;
+      const currency =
+        asString(entry.currency_code)?.toLowerCase() ??
+        asString(totals?.currency_code)?.toLowerCase() ??
+        "gbp";
+      const checkout = isRecord(entry.checkout) ? entry.checkout : null;
+      const url = asString(checkout?.url);
+      const paid =
+        status === "completed" || status === "billed" || status === "paid";
+      invoices.push({
+        id,
+        number: asString(entry.invoice_number),
+        status: paid ? "paid" : status,
+        total,
+        amountPaid: paid ? total : 0,
+        currency,
+        createdAt: asString(entry.created_at) ?? now().toISOString(),
+        hostedInvoiceUrl: url,
+        invoicePdf: null,
+      });
+    }
+    return invoices;
+  }
+
+  async function pauseSubscription(input: {
+    providerSubscriptionId: string;
+    resumesAt: Date;
+  }): Promise<void> {
+    const subId = stripPaddlePrefix(input.providerSubscriptionId);
+    await paddleRequest(`/subscriptions/${encodeURIComponent(subId)}/pause`, {
+      effective_from: "next_billing_period",
+      resume_at: input.resumesAt.toISOString(),
+    });
+  }
+
+  async function updateSeats(input: {
+    providerSubscriptionId: string;
+    quantity: number;
+  }): Promise<void> {
+    const subId = stripPaddlePrefix(input.providerSubscriptionId);
+    const current = await paddleRequest(
+      `/subscriptions/${encodeURIComponent(subId)}`,
+      undefined,
+      "GET",
+    );
+    const items = Array.isArray(current.items) ? current.items : [];
+    const firstItem = items.find((item) => isRecord(item));
+    const price =
+      firstItem && isRecord(firstItem.price) ? firstItem.price : null;
+    const priceId = asString(price?.id);
+    if (!priceId) {
+      throw new HTTPException(502, {
+        message: "Paddle subscription has no active price item to resize.",
+      });
+    }
+    await paddleRequest(
+      `/subscriptions/${encodeURIComponent(subId)}`,
+      {
+        items: [{ price_id: priceId, quantity: Math.max(1, input.quantity) }],
+        proration_billing_mode: "prorated_next_billing_period",
+      },
+      "PATCH",
+    );
+  }
+
+  async function switchInterval(input: {
+    providerSubscriptionId: string;
+    plan: PaidPlanId;
+    interval: BillingInterval;
+  }): Promise<void> {
+    const priceId = resolvePriceId(input.plan, input.interval);
+    if (!priceId) {
+      throw new HTTPException(409, {
+        message: `Paddle price for ${input.plan} (${input.interval}) is not configured.`,
+      });
+    }
+    const subId = stripPaddlePrefix(input.providerSubscriptionId);
+    const current = await paddleRequest(
+      `/subscriptions/${encodeURIComponent(subId)}`,
+      undefined,
+      "GET",
+    );
+    const items = Array.isArray(current.items) ? current.items : [];
+    const firstItem = items.find((item) => isRecord(item));
+    const quantity =
+      firstItem &&
+      typeof firstItem.quantity === "number" &&
+      firstItem.quantity > 0
+        ? firstItem.quantity
+        : 1;
+    await paddleRequest(
+      `/subscriptions/${encodeURIComponent(subId)}`,
+      {
+        items: [{ price_id: priceId, quantity }],
+        proration_billing_mode: "prorated_immediately",
+      },
+      "PATCH",
+    );
+  }
+
   return {
     id: "paddle",
     isConfigured,
@@ -712,5 +849,9 @@ export function createPaddleAdapter(
     createPlanCheckout,
     createCustomerPortal,
     verifyAndNormalizeWebhook,
+    listInvoices,
+    pauseSubscription,
+    updateSeats,
+    switchInterval,
   };
 }
